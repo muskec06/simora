@@ -35,6 +35,7 @@
 - S2-10: Verino in CubeMX mode on STM32G0 (Nucleo-G071RB) and STM32L1 (L152 Discovery) in Renode: blink
   timing and EXTI button pass (`spikes/families`); own G0 EXTI model, board `systick_hz`.
 - S2-01b: ESP32 pin wake-up in QEMU (EXT0, EXT1, GPIO); Verino's sleep example has a button scenario.
+- S2-02: UDP services over QEMU filter-redirectors: SNTP and DNS stubs (`spikes/net-esp32` sntp scenario).
 
 ## Open questions
 

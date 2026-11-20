@@ -19,6 +19,7 @@ from .bridge import ModelServer, SpiBusServer
 from .services import GUEST_PORTS
 from .services.http import HttpStub
 from .services.mqtt import MqttBroker, topic_matches
+from .services.udp import DnsServer, SntpServer, UdpNet
 from .engines import qemu, renode
 from .engines.renode import EngineError
 
@@ -141,7 +142,14 @@ class Run:
             self.services["http"] = HttpStub(routes, clock)
         if "mqtt" in svc:
             self.services["mqtt"] = MqttBroker(clock)
-        forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items()]
+        self.udp_net = None
+        if "sntp" in svc or "dns" in svc:   # UDP: frames through the runner (services/udp.py)
+            self.udp_net = UdpNet()
+            if "sntp" in svc:
+                self.services["sntp"] = SntpServer(self.udp_net, clock, svc["sntp"].get("time"))
+            if "dns" in svc:
+                self.services["dns"] = DnsServer(self.udp_net, clock, svc["dns"].get("names"))
+        forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items() if k in GUEST_PORTS]
         self.served = {}    # device port -> free host port that QEMU forwards to it
         for port in self.board.get("serve", []):
             with socket.socket() as t:
@@ -155,6 +163,8 @@ class Run:
         extra = {"watch": self.watch, "spi": self.spi_buses}
         if self.board.get("engine") == "qemu":
             extra["gpio"] = self.uses_pins
+            if self.udp_net:
+                extra["udp"] = self.udp_net
         self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
                                       forwards=forwards,
                                       hostfwd=[(h, g) for g, h in self.served.items()], **extra)
@@ -493,6 +503,8 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         displays = r.save_displays()
         for s in list(r.parts.values()) + list(r.spi_buses.values()) + list(r.services.values()):
             s.close()
+        if getattr(r, "udp_net", None):
+            r.udp_net.close()
     report.update(engine=getattr(r, "engine_version", None), **({"displays": displays} if displays else {}), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
                   models={k: m.spec.get("version") for k, m in r.models.items()},
@@ -502,7 +514,9 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                   **({"pins": [{"at_s": at, "pin": p, "level": lv} for p, lv, at, _ in r.pin_events[-50:]]}
                      if r.pin_events else {}),
                   **({"services": {"http": r.services["http"].requests[-20:] if "http" in r.services else [],
-                                   "mqtt": r.services["mqtt"].messages[-20:] if "mqtt" in r.services else []}}
+                                   "mqtt": r.services["mqtt"].messages[-20:] if "mqtt" in r.services else [],
+                                   **({"sntp": r.services["sntp"].requests[-20:]} if "sntp" in r.services else {}),
+                                   **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {})}}
                      if r.services else {}))
     with open(out / "trace.log", "w") as f:
         for p, lv, at, _ in r.pin_events:

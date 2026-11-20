@@ -1,0 +1,16 @@
+# Negative twin: expects the clock to stand still after 2 s; must fail at step 3.
+# S2-02: SNTP by name over UDP. Build: pio run -e qemu_net_sntp
+board:
+  name: esp32-net-sntp
+  engine: qemu
+  machine: esp32
+  network: user
+firmware: ../.pio/build/qemu_net_sntp/firmware.elf
+timeout: 15s
+services:
+  dns: {names: [pool.ntp.org]}
+  sntp: {time: "2026-11-20T09:00:00Z"}
+steps:
+  - expect: {uart: "NET ip 10\\.0\\.2\\.15", within: 8s}
+  - expect: {uart: "NET time 2026-11-20 09:00:0\\d", within: 6s}
+  - expect: {uart: "NET later 2026-11-20 09:00:0[01]", within: 3s}

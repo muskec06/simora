@@ -289,3 +289,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   spread. The example now waits for the release; the scenario holds the button 100 ms.
 - RTC IO was an unimplemented device: EXT0's pin select (RTC_IO_EXT_WAKEUP0) read back 0. The RTC_CNTL model now
   owns the RTC IO block as plain registers; RTC GPIO n maps to the GPIO of the TRM table (GPIO0 = RTC GPIO 11).
+
+## UDP services (S2-02)
+- slirp's guestfwd is TCP only, and its outbound UDP to 10.0.2.2 lands on fixed host ports (123 needs root and
+  allows one run at a time). QEMU's filter-redirector (net/filter-mirror.c) moves frames instead: on the netdev's
+  rx queue (guest -> slirp) outdev sends every frame to the runner and indev takes back the ones it does not
+  answer; on the tx queue (slirp -> guest) indev injects the answers. Framing: 4-byte big-endian length + frame.
+  `-nic user,id=...` names the netdev for the filters.
+- Answers come from slirp's MAC scheme (52:55 + IPv4 address), so the guest's ARP cache stays consistent; the
+  runner answers ARP for the services' address itself (slirp does so only when a guestfwd uses that address).
+  UDP checksum 0 (none) is accepted by lwIP over IPv4.

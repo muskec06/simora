@@ -8,6 +8,11 @@
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "lwip/sockets.h"
+#ifdef NET_SNTP
+#include <ctime>
+
+#include "esp_netif_sntp.h"
+#endif
 
 #ifndef NET_HOST_PORT
 #define NET_HOST_PORT 8099
@@ -104,14 +109,36 @@ void serve() {
   }
 }
 #endif
+#ifdef NET_SNTP
+// S2-02: SNTP by name (DNS and SNTP both answered by the runner over UDP), then the clock after 2 s.
+void log_time(const char* what) {
+  time_t t = time(nullptr);
+  tm u{};
+  gmtime_r(&t, &u);
+  char text[32];
+  strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &u);
+  vr::log::info("NET %s %s", what, text);
+}
+
+void sntp() {
+  esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+  esp_netif_sntp_init(&cfg);
+  if (esp_netif_sntp_sync_wait(pdMS_TO_TICKS(5000)) != ESP_OK) vr::log::fatal("NET sntp timeout");
+  log_time("time");
+  vr::delay_ms(2000);
+  log_time("later");
+}
+#endif
 }  // namespace
 
 VR_APP() {
   if (!eth_up()) vr::log::fatal("NET ethernet failed");
   for (int i = 0; i < 500 && !g_ip; ++i) vr::delay_ms(10);
   if (!g_ip) vr::log::fatal("NET no ip");
-#ifdef NET_SERVER
+#if defined(NET_SERVER)
   serve();
+#elif defined(NET_SNTP)
+  sntp();
 #else
   http_get();
 #endif

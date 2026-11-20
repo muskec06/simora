@@ -43,7 +43,7 @@
     "services": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Network services the runner hosts next to the firmware (qemu, network: user). Inside the guest: HTTP at 10.0.2.100:80, MQTT at 10.0.2.100:1883.",
+      "description": "Network services the runner hosts next to the firmware (qemu, network: user). Inside the guest: HTTP at 10.0.2.100:80, MQTT at 10.0.2.100:1883, SNTP at 10.0.2.100:123 (UDP), DNS at 10.0.2.3:53 (UDP, slirp's DNS address from its DHCP).",
       "properties": {
         "http": {
           "type": "object",
@@ -96,6 +96,31 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {}
+        },
+        "sntp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "time": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(Z|[+-]\\d\\d:\\d\\d)$",
+              "description": "UTC time at the start of the run (ISO 8601); the server's clock runs with virtual time. Default: the host's time at the start"
+            }
+          }
+        },
+        "dns": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "uniqueItems": true,
+              "description": "names that resolve to the services' address 10.0.2.100; others get NXDOMAIN. Default: every name"
+            }
+          }
         }
       }
     }
