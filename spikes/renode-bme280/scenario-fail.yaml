@@ -1,0 +1,16 @@
+# Negative twin of scenario.yaml: expects H=70.0 after setting 80 %; must fail at step 3.
+board:
+  name: blackpill-bme280
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+  parts:
+    - {name: bme280, model: bme280, bus: i2c1, address: 0x76}
+firmware: .pio/build/renode_f411/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'T=25\.08 P=10065\d H=55\.0', within: 2s}
+  - at: 2s
+    set: {bme280: {temperature_c: 31.5, humidity_pct: 80}}
+  - expect: {uart: 'T=31\.50 P=10065\d H=70\.0', within: 1s}   # wrong on purpose: must fail
+  - expect: {i2c: {device: bme280, write: [0xF4, 0x27]}}

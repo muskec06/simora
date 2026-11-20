@@ -8,8 +8,8 @@ import socketserver
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "models"))
-from bme280 import Bme280  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tezgah import model  # noqa: E402
 
 ADDR = 0x76
 
@@ -73,7 +73,7 @@ def main():
     a = ap.parse_args()
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("127.0.0.1", a.port), Handler) as srv:
-        srv.model = Bme280()
+        srv.model = model.load("bme280")
         if a.chip_id is not None:
             srv.model.chip_id = a.chip_id
             srv.model.reset()

@@ -14,7 +14,7 @@ python3 model_server.py --port "$port" --trace .pio/run/trace.log --raw .pio/run
 srv=$!
 trap 'kill $srv 2>/dev/null' EXIT
 sleep 0.5
-sed -e "s|\$cs|@$(pwd)/SocketI2C.cs|; s|\$elf|@$(pwd)/.pio/build/renode_f411/firmware.elf|; s|\$out|@$out|; s|\$port|$port|" \
+sed -e "s|\$cs|@$(pwd)/../../tezgah/engines/SocketI2C.cs|; s|\$elf|@$(pwd)/.pio/build/renode_f411/firmware.elf|; s|\$out|@$out|; s|\$port|$port|" \
   run.resc > .pio/run/run.resc
 start=$(date +%s)
 timeout 300 "$RENODE" --disable-gui --console --plain -e "include @$(pwd)/.pio/run/run.resc" > .pio/run/renode.log 2>&1 || true

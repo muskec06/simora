@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 — spike
-- **Next task:** S0-03 model format (YAML registers + behaviour), then S0-06 scenario runner
+- **Next task:** S0-04 ESP32 on QEMU and S0-05 LabWired (both need the maintainer's approval to download); meanwhile S0-07 notes
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -11,6 +11,9 @@
 - S0-01: the spike passes 8/8 from this repository.
 - S0-02: Verino's BME280 driver on Renode reads an external Python model over a socket bridge; input
   change and negative twin pass; Renode I2C gaps recorded in docs/lessons.md.
+- S0-03: model format = YAML register file + behaviour class (`tezgah/model.py`, `models/bme280.*`).
+- S0-06: `python -m tezgah run` drives Renode over its monitor, writes `report.json`; scenario and its
+  failing twin checked by `spikes/renode-bme280/check.sh`.
 
 ## Open questions
 

@@ -32,6 +32,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - **Virtual time:** `emulation RunFor "0.3"` then stimuli then `RunFor "8"` works but is coarse; the
   script, not the firmware, decides when input arrives.
   → Tezgah: scenario steps with virtual timestamps, executed by the runner, not hand-written monitor scripts.
+- **Monitor over TCP (`-P port`), found in S0-06:** the monitor speaks telnet. It opens with DO BINARY,
+  WILL ECHO, WILL SGA, WONT LINEMODE and, unanswered, waits about 13 s before the first prompt; answering
+  cut start-up from ~16 s to ~3.5 s (a scenario from 24.8 s to 8.6 s wall). A command sent before the
+  first prompt loses its first characters. `RunFor` in 0.1 s slices costs little (about real time).
+  → Measure start-up separately from run time; a slow start is often a protocol wait, not the engine.
 - **Robustness:** a wall-clock `timeout 300` around the engine and an explicit `DONE n/m` line were needed
   to tell "failed" from "hung" from "never started".
   → Tezgah: every run has a virtual and a wall-clock limit; the report always says which ended it.
@@ -61,6 +66,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Size and behaviour claims were only trusted when measured; a size re-run found a RAM regression that the
   flash-only check had missed.
   → Check every number the product shows (run time, coverage) in CI, not once.
+- A setup error (engine not found) first surfaced as exit 1, the code for "test failed". An agent would
+  have started fixing firmware.
+  → Exit codes: 0 pass, 1 fail, 2 could not run; setup errors never look like test failures.
 - Wrong arguments to a shell glob (`rm sdkconfig.*`) deleted tracked files once; git restored them.
   → Scripts delete exact paths only.
 - Simulators hide hardware facts (DMA, clocks, analogue). Verino's hardware check (A-12) is still needed;

@@ -1,21 +1,26 @@
-"""BME280 device model (Bosch datasheet BST-BME280-DS002, double-precision compensation, section 8.1).
+"""BME280 behaviour (registers in bme280.yaml; Bosch BST-BME280-DS002, double-precision compensation,
+section 8.1).
 
-A register file the firmware reads and writes over I2C. Inputs (temperature_c, pressure_pa,
-humidity_pct) are turned into raw ADC values by inverting the datasheet compensation with the
-model's calibration, so a driver that compensates correctly reads the inputs back (to its own
-float precision). With no input set, the raw values are the reference ones of Verino's native
-driver test, which give T 25.0825 C, P 100 653.267 Pa, H 55.0007 %.
+Inputs (temperature_c, pressure_pa, humidity_pct) are turned into raw ADC values by inverting the
+datasheet compensation with the model's calibration, so a driver that compensates correctly reads the
+inputs back (to its own float precision). With no input set, the raw values are the reference ones of
+Verino's native driver test, which give T 25.0825 C, P 100 653.267 Pa, H 55.0007 %.
 
 Calibration: temperature and pressure from the datasheet example (section 8.2), humidity from a
 typical part; the same numbers as verino-drivers/tests/models/bme280.py.
 """
 import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tezgah.model import RegisterDevice  # noqa: E402
 
 T = (27504, 26435, -1000)
 P = (36477, -10685, 3024, 2855, 140, -7, 15500, -14600, 6000)
 H1, H2, H3, H4, H5, H6 = 75, 362, 0, 313, 50, 30
 REF_ADC = {"t": 519888, "p": 415148, "h": 30000}
-CHIP_ID = 0x60
+NAMES = ("temperature_c", "pressure_pa", "humidity_pct")
 
 
 def compensate(adc_t, adc_p, adc_h):
@@ -51,32 +56,37 @@ def _solve(f, target, lo, hi, increasing):
     return lo
 
 
-class Bme280:
-    def __init__(self):
-        self.chip_id = CHIP_ID
-        self.reset()
+class Bme280(RegisterDevice):
+    chip_id = None   # set to answer another id (negative tests); None keeps the YAML reset value
 
-    def reset(self):
-        self.regs = bytearray(256)
-        self.regs[0xD0] = self.chip_id
+    def on_reset(self):
         cal = struct.pack("<HhhHhhhhhhhh", T[0], T[1], T[2], *P) + bytes([0x00, H1])
-        self.regs[0x88:0x88 + len(cal)] = cal
+        a = self.reg_addr["calib00"]
+        self.regs[a:a + len(cal)] = cal
         e1 = struct.pack("<hB", H2, H3) + bytes([
             (H4 >> 4) & 0xFF, (H4 & 0x0F) | ((H5 & 0x0F) << 4), (H5 >> 4) & 0xFF, H6 & 0xFF])
-        self.regs[0xE1:0xE1 + len(e1)] = e1
-        self.ptr = 0
+        a = self.reg_addr["calib26"]
+        self.regs[a:a + len(e1)] = e1
+        if self.chip_id is not None:
+            self.regs[self.reg_addr["id"]] = self.chip_id
         self.adc = dict(REF_ADC)
         self.inputs = {}
         self._latch()
 
-    # Inputs -> raw ADC values (temperature first: pressure and humidity depend on t_fine).
+    def on_write(self, addr, value):
+        if addr == self.reg_addr["reset"] and value == 0xB6:
+            self.reset()
+        elif addr == self.reg_addr["ctrl_meas"] and (value & 0x03) in (0x01, 0x02):   # forced: one conversion
+            self._latch()
+            self.regs[addr] = value & 0xFC
+
     def set_input(self, name, value):
-        if name not in ("temperature_c", "pressure_pa", "humidity_pct"):
-            raise KeyError(name)
-        if not self.inputs:   # the first input holds the other two at their present values
-            self.inputs = dict(zip(("temperature_c", "pressure_pa", "humidity_pct"), self.expected()))
-        self.inputs[name] = float(value)
-        if "temperature_c" in self.inputs:
+        if not self.inputs and name in NAMES:   # the first input holds the other two at their present values
+            self.inputs = dict(zip(NAMES, self.expected()))
+        super().set_input(name, value)
+
+    def on_input(self, name, value):
+        if "temperature_c" in self.inputs:   # temperature first: pressure and humidity depend on t_fine
             self.adc["t"] = _solve(lambda a: compensate(a, self.adc["p"], self.adc["h"])[0],
                                    self.inputs["temperature_c"], 0, (1 << 20) - 1, True)
         if "pressure_pa" in self.inputs:
@@ -92,33 +102,6 @@ class Bme280:
 
     def _latch(self):
         p, t, h = self.adc["p"], self.adc["t"], self.adc["h"]
-        self.regs[0xF7:0xFF] = bytes([p >> 12, (p >> 4) & 0xFF, (p & 0x0F) << 4,
-                                      t >> 12, (t >> 4) & 0xFF, (t & 0x0F) << 4, h >> 8, h & 0xFF])
-
-    # I2C side: the first written byte sets the register pointer, the rest are written from there.
-    def i2c_write(self, data):
-        if not data:
-            return
-        self.ptr = data[0]
-        for b in data[1:]:
-            if self.ptr == 0xE0 and b == 0xB6:
-                self.reset()
-                continue
-            if self.ptr in (0xF2, 0xF4, 0xF5):
-                self.regs[self.ptr] = b
-                if self.ptr == 0xF4 and (b & 0x03) == 0x01:   # forced mode: one conversion, then sleep
-                    self._latch()
-                    self.regs[0xF4] = b & 0xFC
-            self.ptr = (self.ptr + 1) & 0xFF
-
-    def i2c_read(self, count):
-        out = bytes(self.regs[(self.ptr + i) & 0xFF] for i in range(count))
-        self.ptr = (self.ptr + count) & 0xFF
-        return out
-
-
-if __name__ == "__main__":
-    m = Bme280()
-    print("reference: T=%.4f C  P=%.3f Pa  H=%.4f %%" % m.expected())
-    m.set_input("temperature_c", 31.5)
-    print("set 31.5 C: T=%.4f C  P=%.3f Pa  H=%.4f %%" % m.expected(), m.adc)
+        a = self.reg_addr["data"]
+        self.regs[a:a + 8] = bytes([p >> 12, (p >> 4) & 0xFF, (p & 0x0F) << 4,
+                                    t >> 12, (t >> 4) & 0xFF, (t & 0x0F) << 4, h >> 8, h & 0xFF])

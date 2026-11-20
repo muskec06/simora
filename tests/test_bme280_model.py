@@ -5,19 +5,27 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "models"))
-import bme280  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tezgah import model  # noqa: E402
+
+
+def new(**attrs):
+    m = model.load("bme280")
+    for k, v in attrs.items():
+        setattr(m, k, v)
+    m.reset()
+    return m
 
 
 def test_reference_values_match_verino_native_test():
-    t, p, h = bme280.Bme280().expected()
+    t, p, h = new().expected()
     assert t == pytest.approx(25.0825, abs=1e-4)
     assert p == pytest.approx(100653.267, abs=1e-3)
     assert h == pytest.approx(55.0007, abs=1e-4)
 
 
 def test_reference_registers_match_verino_replay_script():
-    m = bme280.Bme280()
+    m = new()
     m.i2c_write(bytes([0x88]))
     assert m.i2c_read(26).hex(" ").upper() == \
         "70 6B 43 67 18 FC 7D 8E 43 D6 D0 0B 27 0B 8C 00 F9 FF 8C 3C F8 C6 70 17 00 4B"
@@ -29,7 +37,7 @@ def test_reference_registers_match_verino_replay_script():
     ("temperature_c", 31.5, 0, 0.01), ("temperature_c", -10.0, 0, 0.01),
     ("pressure_pa", 95000.0, 1, 0.5), ("humidity_pct", 80.0, 2, 0.01)])
 def test_inputs_round_trip_and_hold_the_others(name, value, index, tol):
-    m = bme280.Bme280()
+    m = new()
     before = m.expected()
     m.set_input(name, value)
     after = m.expected()
@@ -41,11 +49,13 @@ def test_inputs_round_trip_and_hold_the_others(name, value, index, tol):
 
 def test_unknown_input_is_refused():
     with pytest.raises(KeyError):
-        bme280.Bme280().set_input("altitude_m", 100)
+        new().set_input("altitude_m", 100)
+    with pytest.raises(ValueError):          # outside the operating range in bme280.yaml
+        new().set_input("temperature_c", 120)
 
 
 def test_register_pointer_and_writes():
-    m = bme280.Bme280()
+    m = new()
     m.i2c_write(bytes([0xF4, 0x27, 0xA0]))   # F4 then F5, auto-increment
     assert m.regs[0xF4] == 0x27 and m.regs[0xF5] == 0xA0
     m.i2c_write(bytes([0xD0, 0x55]))         # chip id is read-only
@@ -54,7 +64,7 @@ def test_register_pointer_and_writes():
 
 
 def test_forced_mode_returns_to_sleep_and_soft_reset():
-    m = bme280.Bme280()
+    m = new()
     m.i2c_write(bytes([0xF4, 0x25]))
     assert m.regs[0xF4] & 0x03 == 0          # one conversion, then sleep
     m.set_input("temperature_c", 40.0)
@@ -63,8 +73,6 @@ def test_forced_mode_returns_to_sleep_and_soft_reset():
 
 
 def test_negative_twin_wrong_chip_id():
-    m = bme280.Bme280()
-    m.chip_id = 0x58
-    m.reset()
+    m = new(chip_id=0x58)
     m.i2c_write(bytes([0xD0]))
     assert m.i2c_read(1) == bytes([0x58])

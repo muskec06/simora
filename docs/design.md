@@ -73,6 +73,9 @@ board.yaml ────┘        │                 ▲               │ CPU 
 
 ## 4. Formats (first drafts, fixed in S1)
 
+Working versions: `spikes/renode-bme280/scenario.yaml`, `models/bme280.yaml`, and the report written by
+`python -m tezgah run`. The examples below are the target shape.
+
 Scenario:
 
 ```yaml

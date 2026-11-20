@@ -1,0 +1,20 @@
+# BME280 humidity / pressure / temperature sensor. Source: Bosch BST-BME280-DS002, section 5 (memory map).
+name: bme280
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x76, 0x77], auto_increment: true}
+registers:
+  - {addr: 0x88, name: calib00, size: 26, access: ro}   # filled from the calibration in the behaviour file
+  - {addr: 0xD0, name: id, reset: 0x60, access: ro}
+  - {addr: 0xE0, name: reset, access: wo}                # 0xB6: soft reset
+  - {addr: 0xE1, name: calib26, size: 7, access: ro}
+  - {addr: 0xF2, name: ctrl_hum, access: rw}
+  - {addr: 0xF3, name: status, access: ro}
+  - {addr: 0xF4, name: ctrl_meas, access: rw}            # mode bits 1:0, 01/10 = forced
+  - {addr: 0xF5, name: config, access: rw}
+  - {addr: 0xF7, name: data, size: 8, access: ro}        # press[3] temp[3] hum[2], raw ADC values
+inputs:                                                  # operating range, datasheet table 1
+  temperature_c: {unit: C, range: [-40, 85]}
+  pressure_pa: {unit: Pa, range: [30000, 110000]}
+  humidity_pct: {unit: "%", range: [0, 100]}
+behaviour: bme280.py:Bme280
