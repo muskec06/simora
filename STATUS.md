@@ -37,6 +37,7 @@
 - S2-01b: ESP32 pin wake-up in QEMU (EXT0, EXT1, GPIO); Verino's sleep example has a button scenario.
 - S2-02: UDP services over QEMU filter-redirectors: SNTP and DNS stubs (`spikes/net-esp32` sntp scenario).
 - S2-03: ESP32 RMT transmitter in QEMU; `expect: ws2812` decodes LED frames from the pin (`spikes/ws2812`).
+- S2-09: STM32F4 flash store and STOP-mode sleep run in Renode (reset macro, RTC wake-up on EXTI 22).
 
 ## Open questions
 

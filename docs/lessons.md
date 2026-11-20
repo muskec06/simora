@@ -313,3 +313,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   `sysbus LoadELF <firmware>`: vectors and code come back, flash outside the ELF (a settings store) is kept.
 - Renode's flash starts as zeros, not 0xFF: a flash store must not take an all-zero sector for written data
   (Verino's store checks for its magic word and erases on first use).
+- STOP mode wake-up by the RTC timer: STM32F4_RTC sets WUTF but its WakeupIRQ is unconnected in stm32f4.repl,
+  so nothing reached the NVIC and WFI waited forever. The overlay now has `rtc: WakeupIRQ -> exti@22`.

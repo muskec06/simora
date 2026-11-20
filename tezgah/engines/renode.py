@@ -78,6 +78,9 @@ class Renode:
                 self.cmd(f"include @{STM32F4_ADC}")
                 self.adc = True
                 repl += "adc1: Analog.TezgahStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
+                # The RTC wake-up timer reaches the NVIC through EXTI line 22 (RTC_WKUP), as on the chip; the
+                # platform leaves WakeupIRQ unconnected, so STOP mode never ended by the timer.
+                repl += "\nrtc:\n    WakeupIRQ -> exti@22\n"
             repl += "".join(f"\ngpioPort{p}:\n    [0-15] -> syscfg#{ord(p) - ord('A')}@[0-15]\n" for p in ports)
             (out / "syscfg.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'syscfg.repl'}")
