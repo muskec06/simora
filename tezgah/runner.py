@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from . import __version__, model
+from .check import FORMAT, check
 from .bridge import ModelServer
 from .engines import qemu, renode
 from .engines.renode import EngineError
@@ -30,13 +31,19 @@ def seconds(v) -> float:
     return float(m.group(1)) / (1000.0 if m.group(2) == "ms" else 1.0)
 
 
+class ScenarioError(ValueError):
+    def __init__(self, problems: list):
+        super().__init__(f"{len(problems)} problem(s) in the scenario: " + "; ".join(problems))
+        self.problems = problems
+
+
 class Run:
     def __init__(self, scenario: Path, out: Path, exe: str | None = None):
         self.path = scenario.resolve()
         self.base = self.path.parent
-        self.sc = yaml.safe_load(self.path.read_text())
-        board = self.sc["board"]
-        self.board = board if isinstance(board, dict) else yaml.safe_load((self.base / board).read_text())
+        self.sc, self.board, problems = check(self.path)
+        if problems:
+            raise ScenarioError(problems)
         self.out = out
         out.mkdir(parents=True, exist_ok=True)
         kind = self.board.get("engine", "renode")
@@ -174,8 +181,16 @@ def _describe(st: dict) -> str:
 
 def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     wall = time.time()
-    r = Run(scenario, out, exe)
-    report = {"tezgah": __version__, "scenario": str(scenario), "result": "error"}
+    try:
+        r = Run(scenario, out, exe)
+    except ScenarioError as ex:   # nothing ran: still write a report, so an agent reads one place
+        out.mkdir(parents=True, exist_ok=True)
+        report = {"tezgah": __version__, "format": FORMAT, "scenario": str(scenario), "result": "error",
+                  "error": str(ex), "problems": ex.problems, "time_virtual_s": 0.0,
+                  "time_wall_s": round(time.time() - wall, 2)}
+        (out / "report.json").write_text(json.dumps(report, indent=1) + "\n")
+        return report
+    report = {"tezgah": __version__, "format": FORMAT, "scenario": str(scenario), "result": "error"}
     try:
         r.start()
         steps = r.steps()

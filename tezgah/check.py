@@ -1,0 +1,140 @@
+"""Scenario check: JSON Schema (schemas/) plus what a schema cannot say.
+
+Each problem is one line that names the place ("steps[2].set.bme280.temperature_c") and what to change,
+so a person or an agent can fix the file without reading this code. `tezgah check` and every run use it;
+a run with problems stops before the engine starts (exit 2).
+"""
+import json
+import re
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
+FORMAT = 1
+
+
+def _validator(name: str) -> Draft202012Validator:
+    resources = []
+    for f in SCHEMAS.glob("*.schema.json"):
+        schema = json.loads(f.read_text())
+        resources += [(f.name, Resource.from_contents(schema)), (schema["$id"], Resource.from_contents(schema))]
+    registry = Registry().with_resources(resources)
+    return Draft202012Validator(json.loads((SCHEMAS / f"{name}.schema.json").read_text()), registry=registry)
+
+
+def _where(path) -> str:
+    out = ""
+    for p in path:
+        out += f"[{p}]" if isinstance(p, int) else (f".{p}" if out else str(p))
+    return out or "(top level)"
+
+
+def schema_problems(data, name: str) -> list:
+    errors = sorted(_validator(name).iter_errors(data), key=lambda e: list(e.absolute_path))
+    out = []
+    for e in errors:
+        # oneOf/anyOf: a branch that failed on the type itself is the wrong branch; among the others the
+        # deepest error says what is really wrong
+        best = e
+        while best.context:
+            relevant = [c for c in best.context if not (c.validator == "type" and
+                                                        list(c.absolute_path) == list(best.absolute_path))] or best.context
+            best = max(relevant, key=lambda c: len(list(c.absolute_path)))
+        msg = best.message
+        if best.validator == "additionalProperties":
+            msg = msg.replace("Additional properties are not allowed", "unknown key")
+        out.append(f"{_where(best.absolute_path)}: {msg}")
+    return out
+
+
+def load_board(sc: dict, base: Path):
+    b = sc.get("board")
+    if isinstance(b, str):
+        path = base / b
+        if not path.exists():
+            return None, [f"board: file {b} not found"]
+        return yaml.safe_load(path.read_text()), []
+    return b, []
+
+
+def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, list]:
+    """Returns (scenario, board, problems)."""
+    from . import model   # late: model imports yaml only
+    models_dir = models_dir or model.MODELS
+    try:
+        sc = yaml.safe_load(scenario.read_text())
+    except (OSError, yaml.YAMLError) as ex:
+        return {}, {}, [f"{scenario}: cannot read: {ex}"]
+    if not isinstance(sc, dict):
+        return {}, {}, ["(top level): a scenario is a mapping with board, firmware and steps"]
+    problems = schema_problems(sc, "scenario")
+    board, p = load_board(sc, scenario.parent)
+    problems += p
+    if isinstance(sc.get("board"), str) and isinstance(board, dict):
+        problems += [f"board ({sc['board']}).{x}" for x in schema_problems(board, "board")]
+    if problems or not isinstance(board, dict):
+        return sc, board or {}, problems
+
+    # parts: models exist, inputs exist and are in range
+    specs = {}
+    for i, part in enumerate(board.get("parts", [])):
+        f = models_dir / f"{part['model']}.yaml"
+        if not f.exists():
+            known = ", ".join(sorted(x.stem for x in models_dir.glob("*.yaml")))
+            problems.append(f"board.parts[{i}].model: no model {part['model']!r} (known: {known})")
+            continue
+        specs[part["name"]] = yaml.safe_load(f.read_text())
+        problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
+    names = [p["name"] for p in board.get("parts", [])]
+    for dup in {n for n in names if names.count(n) > 1}:
+        problems.append(f"board.parts: name {dup!r} used twice")
+
+    # firmware
+    fw = scenario.parent / sc["firmware"]
+    if not fw.exists():
+        problems.append(f"firmware: {sc['firmware']} not found (build it first)")
+
+    # steps
+    last_at = 0.0
+    from .runner import seconds
+    for i, st in enumerate(sc["steps"]):
+        where = f"steps[{i}]"
+        if "at" in st:
+            at = seconds(st["at"])
+            if at < last_at:
+                problems.append(f"{where}.at: {st['at']} is earlier than a previous step ({last_at:g} s); "
+                                f"steps run in order")
+            last_at = max(last_at, at)
+        for part, inputs in st.get("set", {}).items():
+            if part not in specs and part not in names:
+                problems.append(f"{where}.set.{part}: no part {part!r} on the board (parts: {', '.join(names) or 'none'})")
+            elif part in specs:
+                problems += _inputs(specs[part], inputs, f"{where}.set.{part}")
+        e = st.get("expect", {})
+        if "uart" in e:
+            try:
+                re.compile(e["uart"])
+            except re.error as ex:
+                problems.append(f"{where}.expect.uart: not a valid regular expression: {ex}")
+        if "i2c" in e and e["i2c"]["device"] not in names:
+            problems.append(f"{where}.expect.i2c.device: no part {e['i2c']['device']!r} on the board "
+                            f"(parts: {', '.join(names) or 'none'})")
+    if "timeout" in sc and seconds(sc["timeout"]) < last_at:
+        problems.append(f"timeout: {sc['timeout']} ends before the last step's at ({last_at:g} s)")
+    return sc, board, problems
+
+
+def _inputs(spec: dict, values: dict, where: str) -> list:
+    out, known = [], spec.get("inputs", {})
+    for name, v in values.items():
+        if name not in known:
+            out.append(f"{where}.{name}: {spec['name']} has no input {name!r} (inputs: {', '.join(known)})")
+            continue
+        lo, hi = known[name].get("range", [float("-inf"), float("inf")])
+        if not lo <= v <= hi:
+            unit = known[name].get("unit", "")
+            out.append(f"{where}.{name}: {v} is outside {lo}..{hi} {unit}".rstrip())
+    return out

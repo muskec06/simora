@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tezgah.dev/schemas/report.schema.json",
+  "title": "Tezgah report",
+  "description": "Result of one scenario run (report.json). Exit code: 0 pass, 1 fail, 2 error.",
+  "type": "object",
+  "required": ["tezgah", "format", "scenario", "result", "time_virtual_s", "time_wall_s"],
+  "properties": {
+    "tezgah": {"type": "string"},
+    "format": {"const": 1},
+    "scenario": {"type": "string"},
+    "result": {"enum": ["pass", "fail", "error"]},
+    "error": {"type": "string", "description": "why the run could not start or finish (result error)"},
+    "problems": {"type": "array", "items": {"type": "string"},
+                 "description": "scenario check problems (result error)"},
+    "engine": {"type": ["string", "null"]},
+    "board": {"type": ["string", "null"]},
+    "time_virtual_s": {"type": "number"},
+    "time_wall_s": {"type": "number"},
+    "models": {"type": "object", "additionalProperties": {"type": ["string", "null"]}},
+    "uart_tail": {"type": "array", "items": {"type": "string"}},
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["n", "step", "result"],
+        "properties": {
+          "n": {"type": "integer", "minimum": 1},
+          "step": {"type": "string"},
+          "result": {"enum": ["pass", "fail", "done", "skipped"]},
+          "at_s": {"type": "number"},
+          "line": {"type": "string"},
+          "seen": {"type": "array", "items": {"type": "string"}},
+          "hint": {"type": "string"}
+        }
+      }
+    }
+  }
+}

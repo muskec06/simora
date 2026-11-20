@@ -76,8 +76,9 @@ board.yaml ────┘        │                 ▲               │ CPU 
 
 ## 4. Formats (first drafts, fixed in S1)
 
-Working versions: `spikes/bme280/scenario.yaml`, `models/bme280.yaml`, and the report written by
-`python -m tezgah run`. The examples below are the target shape.
+Fixed in S1-01 as JSON Schema (format 1): `schemas/scenario.schema.json`, `schemas/board.schema.json`,
+`schemas/report.schema.json`. `python -m tezgah check` validates a scenario and its board against them and
+against the model files. The examples below were the S0 drafts; the schemas are authoritative.
 
 Scenario:
 

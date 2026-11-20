@@ -1,0 +1,108 @@
+"""Scenario check: every kind of mistake is reported once, with its place and what to change."""
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tezgah.check import check, schema_problems  # noqa: E402
+from tezgah.runner import run  # noqa: E402
+
+GOOD = {
+    "board": {"name": "bp", "engine": "renode", "platform": "platforms/cpus/stm32f4.repl", "uart": "usart1",
+              "parts": [{"name": "bme280", "model": "bme280", "bus": "i2c1", "address": 0x76}]},
+    "firmware": "fw.elf",
+    "timeout": "8s",
+    "steps": [
+        {"expect": {"uart": r"T=25\.08", "within": "2s"}},
+        {"at": "2s", "set": {"bme280": {"temperature_c": 31.5}}},
+        {"expect": {"i2c": {"device": "bme280", "write": [0xF4, 0x27]}}},
+    ],
+}
+
+
+def problems_for(tmp_path, mutate=None, firmware=True):
+    sc = copy.deepcopy(GOOD)
+    if mutate:
+        mutate(sc)
+    if firmware:
+        (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
+    f = tmp_path / "s.yaml"
+    f.write_text(yaml.safe_dump(sc))
+    return check(f)[2]
+
+
+def test_good_scenario_has_no_problems(tmp_path):
+    assert problems_for(tmp_path) == []
+
+
+@pytest.mark.parametrize("mutate,expected", [
+    (lambda s: s["steps"][0].update(expct={}), "steps[0]: unknown key ('expct' was unexpected)"),
+    (lambda s: s["steps"][1].update(at="2 seconds"), "steps[1].at: '2 seconds' does not match"),
+    (lambda s: s["board"].pop("uart"), "board: 'uart' is a required property"),
+    (lambda s: s["board"]["parts"][0].update(address=0x80), "board.parts[0].address: 128 is greater than the maximum of 119"),
+    (lambda s: s["board"]["parts"][0].update(bus="spi1"), "board.parts[0].bus: 'spi1' does not match"),
+    (lambda s: s["steps"][2]["expect"]["i2c"].update(write=[300]), "steps[2].expect.i2c.write[0]: 300 is greater than the maximum of 255"),
+])
+def test_schema_problems_name_the_place(tmp_path, mutate, expected):
+    ps = problems_for(tmp_path, mutate)
+    assert len(ps) == 1 and ps[0].startswith(expected), ps
+
+
+@pytest.mark.parametrize("mutate,expected", [
+    (lambda s: s["steps"][1]["set"].update(bmp180={"temperature_c": 1}),
+     "steps[1].set.bmp180: no part 'bmp180' on the board (parts: bme280)"),
+    (lambda s: s["steps"][1]["set"]["bme280"].update(temperature_c=120),
+     "steps[1].set.bme280.temperature_c: 120 is outside -40..85 C"),
+    (lambda s: s["steps"][1]["set"]["bme280"].update(altitude_m=3),
+     "steps[1].set.bme280.altitude_m: bme280 has no input 'altitude_m' (inputs: temperature_c, pressure_pa, humidity_pct)"),
+    (lambda s: s["steps"][0]["expect"].update(uart="T=(25"),
+     "steps[0].expect.uart: not a valid regular expression"),
+    (lambda s: s["steps"].append({"at": "1s", "set": {"bme280": {"humidity_pct": 50}}}),
+     "steps[3].at: 1s is earlier than a previous step (2 s); steps run in order"),
+    (lambda s: s["board"]["parts"][0].update(model="bme999"), "board.parts[0].model: no model 'bme999' (known: bme280)"),
+    (lambda s: s["steps"][2]["expect"]["i2c"].update(device="oled"),
+     "steps[2].expect.i2c.device: no part 'oled' on the board (parts: bme280)"),
+    (lambda s: s.update(timeout="1s"), "timeout: 1s ends before the last step's at (2 s)"),
+    (lambda s: s["board"]["parts"][0].update(set={"humidity_pct": 101}), "board.parts[0].set.humidity_pct: 101 is outside 0..100 %"),
+])
+def test_semantic_problems(tmp_path, mutate, expected):
+    ps = problems_for(tmp_path, mutate)
+    assert len(ps) == 1 and ps[0].startswith(expected), ps
+
+
+def test_missing_firmware(tmp_path):
+    assert problems_for(tmp_path, firmware=False) == ["firmware: fw.elf not found (build it first)"]
+
+
+def test_qemu_board_rejects_renode_keys():
+    board = {"engine": "qemu", "platform": "x.repl"}
+    assert schema_problems(board, "board") != []
+    assert schema_problems({"engine": "qemu", "machine": "esp32", "icount": 3}, "board") == []
+
+
+def test_error_report_written_and_valid(tmp_path):
+    sc = copy.deepcopy(GOOD)
+    sc["steps"][0]["expct"] = {}
+    f = tmp_path / "s.yaml"
+    f.write_text(yaml.safe_dump(sc))
+    (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
+    rep = run(f, tmp_path / "out", exe="/nonexistent")
+    assert rep["result"] == "error" and rep["problems"][0].startswith("steps[0]: unknown key")
+    on_disk = json.loads((tmp_path / "out" / "report.json").read_text())
+    assert schema_problems(on_disk, "report") == []
+
+
+def test_full_report_shape_is_valid():
+    rep = {"tezgah": "0.0.1", "format": 1, "scenario": "s.yaml", "result": "fail", "engine": "renode",
+           "board": "bp", "time_virtual_s": 3.0, "time_wall_s": 9.5, "models": {"bme280": "0.1.0"},
+           "uart_tail": ["T=31.50"],
+           "steps": [{"n": 1, "step": "uart /x/", "result": "pass", "at_s": 0.7, "line": "x"},
+                     {"n": 2, "step": "uart /y/", "result": "fail", "at_s": 3.0, "seen": ["x"], "hint": "h"},
+                     {"n": 3, "step": "i2c", "result": "skipped"}]}
+    assert schema_problems(rep, "report") == []
+    rep["result"] = "maybe"
+    assert schema_problems(rep, "report") == ["result: 'maybe' is not one of ['pass', 'fail', 'error']"]

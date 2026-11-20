@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-01 formats fixed (JSON Schema, `tezgah check`)
+- **Next task:** S1-02 engine hardening (QEMU -icount, versions in reports, bridge probes)
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -18,6 +18,7 @@
   and scenario steps pass on STM32/Renode and ESP32/QEMU (`spikes/bme280/check.sh`).
 - S0-05: LabWired 0.26.0 runs the STM32 build with its own BME280 model; not the ESP-IDF build.
 - S0-07: `docs/s0-findings.md`: engines compared, decisions T-009..T-011, product recommendation.
+- S1-01: formats fixed as JSON Schema; `tezgah check` and a check before every run.
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tezgah.dev/schemas/board.schema.json",
+  "title": "Tezgah board",
+  "description": "A simulated board: which engine runs which chip, and the device models wired to it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["engine"],
+  "properties": {
+    "name": {"type": "string", "description": "Shown in reports."},
+    "engine": {"enum": ["renode", "qemu"]},
+    "platform": {"type": "string", "description": "renode: platform description, e.g. platforms/cpus/stm32f4.repl"},
+    "uart": {"type": "string", "description": "renode: the log UART, e.g. usart1"},
+    "machine": {"enum": ["esp32"], "description": "qemu: the machine (default esp32)"},
+    "icount": {"type": "integer", "minimum": 0, "maximum": 10,
+               "description": "qemu: -icount shift (deterministic time); leave out for host-paced time"},
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "model", "bus", "address"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "model": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "models/<model>.yaml"},
+          "bus": {"type": "string", "pattern": "^i2c[0-9]$"},
+          "address": {"type": "integer", "minimum": 8, "maximum": 119},
+          "set": {"type": "object", "additionalProperties": {"type": "number"},
+                  "description": "input values at start"}
+        }
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"engine": {"const": "renode"}}}, "then": {"required": ["platform", "uart"]}},
+    {"if": {"properties": {"engine": {"const": "qemu"}}},
+     "then": {"not": {"anyOf": [{"required": ["platform"]}, {"required": ["uart"]}]}}}
+  ]
+}

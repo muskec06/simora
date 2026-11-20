@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tezgah.dev/schemas/scenario.schema.json",
+  "title": "Tezgah scenario",
+  "description": "Firmware on a board, and a timeline of inputs and expectations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["board", "firmware", "steps"],
+  "properties": {
+    "format": {"const": 1, "description": "Scenario format version (default 1)."},
+    "board": {"oneOf": [{"type": "string", "description": "path to a board file"},
+                        {"$ref": "board.schema.json"}]},
+    "firmware": {"type": "string", "description": "ELF path, relative to the scenario file"},
+    "timeout": {"$ref": "#/$defs/duration"},
+    "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}}
+  },
+  "$defs": {
+    "duration": {
+      "description": "Seconds as a number, or a string such as 2s or 500ms.",
+      "oneOf": [{"type": "number", "minimum": 0},
+                {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s)?$"}]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "at": {"$ref": "#/$defs/duration", "description": "wait until this virtual time"},
+        "set": {"type": "object", "minProperties": 1,
+                "additionalProperties": {"type": "object", "minProperties": 1,
+                                         "additionalProperties": {"type": "number"}},
+                "description": "part -> {input: value}"},
+        "expect": {"oneOf": [{"$ref": "#/$defs/expect_uart"}, {"$ref": "#/$defs/expect_i2c"}]}
+      },
+      "anyOf": [{"required": ["set"]}, {"required": ["expect"]}]
+    },
+    "expect_uart": {
+      "type": "object", "additionalProperties": false, "required": ["uart"],
+      "properties": {
+        "uart": {"type": "string", "description": "regular expression searched in each line"},
+        "within": {"$ref": "#/$defs/duration"},
+        "new": {"type": "boolean", "description": "only lines after the step starts (default true)"}
+      }
+    },
+    "expect_i2c": {
+      "type": "object", "additionalProperties": false, "required": ["i2c"],
+      "properties": {
+        "i2c": {
+          "type": "object", "additionalProperties": false, "required": ["device", "write"],
+          "properties": {
+            "device": {"type": "string"},
+            "write": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0, "maximum": 255}},
+            "any_time": {"type": "boolean", "description": "also writes before the step (default true)"}
+          }
+        },
+        "within": {"$ref": "#/$defs/duration"}
+      }
+    }
+  }
+}
