@@ -62,7 +62,9 @@ class Run:
         self.pin_events, self.pin_level = [], {}   # (pin, level, at_s, previous level or None)
         steps = self.sc.get("steps", [])
         self.watch = list(dict.fromkeys(st["expect"]["pin"]["name"] for st in steps if "pin" in st.get("expect", {})))
-        self.uses_pins = bool(self.watch) or any("drive" in st for st in steps)
+        self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
+                      for line, pin in p.get("lines", {}).items()]   # model line -> board pin
+        self.uses_pins = bool(self.watch) or any("drive" in st for st in steps) or bool(self.wired)
 
     # --- engine time and output ---
     def _read_uart(self):
@@ -86,6 +88,20 @@ class Run:
             dt -= d
             self._read_uart()
             self._read_pins()
+            self._drive_lines()
+
+    def _drive_lines(self):
+        """Model lines (data ready, interrupt) reach the board's pins between slices. A line the firmware's
+        read pulled low is driven low first, then time passes for the model (tick): a new sample raises it
+        again, so the firmware sees a rising edge per sample."""
+        for tick in (False, True):
+            for part, line, pin in self.wired:
+                with self.parts[part].lock:
+                    if tick:
+                        self.models[part].tick()
+                    changes = dict(self.models[part].line_changes())
+                if line in changes:
+                    self.engine.drive(pin, changes[line])
 
     def _read_pins(self):
         if not self.uses_pins:
@@ -129,6 +145,18 @@ class Run:
         self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
                                       forwards=forwards, **extra)
         self.engine_version = self.engine.version
+        for part, line, pin in self.wired:   # the level the model holds at power-up
+            self.models[part].line_changes()
+            self.engine.drive(pin, self.models[part].lines.get(line, 0))
+
+    def save_displays(self) -> dict:
+        out = {}
+        for name, m in self.models.items():
+            if hasattr(m, "png"):
+                m.png(self.out / f"{name}.png")
+                out[name] = {"png": f"{name}.png", "width": m.w, "height": m.mux, "on": m.on,
+                             "lit": m.lit(), "sha256": m.bitmap_sha256()}
+        return out
 
     # --- steps ---
     def _expect(self, e: dict, mark: int, tmark: int):
@@ -147,6 +175,14 @@ class Run:
                 if line == want or line.startswith(want + " "):
                     return True, {"at_s": at, "line": line}
             return False, None
+        if "display" in e:
+            want = e["display"]
+            m = self.models[want["device"]]
+            lit = m.lit(want.get("region"))
+            lo, hi = want.get("lit", {}).get("min", 0), want.get("lit", {}).get("max", float("inf"))
+            ok = (("powered" not in want or m.on == want["powered"]) and lo <= lit <= hi
+                  and ("sha256" not in want or m.bitmap_sha256() == want["sha256"]))
+            return (True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {lit} lit pixels"}) if ok else (False, None)
         if "spi" in e:
             spec = e["spi"]
             want = "T " + " ".join(f"{b:02X}" for b in spec["write"])
@@ -210,6 +246,12 @@ class Run:
             if not b.messages:
                 return f"no client published (clients connected: {len(b.clients)}; broker at 10.0.2.100:1883)"
             return "messages seen: " + "; ".join(f"{m['topic']}={m['payload']}" for m in b.messages[-5:])
+        if "display" in e:
+            want, m = e["display"], self.models[e["display"]["device"]]
+            shown = f"{'on' if m.on else 'off'}, {m.lit(want.get('region'))} lit pixels"
+            if "sha256" in want and m.bitmap_sha256() != want["sha256"]:
+                shown += f", picture sha256 {m.bitmap_sha256()[:16]}... (wanted {want['sha256'][:16]}...)"
+            return f"{want['device']} shows: {shown}; the firmware may not have written it yet, or wrote another picture"
         if "spi" in e:
             part = self.parts[e["spi"]["device"]]
             cycles = [l.split(" > ")[0][2:] for _, l in part.trace]
@@ -295,6 +337,9 @@ def _describe(st: dict) -> str:
         e = st["expect"]
         if "uart" in e:
             return f"uart /{e['uart']}/" + (f" within {e['within']}" if "within" in e else "")
+        if "display" in e:
+            d = e["display"]
+            return f"display {d['device']}" + "".join(f" {k} {d[k]}" for k in ("powered", "lit", "sha256") if k in d)
         for kind in ("i2c", "spi"):
             if kind in e:
                 return f"{kind} {e[kind]['device']} write " + " ".join(f"{b:02X}" for b in e[kind]["write"])
@@ -341,9 +386,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         if hasattr(r, "engine"):
             r.engine.close()
         r._read_uart()
+        displays = r.save_displays()
         for s in list(r.parts.values()) + list(r.spi_buses.values()) + list(r.services.values()):
             s.close()
-    report.update(engine=getattr(r, "engine_version", None), board=r.board.get("name"),
+    report.update(engine=getattr(r, "engine_version", None), **({"displays": displays} if displays else {}), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
                   models={k: m.spec.get("version") for k, m in r.models.items()},
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}

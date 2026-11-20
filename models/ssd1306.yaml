@@ -1,0 +1,9 @@
+# SSD1306 128x64 monochrome OLED controller on I2C. Source: Solomon Systech SSD1306 datasheet rev 1.1,
+# section 8 (command table) and 8.1.5 (I2C interface). 128x32 and 64x48 panels use the same controller; the
+# multiplex ratio command (A8h) sets the visible height.
+name: ssd1306
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x3C, 0x3D]}
+display: {width: 128, height: 64}
+behaviour: ssd1306.py:Ssd1306

@@ -1,0 +1,25 @@
+# LIS3DH 3-axis accelerometer. Source: ST DS11486 rev 2, section 8 (register mapping) and 3.2.1 (sensitivity).
+name: lis3dh
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x18, 0x19], increment_bit: 0x80}
+  spi: {read_bit: 0x80, increment_bit: 0x40, mode: 3}
+registers:
+  - {addr: 0x0F, name: who_am_i, reset: 0x33, access: ro}
+  - {addr: 0x1F, name: temp_cfg_reg, access: rw}
+  - {addr: 0x20, name: ctrl_reg1, reset: 0x07, access: rw}   # ODR 7:4, LPen 3, Zen/Yen/Xen 2:0
+  - {addr: 0x21, name: ctrl_reg2, access: rw}
+  - {addr: 0x22, name: ctrl_reg3, access: rw}                # I1_ZYXDA = bit 4: data ready on INT1
+  - {addr: 0x23, name: ctrl_reg4, access: rw}                # BDU 7, FS 5:4, HR 3
+  - {addr: 0x24, name: ctrl_reg5, access: rw}
+  - {addr: 0x25, name: ctrl_reg6, access: rw}
+  - {addr: 0x26, name: reference, access: rw}
+  - {addr: 0x27, name: status_reg, access: ro}               # ZYXDA = bit 3
+  - {addr: 0x28, name: out_x_l, size: 6, access: ro}         # X, Y, Z as little-endian int16, left-justified
+inputs:                                                      # acceleration in milli-g, full scale +-16 g
+  x_mg: {unit: mg, range: [-16000, 16000]}
+  y_mg: {unit: mg, range: [-16000, 16000]}
+  z_mg: {unit: mg, range: [-16000, 16000]}
+lines:
+  int1: {description: "INT1 pin; follows ZYXDA when CTRL_REG3.I1_ZYXDA is set (active high)"}
+behaviour: lis3dh.py:Lis3dh

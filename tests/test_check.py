@@ -63,7 +63,7 @@ def test_schema_problems_name_the_place(tmp_path, mutate, expected):
      "steps[0].expect.uart: not a valid regular expression"),
     (lambda s: s["steps"].append({"at": "1s", "set": {"bme280": {"humidity_pct": 50}}}),
      "steps[3].at: 1s is earlier than a previous step (2 s); steps run in order"),
-    (lambda s: s["board"]["parts"][0].update(model="bme999"), "board.parts[0].model: no model 'bme999' (known: bme280, mcp3008, w25q32)"),
+    (lambda s: s["board"]["parts"][0].update(model="bme999"), "board.parts[0].model: no model 'bme999' (known: bme280,"),
     (lambda s: s["steps"][2]["expect"]["i2c"].update(device="oled"),
      "steps[2].expect.i2c.device: no part 'oled' on the board (parts: bme280)"),
     (lambda s: s.update(timeout="1s"), "timeout: 1s ends before the last step's at (2 s)"),
@@ -105,6 +105,37 @@ def test_qemu_spi_bus_names(tmp_path):
         s["steps"] = s["steps"][:1]
     assert problems_for(tmp_path, mutate) == [
         "board.parts[0].bus: spi1 is not a SPI bus of the qemu board (use spi2 or spi3)"]
+
+
+def _accel_board(s, line="int1", pin="PA3"):
+    s["board"]["parts"].append({"name": "accel", "model": "lis3dh", "bus": "i2c1", "address": 0x18,
+                                "lines": {line: pin}})
+
+
+@pytest.mark.parametrize("line,pin,expected", [
+    ("int2", "PA3", "board.parts[1].lines.int2: lis3dh has no line 'int2' (lines: int1)"),
+    ("int1", "GPIO4", "board.parts[1].lines.int1: 'GPIO4' is not a pin of a renode board (PA0..PH15)"),
+])
+def test_line_wiring_problems(tmp_path, line, pin, expected):
+    ps = problems_for(tmp_path, lambda s: _accel_board(s, line, pin))
+    assert ps and ps[0].startswith(expected), ps
+
+
+def test_line_wiring_ok(tmp_path):
+    assert problems_for(tmp_path, _accel_board) == []
+
+
+def test_display_expectation_checks(tmp_path):
+    def add(expect):
+        def mutate(s):
+            s["board"]["parts"].append({"name": "oled", "model": "ssd1306", "bus": "i2c1", "address": 0x3C})
+            s["steps"].append({"expect": {"display": expect}})
+        return mutate
+    assert problems_for(tmp_path, add({"device": "oled", "lit": {"min": 1}})) == []
+    assert problems_for(tmp_path, add({"device": "bme280", "powered": True})) == [
+        "steps[3].expect.display.device: 'bme280' is not a display part (display parts: oled)"]
+    assert problems_for(tmp_path, add({"device": "oled"})) == [
+        "steps[3].expect.display: say what to check: powered, lit {min, max} or sha256"]
 
 
 def test_missing_firmware(tmp_path):

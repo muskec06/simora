@@ -1,0 +1,17 @@
+# Twin: the display answers at 0x3D, the firmware writes to 0x3C: nobody acks, must fail at step 1
+board:
+  name: blackpill-oled
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+  parts:
+    - {name: oled, model: ssd1306, bus: i2c1, address: 0x3D}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'OLED hello', within: 2s}
+  - expect: {display: {device: oled, powered: true, lit: {min: 30}, region: [0, 0, 128, 8]}}   # text in the first row
+  - expect: {display: {device: oled, lit: {max: 0}, region: [0, 16, 128, 48]}}           # nothing below yet
+  - expect: {uart: 'OLED ready', within: 2s}
+  - expect: {display: {device: oled, lit: {min: 60}, region: [24, 24, 80, 16]}}
+  - expect: {display: {device: oled, sha256: 9638969624dd1e8a111a287e45ad039345cf6b52159002fbf1c133af3ab932f0}}   # golden picture from a report; regenerate when the driver's drawing changes

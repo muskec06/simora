@@ -153,6 +153,43 @@
           }
         }
       }
+    },
+    "displays": {
+      "type": "object",
+      "description": "final picture of every display part, as seen on the panel",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "png",
+          "width",
+          "height",
+          "on",
+          "lit",
+          "sha256"
+        ],
+        "properties": {
+          "png": {
+            "type": "string",
+            "description": "file next to the report"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "lit": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

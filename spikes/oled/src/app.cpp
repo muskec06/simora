@@ -1,0 +1,28 @@
+// Tezgah S1-05 firmware: Verino's SSD1306 driver. A greeting on the first line, one second later a large
+// "READY" in the middle. Logs "OLED hello" and "OLED ready" after each display() call.
+#include <verino.h>
+#include <ssd1306.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
+#endif
+vr::I2c i2c{kI2c};
+Ssd1306 oled{i2c, 0x3C};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(oled)) vr::log::fatal("OLED missing");
+  oled.clear();
+  oled.set_cursor(0, 0);
+  oled.print("Hello Tezgah");
+  if (oled.display()) vr::log::info("OLED hello");
+  vr::delay_ms(1000);
+  oled.set_text_size(2);
+  oled.set_cursor(24, 24);
+  oled.print("READY");
+  if (oled.display()) vr::log::info("OLED ready");
+  for (;;) vr::delay_ms(100);
+}

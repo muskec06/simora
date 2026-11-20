@@ -143,6 +143,9 @@
               "$ref": "#/$defs/expect_spi"
             },
             {
+              "$ref": "#/$defs/expect_display"
+            },
+            {
               "$ref": "#/$defs/expect_http"
             },
             {
@@ -319,6 +322,64 @@
             "any_time": {
               "type": "boolean",
               "description": "also cycles before the step (default true)"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "expect_display": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "display"
+      ],
+      "properties": {
+        "display": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device"
+          ],
+          "properties": {
+            "device": {
+              "type": "string"
+            },
+            "powered": {
+              "type": "boolean",
+              "description": "display switched on (true) or off"
+            },
+            "lit": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "min": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "description": "number of lit pixels (in region, when given) between min and max"
+            },
+            "region": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "[x, y, width, height] in pixels, as seen on the panel"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "hash of the whole picture, from a report (golden check)"
             }
           }
         },

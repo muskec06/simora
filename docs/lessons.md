@@ -143,6 +143,26 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - ESP32 boot-log timestamps differ by tens of ms between runs (1162 vs 1230 ms); application output and
   the bus trace were identical in 3 of 3 runs.
 
+## Models with outputs and pictures, found 2026-11-20 (S1-05)
+
+- Model output lines (LIS3DH INT1): the model holds a level, the runner drives the board pin between time
+  slices (`lines: {int1: PA3}` on the part). A line the firmware's read pulled low is driven low first, then
+  the model gets a tick: a new sample raises it again. The firmware sees a rising edge per sample, at most
+  one per 0.1 s slice; the output data rate is not modelled (the bus has no clock).
+- Renode's I2C bridge reads ahead (32 bytes): a read that began at STATUS ran over the data registers and
+  consumed the sample, so ZYXDA never came back. Side effects of reads only fire when the read began at the
+  data register (`read_start`).
+- The Verino LIS3DH driver sets bit 7 on multi-byte register addresses; the model has `increment_bit` for
+  I2C and SPI (default SPI protocol: read bit, increment bit).
+- YAML 1.1 reads a bare `on:` key as the boolean True: the scenario key is `powered`.
+- SSD1306: the model keeps GDDRAM and applies remap/scan/inverse/on, shows the picture as the common 0.96"
+  module does (A1h + C8h upright), writes `<part>.png` and `displays` into the report, and checks lit pixels
+  per region or the picture's sha256 (golden). Both engines drew the same picture bit for bit.
+- First driver defect found by looking at a picture: verino-drivers/drivers/ssd1306/src/font5x8.h (generated
+  from PIL's default font) loses the right column of many glyphs ("Hello" shows as "Fellc", "READY" as
+  "FEACY"). The text is readable only by guessing; the driver's tests could not see it. Not fixed here (other
+  repository).
+
 ## Native (host) simulation in Verino
 
 - Register-file I2C devices (`i2c_device(addr)`) plus replay scripts let drivers be tested on the host in

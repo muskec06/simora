@@ -89,6 +89,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         specs[part["name"]] = yaml.safe_load(f.read_text())
         problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
         problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
+        from .pins import example, parse
+        for line, pin in part.get("lines", {}).items():
+            if line not in specs[part["name"]].get("lines", {}):
+                problems.append(f"board.parts[{i}].lines.{line}: {part['model']} has no line {line!r} "
+                                f"(lines: {', '.join(specs[part['name']].get('lines', {})) or 'none'})")
+            elif parse(pin, board.get("engine")) is None:
+                problems.append(f"board.parts[{i}].lines.{line}: {pin!r} is not a pin of a "
+                                f"{board.get('engine')} board ({example(board.get('engine'))})")
     names = [p["name"] for p in board.get("parts", [])]
     for dup in {n for n in names if names.count(n) > 1}:
         problems.append(f"board.parts: name {dup!r} used twice")
@@ -120,6 +128,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 re.compile(e["uart"])
             except re.error as ex:
                 problems.append(f"{where}.expect.uart: not a valid regular expression: {ex}")
+        if "display" in e:
+            dev = e["display"]["device"]
+            shown = [p["name"] for p in board.get("parts", []) if "display" in specs.get(p["name"], {})]
+            if dev not in shown:
+                problems.append(f"{where}.expect.display.device: {dev!r} is not a display part "
+                                f"(display parts: {', '.join(shown) or 'none'})")
+            if not any(k in e["display"] for k in ("powered", "lit", "sha256")):
+                problems.append(f"{where}.expect.display: say what to check: powered, lit {{min, max}} or sha256")
         for kind in ("i2c", "spi"):
             if kind not in e:
                 continue
