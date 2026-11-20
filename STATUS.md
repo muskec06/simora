@@ -14,6 +14,8 @@
 - S0-03: model format = YAML register file + behaviour class (`tezgah/model.py`, `models/bme280.*`).
 - S0-06: `python -m tezgah run` drives Renode over its monitor, writes `report.json`; scenario and its
   failing twin checked by `spikes/renode-bme280/check.sh`.
+- First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
+  firmware 21 % smaller, with no hardware.
 
 ## Open questions
 
