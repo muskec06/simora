@@ -43,7 +43,7 @@ alike.
 | T-007 | Codename until S2; the public name is checked for trademarks and domains before publishing | "simulator for AI agents" names are crowded (section 7) |
 | T-008 | Hardware test rig (HIL) stays in Verino for now; Tezgah only reads its results for model parity | the rig needs boards and wiring; the sim does not |
 | T-009 | ESP32 runs on Espressif QEMU with Tezgah's patch (I2C bridge, run control) | S0: the only engine tried that boots unmodified ESP-IDF 6.1 (docs/s0-findings.md) |
-| T-010 | STM32 runs on Renode for now; LabWired is the second choice | S0: both run Verino's STM32 build; Renode was ~15x faster on it |
+| T-010 | STM32 runs on Renode for now; LabWired is the second choice | S0: both run Verino's STM32 build; Renode ran it ~11x faster (6x counting start-up) |
 | T-011 | LabWired is treated as rival and as a source: S1 tries to read its MIT device files | it has 131 device models; writing them again is waste |
 
 ## 3. Architecture

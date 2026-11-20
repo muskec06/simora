@@ -33,7 +33,7 @@ Effort for the bridges: Renode 80 lines of C# (no rebuild); QEMU 278 lines of C 
 - **T-009 ESP32 runs on QEMU** (Espressif fork + Tezgah patch). It is the only one of the three that boots
   an unmodified ESP-IDF 6.1 image.
 - **T-010 STM32 runs on Renode for now.** LabWired is the alternative for STM32 when its breadth matters;
-  its speed on busy-polling firmware (~25x slower than real time here) makes it the second choice for CI.
+  its speed on busy-polling firmware (~25x slower than real time here, against ~2x for Renode after a 3.5 s start-up) makes it the second choice for CI.
 - **T-011 LabWired is both a rival and a source.** It sells the same promise (deterministic runs for CI
   and AI agents, hosted service, MCP) with far more chips and devices. Its device descriptions are MIT
   YAML with expression programs; S1 checks whether Tezgah can read them (S1-06) instead of writing those
