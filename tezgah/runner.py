@@ -6,6 +6,8 @@ run in this process; a `set` step changes a model input between two slices.
 """
 import json
 import re
+import socket
+import threading
 import time
 from pathlib import Path
 
@@ -134,6 +136,11 @@ class Run:
         if "mqtt" in svc:
             self.services["mqtt"] = MqttBroker(clock)
         forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items()]
+        self.served = {}    # device port -> free host port that QEMU forwards to it
+        for port in self.board.get("serve", []):
+            with socket.socket() as t:
+                t.bind(("127.0.0.1", 0))
+                self.served[port] = t.getsockname()[1]
         firmware = (self.base / self.sc["firmware"]).resolve()
         if not firmware.exists():
             raise EngineError(f"firmware not found: {firmware} (build it first)")
@@ -143,7 +150,8 @@ class Run:
         if self.board.get("engine") == "qemu":
             extra["gpio"] = self.uses_pins
         self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
-                                      forwards=forwards, **extra)
+                                      forwards=forwards,
+                                      hostfwd=[(h, g) for g, h in self.served.items()], **extra)
         self.engine_version = self.engine.version
         for part, line, pin in self.wired:   # the level the model holds at power-up
             self.models[part].line_changes()
@@ -265,6 +273,52 @@ class Run:
             return "writes seen: " + ("; ".join(writes) if writes else "none (the firmware never wrote to this device)")
         return ""
 
+    def _request(self, q: dict, st: dict) -> dict:
+        """HTTP request from the host to a server on the device. The call runs in a thread so virtual time keeps
+        advancing while the guest answers; connection errors are retried (the server may not listen yet)."""
+        host_port = self.served[q["port"]]
+        box = {}
+        stop = threading.Event()
+        method, path, body = q.get("method", "GET"), q["path"], q.get("body", "")
+
+        def go():
+            while not stop.is_set():
+                try:
+                    with socket.create_connection(("127.0.0.1", host_port), timeout=3) as c:
+                        c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\nContent-Length: {len(body)}\r\n\r\n"
+                                   + body).encode())
+                        data = b""
+                        while chunk := c.recv(4096):
+                            data += chunk
+                    if data:
+                        box["raw"] = data
+                        return
+                except OSError:
+                    pass
+                stop.wait(0.2)
+
+        start, within = self.vt, seconds(q.get("within", "5s"))
+        th = threading.Thread(target=go, daemon=True)
+        th.start()
+        while th.is_alive() and self.vt - start < within - 1e-9 and self.vt < self.timeout - 1e-9:
+            self.advance(QUANTUM)
+        stop.set()
+        th.join(1)
+        out = {"step": _describe(st), "at_s": round(self.vt, 3)}
+        raw = box.get("raw")
+        if raw is None:
+            return {**out, "result": "fail", "hint": f"no answer from the device on port {q['port']} within "
+                    f"{within:g} s (is the server listening, and the port in board.serve?)"}
+        head, _, text = raw.decode("utf-8", "replace").partition("\r\n\r\n")
+        status = int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0
+        self.replies = getattr(self, "replies", []) + [{"port": q["port"], "path": path, "status": status, "body": text[:200]}]
+        want = q.get("status")
+        if (status != want) if want else not 200 <= status < 300:
+            return {**out, "result": "fail", "hint": f"status {status}, expected {want or '2xx'}; body: {text[:80]!r}"}
+        if "reply" in q and not re.search(q["reply"], text):
+            return {**out, "result": "fail", "hint": f"reply /{q['reply']}/ not in the body: {text[:120]!r}"}
+        return {**out, "result": "pass"}
+
     def steps(self) -> list:
         results, failed = [], False
         # Timed inputs go to an engine that can schedule them before anything runs: they then land at
@@ -296,6 +350,9 @@ class Run:
                     raise EngineError(f"engine {self.engine.name} cannot change the network link")
                 self.engine.set_link(st["link"] == "up")
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "request" in st:
+                r.update(self._request(st["request"]["http"], st))
+                failed = r["result"] == "fail"
             if "send" in st:
                 m = st["send"]["mqtt"]
                 self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
@@ -356,6 +413,9 @@ def _describe(st: dict) -> str:
         return "drive " + ", ".join(f"{p}={v}" for p, v in st["drive"].items())
     if "link" in st:
         return f"link {st['link']}"
+    if "request" in st:
+        h = st["request"]["http"]
+        return f"request {h.get('method', 'GET')} :{h['port']}{h['path']}" + (f" /{h['reply']}/" if "reply" in h else "")
     if "send" in st:
         m = st["send"]["mqtt"]
         return f"send mqtt {m['topic']} {m['payload']}"

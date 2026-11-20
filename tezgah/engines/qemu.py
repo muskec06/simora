@@ -70,7 +70,7 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False, spi=None):
+                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=()):
         self.exe = exe
         image = flash_image(firmware.parent, out)
         ls = socket.socket()
@@ -91,6 +91,8 @@ class Qemu:
             nic = "user,model=open_eth"
             for guest_port, host_port in forwards:   # scenario services at fixed guest addresses
                 nic += f",guestfwd=tcp:{GUEST_IP}:{guest_port}-cmd:{sys.executable} {FWD} 127.0.0.1 {host_port}"
+            for host_port, guest_port in hostfwd:   # servers on the device, reached from the host
+                nic += f",hostfwd=tcp:127.0.0.1:{host_port}-:{guest_port}"
             args += ["-nic", nic]
         else:
             args += ["-nic", "none"]

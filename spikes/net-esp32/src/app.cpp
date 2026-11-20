@@ -63,12 +63,57 @@ void http_get() {
   char* body = eol ? strstr(eol + 2, "\r\n\r\n") : nullptr;
   if (body) vr::log::info("NET body %s", body + 4);
 }
+
+#ifdef NET_SERVER
+// A server on the device (S1-11): the host reaches it through QEMU's hostfwd. GET /status -> "device ok n=<count>";
+// POST /led with a body -> "led <body>"; anything else -> 404.
+void serve() {
+  int srv = socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(80);
+  a.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (bind(srv, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0 || listen(srv, 2) != 0) {
+    vr::log::error("NET bind failed errno %d", errno);
+    return;
+  }
+  vr::log::info("NET listening on 80");
+  int count = 0;
+  for (;;) {
+    int c = accept(srv, nullptr, nullptr);
+    if (c < 0) continue;
+    char req[256] = {};
+    int n = recv(c, req, sizeof(req) - 1, 0);
+    char out[160];
+    const char* status = "200 OK";
+    char text[96];
+    if (n > 0 && !strncmp(req, "GET /status ", 12)) {
+      snprintf(text, sizeof(text), "device ok n=%d", ++count);
+    } else if (n > 0 && !strncmp(req, "POST /led ", 10)) {
+      const char* b = strstr(req, "\r\n\r\n");
+      snprintf(text, sizeof(text), "led %s", b ? b + 4 : "");
+    } else {
+      status = "404 Not Found";
+      snprintf(text, sizeof(text), "no such page");
+    }
+    int len = snprintf(out, sizeof(out), "HTTP/1.0 %s\r\nContent-Length: %d\r\n\r\n%s", status,
+                       int(strlen(text)), text);
+    send(c, out, len, 0);
+    vr::log::info("NET served %s", status);
+    close(c);
+  }
+}
+#endif
 }  // namespace
 
 VR_APP() {
   if (!eth_up()) vr::log::fatal("NET ethernet failed");
   for (int i = 0; i < 500 && !g_ip; ++i) vr::delay_ms(10);
   if (!g_ip) vr::log::fatal("NET no ip");
+#ifdef NET_SERVER
+  serve();
+#else
   http_get();
+#endif
   for (;;) vr::delay_ms(1000);
 }

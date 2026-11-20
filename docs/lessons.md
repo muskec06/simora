@@ -212,3 +212,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   which drivers its scenario exercised, so `hwcheck.py sim` takes `--driver`.
 - The board file names parts after the brief's devices (`env`), not after models, so scenario steps use those names.
 - Only esp32 (QEMU) boards; SPI parts need a chip-select pin and are left as a comment in the file.
+
+## Servers on the device (S1-11)
+- QEMU user networking: `hostfwd=tcp:127.0.0.1:<host>-:<guest>` reaches the guest (10.0.2.15 after DHCP). The host
+  connects before the guest listens, so the request retries; virtual time must keep advancing meanwhile, hence the
+  thread and the QUANTUM loop. Replies are not timestamp-exact (network follows host time, see network.md).
+- Only HTTP so far; raw TCP and UDP would be the same forwarding with another step kind.

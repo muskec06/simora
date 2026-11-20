@@ -157,6 +157,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             elif dev not in on_bus:
                 problems.append(f"{where}.expect.{kind}.device: {dev!r} is not on an {kind.upper()} bus "
                                 f"({kind.upper()} parts: {', '.join(on_bus) or 'none'})")
+    if board.get("serve") and not (board.get("engine") == "qemu" and board.get("network") == "user"):
+        problems.append("board.serve: needs a qemu board with network: user")
     services = sc.get("services", {})
     if services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT)")
@@ -167,6 +169,11 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if parse(n, board.get("engine")) is None:
                 problems.append(f"steps[{i}]: pin {n!r} is not a pin of a {board.get('engine')} board "
                                 f"({example(board.get('engine'))})")
+        if "request" in st:
+            h = st["request"]["http"]
+            if h["port"] not in board.get("serve", []):
+                problems.append(f"steps[{i}].request.http.port: {h['port']} is not in board.serve "
+                                f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
         if "link" in st and not (board.get("engine") == "qemu" and board.get("network") == "user"):
             problems.append(f"steps[{i}].link: needs a qemu board with network: user")
         for kind in ("http", "mqtt"):

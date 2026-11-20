@@ -207,6 +207,20 @@ def test_link_step_needs_a_network_board(tmp_path):
     assert ps == ["steps[3].link: needs a qemu board with network: user"]
 
 
+def test_request_port_must_be_served(tmp_path):
+    def add(s):
+        s["board"].update(engine="qemu", machine="esp32", network="user", serve=[80])
+        s["board"].pop("platform", None); s["board"].pop("uart", None)
+        s["steps"].append({"request": {"http": {"port": 8080, "path": "/"}}})
+    ps = problems_for(tmp_path, add)
+    assert any("request.http.port: 8080 is not in board.serve (80)" in p for p in ps), ps
+
+
+def test_serve_needs_a_network_board(tmp_path):
+    ps = problems_for(tmp_path, lambda s: s["board"].update(serve=[80]))
+    assert any("serve" in p for p in ps), ps
+
+
 @pytest.mark.parametrize("engine,name,ok", [
     ("renode", "PA0", True), ("renode", "PH15", True), ("renode", "PC16", False), ("renode", "GPIO2", False),
     ("qemu", "GPIO0", True), ("qemu", "GPIO39", True), ("qemu", "GPIO40", False), ("qemu", "PA0", False)])

@@ -1,0 +1,15 @@
+# S1-11: requests from the host to a server on the device (QEMU hostfwd). Build: pio run -e qemu_net_server
+board:
+  name: esp32-net-server
+  engine: qemu
+  machine: esp32
+  network: user
+  serve: [80]
+firmware: ../.pio/build/qemu_net_server/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'NET listening on 80', within: 8s}
+  - request: {http: {port: 80, path: /status, reply: 'device ok n=1'}}
+  - request: {http: {port: 80, path: /status, reply: 'device ok n=2'}}
+  - request: {http: {port: 80, method: POST, path: /led, body: 'on', reply: '^led on$'}}
+  - request: {http: {port: 80, path: /nothing, status: 404}}

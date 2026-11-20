@@ -35,7 +35,7 @@ class Renode:
     name = "renode"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None):   # no network on Renode boards yet
+                 forwards=(), watch=(), spi=None, hostfwd=()):   # no network on Renode boards yet
         from ..pins import parse
         self._start(exe, out / "renode.log")
         self.watch = list(watch)

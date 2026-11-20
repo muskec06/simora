@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** network hostfwd to device servers; S1-06, S1-07, S1-08 done
+- **Next task:** S1 is done; S2 planning (`docs/plan/`), then the business-model decision at its end
 - **Last updated:** 2026-11-20
 
 ## Done

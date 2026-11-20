@@ -16,6 +16,8 @@
                "description": "qemu: -icount shift, 2**n ns per instruction (default 5, deterministic); off = host-paced time"},
     "network": {"enum": ["none", "user"],
                 "description": "qemu: user = emulated Ethernet (OpenCores MAC) behind QEMU's NAT; the host is 10.0.2.2. Firmware needs CONFIG_ETH_USE_OPENETH (QEMU has no Wi-Fi)"},
+    "serve": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}, "uniqueItems": true,
+              "description": "qemu, network: user: TCP ports of servers on the device; the host reaches each one through a forwarded port (step request)"},
     "parts": {
       "type": "array",
       "items": {

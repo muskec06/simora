@@ -186,6 +186,28 @@
           },
           "description": "publish to the device through the scenario's MQTT broker"
         },
+        "request": {
+          "type": "object",
+          "required": ["http"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {
+              "type": "object",
+              "required": ["port", "path"],
+              "additionalProperties": false,
+              "properties": {
+                "port": {"type": "integer", "description": "a port the board lists under serve"},
+                "method": {"type": "string", "default": "GET"},
+                "path": {"type": "string"},
+                "body": {"type": "string"},
+                "status": {"type": "integer", "description": "expected status (default: any 2xx)"},
+                "reply": {"type": "string", "description": "regular expression the response body must contain"},
+                "within": {"type": ["string", "number"], "description": "give up after this much virtual time (default 5s)"}
+              }
+            }
+          },
+          "description": "request to a server on the device (HTTP, through the board's serve ports); the step passes on the expected reply"
+        },
         "link": {
           "enum": [
             "up",
@@ -224,6 +246,11 @@
         {
           "required": [
             "link"
+          ]
+        },
+        {
+          "required": [
+            "request"
           ]
         },
         {
