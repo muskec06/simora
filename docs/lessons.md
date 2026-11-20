@@ -281,3 +281,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - SysTick is fixed in the platform files (G0: 72 MHz, L1: 32 MHz) while the firmware after reset runs at 16 MHz
   (HSI) and 2.097 MHz (MSI): HAL_GetTick ran 4.5x / 15x fast. Board `systick_hz` rewrites it in the platform copy.
   The L1 platform has no RCC model (reads 0), so a firmware that waits for PLL ready hangs: run the L1 on MSI.
+
+## ESP32 pin wake-up (S2-01b)
+- A wake pin already at its level when the sleep starts wakes the chip at once (chip and model alike). Verino's
+  sleep example first logged "deep for 1000 ms" while the button that ended the light sleep was still held, so
+  the deep sleep ended immediately with cause "button" and the scenario raced against QEMU's tens-of-ms timing
+  spread. The example now waits for the release; the scenario holds the button 100 ms.
+- RTC IO was an unimplemented device: EXT0's pin select (RTC_IO_EXT_WAKEUP0) read back 0. The RTC_CNTL model now
+  owns the RTC IO block as plain registers; RTC GPIO n maps to the GPIO of the TRM table (GPIO0 = RTC GPIO 11).

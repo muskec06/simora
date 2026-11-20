@@ -34,6 +34,7 @@
   firmware 21 % smaller, with no hardware.
 - S2-10: Verino in CubeMX mode on STM32G0 (Nucleo-G071RB) and STM32L1 (L152 Discovery) in Renode: blink
   timing and EXTI button pass (`spikes/families`); own G0 EXTI model, board `systick_hz`.
+- S2-01b: ESP32 pin wake-up in QEMU (EXT0, EXT1, GPIO); Verino's sleep example has a button scenario.
 
 ## Open questions
 
