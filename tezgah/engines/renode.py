@@ -18,6 +18,7 @@ PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
+STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
@@ -51,6 +52,12 @@ class Renode:
             self.cmd(f"include @{SOCKET_SPI}")
         self.cmd('mach create "tezgah"')
         self.cmd(f"machine LoadPlatformDescription @{board['platform']}")
+        if Path(board["platform"]).name == "stm32f4.repl":   # EXTI through SYSCFG (all ports, not only A)
+            ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
+            repl = STM32F4_SYSCFG.read_text() + "".join(
+                f"\ngpioPort{p}:\n    [0-15] -> syscfg#{ord(p) - ord('A')}@[0-15]\n" for p in ports)
+            (out / "syscfg.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'syscfg.repl'}")
         if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
             repl = f'tzgpio: Miscellaneous.TezgahGpioWatch @ none\n    path: "{self._gpio_path}"\n'
             ports = {}
@@ -186,5 +193,5 @@ class Renode:
 def default_exe() -> str:
     exe = os.environ.get("RENODE")
     if not exe:
-        raise EngineError("set RENODE to the renode executable (Renode 1.15.3 portable)")
+        raise EngineError("set RENODE to the renode executable (Renode portable, 1.17.0 or 1.15.3)")
     return exe

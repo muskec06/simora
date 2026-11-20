@@ -4,7 +4,7 @@ Run unchanged firmware on a simulated board — microcontroller plus sensors, di
 with a scenario file and get a machine-readable report. Built for CI and for AI coding agents; works with
 any framework (Arduino, ESP-IDF, STM32Cube, Zephyr, Rust). Grew out of [Verino](../verino)'s phase C.
 
-Early stage (S0). What runs today, with Renode 1.15.3 (STM32), Espressif QEMU with Tezgah's patch (ESP32,
+Early stage (S0). What runs today, with Renode 1.17.0 (STM32; 1.15.3 still works), Espressif QEMU with Tezgah's patch (ESP32,
 build it with `sh tezgah/engines/qemu-build.sh`) and a Verino checkout:
 
 ```sh

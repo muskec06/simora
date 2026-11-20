@@ -1,0 +1,8 @@
+// Tezgah overlay for Renode's stm32f4.repl: GPIO lines reach EXTI through SYSCFG, as on the chip
+// (EXTICR picks the port of each EXTI line). Without it every port drives the same EXTI line directly:
+// on Renode 1.15.3 only port A interrupts worked, and on 1.17 a mode change of another port (its pins
+// re-written as inputs) pulls the shared line low so no edge reaches EXTI at all (docs/lessons.md).
+syscfg: Miscellaneous.STM32_SYSCFG @ sysbus 0x40013800
+    [0-15] -> exti@[0-15]
+// The gpioPort<X> -> syscfg#<n> lines are added by renode.py for the ports the platform has (1.15.3: A-H,
+// 1.17: A-K).

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds tests/renode and runs it on Renode's STM32F4 model. Needs a Renode portable build:
-#   RENODE=/path/to/renode_1.15.3_portable/renode sh tests/renode/run.sh
+#   RENODE=/path/to/renode_1.17.0_portable/renode sh tests/renode/run.sh
 # Prints the RENODE lines; exit status 0 when every check passed.
 set -e
 cd "$(dirname "$0")"

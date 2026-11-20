@@ -6,7 +6,7 @@ on:
   pull_request:
 
 env:
-  RENODE_VERSION: 1.15.3
+  RENODE_VERSION: 1.17.0
   QEMU_TAG: esp-develop-9.2.2-20260417
 
 jobs:

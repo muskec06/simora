@@ -234,3 +234,15 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   to esp_timer if the TIMG counters stood still (they do on the chip, APB clock off), the interrupt watchdog
   must stand still too or it resets the chip right after the wake-up, and stalling the CPUs during sleep made
   QEMU's idle warp jump over Tezgah's slice ends (3.4 s late) while letting them spin keeps stops exact.
+
+## Renode 1.17.0 (2026-11-20)
+- Drop-in for Tezgah: the C# bridges (I2C, SPI, GPIO watch) compile under its .NET build (Mono is gone, C# 12);
+  all STM32 scenarios, twins, the bridge probes and Verino's `tests/renode` (8/8) pass, about as fast as 1.15.3.
+- Broke one thing: STM32_GPIOPort now re-writes input pins on a mode change, and stm32f4.repl wires every port
+  straight to the same EXTI lines, so configuring the LED port pulled EXTI line 0 low and the button's falling
+  edge never came. Tezgah now loads a SYSCFG overlay (`engines/stm32f4-syscfg.repl`, ports routed through
+  STM32_SYSCFG as in Renode's F7 platform); that also lets EXTICR pick ports other than A (the 1.15.3 gap;
+  not yet checked with a firmware that uses another port).
+- Still missing on STM32F4: SPI TX DMA and UART DMA (Verino's tests/renode built with DMA on: 2/8), F4 ADC
+  (1.17's new ADC models are H7 and L5). I2C is now `STM32F1_I2C` on the F4 platform; reads still need the
+  read-ahead bridge.
