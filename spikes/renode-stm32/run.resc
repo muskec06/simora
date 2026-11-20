@@ -1,0 +1,16 @@
+# Renode script for tests/renode (run.sh fills in $elf and $out).
+mach create "verino"
+machine LoadPlatformDescription @platforms/cpus/stm32f4.repl
+machine LoadPlatformDescriptionFromString "loop: SPI.SPILoopback @ spi2"
+sysbus LoadELF $elf
+sysbus.usart1 CreateFileBackend $out true
+emulation RunFor "0.3"
+sysbus.usart2 WriteChar 0x76
+sysbus.usart2 WriteChar 0x65
+sysbus.usart2 WriteChar 0x72
+sysbus.usart2 WriteChar 0x69
+sysbus.usart2 WriteChar 0x6E
+sysbus.usart2 WriteChar 0x6F
+sysbus.usart2 WriteChar 0x0A
+emulation RunFor "8"
+quit
