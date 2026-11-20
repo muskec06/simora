@@ -32,7 +32,8 @@ def free_port() -> int:
 class Renode:
     name = "renode"
 
-    def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path):
+    def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
+                 forwards=()):   # no network on Renode boards yet
         self._start(exe, out / "renode.log")
         try:
             self.version = self.cmd("version").splitlines()[0]

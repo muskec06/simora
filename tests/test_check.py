@@ -106,3 +106,38 @@ def test_full_report_shape_is_valid():
     assert schema_problems(rep, "report") == []
     rep["result"] = "maybe"
     assert schema_problems(rep, "report") == ["result: 'maybe' is not one of ['pass', 'fail', 'error']"]
+
+
+QEMU_NET = {"engine": "qemu", "machine": "esp32", "network": "user"}
+
+
+def test_services_need_a_network_board(tmp_path):
+    ps = problems_for(tmp_path, lambda s: s.update(services={"http": {"routes": [{"path": "/x"}]}}))
+    assert ps == ["services: need a qemu board with network: user (the device reaches them over QEMU's NAT)"]
+
+
+@pytest.mark.parametrize("step,expected", [
+    ({"expect": {"http": {"path": "/x"}}}, "steps[0].expect.http: the scenario has no http service (add services.http)"),
+    ({"expect": {"mqtt": {"topic": "t"}}}, "steps[0].expect.mqtt: the scenario has no mqtt service (add services.mqtt)"),
+    ({"send": {"mqtt": {"topic": "t", "payload": "1"}}}, "steps[0].send.mqtt: the scenario has no mqtt service (add services.mqtt)"),
+])
+def test_network_steps_need_their_service(tmp_path, step, expected):
+    def mutate(s):
+        s["board"] = dict(QEMU_NET)
+        s["steps"] = [step]
+    assert problems_for(tmp_path, mutate) == [expected]
+
+
+def test_network_scenario_is_valid(tmp_path):
+    def mutate(s):
+        s["board"] = dict(QEMU_NET)
+        s["services"] = {"http": {"routes": [{"method": "POST", "path": "/data", "status": 201}]}, "mqtt": {}}
+        s["steps"] = [{"expect": {"http": {"method": "POST", "path": "^/data", "body": "t="}, "within": "5s"}},
+                      {"send": {"mqtt": {"topic": "cmd", "payload": "on"}}},
+                      {"expect": {"mqtt": {"topic": "sensors/#", "payload": "^2"}}}]
+    assert problems_for(tmp_path, mutate) == []
+
+
+def test_link_step_needs_a_network_board(tmp_path):
+    ps = problems_for(tmp_path, lambda s: s["steps"].append({"at": "3s", "link": "down"}))
+    assert ps == ["steps[3].link: needs a qemu board with network: user"]

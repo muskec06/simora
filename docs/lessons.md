@@ -87,6 +87,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   "add mac address to filter not supported" errors at start are harmless.
 - A test HTTP server left running from an earlier command held the port; the next one exited and the old
   one answered. → The runner should own the services it needs (S1-09), on free ports.
+- QEMU `guestfwd=tcp:IP:PORT-cmd:...` starts the command once per guest connection: a tiny pipe helper
+  gives fixed in-guest service addresses while the host ports stay free (parallel runs).
+- Network timing follows host time even with `-icount`: the same MQTT scenario saw its first message at
+  2.5 s in one run and 4.5 s in the next. → Generous `within` windows for network steps.
+- ESP-IDF reports a lost IP only after a 120 s timer; applications want the link drop at once. Verino's
+  `vr::net` reports link down from the Wi-Fi/Ethernet event (1.4 s after `set_link off` in QEMU).
+- The first MQTT scenario found that `vr::format` lacked `%.*s`, and the new test found (under ASan) that
+  `%.Ns` read one byte past data without a NUL. Both fixed in Verino.
 - Verino's library is not archived, so any `.cpp` in it is linked into every program; one that touched
   `esp_wifi` added the Wi-Fi start-up code everywhere (+2.5 KB). → Optional features with heavy
   dependencies go header-only (Verino D-050).

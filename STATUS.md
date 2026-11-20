@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-09 network services in scenarios (HTTP stub, MQTT broker, port forwarding), then S1-10 link down/up; S1-04 GPIO after
+- **Next task:** S1-04 GPIO in scenarios, then S1-03 SPI bridge and S1-05 models
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -23,6 +23,8 @@
 - Network evaluation (docs/network.md, T-012): QEMU has no Wi-Fi; ESP-IDF 6.1 over its emulated Ethernet
   gets DHCP and talks HTTP to the host, also under run control and -icount. Board option `network: user`.
   Verino's `vr::net` (D-050) and `examples/net_http` pass their scenario.
+- S1-09/S1-10: scenarios host HTTP and MQTT services and pull the network link; checked with Verino's
+  net_http and net_mqtt examples (`spikes/net-esp32/check.sh`).
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 
@@ -30,6 +32,8 @@
 
 - Public name (T-007), checked before S2.
 - Paid side: decide at the end of S2 with usage data (docs/s0-findings.md).
+- One run of `spikes/net-esp32/check.sh` (2026-11-20) stopped after its first pair; four later runs passed.
+  Cause unknown; watch for flakiness in network scenarios (their timing follows host time).
 
 ## Blocked / needs the maintainer
 

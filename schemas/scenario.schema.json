@@ -5,55 +5,336 @@
   "description": "Firmware on a board, and a timeline of inputs and expectations.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["board", "firmware", "steps"],
+  "required": [
+    "board",
+    "firmware",
+    "steps"
+  ],
   "properties": {
-    "format": {"const": 1, "description": "Scenario format version (default 1)."},
-    "board": {"oneOf": [{"type": "string", "description": "path to a board file"},
-                        {"$ref": "board.schema.json"}]},
-    "firmware": {"type": "string", "description": "ELF path, relative to the scenario file"},
-    "timeout": {"$ref": "#/$defs/duration"},
-    "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}}
+    "format": {
+      "const": 1,
+      "description": "Scenario format version (default 1)."
+    },
+    "board": {
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "path to a board file"
+        },
+        {
+          "$ref": "board.schema.json"
+        }
+      ]
+    },
+    "firmware": {
+      "type": "string",
+      "description": "ELF path, relative to the scenario file"
+    },
+    "timeout": {
+      "$ref": "#/$defs/duration"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
+    "services": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Network services the runner hosts next to the firmware (qemu, network: user). Inside the guest: HTTP at 10.0.2.100:80, MQTT at 10.0.2.100:1883.",
+      "properties": {
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "method": {
+                    "enum": [
+                      "GET",
+                      "POST",
+                      "PUT",
+                      "DELETE",
+                      "PATCH"
+                    ]
+                  },
+                  "path": {
+                    "type": "string",
+                    "pattern": "^/"
+                  },
+                  "status": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 599
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Content-Type (default text/plain)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "mqtt": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    }
   },
   "$defs": {
     "duration": {
       "description": "Seconds as a number, or a string such as 2s or 500ms.",
-      "oneOf": [{"type": "number", "minimum": 0},
-                {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s)?$"}]
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s)?$"
+        }
+      ]
     },
     "step": {
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "at": {"$ref": "#/$defs/duration", "description": "wait until this virtual time"},
-        "set": {"type": "object", "minProperties": 1,
-                "additionalProperties": {"type": "object", "minProperties": 1,
-                                         "additionalProperties": {"type": "number"}},
-                "description": "part -> {input: value}"},
-        "expect": {"oneOf": [{"$ref": "#/$defs/expect_uart"}, {"$ref": "#/$defs/expect_i2c"}]}
+        "at": {
+          "$ref": "#/$defs/duration",
+          "description": "wait until this virtual time"
+        },
+        "set": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "description": "part -> {input: value}"
+        },
+        "expect": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/expect_uart"
+            },
+            {
+              "$ref": "#/$defs/expect_i2c"
+            },
+            {
+              "$ref": "#/$defs/expect_http"
+            },
+            {
+              "$ref": "#/$defs/expect_mqtt"
+            }
+          ]
+        },
+        "send": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mqtt"
+          ],
+          "properties": {
+            "mqtt": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "topic",
+                "payload"
+              ],
+              "properties": {
+                "topic": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "payload": {
+                  "type": "string"
+                },
+                "retain": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "description": "publish to the device through the scenario's MQTT broker"
+        },
+        "link": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "description": "qemu, network: user: take the device's network link down or up (cable out / access point gone)"
+        }
       },
-      "anyOf": [{"required": ["set"]}, {"required": ["expect"]}]
+      "anyOf": [
+        {
+          "required": [
+            "set"
+          ]
+        },
+        {
+          "required": [
+            "expect"
+          ]
+        },
+        {
+          "required": [
+            "send"
+          ]
+        },
+        {
+          "required": [
+            "link"
+          ]
+        }
+      ]
     },
     "expect_uart": {
-      "type": "object", "additionalProperties": false, "required": ["uart"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uart"
+      ],
       "properties": {
-        "uart": {"type": "string", "description": "regular expression searched in each line"},
-        "within": {"$ref": "#/$defs/duration"},
-        "new": {"type": "boolean", "description": "only lines after the step starts (default true)"}
+        "uart": {
+          "type": "string",
+          "description": "regular expression searched in each line"
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean",
+          "description": "only lines after the step starts (default true)"
+        }
       }
     },
     "expect_i2c": {
-      "type": "object", "additionalProperties": false, "required": ["i2c"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "i2c"
+      ],
       "properties": {
         "i2c": {
-          "type": "object", "additionalProperties": false, "required": ["device", "write"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device",
+            "write"
+          ],
           "properties": {
-            "device": {"type": "string"},
-            "write": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0, "maximum": 255}},
-            "any_time": {"type": "boolean", "description": "also writes before the step (default true)"}
+            "device": {
+              "type": "string"
+            },
+            "write": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "any_time": {
+              "type": "boolean",
+              "description": "also writes before the step (default true)"
+            }
           }
         },
-        "within": {"$ref": "#/$defs/duration"}
+        "within": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "expect_http": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "http"
+      ],
+      "properties": {
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "method": {
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE",
+                "PATCH"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "description": "regular expression on the request path (with query)"
+            },
+            "body": {
+              "type": "string",
+              "description": "regular expression on the request body"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_mqtt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mqtt"
+      ],
+      "properties": {
+        "mqtt": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "topic"
+          ],
+          "properties": {
+            "topic": {
+              "type": "string",
+              "description": "topic filter (+ and # allowed)"
+            },
+            "payload": {
+              "type": "string",
+              "description": "regular expression on the payload"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
       }
     }
   }

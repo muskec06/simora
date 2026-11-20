@@ -8,11 +8,17 @@ Needs a QEMU built from Espressif's fork with two Tezgah additions (patches in e
 The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and firmware.bin.
 """
 import os
+import shutil
 import socket
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
+from ..services import GUEST_IP
 from .renode import EngineError
+
+FWD = Path(__file__).resolve().parents[1] / "fwd.py"
 
 # -icount shift: 2**5 ns per instruction (~31 M instructions per virtual second). Deterministic and about
 # as fast as host-paced time for this kind of firmware (S1-02: shift 3 took 15 s, 5 ~4 s, 7 2 s, off 3.6 s
@@ -58,7 +64,8 @@ def flash_image(build_dir: Path, out: Path) -> Path:
 class Qemu:
     name = "qemu"
 
-    def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path):
+    def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
+                 forwards=()):
         self.exe = exe
         image = flash_image(firmware.parent, out)
         ls = socket.socket()
@@ -70,7 +77,10 @@ class Qemu:
                 "-monitor", "none",
                 "-chardev", f"socket,id=tezgah-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
         if board.get("network", "none") == "user":   # Ethernet behind QEMU's NAT; host = 10.0.2.2
-            args += ["-nic", "user,model=open_eth"]
+            nic = "user,model=open_eth"
+            for guest_port, host_port in forwards:   # scenario services at fixed guest addresses
+                nic += f",guestfwd=tcp:{GUEST_IP}:{guest_port}-cmd:{sys.executable} {FWD} 127.0.0.1 {host_port}"
+            args += ["-nic", nic]
         else:
             args += ["-nic", "none"]
         icount = board.get("icount", DEFAULT_ICOUNT)
@@ -82,6 +92,9 @@ class Qemu:
             srv = parts[p["name"]]
             args += ["-chardev", f"socket,id=tezgah-i2c{bus}-{p['address']:02x},host=127.0.0.1,"
                                  f"port={srv.port},nodelay=on"]
+        self._mon_dir = tempfile.mkdtemp(prefix="tz")   # unix socket paths are limited to ~107 bytes
+        self.monitor_path = Path(self._mon_dir) / "mon.sock"
+        args[args.index("-monitor") + 1] = f"unix:{self.monitor_path},server=on,wait=off"
         self.log = open(out / "qemu.log", "w")
         self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT)
         try:
@@ -112,6 +125,21 @@ class Qemu:
         self.max_overshoot_s = max(self.max_overshoot_s, int(answer.split()[1]) / 1e9 - target)
         self.now = target
 
+    def set_link(self, up: bool):
+        """Takes the emulated Ethernet link down or up (QEMU monitor set_link), between two slices."""
+        with socket.socket(socket.AF_UNIX) as m:
+            m.settimeout(10)
+            m.connect(str(self.monitor_path))
+            buf = b""
+            m.sendall(f"set_link open_eth.0 {'on' if up else 'off'}\n".encode())
+            while buf.count(b"(qemu)") < 2:   # banner prompt, then the prompt after the command
+                data = m.recv(4096)
+                if not data:
+                    break
+                buf += data
+        if b"not found" in buf or b"Error" in buf:
+            raise EngineError("set_link failed: " + buf.decode(errors="replace")[-200:])
+
     def close(self):
         try:
             self.sock.close()
@@ -119,3 +147,4 @@ class Qemu:
             self.proc.kill()
             self.proc.wait(timeout=10)
             self.log.close()
+            shutil.rmtree(self._mon_dir, ignore_errors=True)

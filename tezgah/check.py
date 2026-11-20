@@ -122,6 +122,29 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         if "i2c" in e and e["i2c"]["device"] not in names:
             problems.append(f"{where}.expect.i2c.device: no part {e['i2c']['device']!r} on the board "
                             f"(parts: {', '.join(names) or 'none'})")
+    services = sc.get("services", {})
+    if services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
+        problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT)")
+    for i, st in enumerate(sc["steps"]):
+        if "link" in st and not (board.get("engine") == "qemu" and board.get("network") == "user"):
+            problems.append(f"steps[{i}].link: needs a qemu board with network: user")
+        for kind in ("http", "mqtt"):
+            if kind in st.get("expect", {}) and kind not in services:
+                problems.append(f"steps[{i}].expect.{kind}: the scenario has no {kind} service (add services.{kind})")
+            if kind in st.get("send", {}) and kind not in services:
+                problems.append(f"steps[{i}].send.{kind}: the scenario has no {kind} service (add services.{kind})")
+        e = st.get("expect", {})
+        for key in ("path", "body"):
+            if key in e.get("http", {}):
+                try:
+                    re.compile(e["http"][key])
+                except re.error as ex:
+                    problems.append(f"steps[{i}].expect.http.{key}: not a valid regular expression: {ex}")
+        if "payload" in e.get("mqtt", {}):
+            try:
+                re.compile(e["mqtt"]["payload"])
+            except re.error as ex:
+                problems.append(f"steps[{i}].expect.mqtt.payload: not a valid regular expression: {ex}")
     if "timeout" in sc and seconds(sc["timeout"]) < last_at:
         problems.append(f"timeout: {sc['timeout']} ends before the last step's at ({last_at:g} s)")
     return sc, board, problems

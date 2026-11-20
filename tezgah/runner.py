@@ -14,6 +14,9 @@ import yaml
 from . import __version__, model
 from .check import FORMAT, check
 from .bridge import ModelServer
+from .services import GUEST_PORTS
+from .services.http import HttpStub
+from .services.mqtt import MqttBroker, topic_matches
 from .engines import qemu, renode
 from .engines.renode import EngineError
 
@@ -55,7 +58,7 @@ class Run:
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
-        self.parts, self.models = {}, {}
+        self.parts, self.models, self.services = {}, {}, {}
 
     # --- engine time and output ---
     def _read_uart(self):
@@ -87,12 +90,20 @@ class Run:
                 m.set_input(k, v)
             self.models[p["name"]] = m
             self.parts[p["name"]] = ModelServer(m, p["address"], lambda: round(self.vt, 3))
+        clock = lambda: round(self.vt, 3)   # noqa: E731
+        svc = self.sc.get("services", {})
+        if "http" in svc:
+            self.services["http"] = HttpStub(svc["http"].get("routes", []), clock)
+        if "mqtt" in svc:
+            self.services["mqtt"] = MqttBroker(clock)
+        forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items()]
         firmware = (self.base / self.sc["firmware"]).resolve()
         if not firmware.exists():
             raise EngineError(f"firmware not found: {firmware} (build it first)")
         if self.uart_path.exists():
             self.uart_path.unlink()
-        self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out)
+        self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
+                                      forwards=forwards)
         self.engine_version = self.engine.version
 
     # --- steps ---
@@ -112,6 +123,19 @@ class Run:
                 if line == want or line.startswith(want + " "):
                     return True, {"at_s": at, "line": line}
             return False, None
+        if "http" in e:
+            want = e["http"]
+            for q in self.services["http"].requests[mark:]:
+                if ((not want.get("method") or q["method"] == want["method"])
+                        and re.search(want.get("path", ""), q["path"]) and re.search(want.get("body", ""), q["body"])):
+                    return True, {"at_s": q["at_s"], "line": f"{q['method']} {q['path']} -> {q['status']}"}
+            return False, None
+        if "mqtt" in e:
+            want = e["mqtt"]
+            for m in self.services["mqtt"].messages[mark:]:
+                if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
+                    return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
+            return False, None
         raise ValueError(f"unknown expectation: {e}")
 
     def _hint(self, e: dict) -> str:
@@ -122,6 +146,16 @@ class Run:
             if not self.uart:
                 return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
             return f"pattern {e['uart']!r} not seen; last line: {self.uart[-1][1]!r}"
+        if "http" in e:
+            reqs = self.services["http"].requests
+            if not reqs:
+                return "no request reached the HTTP stub (the device must use 10.0.2.100:80; is the network up?)"
+            return "requests seen: " + "; ".join(f"{q['method']} {q['path']} -> {q['status']}" for q in reqs[-5:])
+        if "mqtt" in e:
+            b = self.services["mqtt"]
+            if not b.messages:
+                return f"no client published (clients connected: {len(b.clients)}; broker at 10.0.2.100:1883)"
+            return "messages seen: " + "; ".join(f"{m['topic']}={m['payload']}" for m in b.messages[-5:])
         if "i2c" in e:
             srv = self.parts[e["i2c"]["device"]]
             writes = sorted({l for _, l in srv.trace if l.startswith("W ")})
@@ -140,6 +174,15 @@ class Run:
                 target = seconds(st["at"])
                 if target > self.vt + 1e-6:
                     self.advance(target - self.vt)
+            if "link" in st:
+                if not hasattr(self.engine, "set_link"):
+                    raise EngineError(f"engine {self.engine.name} cannot change the network link")
+                self.engine.set_link(st["link"] == "up")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "send" in st:
+                m = st["send"]["mqtt"]
+                self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "set" in st:
                 for part, inputs in st["set"].items():
                     for k, v in inputs.items():
@@ -149,7 +192,10 @@ class Run:
                 e = st["expect"]
                 start = self.vt
                 within = seconds(e.get("within", self.timeout - self.vt))
-                mark = len(self.uart) if e.get("new", True) else 0
+                pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
+                        "mqtt": getattr(self.services.get("mqtt"), "messages", [])}
+                kind = next((k for k in pool if k in e), "uart")
+                mark = len(pool[kind]) if e.get("new", True) else 0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get(e.get("i2c", {}).get("device"), 0)
                 while True:
@@ -158,8 +204,9 @@ class Run:
                         r.update(step=_describe(st), result="pass", **detail)
                         break
                     if self.vt - start >= within - 1e-9 or self.vt >= self.timeout - 1e-9:
+                        seen = ([l for _, l in self.uart[mark:]][-5:] if kind == "uart" else [])
                         r.update(step=_describe(st), result="fail", at_s=round(self.vt, 3),
-                                 seen=[l for _, l in self.uart[mark:]][-5:], hint=self._hint(e))
+                                 seen=seen, hint=self._hint(e))
                         failed = True
                         break
                     self.advance(QUANTUM)
@@ -174,6 +221,17 @@ def _describe(st: dict) -> str:
             return f"uart /{e['uart']}/" + (f" within {e['within']}" if "within" in e else "")
         if "i2c" in e:
             return f"i2c {e['i2c']['device']} write " + " ".join(f"{b:02X}" for b in e["i2c"]["write"])
+        if "http" in e:
+            h = e["http"]
+            return "http " + " ".join(x for x in (h.get("method"), h.get("path") and f"/{h['path']}/",
+                                                   h.get("body") and f"body /{h['body']}/") if x)
+        if "mqtt" in e:
+            return f"mqtt {e['mqtt']['topic']}" + (f" /{e['mqtt']['payload']}/" if "payload" in e["mqtt"] else "")
+    if "link" in st:
+        return f"link {st['link']}"
+    if "send" in st:
+        m = st["send"]["mqtt"]
+        return f"send mqtt {m['topic']} {m['payload']}"
     if "set" in st:
         return "set " + ", ".join(f"{p}.{k}={v}" for p, kv in st["set"].items() for k, v in kv.items())
     return str(st)
@@ -201,14 +259,17 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         if hasattr(r, "engine"):
             r.engine.close()
         r._read_uart()
-        for s in r.parts.values():
+        for s in list(r.parts.values()) + list(r.services.values()):
             s.close()
     report.update(engine=getattr(r, "engine_version", None), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
                   models={k: m.spec.get("version") for k, m in r.models.items()},
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
                      if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
-                  uart_tail=[l for _, l in r.uart[-5:]])
+                  uart_tail=[l for _, l in r.uart[-5:]],
+                  **({"services": {"http": r.services["http"].requests[-20:] if "http" in r.services else [],
+                                   "mqtt": r.services["mqtt"].messages[-20:] if "mqtt" in r.services else []}}
+                     if r.services else {}))
     with open(out / "trace.log", "w") as f:
         for name, s in r.parts.items():
             for at, line in s.trace:
