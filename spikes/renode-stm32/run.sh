@@ -6,12 +6,19 @@ set -e
 cd "$(dirname "$0")"
 : "${VERINO_DIR:?set VERINO_DIR to a Verino checkout}"
 : "${RENODE:?set RENODE to the renode executable}"
-pio run -s
+env=renode_f411
+[ "${DMA:-0}" = 1 ] && env=renode_f411_dma
+pio run -s -e $env
 out=$(mktemp)
-elf="$(pwd)/.pio/build/renode_f411/firmware.elf"
+elf="$(pwd)/.pio/build/$env/firmware.elf"
 sed -e "s|\$elf|@$elf|; s|\$out|@$out|" run.resc > .pio/run.resc
+if [ "${DMA:-0}" = 1 ]; then   # Tezgah's DMA in place of Renode's (STM32DMA runs ahead of the peripheral)
+  tz="$(cd ../../tezgah/engines && pwd)"
+  sed 's/DMA.STM32DMA/DMA.TezgahStm32F4Dma/' "$(dirname "$RENODE")/platforms/cpus/stm32f4.repl" > .pio/stm32f4-tz.repl
+  sed -i "s|@platforms/cpus/stm32f4.repl|@$(pwd)/.pio/stm32f4-tz.repl|; s|^mach create|include @$tz/Stm32F4Dma.cs\nmach create|" .pio/run.resc
+fi
 timeout 300 "$RENODE" --disable-gui --console --plain -e "include @$(pwd)/.pio/run.resc" > .pio/renode.log 2>&1 || true
-grep RENODE "$out" || { echo "no output; see tests/renode/.pio/renode.log"; exit 1; }
+grep RENODE "$out" || { echo "no output; see .pio/renode.log"; exit 1; }
 grep -q "RENODE DONE" "$out" || exit 1
 done_line=$(grep "RENODE DONE" "$out")
 passed=$(echo "$done_line" | sed 's|.*DONE \([0-9]*\)/\([0-9]*\).*|\1|')

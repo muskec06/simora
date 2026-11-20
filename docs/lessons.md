@@ -260,3 +260,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   period. The platform fixes the timer clock at 10 MHz: board `timer_hz` (Verino F411: 100000000) rewrites it in
   a copy of the platform file before the timers exist. Setting `Frequency` from the monitor afterwards moves the
   period but not the compare channels (a 1.5 ms servo pulse came out 14.8 ms).
+
+## STM32F4 DMA (S2-07)
+- Renode's STM32DMA moves a memory-to-peripheral block the moment the stream is enabled. Verino (as RM0383 asks)
+  enables both streams, then RXDMAEN and TXDMAEN: the whole TX block went out before RX DMA was on, the SPI model's
+  4-byte receive buffer overflowed and the transfer never completed. The UART receive ring had no request at all.
+- `engines/Stm32F4Dma.cs` asks the peripheral, the way the chip's request lines do, but by reading its registers
+  over the system bus (TXE/RXNE and the DMA enable bits of SPI, USART, ADC1), round robin one item per stream, so
+  full-duplex SPI alternates TX and RX. Waiting streams are polled every 50 us of virtual time. No wiring of
+  request signals needed, so it does not depend on what each Renode version exposes.
+- Works on 1.17; on 1.15.3 the SPI DMA cases still fail (3/8), not investigated.

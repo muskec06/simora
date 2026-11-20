@@ -20,6 +20,7 @@ SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
+STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
@@ -53,13 +54,16 @@ class Renode:
             self.cmd(f"include @{SOCKET_SPI}")
         self.cmd('mach create "tezgah"')
         platform = board["platform"]
-        if board.get("timer_hz"):
-            # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
-            # are created: setting Frequency later moves the period but not the compare channels (wrong duty).
+        if Path(platform).name == "stm32f4.repl":   # a copy with Tezgah's DMA (and the timer clock, if given)
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
-            text = re.sub(r"(?m)^(\s+frequency:\s*)10000000\s*$", rf"\g<1>{int(board['timer_hz'])}", src.read_text())
+            text = src.read_text().replace("DMA.STM32DMA", "DMA.TezgahStm32F4Dma")
+            if board.get("timer_hz"):
+                # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
+                # are created: setting Frequency later moves the period but not the compare channels (wrong duty).
+                text = re.sub(r"(?m)^(\s+frequency:\s*)10000000\s*$", rf"\g<1>{int(board['timer_hz'])}", text)
+            self.cmd(f"include @{STM32F4_DMA}")
             platform = out / src.name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
