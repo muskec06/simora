@@ -45,10 +45,14 @@ def main(names) -> int:
             if not os.environ.get(ENV_OF[engine]):
                 skipped.append(f"{label} ({ENV_OF[engine]} not set)")
                 continue
-            env = Path(sc["firmware"]).parts[-2]
-            if (ex, env) not in built:
-                subprocess.run(["pio", "run", "-s", "-e", env], cwd=ex, check=True)
-                built.add((ex, env))
+            # the firmware, and images the scenario serves (services.http routes with file: .pio/build/<env>/...)
+            files = [sc["firmware"]] + [r["file"] for r in sc.get("services", {}).get("http", {}).get("routes", [])
+                                        if "/.pio/build/" in "/" + r.get("file", "")]
+            for f in files:
+                env = Path(f).parts[-2]
+                if (ex, env) not in built:
+                    subprocess.run(["pio", "run", "-s", "-e", env], cwd=ex, check=True)
+                    built.add((ex, env))
             step = int(re.search(r"at step (\d+)", twin.read_text().splitlines()[0]).group(1))
             good, bad = run(scen, tmp / label), run(twin, tmp / f"{label}-fail")
             bad_step = next((s["n"] for s in bad.get("steps", []) if s["result"] == "fail"), None)

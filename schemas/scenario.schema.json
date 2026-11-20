@@ -79,6 +79,10 @@
                   "body": {
                     "type": "string"
                   },
+                  "file": {
+                    "type": "string",
+                    "description": "answer with this file's bytes (path relative to the scenario), e.g. a firmware image for an OTA update"
+                  },
                   "type": {
                     "type": "string",
                     "description": "Content-Type (default text/plain)"

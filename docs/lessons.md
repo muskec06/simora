@@ -218,3 +218,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   connects before the guest listens, so the request retries; virtual time must keep advancing meanwhile, hence the
   thread and the QUANTUM loop. Replies are not timestamp-exact (network follows host time, see network.md).
 - Only HTTP so far; raw TCP and UDP would be the same forwarding with another step kind.
+
+## OTA in QEMU (S1-12, Verino C-18)
+- A full update works in Espressif's QEMU: esp_https_ota over the emulated Ethernet (plain HTTP allowed with
+  CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP), flash writes to ota_0, restart, rollback state PENDING_VERIFY, mark valid.
+  ~620 KB in 3.5 s virtual / ~20 s wall.
+- PlatformIO takes the partition table from `board_build.partitions`, not from sdkconfig: with only
+  CONFIG_PARTITION_TABLE_TWO_OTA the build has the single-app table and esp_https_ota finds no OTA slot.
+- SNTP is not testable yet: slirp's guestfwd is TCP only; an NTP stub would need UDP 123 on the host.

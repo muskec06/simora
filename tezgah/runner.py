@@ -132,7 +132,12 @@ class Run:
                 self.parts[part.name] = part
         svc = self.sc.get("services", {})
         if "http" in svc:
-            self.services["http"] = HttpStub(svc["http"].get("routes", []), clock)
+            routes = [dict(r, file=str((self.base / r["file"]).resolve())) if "file" in r else r
+                      for r in svc["http"].get("routes", [])]
+            for r in routes:
+                if "file" in r and not Path(r["file"]).is_file():
+                    raise EngineError(f"services.http route {r['path']}: file {r['file']} not found (build it first)")
+            self.services["http"] = HttpStub(routes, clock)
         if "mqtt" in svc:
             self.services["mqtt"] = MqttBroker(clock)
         forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items()]

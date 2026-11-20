@@ -20,7 +20,11 @@ class HttpStub:
                 route = next((r for r in outer.routes if r.get("method", "GET") == self.command
                               and r["path"] == self.path.split("?")[0]), None)
                 status = route.get("status", 200) if route else 404
-                reply = (route.get("body", "") if route else "not found\n").encode()
+                if route and "file" in route:   # bytes of a file, e.g. a firmware image (OTA)
+                    with open(route["file"], "rb") as f:
+                        reply = f.read()
+                else:
+                    reply = (route.get("body", "") if route else "not found\n").encode()
                 with outer.lock:
                     outer.requests.append({"at_s": outer.clock(), "method": self.command, "path": self.path,
                                            "body": body, "status": status})
