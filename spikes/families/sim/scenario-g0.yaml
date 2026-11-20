@@ -1,0 +1,23 @@
+# Verino in CubeMX mode on G0 (Renode). Build first: pio run -e g0
+# Blink timing (HAL tick) and the button interrupt through EXTI.
+board:
+  name: nucleo-g071rb
+  engine: renode
+  platform: platforms/cpus/stm32g0.repl
+  uart: usart2
+  systick_hz: 16000000   # core clock after reset; HAL_GetTick runs on SysTick
+firmware: ../.pio/build/g0/firmware.elf
+timeout: 6s
+steps:
+  - drive: {PC13: 1}                    # released: the pull-up holds the line high
+  - expect: {uart: 'FAM G0 ready', within: 2s}
+  - at: 1.5s
+    expect: {pwm: {pin: PA5, duty: [48, 52], hz: [1.95, 2.05]}}   # vr::Every 250 ms: 2 Hz
+  - at: 3s
+    drive: {PC13: 0}                    # press: EXTI falling edge
+  - expect: {uart: 'FAM press 1', within: 200ms}
+  - at: 3.5s
+    drive: {PC13: 1}                    # release: no press
+  - at: 4s
+    drive: {PC13: 0}
+  - expect: {uart: 'FAM press 2', within: 200ms}

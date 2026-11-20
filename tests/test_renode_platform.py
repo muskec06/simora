@@ -1,0 +1,41 @@
+"""The platform copy renode.py loads: Tezgah's models and clocks put into Renode's files."""
+from tezgah.engines.renode import platform_copy
+
+G0 = """exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40021800
+    numberOfOutputLines: 34
+    firstDirectLine: 19
+    [0, 1] -> nvicInput5@[0, 1]
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    systickFrequency: 72000000
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x50000000, +0x400>
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x50000800, +0x400>
+    [0-15] -> exti@[0-15]
+
+timer2: Timers.STM32_Timer @ sysbus 0x40000000
+    frequency: 10000000
+"""
+
+
+def test_g0_exti_and_ports():
+    text = platform_copy(G0, "stm32g0.repl", {})
+    assert "exti: IRQControllers.TezgahStm32G0Exti @ sysbus 0x40021800\n    [0, 1] -> nvicInput5@[0, 1]" in text
+    assert "numberOfOutputLines" not in text
+    assert "    [0-15] -> exti@[64-79]" in text   # port A
+    assert "    [0-15] -> exti@[96-111]" in text  # port C
+    assert "systickFrequency: 72000000" in text
+
+
+def test_clocks():
+    text = platform_copy(G0, "other.repl", {"systick_hz": 16000000, "timer_hz": 64000000})
+    assert "systickFrequency: 16000000" in text and "frequency: 64000000" in text
+    assert "STM32F4_EXTI" in text   # only the G0 file gets the G0 EXTI
+
+
+def test_f4_dma():
+    assert platform_copy("dma1: DMA.STM32DMA @ sysbus 0x40026000\n", "stm32f4.repl", {}).startswith(
+        "dma1: DMA.TezgahStm32F4Dma")

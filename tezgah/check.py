@@ -157,8 +157,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             elif dev not in on_bus:
                 problems.append(f"{where}.expect.{kind}.device: {dev!r} is not on an {kind.upper()} bus "
                                 f"({kind.upper()} parts: {', '.join(on_bus) or 'none'})")
-    if board.get("timer_hz") and board.get("engine") != "renode":
-        problems.append("board.timer_hz: only for renode boards")
+    for key in ("timer_hz", "systick_hz"):
+        if board.get(key) and board.get("engine") != "renode":
+            problems.append(f"board.{key}: only for renode boards")
     if board.get("serve") and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("board.serve: needs a qemu board with network: user")
     services = sc.get("services", {})

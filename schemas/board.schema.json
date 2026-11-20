@@ -18,6 +18,8 @@
                 "description": "qemu: user = emulated Ethernet (OpenCores MAC) behind QEMU's NAT; the host is 10.0.2.2. Firmware needs CONFIG_ETH_USE_OPENETH (QEMU has no Wi-Fi)"},
     "timer_hz": {"type": "integer", "minimum": 1000,
                  "description": "renode: clock of the STM32 timers (Renode's platform files fix one; Verino's F411 setup runs them at 100000000)"},
+    "systick_hz": {"type": "integer", "minimum": 1000,
+                   "description": "renode: SysTick clock, which Renode's platform files fix (stm32g0.repl: 72 MHz); set it to the core clock the firmware runs at so HAL_GetTick keeps time (G0 after reset: 16000000, L1: 2097000)"},
     "serve": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}, "uniqueItems": true,
               "description": "qemu, network: user: TCP ports of servers on the device; the host reaches each one through a forwarded port (step request)"},
     "parts": {

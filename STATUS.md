@@ -32,6 +32,8 @@
   model); `spikes/accel`, `spikes/oled`. Finding: the Verino SSD1306 driver's font loses glyph columns.
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
+- S2-10: Verino in CubeMX mode on STM32G0 (Nucleo-G071RB) and STM32L1 (L152 Discovery) in Renode: blink
+  timing and EXTI button pass (`spikes/families`); own G0 EXTI model, board `systick_hz`.
 
 ## Open questions
 

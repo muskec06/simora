@@ -19,6 +19,10 @@ ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
+STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
+# Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
+SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
+G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
 STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
 STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
@@ -54,25 +58,27 @@ class Renode:
             self.cmd(f"include @{SOCKET_SPI}")
         self.cmd('mach create "tezgah"')
         platform = board["platform"]
-        if Path(platform).name == "stm32f4.repl":   # a copy with Tezgah's DMA (and the timer clock, if given)
+        name = Path(platform).name
+        if name in ("stm32f4.repl", "stm32g0.repl") or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
-            text = src.read_text().replace("DMA.STM32DMA", "DMA.TezgahStm32F4Dma")
-            if board.get("timer_hz"):
-                # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
-                # are created: setting Frequency later moves the period but not the compare channels (wrong duty).
-                text = re.sub(r"(?m)^(\s+frequency:\s*)10000000\s*$", rf"\g<1>{int(board['timer_hz'])}", text)
-            self.cmd(f"include @{STM32F4_DMA}")
-            platform = out / src.name
+            text = platform_copy(src.read_text(), name, board)
+            if name == "stm32f4.repl":   # Tezgah's DMA
+                self.cmd(f"include @{STM32F4_DMA}")
+            if name == "stm32g0.repl":   # Tezgah's G0 EXTI
+                self.cmd(f"include @{STM32G0_EXTI}")
+            platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
-        if Path(board["platform"]).name == "stm32f4.repl":   # EXTI through SYSCFG (all ports, not only A)
+        if name in SYSCFG_AT:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
-            self.cmd(f"include @{STM32F4_ADC}")
-            self.adc = True
-            repl = STM32F4_SYSCFG.read_text() + "adc1: Analog.TezgahStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n" + "".join(
-                f"\ngpioPort{p}:\n    [0-15] -> syscfg#{ord(p) - ord('A')}@[0-15]\n" for p in ports)
+            repl = STM32F4_SYSCFG.read_text().replace("0x40013800", SYSCFG_AT[name])
+            if name == "stm32f4.repl":
+                self.cmd(f"include @{STM32F4_ADC}")
+                self.adc = True
+                repl += "adc1: Analog.TezgahStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
+            repl += "".join(f"\ngpioPort{p}:\n    [0-15] -> syscfg#{ord(p) - ord('A')}@[0-15]\n" for p in ports)
             (out / "syscfg.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'syscfg.repl'}")
         if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
@@ -222,6 +228,36 @@ class Renode:
 
 
 VREFINT_V = 1.21   # the model's VREFINT (Stm32F4Adc.cs)
+
+
+def platform_copy(text: str, name: str, board: dict) -> str:
+    """The board's platform file with Tezgah's models and clocks put in."""
+    if name == "stm32f4.repl":
+        text = text.replace("DMA.STM32DMA", "DMA.TezgahStm32F4Dma")
+    if name == "stm32g0.repl":
+        text = re.sub(r"exti: IRQControllers\.STM32F4_EXTI @ sysbus 0x40021800\n(\s+\w+:.*\n)*",
+                      "exti: IRQControllers.TezgahStm32G0Exti @ sysbus 0x40021800\n", text)
+        lines, port = [], None
+        for line in text.splitlines():
+            m = re.match(r"gpioPort([A-F]):", line)
+            if m:
+                port = ord(m.group(1)) - ord("A")
+            elif not line.startswith((" ", "\t")):
+                port = None
+            if port is not None and re.fullmatch(r"\s+\[0-15\] -> exti@\[0-15\]\s*", line):
+                b = G0_GPIO_BASE + 16 * port
+                line = f"    [0-15] -> exti@[{b}-{b + 15}]"
+            lines.append(line)
+        text = "\n".join(lines) + "\n"
+    if board.get("timer_hz"):
+        # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
+        # are created: setting Frequency later moves the period but not the compare channels (wrong duty).
+        text = re.sub(r"(?m)^(\s+frequency:\s*)10000000\s*$", rf"\g<1>{int(board['timer_hz'])}", text)
+    if board.get("systick_hz"):
+        # The SysTick clock is fixed too (stm32g0.repl: 72 MHz); HAL_GetTick follows it, so it must match the
+        # core clock the firmware runs at (G0 after reset: HSI 16 MHz; L1: MSI 2.097 MHz).
+        text = re.sub(r"(?m)^(\s+systickFrequency:\s*)\d+\s*$", rf"\g<1>{int(board['systick_hz'])}", text)
+    return text
 
 
 def adc_channel(pin: str):

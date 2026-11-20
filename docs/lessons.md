@@ -270,3 +270,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   full-duplex SPI alternates TX and RX. Waiting streams are polled every 50 us of virtual time. No wiring of
   request signals needed, so it does not depend on what each Renode version exposes.
 - Works on 1.17; on 1.15.3 the SPI DMA cases still fail (3/8), not investigated.
+
+## Other STM32 families (S2-10)
+- Renode's stm32g0.repl places the F4 EXTI model at the G0 EXTI address (its comment says the registers do not
+  match). STM32Cube's G0 HAL writes RTSR1/FTSR1 at 0x00/0x04 and EXTICR at 0x60, so no GPIO interrupt reached
+  the NVIC. `engines/Stm32G0Exti.cs` models the G0 layout (RPR1/FPR1, EXTICR, IMR1/IMR2) with one input per
+  port pin (64 + 16 * port + pin), so ports no longer share a line. Checked: without it the press is not seen.
+- stm32l151.repl's EXTI matches the F4 layout but has no SYSCFG and wires ports A/B straight to the shared lines
+  (C only line 11): the F4 SYSCFG overlay works there at 0x40010000.
+- SysTick is fixed in the platform files (G0: 72 MHz, L1: 32 MHz) while the firmware after reset runs at 16 MHz
+  (HSI) and 2.097 MHz (MSI): HAL_GetTick ran 4.5x / 15x fast. Board `systick_hz` rewrites it in the platform copy.
+  The L1 platform has no RCC model (reads 0), so a firmware that waits for PLL ready hangs: run the L1 on MSI.

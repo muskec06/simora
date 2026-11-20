@@ -1,0 +1,23 @@
+# Negative twin: expects a third press after the second; must fail at step 8.
+# Verino in CubeMX mode on L1 (Renode). Build first: pio run -e l1
+board:
+  name: disco-l152rb
+  engine: renode
+  platform: platforms/cpus/stm32l151.repl
+  uart: usart2
+  systick_hz: 2097000   # core clock after reset; HAL_GetTick runs on SysTick
+firmware: ../.pio/build/l1/firmware.elf
+timeout: 6s
+steps:
+  - drive: {PA0: 1}                     # released: the pull-up holds the line high
+  - expect: {uart: 'FAM L1 ready', within: 2s}
+  - at: 1.5s
+    expect: {pwm: {pin: PB7, duty: [48, 52], hz: [1.95, 2.05]}}   # vr::Every 250 ms: 2 Hz
+  - at: 3s
+    drive: {PA0: 0}                     # press: EXTI falling edge
+  - expect: {uart: 'FAM press 1', within: 200ms}
+  - at: 3.5s
+    drive: {PA0: 1}                     # release: no press
+  - at: 4s
+    drive: {PA0: 0}
+  - expect: {uart: 'FAM press 3', within: 200ms}
