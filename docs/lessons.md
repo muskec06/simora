@@ -230,3 +230,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## Sleep is not in Espressif's QEMU (S2-01)
 - `esp_light_sleep_start` and `esp_deep_sleep_start` crash in `rtc_sleep_pd` (RF front-end registers at
   0x3FF5D000 are unmapped). Sleep code is checked on the native backend and on boards until S2-01.
+- (S2-01, done) The model is in the QEMU patch now. Three things mattered: ESP-IDF only adds the RTC time slept
+  to esp_timer if the TIMG counters stood still (they do on the chip, APB clock off), the interrupt watchdog
+  must stand still too or it resets the chip right after the wake-up, and stalling the CPUs during sleep made
+  QEMU's idle warp jump over Tezgah's slice ends (3.4 s late) while letting them spin keeps stops exact.

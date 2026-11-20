@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1 is done; S2 draft in `docs/plan/S2.md` (S2-01 RTC sleep in QEMU first), then the business-model decision at its end
+- **Next task:** S2 draft in `docs/plan/S2.md`: S2-01 (RTC sleep) done; next S2-02 UDP services, S2-03 RMT model, S2-01b sleep accuracy and pin wake-up; business-model decision at the end of S2
 - **Last updated:** 2026-11-20
 
 ## Done

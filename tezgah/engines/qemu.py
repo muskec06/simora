@@ -120,6 +120,7 @@ class Qemu:
         self._mon_dir = tempfile.mkdtemp(prefix="tz")   # unix socket paths are limited to ~107 bytes
         self.monitor_path = Path(self._mon_dir) / "mon.sock"
         args[args.index("-monitor") + 1] = f"unix:{self.monitor_path},server=on,wait=off"
+        args += os.environ.get("TEZGAH_QEMU_ARGS", "").split()   # debugging, e.g. "-d unimp"
         self.log = open(out / "qemu.log", "w")
         self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT)
         try:
