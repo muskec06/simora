@@ -81,6 +81,16 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Its fidelity document is candid about gaps (ESP32 ROM/IDF thunks); reading it first predicted the
   ESP-IDF crash exactly. → Tezgah gets a coverage table of the same honesty (S1-02).
 
+## Network, found 2026-11-20
+
+- QEMU's `open_eth` works with ESP-IDF 6.1 (only `esp_eth_phy_new_generic` is left in the framework). The
+  "add mac address to filter not supported" errors at start are harmless.
+- A test HTTP server left running from an earlier command held the port; the next one exited and the old
+  one answered. → The runner should own the services it needs (S1-09), on free ports.
+- Verino's library is not archived, so any `.cpp` in it is linked into every program; one that touched
+  `esp_wifi` added the Wi-Fi start-up code everywhere (+2.5 KB). → Optional features with heavy
+  dependencies go header-only (Verino D-050).
+
 ## Native (host) simulation in Verino
 
 - Register-file I2C devices (`i2c_device(addr)`) plus replay scripts let drivers be tested on the host in

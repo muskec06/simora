@@ -14,6 +14,8 @@
     "machine": {"enum": ["esp32"], "description": "qemu: the machine (default esp32)"},
     "icount": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 10}, {"const": "off"}],
                "description": "qemu: -icount shift, 2**n ns per instruction (default 5, deterministic); off = host-paced time"},
+    "network": {"enum": ["none", "user"],
+                "description": "qemu: user = emulated Ethernet (OpenCores MAC) behind QEMU's NAT; the host is 10.0.2.2. Firmware needs CONFIG_ETH_USE_OPENETH (QEMU has no Wi-Fi)"},
     "parts": {
       "type": "array",
       "items": {
@@ -34,6 +36,7 @@
   "allOf": [
     {"if": {"properties": {"engine": {"const": "renode"}}}, "then": {"required": ["platform", "uart"]}},
     {"if": {"properties": {"engine": {"const": "qemu"}}},
-     "then": {"not": {"anyOf": [{"required": ["platform"]}, {"required": ["uart"]}]}}}
+     "then": {"not": {"anyOf": [{"required": ["platform"]}, {"required": ["uart"]}]}}},
+    {"if": {"properties": {"engine": {"const": "renode"}}}, "then": {"not": {"required": ["network"]}}}
   ]
 }

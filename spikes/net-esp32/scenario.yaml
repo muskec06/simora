@@ -1,0 +1,13 @@
+# Network spike as a scenario: Ethernet in QEMU, HTTP GET to a server on the host (start it first:
+# python3 spikes/net-esp32/httpd.py). Build: pio run (in this folder).
+board:
+  name: esp32-net
+  engine: qemu
+  machine: esp32
+  network: user
+firmware: .pio/build/qemu_net/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'NET ip 10\.0\.2\.15', within: 6s}
+  - expect: {uart: 'NET http HTTP/1\.0 200 OK', within: 2s, new: false}
+  - expect: {uart: 'NET body hello from the host', within: 1s, new: false}

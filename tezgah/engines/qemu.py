@@ -69,6 +69,10 @@ class Qemu:
                 "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
                 "-monitor", "none",
                 "-chardev", f"socket,id=tezgah-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
+        if board.get("network", "none") == "user":   # Ethernet behind QEMU's NAT; host = 10.0.2.2
+            args += ["-nic", "user,model=open_eth"]
+        else:
+            args += ["-nic", "none"]
         icount = board.get("icount", DEFAULT_ICOUNT)
         if icount != "off":   # time from instruction counts: the same bus traffic every run (S1-02)
             args += ["-icount", f"shift={icount},sleep=off"]

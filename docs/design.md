@@ -27,7 +27,8 @@ alike.
 - Writing a CPU emulator. Engines are reused (section 3).
 - Cycle accuracy. Timing is good enough for firmware logic, protocols and timeouts, not for analogue
   behaviour or exact interrupt latency.
-- Wi-Fi / BLE radio simulation. A network stub may come later; radios are out of scope until S3.
+- Wi-Fi / BLE radio simulation. The network itself is simulated over QEMU's Ethernet (T-012,
+  docs/network.md); radios stay out of scope.
 - A browser circuit editor before there is demand for the CLI (S3 at the earliest).
 
 ## 2. Decisions
@@ -45,6 +46,7 @@ alike.
 | T-009 | ESP32 runs on Espressif QEMU with Tezgah's patch (I2C bridge, run control) | S0: the only engine tried that boots unmodified ESP-IDF 6.1 (docs/s0-findings.md) |
 | T-010 | STM32 runs on Renode for now; LabWired is the second choice | S0: both run Verino's STM32 build; Renode ran it ~11x faster (6x counting start-up) |
 | T-011 | LabWired is treated as rival and as a source: S1 tries to read its MIT device files | it has 131 device models; writing them again is waste |
+| T-012 | ESP32 networking is simulated through QEMU's Ethernet (open_eth), not Wi-Fi; Verino hides the bring-up behind one call | QEMU has no Wi-Fi radio; everything above esp_netif is the same code (docs/network.md) |
 
 ## 3. Architecture
 

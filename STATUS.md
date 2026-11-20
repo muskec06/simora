@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-04 GPIO in scenarios, then S1-03 SPI bridge and S1-05 models
+- **Next task:** S1-09 network services in scenarios (HTTP stub, MQTT broker, port forwarding), then S1-10 link down/up; S1-04 GPIO after
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -20,6 +20,9 @@
 - S0-07: `docs/s0-findings.md`: engines compared, decisions T-009..T-011, product recommendation.
 - S1-01: formats fixed as JSON Schema; `tezgah check` and a check before every run.
 - S1-02: QEMU deterministic by default (icount 5); bridge probes and twins run first in check.sh.
+- Network evaluation (docs/network.md, T-012): QEMU has no Wi-Fi; ESP-IDF 6.1 over its emulated Ethernet
+  gets DHCP and talks HTTP to the host, also under run control and -icount. Board option `network: user`.
+  Verino's `vr::net` (D-050) and `examples/net_http` pass their scenario.
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 
