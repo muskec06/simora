@@ -1,0 +1,70 @@
+"""models/bme280.py on the host: the reference values of Verino's native driver test, the inverse
+compensation, and the I2C register behaviour the Renode spike relies on."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "models"))
+import bme280  # noqa: E402
+
+
+def test_reference_values_match_verino_native_test():
+    t, p, h = bme280.Bme280().expected()
+    assert t == pytest.approx(25.0825, abs=1e-4)
+    assert p == pytest.approx(100653.267, abs=1e-3)
+    assert h == pytest.approx(55.0007, abs=1e-4)
+
+
+def test_reference_registers_match_verino_replay_script():
+    m = bme280.Bme280()
+    m.i2c_write(bytes([0x88]))
+    assert m.i2c_read(26).hex(" ").upper() == \
+        "70 6B 43 67 18 FC 7D 8E 43 D6 D0 0B 27 0B 8C 00 F9 FF 8C 3C F8 C6 70 17 00 4B"
+    m.i2c_write(bytes([0xF7]))
+    assert m.i2c_read(8).hex(" ").upper() == "65 5A C0 7E ED 00 75 30"
+
+
+@pytest.mark.parametrize("name,value,index,tol", [
+    ("temperature_c", 31.5, 0, 0.01), ("temperature_c", -10.0, 0, 0.01),
+    ("pressure_pa", 95000.0, 1, 0.5), ("humidity_pct", 80.0, 2, 0.01)])
+def test_inputs_round_trip_and_hold_the_others(name, value, index, tol):
+    m = bme280.Bme280()
+    before = m.expected()
+    m.set_input(name, value)
+    after = m.expected()
+    assert after[index] == pytest.approx(value, abs=tol)
+    for i in range(3):
+        if i != index:   # the others stay at their values to within one ADC step
+            assert after[i] == pytest.approx(before[i], abs=[0.01, 2.0, 0.02][i])
+
+
+def test_unknown_input_is_refused():
+    with pytest.raises(KeyError):
+        bme280.Bme280().set_input("altitude_m", 100)
+
+
+def test_register_pointer_and_writes():
+    m = bme280.Bme280()
+    m.i2c_write(bytes([0xF4, 0x27, 0xA0]))   # F4 then F5, auto-increment
+    assert m.regs[0xF4] == 0x27 and m.regs[0xF5] == 0xA0
+    m.i2c_write(bytes([0xD0, 0x55]))         # chip id is read-only
+    m.i2c_write(bytes([0xD0]))
+    assert m.i2c_read(1) == bytes([0x60])
+
+
+def test_forced_mode_returns_to_sleep_and_soft_reset():
+    m = bme280.Bme280()
+    m.i2c_write(bytes([0xF4, 0x25]))
+    assert m.regs[0xF4] & 0x03 == 0          # one conversion, then sleep
+    m.set_input("temperature_c", 40.0)
+    m.i2c_write(bytes([0xE0, 0xB6]))         # soft reset back to the reference state
+    assert m.expected()[0] == pytest.approx(25.0825, abs=1e-4)
+
+
+def test_negative_twin_wrong_chip_id():
+    m = bme280.Bme280()
+    m.chip_id = 0x58
+    m.reset()
+    m.i2c_write(bytes([0xD0]))
+    assert m.i2c_read(1) == bytes([0x58])

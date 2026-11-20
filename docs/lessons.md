@@ -18,6 +18,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   transfer. The cause looked like a firmware bug until DMA was switched off.
   → Tezgah: reset bus-model state between test cases, and print the engine's queue state in the report
   when a transfer mismatches.
+- **I2C master (STM32F4_I2C), found in S0-02:** the model asks the device for one byte per transfer
+  (`Read(1)`) and serves the rest of a multi-byte read from what that call returned. With a device that
+  answers exactly what was asked, HAL's 2- and 3-byte reads silently return zeros and reads of 4+ bytes
+  time out; CR1 bit 11 (POS, used by HAL for 2-byte reads) is unmodelled. It never calls
+  `FinishTransmission`, so the device sees no stop condition.
+  → Tezgah's Renode bridge answers each read with a block (`readAhead`, right for register devices, wrong
+  for FIFO devices) and treats the next command as the end of a write. Silent zeros are the worst kind of
+  engine gap: every bridge gets a probe test (reads of 1..N bytes against known data) before it is trusted.
 - **Timers:** timers ran at a fixed 10 MHz, not the clock the firmware configured; code that derives the
   prescaler from the measured clock still worked, code with hard-coded values would not.
   → Tezgah: record the engine's clock assumptions per platform and check them in a golden test.
