@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-03 SPI bridge, then S1-05 models (SSD1306, LIS3DH with a data-ready pin)
+- **Next task:** S1-05 models (SSD1306 with the framebuffer in the report, LIS3DH with a data-ready pin)
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -26,6 +26,8 @@
 - S1-09/S1-10: scenarios host HTTP and MQTT services and pull the network link; checked with Verino's
   net_http and net_mqtt examples (`spikes/net-esp32/check.sh`).
 - S1-04: GPIO in scenarios on both engines (QEMU patch: ESP32 GPIO model); `checks/verino_examples.py`.
+- S1-03: SPI parts on both engines, chip select by pin (QEMU patch: ESP32 SPI DMA + bridge); MCP3008 and
+  W25Q32 models; `spikes/spi` with twins in the same check.
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 

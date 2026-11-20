@@ -140,6 +140,9 @@
               "$ref": "#/$defs/expect_i2c"
             },
             {
+              "$ref": "#/$defs/expect_spi"
+            },
+            {
               "$ref": "#/$defs/expect_http"
             },
             {
@@ -277,6 +280,45 @@
             "any_time": {
               "type": "boolean",
               "description": "also writes before the step (default true)"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "expect_spi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spi"
+      ],
+      "properties": {
+        "spi": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device",
+            "write"
+          ],
+          "properties": {
+            "device": {
+              "type": "string"
+            },
+            "write": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "description": "bytes on MOSI at the start of one chip-select cycle"
+            },
+            "any_time": {
+              "type": "boolean",
+              "description": "also cycles before the step (default true)"
             }
           }
         },

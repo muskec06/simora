@@ -7,6 +7,8 @@ Needs a QEMU built from Espressif's fork with Tezgah's patch (engines/qemu-patch
   time and answers "STOPPED <now_ns>" (late by up to ~95 ms while the guest idles: see lessons);
 - hw/gpio/esp32_gpio.c: GPIO0..39 registers with edge/level interrupts; chardev tezgah-gpio takes
   "I <pin> <level> [<ns>]" (inputs, scheduled at exact virtual times) and sends "O <pin> <level> <ns>".
+- hw/ssi/esp32_spi.c: DMA and a bridge per chardev tezgah-spi<host>-<cs pins> (SpiBusServer protocol);
+  chip-select changes come from the GPIO model in order with the bytes.
 The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and firmware.bin.
 """
 import os
@@ -68,7 +70,7 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False):
+                 forwards=(), watch=(), gpio=False, spi=None):
         self.exe = exe
         image = flash_image(firmware.parent, out)
         ls = socket.socket()
@@ -102,7 +104,13 @@ class Qemu:
         if icount != "off":
             args += ["-icount", f"shift={icount},sleep={sleep}"]
         self.icount = icount
+        from ..pins import parse
+        for bus, srv in (spi or {}).items():   # SPI host spi2/spi3; chip selects follow the GPIO model
+            pins = "-".join(str(parse(cs, "qemu")) for cs in srv.by_cs)
+            args += ["-chardev", f"socket,id=tezgah-{bus}-{pins},host=127.0.0.1,port={srv.port},nodelay=on"]
         for p in board.get("parts", []):
+            if not p["bus"].startswith("i2c"):
+                continue
             bus = p["bus"].replace("i2c", "")
             srv = parts[p["name"]]
             args += ["-chardev", f"socket,id=tezgah-i2c{bus}-{p['address']:02x},host=127.0.0.1,"

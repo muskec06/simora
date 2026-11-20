@@ -44,7 +44,7 @@ def test_good_scenario_has_no_problems(tmp_path):
     (lambda s: s["steps"][1].update(at="2 seconds"), "steps[1].at: '2 seconds' does not match"),
     (lambda s: s["board"].pop("uart"), "board: 'uart' is a required property"),
     (lambda s: s["board"]["parts"][0].update(address=0x80), "board.parts[0].address: 128 is greater than the maximum of 119"),
-    (lambda s: s["board"]["parts"][0].update(bus="spi1"), "board.parts[0].bus: 'spi1' does not match"),
+    (lambda s: s["board"]["parts"][0].update(bus="uart1"), "board.parts[0].bus: 'uart1' does not match"),
     (lambda s: s["steps"][2]["expect"]["i2c"].update(write=[300]), "steps[2].expect.i2c.write[0]: 300 is greater than the maximum of 255"),
 ])
 def test_schema_problems_name_the_place(tmp_path, mutate, expected):
@@ -63,7 +63,7 @@ def test_schema_problems_name_the_place(tmp_path, mutate, expected):
      "steps[0].expect.uart: not a valid regular expression"),
     (lambda s: s["steps"].append({"at": "1s", "set": {"bme280": {"humidity_pct": 50}}}),
      "steps[3].at: 1s is earlier than a previous step (2 s); steps run in order"),
-    (lambda s: s["board"]["parts"][0].update(model="bme999"), "board.parts[0].model: no model 'bme999' (known: bme280)"),
+    (lambda s: s["board"]["parts"][0].update(model="bme999"), "board.parts[0].model: no model 'bme999' (known: bme280, mcp3008, w25q32)"),
     (lambda s: s["steps"][2]["expect"]["i2c"].update(device="oled"),
      "steps[2].expect.i2c.device: no part 'oled' on the board (parts: bme280)"),
     (lambda s: s.update(timeout="1s"), "timeout: 1s ends before the last step's at (2 s)"),
@@ -72,6 +72,39 @@ def test_schema_problems_name_the_place(tmp_path, mutate, expected):
 def test_semantic_problems(tmp_path, mutate, expected):
     ps = problems_for(tmp_path, mutate)
     assert len(ps) == 1 and ps[0].startswith(expected), ps
+
+
+SPI_PART = {"name": "adc", "model": "mcp3008", "bus": "spi1", "cs": "PB0"}
+
+
+@pytest.mark.parametrize("part,expected", [
+    ({**SPI_PART, "cs": "PB16"}, "board.parts[1].cs: 'PB16' is not a pin of a renode board (PA0..PH15)"),
+    ({k: v for k, v in SPI_PART.items() if k != "cs"}, "board.parts[1]: an SPI part needs cs"),
+    ({**SPI_PART, "address": 0x10}, "board.parts[1].address: SPI parts are selected by cs"),
+    ({**SPI_PART, "bus": "i2c1", "address": 0x48}, "board.parts[1].bus: model mcp3008 has no I2C interface (it has: spi)"),
+    ({"name": "env", "model": "bme280", "bus": "i2c1", "cs": "PA4"}, "board.parts[1]: an I2C part needs address"),
+])
+def test_spi_wiring_problems(tmp_path, part, expected):
+    ps = problems_for(tmp_path, lambda s: s["board"]["parts"].append(part))
+    assert ps and ps[0].startswith(expected), ps
+
+
+def test_spi_expectation_needs_spi_part(tmp_path):
+    def mutate(s):
+        s["board"]["parts"].append(SPI_PART)
+        s["steps"].append({"expect": {"spi": {"device": "bme280", "write": [1]}}})
+    assert problems_for(tmp_path, mutate) == [
+        "steps[3].expect.spi.device: 'bme280' is not on an SPI bus (SPI parts: adc)"]
+    ok = lambda s: (s["board"]["parts"].append(SPI_PART), s["steps"].append({"expect": {"spi": {"device": "adc", "write": [1]}}}))
+    assert problems_for(tmp_path, ok) == []
+
+
+def test_qemu_spi_bus_names(tmp_path):
+    def mutate(s):
+        s["board"] = {"engine": "qemu", "parts": [{"name": "adc", "model": "mcp3008", "bus": "spi1", "cs": "GPIO5"}]}
+        s["steps"] = s["steps"][:1]
+    assert problems_for(tmp_path, mutate) == [
+        "board.parts[0].bus: spi1 is not a SPI bus of the qemu board (use spi2 or spi3)"]
 
 
 def test_missing_firmware(tmp_path):

@@ -10,7 +10,7 @@ build it with `sh tezgah/engines/qemu-build.sh`) and a Verino checkout:
 ```sh
 export RENODE=/path/to/renode QEMU_XTENSA=/path/to/qemu-system-xtensa VERINO_DIR=../verino VERINO_DRIVERS_DIR=../verino-drivers
 sh spikes/bme280/check.sh          # builds the firmware; per engine a passing and a failing scenario
-python3 checks/verino_examples.py  # every scenario in Verino's examples (button, net_http, net_mqtt) + twin
+python3 checks/verino_examples.py  # every scenario in Verino's examples and spikes/*/sim, each with its twin
 python -m tezgah check spikes/bme280/scenario.yaml # validate a scenario (schemas/)
 python -m tezgah run spikes/bme280/scenario.yaml   # report in spikes/bme280/.tezgah/
 ```

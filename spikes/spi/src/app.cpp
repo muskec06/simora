@@ -1,0 +1,54 @@
+// Tezgah S1-03 firmware: two SPI devices on one bus, told apart by chip select.
+// At start: the flash's JEDEC ID, then a page program and a read back. Every 250 ms: MCP3008 channel 0
+// as "ADC ch0 <raw> <mV>".
+#include <verino.h>
+#include <mcp3008.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::SpiBus kSpi{3, 18, 23, 19};   // VSPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19
+constexpr vr::PinId kFlashCs = 21, kAdcCs = 5;
+#else
+constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};   // SPI1: SCK PA5, MOSI PA7, MISO PA6
+constexpr vr::PinId kFlashCs = 0 * 16 + 4, kAdcCs = 1 * 16 + 0;     // PA4, PB0
+#endif
+vr::Spi spi{kSpi};
+vr::SpiDevice flash{spi, kFlashCs, vr::mhz(8)};
+Mcp3008 adc{spi, kAdcCs};
+
+bool flash_cmd(uint8_t c) { return flash.write(&c, 1) == vr::Err::Ok; }
+uint8_t g_page[4 + 256], g_sector[4096];   // long transfers: DMA on the ESP32 (two descriptors for 4 KiB)
+}  // namespace
+
+VR_APP() {
+  uint8_t cmd = 0x9F, id[3] = {};
+  if (flash.write_read(&cmd, 1, id, 3) != vr::Err::Ok) vr::log::fatal("SPI flash transfer failed");
+  vr::log::info("FLASH id %02x %02x %02x", id[0], id[1], id[2]);
+
+  const uint8_t prog[] = {0x02, 0x00, 0x10, 0x00, 'v', 'r', '!'};
+  const uint8_t rd[] = {0x03, 0x00, 0x10, 0x00};
+  uint8_t back[3] = {};
+  if (flash_cmd(0x06) && flash.write(prog, sizeof prog) == vr::Err::Ok &&
+      flash.write_read(rd, sizeof rd, back, sizeof back) == vr::Err::Ok)
+    vr::log::info("FLASH read %c%c%c", back[0], back[1], back[2]);
+
+  // A whole page programmed, then the whole 4 KiB sector read back in one transfer.
+  g_page[0] = 0x02, g_page[1] = 0x00, g_page[2] = 0x20, g_page[3] = 0x00;
+  for (unsigned i = 0; i < 256; ++i) g_page[4 + i] = uint8_t(i * 7 + 3);
+  const uint8_t rd_sector[] = {0x03, 0x00, 0x20, 0x00};
+  if (flash_cmd(0x06) && flash.write(g_page, sizeof g_page) == vr::Err::Ok &&
+      flash.write_read(rd_sector, sizeof rd_sector, g_sector, sizeof g_sector) == vr::Err::Ok) {
+    uint32_t sum = 0;
+    for (uint8_t b : g_sector) sum += b;
+    vr::log::info("FLASH sector sum %u", unsigned(sum));
+  }
+
+  vr::Every sample{250};
+  for (;;) {
+    if (!sample) continue;
+    if (auto raw = adc.read_raw(0))
+      vr::log::info("ADC ch0 %u %u", unsigned(*raw), unsigned(*raw * 3300u / 1024u));
+    else
+      vr::log::error("ADC read failed");
+  }
+}

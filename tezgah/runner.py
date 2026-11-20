@@ -13,7 +13,7 @@ import yaml
 
 from . import __version__, model
 from .check import FORMAT, check
-from .bridge import ModelServer
+from .bridge import ModelServer, SpiBusServer
 from .services import GUEST_PORTS
 from .services.http import HttpStub
 from .services.mqtt import MqttBroker, topic_matches
@@ -58,7 +58,7 @@ class Run:
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
-        self.parts, self.models, self.services = {}, {}, {}
+        self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
         self.pin_events, self.pin_level = [], {}   # (pin, level, at_s, previous level or None)
         steps = self.sc.get("steps", [])
         self.watch = list(dict.fromkeys(st["expect"]["pin"]["name"] for st in steps if "pin" in st.get("expect", {})))
@@ -97,13 +97,21 @@ class Run:
 
     # --- setup ---
     def start(self):
+        clock = lambda: round(self.vt, 3)   # noqa: E731
+        spi = {}
         for p in self.board.get("parts", []):
             m = model.load(p["model"])
             for k, v in (p.get("set") or {}).items():
                 m.set_input(k, v)
             self.models[p["name"]] = m
-            self.parts[p["name"]] = ModelServer(m, p["address"], lambda: round(self.vt, 3))
-        clock = lambda: round(self.vt, 3)   # noqa: E731
+            if p["bus"].startswith("spi"):   # one server per SPI bus, devices told apart by chip select
+                spi.setdefault(p["bus"], []).append((p["name"], p["cs"], m))
+            else:
+                self.parts[p["name"]] = ModelServer(m, p["address"], clock)
+        for bus, devs in spi.items():
+            self.spi_buses[bus] = srv = SpiBusServer(devs, clock)
+            for part in srv.by_cs.values():
+                self.parts[part.name] = part
         svc = self.sc.get("services", {})
         if "http" in svc:
             self.services["http"] = HttpStub(svc["http"].get("routes", []), clock)
@@ -115,7 +123,7 @@ class Run:
             raise EngineError(f"firmware not found: {firmware} (build it first)")
         if self.uart_path.exists():
             self.uart_path.unlink()
-        extra = {"watch": self.watch}
+        extra = {"watch": self.watch, "spi": self.spi_buses}
         if self.board.get("engine") == "qemu":
             extra["gpio"] = self.uses_pins
         self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
@@ -136,6 +144,14 @@ class Run:
             srv = self.parts[spec["device"]]
             want = "W %02X " % srv.address + " ".join(f"{b:02X}" for b in spec["write"])
             for at, line in srv.trace if spec.get("any_time", True) else srv.trace[tmark:]:
+                if line == want or line.startswith(want + " "):
+                    return True, {"at_s": at, "line": line}
+            return False, None
+        if "spi" in e:
+            spec = e["spi"]
+            want = "T " + " ".join(f"{b:02X}" for b in spec["write"])
+            part = self.parts[spec["device"]]
+            for at, line in part.trace if spec.get("any_time", True) else part.trace[tmark:]:
                 if line == want or line.startswith(want + " "):
                     return True, {"at_s": at, "line": line}
             return False, None
@@ -194,6 +210,13 @@ class Run:
             if not b.messages:
                 return f"no client published (clients connected: {len(b.clients)}; broker at 10.0.2.100:1883)"
             return "messages seen: " + "; ".join(f"{m['topic']}={m['payload']}" for m in b.messages[-5:])
+        if "spi" in e:
+            part = self.parts[e["spi"]["device"]]
+            cycles = [l.split(" > ")[0][2:] for _, l in part.trace]
+            if not cycles:
+                return (f"no chip-select cycle on {part.cs} reached {part.name} (the firmware never pulled "
+                        f"{part.cs} low, or it drives another pin)")
+            return "cycles seen (MOSI): " + "; ".join(sorted(set(cycles))[:8])
         if "i2c" in e:
             srv = self.parts[e["i2c"]["device"]]
             writes = sorted({l for _, l in srv.trace if l.startswith("W ")})
@@ -250,7 +273,7 @@ class Run:
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
-                tm = tmark.get(e.get("i2c", {}).get("device"), 0)
+                tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
                 while True:
                     ok, detail = self._expect(e, mark, tm)
                     if ok:
@@ -272,8 +295,9 @@ def _describe(st: dict) -> str:
         e = st["expect"]
         if "uart" in e:
             return f"uart /{e['uart']}/" + (f" within {e['within']}" if "within" in e else "")
-        if "i2c" in e:
-            return f"i2c {e['i2c']['device']} write " + " ".join(f"{b:02X}" for b in e["i2c"]["write"])
+        for kind in ("i2c", "spi"):
+            if kind in e:
+                return f"{kind} {e[kind]['device']} write " + " ".join(f"{b:02X}" for b in e[kind]["write"])
         if "http" in e:
             h = e["http"]
             return "http " + " ".join(x for x in (h.get("method"), h.get("path") and f"/{h['path']}/",
@@ -317,7 +341,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         if hasattr(r, "engine"):
             r.engine.close()
         r._read_uart()
-        for s in list(r.parts.values()) + list(r.services.values()):
+        for s in list(r.parts.values()) + list(r.spi_buses.values()) + list(r.services.values()):
             s.close()
     report.update(engine=getattr(r, "engine_version", None), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),

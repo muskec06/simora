@@ -26,6 +26,9 @@ class RegisterDevice:
         bus = spec.get("bus", {}).get("i2c", {})
         self.auto_increment = bus.get("auto_increment", True)
         self.addresses = bus.get("addresses", [])
+        spi = spec.get("bus", {}).get("spi", {})
+        self.spi_read_bit = spi.get("read_bit", 0x80)
+        self.spi_increment_bit = spi.get("increment_bit")   # None: always auto-increment
         self.inputs = {}
         self.reset()
 
@@ -48,6 +51,7 @@ class RegisterDevice:
             for i, b in enumerate(data):
                 self.regs[r["addr"] + i] = b
         self.ptr = 0
+        self.spi_select()
         self.on_reset()
 
     def reg(self, name: str, size: int = 1) -> bytes:
@@ -85,6 +89,37 @@ class RegisterDevice:
             if self.auto_increment:
                 self.ptr = (self.ptr + 1) & 0xFF
         return bytes(out)
+
+
+    # --- SPI register protocol (most sensors): first byte = address | read bit [| increment bit] ---
+    # Behaviour classes of devices with commands (flash, ADCs) override these three.
+    def spi_select(self):
+        """Chip select fell."""
+        self._spi_first, self._spi_read, self._spi_inc = True, False, True
+
+    def spi_exchange(self, byte: int) -> int:
+        """One byte on MOSI in, the byte the device puts on MISO out."""
+        if self._spi_first:
+            self._spi_first = False
+            self._spi_read = bool(byte & self.spi_read_bit)
+            mask = 0xFF & ~self.spi_read_bit
+            if self.spi_increment_bit is not None:
+                self._spi_inc = bool(byte & self.spi_increment_bit)
+                mask &= ~self.spi_increment_bit
+            self.ptr = byte & mask
+            return 0xFF
+        a = self.ptr
+        if self._spi_inc:
+            self.ptr = (self.ptr + 1) & 0xFF
+        if self._spi_read:
+            return self.regs[a] if self.access.get(a) in ("ro", "rw") else 0
+        if self.access.get(a) in ("rw", "wo"):
+            self.regs[a] = byte
+            self.on_write(a, byte)
+        return 0xFF
+
+    def spi_deselect(self):
+        """Chip select rose."""
 
 
 def load(name: str, models_dir: Path = MODELS) -> RegisterDevice:

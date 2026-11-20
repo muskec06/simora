@@ -88,6 +88,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             continue
         specs[part["name"]] = yaml.safe_load(f.read_text())
         problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
+        problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
     names = [p["name"] for p in board.get("parts", [])]
     for dup in {n for n in names if names.count(n) > 1}:
         problems.append(f"board.parts: name {dup!r} used twice")
@@ -119,9 +120,17 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 re.compile(e["uart"])
             except re.error as ex:
                 problems.append(f"{where}.expect.uart: not a valid regular expression: {ex}")
-        if "i2c" in e and e["i2c"]["device"] not in names:
-            problems.append(f"{where}.expect.i2c.device: no part {e['i2c']['device']!r} on the board "
-                            f"(parts: {', '.join(names) or 'none'})")
+        for kind in ("i2c", "spi"):
+            if kind not in e:
+                continue
+            dev = e[kind]["device"]
+            on_bus = [p["name"] for p in board.get("parts", []) if p["bus"].startswith(kind)]
+            if dev not in names:
+                problems.append(f"{where}.expect.{kind}.device: no part {dev!r} on the board "
+                                f"(parts: {', '.join(names) or 'none'})")
+            elif dev not in on_bus:
+                problems.append(f"{where}.expect.{kind}.device: {dev!r} is not on an {kind.upper()} bus "
+                                f"({kind.upper()} parts: {', '.join(on_bus) or 'none'})")
     services = sc.get("services", {})
     if services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT)")
@@ -154,6 +163,36 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if "timeout" in sc and seconds(sc["timeout"]) < last_at:
         problems.append(f"timeout: {sc['timeout']} ends before the last step's at ({last_at:g} s)")
     return sc, board, problems
+
+
+BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}}
+
+
+def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
+    """Bus fields match the bus kind, the model speaks that bus, the chip select is a pin of the board."""
+    from .pins import example, parse
+    out, kind = [], part["bus"][:3]
+    model_buses = list(spec.get("bus", {}))
+    if kind not in model_buses:
+        out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
+                   f"(it has: {', '.join(model_buses) or 'none'})")
+    allowed = BUSES.get(engine, {}).get(kind)
+    if allowed and part["bus"] not in allowed:
+        out.append(f"{where}.bus: {part['bus']} is not a {kind.upper()} bus of the {engine} board "
+                   f"(use {' or '.join(allowed)})")
+    if kind == "i2c":
+        if "address" not in part:
+            out.append(f"{where}: an I2C part needs address (its 7-bit bus address)")
+        if "cs" in part:
+            out.append(f"{where}.cs: chip select is for SPI parts; I2C parts have an address")
+    else:
+        if "cs" not in part:
+            out.append(f"{where}: an SPI part needs cs (the chip-select pin, e.g. {example(engine).split('..')[0]})")
+        elif parse(part["cs"], engine) is None:
+            out.append(f"{where}.cs: {part['cs']!r} is not a pin of a {engine} board ({example(engine)})")
+        if "address" in part:
+            out.append(f"{where}.address: SPI parts are selected by cs, not by an address")
+    return out
 
 
 def _inputs(spec: dict, values: dict, where: str) -> list:

@@ -1,0 +1,17 @@
+# MCP3008 10-bit 8-channel ADC. Source: Microchip DS21295D, section 5 (serial communication) and
+# figure 6-1 (8-bit segments).
+name: mcp3008
+version: 0.1.0
+bus:
+  spi: {mode: 0, max_hz: 3600000}    # 3.6 MHz at 5 V, 1.35 MHz at 2.7 V
+inputs:                              # voltages on the pins; outside 0..VREF the code clips
+  ch0_v: {unit: V, range: [0, 5.5]}
+  ch1_v: {unit: V, range: [0, 5.5]}
+  ch2_v: {unit: V, range: [0, 5.5]}
+  ch3_v: {unit: V, range: [0, 5.5]}
+  ch4_v: {unit: V, range: [0, 5.5]}
+  ch5_v: {unit: V, range: [0, 5.5]}
+  ch6_v: {unit: V, range: [0, 5.5]}
+  ch7_v: {unit: V, range: [0, 5.5]}
+  vref_v: {unit: V, range: [0.25, 5.5]}   # wiring rather than a signal: set it under the part (default 3.3)
+behaviour: mcp3008.py:Mcp3008

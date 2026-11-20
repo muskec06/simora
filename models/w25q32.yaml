@@ -1,0 +1,7 @@
+# W25Q32JV 32 Mbit (4 MiB) serial NOR flash. Source: Winbond W25Q32JV datasheet rev. H, section 8
+# (instructions) and table 8.1.2. Standard SPI only (no dual/quad).
+name: w25q32
+version: 0.1.0
+bus:
+  spi: {mode: 0, max_hz: 133000000}
+behaviour: w25q32.py:W25q32

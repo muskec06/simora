@@ -18,6 +18,7 @@ PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
+SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
 class EngineError(RuntimeError):
@@ -34,7 +35,7 @@ class Renode:
     name = "renode"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=()):   # no network on Renode boards yet
+                 forwards=(), watch=(), spi=None):   # no network on Renode boards yet
         from ..pins import parse
         self._start(exe, out / "renode.log")
         self.watch = list(watch)
@@ -46,6 +47,8 @@ class Renode:
         self.cmd(f"include @{SOCKET_I2C}")
         if self.watch:
             self.cmd(f"include @{GPIO_WATCH}")
+        if spi:
+            self.cmd(f"include @{SOCKET_SPI}")
         self.cmd('mach create "tezgah"')
         self.cmd(f"machine LoadPlatformDescription @{board['platform']}")
         if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
@@ -58,7 +61,20 @@ class Renode:
                 repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
             (out / "gpio.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
+        for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
+            names = list(srv.by_cs)
+            repl = f'tz{bus}: SPI.TezgahSocketSPI @ {bus}\n    port: {srv.port}\n    pins: "{" ".join(names)}"\n'
+            ports = {}
+            for i, name in enumerate(names):
+                port, n = parse(name, "renode")
+                ports.setdefault(port, []).append(f"    {n} -> tz{bus}@{i}")
+            for port, lines in ports.items():
+                repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
+            (out / f"{bus}.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
         for p in board.get("parts", []):
+            if not p["bus"].startswith("i2c"):
+                continue
             self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.TezgahSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: 32 }}"')
         self.cmd(f"sysbus LoadELF @{firmware}")

@@ -1,11 +1,12 @@
-"""Runs every simulation scenario of Verino's examples and its failing twin.
+"""Runs every simulation scenario of Verino's examples and of Tezgah's own spikes, each with its failing twin.
 
-For each examples/<name>/sim/<scenario>.yaml with a <scenario>-fail.yaml next to it: build the firmware the
+For each examples/<name>/sim/<scenario>.yaml (Verino) or spikes/<name>/sim/<scenario>.yaml (Tezgah) with a <scenario>-fail.yaml next to it: build the firmware the
 scenario names (pio run -e <env> in the example), run the scenario (must pass) and the twin (must fail at
 the step its first comment line names: "... at step N"). Engines are taken from the board; scenarios for an
 engine that is not set up (RENODE, QEMU_XTENSA) are skipped and listed.
 
     VERINO_DIR=../verino RENODE=... QEMU_XTENSA=... python3 checks/verino_examples.py [name ...]
+Spikes build against VERINO_DIR and VERINO_DRIVERS_DIR (default: ../verino-drivers).
 """
 import json
 import os
@@ -28,9 +29,11 @@ def run(scenario: Path, out: Path) -> dict:
 
 def main(names) -> int:
     verino = Path(os.environ.get("VERINO_DIR", ROOT.parent / "verino")).resolve()
+    os.environ.setdefault("VERINO_DIR", str(verino))
+    os.environ.setdefault("VERINO_DRIVERS_DIR", str((ROOT.parent / "verino-drivers").resolve()))
     tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "tezgah-verino-check"
     failures, skipped, built = [], [], set()
-    for sim in sorted(verino.glob("examples/*/sim")):
+    for sim in sorted(verino.glob("examples/*/sim")) + sorted(ROOT.glob("spikes/*/sim")):
         ex = sim.parent
         if names and ex.name not in names:
             continue
@@ -56,7 +59,7 @@ def main(names) -> int:
                 failures.append(label)
     for s in skipped:
         print(f"skip {s}")
-    print("verino examples:", "PASS" if not failures else f"FAIL {failures}")
+    print("example scenarios:", "PASS" if not failures else f"FAIL {failures}")
     return 1 if failures else 0
 
 
