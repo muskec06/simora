@@ -59,6 +59,10 @@ class Run:
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
         self.parts, self.models, self.services = {}, {}, {}
+        self.pin_events, self.pin_level = [], {}   # (pin, level, at_s, previous level or None)
+        steps = self.sc.get("steps", [])
+        self.watch = list(dict.fromkeys(st["expect"]["pin"]["name"] for st in steps if "pin" in st.get("expect", {})))
+        self.uses_pins = bool(self.watch) or any("drive" in st for st in steps)
 
     # --- engine time and output ---
     def _read_uart(self):
@@ -81,6 +85,15 @@ class Run:
             self.vt = self.engine.now   # the engine's own clock (QEMU stops a little after the slice)
             dt -= d
             self._read_uart()
+            self._read_pins()
+
+    def _read_pins(self):
+        if not self.uses_pins:
+            return
+        for pin, level, t in self.engine.read_gpio():
+            prev = self.pin_level.get(pin)
+            self.pin_level[pin] = level
+            self.pin_events.append((pin, level, round(t, 6), prev))
 
     # --- setup ---
     def start(self):
@@ -102,8 +115,11 @@ class Run:
             raise EngineError(f"firmware not found: {firmware} (build it first)")
         if self.uart_path.exists():
             self.uart_path.unlink()
+        extra = {"watch": self.watch}
+        if self.board.get("engine") == "qemu":
+            extra["gpio"] = self.uses_pins
         self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
-                                      forwards=forwards)
+                                      forwards=forwards, **extra)
         self.engine_version = self.engine.version
 
     # --- steps ---
@@ -122,6 +138,22 @@ class Run:
             for at, line in srv.trace if spec.get("any_time", True) else srv.trace[tmark:]:
                 if line == want or line.startswith(want + " "):
                     return True, {"at_s": at, "line": line}
+            return False, None
+        if "pin" in e:
+            want = e["pin"]
+            name = want["name"]
+            if "level" in want and self.pin_level.get(name) == want["level"] and not e.get("new", False):
+                return True, {"at_s": round(self.vt, 3), "line": f"{name} = {want['level']}"}
+            since = self._pin_since   # by time, not by list position: QEMU may stop a few ms after a
+            for pin, level, at, prev in self.pin_events:   # slice end, and outputs from then belong later
+                if pin != name or at < since - 1e-9:
+                    continue
+                if "level" in want and level == want["level"]:
+                    return True, {"at_s": round(at, 3), "line": f"{name} = {level}"}
+                edge = want.get("edge")
+                if edge and prev is not None and prev != level and (
+                        edge == "any" or (edge == "rising") == (level == 1)):
+                    return True, {"at_s": round(at, 3), "line": f"{name} {'rising' if level else 'falling'}"}
             return False, None
         if "http" in e:
             want = e["http"]
@@ -146,6 +178,12 @@ class Run:
             if not self.uart:
                 return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
             return f"pattern {e['uart']!r} not seen; last line: {self.uart[-1][1]!r}"
+        if "pin" in e:
+            name = e["pin"]["name"]
+            seen = [(lv, at) for pin, lv, at, _ in self.pin_events if pin == name]
+            if not seen:
+                return f"the firmware never drove {name} (not an output, or another pin in the firmware)"
+            return f"{name} changes: " + ", ".join(f"{lv} at {at:g} s" for lv, at in seen[-6:])
         if "http" in e:
             reqs = self.services["http"].requests
             if not reqs:
@@ -164,16 +202,30 @@ class Run:
 
     def steps(self) -> list:
         results, failed = [], False
+        # Timed inputs go to an engine that can schedule them before anything runs: they then land at
+        # exactly their time, however late the engine stops after a slice (QEMU: up to ~95 ms when idle).
+        pre = set()
+        if getattr(self.engine, "schedules_inputs", False):
+            for n, st in enumerate(self.sc.get("steps", []), 1):
+                if "drive" in st and "at" in st:
+                    for pin, level in st["drive"].items():
+                        self.engine.drive(pin, level, at=seconds(st["at"]))
+                    pre.add(n)
         for n, st in enumerate(self.sc.get("steps", []), 1):
             r = {"n": n}
             if failed:
                 r.update(step=_describe(st), result="skipped")
                 results.append(r)
                 continue
+            scheduled = n in pre
             if "at" in st:
                 target = seconds(st["at"])
                 if target > self.vt + 1e-6:
                     self.advance(target - self.vt)
+            if "drive" in st:
+                for pin, level in ({} if scheduled else st["drive"]).items():
+                    self.engine.drive(pin, level)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "link" in st:
                 if not hasattr(self.engine, "set_link"):
                     raise EngineError(f"engine {self.engine.name} cannot change the network link")
@@ -193,9 +245,10 @@ class Run:
                 start = self.vt
                 within = seconds(e.get("within", self.timeout - self.vt))
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
-                        "mqtt": getattr(self.services.get("mqtt"), "messages", [])}
+                        "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events}
                 kind = next((k for k in pool if k in e), "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
+                self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get(e.get("i2c", {}).get("device"), 0)
                 while True:
@@ -225,8 +278,13 @@ def _describe(st: dict) -> str:
             h = e["http"]
             return "http " + " ".join(x for x in (h.get("method"), h.get("path") and f"/{h['path']}/",
                                                    h.get("body") and f"body /{h['body']}/") if x)
+        if "pin" in e:
+            p = e["pin"]
+            return f"pin {p['name']} " + (p["edge"] if "edge" in p else f"= {p['level']}")
         if "mqtt" in e:
             return f"mqtt {e['mqtt']['topic']}" + (f" /{e['mqtt']['payload']}/" if "payload" in e["mqtt"] else "")
+    if "drive" in st:
+        return "drive " + ", ".join(f"{p}={v}" for p, v in st["drive"].items())
     if "link" in st:
         return f"link {st['link']}"
     if "send" in st:
@@ -267,10 +325,14 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
                      if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
                   uart_tail=[l for _, l in r.uart[-5:]],
+                  **({"pins": [{"at_s": at, "pin": p, "level": lv} for p, lv, at, _ in r.pin_events[-50:]]}
+                     if r.pin_events else {}),
                   **({"services": {"http": r.services["http"].requests[-20:] if "http" in r.services else [],
                                    "mqtt": r.services["mqtt"].messages[-20:] if "mqtt" in r.services else []}}
                      if r.services else {}))
     with open(out / "trace.log", "w") as f:
+        for p, lv, at, _ in r.pin_events:
+            f.write(f"{at:8.3f} {'gpio':10s} {p} = {lv}\n")
         for name, s in r.parts.items():
             for at, line in s.trace:
                 f.write(f"{at:8.3f} {name:10s} {line}\n")

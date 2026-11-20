@@ -125,7 +125,13 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     services = sc.get("services", {})
     if services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT)")
+    from .pins import example, parse
     for i, st in enumerate(sc["steps"]):
+        names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else [])
+        for n in names:
+            if parse(n, board.get("engine")) is None:
+                problems.append(f"steps[{i}]: pin {n!r} is not a pin of a {board.get('engine')} board "
+                                f"({example(board.get('engine'))})")
         if "link" in st and not (board.get("engine") == "qemu" and board.get("network") == "user"):
             problems.append(f"steps[{i}].link: needs a qemu board with network: user")
         for kind in ("http", "mqtt"):

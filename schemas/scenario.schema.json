@@ -144,6 +144,9 @@
             },
             {
               "$ref": "#/$defs/expect_mqtt"
+            },
+            {
+              "$ref": "#/$defs/expect_pin"
             }
           ]
         },
@@ -183,6 +186,17 @@
             "down"
           ],
           "description": "qemu, network: user: take the device's network link down or up (cable out / access point gone)"
+        },
+        "drive": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "description": "set input pin levels, e.g. {PA0: 0} (STM32 on Renode) or {GPIO0: 0} (ESP32 on QEMU)"
         }
       },
       "anyOf": [
@@ -204,6 +218,11 @@
         {
           "required": [
             "link"
+          ]
+        },
+        {
+          "required": [
+            "drive"
           ]
         }
       ]
@@ -326,6 +345,60 @@
             "payload": {
               "type": "string",
               "description": "regular expression on the payload"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pin"
+      ],
+      "properties": {
+        "pin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "edge"
+              ]
+            },
+            {
+              "required": [
+                "level"
+              ]
+            }
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "edge": {
+              "enum": [
+                "rising",
+                "falling",
+                "any"
+              ],
+              "description": "a change after the step starts"
+            },
+            "level": {
+              "enum": [
+                0,
+                1
+              ],
+              "description": "the output level, now or within the time"
             }
           }
         },

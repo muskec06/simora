@@ -132,6 +132,27 @@
           "type": "array"
         }
       }
+    },
+    "pins": {
+      "type": "array",
+      "description": "output pin changes the firmware made (last 50)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at_s": {
+            "type": "number"
+          },
+          "pin": {
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              0,
+              1
+            ]
+          }
+        }
+      }
     }
   }
 }

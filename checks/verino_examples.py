@@ -1,0 +1,64 @@
+"""Runs every simulation scenario of Verino's examples and its failing twin.
+
+For each examples/<name>/sim/<scenario>.yaml with a <scenario>-fail.yaml next to it: build the firmware the
+scenario names (pio run -e <env> in the example), run the scenario (must pass) and the twin (must fail at
+the step its first comment line names: "... at step N"). Engines are taken from the board; scenarios for an
+engine that is not set up (RENODE, QEMU_XTENSA) are skipped and listed.
+
+    VERINO_DIR=../verino RENODE=... QEMU_XTENSA=... python3 checks/verino_examples.py [name ...]
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA"}
+
+
+def run(scenario: Path, out: Path) -> dict:
+    subprocess.run([sys.executable, "-m", "tezgah", "run", str(scenario), "--out", str(out)], cwd=ROOT,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return json.loads((out / "report.json").read_text())
+
+
+def main(names) -> int:
+    verino = Path(os.environ.get("VERINO_DIR", ROOT.parent / "verino")).resolve()
+    tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "tezgah-verino-check"
+    failures, skipped, built = [], [], set()
+    for sim in sorted(verino.glob("examples/*/sim")):
+        ex = sim.parent
+        if names and ex.name not in names:
+            continue
+        for twin in sorted(sim.glob("*-fail.yaml")):
+            scen = twin.with_name(twin.name.replace("-fail.yaml", ".yaml"))
+            sc = yaml.safe_load(scen.read_text())
+            engine = (sc["board"] if isinstance(sc["board"], dict) else yaml.safe_load((sim / sc["board"]).read_text()))["engine"]
+            label = f"{ex.name}/{scen.stem}"
+            if not os.environ.get(ENV_OF[engine]):
+                skipped.append(f"{label} ({ENV_OF[engine]} not set)")
+                continue
+            env = Path(sc["firmware"]).parts[-2]
+            if (ex, env) not in built:
+                subprocess.run(["pio", "run", "-s", "-e", env], cwd=ex, check=True)
+                built.add((ex, env))
+            step = int(re.search(r"at step (\d+)", twin.read_text().splitlines()[0]).group(1))
+            good, bad = run(scen, tmp / label), run(twin, tmp / f"{label}-fail")
+            bad_step = next((s["n"] for s in bad.get("steps", []) if s["result"] == "fail"), None)
+            ok = good["result"] == "pass" and bad["result"] == "fail" and bad_step == step
+            print(f"{'ok  ' if ok else 'FAIL'} {label}: scenario {good['result']}, twin {bad['result']}"
+                  f" at step {bad_step} (expected {step})")
+            if not ok:
+                failures.append(label)
+    for s in skipped:
+        print(f"skip {s}")
+    print("verino examples:", "PASS" if not failures else f"FAIL {failures}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

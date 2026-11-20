@@ -17,6 +17,7 @@ ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
 PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
+GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 
 
 class EngineError(RuntimeError):
@@ -33,15 +34,30 @@ class Renode:
     name = "renode"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=()):   # no network on Renode boards yet
+                 forwards=(), watch=()):   # no network on Renode boards yet
+        from ..pins import parse
         self._start(exe, out / "renode.log")
+        self.watch = list(watch)
+        self._gpio_path, self._gpio_off = out / "gpio.log", 0
         try:
             self.version = self.cmd("version").splitlines()[0]
         except (EngineError, IndexError):
             self.version = "renode"
         self.cmd(f"include @{SOCKET_I2C}")
+        if self.watch:
+            self.cmd(f"include @{GPIO_WATCH}")
         self.cmd('mach create "tezgah"')
         self.cmd(f"machine LoadPlatformDescription @{board['platform']}")
+        if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
+            repl = f'tzgpio: Miscellaneous.TezgahGpioWatch @ none\n    path: "{self._gpio_path}"\n'
+            ports = {}
+            for i, name in enumerate(self.watch):
+                port, n = parse(name, "renode")
+                ports.setdefault(port, []).append(f"    {n} -> tzgpio@{i}")
+            for port, lines in ports.items():
+                repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
+            (out / "gpio.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
         for p in board.get("parts", []):
             self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.TezgahSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: 32 }}"')
@@ -112,6 +128,28 @@ class Renode:
             except socket.timeout:
                 if self.proc.poll() is not None:
                     raise EngineError("Renode exited")
+
+    def drive(self, name: str, level: int):
+        from ..pins import parse
+        port, n = parse(name, "renode")
+        self.cmd(f"sysbus.gpioPort{port} OnGPIO {n} {'true' if level else 'false'}")
+
+    def read_gpio(self) -> list:
+        """New output changes since the last call: (pin, level, seconds)."""
+        if not self.watch or not self._gpio_path.exists():
+            return []
+        with open(self._gpio_path) as f:
+            f.seek(self._gpio_off)
+            data = f.read()
+        nl = data.rfind("\n")
+        if nl < 0:
+            return []
+        self._gpio_off += nl + 1
+        out = []
+        for line in data[: nl + 1].splitlines():
+            i, level, t = line.split()
+            out.append((self.watch[int(i)], int(level), float(t)))
+        return out
 
     def run_for(self, seconds: float):
         self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)

@@ -1,0 +1,720 @@
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+index 4fea1f5..20526d3 100644
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -2,14 +2,22 @@
+  * ESP32 GPIO emulation
+  *
+  * Copyright (c) 2019 Espressif Systems (Shanghai) Co. Ltd.
++ * GPIO matrix registers, edge/level interrupts and the Tezgah channel: Copyright (c) 2026 Tezgah contributors
+  *
+  * This program is free software; you can redistribute it and/or modify
+  * it under the terms of the GNU General Public License version 2 or
+  * (at your option) any later version.
++ *
++ * Tezgah: GPIO0..39 with OUT/ENABLE/IN, STATUS and the per-pin interrupt type and enable that ESP-IDF's
++ * gpio driver uses. Pins have an external level (default 0) that a test sets over the chardev
++ * "tezgah-gpio" ("I <pin> <0|1> [<virtual ns>]", answered "A"); output changes of enabled pins go out as
++ * "O <pin> <0|1> <virtual ns>".
++ * IO_MUX (pulls, drive strength) and the matrix routing to peripherals are not modelled.
+  */
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/log.h"
++#include "qemu/timer.h"
+ #include "qemu/error-report.h"
+ #include "qapi/error.h"
+ #include "hw/hw.h"
+@@ -18,37 +26,265 @@
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
+ #include "hw/gpio/esp32_gpio.h"
++#include "chardev/char.h"
++#include "chardev/char-fe.h"
++
++#define NPINS 40
++#define LO(m) ((uint32_t)(m))
++#define HI(m) ((uint32_t)((m) >> 32) & 0xff)
++
++enum {
++    R_OUT = 0x04, R_OUT_W1TS = 0x08, R_OUT_W1TC = 0x0c,
++    R_OUT1 = 0x10, R_OUT1_W1TS = 0x14, R_OUT1_W1TC = 0x18,
++    R_ENABLE = 0x20, R_ENABLE_W1TS = 0x24, R_ENABLE_W1TC = 0x28,
++    R_ENABLE1 = 0x2c, R_ENABLE1_W1TS = 0x30, R_ENABLE1_W1TC = 0x34,
++    R_IN = 0x3c, R_IN1 = 0x40,
++    R_STATUS = 0x44, R_STATUS_W1TS = 0x48, R_STATUS_W1TC = 0x4c,
++    R_STATUS1 = 0x50, R_STATUS1_W1TS = 0x54, R_STATUS1_W1TC = 0x58,
++    R_ACPU_INT = 0x60, R_PCPU_INT = 0x68, R_ACPU_INT1 = 0x74, R_PCPU_INT1 = 0x7c,
++    R_PIN0 = 0x88,
++};
++
++#define PIN_INT_TYPE(v) (((v) >> 7) & 7)
++#define PIN_INT_ENA(v)  (((v) >> 13) & 0x1f)
++#define ENA_APP 0x01
++#define ENA_PRO 0x04
++
++static uint64_t mask_of(Esp32GpioState *s, uint32_t ena_bit)
++{
++    uint64_t m = 0;
++    for (int i = 0; i < NPINS; i++) {
++        if (PIN_INT_ENA(s->pin[i]) & ena_bit) {
++            m |= 1ULL << i;
++        }
++    }
++    return m;
++}
++
++static int level_of(Esp32GpioState *s, int i)
++{
++    return (s->enable >> i) & 1 ? (s->out >> i) & 1 : (s->ext >> i) & 1;
++}
++
++static void update_irq(Esp32GpioState *s)
++{
++    uint64_t ena = mask_of(s, ENA_APP | ENA_PRO);
++    qemu_set_irq(s->irq, (s->status & ena) != 0);
++}
+ 
++/* Level-type interrupts stay pending while the level holds. */
++static void apply_levels(Esp32GpioState *s)
++{
++    for (int i = 0; i < NPINS; i++) {
++        int t = PIN_INT_TYPE(s->pin[i]), lv = level_of(s, i);
++        if ((t == 4 && !lv) || (t == 5 && lv)) {
++            s->status |= 1ULL << i;
++        }
++    }
++}
++
++static void pin_changed(Esp32GpioState *s, int i, int was, int now)
++{
++    int t = PIN_INT_TYPE(s->pin[i]);
++    if ((t == 1 && !was && now) || (t == 2 && was && !now) || (t == 3 && was != now)) {
++        s->status |= 1ULL << i;
++    }
++}
+ 
++static void report(Esp32GpioState *s, int i, int level)
++{
++    if (!qemu_chr_fe_backend_connected(&s->chr)) {
++        return;
++    }
++    char buf[64];
++    int n = snprintf(buf, sizeof(buf), "O %d %d %" PRId64 "\n", i, level,
++                     qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
++}
++
++/* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
++static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
++{
++    int before[NPINS];
++    for (int i = 0; i < NPINS; i++) {
++        before[i] = level_of(s, i);
++    }
++    uint64_t old_out = s->out, old_en = s->enable;
++    s->out = out;
++    s->enable = enable;
++    s->ext = ext;
++    for (int i = 0; i < NPINS; i++) {
++        int now = level_of(s, i);
++        if (now != before[i]) {
++            pin_changed(s, i, before[i], now);
++        }
++        bool driven = (s->enable >> i) & 1;
++        bool was_driven = (old_en >> i) & 1;
++        if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1))) {
++            report(s, i, now);
++        }
++    }
++    apply_levels(s);
++    update_irq(s);
++}
+ 
+ static uint64_t esp32_gpio_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32GpioState *s = ESP32_GPIO(opaque);
+-    uint64_t r = 0;
++    if (!s->regs) {
++        return addr == A_GPIO_STRAP ? s->strap_mode : 0;
++    }
++    uint64_t in = 0;
++    for (int i = 0; i < NPINS; i++) {
++        in |= (uint64_t)level_of(s, i) << i;
++    }
+     switch (addr) {
+-    case A_GPIO_STRAP:
+-        r = s->strap_mode;
+-        break;
+-
++    case A_GPIO_STRAP: return s->strap_mode;
++    case R_OUT: return LO(s->out);
++    case R_OUT1: return HI(s->out);
++    case R_ENABLE: return LO(s->enable);
++    case R_ENABLE1: return HI(s->enable);
++    case R_IN: return LO(in);
++    case R_IN1: return HI(in);
++    case R_STATUS: return LO(s->status);
++    case R_STATUS1: return HI(s->status);
++    case R_ACPU_INT: return LO(s->status & mask_of(s, ENA_APP));
++    case R_ACPU_INT1: return HI(s->status & mask_of(s, ENA_APP));
++    case R_PCPU_INT: return LO(s->status & mask_of(s, ENA_PRO));
++    case R_PCPU_INT1: return HI(s->status & mask_of(s, ENA_PRO));
+     default:
+-        break;
++        if (addr >= R_PIN0 && addr < R_PIN0 + 4 * NPINS) {
++            return s->pin[(addr - R_PIN0) / 4];
++        }
++        return 0;
+     }
+-    return r;
+ }
+ 
+-static void esp32_gpio_write(void *opaque, hwaddr addr,
+-                       uint64_t value, unsigned int size)
++static void esp32_gpio_write(void *opaque, hwaddr addr, uint64_t value, unsigned int size)
+ {
++    Esp32GpioState *s = ESP32_GPIO(opaque);
++    if (!s->regs) {
++        return;
++    }
++    uint64_t v = (uint32_t)value, v1 = (uint64_t)(value & 0xff) << 32;
++    uint64_t out = s->out, en = s->enable;
++    switch (addr) {
++    case R_OUT: out = (out & ~0xffffffffULL) | v; break;
++    case R_OUT_W1TS: out |= v; break;
++    case R_OUT_W1TC: out &= ~v; break;
++    case R_OUT1: out = (out & 0xffffffffULL) | v1; break;
++    case R_OUT1_W1TS: out |= v1; break;
++    case R_OUT1_W1TC: out &= ~v1; break;
++    case R_ENABLE: en = (en & ~0xffffffffULL) | v; break;
++    case R_ENABLE_W1TS: en |= v; break;
++    case R_ENABLE_W1TC: en &= ~v; break;
++    case R_ENABLE1: en = (en & 0xffffffffULL) | v1; break;
++    case R_ENABLE1_W1TS: en |= v1; break;
++    case R_ENABLE1_W1TC: en &= ~v1; break;
++    case R_STATUS: s->status = (s->status & ~0xffffffffULL) | v; break;
++    case R_STATUS_W1TS: s->status |= v; break;
++    case R_STATUS_W1TC: s->status &= ~v; break;
++    case R_STATUS1: s->status = (s->status & 0xffffffffULL) | v1; break;
++    case R_STATUS1_W1TS: s->status |= v1; break;
++    case R_STATUS1_W1TC: s->status &= ~v1; break;
++    default:
++        if (addr >= R_PIN0 && addr < R_PIN0 + 4 * NPINS) {
++            s->pin[(addr - R_PIN0) / 4] = (uint32_t)value;
++        }
++        break;
++    }
++    out &= (1ULL << NPINS) - 1;
++    en &= (1ULL << NPINS) - 1;
++    set_state(s, out, en, s->ext);
+ }
+ 
+-static const MemoryRegionOps uart_ops = {
++static const MemoryRegionOps gpio_ops = {
+     .read =  esp32_gpio_read,
+     .write = esp32_gpio_write,
+     .endianness = DEVICE_LITTLE_ENDIAN,
+ };
+ 
++static void set_ext(Esp32GpioState *s, int pin, int level)
++{
++    uint64_t ext = level ? s->ext | (1ULL << pin) : s->ext & ~(1ULL << pin);
++    set_state(s, s->out, s->enable, ext);
++}
++
++/* Applies scheduled inputs that are due and re-arms the timer for the next one. */
++static void sched_fire(void *opaque)
++{
++    Esp32GpioState *s = opaque;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), next = INT64_MAX;
++    int k = 0;
++    for (int i = 0; i < s->nsched; i++) {
++        if (s->sched[i].at <= now) {
++            set_ext(s, s->sched[i].pin, s->sched[i].level);
++        } else {
++            next = MIN(next, s->sched[i].at);
++            s->sched[k++] = s->sched[i];
++        }
++    }
++    s->nsched = k;
++    if (k) {
++        timer_mod(s->sched_timer, next);
++    }
++}
++
++/* "I <pin> <level> [<virtual ns>]" lines from the test runner: now, or at that exact virtual time (the
++ * runner sends it ahead, so where QEMU happened to stop between two slices does not matter). */
++static int tz_can_read(void *opaque)
++{
++    Esp32GpioState *s = opaque;
++    return sizeof(s->line) - 1 - s->line_len;
++}
++
++static void tz_read(void *opaque, const uint8_t *buf, int size)
++{
++    Esp32GpioState *s = opaque;
++    for (int k = 0; k < size; k++) {
++        if (buf[k] != '\n') {
++            if (buf[k] != '\r' && s->line_len < (int)sizeof(s->line) - 1) {
++                s->line[s->line_len++] = buf[k];
++            }
++            continue;
++        }
++        s->line[s->line_len] = 0;
++        s->line_len = 0;
++        int pin, level;
++        int64_t at = 0;
++        int n = sscanf(s->line, "I %d %d %" SCNd64, &pin, &level, &at);
++        bool ok = n >= 2 && pin >= 0 && pin < NPINS;
++        if (ok && n == 3 && at > qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) && s->nsched == ARRAY_SIZE(s->sched)) {
++            ok = false;   /* schedule full: refuse rather than drop */
++        } else if (ok) {
++            if (n == 3 && at > qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL)) {
++                s->sched[s->nsched].pin = pin;
++                s->sched[s->nsched].level = level;
++                s->sched[s->nsched].at = at;
++                s->nsched++;
++                sched_fire(s);   /* re-arms for the earliest */
++            } else {
++                set_ext(s, pin, level);
++            }
++        }
++        /* acknowledge, so the runner starts the next time slice only after the level is in */
++        qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(ok ? "A\n" : "E\n"), 2);
++    }
++}
++
++void esp32_gpio_connect_tezgah(Esp32GpioState *s, Chardev *chr)
++{
++    qemu_chr_fe_init(&s->chr, chr, &error_fatal);
++    qemu_chr_fe_set_handlers(&s->chr, tz_can_read, tz_read, NULL, NULL, s, NULL, true);
++    s->sched_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sched_fire, s);
++}
++
+ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+ {
++    Esp32GpioState *s = ESP32_GPIO(obj);
++    s->out = s->enable = s->status = 0;
++    memset(s->pin, 0, sizeof(s->pin));
++    update_irq(s);   /* the external levels survive a reset: they are the board, not the chip */
+ }
+ 
+ static void esp32_gpio_realize(DeviceState *dev, Error **errp)
+@@ -63,7 +299,7 @@ static void esp32_gpio_init(Object *obj)
+     /* Set the default value for the strap_mode property */
+     object_property_set_int(obj, "strap_mode", ESP32_STRAP_MODE_FLASH_BOOT, &error_fatal);
+ 
+-    memory_region_init_io(&s->iomem, obj, &uart_ops, s,
++    memory_region_init_io(&s->iomem, obj, &gpio_ops, s,
+                           TYPE_ESP32_GPIO, 0x1000);
+     sysbus_init_mmio(sbd, &s->iomem);
+     sysbus_init_irq(sbd, &s->irq);
+diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
+index e72dca0..0eaeb39 100644
+--- a/hw/i2c/meson.build
++++ b/hw/i2c/meson.build
+@@ -15,7 +15,7 @@ i2c_ss.add(when: 'CONFIG_SMBUS_EEPROM', if_true: files('smbus_eeprom.c'))
+ i2c_ss.add(when: 'CONFIG_ARM_SBCON_I2C', if_true: files('arm_sbcon_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_OMAP', if_true: files('omap_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_PPC4XX', if_true: files('ppc4xx_i2c.c'))
+-i2c_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_i2c.c'))
++i2c_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_i2c.c', 'tezgah_i2c_bridge.c'))
+ i2c_ss.add(when: 'CONFIG_XTENSA_ESP32S3', if_true: files('esp32_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_PCA954X', if_true: files('i2c_mux_pca954x.c'))
+ i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
+diff --git a/hw/i2c/tezgah_i2c_bridge.c b/hw/i2c/tezgah_i2c_bridge.c
+new file mode 100644
+index 0000000..3d69ab4
+--- /dev/null
++++ b/hw/i2c/tezgah_i2c_bridge.c
+@@ -0,0 +1,150 @@
++/*
++ * Tezgah I2C bridge: an I2C target whose behaviour lives in another process.
++ *
++ * Every bus event is sent as one text line over a chardev (usually a TCP socket) and the answer is
++ * read back synchronously, so the emulated CPU sees the model's data on the same bus cycle:
++ *   "W <hex bytes>" -> "OK"     bytes the controller wrote (sent at a repeated start or stop)
++ *   "R <count>"     -> "<hex>"  bytes the controller reads (one per recv call)
++ *   "F"             -> "OK"     stop condition
++ * The same protocol as Tezgah's Renode bridge (tezgah/engines/SocketI2C.cs).
++ *
++ * The ESP32 machine creates one bridge per chardev named tezgah-i2c<bus>-<addr>, for example
++ *   -chardev socket,id=tezgah-i2c0-76,host=127.0.0.1,port=5555
++ * (the machine's I2C buses cannot be reached with -device, see esp32_machine_init_i2c).
++ *
++ * Copyright (c) 2026 Tezgah contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/log.h"
++#include "hw/i2c/i2c.h"
++#include "hw/qdev-properties-system.h"
++#include "chardev/char-fe.h"
++#include "qom/object.h"
++
++#define TYPE_TEZGAH_I2C_BRIDGE "tezgah-i2c-bridge"
++OBJECT_DECLARE_SIMPLE_TYPE(TezgahI2CBridge, TEZGAH_I2C_BRIDGE)
++
++#define TX_MAX 64
++
++struct TezgahI2CBridge {
++    I2CSlave parent_obj;
++    CharBackend chr;
++    uint8_t tx[TX_MAX];
++    int tx_len;
++    bool connected_ok;
++};
++
++/* Sends one line and reads one answer line into ans (NUL-terminated). Returns false on I/O error. */
++/* Use nodelay=on on the socket chardev: one round trip per byte read, ~44 ms each with Nagle. */
++static bool bridge_ask(TezgahI2CBridge *s, const char *line, char *ans, size_t ans_size)
++{
++    char buf[256];
++    int len = snprintf(buf, sizeof(buf), "%s\n", line);   /* one write: a split line waits for an ACK */
++    if (qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, len) != len) {
++        qemu_log_mask(LOG_GUEST_ERROR, "tezgah-i2c-bridge: model not reachable\n");
++        return false;
++    }
++    size_t n = 0;
++    for (;;) {
++        uint8_t c;
++        if (qemu_chr_fe_read_all(&s->chr, &c, 1) != 1) {
++            qemu_log_mask(LOG_GUEST_ERROR, "tezgah-i2c-bridge: model closed the connection\n");
++            return false;
++        }
++        if (c == '\n') {
++            break;
++        }
++        if (n + 1 < ans_size) {
++            ans[n++] = c;
++        }
++    }
++    ans[n] = 0;
++    return true;
++}
++
++static void bridge_flush_write(TezgahI2CBridge *s)
++{
++    if (s->tx_len == 0) {
++        return;
++    }
++    char line[8 + 3 * TX_MAX], ans[16];
++    int p = snprintf(line, sizeof(line), "W");
++    for (int i = 0; i < s->tx_len; i++) {
++        p += snprintf(line + p, sizeof(line) - p, " %02X", s->tx[i]);
++    }
++    s->tx_len = 0;
++    bridge_ask(s, line, ans, sizeof(ans));
++}
++
++static int bridge_event(I2CSlave *i2c, enum i2c_event event)
++{
++    TezgahI2CBridge *s = TEZGAH_I2C_BRIDGE(i2c);
++    char ans[16];
++    switch (event) {
++    case I2C_START_SEND:
++        bridge_flush_write(s);
++        break;
++    case I2C_START_RECV:          /* repeated start after the register address */
++        bridge_flush_write(s);
++        break;
++    case I2C_FINISH:
++        bridge_flush_write(s);
++        bridge_ask(s, "F", ans, sizeof(ans));
++        break;
++    default:
++        break;
++    }
++    return 0;
++}
++
++static int bridge_send(I2CSlave *i2c, uint8_t data)
++{
++    TezgahI2CBridge *s = TEZGAH_I2C_BRIDGE(i2c);
++    if (s->tx_len == TX_MAX) {
++        bridge_flush_write(s);
++    }
++    s->tx[s->tx_len++] = data;
++    return 0;                     /* ACK */
++}
++
++static uint8_t bridge_recv(I2CSlave *i2c)
++{
++    TezgahI2CBridge *s = TEZGAH_I2C_BRIDGE(i2c);
++    char ans[16];
++    if (!bridge_ask(s, "R 1", ans, sizeof(ans))) {
++        return 0xFF;
++    }
++    return (uint8_t)strtoul(ans, NULL, 16);
++}
++
++static Property bridge_properties[] = {
++    DEFINE_PROP_CHR("chardev", TezgahI2CBridge, chr),
++    DEFINE_PROP_END_OF_LIST(),
++};
++
++static void bridge_class_init(ObjectClass *klass, void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
++    k->event = bridge_event;
++    k->send = bridge_send;
++    k->recv = bridge_recv;
++    device_class_set_props(dc, bridge_properties);
++    dc->desc = "Tezgah I2C bridge to an external device model";
++}
++
++static const TypeInfo bridge_info = {
++    .name = TYPE_TEZGAH_I2C_BRIDGE,
++    .parent = TYPE_I2C_SLAVE,
++    .instance_size = sizeof(TezgahI2CBridge),
++    .class_init = bridge_class_init,
++};
++
++static void bridge_register_types(void)
++{
++    type_register_static(&bridge_info);
++}
++
++type_init(bridge_register_types)
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index 4c2b5b3..15f9a4f 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -145,7 +145,8 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+   'esp32_aes.c',
+   'esp32_ledc.c',
+   'esp32_flash_enc.c',
+-  'ssi_psram.c'
++  'ssi_psram.c',
++  'tezgah_clock.c'
+ ))
+ 
+ system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
+diff --git a/hw/misc/tezgah_clock.c b/hw/misc/tezgah_clock.c
+new file mode 100644
+index 0000000..e1b45ea
+--- /dev/null
++++ b/hw/misc/tezgah_clock.c
+@@ -0,0 +1,108 @@
++/*
++ * Tezgah run control: lets a test runner advance virtual time in exact slices, as Renode's RunFor does.
++ *
++ * Start QEMU paused (-S) with -chardev socket,id=tezgah-clock,...,nodelay=on. One line per request:
++ *   "RUN <ns>" -> starts the VM and pauses it after <ns> of virtual time, then answers "STOPPED <now_ns>"
++ *   "TIME"     -> "TIME <now_ns>"
++ * Virtual time (QEMU_CLOCK_VIRTUAL) only advances while the VM runs; with -icount it is also exact.
++ *
++ * Copyright (c) 2026 Tezgah contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "qapi/error.h"
++#include "chardev/char-fe.h"
++#include "sysemu/runstate.h"
++#include "sysemu/cpus.h"
++#include "hw/core/cpu.h"
++#include "hw/misc/tezgah_clock.h"
++
++static CharBackend tz_be;
++static QEMUTimer *tz_stop_timer;
++static char tz_line[64];
++static int tz_len;
++
++static void tz_reply(const char *fmt, int64_t v)
++{
++    char buf[64];
++    int n = snprintf(buf, sizeof(buf), fmt, v);
++    qemu_chr_fe_write_all(&tz_be, (const uint8_t *)buf, n);
++}
++
++static bool tz_pending;
++
++/* The timer runs in a vCPU thread (busy CPU with -icount) or in the main loop (idle CPU: -icount warps
++ * virtual time to the next deadline there). vCPU thread: ask for the stop and leave the CPU loop at once,
++ * as vm_stop does there (calling vm_stop itself hung). Main loop: stop synchronously, as `stop` in the
++ * monitor does. Either way the answer goes out from the run-state handler once the stop happened.
++ * Known gap: while the guest idles, -icount jumps to the guest's next timer and this stop can land
++ * several ticks late (35..95 ms measured with a 10 ms FreeRTOS tick); inputs that must be exact are
++ * therefore scheduled in the device (esp32_gpio.c) instead of applied at a stop. */
++static void tz_on_stop(void *opaque)
++{
++    if (qemu_in_vcpu_thread()) {
++        qemu_system_vmstop_request_prepare();
++        qemu_system_vmstop_request(RUN_STATE_PAUSED);
++        cpu_stop_current();
++    } else {
++        vm_stop(RUN_STATE_PAUSED);
++    }
++}
++
++static void tz_state_changed(void *opaque, bool running, RunState state)
++{
++    if (!running && tz_pending) {
++        tz_pending = false;
++        tz_reply("STOPPED %" PRId64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
++static void tz_handle(const char *line)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    if (strncmp(line, "RUN ", 4) == 0) {
++        int64_t ns = strtoll(line + 4, NULL, 10);
++        if (ns <= 0) {
++            tz_reply("STOPPED %" PRId64 "\n", now);
++            return;
++        }
++        tz_pending = true;
++        timer_mod(tz_stop_timer, now + ns);
++        if (!runstate_is_running()) {
++            vm_start();
++        }
++
++    } else if (strcmp(line, "TIME") == 0) {
++        tz_reply("TIME %" PRId64 "\n", now);
++    } else {
++        tz_reply("ERR %" PRId64 "\n", 0);
++    }
++}
++
++static int tz_can_read(void *opaque)
++{
++    return sizeof(tz_line) - 1 - tz_len;
++}
++
++static void tz_read(void *opaque, const uint8_t *buf, int size)
++{
++    for (int i = 0; i < size; i++) {
++        if (buf[i] == '\n') {
++            tz_line[tz_len] = 0;
++            tz_handle(tz_line);
++            tz_len = 0;
++        } else if (buf[i] != '\r' && tz_len < (int)sizeof(tz_line) - 1) {
++            tz_line[tz_len++] = buf[i];
++        }
++    }
++}
++
++void tezgah_clock_init(Chardev *chr)
++{
++    qemu_chr_fe_init(&tz_be, chr, &error_fatal);
++    qemu_chr_fe_set_handlers(&tz_be, tz_can_read, tz_read, NULL, NULL, NULL, NULL, true);
++    tz_stop_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_on_stop, NULL);
++    qemu_add_vm_change_state_handler(tz_state_changed, NULL);
++}
+diff --git a/hw/xtensa/esp32.c b/hw/xtensa/esp32.c
+index e000470..18d31ff 100644
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -23,6 +23,9 @@
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties.h"
++#include "hw/qdev-properties-system.h"
++#include "chardev/char.h"
++#include "hw/misc/tezgah_clock.h"
+ #include "hw/xtensa/esp32.h"
+ #include "hw/misc/ssi_psram.h"
+ #include "hw/sd/dwc_sdmmc.h"
+@@ -412,8 +415,10 @@ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+                                     qdev_get_gpio_in_named(dev, ESP32_RTC_CPU_STALL_GPIO, i));
+     }
+ 
++    s->gpio.regs = true;   /* Tezgah: GPIO register model with interrupts (hw/gpio/esp32_gpio.c) */
+     qdev_realize(DEVICE(&s->gpio), &s->periph_bus, &error_fatal);
+     esp32_soc_add_periph_device(sys_mem, &s->gpio, DR_REG_GPIO_BASE);
++    sysbus_connect_irq(SYS_BUS_DEVICE(&s->gpio), 0, qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
+ 
+     for (int i = 0; i < ESP32_UART_COUNT; ++i) {
+         const hwaddr uart_base[] = {DR_REG_UART_BASE, DR_REG_UART1_BASE, DR_REG_UART2_BASE};
+@@ -752,6 +757,23 @@ static void esp32_machine_init_i2c(Esp32SocState *s)
+     I2CBus* i2c_bus = I2C_BUS(qdev_get_child_bus(i2c_master, "i2c"));
+     I2CSlave* tmp105 = i2c_slave_create_simple(i2c_bus, "tmp105", 0x48);
+     object_property_set_int(OBJECT(tmp105), "temperature", 25 * 1000, &error_fatal);
++
++    /* Tezgah: one bridge to an external device model per chardev named tezgah-i2c<bus>-<addr>
++     * (hex address, e.g. tezgah-i2c0-76). See hw/i2c/tezgah_i2c_bridge.c. */
++    for (int bus = 0; bus < ARRAY_SIZE(s->i2c); bus++) {
++        I2CBus *b = I2C_BUS(qdev_get_child_bus(DEVICE(&s->i2c[bus]), "i2c"));
++        for (int addr = 0x08; addr < 0x78; addr++) {
++            char id[32];
++            snprintf(id, sizeof(id), "tezgah-i2c%d-%02x", bus, addr);
++            Chardev *chr = qemu_chr_find(id);
++            if (!chr) {
++                continue;
++            }
++            I2CSlave *dev = i2c_slave_new("tezgah-i2c-bridge", addr);
++            qdev_prop_set_chr(DEVICE(dev), "chardev", chr);
++            i2c_slave_realize_and_unref(dev, b, &error_fatal);
++        }
++    }
+ }
+ 
+ static void esp32_machine_init_openeth(Esp32SocState *ss)
+@@ -827,6 +849,14 @@ static void esp32_machine_init(MachineState *machine)
+     }
+ 
+     esp32_machine_init_i2c(ss);
++    Chardev *tezgah_gpio = qemu_chr_find("tezgah-gpio");   /* Tezgah pin levels in and out */
++    if (tezgah_gpio) {
++        esp32_gpio_connect_tezgah(&ss->gpio, tezgah_gpio);
++    }
++    Chardev *tezgah_clock = qemu_chr_find("tezgah-clock");   /* Tezgah run control, hw/misc/tezgah_clock.c */
++    if (tezgah_clock) {
++        tezgah_clock_init(tezgah_clock);
++    }
+ 
+     esp32_machine_init_openeth(ss);
+ 
+diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
+index 163b41a..69c7b06 100644
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -14,14 +14,30 @@ REG32(GPIO_STRAP, 0x0038)
+ #define ESP32_STRAP_MODE_FLASH_BOOT 0x12
+ #define ESP32_STRAP_MODE_UART_BOOT  0x0f
+ 
++#include "chardev/char-fe.h"
++#include "qemu/timer.h"
++
+ typedef struct Esp32GpioState {
+     SysBusDevice parent_obj;
+ 
+     MemoryRegion iomem;
+     qemu_irq irq;
+     uint32_t strap_mode;
++
++    /* Tezgah: register model (ESP32 machine only; subclasses with other layouts keep it off) */
++    bool regs;
++    uint64_t out, enable, ext, status;
++    uint32_t pin[40];
++    CharBackend chr;
++    char line[64];
++    int line_len;
++    struct { int pin, level; int64_t at; } sched[256];   /* inputs at exact virtual times */
++    int nsched;
++    QEMUTimer *sched_timer;
+ } Esp32GpioState;
+ 
+ typedef struct Esp32GpioClass {
+     SysBusDeviceClass parent_class;
+ } Esp32GpioClass;
++
++void esp32_gpio_connect_tezgah(Esp32GpioState *s, Chardev *chr);
+diff --git a/include/hw/misc/tezgah_clock.h b/include/hw/misc/tezgah_clock.h
+new file mode 100644
+index 0000000..376f339
+--- /dev/null
++++ b/include/hw/misc/tezgah_clock.h
+@@ -0,0 +1,6 @@
++/* Tezgah run control: see hw/misc/tezgah_clock.c. SPDX-License-Identifier: GPL-2.0-or-later */
++#ifndef HW_MISC_TEZGAH_CLOCK_H
++#define HW_MISC_TEZGAH_CLOCK_H
++#include "chardev/char.h"
++void tezgah_clock_init(Chardev *chr);
++#endif

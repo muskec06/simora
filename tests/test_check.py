@@ -141,3 +141,16 @@ def test_network_scenario_is_valid(tmp_path):
 def test_link_step_needs_a_network_board(tmp_path):
     ps = problems_for(tmp_path, lambda s: s["steps"].append({"at": "3s", "link": "down"}))
     assert ps == ["steps[3].link: needs a qemu board with network: user"]
+
+
+@pytest.mark.parametrize("engine,name,ok", [
+    ("renode", "PA0", True), ("renode", "PH15", True), ("renode", "PC16", False), ("renode", "GPIO2", False),
+    ("qemu", "GPIO0", True), ("qemu", "GPIO39", True), ("qemu", "GPIO40", False), ("qemu", "PA0", False)])
+def test_pin_names(engine, name, ok):
+    from tezgah.pins import parse
+    assert (parse(name, engine) is not None) is ok
+
+
+def test_wrong_pin_name_is_reported(tmp_path):
+    ps = problems_for(tmp_path, lambda s: s["steps"].append({"at": "3s", "drive": {"GPIO0": 1}}))
+    assert ps == ["steps[3]: pin 'GPIO0' is not a pin of a renode board (PA0..PH15)"]

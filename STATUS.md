@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-04 GPIO in scenarios, then S1-03 SPI bridge and S1-05 models
+- **Next task:** S1-03 SPI bridge, then S1-05 models (SSD1306, LIS3DH with a data-ready pin)
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -25,6 +25,7 @@
   Verino's `vr::net` (D-050) and `examples/net_http` pass their scenario.
 - S1-09/S1-10: scenarios host HTTP and MQTT services and pull the network link; checked with Verino's
   net_http and net_mqtt examples (`spikes/net-esp32/check.sh`).
+- S1-04: GPIO in scenarios on both engines (QEMU patch: ESP32 GPIO model); `checks/verino_examples.py`.
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 
@@ -32,8 +33,8 @@
 
 - Public name (T-007), checked before S2.
 - Paid side: decide at the end of S2 with usage data (docs/s0-findings.md).
-- One run of `spikes/net-esp32/check.sh` (2026-11-20) stopped after its first pair; four later runs passed.
-  Cause unknown; watch for flakiness in network scenarios (their timing follows host time).
+- Network flakiness (2026-11-20): explained and fixed: with icount sleep=off the guest's timeouts expired
+  while the host started the forwarding helper; network boards now run sleep=on (docs/lessons.md).
 
 ## Blocked / needs the maintainer
 

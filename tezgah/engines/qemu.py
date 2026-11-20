@@ -1,10 +1,12 @@
 """QEMU engine adapter (Espressif's QEMU with Tezgah's patches): ESP32 firmware, device models over a socket.
 
-Needs a QEMU built from Espressif's fork with two Tezgah additions (patches in engines/qemu-patches/):
+Needs a QEMU built from Espressif's fork with Tezgah's patch (engines/qemu-patches/0001-tezgah.patch):
 - hw/i2c/tezgah_i2c_bridge.c: an I2C target per chardev named tezgah-i2c<bus>-<addr>, same line
   protocol as the Renode bridge, real start/stop events (no read-ahead needed);
-- hw/misc/tezgah_clock.c: "RUN <ns>" on chardev tezgah-clock runs the paused VM for exactly that much
-  virtual time and answers "STOPPED <now_ns>".
+- hw/misc/tezgah_clock.c: "RUN <ns>" on chardev tezgah-clock runs the paused VM for that much virtual
+  time and answers "STOPPED <now_ns>" (late by up to ~95 ms while the guest idles: see lessons);
+- hw/gpio/esp32_gpio.c: GPIO0..39 registers with edge/level interrupts; chardev tezgah-gpio takes
+  "I <pin> <level> [<ns>]" (inputs, scheduled at exact virtual times) and sends "O <pin> <level> <ns>".
 The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and firmware.bin.
 """
 import os
@@ -13,6 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from ..services import GUEST_IP
@@ -65,13 +68,19 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=()):
+                 forwards=(), watch=(), gpio=False):
         self.exe = exe
         image = flash_image(firmware.parent, out)
         ls = socket.socket()
         ls.bind(("127.0.0.1", 0))
         ls.listen(1)
         ls.settimeout(30)
+        gl = None
+        if gpio:   # pin levels in, output changes out (Tezgah patch, hw/gpio/esp32_gpio.c)
+            gl = socket.socket()
+            gl.bind(("127.0.0.1", 0))
+            gl.listen(1)
+            gl.settimeout(30)
         args = [exe, "-nographic", "-machine", board.get("machine", "esp32"), "-S",
                 "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
                 "-monitor", "none",
@@ -83,9 +92,15 @@ class Qemu:
             args += ["-nic", nic]
         else:
             args += ["-nic", "none"]
+        if gl:
+            args += ["-chardev", f"socket,id=tezgah-gpio,host=127.0.0.1,port={gl.getsockname()[1]},nodelay=on"]
         icount = board.get("icount", DEFAULT_ICOUNT)
-        if icount != "off":   # time from instruction counts: the same bus traffic every run (S1-02)
-            args += ["-icount", f"shift={icount},sleep=off"]
+        # sleep=off: idle time is skipped, runs are exact and fast (S1-02). With a network the guest waits on
+        # the host (NAT, a forwarding helper starting): skipping idle time then lets the guest's own timeouts
+        # expire before the host answered (an HTTP request lost now and then), so idle time follows host time.
+        sleep = "on" if board.get("network") == "user" else "off"
+        if icount != "off":
+            args += ["-icount", f"shift={icount},sleep={sleep}"]
         self.icount = icount
         for p in board.get("parts", []):
             bus = p["bus"].replace("i2c", "")
@@ -105,8 +120,20 @@ class Qemu:
             ls.close()
         self.sock.settimeout(60)
         self.f = self.sock.makefile("rw")
+        self._events, self._ack, self._refused = [], threading.Event(), False
+        self._elock = threading.Lock()
+        if gl:
+            try:
+                self.gsock, _ = gl.accept()
+            except socket.timeout:
+                raise EngineError("QEMU did not connect its GPIO channel (is it built with the GPIO patch?)")
+            finally:
+                gl.close()
+            threading.Thread(target=self._gpio_reader, daemon=True).start()
+        else:
+            self.gsock = None
         r = subprocess.run([exe, "--version"], capture_output=True, text=True)
-        self.version = (r.stdout.splitlines() or ["qemu"])[0] + (f", icount shift {icount}" if icount != "off" else "")
+        self.version = (r.stdout.splitlines() or ["qemu"])[0] + (f", icount shift {icount} sleep {sleep}" if icount != "off" else "")
         self.now = 0.0
         self.max_overshoot_s = 0.0
 
@@ -125,6 +152,35 @@ class Qemu:
         self.max_overshoot_s = max(self.max_overshoot_s, int(answer.split()[1]) / 1e9 - target)
         self.now = target
 
+    def _gpio_reader(self):
+        for line in self.gsock.makefile("r"):
+            parts = line.split()
+            if parts in (["A"], ["E"]):
+                self._refused = parts == ["E"]
+                self._ack.set()
+            elif len(parts) == 4 and parts[0] == "O":
+                with self._elock:
+                    self._events.append((f"GPIO{parts[1]}", int(parts[2]), int(parts[3]) / 1e9))
+
+    schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time, sent any time before
+
+    def drive(self, name: str, level: int, at: float | None = None):
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        when = f" {int(round(at * 1e9))}" if at is not None else ""
+        self.gsock.sendall(f"I {parse(name, 'qemu')} {1 if level else 0}{when}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the level of {name}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the level of {name} (more than 256 timed inputs in the scenario?)")
+
+    def read_gpio(self) -> list:
+        with self._elock:
+            out, self._events = self._events, []
+        return out
+
     def set_link(self, up: bool):
         """Takes the emulated Ethernet link down or up (QEMU monitor set_link), between two slices."""
         with socket.socket(socket.AF_UNIX) as m:
@@ -142,6 +198,8 @@ class Qemu:
 
     def close(self):
         try:
+            if self.gsock:
+                self.gsock.close()
             self.sock.close()
         finally:
             self.proc.kill()
