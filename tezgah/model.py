@@ -152,6 +152,9 @@ class RegisterDevice:
 
 
 def load(name: str, models_dir: Path = MODELS) -> RegisterDevice:
+    if name.startswith("labwired."):          # LabWired device file, see tezgah/labwired.py
+        from . import labwired
+        return labwired.load(name.split(".", 1)[1])
     spec = yaml.safe_load((models_dir / f"{name}.yaml").read_text())
     file, _, cls = spec["behaviour"].partition(":")
     mod_spec = importlib.util.spec_from_file_location(f"tezgah_model_{name}", models_dir / file)

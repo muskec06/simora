@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-06 read LabWired's device YAML; then S1-07 (Verino contract), S1-08 (CI)
+- **Next task:** S1-07 (Verino contract), S1-08 (CI); S1-06 done
 - **Last updated:** 2026-11-20
 
 ## Done

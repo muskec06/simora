@@ -24,7 +24,7 @@
         "required": ["name", "model", "bus"],
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
-          "model": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "models/<model>.yaml"},
+          "model": {"type": "string", "pattern": "^([a-z][a-z0-9_]*\\.)?[a-z][a-z0-9_]*$", "description": "models/<model>.yaml, or labwired.<file> for a LabWired device file"},
           "bus": {"type": "string", "pattern": "^(i2c|spi)[0-9]$",
                   "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI)"},
           "address": {"type": "integer", "minimum": 8, "maximum": 119, "description": "I2C parts: 7-bit address"},

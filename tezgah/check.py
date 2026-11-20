@@ -82,6 +82,16 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     specs = {}
     for i, part in enumerate(board.get("parts", [])):
         f = models_dir / f"{part['model']}.yaml"
+        if str(part["model"]).startswith("labwired."):
+            from . import labwired
+            try:
+                specs[part["name"]] = labwired.load(part["model"].split(".", 1)[1]).spec
+            except (FileNotFoundError, labwired.Unsupported) as ex:
+                problems.append(f"board.parts[{i}].model: {ex}")
+                continue
+            problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
+            problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
+            continue
         if not f.exists():
             known = ", ".join(sorted(x.stem for x in models_dir.glob("*.yaml")))
             problems.append(f"board.parts[{i}].model: no model {part['model']!r} (known: {known})")

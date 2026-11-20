@@ -194,3 +194,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   → Scripts delete exact paths only.
 - Simulators hide hardware facts (DMA, clocks, analogue). Verino's hardware check (A-12) is still needed;
   the sim narrows what the hardware check has to cover but does not replace it.
+
+## LabWired device files (S1-06)
+- `model: labwired.<file>` reads LabWired's `configs/devices/<file>.yaml` (MIT, (c) 2026 Andrii Shylenko, from
+  `LABWIRED_DEVICES` or the `ext/labwired` checkout). The interpreter is ours, written from their format; the
+  files are theirs and are not copied into this repository. Keep their licence notice if files are ever shipped.
+- Their BME280 runs integer pipelines (`derived`: quantize/integer/invert) to find raw ADC values; semantics that
+  matter: i64 division truncates toward zero, rounding is half away from zero, `invert` is a binary search with a
+  predecessor tie rule.
+- Coverage today: 2 of 49 `i2c_device` files (bme280, tmp117). The refusals name the missing feature (rules,
+  commands/crc8, bits, page registers, data_ready...); `--survey` counts them. Widen by feature, most files first.
+- Inputs use their names (`temperature`, `humidity`, `pressure` in hPa), not ours.

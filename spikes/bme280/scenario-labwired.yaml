@@ -1,0 +1,17 @@
+# LabWired's BME280 device file (MIT, (c) 2026 Andrii Shylenko) driven by the same firmware as scenario.yaml
+# S0-06: Verino's BME280 driver on a BlackPill, sensor as a Tezgah model. Build first: pio run -e renode_f411
+board:
+  name: blackpill-bme280
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+  parts:
+    - {name: bme280, model: labwired.bme280, bus: i2c1, address: 0x76}
+firmware: .pio/build/renode_f411/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'T=25\.0\d P=1013\d\d H=50\.\d', within: 2s}
+  - at: 2s
+    set: {bme280: {temperature: 31.5, humidity: 80}}
+  - expect: {uart: 'T=31\.[45]\d P=1013\d\d H=80\.\d', within: 1s}
+  - expect: {i2c: {device: bme280, write: [0xF4, 0x27]}}
