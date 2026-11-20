@@ -52,7 +52,17 @@ class Renode:
         if spi:
             self.cmd(f"include @{SOCKET_SPI}")
         self.cmd('mach create "tezgah"')
-        self.cmd(f"machine LoadPlatformDescription @{board['platform']}")
+        platform = board["platform"]
+        if board.get("timer_hz"):
+            # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
+            # are created: setting Frequency later moves the period but not the compare channels (wrong duty).
+            src = Path(platform)
+            if not src.is_absolute():
+                src = Path(exe).resolve().parent / src
+            text = re.sub(r"(?m)^(\s+frequency:\s*)10000000\s*$", rf"\g<1>{int(board['timer_hz'])}", src.read_text())
+            platform = out / src.name
+            platform.write_text(text)
+        self.cmd(f"machine LoadPlatformDescription @{platform}")
         if Path(board["platform"]).name == "stm32f4.repl":   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
             self.cmd(f"include @{STM32F4_ADC}")

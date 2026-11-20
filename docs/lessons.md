@@ -248,3 +248,15 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   read-ahead bridge.
 - Renode 1.17 keeps a temp folder per process (`/tmp/renode-<pid>`: compiled C# peripherals, ~1.6 MB after a
   clean quit, ~100 MB when killed during start-up) and never removes it; the engine deletes its own on close.
+
+## STM32F4 ADC and PWM on Renode (S2-05, S2-06)
+- ADC: Renode has no F4 ADC; `engines/Stm32F4Adc.cs` models ADC1 the way STM32Cube's HAL drives it (single
+  software-started conversions, resolution, alignment, EOC/EOCIE, VREFINT on channel 17 with TSVREFE) and the
+  runner writes the factory VREFINT_CAL (0x1FFF7A2A) for 3.3 V, so `read_mv()` comes out calibrated (1.65 V ->
+  2047, 1649 mV). Step `analog: {PA1: 1.65}`. Not modelled: scan/continuous sequences, external triggers, DMA
+  (Verino's AnalogStream still needs a board).
+- PWM: Renode 1.17's stm32f4.repl routes timer channels to the pins' alternate functions (1.15.3 does not), so
+  the GPIO watcher sees PWM edges; `expect: {pwm: {pin, duty: [lo, hi], hz: [lo, hi]}}` measures the last full
+  period. The platform fixes the timer clock at 10 MHz: board `timer_hz` (Verino F411: 100000000) rewrites it in
+  a copy of the platform file before the timers exist. Setting `Frequency` from the monitor afterwards moves the
+  period but not the compare channels (a 1.5 ms servo pulse came out 14.8 ms).

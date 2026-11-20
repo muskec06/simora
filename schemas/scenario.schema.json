@@ -157,6 +157,9 @@
             },
             {
               "$ref": "#/$defs/expect_pin"
+            },
+            {
+              "$ref": "#/$defs/expect_pwm"
             }
           ]
         },
@@ -192,21 +195,48 @@
         },
         "request": {
           "type": "object",
-          "required": ["http"],
+          "required": [
+            "http"
+          ],
           "additionalProperties": false,
           "properties": {
             "http": {
               "type": "object",
-              "required": ["port", "path"],
+              "required": [
+                "port",
+                "path"
+              ],
               "additionalProperties": false,
               "properties": {
-                "port": {"type": "integer", "description": "a port the board lists under serve"},
-                "method": {"type": "string", "default": "GET"},
-                "path": {"type": "string"},
-                "body": {"type": "string"},
-                "status": {"type": "integer", "description": "expected status (default: any 2xx)"},
-                "reply": {"type": "string", "description": "regular expression the response body must contain"},
-                "within": {"type": ["string", "number"], "description": "give up after this much virtual time (default 5s)"}
+                "port": {
+                  "type": "integer",
+                  "description": "a port the board lists under serve"
+                },
+                "method": {
+                  "type": "string",
+                  "default": "GET"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer",
+                  "description": "expected status (default: any 2xx)"
+                },
+                "reply": {
+                  "type": "string",
+                  "description": "regular expression the response body must contain"
+                },
+                "within": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "description": "give up after this much virtual time (default 5s)"
+                }
               }
             }
           },
@@ -233,7 +263,11 @@
         "analog": {
           "type": "object",
           "minProperties": 1,
-          "additionalProperties": {"type": "number", "minimum": 0, "maximum": 3.6},
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3.6
+          },
           "description": "voltage on ADC input pins in volts, e.g. {PA1: 1.65} (STM32F4 on Renode: ADC1 channels PA0-PA7, PB0-PB1, PC0-PC5)"
         }
       },
@@ -544,6 +578,54 @@
                 1
               ],
               "description": "the output level, now or within the time"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_pwm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pwm"
+      ],
+      "properties": {
+        "pwm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pin"
+          ],
+          "properties": {
+            "pin": {
+              "type": "string"
+            },
+            "duty": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "accepted duty cycle, percent [min, max], measured over the last full period"
+            },
+            "hz": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "accepted frequency [min, max] (STM32 on Renode: set board.timer_hz to the timer clock)"
             }
           }
         },

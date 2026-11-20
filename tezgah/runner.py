@@ -63,7 +63,8 @@ class Run:
         self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
         self.pin_events, self.pin_level = [], {}   # (pin, level, at_s, previous level or None)
         steps = self.sc.get("steps", [])
-        self.watch = list(dict.fromkeys(st["expect"]["pin"]["name"] for st in steps if "pin" in st.get("expect", {})))
+        self.watch = list(dict.fromkeys(st["expect"][k]["pin" if k == "pwm" else "name"] for st in steps
+                                        for k in ("pin", "pwm") if k in st.get("expect", {})))
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
         self.uses_pins = bool(self.watch) or any("drive" in st for st in steps) or bool(self.wired)
@@ -172,6 +173,20 @@ class Run:
         return out
 
     # --- steps ---
+    def _pwm(self, name: str):
+        """(duty %, Hz) of the last full period of a pin since the step began, or None."""
+        ev = [(lv, at) for pin, lv, at, prev in self.pin_events
+              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+        rises = [i for i, (lv, _) in enumerate(ev) if lv == 1]
+        for a, b in zip(reversed(rises[:-1]), reversed(rises[1:])):
+            falls = [at for lv, at in ev[a + 1:b] if lv == 0]
+            if falls:
+                period = ev[b][1] - ev[a][1]
+                if period > 0:
+                    return 100.0 * (falls[0] - ev[a][1]) / period, 1.0 / period
+            break
+        return None
+
     def _expect(self, e: dict, mark: int, tmark: int):
         """Returns (found, detail) for an expectation over output since the step started."""
         if "uart" in e:
@@ -203,6 +218,15 @@ class Run:
             for at, line in part.trace if spec.get("any_time", True) else part.trace[tmark:]:
                 if line == want or line.startswith(want + " "):
                     return True, {"at_s": at, "line": line}
+            return False, None
+        if "pwm" in e:
+            m = self._pwm(e["pwm"]["pin"])
+            if m:
+                duty, hz = m
+                lo, hi = e["pwm"].get("duty", [0, 100])
+                flo, fhi = e["pwm"].get("hz", [0, float("inf")])
+                if lo - 1e-9 <= duty <= hi + 1e-9 and flo <= hz <= fhi:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{e['pwm']['pin']} {duty:.1f} % {hz:.1f} Hz"}
             return False, None
         if "pin" in e:
             want = e["pin"]
@@ -243,6 +267,12 @@ class Run:
             if not self.uart:
                 return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
             return f"pattern {e['uart']!r} not seen; last line: {self.uart[-1][1]!r}"
+        if "pwm" in e:
+            m = self._pwm(e["pwm"]["pin"])
+            if not m:
+                return (f"no full PWM period on {e['pwm']['pin']} since the step began (no output, a constant level, or no "
+                        "timer output on this pin; Renode before 1.17 does not route STM32F4 timer channels to pins)")
+            return f"measured {m[0]:.1f} % at {m[1]:.1f} Hz on {e['pwm']['pin']}"
         if "pin" in e:
             name = e["pin"]["name"]
             seen = [(lv, at) for pin, lv, at, _ in self.pin_events if pin == name]
@@ -377,7 +407,7 @@ class Run:
                 within = seconds(e.get("within", self.timeout - self.vt))
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events}
-                kind = next((k for k in pool if k in e), "uart")
+                kind = next((k for k in pool if k in e), "pin" if "pwm" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
@@ -403,6 +433,9 @@ def _describe(st: dict) -> str:
         e = st["expect"]
         if "uart" in e:
             return f"uart /{e['uart']}/" + (f" within {e['within']}" if "within" in e else "")
+        if "pwm" in e:
+            w = e["pwm"]
+            return f"pwm {w['pin']}" + (f" duty {w['duty']}" if "duty" in w else "") + (f" hz {w['hz']}" if "hz" in w else "")
         if "display" in e:
             d = e["display"]
             return f"display {d['device']}" + "".join(f" {k} {d[k]}" for k in ("powered", "lit", "sha256") if k in d)

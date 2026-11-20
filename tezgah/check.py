@@ -157,6 +157,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             elif dev not in on_bus:
                 problems.append(f"{where}.expect.{kind}.device: {dev!r} is not on an {kind.upper()} bus "
                                 f"({kind.upper()} parts: {', '.join(on_bus) or 'none'})")
+    if board.get("timer_hz") and board.get("engine") != "renode":
+        problems.append("board.timer_hz: only for renode boards")
     if board.get("serve") and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("board.serve: needs a qemu board with network: user")
     services = sc.get("services", {})
@@ -164,7 +166,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT)")
     from .pins import example, parse
     for i, st in enumerate(sc["steps"]):
-        names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else [])
+        names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
+            + ([st["expect"]["pwm"]["pin"]] if "pwm" in st.get("expect", {}) else [])
         for n in names:
             if parse(n, board.get("engine")) is None:
                 problems.append(f"steps[{i}]: pin {n!r} is not a pin of a {board.get('engine')} board "

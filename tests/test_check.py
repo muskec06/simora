@@ -248,3 +248,28 @@ def test_analog_step_checks_pin_and_board(tmp_path):
         s["board"].update(engine="qemu", machine="esp32"); s["board"].pop("platform"); s["board"].pop("uart")
         s["steps"].append({"analog": {"PA1": 1.2}})
     assert any("need an STM32F4 board" in p for p in problems_for(tmp_path, esp))
+
+
+def test_pwm_measured_from_pin_edges(tmp_path):
+    from tezgah.runner import Run
+    r = Run.__new__(Run)
+    r._pin_since = 0.0
+    # 1 kHz, 25 % high, starting low
+    ev, prev = [], 0
+    for k in range(4):
+        t = 0.001 * k
+        ev += [("PB10", 1, t, 0), ("PB10", 0, t + 0.00025, 1)]
+    r.pin_events = ev
+    duty, hz = r._pwm("PB10")
+    assert abs(duty - 25) < 1e-6 and abs(hz - 1000) < 1e-6
+    r._pin_since = 0.0025
+    assert r._pwm("PB10") is None   # less than one full period after the step began
+    assert r._pwm("PB6") is None
+
+
+def test_timer_hz_only_on_renode(tmp_path):
+    assert problems_for(tmp_path, lambda s: s["board"].update(timer_hz=100000000)) == []
+    def esp(s):
+        s["board"].update(engine="qemu", machine="esp32", timer_hz=1000000); s["board"].pop("platform"); s["board"].pop("uart")
+        s["board"].pop("parts")
+    assert any("timer_hz" in p for p in problems_for(tmp_path, esp))
