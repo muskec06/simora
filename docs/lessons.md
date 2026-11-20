@@ -299,3 +299,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Answers come from slirp's MAC scheme (52:55 + IPv4 address), so the guest's ARP cache stays consistent; the
   runner answers ARP for the services' address itself (slirp does so only when a guestfwd uses that address).
   UDP checksum 0 (none) is accepted by lwIP over IPv4.
+
+## ESP32 RMT (S2-03)
+- The runner rounded pin event times to 1 us: fine for PWM and buttons, but a WS2812 bit is 0.3 / 0.9 us, so
+  every pulse came out 0 or 1 us and the frame decoded to wrong colours. Times are now kept to the ns.
+- Peripheral outputs need the GPIO matrix: the GPIO model keeps FUNC_OUT_SEL and the RMT model reports each
+  level change on the pins that select its signal (87 + channel), stamped with the item's exact virtual time
+  (computed in ps over the frame), not the time the QEMU timer happened to fire.

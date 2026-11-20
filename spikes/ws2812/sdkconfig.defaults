@@ -1,0 +1,2 @@
+# 1 ms tick, as in Verino's template
+CONFIG_FREERTOS_HZ=1000

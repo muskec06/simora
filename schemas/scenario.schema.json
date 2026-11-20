@@ -185,6 +185,9 @@
             },
             {
               "$ref": "#/$defs/expect_pwm"
+            },
+            {
+              "$ref": "#/$defs/expect_ws2812"
             }
           ]
         },
@@ -651,6 +654,43 @@
               "minItems": 2,
               "maxItems": 2,
               "description": "accepted frequency [min, max] (STM32 on Renode: set board.timer_hz to the timer clock)"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_ws2812": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ws2812"
+      ],
+      "properties": {
+        "ws2812": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pin",
+            "leds"
+          ],
+          "properties": {
+            "pin": {
+              "type": "string"
+            },
+            "leds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "minItems": 1,
+              "description": "colours of the last complete frame on the pin, '#rrggbb' per LED in chain order (sent as GRB, 1 bit = high > 0.55 us, frame end = low >= 50 us)"
             }
           }
         },

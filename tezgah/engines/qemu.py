@@ -9,6 +9,8 @@ Needs a QEMU built from Espressif's fork with Tezgah's patch (engines/qemu-patch
   "I <pin> <level> [<ns>]" (inputs, scheduled at exact virtual times) and sends "O <pin> <level> <ns>".
 - hw/ssi/esp32_spi.c: DMA and a bridge per chardev tezgah-spi<host>-<cs pins> (SpiBusServer protocol);
   chip-select changes come from the GPIO model in order with the bytes.
+- hw/misc/tezgah_esp32_rmt.c: RMT transmitter; level changes go out on the GPIO channel at exact virtual times.
+- hw/misc/esp32_rtc_cntl.c: light/deep sleep with timer and pin (EXT0, EXT1, GPIO) wake-up.
 The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and firmware.bin.
 """
 import os

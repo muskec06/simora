@@ -64,8 +64,8 @@ class Run:
         self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
         self.pin_events, self.pin_level = [], {}   # (pin, level, at_s, previous level or None)
         steps = self.sc.get("steps", [])
-        self.watch = list(dict.fromkeys(st["expect"][k]["pin" if k == "pwm" else "name"] for st in steps
-                                        for k in ("pin", "pwm") if k in st.get("expect", {})))
+        self.watch = list(dict.fromkeys(st["expect"][k]["name" if k == "pin" else "pin"] for st in steps
+                                        for k in ("pin", "pwm", "ws2812") if k in st.get("expect", {})))
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
         self.uses_pins = bool(self.watch) or any("drive" in st for st in steps) or bool(self.wired)
@@ -113,7 +113,7 @@ class Run:
         for pin, level, t in self.engine.read_gpio():
             prev = self.pin_level.get(pin)
             self.pin_level[pin] = level
-            self.pin_events.append((pin, level, round(t, 6), prev))
+            self.pin_events.append((pin, level, round(t, 9), prev))   # ns: WS2812 bits are 0.3 / 0.9 us
 
     # --- setup ---
     def start(self):
@@ -197,6 +197,32 @@ class Run:
             break
         return None
 
+    def _ws2812(self, name: str):
+        """The last complete WS2812 frame on a pin since the step began: bytes as sent (GRB per LED), or None.
+        A bit is a high pulse (1: longer than 0.55 us); a frame ends with the line low for 50 us or more."""
+        ev = [(lv, at) for pin, lv, at, prev in self.pin_events
+              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+        frames, bits, rise, last = [], [], None, None
+        for lv, at in ev:
+            if lv == 1:
+                if last is not None and at - last >= 50e-6 and bits:
+                    frames.append(bits)
+                    bits = []
+                rise = at
+            elif rise is not None:
+                bits.append(1 if at - rise > 0.55e-6 else 0)
+                last, rise = at, None
+        if bits and last is not None and self.vt - last >= 50e-6 and rise is None:
+            frames.append(bits)
+        for f in reversed(frames):
+            if len(f) % 8 == 0:
+                return bytes(int("".join(map(str, f[i:i + 8])), 2) for i in range(0, len(f), 8))
+        return None
+
+    @staticmethod
+    def _ws2812_leds(frame: bytes) -> list:
+        return [f"#{frame[i + 1]:02x}{frame[i]:02x}{frame[i + 2]:02x}" for i in range(0, len(frame) - 2, 3)]
+
     def _expect(self, e: dict, mark: int, tmark: int):
         """Returns (found, detail) for an expectation over output since the step started."""
         if "uart" in e:
@@ -237,6 +263,14 @@ class Run:
                 flo, fhi = e["pwm"].get("hz", [0, float("inf")])
                 if lo - 1e-9 <= duty <= hi + 1e-9 and flo <= hz <= fhi:
                     return True, {"at_s": round(self.vt, 3), "line": f"{e['pwm']['pin']} {duty:.1f} % {hz:.1f} Hz"}
+            return False, None
+        if "ws2812" in e:
+            w = e["ws2812"]
+            f = self._ws2812(w["pin"])
+            if f is not None:
+                leds = self._ws2812_leds(f)
+                if leds == [c.lower() for c in w["leds"]]:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{w['pin']} " + " ".join(leds)}
             return False, None
         if "pin" in e:
             want = e["pin"]
@@ -283,6 +317,13 @@ class Run:
                 return (f"no full PWM period on {e['pwm']['pin']} since the step began (no output, a constant level, or no "
                         "timer output on this pin; Renode before 1.17 does not route STM32F4 timer channels to pins)")
             return f"measured {m[0]:.1f} % at {m[1]:.1f} Hz on {e['pwm']['pin']}"
+        if "ws2812" in e:
+            w = e["ws2812"]
+            f = self._ws2812(w["pin"])
+            if f is None:
+                return (f"no complete WS2812 frame on {w['pin']} since the step began (no RMT output on this pin, or "
+                        "the line did not stay low 50 us after the last bit)")
+            return f"last frame on {w['pin']}: " + " ".join(self._ws2812_leds(f))
         if "pin" in e:
             name = e["pin"]["name"]
             seen = [(lv, at) for pin, lv, at, _ in self.pin_events if pin == name]
@@ -417,7 +458,7 @@ class Run:
                 within = seconds(e.get("within", self.timeout - self.vt))
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events}
-                kind = next((k for k in pool if k in e), "pin" if "pwm" in e else "uart")
+                kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
@@ -446,6 +487,8 @@ def _describe(st: dict) -> str:
         if "pwm" in e:
             w = e["pwm"]
             return f"pwm {w['pin']}" + (f" duty {w['duty']}" if "duty" in w else "") + (f" hz {w['hz']}" if "hz" in w else "")
+        if "ws2812" in e:
+            return f"ws2812 {e['ws2812']['pin']} {' '.join(e['ws2812']['leds'])}"
         if "display" in e:
             d = e["display"]
             return f"display {d['device']}" + "".join(f" {k} {d[k]}" for k in ("powered", "lit", "sha256") if k in d)
