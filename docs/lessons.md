@@ -306,3 +306,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Peripheral outputs need the GPIO matrix: the GPIO model keeps FUNC_OUT_SEL and the RMT model reports each
   level change on the pins that select its signal (87 + channel), stamped with the item's exact virtual time
   (computed in ps over the frame), not the time the QEMU timer happened to fire.
+
+## STM32 software reset in Renode (S2-09)
+- NVIC_SystemReset resets the machine and then runs its `reset` macro; with none ("macro tezgah.reset is not
+  registered") the CPU fetched its vectors from 0x0 and ran off into nothing. The engine sets the macro to
+  `sysbus LoadELF <firmware>`: vectors and code come back, flash outside the ELF (a settings store) is kept.
+- Renode's flash starts as zeros, not 0xFF: a flash store must not take an all-zero sector for written data
+  (Verino's store checks for its magic word and erases on first use).
