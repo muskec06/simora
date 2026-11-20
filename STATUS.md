@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1 is done; S2 planning (`docs/plan/`), then the business-model decision at its end
+- **Next task:** S1 is done; S2 draft in `docs/plan/S2.md` (S2-01 RTC sleep in QEMU first), then the business-model decision at its end
 - **Last updated:** 2026-11-20
 
 ## Done

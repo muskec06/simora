@@ -226,3 +226,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - PlatformIO takes the partition table from `board_build.partitions`, not from sdkconfig: with only
   CONFIG_PARTITION_TABLE_TWO_OTA the build has the single-app table and esp_https_ota finds no OTA slot.
 - SNTP is not testable yet: slirp's guestfwd is TCP only; an NTP stub would need UDP 123 on the host.
+
+## Sleep is not in Espressif's QEMU (S2-01)
+- `esp_light_sleep_start` and `esp_deep_sleep_start` crash in `rtc_sleep_pd` (RF front-end registers at
+  0x3FF5D000 are unmapped). Sleep code is checked on the native backend and on boards until S2-01.
