@@ -108,6 +108,10 @@ class Renode:
             self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.TezgahSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: 32 }}"')
         self.cmd(f"sysbus LoadELF @{firmware}")
+        # A software reset (NVIC SYSRESETREQ) runs the machine's "reset" macro: without one the CPU restarts from
+        # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
+        # store) keeps what the firmware wrote, as on the chip.
+        self.cmd(f'macro reset "sysbus LoadELF @{firmware}"')
         if getattr(self, "adc", False):   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
