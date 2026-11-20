@@ -205,3 +205,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Coverage today: 2 of 49 `i2c_device` files (bme280, tmp117). The refusals name the missing feature (rules,
   commands/crc8, bits, page registers, data_ready...); `--survey` counts them. Widen by feature, most files first.
 - Inputs use their names (`temperature`, `humidity`, `pressure` in hPa), not ours.
+
+## Verino contract (S1-07)
+- Verino consumes Tezgah's `report.json` (format 1) and writes Tezgah's board file; neither side imports the other.
+  `sim` needs a clean pass (no failed step, engine named) and a driver list from the person: a report does not say
+  which drivers its scenario exercised, so `hwcheck.py sim` takes `--driver`.
+- The board file names parts after the brief's devices (`env`), not after models, so scenario steps use those names.
+- Only esp32 (QEMU) boards; SPI parts need a chip-select pin and are left as a comment in the file.

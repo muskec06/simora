@@ -1,0 +1,13 @@
+# at step 1: wrong humidity, twin of scenario-esp32-verino-board.yaml
+# C-02: the board comes from Verino (`pins.py sim-board`), not written by hand.
+# S0-04: the same driver and scenario on an ESP32 (Espressif QEMU with Tezgah's patches).
+# Build first: pio run -e qemu_esp32. Needs QEMU_XTENSA.
+board: board-from-verino.yaml
+firmware: .pio/build/qemu_esp32/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'T=25\.08 P=10065\d H=99\.0', within: 3s}
+  - at: 3s
+    set: {env: {temperature_c: 31.5, humidity_pct: 80}}
+  - expect: {uart: 'T=31\.50 P=10065\d H=80\.0', within: 1s}
+  - expect: {i2c: {device: env, write: [0xF4, 0x27]}}

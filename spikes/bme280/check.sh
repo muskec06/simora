@@ -22,5 +22,5 @@ pair() {   # pair <scenario> <twin> <step where the twin must fail>
   echo "check: $1 passes, $2 fails at step $3"
 }
 if [ -n "$RENODE" ]; then pair probe-renode probe-renode-fail 5; pair scenario scenario-fail 3; pair scenario-labwired scenario-labwired-fail 1; fi
-if [ -n "$QEMU_XTENSA" ]; then pair probe-esp32 probe-esp32-fail 5; pair scenario-esp32 scenario-esp32-fail 3; pair scenario-esp32-labwired scenario-labwired-fail 1; fi
+if [ -n "$QEMU_XTENSA" ]; then pair probe-esp32 probe-esp32-fail 5; pair scenario-esp32 scenario-esp32-fail 3; pair scenario-esp32-labwired scenario-esp32-labwired-fail 1; pair scenario-esp32-verino-board scenario-esp32-verino-board-fail 1; fi
 echo "check: PASS"
