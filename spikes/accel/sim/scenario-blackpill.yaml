@@ -4,6 +4,7 @@ board:
   engine: renode
   platform: platforms/cpus/stm32f4.repl
   uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz (Renode's platform: 72 MHz)
   parts:
     - {name: accel, model: lis3dh, bus: i2c1, address: 0x18, lines: {int1: PA3}, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
 firmware: ../.pio/build/blackpill/firmware.elf

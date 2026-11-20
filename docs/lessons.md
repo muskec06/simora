@@ -315,3 +315,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (Verino's store checks for its magic word and erases on first use).
 - STOP mode wake-up by the RTC timer: STM32F4_RTC sets WUTF but its WakeupIRQ is unconnected in stm32f4.repl,
   so nothing reached the NVIC and WFI waited forever. The overlay now has `rtc: WakeupIRQ -> exti@22`.
+
+## SysTick clock on Renode's STM32F4 (2026-11-21)
+- stm32f4.repl fixes SysTick at 72 MHz; Verino (and most F411 projects) run the core at 100 MHz, so HAL's 1 ms
+  tick took 1.39 ms of virtual time and every delay_ms ran 39 % long. Scenarios hid it with generous windows;
+  `spikes/pwm-hz` (three timed phases) showed it. Every STM32F4 scenario now sets board `systick_hz: 100000000`
+  (S2-10's option); with it the phases land on the millisecond.

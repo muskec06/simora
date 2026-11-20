@@ -1,0 +1,19 @@
+// vr::Pwm::set_hz on STM32F4: PB10 (TIM2 CH3) at 1 kHz 25 %, PA1 (TIM2 CH2) 75 % on the same timer; after 1 s
+// both move to 440 Hz with their duties kept, after 2 s PB10 plays a 50 % tone at 2 kHz.
+#include <verino.h>
+
+vr::Pwm a{1 * 16 + 10, 1000}, b{0 * 16 + 1, 1000};
+
+VR_APP() {
+  a.set_duty_permille(250);
+  b.set_duty_permille(750);
+  vr::log::info("PWM 1000 Hz");
+  vr::delay_ms(1000);
+  if (a.set_hz(440) != vr::Err::Ok) vr::log::fatal("PWM set_hz failed");
+  vr::log::info("PWM %u Hz", unsigned(a.hz()));
+  vr::delay_ms(1000);
+  a.set_hz(2000);
+  a.set_duty_permille(500);
+  vr::log::info("PWM tone %u Hz", unsigned(a.hz()));
+  for (;;) vr::delay_ms(1000);
+}

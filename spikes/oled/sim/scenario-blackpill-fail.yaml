@@ -4,6 +4,7 @@ board:
   engine: renode
   platform: platforms/cpus/stm32f4.repl
   uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz (Renode's platform: 72 MHz)
   parts:
     - {name: oled, model: ssd1306, bus: i2c1, address: 0x3D}
 firmware: ../.pio/build/blackpill/firmware.elf

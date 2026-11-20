@@ -4,6 +4,7 @@ board:
   engine: renode
   platform: platforms/cpus/stm32f4.repl
   uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz (Renode's platform: 72 MHz)
   parts:
     - {name: flash, model: w25q32, bus: spi1, cs: PA4}
     - {name: adc, model: mcp3008, bus: spi1, cs: PB0, set: {vref_v: 3.3, ch0_v: 1.65}}
