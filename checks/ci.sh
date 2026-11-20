@@ -6,4 +6,5 @@ cd "$(dirname "$0")/.."
 python3 -m pytest tests -q
 python3 checks/verino_examples.py
 sh spikes/bme280/check.sh
+[ -n "$RENODE" ] && DMA=1 sh spikes/renode-stm32/run.sh   # STM32 DMA paths on Tezgah's DMA model
 echo "ci: PASS"

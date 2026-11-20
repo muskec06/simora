@@ -61,6 +61,7 @@ jobs:
           export VERINO_DIR="$GITHUB_WORKSPACE/verino" VERINO_DRIVERS_DIR="$GITHUB_WORKSPACE/verino-drivers"
           python3 checks/verino_examples.py
           for s in spikes/bme280 ; do sh $s/check.sh; done
+          DMA=1 sh spikes/renode-stm32/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
