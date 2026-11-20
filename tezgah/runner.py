@@ -13,7 +13,10 @@ import yaml
 
 from . import __version__, model
 from .bridge import ModelServer
-from .engines.renode import SOCKET_I2C, EngineError, Renode, default_exe
+from .engines import qemu, renode
+from .engines.renode import EngineError
+
+ENGINES = {"renode": (renode.Renode, renode.default_exe), "qemu": (qemu.Qemu, qemu.default_exe)}
 
 QUANTUM = 0.1   # seconds of virtual time per monitor round trip
 
@@ -36,7 +39,11 @@ class Run:
         self.board = board if isinstance(board, dict) else yaml.safe_load((self.base / board).read_text())
         self.out = out
         out.mkdir(parents=True, exist_ok=True)
-        self.exe = exe or default_exe()
+        kind = self.board.get("engine", "renode")
+        if kind not in ENGINES:
+            raise EngineError(f"unknown engine {kind!r}; known: {', '.join(ENGINES)}")
+        self.engine_cls, find_exe = ENGINES[kind]
+        self.exe = exe or find_exe()
         self.vt = 0.0
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
@@ -61,7 +68,7 @@ class Run:
         while dt > 1e-9:
             d = min(QUANTUM, dt)
             self.engine.run_for(d)
-            self.vt += d
+            self.vt = self.engine.now   # the engine's own clock (QEMU stops a little after the slice)
             dt -= d
             self._read_uart()
 
@@ -73,26 +80,13 @@ class Run:
                 m.set_input(k, v)
             self.models[p["name"]] = m
             self.parts[p["name"]] = ModelServer(m, p["address"], lambda: round(self.vt, 3))
-        self.engine = Renode(self.exe, self.out / "renode.log")
-        e = self.engine
-        try:
-            self.engine_version = e.cmd("version").splitlines()[0]
-        except (EngineError, IndexError):
-            self.engine_version = "renode"
-        e.cmd(f"include @{SOCKET_I2C}")
-        e.cmd('mach create "tezgah"')
-        e.cmd(f"machine LoadPlatformDescription @{self.board['platform']}")
-        for p in self.board.get("parts", []):
-            srv = self.parts[p["name"]]
-            e.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.TezgahSocketI2C @ {p["bus"]} '
-                  f'{p["address"]:#x} {{ port: {srv.port}; readAhead: 32 }}"')
         firmware = (self.base / self.sc["firmware"]).resolve()
         if not firmware.exists():
             raise EngineError(f"firmware not found: {firmware} (build it first)")
-        e.cmd(f"sysbus LoadELF @{firmware}")
         if self.uart_path.exists():
             self.uart_path.unlink()
-        e.cmd(f"sysbus.{self.board['uart']} CreateFileBackend @{self.uart_path} true")
+        self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out)
+        self.engine_version = self.engine.version
 
     # --- steps ---
     def _expect(self, e: dict, mark: int, tmark: int):
@@ -137,7 +131,7 @@ class Run:
                 continue
             if "at" in st:
                 target = seconds(st["at"])
-                if target > self.vt:
+                if target > self.vt + 1e-6:
                     self.advance(target - self.vt)
             if "set" in st:
                 for part, inputs in st["set"].items():

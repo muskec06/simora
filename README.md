@@ -4,12 +4,13 @@ Run unchanged firmware on a simulated board — microcontroller plus sensors, di
 with a scenario file and get a machine-readable report. Built for CI and for AI coding agents; works with
 any framework (Arduino, ESP-IDF, STM32Cube, Zephyr, Rust). Grew out of [Verino](../verino)'s phase C.
 
-Early stage (S0). What runs today, with Renode 1.15.3 and a Verino checkout:
+Early stage (S0). What runs today, with Renode 1.15.3 (STM32), Espressif QEMU with Tezgah's patch (ESP32,
+build it with `sh tezgah/engines/qemu-build.sh`) and a Verino checkout:
 
 ```sh
-export RENODE=/path/to/renode VERINO_DIR=../verino VERINO_DRIVERS_DIR=../verino-drivers
-sh spikes/renode-bme280/check.sh          # builds the firmware, runs a passing and a failing scenario
-python -m tezgah run spikes/renode-bme280/scenario.yaml   # report in spikes/renode-bme280/.tezgah/
+export RENODE=/path/to/renode QEMU_XTENSA=/path/to/qemu-system-xtensa VERINO_DIR=../verino VERINO_DRIVERS_DIR=../verino-drivers
+sh spikes/bme280/check.sh          # builds the firmware; per engine a passing and a failing scenario
+python -m tezgah run spikes/bme280/scenario.yaml   # report in spikes/bme280/.tezgah/
 ```
 
 - Design: [docs/design.md](docs/design.md)

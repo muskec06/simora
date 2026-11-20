@@ -1,5 +1,6 @@
 """Serves a device model to an engine's socket peripheral (protocol in engines/SocketI2C.cs) and keeps
 a trace of bus transactions in Verino's replay-script syntax, each tagged with virtual time."""
+import socket
 import socketserver
 import threading
 
@@ -12,6 +13,10 @@ class ModelServer:
         outer = self
 
         class Handler(socketserver.StreamRequestHandler):
+            def setup(self):
+                self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)   # one round trip per byte
+                super().setup()
+
             def handle(self):
                 pending = None
 

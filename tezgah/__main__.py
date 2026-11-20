@@ -14,11 +14,11 @@ def main(argv=None) -> int:
     r = sub.add_parser("run", help="run a scenario and write report.json")
     r.add_argument("scenario", type=Path)
     r.add_argument("--out", type=Path, help="output folder (default: .tezgah/<scenario name> next to it)")
-    r.add_argument("--renode", help="Renode executable (default: $RENODE)")
+    r.add_argument("--engine-exe", help="engine executable (default: $RENODE or $QEMU_XTENSA)")
     a = ap.parse_args(argv)
     out = a.out or a.scenario.resolve().parent / ".tezgah" / a.scenario.stem
     try:
-        report = run(a.scenario, out, a.renode)
+        report = run(a.scenario, out, a.engine_exe)
     except (EngineError, OSError, ValueError, KeyError) as ex:   # before the run could start
         print(f"error: {ex}", file=sys.stderr)
         return 2

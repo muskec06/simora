@@ -73,7 +73,7 @@ board.yaml ────┘        │                 ▲               │ CPU 
 
 ## 4. Formats (first drafts, fixed in S1)
 
-Working versions: `spikes/renode-bme280/scenario.yaml`, `models/bme280.yaml`, and the report written by
+Working versions: `spikes/bme280/scenario.yaml`, `models/bme280.yaml`, and the report written by
 `python -m tezgah run`. The examples below are the target shape.
 
 Scenario:
@@ -131,7 +131,7 @@ behaviour: bme280.py        # computes raw readings from inputs, using the datas
 | Engine | Licence | Chips of interest | Known from Verino | Open question for S0 |
 |---|---|---|---|---|
 | Renode 1.15.3 | MIT | STM32F4, many Cortex-M | runs Verino's STM32 code: SPI loop, UART RXNE, timer IRQ (8/8); no SPI TX DMA, no UART DMA, no F4 ADC; I2C reads need a read-ahead bridge, no stop condition (docs/lessons.md) | external models work over a socket (S0-02, C# peripheral compiled at load time); newer version's coverage |
-| QEMU (Espressif fork) | GPL-2.0 | ESP32, S3, C3 | not yet run in this work | I2C/SPI bridge to external models; peripheral coverage |
+| QEMU (Espressif fork) | GPL-2.0 | ESP32, S3, C3 | S0-04: ESP-IDF 6.1 + Verino boot; I2C/SPI/UART/GPIO/LEDC/RMT/PCNT/TWAI modelled; Tezgah patch adds an I2C bridge and exact run control (docs/lessons.md) | SPI bridge, S3/C3 machines, `-icount` determinism |
 | LabWired | MIT core, hosted parts closed | STM32L476, RP2040, nRF52840, ESP32 | not yet run | descriptor format, model API, fidelity, could it be the engine instead of a rival |
 
 ## 7. Market

@@ -1,4 +1,4 @@
-# Renode script for spikes/renode-bme280 (run.sh fills in $cs, $elf, $out and $port).
+# Renode script for spikes/bme280 (run.sh fills in $cs, $elf, $out and $port).
 include $cs
 mach create "tezgah"
 machine LoadPlatformDescription @platforms/cpus/stm32f4.repl

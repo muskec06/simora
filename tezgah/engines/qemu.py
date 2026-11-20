@@ -1,0 +1,105 @@
+"""QEMU engine adapter (Espressif's QEMU with Tezgah's patches): ESP32 firmware, device models over a socket.
+
+Needs a QEMU built from Espressif's fork with two Tezgah additions (patches in engines/qemu-patches/):
+- hw/i2c/tezgah_i2c_bridge.c: an I2C target per chardev named tezgah-i2c<bus>-<addr>, same line
+  protocol as the Renode bridge, real start/stop events (no read-ahead needed);
+- hw/misc/tezgah_clock.c: "RUN <ns>" on chardev tezgah-clock runs the paused VM for exactly that much
+  virtual time and answers "STOPPED <now_ns>".
+The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and firmware.bin.
+"""
+import os
+import socket
+import subprocess
+from pathlib import Path
+
+from .renode import EngineError
+
+ESP32_OFFSETS = (("bootloader.bin", 0x1000), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))
+
+
+def default_exe() -> str:
+    exe = os.environ.get("QEMU_XTENSA")
+    if not exe:
+        raise EngineError("set QEMU_XTENSA to qemu-system-xtensa built with Tezgah's patches")
+    return exe
+
+
+def esptool() -> list:
+    explicit = os.environ.get("TEZGAH_ESPTOOL")
+    if explicit:
+        return ["python3", explicit]
+    pio = Path.home() / ".platformio" / "packages"
+    for d in sorted(pio.glob("tool-esptoolpy*")):
+        if (d / "esptool.py").exists():
+            return ["python3", str(d / "esptool.py")]
+    raise EngineError("esptool not found: set TEZGAH_ESPTOOL or install PlatformIO's tool-esptoolpy")
+
+
+def flash_image(build_dir: Path, out: Path) -> Path:
+    parts = []
+    for name, offset in ESP32_OFFSETS:
+        f = build_dir / name
+        if not f.exists():
+            raise EngineError(f"{f} missing: build the ESP32 environment first")
+        parts += [hex(offset), str(f)]
+    image = out / "flash.bin"
+    r = subprocess.run(esptool() + ["--chip", "esp32", "merge_bin", "--fill-flash-size", "4MB",
+                                    "-o", str(image)] + parts, capture_output=True, text=True)
+    if r.returncode:
+        raise EngineError("esptool merge_bin failed: " + (r.stderr or r.stdout).strip()[-300:])
+    return image
+
+
+class Qemu:
+    name = "qemu"
+
+    def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path):
+        self.exe = exe
+        image = flash_image(firmware.parent, out)
+        ls = socket.socket()
+        ls.bind(("127.0.0.1", 0))
+        ls.listen(1)
+        ls.settimeout(30)
+        args = [exe, "-nographic", "-machine", board.get("machine", "esp32"), "-S",
+                "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
+                "-monitor", "none",
+                "-chardev", f"socket,id=tezgah-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
+        if board.get("icount") is not None:
+            args += ["-icount", f"shift={board['icount']},sleep=off"]
+        for p in board.get("parts", []):
+            bus = p["bus"].replace("i2c", "")
+            srv = parts[p["name"]]
+            args += ["-chardev", f"socket,id=tezgah-i2c{bus}-{p['address']:02x},host=127.0.0.1,"
+                                 f"port={srv.port},nodelay=on"]
+        self.log = open(out / "qemu.log", "w")
+        self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT)
+        try:
+            self.sock, _ = ls.accept()
+        except socket.timeout:
+            raise EngineError("QEMU did not connect its run control (is it built with tezgah_clock.c?)")
+        finally:
+            ls.close()
+        self.sock.settimeout(60)
+        self.f = self.sock.makefile("rw")
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True)
+        self.version = (r.stdout.splitlines() or ["qemu"])[0]
+        self.now = 0.0
+
+    def run_for(self, seconds: float):
+        self.f.write(f"RUN {int(round(seconds * 1e9))}\n")
+        self.f.flush()
+        try:
+            answer = self.f.readline().strip()
+        except socket.timeout:
+            raise EngineError("QEMU did not stop after RUN")
+        if not answer.startswith("STOPPED "):
+            raise EngineError(f"unexpected answer from QEMU run control: {answer!r}")
+        self.now = int(answer.split()[1]) / 1e9
+
+    def close(self):
+        try:
+            self.sock.close()
+        finally:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+            self.log.close()

@@ -4,6 +4,8 @@
 One request line, one answer line (protocol in SocketI2C.cs). Every bus transaction is written to the
 trace file in Verino's replay-script syntax, so a failing run shows what the firmware did."""
 import argparse
+import time
+import socket
 import socketserver
 import sys
 from pathlib import Path
@@ -15,6 +17,10 @@ ADDR = 0x76
 
 
 class Handler(socketserver.StreamRequestHandler):
+    def setup(self):
+        self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        super().setup()
+
     def handle(self):
         model, trace = self.server.model, self.server.trace
         pending_write = None
@@ -30,7 +36,7 @@ class Handler(socketserver.StreamRequestHandler):
         for raw in self.rfile:
             line = raw.decode().strip()
             if self.server.raw:
-                self.server.raw.write(line + "\n"); self.server.raw.flush()
+                self.server.raw.write("%.4f %s\n" % (time.monotonic(), line)); self.server.raw.flush()
             cmd, _, rest = line.partition(" ")
             answer = "OK"
             if cmd != "R":

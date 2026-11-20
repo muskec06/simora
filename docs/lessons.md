@@ -44,6 +44,29 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   maintainer's approval in this environment.
   → Tezgah: pin engine versions; upgrading an engine is a recorded change with the golden tests re-run.
 
+## Espressif QEMU 9.2.2 (ESP32), found in S0-04
+
+- **What works:** ESP-IDF 6.1 and Verino boot unchanged from a merged 4 MB flash image. Modelled: I2C0/1
+  (multi-byte reads correct, unlike Renode), 4 SPI, 3 UART, GPIO, LEDC, RMT, PCNT, TWAI, timers. The
+  `esp32` machine itself puts a TMP105 at 0x48 on I2C0 (25 C).
+- **No outside devices:** the I2C buses are not reachable with `-device` (a comment in
+  `hw/xtensa/esp32.c` says why). An attempt looked accepted only because a grep hid QEMU's error.
+  → Tezgah patches the machine (bridge per chardev) and keeps the patch with a build script. Always read an
+  engine's whole stderr when trying an option.
+- **Stop between write and read:** ESP-IDF 6.1's I2C master sends `W reg | stop | R n | stop`, not a
+  repeated start. Device models keep their register pointer across a stop.
+- **Nagle:** each byte read is one round trip; a line written in two pieces plus no `nodelay` cost 44 ms
+  per byte (the firmware's 50 ms bus timeout fired, the driver retried forever). One write per line and
+  `nodelay=on` (and TCP_NODELAY on the model side): 0.2 ms.
+  → Every bridge sets no-delay on both ends; a per-byte time is part of the bridge probe test.
+- **No RunFor:** QEMU has no "run for N ns". Tezgah's `tezgah-clock` arms a QEMU_CLOCK_VIRTUAL timer and
+  starts the VM. Calling `vm_stop` from that timer hung (it can run in a vCPU thread): the timer only
+  requests the stop, and the answer is sent from a run-state handler. Stops land ~0.5 ms after the slice;
+  the runner uses the engine's reported time, not its own sum.
+- **Speed:** without `-icount` virtual time follows host time while running (3.4 s virtual = 3.6 s wall).
+  `-icount shift=N,sleep=off` (board option `icount`) would make it deterministic and possibly faster; to
+  be measured in S1.
+
 ## Native (host) simulation in Verino
 
 - Register-file I2C devices (`i2c_device(addr)`) plus replay scripts let drivers be tested on the host in
@@ -66,6 +89,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Size and behaviour claims were only trusted when measured; a size re-run found a RAM regression that the
   flash-only check had missed.
   → Check every number the product shows (run time, coverage) in CI, not once.
+- PlatformIO deletes every environment's build output when `platformio.ini` changes; the runner's
+  "firmware not found ... build it first" (exit 2) caught it.
 - A setup error (engine not found) first surfaced as exit 1, the code for "test failed". An agent would
   have started fixing firmware.
   → Exit codes: 0 pass, 1 fail, 2 could not run; setup errors never look like test failures.

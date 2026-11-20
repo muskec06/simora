@@ -30,7 +30,25 @@ def free_port() -> int:
 
 
 class Renode:
-    def __init__(self, exe: str, log_path: Path):
+    name = "renode"
+
+    def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path):
+        self._start(exe, out / "renode.log")
+        try:
+            self.version = self.cmd("version").splitlines()[0]
+        except (EngineError, IndexError):
+            self.version = "renode"
+        self.cmd(f"include @{SOCKET_I2C}")
+        self.cmd('mach create "tezgah"')
+        self.cmd(f"machine LoadPlatformDescription @{board['platform']}")
+        for p in board.get("parts", []):
+            self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.TezgahSocketI2C @ {p["bus"]} '
+                     f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: 32 }}"')
+        self.cmd(f"sysbus LoadELF @{firmware}")
+        self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
+        self.now = 0.0
+
+    def _start(self, exe: str, log_path: Path):
         self.exe = exe
         self.port = free_port()
         self.log = open(log_path, "w")
@@ -96,6 +114,7 @@ class Renode:
 
     def run_for(self, seconds: float):
         self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)
+        self.now += seconds
 
     def close(self):
         try:

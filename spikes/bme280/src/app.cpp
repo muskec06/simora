@@ -5,7 +5,11 @@
 #include <bme280.h>
 
 namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c1{0, 21, 22};                   // ESP32: I2C0, SDA GPIO21, SCL GPIO22
+#else
 constexpr vr::I2cBus kI2c1{1, 1 * 16 + 7, 1 * 16 + 6};   // SDA PB7, SCL PB6
+#endif
 vr::I2c i2c{kI2c1};
 Bme280 env{i2c, 0x76};
 }  // namespace

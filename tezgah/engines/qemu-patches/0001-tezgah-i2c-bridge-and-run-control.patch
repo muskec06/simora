@@ -1,0 +1,345 @@
+diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
+index e72dca0..0eaeb39 100644
+--- a/hw/i2c/meson.build
++++ b/hw/i2c/meson.build
+@@ -15,7 +15,7 @@ i2c_ss.add(when: 'CONFIG_SMBUS_EEPROM', if_true: files('smbus_eeprom.c'))
+ i2c_ss.add(when: 'CONFIG_ARM_SBCON_I2C', if_true: files('arm_sbcon_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_OMAP', if_true: files('omap_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_PPC4XX', if_true: files('ppc4xx_i2c.c'))
+-i2c_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_i2c.c'))
++i2c_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_i2c.c', 'tezgah_i2c_bridge.c'))
+ i2c_ss.add(when: 'CONFIG_XTENSA_ESP32S3', if_true: files('esp32_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_PCA954X', if_true: files('i2c_mux_pca954x.c'))
+ i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
+diff --git a/hw/i2c/tezgah_i2c_bridge.c b/hw/i2c/tezgah_i2c_bridge.c
+new file mode 100644
+index 0000000..3d69ab4
+--- /dev/null
++++ b/hw/i2c/tezgah_i2c_bridge.c
+@@ -0,0 +1,150 @@
++/*
++ * Tezgah I2C bridge: an I2C target whose behaviour lives in another process.
++ *
++ * Every bus event is sent as one text line over a chardev (usually a TCP socket) and the answer is
++ * read back synchronously, so the emulated CPU sees the model's data on the same bus cycle:
++ *   "W <hex bytes>" -> "OK"     bytes the controller wrote (sent at a repeated start or stop)
++ *   "R <count>"     -> "<hex>"  bytes the controller reads (one per recv call)
++ *   "F"             -> "OK"     stop condition
++ * The same protocol as Tezgah's Renode bridge (tezgah/engines/SocketI2C.cs).
++ *
++ * The ESP32 machine creates one bridge per chardev named tezgah-i2c<bus>-<addr>, for example
++ *   -chardev socket,id=tezgah-i2c0-76,host=127.0.0.1,port=5555
++ * (the machine's I2C buses cannot be reached with -device, see esp32_machine_init_i2c).
++ *
++ * Copyright (c) 2026 Tezgah contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/log.h"
++#include "hw/i2c/i2c.h"
++#include "hw/qdev-properties-system.h"
++#include "chardev/char-fe.h"
++#include "qom/object.h"
++
++#define TYPE_TEZGAH_I2C_BRIDGE "tezgah-i2c-bridge"
++OBJECT_DECLARE_SIMPLE_TYPE(TezgahI2CBridge, TEZGAH_I2C_BRIDGE)
++
++#define TX_MAX 64
++
++struct TezgahI2CBridge {
++    I2CSlave parent_obj;
++    CharBackend chr;
++    uint8_t tx[TX_MAX];
++    int tx_len;
++    bool connected_ok;
++};
++
++/* Sends one line and reads one answer line into ans (NUL-terminated). Returns false on I/O error. */
++/* Use nodelay=on on the socket chardev: one round trip per byte read, ~44 ms each with Nagle. */
++static bool bridge_ask(TezgahI2CBridge *s, const char *line, char *ans, size_t ans_size)
++{
++    char buf[256];
++    int len = snprintf(buf, sizeof(buf), "%s\n", line);   /* one write: a split line waits for an ACK */
++    if (qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, len) != len) {
++        qemu_log_mask(LOG_GUEST_ERROR, "tezgah-i2c-bridge: model not reachable\n");
++        return false;
++    }
++    size_t n = 0;
++    for (;;) {
++        uint8_t c;
++        if (qemu_chr_fe_read_all(&s->chr, &c, 1) != 1) {
++            qemu_log_mask(LOG_GUEST_ERROR, "tezgah-i2c-bridge: model closed the connection\n");
++            return false;
++        }
++        if (c == '\n') {
++            break;
++        }
++        if (n + 1 < ans_size) {
++            ans[n++] = c;
++        }
++    }
++    ans[n] = 0;
++    return true;
++}
++
++static void bridge_flush_write(TezgahI2CBridge *s)
++{
++    if (s->tx_len == 0) {
++        return;
++    }
++    char line[8 + 3 * TX_MAX], ans[16];
++    int p = snprintf(line, sizeof(line), "W");
++    for (int i = 0; i < s->tx_len; i++) {
++        p += snprintf(line + p, sizeof(line) - p, " %02X", s->tx[i]);
++    }
++    s->tx_len = 0;
++    bridge_ask(s, line, ans, sizeof(ans));
++}
++
++static int bridge_event(I2CSlave *i2c, enum i2c_event event)
++{
++    TezgahI2CBridge *s = TEZGAH_I2C_BRIDGE(i2c);
++    char ans[16];
++    switch (event) {
++    case I2C_START_SEND:
++        bridge_flush_write(s);
++        break;
++    case I2C_START_RECV:          /* repeated start after the register address */
++        bridge_flush_write(s);
++        break;
++    case I2C_FINISH:
++        bridge_flush_write(s);
++        bridge_ask(s, "F", ans, sizeof(ans));
++        break;
++    default:
++        break;
++    }
++    return 0;
++}
++
++static int bridge_send(I2CSlave *i2c, uint8_t data)
++{
++    TezgahI2CBridge *s = TEZGAH_I2C_BRIDGE(i2c);
++    if (s->tx_len == TX_MAX) {
++        bridge_flush_write(s);
++    }
++    s->tx[s->tx_len++] = data;
++    return 0;                     /* ACK */
++}
++
++static uint8_t bridge_recv(I2CSlave *i2c)
++{
++    TezgahI2CBridge *s = TEZGAH_I2C_BRIDGE(i2c);
++    char ans[16];
++    if (!bridge_ask(s, "R 1", ans, sizeof(ans))) {
++        return 0xFF;
++    }
++    return (uint8_t)strtoul(ans, NULL, 16);
++}
++
++static Property bridge_properties[] = {
++    DEFINE_PROP_CHR("chardev", TezgahI2CBridge, chr),
++    DEFINE_PROP_END_OF_LIST(),
++};
++
++static void bridge_class_init(ObjectClass *klass, void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    I2CSlaveClass *k = I2C_SLAVE_CLASS(klass);
++    k->event = bridge_event;
++    k->send = bridge_send;
++    k->recv = bridge_recv;
++    device_class_set_props(dc, bridge_properties);
++    dc->desc = "Tezgah I2C bridge to an external device model";
++}
++
++static const TypeInfo bridge_info = {
++    .name = TYPE_TEZGAH_I2C_BRIDGE,
++    .parent = TYPE_I2C_SLAVE,
++    .instance_size = sizeof(TezgahI2CBridge),
++    .class_init = bridge_class_init,
++};
++
++static void bridge_register_types(void)
++{
++    type_register_static(&bridge_info);
++}
++
++type_init(bridge_register_types)
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index 4c2b5b3..15f9a4f 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -145,7 +145,8 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+   'esp32_aes.c',
+   'esp32_ledc.c',
+   'esp32_flash_enc.c',
+-  'ssi_psram.c'
++  'ssi_psram.c',
++  'tezgah_clock.c'
+ ))
+ 
+ system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
+diff --git a/hw/misc/tezgah_clock.c b/hw/misc/tezgah_clock.c
+new file mode 100644
+index 0000000..f66c6a6
+--- /dev/null
++++ b/hw/misc/tezgah_clock.c
+@@ -0,0 +1,95 @@
++/*
++ * Tezgah run control: lets a test runner advance virtual time in exact slices, as Renode's RunFor does.
++ *
++ * Start QEMU paused (-S) with -chardev socket,id=tezgah-clock,...,nodelay=on. One line per request:
++ *   "RUN <ns>" -> starts the VM and pauses it after <ns> of virtual time, then answers "STOPPED <now_ns>"
++ *   "TIME"     -> "TIME <now_ns>"
++ * Virtual time (QEMU_CLOCK_VIRTUAL) only advances while the VM runs; with -icount it is also exact.
++ *
++ * Copyright (c) 2026 Tezgah contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "qapi/error.h"
++#include "chardev/char-fe.h"
++#include "sysemu/runstate.h"
++#include "hw/misc/tezgah_clock.h"
++
++static CharBackend tz_be;
++static QEMUTimer *tz_stop_timer;
++static char tz_line[64];
++static int tz_len;
++
++static void tz_reply(const char *fmt, int64_t v)
++{
++    char buf[64];
++    int n = snprintf(buf, sizeof(buf), fmt, v);
++    qemu_chr_fe_write_all(&tz_be, (const uint8_t *)buf, n);
++}
++
++static bool tz_pending;
++
++/* The timer can run in a vCPU thread: it only asks for the stop; the answer goes out once it happened. */
++static void tz_on_stop(void *opaque)
++{
++    qemu_system_vmstop_request_prepare();
++    qemu_system_vmstop_request(RUN_STATE_PAUSED);
++}
++
++static void tz_state_changed(void *opaque, bool running, RunState state)
++{
++    if (!running && tz_pending) {
++        tz_pending = false;
++        tz_reply("STOPPED %" PRId64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
++static void tz_handle(const char *line)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    if (strncmp(line, "RUN ", 4) == 0) {
++        int64_t ns = strtoll(line + 4, NULL, 10);
++        if (ns <= 0) {
++            tz_reply("STOPPED %" PRId64 "\n", now);
++            return;
++        }
++        tz_pending = true;
++        timer_mod(tz_stop_timer, now + ns);
++        if (!runstate_is_running()) {
++            vm_start();
++        }
++
++    } else if (strcmp(line, "TIME") == 0) {
++        tz_reply("TIME %" PRId64 "\n", now);
++    } else {
++        tz_reply("ERR %" PRId64 "\n", 0);
++    }
++}
++
++static int tz_can_read(void *opaque)
++{
++    return sizeof(tz_line) - 1 - tz_len;
++}
++
++static void tz_read(void *opaque, const uint8_t *buf, int size)
++{
++    for (int i = 0; i < size; i++) {
++        if (buf[i] == '\n') {
++            tz_line[tz_len] = 0;
++            tz_handle(tz_line);
++            tz_len = 0;
++        } else if (buf[i] != '\r' && tz_len < (int)sizeof(tz_line) - 1) {
++            tz_line[tz_len++] = buf[i];
++        }
++    }
++}
++
++void tezgah_clock_init(Chardev *chr)
++{
++    qemu_chr_fe_init(&tz_be, chr, &error_fatal);
++    qemu_chr_fe_set_handlers(&tz_be, tz_can_read, tz_read, NULL, NULL, NULL, NULL, true);
++    tz_stop_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_on_stop, NULL);
++    qemu_add_vm_change_state_handler(tz_state_changed, NULL);
++}
+diff --git a/hw/xtensa/esp32.c b/hw/xtensa/esp32.c
+index e000470..c54cecd 100644
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -23,6 +23,9 @@
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties.h"
++#include "hw/qdev-properties-system.h"
++#include "chardev/char.h"
++#include "hw/misc/tezgah_clock.h"
+ #include "hw/xtensa/esp32.h"
+ #include "hw/misc/ssi_psram.h"
+ #include "hw/sd/dwc_sdmmc.h"
+@@ -752,6 +755,23 @@ static void esp32_machine_init_i2c(Esp32SocState *s)
+     I2CBus* i2c_bus = I2C_BUS(qdev_get_child_bus(i2c_master, "i2c"));
+     I2CSlave* tmp105 = i2c_slave_create_simple(i2c_bus, "tmp105", 0x48);
+     object_property_set_int(OBJECT(tmp105), "temperature", 25 * 1000, &error_fatal);
++
++    /* Tezgah: one bridge to an external device model per chardev named tezgah-i2c<bus>-<addr>
++     * (hex address, e.g. tezgah-i2c0-76). See hw/i2c/tezgah_i2c_bridge.c. */
++    for (int bus = 0; bus < ARRAY_SIZE(s->i2c); bus++) {
++        I2CBus *b = I2C_BUS(qdev_get_child_bus(DEVICE(&s->i2c[bus]), "i2c"));
++        for (int addr = 0x08; addr < 0x78; addr++) {
++            char id[32];
++            snprintf(id, sizeof(id), "tezgah-i2c%d-%02x", bus, addr);
++            Chardev *chr = qemu_chr_find(id);
++            if (!chr) {
++                continue;
++            }
++            I2CSlave *dev = i2c_slave_new("tezgah-i2c-bridge", addr);
++            qdev_prop_set_chr(DEVICE(dev), "chardev", chr);
++            i2c_slave_realize_and_unref(dev, b, &error_fatal);
++        }
++    }
+ }
+ 
+ static void esp32_machine_init_openeth(Esp32SocState *ss)
+@@ -827,6 +847,10 @@ static void esp32_machine_init(MachineState *machine)
+     }
+ 
+     esp32_machine_init_i2c(ss);
++    Chardev *tezgah_clock = qemu_chr_find("tezgah-clock");   /* Tezgah run control, hw/misc/tezgah_clock.c */
++    if (tezgah_clock) {
++        tezgah_clock_init(tezgah_clock);
++    }
+ 
+     esp32_machine_init_openeth(ss);
+ 
+diff --git a/include/hw/misc/tezgah_clock.h b/include/hw/misc/tezgah_clock.h
+new file mode 100644
+index 0000000..376f339
+--- /dev/null
++++ b/include/hw/misc/tezgah_clock.h
+@@ -0,0 +1,6 @@
++/* Tezgah run control: see hw/misc/tezgah_clock.c. SPDX-License-Identifier: GPL-2.0-or-later */
++#ifndef HW_MISC_TEZGAH_CLOCK_H
++#define HW_MISC_TEZGAH_CLOCK_H
++#include "chardev/char.h"
++void tezgah_clock_init(Chardev *chr);
++#endif

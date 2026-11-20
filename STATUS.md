@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 — spike
-- **Next task:** S0-04 ESP32 on QEMU and S0-05 LabWired (both need the maintainer's approval to download); meanwhile S0-07 notes
+- **Next task:** S0-05 LabWired trial (download approved 2026-11-20), then S0-07 findings
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -13,7 +13,9 @@
   change and negative twin pass; Renode I2C gaps recorded in docs/lessons.md.
 - S0-03: model format = YAML register file + behaviour class (`tezgah/model.py`, `models/bme280.*`).
 - S0-06: `python -m tezgah run` drives Renode over its monitor, writes `report.json`; scenario and its
-  failing twin checked by `spikes/renode-bme280/check.sh`.
+  failing twin checked by `spikes/bme280/check.sh`.
+- S0-04: ESP32 on Espressif QEMU with Tezgah's patch (I2C bridge, exact run control); the same model
+  and scenario steps pass on STM32/Renode and ESP32/QEMU (`spikes/bme280/check.sh`).
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 
@@ -24,4 +26,4 @@
 
 ## Blocked / needs the maintainer
 
-- Downloading Espressif QEMU, LabWired or a newer Renode (S0-04, S0-05).
+- (none; downloads for S0 approved on 2026-11-20)
