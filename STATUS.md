@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-08 (CI, local only), network hostfwd; S1-06 and S1-07 done
+- **Next task:** network hostfwd to device servers; S1-06, S1-07, S1-08 done
 - **Last updated:** 2026-11-20
 
 ## Done
