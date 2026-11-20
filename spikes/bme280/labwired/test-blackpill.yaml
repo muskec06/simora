@@ -1,0 +1,20 @@
+# S0-05: the BME280 scenario on LabWired 0.26.0 (its own BME280 model). Build renode_f411 first.
+# labwired test --script test-blackpill.yaml   (PASS, ~25 s wall for ~1 s virtual)
+schema_version: "1.2"
+inputs:
+  firmware: "../.pio/build/renode_f411/firmware.elf"
+  system: "system-blackpill.yaml"
+limits:
+  max_steps: 160000000
+  wall_time_ms: 240000
+  stop_when_assertions_pass: true
+stimuli:
+  - target: { component: "bme280", channel: "temperature" }
+    trigger: !after_cycles { cycles: 70000000 }
+    value: 31.5
+  - target: { component: "bme280", channel: "humidity" }
+    trigger: !after_cycles { cycles: 70000000 }
+    value: 80.0
+assertions:
+  - uart_regex: 'T=25\.00 P=10132\d H=50\.0'
+  - uart_regex: 'T=31\.50 P=\d+ H=80\.0'

@@ -1,0 +1,13 @@
+# Tezgah S0-05: Verino's BME280 example on a BlackPill F411, LabWired's own BME280 model on I2C1 (PB6/PB7).
+name: "tezgah-blackpill-bme280"
+chip: "stm32f411ceu6"
+debug_uart: "usart1"
+external_devices:
+  - id: "bme280"
+    type: "bme280"
+    connection: "i2c1"
+    route:
+      sda: "PB7"
+      scl: "PB6"
+    config:
+      i2c_address: 0x76

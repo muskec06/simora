@@ -1,7 +1,7 @@
 # Status
 
-- **Stage:** S0 — spike
-- **Next task:** S0-05 LabWired trial (download approved 2026-11-20), then S0-07 findings
+- **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
+- **Next task:** S1-01 formats fixed (JSON Schema, `tezgah check`)
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -16,13 +16,15 @@
   failing twin checked by `spikes/bme280/check.sh`.
 - S0-04: ESP32 on Espressif QEMU with Tezgah's patch (I2C bridge, exact run control); the same model
   and scenario steps pass on STM32/Renode and ESP32/QEMU (`spikes/bme280/check.sh`).
+- S0-05: LabWired 0.26.0 runs the STM32 build with its own BME280 model; not the ESP-IDF build.
+- S0-07: `docs/s0-findings.md`: engines compared, decisions T-009..T-011, product recommendation.
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 
 ## Open questions
 
 - Public name (T-007), checked before S2.
-- LabWired: engine or rival (S0-05).
+- Paid side: decide at the end of S2 with usage data (docs/s0-findings.md).
 
 ## Blocked / needs the maintainer
 

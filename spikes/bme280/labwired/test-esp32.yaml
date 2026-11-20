@@ -1,0 +1,11 @@
+# S0-05: the ESP-IDF 6.1 build on LabWired 0.26.0 ESP32: crashes at step 19 725 (expected, see docs/s0-findings.md).
+schema_version: "1.0"
+inputs:
+  firmware: "../.pio/build/qemu_esp32/firmware.elf"
+  system: "system-esp32.yaml"
+limits:
+  max_steps: 40000000
+  wall_time_ms: 90000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "TEZGAH T="

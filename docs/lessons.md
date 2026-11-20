@@ -67,6 +67,17 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   `-icount shift=N,sleep=off` (board option `icount`) would make it deterministic and possibly faster; to
   be measured in S1.
 
+## LabWired 0.26.0, found in S0-05
+
+- Builds from source with the local Rust (1.97; it pins 1.95) in 11.5 min on 2 cores; 2.2 GB of build
+  output, so delete `target/` after copying the binary.
+- Test scripts look like Tezgah's: firmware + system manifest + assertions, exit 0/1/2, `stimuli:` with
+  `after_cycles` triggers (schema 1.2). Steps above 50 M need `wall_time_ms` in the script.
+- Triggers count cycles, not seconds: my first stimulus fired before the firmware's first reading.
+  → Tezgah keeps seconds in scenarios and converts per engine.
+- Its fidelity document is candid about gaps (ESP32 ROM/IDF thunks); reading it first predicted the
+  ESP-IDF crash exactly. → Tezgah gets a coverage table of the same honesty (S1-02).
+
 ## Native (host) simulation in Verino
 
 - Register-file I2C devices (`i2c_device(addr)`) plus replay scripts let drivers be tested on the host in

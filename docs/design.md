@@ -42,6 +42,9 @@ alike.
 | T-006 | AI agents first: every command has a JSON output, failures say what to change, an MCP server wraps the CLI | the product is used by agents as much as by people |
 | T-007 | Codename until S2; the public name is checked for trademarks and domains before publishing | "simulator for AI agents" names are crowded (section 7) |
 | T-008 | Hardware test rig (HIL) stays in Verino for now; Tezgah only reads its results for model parity | the rig needs boards and wiring; the sim does not |
+| T-009 | ESP32 runs on Espressif QEMU with Tezgah's patch (I2C bridge, run control) | S0: the only engine tried that boots unmodified ESP-IDF 6.1 (docs/s0-findings.md) |
+| T-010 | STM32 runs on Renode for now; LabWired is the second choice | S0: both run Verino's STM32 build; Renode was ~15x faster on it |
+| T-011 | LabWired is treated as rival and as a source: S1 tries to read its MIT device files | it has 131 device models; writing them again is waste |
 
 ## 3. Architecture
 
@@ -155,8 +158,10 @@ from what the others lack:
 3. **STM32 and ESP32 with one scenario**, including CubeMX projects (Verino already imports them).
 4. **Local first.** The open CLI runs fully offline; the paid service adds speed and scale, not lock-in.
 
-If S0 shows LabWired's core is good enough, using it as an engine (T-002) and competing on 1–3 is the
-cheaper path than building a parallel core.
+S0 result (docs/s0-findings.md): LabWired runs Verino's STM32 firmware with its own BME280 model but not
+the ESP-IDF build; it is far ahead in chips and devices. The realistic edge is narrower: unmodified ESP-IDF
+on QEMU with bus-level models, the same scenario on STM32, models checked on hardware. Recommendation:
+S1–S2 as open infrastructure for Verino, decide on paid parts at the end of S2 with usage data.
 
 ## 8. Business model (to validate, not to build yet)
 
