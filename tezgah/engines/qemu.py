@@ -14,6 +14,11 @@ from pathlib import Path
 
 from .renode import EngineError
 
+# -icount shift: 2**5 ns per instruction (~31 M instructions per virtual second). Deterministic and about
+# as fast as host-paced time for this kind of firmware (S1-02: shift 3 took 15 s, 5 ~4 s, 7 2 s, off 3.6 s
+# for the BME280 scenario). Larger shifts make compute-heavy code take more virtual time.
+DEFAULT_ICOUNT = 5
+
 ESP32_OFFSETS = (("bootloader.bin", 0x1000), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))
 
 
@@ -64,8 +69,10 @@ class Qemu:
                 "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
                 "-monitor", "none",
                 "-chardev", f"socket,id=tezgah-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
-        if board.get("icount") is not None:
-            args += ["-icount", f"shift={board['icount']},sleep=off"]
+        icount = board.get("icount", DEFAULT_ICOUNT)
+        if icount != "off":   # time from instruction counts: the same bus traffic every run (S1-02)
+            args += ["-icount", f"shift={icount},sleep=off"]
+        self.icount = icount
         for p in board.get("parts", []):
             bus = p["bus"].replace("i2c", "")
             srv = parts[p["name"]]
@@ -82,10 +89,13 @@ class Qemu:
         self.sock.settimeout(60)
         self.f = self.sock.makefile("rw")
         r = subprocess.run([exe, "--version"], capture_output=True, text=True)
-        self.version = (r.stdout.splitlines() or ["qemu"])[0]
+        self.version = (r.stdout.splitlines() or ["qemu"])[0] + (f", icount shift {icount}" if icount != "off" else "")
         self.now = 0.0
+        self.max_overshoot_s = 0.0
 
     def run_for(self, seconds: float):
+        # Outputs are tagged with the requested slice end: QEMU stops ~1 ms after it, by an amount that
+        # varies between runs while the firmware's behaviour does not. The largest deviation is reported.
         self.f.write(f"RUN {int(round(seconds * 1e9))}\n")
         self.f.flush()
         try:
@@ -94,7 +104,9 @@ class Qemu:
             raise EngineError("QEMU did not stop after RUN")
         if not answer.startswith("STOPPED "):
             raise EngineError(f"unexpected answer from QEMU run control: {answer!r}")
-        self.now = int(answer.split()[1]) / 1e9
+        target = self.now + seconds
+        self.max_overshoot_s = max(self.max_overshoot_s, int(answer.split()[1]) / 1e9 - target)
+        self.now = target
 
     def close(self):
         try:

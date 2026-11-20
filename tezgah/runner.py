@@ -206,6 +206,8 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     report.update(engine=getattr(r, "engine_version", None), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
                   models={k: m.spec.get("version") for k, m in r.models.items()},
+                  **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
+                     if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
                   uart_tail=[l for _, l in r.uart[-5:]])
     with open(out / "trace.log", "w") as f:
         for name, s in r.parts.items():

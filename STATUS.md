@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S1-02 engine hardening (QEMU -icount, versions in reports, bridge probes)
+- **Next task:** S1-04 GPIO in scenarios, then S1-03 SPI bridge and S1-05 models
 - **Last updated:** 2026-11-20
 
 ## Done
@@ -19,6 +19,7 @@
 - S0-05: LabWired 0.26.0 runs the STM32 build with its own BME280 model; not the ESP-IDF build.
 - S0-07: `docs/s0-findings.md`: engines compared, decisions T-009..T-011, product recommendation.
 - S1-01: formats fixed as JSON Schema; `tezgah check` and a check before every run.
+- S1-02: QEMU deterministic by default (icount 5); bridge probes and twins run first in check.sh.
 - First real use: the BME280 scenario checked Verino's new link-time optimisation option (C-06) on a
   firmware 21 % smaller, with no hardware.
 

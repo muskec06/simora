@@ -63,9 +63,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   starts the VM. Calling `vm_stop` from that timer hung (it can run in a vCPU thread): the timer only
   requests the stop, and the answer is sent from a run-state handler. Stops land ~0.5 ms after the slice;
   the runner uses the engine's reported time, not its own sum.
-- **Speed:** without `-icount` virtual time follows host time while running (3.4 s virtual = 3.6 s wall).
-  `-icount shift=N,sleep=off` (board option `icount`) would make it deterministic and possibly faster; to
-  be measured in S1.
+- **Determinism (S1-02):** without `-icount` the firmware's bus traffic was the same but times jittered by
+  ~1 ms between runs. With `-icount shift=N,sleep=off` the behaviour is identical every run; shift 3 took
+  15 s, 5 about 4.6 s, 7 about 2 s for the scenario (larger shift = slower virtual CPU, less host work).
+  QEMU still stops ~2 ms after a slice by a varying amount, so the runner tags outputs with the slice end
+  and reports the largest delay. → Compare a trace without its timestamps first: it tells "the firmware
+  behaves differently" apart from "the clock label moved".
 
 ## LabWired 0.26.0, found in S0-05
 

@@ -183,10 +183,10 @@ index 4c2b5b3..15f9a4f 100644
  system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
 diff --git a/hw/misc/tezgah_clock.c b/hw/misc/tezgah_clock.c
 new file mode 100644
-index 0000000..f66c6a6
+index 0000000..ef70c22
 --- /dev/null
 +++ b/hw/misc/tezgah_clock.c
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,102 @@
 +/*
 + * Tezgah run control: lets a test runner advance virtual time in exact slices, as Renode's RunFor does.
 + *
@@ -204,6 +204,8 @@ index 0000000..f66c6a6
 +#include "qapi/error.h"
 +#include "chardev/char-fe.h"
 +#include "sysemu/runstate.h"
++#include "sysemu/cpus.h"
++#include "hw/core/cpu.h"
 +#include "hw/misc/tezgah_clock.h"
 +
 +static CharBackend tz_be;
@@ -220,11 +222,16 @@ index 0000000..f66c6a6
 +
 +static bool tz_pending;
 +
-+/* The timer can run in a vCPU thread: it only asks for the stop; the answer goes out once it happened. */
++/* The timer can run in a vCPU thread (always with -icount): ask for the stop, leave the CPU loop at once
++ * there (as vm_stop does), so the same instruction count is reached every run; the answer goes out from
++ * the run-state handler once the stop happened. Calling vm_stop here hung. */
 +static void tz_on_stop(void *opaque)
 +{
 +    qemu_system_vmstop_request_prepare();
 +    qemu_system_vmstop_request(RUN_STATE_PAUSED);
++    if (qemu_in_vcpu_thread()) {
++        cpu_stop_current();
++    }
 +}
 +
 +static void tz_state_changed(void *opaque, bool running, RunState state)

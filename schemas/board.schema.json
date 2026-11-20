@@ -12,8 +12,8 @@
     "platform": {"type": "string", "description": "renode: platform description, e.g. platforms/cpus/stm32f4.repl"},
     "uart": {"type": "string", "description": "renode: the log UART, e.g. usart1"},
     "machine": {"enum": ["esp32"], "description": "qemu: the machine (default esp32)"},
-    "icount": {"type": "integer", "minimum": 0, "maximum": 10,
-               "description": "qemu: -icount shift (deterministic time); leave out for host-paced time"},
+    "icount": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 10}, {"const": "off"}],
+               "description": "qemu: -icount shift, 2**n ns per instruction (default 5, deterministic); off = host-paced time"},
     "parts": {
       "type": "array",
       "items": {

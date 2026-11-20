@@ -1,0 +1,19 @@
+# Negative twin of probe-renode.yaml: expects a wrong fifth byte; must fail at step 5.
+# S1-02 bridge probe (renode): register reads of 1..5 bytes from known model data (BME280 calibration at
+# 0x88). Run before the scenarios: an engine or bridge that returns zeros or truncates reads fails here
+# (Renode 1.15.3 without the read-ahead did: docs/lessons.md). Build first: pio run -e renode_probe
+board:
+  name: blackpill-probe
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+  parts:
+    - {name: bme280, model: bme280, bus: i2c1, address: 0x76}
+firmware: .pio/build/renode_probe/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'probe n=1 err=0 b=70 00 00 00 00', within: 2s, new: false}
+  - expect: {uart: 'probe n=2 err=0 b=70 6B 00 00 00', within: 2s, new: false}
+  - expect: {uart: 'probe n=3 err=0 b=70 6B 43 00 00', within: 2s, new: false}
+  - expect: {uart: 'probe n=4 err=0 b=70 6B 43 67 00', within: 2s, new: false}
+  - expect: {uart: 'probe n=5 err=0 b=70 6B 43 67 19', within: 2s, new: false}   # wrong on purpose: must fail
