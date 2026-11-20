@@ -187,7 +187,13 @@ class Renode:
             self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+            self.proc.wait(timeout=10)
         self.log.close()
+        # Renode 1.17 (.NET) keeps a per-process temp folder (compiled C# peripherals; ~100 MB when it was
+        # killed mid-start) and does not remove it: drop the one of this process.
+        import shutil
+        import tempfile
+        shutil.rmtree(Path(tempfile.gettempdir()) / f"renode-{self.proc.pid}", ignore_errors=True)
 
 
 def default_exe() -> str:
