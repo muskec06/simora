@@ -1,0 +1,14 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (and which drivers a passing
+# Tezgah run raises to `sim`): three WS2812 LEDs on GPIO18, 5 V supply, data through a level shifter or direct.
+name: ws2812-chain
+seconds: 5
+drivers: [ws2812]
+expect:
+  - name: frames go out every 500 ms
+    line: 'RGB frame \d+'
+    min_count: 5
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+manual:
+  - The LEDs show red, green, blue and the colours move one LED on every 500 ms.
