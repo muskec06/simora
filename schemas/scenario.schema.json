@@ -229,6 +229,12 @@
             ]
           },
           "description": "set input pin levels, e.g. {PA0: 0} (STM32 on Renode) or {GPIO0: 0} (ESP32 on QEMU)"
+        },
+        "analog": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "number", "minimum": 0, "maximum": 3.6},
+          "description": "voltage on ADC input pins in volts, e.g. {PA1: 1.65} (STM32F4 on Renode: ADC1 channels PA0-PA7, PB0-PB1, PC0-PC5)"
         }
       },
       "anyOf": [
@@ -260,6 +266,11 @@
         {
           "required": [
             "drive"
+          ]
+        },
+        {
+          "required": [
+            "analog"
           ]
         }
       ]

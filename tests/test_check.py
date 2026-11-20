@@ -232,3 +232,19 @@ def test_pin_names(engine, name, ok):
 def test_wrong_pin_name_is_reported(tmp_path):
     ps = problems_for(tmp_path, lambda s: s["steps"].append({"at": "3s", "drive": {"GPIO0": 1}}))
     assert ps == ["steps[3]: pin 'GPIO0' is not a pin of a renode board (PA0..PH15)"]
+
+
+@pytest.mark.parametrize("pin,ch", [("PA0", 0), ("PA7", 7), ("PB1", 9), ("PC5", 15), ("PA8", None), ("PB2", None), ("GPIO4", None)])
+def test_adc_channels(pin, ch):
+    from tezgah.engines.renode import adc_channel
+    assert adc_channel(pin) == ch
+
+
+def test_analog_step_checks_pin_and_board(tmp_path):
+    assert problems_for(tmp_path, lambda s: s["steps"].append({"analog": {"PA1": 1.2}})) == []
+    ps = problems_for(tmp_path, lambda s: s["steps"].append({"analog": {"PA9": 1.2}}))
+    assert any("PA9: not an ADC1 input" in p for p in ps), ps
+    def esp(s):
+        s["board"].update(engine="qemu", machine="esp32"); s["board"].pop("platform"); s["board"].pop("uart")
+        s["steps"].append({"analog": {"PA1": 1.2}})
+    assert any("need an STM32F4 board" in p for p in problems_for(tmp_path, esp))

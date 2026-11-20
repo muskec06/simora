@@ -19,6 +19,7 @@ ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
+STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
@@ -54,7 +55,9 @@ class Renode:
         self.cmd(f"machine LoadPlatformDescription @{board['platform']}")
         if Path(board["platform"]).name == "stm32f4.repl":   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
-            repl = STM32F4_SYSCFG.read_text() + "".join(
+            self.cmd(f"include @{STM32F4_ADC}")
+            self.adc = True
+            repl = STM32F4_SYSCFG.read_text() + "adc1: Analog.TezgahStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n" + "".join(
                 f"\ngpioPort{p}:\n    [0-15] -> syscfg#{ord(p) - ord('A')}@[0-15]\n" for p in ports)
             (out / "syscfg.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'syscfg.repl'}")
@@ -85,6 +88,8 @@ class Renode:
             self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.TezgahSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: 32 }}"')
         self.cmd(f"sysbus LoadELF @{firmware}")
+        if getattr(self, "adc", False):   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
+            self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
         self.now = 0.0
 
@@ -152,6 +157,12 @@ class Renode:
                 if self.proc.poll() is not None:
                     raise EngineError("Renode exited")
 
+    def analog(self, name: str, volts: float):
+        ch = adc_channel(name)
+        if ch is None or not getattr(self, "adc", False):
+            raise EngineError(f"{name}: no ADC input on this board")
+        self.cmd(f"sysbus.adc1 SetChannelVoltage {ch} {float(volts):.6f}")
+
     def drive(self, name: str, level: int):
         from ..pins import parse
         port, n = parse(name, "renode")
@@ -194,6 +205,24 @@ class Renode:
         import shutil
         import tempfile
         shutil.rmtree(Path(tempfile.gettempdir()) / f"renode-{self.proc.pid}", ignore_errors=True)
+
+
+VREFINT_V = 1.21   # the model's VREFINT (Stm32F4Adc.cs)
+
+
+def adc_channel(pin: str):
+    """STM32F4 ADC1 channel of a pin name, or None: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15."""
+    m = re.fullmatch(r"P([ABC])(\d{1,2})", pin)
+    if not m:
+        return None
+    port, n = m.group(1), int(m.group(2))
+    if port == "A" and n <= 7:
+        return n
+    if port == "B" and n <= 1:
+        return 8 + n
+    if port == "C" and n <= 5:
+        return 10 + n
+    return None
 
 
 def default_exe() -> str:

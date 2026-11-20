@@ -174,6 +174,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if h["port"] not in board.get("serve", []):
                 problems.append(f"steps[{i}].request.http.port: {h['port']} is not in board.serve "
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
+        if "analog" in st:
+            from .engines.renode import adc_channel
+            if not (board.get("engine") == "renode" and Path(str(board.get("platform", ""))).name == "stm32f4.repl"):
+                problems.append(f"steps[{i}].analog: analog inputs need an STM32F4 board on Renode (platform stm32f4.repl)")
+            for pin in st["analog"]:
+                if adc_channel(pin) is None:
+                    problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the STM32F4 "
+                                    "(PA0-PA7, PB0-PB1, PC0-PC5)")
         if "link" in st and not (board.get("engine") == "qemu" and board.get("network") == "user"):
             problems.append(f"steps[{i}].link: needs a qemu board with network: user")
         for kind in ("http", "mqtt"):

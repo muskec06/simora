@@ -346,6 +346,10 @@ class Run:
                 target = seconds(st["at"])
                 if target > self.vt + 1e-6:
                     self.advance(target - self.vt)
+            if "analog" in st:
+                for pin, volts in st["analog"].items():
+                    self.engine.analog(pin, volts)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "drive" in st:
                 for pin, level in ({} if scheduled else st["drive"]).items():
                     self.engine.drive(pin, level)
@@ -414,6 +418,8 @@ def _describe(st: dict) -> str:
             return f"pin {p['name']} " + (p["edge"] if "edge" in p else f"= {p['level']}")
         if "mqtt" in e:
             return f"mqtt {e['mqtt']['topic']}" + (f" /{e['mqtt']['payload']}/" if "payload" in e["mqtt"] else "")
+    if "analog" in st:
+        return "analog " + ", ".join(f"{p}={v} V" for p, v in st["analog"].items())
     if "drive" in st:
         return "drive " + ", ".join(f"{p}={v}" for p, v in st["drive"].items())
     if "link" in st:
