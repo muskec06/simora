@@ -321,3 +321,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   tick took 1.39 ms of virtual time and every delay_ms ran 39 % long. Scenarios hid it with generous windows;
   `spikes/pwm-hz` (three timed phases) showed it. Every STM32F4 scenario now sets board `systick_hz: 100000000`
   (S2-10's option); with it the phases land on the millisecond.
+
+## W5500 model and same-slice output (2026-11-21)
+- With the W5500 model DHCP, DNS and SNTP finish within one 100 ms Renode slice, so the next log line is
+  already in the UART buffer when the previous expectation matches. An `expect` with the default `new: true`
+  then misses it; lines that follow at once need `new: false` (net_time step 2, net_http step 3).
+- Carrying sockets instead of frames keeps the model small (no TCP stack in Python): the host's own TCP talks
+  to the services. The price is that the guest never sees retransmissions or a slow peer; those stay for
+  hardware or a later frame-level model.
+- Answers from a service thread arrive at host speed; waiting (host time, bounded) on the first RSR poll after
+  a SEND made the arrival poll the same in every run.

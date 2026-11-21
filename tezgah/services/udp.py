@@ -1,4 +1,8 @@
-"""UDP services (S2-02): SNTP and DNS answered by the runner.
+"""UDP services (S2-02): SNTP and DNS answered by the runner; DHCP for the W5500 part (S2-08).
+
+Services register a handler per (address, port) in a UdpHandlers table. Two ways reach the table:
+  - QEMU (UdpNet below): Ethernet frames through the runner;
+  - the W5500 model (models/w5500.py): its UDP sockets call the handlers directly.
 
 QEMU's user network (slirp) forwards only TCP to the runner (guestfwd), so UDP takes another path: two QEMU
 filter-redirectors put the guest's Ethernet frames through this process. Frames to a UDP service (and ARP for
@@ -42,11 +46,21 @@ def udp_frame(dst_mac: bytes, src_ip: bytes, dst_ip: bytes, sport: int, dport: i
     return dst_mac + slirp_mac(src_ip) + b"\x08\x00" + ip + udp
 
 
-class UdpNet:
+class UdpHandlers:
+    """The services' table: (ip bytes, port) -> fn(payload) -> reply payload, (payload, source ip) or None."""
+
+    def __init__(self):
+        self.handlers = {}
+
+    def close(self):
+        pass
+
+
+class UdpNet(UdpHandlers):
     """The frame path between QEMU and the UDP services. QEMU connects to the three listening sockets."""
 
     def __init__(self):
-        self.handlers = {}   # (ip bytes, port) -> fn(payload) -> reply payload or None
+        super().__init__()
         self.lsocks = {}
         for name in ("out", "back", "in"):
             s = socket.socket()
@@ -121,6 +135,8 @@ class UdpNet:
         if not fn:
             return False
         reply = fn(frame[u + 8:u + length])
+        if isinstance(reply, tuple):
+            reply = reply[0]
         if reply is not None:
             self._send("in", udp_frame(frame[6:12], dst_ip, src_ip, dport, sport, reply))
         return True
@@ -195,6 +211,58 @@ class DnsServer:
         if answer:
             body += struct.pack("!HHHIH", 0xC00C, 1, 1, 60, 4) + socket.inet_aton(answer)
         return head + body
+
+    def close(self):
+        pass
+
+
+class DhcpServer:
+    """DHCP at 255.255.255.255:67 for the W5500 part, handing out what slirp's DHCP gives QEMU guests:
+    10.0.2.15/24, gateway 10.0.2.2, DNS 10.0.2.3, a one-day lease. One client (the board) is enough."""
+
+    CLIENT, SERVER, MASK, LEASE_S = "10.0.2.15", "10.0.2.2", "255.255.255.0", 86400
+
+    def __init__(self, net: UdpHandlers, clock):
+        self.clock = clock
+        self.leases = []   # dicts: at_s, type (DISCOVER/REQUEST), answer (OFFER/ACK/NAK)
+        net.handlers[(b"\xff\xff\xff\xff", 67)] = self._answer
+        net.handlers[(socket.inet_aton(self.SERVER), 67)] = self._answer   # renewal: unicast to the server
+
+    @staticmethod
+    def options(data: bytes) -> dict:
+        out, i = {}, 240
+        while i < len(data) and data[i] != 255:
+            if data[i] == 0:
+                i += 1
+                continue
+            if i + 1 >= len(data):
+                break
+            out[data[i]] = data[i + 2:i + 2 + data[i + 1]]
+            i += 2 + data[i + 1]
+        return out
+
+    def _answer(self, data: bytes):
+        if len(data) < 240 or data[0] != 1 or data[236:240] != b"\x63\x82\x53\x63":
+            return None
+        opts = self.options(data)
+        mtype = opts.get(53, b"\0")[0]
+        if mtype == 1:
+            answer, name = 2, "DISCOVER"
+        elif mtype == 3:
+            want = opts.get(50) or data[12:16]       # requested address, or ciaddr when renewing
+            answer = 5 if want == socket.inet_aton(self.CLIENT) else 6
+            name = "REQUEST"
+        else:
+            return None
+        self.leases.append({"at_s": self.clock(), "type": name, "answer": {2: "OFFER", 5: "ACK", 6: "NAK"}[answer]})
+        yiaddr = socket.inet_aton(self.CLIENT) if answer != 6 else b"\0" * 4
+        head = bytes([2, 1, 6, 0]) + data[4:8] + b"\0\0" + data[10:12] + b"\0" * 4 + yiaddr
+        head += socket.inet_aton(self.SERVER) + b"\0" * 4 + data[28:44] + b"\0" * 192 + b"\x63\x82\x53\x63"
+        opt = bytes([53, 1, answer, 54, 4]) + socket.inet_aton(self.SERVER)
+        if answer != 6:
+            opt += bytes([1, 4]) + socket.inet_aton(self.MASK) + bytes([3, 4]) + socket.inet_aton(self.SERVER)
+            opt += bytes([6, 4]) + socket.inet_aton(DNS_IP) + bytes([51, 4]) + struct.pack("!I", self.LEASE_S)
+        return head + opt + b"\xff", self.SERVER
 
     def close(self):
         pass

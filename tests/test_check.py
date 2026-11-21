@@ -177,7 +177,16 @@ QEMU_NET = {"engine": "qemu", "machine": "esp32", "network": "user"}
 
 def test_services_need_a_network_board(tmp_path):
     ps = problems_for(tmp_path, lambda s: s.update(services={"http": {"routes": [{"path": "/x"}]}}))
-    assert ps == ["services: need a qemu board with network: user (the device reaches them over QEMU's NAT)"]
+    assert ps == ["services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
+                  "or an Ethernet part (model w5500)"]
+
+
+def test_an_ethernet_part_carries_services_and_link(tmp_path):
+    def mutate(s):
+        s["board"]["parts"] = s["board"].get("parts", []) + [{"name": "eth", "model": "w5500", "bus": "spi1", "cs": "PA4"}]
+        s["services"] = {"http": {"routes": [{"path": "/x"}]}}
+        s["steps"].append({"at": "3s", "link": "down"})
+    assert [p for p in problems_for(tmp_path, mutate) if "service" in p or "link" in p] == []
 
 
 @pytest.mark.parametrize("step,expected", [
@@ -204,7 +213,7 @@ def test_network_scenario_is_valid(tmp_path):
 
 def test_link_step_needs_a_network_board(tmp_path):
     ps = problems_for(tmp_path, lambda s: s["steps"].append({"at": "3s", "link": "down"}))
-    assert ps == ["steps[3].link: needs a qemu board with network: user"]
+    assert ps == ["steps[3].link: needs a qemu board with network: user or an Ethernet part (w5500)"]
 
 
 def test_request_port_must_be_served(tmp_path):

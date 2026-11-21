@@ -16,6 +16,9 @@ SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 FORMAT = 1
 
 
+ETHERNET_MODELS = ("w5500",)   # parts that carry the scenario's services (S2-08)
+
+
 def _validator(name: str) -> Draft202012Validator:
     resources = []
     for f in SCHEMAS.glob("*.schema.json"):
@@ -163,8 +166,11 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if board.get("serve") and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("board.serve: needs a qemu board with network: user")
     services = sc.get("services", {})
-    if services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
-        problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT)")
+    eth = [p["name"] for p in board.get("parts", []) if p.get("model") in ETHERNET_MODELS]
+    has_net = (board.get("engine") == "qemu" and board.get("network") == "user") or bool(eth)
+    if services and not has_net:
+        problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
+                        "or an Ethernet part (model w5500)")
     from .pins import example, parse
     for i, st in enumerate(sc["steps"]):
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
@@ -186,8 +192,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 if adc_channel(pin) is None:
                     problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the STM32F4 "
                                     "(PA0-PA7, PB0-PB1, PC0-PC5)")
-        if "link" in st and not (board.get("engine") == "qemu" and board.get("network") == "user"):
-            problems.append(f"steps[{i}].link: needs a qemu board with network: user")
+        if "link" in st and not has_net:
+            problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
         for kind in ("http", "mqtt"):
             if kind in st.get("expect", {}) and kind not in services:
                 problems.append(f"steps[{i}].expect.{kind}: the scenario has no {kind} service (add services.{kind})")

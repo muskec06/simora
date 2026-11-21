@@ -16,10 +16,10 @@ import yaml
 from . import __version__, model
 from .check import FORMAT, check
 from .bridge import ModelServer, SpiBusServer
-from .services import GUEST_PORTS
+from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
 from .services.mqtt import MqttBroker, topic_matches
-from .services.udp import DnsServer, SntpServer, UdpNet
+from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
 from .engines import qemu, renode
 from .engines.renode import EngineError
 
@@ -143,13 +143,19 @@ class Run:
         if "mqtt" in svc:
             self.services["mqtt"] = MqttBroker(clock)
         self.udp_net = None
-        if "sntp" in svc or "dns" in svc:   # UDP: frames through the runner (services/udp.py)
-            self.udp_net = UdpNet()
+        netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
+        if "sntp" in svc or "dns" in svc or netparts:   # UDP services (services/udp.py)
+            # QEMU: frames through the runner; Ethernet parts (W5500) call the handlers directly
+            self.udp_net = UdpNet() if self.board.get("engine") == "qemu" else UdpHandlers()
+            if netparts:
+                self.services["dhcp"] = DhcpServer(self.udp_net, clock)
             if "sntp" in svc:
                 self.services["sntp"] = SntpServer(self.udp_net, clock, svc["sntp"].get("time"))
             if "dns" in svc:
                 self.services["dns"] = DnsServer(self.udp_net, clock, svc["dns"].get("names"))
         forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items() if k in GUEST_PORTS]
+        for m in netparts:
+            m.attach_network({(GUEST_IP, g): ("127.0.0.1", h) for g, h in forwards}, self.udp_net.handlers, clock)
         self.served = {}    # device port -> free host port that QEMU forwards to it
         for port in self.board.get("serve", []):
             with socket.socket() as t:
@@ -436,9 +442,14 @@ class Run:
                     self.engine.drive(pin, level)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "link" in st:
-                if not hasattr(self.engine, "set_link"):
+                eth = [n for n, m in self.models.items() if hasattr(m, "attach_network")]
+                if eth:          # an Ethernet part (W5500): its cable
+                    for n in eth:
+                        self.parts[n].set_input("link", 1.0 if st["link"] == "up" else 0.0)
+                elif not hasattr(self.engine, "set_link"):
                     raise EngineError(f"engine {self.engine.name} cannot change the network link")
-                self.engine.set_link(st["link"] == "up")
+                else:
+                    self.engine.set_link(st["link"] == "up")
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "request" in st:
                 r.update(self._request(st["request"]["http"], st))

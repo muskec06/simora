@@ -49,5 +49,8 @@ failures with a real AP), provisioning (SoftAP, BLE, SmartConfig), ESP-NOW, Wi-F
 - Scenarios get network services and stimuli (S1-09, S1-10): an HTTP stub and an MQTT broker run by the
   runner with expectations on what the device sent, port forwarding for servers on the device, and link
   down/up to test reconnect logic.
+- STM32 (S2-08): wired Ethernet through a W5500 model on the SPI bridge. The chip's sockets are carried to
+  the same services (TCP to http/mqtt, UDP to sntp/dns, plus DHCP that comes with the part), so one scenario
+  style covers both families. Verino's `vr::net::Tcp`/`Udp` keep the application code the same.
 - Emulating the Wi-Fi radio stays out of scope; revisit only if users ask for it and a partner (Espressif)
   or a shared effort makes it affordable.
