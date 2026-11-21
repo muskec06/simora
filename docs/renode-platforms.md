@@ -74,3 +74,5 @@ the models; the result is as good as the model coverage of that family.
   the platform file; Verino would need a backend per vendor, which is the larger cost.
 - Suggested order: F103 and G0 (Renode files exist; fill SPI/RCC/FDCAN gaps), then a stm32-data generator,
   then nRF52840 if Verino grows a Nordic backend.
+- Update (S2-20): G071 done. stm32g0.repl needed a real RCC model (Stm32G0Rcc.cs), the IWDG reset flags at the
+  G0 offsets and its EXTI links kept on pins that also feed timers; see docs/plan/S2.md.

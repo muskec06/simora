@@ -62,6 +62,8 @@
   Verino examples pass on it.
 - S2-19: ESP32-S3 I2C (ESP32 model in S3 mode), GP-SPI2/3 with GDMA and LEDC with waveforms on the pins;
   accel, spi and pwm-hz spikes pass on esp32s3. Still missing there: RMT, ADC readings.
+- S2-20: STM32G071 (Nucleo-G071RB) for Verino's stand-alone mode: Tezgah G0 RCC model, IWDG on G0, EXTI links
+  kept on timer pins, per-model I2C read-ahead; three examples and three spikes pass on it.
 
 ## Open questions
 

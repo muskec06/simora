@@ -425,3 +425,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - An unimplemented device is not neutral: reading 0 can be an invalid value the driver aborts on (LEDC clock
   select), not only a status bit it waits for.
 
+## STM32G0 on Renode (2026-11-21, S2-20)
+- A platform file can work for one firmware and not another: CubeMX's G0 code stayed on HSI16 and never read
+  the PLL registers the Python stub answered wrongly; Verino's 64 MHz setup did. Test a platform with the
+  clock tree the product will use.
+- In a .repl, a second block for the same peripheral that connects a pin replaces that pin's earlier
+  connection; it does not add one. Grep the merged platform for every link of a pin that misbehaves.
+- Bridge workarounds belong to the model they work around: the I2C read-ahead fixed Renode's F1 I2C and broke
+  its F7 I2C.
+

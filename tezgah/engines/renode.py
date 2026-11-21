@@ -20,6 +20,7 @@ SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
+STM32G0_RCC = Path(__file__).with_name("Stm32G0Rcc.cs")
 # Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
 SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
 G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
@@ -71,12 +72,14 @@ class Renode:
                 self.cmd(f"include @{STM32F4_DMA}")
                 self.cmd(f"include @{STM32F4_PWR}")
                 self.cmd(f"include @{STM32_IWDG}")
-            if name == "stm32g0.repl":   # Tezgah's G0 EXTI
+            if name == "stm32g0.repl":   # Tezgah's G0 EXTI and RCC
                 self.cmd(f"include @{STM32G0_EXTI}")
+                self.cmd(f"include @{STM32G0_RCC}")
+                self.cmd(f"include @{STM32_IWDG}")
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
-        if name == "stm32f4.repl":   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
+        if name in ("stm32f4.repl", "stm32g0.repl"):   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
@@ -115,12 +118,19 @@ class Renode:
                 repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
             (out / f"{bus}.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
+        # STM32F1_I2C (F1, F4) serves a multi-byte read from one slave Read: the bridge reads ahead. STM32F7_I2C
+        # (G0, F7, L0...) asks for each byte and keeps RXNE set while bytes are queued, so it must get exactly one.
+        pfile = Path(platform) if Path(platform).is_absolute() else Path(exe).resolve().parent / platform
+        read_ahead = 32 if not pfile.exists() or "I2C.STM32F1_I2C" in pfile.read_text() else 1
         for p in board.get("parts", []):
             if not p["bus"].startswith("i2c"):
                 continue
             self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.TezgahSocketI2C @ {p["bus"]} '
-                     f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: 32 }}"')
+                     f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
         self.cmd(f"sysbus LoadELF @{firmware}")
+        for periph in os.environ.get("TEZGAH_RENODE_NOISY", "").split():   # debugging: every access of these in renode.log
+            self.cmd(f"logLevel -1 sysbus.{periph}")
+            self.cmd(f"sysbus LogPeripheralAccess sysbus.{periph}")
         # A software reset (NVIC SYSRESETREQ) runs the machine's "reset" macro: without one the CPU restarts from
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
@@ -268,6 +278,10 @@ def platform_copy(text: str, name: str, board: dict) -> str:
     if name == "stm32g0.repl":
         text = re.sub(r"exti: IRQControllers\.STM32F4_EXTI @ sysbus 0x40021800\n(\s+\w+:.*\n)*",
                       "exti: IRQControllers.TezgahStm32G0Exti @ sysbus 0x40021800\n", text)
+        text = re.sub(r"iwdg: Timers\.STM32_IndependentWatchdog @ sysbus 0x40003000\n([ \t]+\w+:.*\n)*",
+                      "iwdg: Timers.TezgahStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n    g0: true\n", text)
+        text = re.sub(r"rcc: Python\.PythonPeripheral @ sysbus 0x40021000\n.*?\n'''\n",
+                      "rcc: Miscellaneous.TezgahStm32G0Rcc @ sysbus 0x40021000\n", text, flags=re.S)
         lines, port = [], None
         for line in text.splitlines():
             m = re.match(r"gpioPort([A-F]):", line)
@@ -278,6 +292,9 @@ def platform_copy(text: str, name: str, board: dict) -> str:
             if port is not None and re.fullmatch(r"\s+\[0-15\] -> exti@\[0-15\]\s*", line):
                 b = G0_GPIO_BASE + 16 * port
                 line = f"    [0-15] -> exti@[{b}-{b + 15}]"
+            elif port is not None and (m := re.fullmatch(r"(\s+)(\d+) -> (.+?)\s*", line)):
+                # A later block's connection of a pin (timer inputs) replaces the earlier one: keep EXTI on it.
+                line = f"{m.group(1)}{m.group(2)} -> {m.group(3)} | exti@{G0_GPIO_BASE + 16 * port + int(m.group(2))}"
             lines.append(line)
         text = "\n".join(lines) + "\n"
     if board.get("timer_hz"):
