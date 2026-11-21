@@ -13,9 +13,11 @@ Needs a QEMU built from Espressif's fork with Tezgah's patch (engines/qemu-patch
 - hw/misc/esp32_rtc_cntl.c: light/deep sleep with timer and pin (EXT0, EXT1, GPIO) wake-up.
 The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and firmware.bin.
 """
+import hashlib
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,35 @@ from ..services import GUEST_IP
 from .renode import EngineError
 
 FWD = Path(__file__).resolve().parents[1] / "fwd.py"
+
+def esp32_mac_crc(mac: bytes) -> int:
+    """The CRC8 ESP-IDF checks the factory MAC against (ROM esp_crc8: Dallas/Maxim, reflected 0x8C, init 0)."""
+    crc = 0
+    for b in mac:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0x8C if crc & 1 else crc >> 1
+    return crc
+
+
+def esp32_efuse_image(mac: bytes) -> bytes:
+    """An ESP32 eFuse file for QEMU (BLK0 7 words, BLK1-3 8 words each) with the factory MAC and its CRC, as
+    every chip leaves the factory (ESP-IDF's esp_efuse_table.csv: MAC bits 32-79 of BLK0, mac[0] highest,
+    CRC bits 80-87). QEMU's eFuse is otherwise empty and every simulated ESP32 has MAC 00:00:00:00:00:00."""
+    words = [0] * 31
+    words[1] = mac[2] << 24 | mac[3] << 16 | mac[4] << 8 | mac[5]
+    words[2] = mac[0] << 8 | mac[1] | esp32_mac_crc(mac) << 16
+    return struct.pack("<31I", *words)
+
+
+def board_mac(board: dict) -> bytes:
+    """The board's MAC: `mac` when given, else Espressif's OUI 24:0a:c4 and three bytes from the board name, so
+    each board keeps one address from run to run."""
+    if board.get("mac"):
+        return bytes(int(x, 16) for x in board["mac"].split(":"))
+    h = hashlib.sha256(board.get("name", "esp32").encode()).digest()
+    return b"\x24\x0a\xc4" + h[:3]
+
 
 # -icount shift: 2**5 ns per instruction (~31 M instructions per virtual second). Deterministic and about
 # as fast as host-paced time for this kind of firmware (S1-02: shift 3 took 15 s, 5 ~4 s, 7 2 s, off 3.6 s
@@ -92,6 +123,11 @@ class Qemu:
                 "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
                 "-monitor", "none",
                 "-chardev", f"socket,id=tezgah-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
+        if board.get("machine", "esp32") == "esp32":   # the factory MAC in eFuse (Wi-Fi, Ethernet, ESP-NOW)
+            efuse = out / "efuse.bin"
+            efuse.write_bytes(esp32_efuse_image(board_mac(board)))
+            args += ["-drive", f"file={efuse},if=none,format=raw,id=efuse",
+                     "-global", "driver=nvram.esp32.efuse,property=drive,value=efuse"]
         if board.get("network", "none") == "user":   # Ethernet behind QEMU's NAT; host = 10.0.2.2
             nic = "user,id=tznet,model=open_eth"
             for guest_port, host_port in forwards:   # scenario services at fixed guest addresses

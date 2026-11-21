@@ -362,3 +362,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Real MACs pad frames to 60 bytes; ESP-IDF's W5500 driver checks the length and calls shorter ones corruption.
 - Native tests on a simulated clock: a test thread that serves a socket must drain it after the client's loop,
   which finishes in microseconds of real time.
+
+## Radios without a radio (2026-11-21, S2-12)
+- The Wi-Fi pattern (D-050) carries over: when the emulator has no radio, keep the API and move the transport
+  to something the emulator has (Ethernet), with the runner playing the other side. ESP-NOW took one header
+  in Verino and one service in Tezgah.
+- The runner needs to talk first for peer-to-peer protocols: the frame path now remembers the device's address
+  per service, learnt from a hello the firmware sends at begin().
+- QEMU's ESP32 eFuse is empty without a drive: MAC 00:00:00:00:00:00. A generated eFuse file with the factory
+  MAC and its CRC8 (Dallas, 0x8C) makes MAC-dependent code behave as on a chip.

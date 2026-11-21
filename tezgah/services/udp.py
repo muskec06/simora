@@ -52,6 +52,11 @@ class UdpHandlers:
     def __init__(self):
         self.handlers = {}
 
+    def push(self, src: tuple, payload: bytes) -> bool:
+        """A datagram from a service (ip bytes, port) to the device that last wrote to it; False when no device
+        has written to it yet. Only the QEMU frame path can do this (ESP-NOW, S2-12)."""
+        return False
+
     def close(self):
         pass
 
@@ -71,6 +76,7 @@ class UdpNet(UdpHandlers):
         self.socks = {}
         self.lock = threading.Lock()
         self.closed = False
+        self.clients = {}   # (service ip, port) -> (device mac, device ip, device port): who to push() to
 
     def port(self, name: str) -> int:
         return self.lsocks[name].getsockname()[1]
@@ -134,11 +140,20 @@ class UdpNet(UdpHandlers):
         fn = self.handlers.get((dst_ip, dport))
         if not fn:
             return False
+        self.clients[(dst_ip, dport)] = (frame[6:12], src_ip, sport)
         reply = fn(frame[u + 8:u + length])
         if isinstance(reply, tuple):
             reply = reply[0]
         if reply is not None:
             self._send("in", udp_frame(frame[6:12], dst_ip, src_ip, dport, sport, reply))
+        return True
+
+    def push(self, src: tuple, payload: bytes) -> bool:
+        client = self.clients.get(src)
+        if not client or "in" not in self.socks:
+            return False
+        mac, ip, port = client
+        self._send("in", udp_frame(mac, src[0], ip, src[1], port, payload))
         return True
 
     def close(self):

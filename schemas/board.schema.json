@@ -5,48 +5,188 @@
   "description": "A simulated board: which engine runs which chip, and the device models wired to it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["engine"],
+  "required": [
+    "engine"
+  ],
   "properties": {
-    "name": {"type": "string", "description": "Shown in reports."},
-    "engine": {"enum": ["renode", "qemu"]},
-    "platform": {"type": "string", "description": "renode: platform description, e.g. platforms/cpus/stm32f4.repl"},
-    "uart": {"type": "string", "description": "renode: the log UART, e.g. usart1"},
-    "machine": {"enum": ["esp32"], "description": "qemu: the machine (default esp32)"},
-    "icount": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 10}, {"const": "off"}],
-               "description": "qemu: -icount shift, 2**n ns per instruction (default 5, deterministic); off = host-paced time"},
-    "network": {"enum": ["none", "user"],
-                "description": "qemu: user = emulated Ethernet (OpenCores MAC) behind QEMU's NAT; the host is 10.0.2.2. Firmware needs CONFIG_ETH_USE_OPENETH (QEMU has no Wi-Fi)"},
-    "timer_hz": {"type": "integer", "minimum": 1000,
-                 "description": "renode: clock of the STM32 timers (Renode's platform files fix one; Verino's F411 setup runs them at 100000000)"},
-    "systick_hz": {"type": "integer", "minimum": 1000,
-                   "description": "renode: SysTick clock, which Renode's platform files fix (stm32g0.repl: 72 MHz); set it to the core clock the firmware runs at so HAL_GetTick keeps time (G0 after reset: 16000000, L1: 2097000)"},
-    "serve": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}, "uniqueItems": true,
-              "description": "qemu, network: user: TCP ports of servers on the device; the host reaches each one through a forwarded port (step request)"},
+    "name": {
+      "type": "string",
+      "description": "Shown in reports."
+    },
+    "engine": {
+      "enum": [
+        "renode",
+        "qemu"
+      ]
+    },
+    "platform": {
+      "type": "string",
+      "description": "renode: platform description, e.g. platforms/cpus/stm32f4.repl"
+    },
+    "uart": {
+      "type": "string",
+      "description": "renode: the log UART, e.g. usart1"
+    },
+    "machine": {
+      "enum": [
+        "esp32"
+      ],
+      "description": "qemu: the machine (default esp32)"
+    },
+    "icount": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        {
+          "const": "off"
+        }
+      ],
+      "description": "qemu: -icount shift, 2**n ns per instruction (default 5, deterministic); off = host-paced time"
+    },
+    "network": {
+      "enum": [
+        "none",
+        "user"
+      ],
+      "description": "qemu: user = emulated Ethernet (OpenCores MAC) behind QEMU's NAT; the host is 10.0.2.2. Firmware needs CONFIG_ETH_USE_OPENETH (QEMU has no Wi-Fi)"
+    },
+    "timer_hz": {
+      "type": "integer",
+      "minimum": 1000,
+      "description": "renode: clock of the STM32 timers (Renode's platform files fix one; Verino's F411 setup runs them at 100000000)"
+    },
+    "systick_hz": {
+      "type": "integer",
+      "minimum": 1000,
+      "description": "renode: SysTick clock, which Renode's platform files fix (stm32g0.repl: 72 MHz); set it to the core clock the firmware runs at so HAL_GetTick keeps time (G0 after reset: 16000000, L1: 2097000)"
+    },
+    "serve": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "uniqueItems": true,
+      "description": "qemu, network: user: TCP ports of servers on the device; the host reaches each one through a forwarded port (step request)"
+    },
     "parts": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "model", "bus"],
+        "required": [
+          "name",
+          "model",
+          "bus"
+        ],
         "properties": {
-          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
-          "model": {"type": "string", "pattern": "^([a-z][a-z0-9_]*\\.)?[a-z][a-z0-9_]*$", "description": "models/<model>.yaml, or labwired.<file> for a LabWired device file"},
-          "bus": {"type": "string", "pattern": "^(i2c|spi)[0-9]$",
-                  "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI)"},
-          "address": {"type": "integer", "minimum": 8, "maximum": 119, "description": "I2C parts: 7-bit address"},
-          "cs": {"type": "string", "description": "SPI parts: the chip-select pin the firmware drives (PA4, GPIO5); low selects"},
-          "lines": {"type": "object", "additionalProperties": {"type": "string"},
-                    "description": "model output lines (interrupt, data ready) -> the board pin they are wired to, e.g. {int1: PA3}; the runner drives the pin between time slices"},
-          "set": {"type": "object", "additionalProperties": {"type": "number"},
-                  "description": "input values at start"}
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^([a-z][a-z0-9_]*\\.)?[a-z][a-z0-9_]*$",
+            "description": "models/<model>.yaml, or labwired.<file> for a LabWired device file"
+          },
+          "bus": {
+            "type": "string",
+            "pattern": "^(i2c|spi)[0-9]$",
+            "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI)"
+          },
+          "address": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 119,
+            "description": "I2C parts: 7-bit address"
+          },
+          "cs": {
+            "type": "string",
+            "description": "SPI parts: the chip-select pin the firmware drives (PA4, GPIO5); low selects"
+          },
+          "lines": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "model output lines (interrupt, data ready) -> the board pin they are wired to, e.g. {int1: PA3}; the runner drives the pin between time slices"
+          },
+          "set": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "input values at start"
+          }
         }
       }
+    },
+    "mac": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$",
+      "description": "qemu esp32: the factory MAC in eFuse (default: 24:0a:c4 and three bytes from the board name)"
     }
   },
   "allOf": [
-    {"if": {"properties": {"engine": {"const": "renode"}}}, "then": {"required": ["platform", "uart"]}},
-    {"if": {"properties": {"engine": {"const": "qemu"}}},
-     "then": {"not": {"anyOf": [{"required": ["platform"]}, {"required": ["uart"]}]}}},
-    {"if": {"properties": {"engine": {"const": "renode"}}}, "then": {"not": {"required": ["network"]}}}
+    {
+      "if": {
+        "properties": {
+          "engine": {
+            "const": "renode"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "platform",
+          "uart"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "engine": {
+            "const": "qemu"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "platform"
+              ]
+            },
+            {
+              "required": [
+                "uart"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "engine": {
+            "const": "renode"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "network"
+          ]
+        }
+      }
+    }
   ]
 }

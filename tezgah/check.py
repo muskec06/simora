@@ -168,6 +168,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     services = sc.get("services", {})
     eth = [p["name"] for p in board.get("parts", []) if p.get("model") in ETHERNET_MODELS]
     has_net = (board.get("engine") == "qemu" and board.get("network") == "user") or bool(eth)
+    if "espnow" in services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
+        problems.append("services.espnow: needs a qemu board with network: user (Verino's simulation build carries "
+                        "ESP-NOW over QEMU's Ethernet)")
     if services and not has_net:
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
@@ -194,7 +197,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                                     "(PA0-PA7, PB0-PB1, PC0-PC5)")
         if "link" in st and not has_net:
             problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
-        for kind in ("http", "mqtt"):
+        for kind in ("http", "mqtt", "espnow"):
             if kind in st.get("expect", {}) and kind not in services:
                 problems.append(f"steps[{i}].expect.{kind}: the scenario has no {kind} service (add services.{kind})")
             if kind in st.get("send", {}) and kind not in services:
@@ -206,6 +209,11 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                     re.compile(e["http"][key])
                 except re.error as ex:
                     problems.append(f"steps[{i}].expect.http.{key}: not a valid regular expression: {ex}")
+        if "data" in e.get("espnow", {}):
+            try:
+                re.compile(e["espnow"]["data"])
+            except re.error as ex:
+                problems.append(f"steps[{i}].expect.espnow.data: not a valid regular expression: {ex}")
         if "payload" in e.get("mqtt", {}):
             try:
                 re.compile(e["mqtt"]["payload"])

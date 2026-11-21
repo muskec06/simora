@@ -43,7 +43,7 @@
     "services": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Network services the runner hosts next to the firmware (qemu, network: user). Inside the guest: HTTP at 10.0.2.100:80, MQTT at 10.0.2.100:1883, SNTP at 10.0.2.100:123 (UDP), DNS at 10.0.2.3:53 (UDP, slirp's DNS address from its DHCP).",
+      "description": "Network services the runner hosts next to the firmware (qemu, network: user). Inside the guest: HTTP at 10.0.2.100:80, MQTT at 10.0.2.100:1883, SNTP at 10.0.2.100:123 (UDP), DNS at 10.0.2.3:53 (UDP, slirp's DNS address from its DHCP). ESP-NOW (S2-12): Verino's simulation build carries it as UDP to 10.0.2.100:7700; the runner plays the other devices.",
       "properties": {
         "http": {
           "type": "object",
@@ -121,6 +121,20 @@
               "description": "names that resolve to the services' address 10.0.2.100; others get NXDOMAIN. Default: every name"
             }
           }
+        },
+        "espnow": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "peers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$"
+              },
+              "description": "devices in range: a unicast packet to one of them is acknowledged; to any other address it is not"
+            }
+          }
         }
       }
     }
@@ -188,15 +202,15 @@
             },
             {
               "$ref": "#/$defs/expect_ws2812"
+            },
+            {
+              "$ref": "#/$defs/expect_espnow"
             }
           ]
         },
         "send": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "mqtt"
-          ],
           "properties": {
             "mqtt": {
               "type": "object",
@@ -217,9 +231,29 @@
                   "type": "boolean"
                 }
               }
+            },
+            "espnow": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "data"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$"
+                },
+                "data": {
+                  "type": "string",
+                  "description": "the packet's bytes (UTF-8)"
+                }
+              }
             }
           },
-          "description": "publish to the device through the scenario's MQTT broker"
+          "description": "publish to the device through the scenario's MQTT broker",
+          "minProperties": 1,
+          "maxProperties": 1
         },
         "request": {
           "type": "object",
@@ -691,6 +725,36 @@
               },
               "minItems": 1,
               "description": "colours of the last complete frame on the pin, '#rrggbb' per LED in chain order (sent as GRB, 1 bit = high > 0.55 us, frame end = low >= 50 us)"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_espnow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "espnow"
+      ],
+      "properties": {
+        "espnow": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "type": "string",
+              "pattern": "^(broadcast|[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5})$",
+              "description": "a MAC or broadcast"
+            },
+            "data": {
+              "type": "string",
+              "description": "regular expression on the packet's bytes as text"
             }
           }
         },

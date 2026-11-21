@@ -18,6 +18,7 @@ from .check import FORMAT, check
 from .bridge import ModelServer, SpiBusServer
 from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
+from .services.espnow import EspNowService
 from .services.mqtt import MqttBroker, topic_matches
 from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
 from .engines import qemu, renode
@@ -144,12 +145,14 @@ class Run:
             self.services["mqtt"] = MqttBroker(clock)
         self.udp_net = None
         netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
-        if "sntp" in svc or "dns" in svc or netparts:   # UDP services (services/udp.py)
+        if "sntp" in svc or "dns" in svc or "espnow" in svc or netparts:   # UDP services (services/udp.py)
             # QEMU: frames through the runner; Ethernet parts (W5500) call the handlers directly
             qemu_nat = self.board.get("engine") == "qemu" and self.board.get("network") == "user"
             self.udp_net = UdpNet() if qemu_nat else UdpHandlers()
             if netparts:
                 self.services["dhcp"] = DhcpServer(self.udp_net, clock)
+            if "espnow" in svc:
+                self.services["espnow"] = EspNowService(self.udp_net, clock, svc["espnow"].get("peers", []))
             if "sntp" in svc:
                 self.services["sntp"] = SntpServer(self.udp_net, clock, svc["sntp"].get("time"))
             if "dns" in svc:
@@ -308,6 +311,12 @@ class Run:
                 if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
                     return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
             return False, None
+        if "espnow" in e:
+            want = e["espnow"]
+            for p in self.services["espnow"].packets[mark:]:
+                if (not want.get("to") or p["to"] == want["to"].lower()) and re.search(want.get("data", ""), p["data"]):
+                    return True, {"at_s": p["at_s"], "line": f"{p['to']} {p['data']}" + (" (acked)" if p["acked"] else "")}
+            return False, None
         raise ValueError(f"unknown expectation: {e}")
 
     def _hint(self, e: dict) -> str:
@@ -347,6 +356,12 @@ class Run:
             if not b.messages:
                 return f"no client published (clients connected: {len(b.clients)}; broker at 10.0.2.100:1883)"
             return "messages seen: " + "; ".join(f"{m['topic']}={m['payload']}" for m in b.messages[-5:])
+        if "espnow" in e:
+            n = self.services["espnow"]
+            if not n.packets:
+                return ("no ESP-NOW packet from the device" + ("" if n.device else
+                        " (it never started ESP-NOW: no hello on 10.0.2.100:7700)"))
+            return "packets seen: " + "; ".join(f"{p['to']}={p['data']}" for p in n.packets[-5:])
         if "display" in e:
             want, m = e["display"], self.models[e["display"]["device"]]
             shown = f"{'on' if m.on else 'off'}, {m.lit(want.get('region'))} lit pixels"
@@ -456,8 +471,13 @@ class Run:
                 r.update(self._request(st["request"]["http"], st))
                 failed = r["result"] == "fail"
             if "send" in st:
-                m = st["send"]["mqtt"]
-                self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
+                if "mqtt" in st["send"]:
+                    m = st["send"]["mqtt"]
+                    self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
+                else:
+                    m = st["send"]["espnow"]
+                    if not self.services["espnow"].send(m["from"], m["data"]):
+                        raise EngineError("send espnow: the device has not started ESP-NOW (no hello on 10.0.2.100:7700)")
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "set" in st:
                 for part, inputs in st["set"].items():
@@ -469,7 +489,8 @@ class Run:
                 start = self.vt
                 within = seconds(e.get("within", self.timeout - self.vt))
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
-                        "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events}
+                        "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
+                        "espnow": getattr(self.services.get("espnow"), "packets", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
@@ -516,6 +537,9 @@ def _describe(st: dict) -> str:
             return f"pin {p['name']} " + (p["edge"] if "edge" in p else f"= {p['level']}")
         if "mqtt" in e:
             return f"mqtt {e['mqtt']['topic']}" + (f" /{e['mqtt']['payload']}/" if "payload" in e["mqtt"] else "")
+        if "espnow" in e:
+            w = e["espnow"]
+            return f"espnow {w.get('to', 'any')}" + (f" /{w['data']}/" if "data" in w else "")
     if "analog" in st:
         return "analog " + ", ".join(f"{p}={v} V" for p, v in st["analog"].items())
     if "drive" in st:
@@ -526,6 +550,9 @@ def _describe(st: dict) -> str:
         h = st["request"]["http"]
         return f"request {h.get('method', 'GET')} :{h['port']}{h['path']}" + (f" /{h['reply']}/" if "reply" in h else "")
     if "send" in st:
+        if "espnow" in st["send"]:
+            m = st["send"]["espnow"]
+            return f"send espnow {m['from']} {m['data']}"
         m = st["send"]["mqtt"]
         return f"send mqtt {m['topic']} {m['payload']}"
     if "set" in st:
@@ -571,7 +598,8 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                   **({"services": {"http": r.services["http"].requests[-20:] if "http" in r.services else [],
                                    "mqtt": r.services["mqtt"].messages[-20:] if "mqtt" in r.services else [],
                                    **({"sntp": r.services["sntp"].requests[-20:]} if "sntp" in r.services else {}),
-                                   **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {})}}
+                                   **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {}),
+                                   **({"espnow": r.services["espnow"].packets[-20:]} if "espnow" in r.services else {})}}
                      if r.services else {}))
     with open(out / "trace.log", "w") as f:
         for p, lv, at, _ in r.pin_events:

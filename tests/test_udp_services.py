@@ -11,7 +11,7 @@ GUEST = socket.inet_aton("10.0.2.15")
 
 class Net(UdpNet):
     def __init__(self):   # no sockets: frames sent are collected
-        self.handlers, self.sent = {}, []
+        self.handlers, self.sent, self.clients, self.socks = {}, [], {}, {"in": None}
 
     def _send(self, name, frame):
         self.sent.append((name, frame))
@@ -69,3 +69,26 @@ def test_arp_for_service_address_and_passthrough():
     reply = net.sent[0][1]
     assert reply[:6] == GUEST_MAC and reply[22:28] == b"\x52\x55" + socket.inet_aton(GUEST_IP)
     assert not net._handle(guest_udp("10.0.2.2", 9999, b"other"))   # not a service: back to slirp
+
+
+def test_espnow_hello_send_ack_and_push():
+    from tezgah.services.espnow import EspNowService
+    net = Net()
+    n = EspNowService(net, lambda: 1.25, peers=["24:6f:28:aa:bb:cc"])
+    me = bytes.fromhex("246f28010203")
+    assert not n.send("24:6f:28:aa:bb:cc", "early")          # nobody listens yet
+    assert net._handle(guest_udp(GUEST_IP, 7700, b"H" + me))  # hello: no answer
+    assert net.sent == [] and n.device == me
+    peer, other = bytes.fromhex("246f28aabbcc"), bytes.fromhex("246f28999999")
+    net._handle(guest_udp(GUEST_IP, 7700, b"S" + peer + me + b"ping"))
+    assert net.sent[-1][1][42:] == b"A" + peer               # a peer in range acknowledges
+    sent = len(net.sent)
+    net._handle(guest_udp(GUEST_IP, 7700, b"S" + other + me + b"lost"))
+    net._handle(guest_udp(GUEST_IP, 7700, b"S" + b"\xff" * 6 + me + b"all"))
+    assert len(net.sent) == sent                              # no ack: not in range / broadcast
+    assert [(p["to"], p["data"], p["acked"]) for p in n.packets] == [
+        ("24:6f:28:aa:bb:cc", "ping", True), ("24:6f:28:99:99:99", "lost", False), ("broadcast", "all", False)]
+    assert n.send("24:6f:28:aa:bb:cc", "hello")              # pushed to the device's port
+    f = net.sent[-1][1]
+    assert f[:6] == GUEST_MAC and f[34:36] == struct.pack("!H", 7700) and f[36:38] == struct.pack("!H", 4000)
+    assert f[42:] == b"D" + peer + b"hello"
