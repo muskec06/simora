@@ -354,3 +354,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   without replies (MQTT QoS 0) otherwise pays the wait on every poll (213 s wall for 6 s virtual).
 - lwIP in ESP-IDF answers FIONREAD only with CONFIG_LWIP_SO_RCVBUF; code that asks "how many bytes are there"
   must fall back to MSG_PEEK. The bug hid behind read-with-timeout code (HTTP) and showed with poll-style code.
+
+## ESP-IDF drivers on Tezgah's SPI bridge (2026-11-21, S2-11)
+- Verino's SPI drives chip select as a GPIO, so a bridge that watches pin levels worked; ESP-IDF's spi_master
+  drives CS from the SPI unit through the GPIO matrix, or straight through IO_MUX on the native pin. Both
+  needed modelling (SPI unit CS lines, IO_MUX MCU_SEL kept). First sign: an empty SPI trace.
+- Real MACs pad frames to 60 bytes; ESP-IDF's W5500 driver checks the length and calls shorter ones corruption.
+- Native tests on a simulated clock: a test thread that serves a socket must drain it after the client's loop,
+  which finishes in microseconds of real time.

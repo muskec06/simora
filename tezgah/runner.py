@@ -146,7 +146,8 @@ class Run:
         netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
         if "sntp" in svc or "dns" in svc or netparts:   # UDP services (services/udp.py)
             # QEMU: frames through the runner; Ethernet parts (W5500) call the handlers directly
-            self.udp_net = UdpNet() if self.board.get("engine") == "qemu" else UdpHandlers()
+            qemu_nat = self.board.get("engine") == "qemu" and self.board.get("network") == "user"
+            self.udp_net = UdpNet() if qemu_nat else UdpHandlers()
             if netparts:
                 self.services["dhcp"] = DhcpServer(self.udp_net, clock)
             if "sntp" in svc:
@@ -169,7 +170,7 @@ class Run:
         extra = {"watch": self.watch, "spi": self.spi_buses}
         if self.board.get("engine") == "qemu":
             extra["gpio"] = self.uses_pins
-            if self.udp_net:
+            if isinstance(self.udp_net, UdpNet):   # frames through QEMU's NAT; an Ethernet part has its own path
                 extra["udp"] = self.udp_net
         self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
                                       forwards=forwards,

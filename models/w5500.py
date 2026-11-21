@@ -13,8 +13,13 @@ Sockets are carried to the scenario, not to a real network (the simulation stays
     an answer lands in the RX buffer with the part's 8-byte header (source IP, port, length). Datagrams to
     other addresses are dropped, as on a network where nobody listens.
   - Input `link` 0 pulls the cable: PHYCFGR.LNK reads 0 and CONNECT times out.
-Not modelled: LISTEN (no host connects in), MACRAW and PPPoE, interrupts on the INTn pin (firmware polls),
-timing (every command completes at once), wake-on-LAN, the IP conflict and unreachable registers.
+  - MACRAW (socket 0, S2-11; ESP-IDF's W5500 driver uses it, lwIP on the ESP32 does TCP/IP): each frame the
+    firmware sends goes to EthNet (tezgah/services/ethnet.py: ARP, DHCP, the UDP services, a TCP proxy to
+    the TCP services); frames for the device land in the RX buffer with the part's 2-byte length header
+    when the firmware polls Sn_IR, Sn_SR or Sn_RX_RSR, as many as fit.
+Not modelled: LISTEN (no host connects in), PPPoE, interrupts on the INTn pin (firmware polls; ESP-IDF's
+driver has a polling mode), timing (every command completes at once), wake-on-LAN, the IP conflict and
+unreachable registers.
 """
 import select
 import socket
@@ -104,8 +109,12 @@ class W5500(RegisterDevice):
     udp_handlers: dict = {}   # (ip bytes, port) -> fn(payload) -> reply | None
     wait_s = 0.5              # host wait for a service's answer after a TCP SEND
 
+    ethnet = None             # frame path for MACRAW, made by attach_network
+
     def attach_network(self, tcp_targets: dict, udp_handlers: dict, clock):
         self.tcp_targets, self.udp_handlers, self.clock = tcp_targets, udp_handlers, clock
+        from tezgah.services.ethnet import EthNet
+        self.ethnet = EthNet(udp_handlers, tcp_targets, self.log)
 
     def on_reset(self):
         for s in getattr(self, "sockets", []):
@@ -272,6 +281,12 @@ class W5500(RegisterDevice):
 
     def send(self, s: Socket):
         data = self.take_tx(s)
+        if s.regs[S_SR] == MACRAW:
+            s.regs[S_IR] |= IR_SENDOK
+            if self.ethnet and self.inputs.get("link", 1):
+                self.ethnet.handle(data)
+                self.deliver(s)
+            return
         if s.regs[S_SR] in (ESTABLISHED, CLOSE_WAIT) and s.conn:
             try:
                 s.conn.setblocking(True)
@@ -301,11 +316,23 @@ class W5500(RegisterDevice):
             if s.rx_free() >= len(head) + len(reply):   # a datagram that does not fit is dropped
                 s.put_rx(head + reply)
 
+    def deliver(self, s: Socket, wait: bool = False):
+        """MACRAW: frames from EthNet into the RX buffer, each with its 2-byte length (frame + 2)."""
+        if wait and s.rsr() == 0:
+            self.ethnet.wait_for_services(self.wait_s)
+        for f in self.ethnet.poll(s.rx_free() - 64):   # room for padding
+            f = f.ljust(60, b"\0")   # the wire's minimum frame (64 with the FCS, which MACRAW strips)
+            s.put_rx(struct.pack("!H", len(f) + 2) + f)
+
     def pump(self, s: Socket, wait: bool = False):
         """Move what a TCP service sent into the RX buffer. Right after a SEND the first poll of Sn_RX_RSR
         waits up to wait_s (host time) for the answer, so a reply arrives on the same poll in every run
         instead of after some number of polls that depends on host load. Only that first poll: data that
         comes later (MQTT messages, a FIN) is taken when it is there."""
+        if s.regs[S_SR] == MACRAW:
+            if self.ethnet and self.inputs.get("link", 1):
+                self.deliver(s, wait)
+            return
         if not s.conn or s.peer_closed:
             return
         if wait and s.awaiting and s.rsr() == 0:
