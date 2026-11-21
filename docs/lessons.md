@@ -398,3 +398,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   had been sent, which moved the search from the model to the delivery.
 - QEMU takes UARTs in -serial order: one more device UART needs every lower one listed (`-serial null`).
 
+## CAN on both engines (2026-11-21, S2-17)
+- A model that completes a transmission inside the register write is faster than any real controller, and
+  drivers notice: ESP-IDF 6's TWAI ISR asserted because the TX-done interrupt came before the driver had recorded
+  the frame. Delaying the interrupt by one frame time fixed it without touching the driver.
+- QEMU link properties are set by object path: a bus made with object_new and no parent set the link to NULL
+  silently. Put such objects under /objects first.
+- Renode: input from a host thread must enter the emulation at a synchronisation point
+  (ExecuteInNearestSyncedState); HandleTimeDomainEvent with a timestamp taken on that thread never ran.
+- YAML 1.1 reads the key `on` as true: scenario keys must avoid on/off/yes/no.
+

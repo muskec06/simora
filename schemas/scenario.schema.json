@@ -165,6 +165,38 @@
             }
           },
           "description": "Modbus RTU slaves on a UART (S2-15); the firmware is the master"
+        },
+        "can": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "replies": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "when",
+                  "send"
+                ],
+                "properties": {
+                  "when": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 536870911,
+                    "description": "the id of a frame from the device that this answers (YAML reads a bare 'on' key as true)"
+                  },
+                  "ext": {
+                    "type": "boolean"
+                  },
+                  "send": {
+                    "$ref": "#/$defs/can_frame"
+                  }
+                }
+              }
+            }
+          },
+          "description": "the other nodes on the device's CAN bus (S2-17); every frame the device sends is acknowledged"
         }
       }
     }
@@ -244,6 +276,9 @@
             },
             {
               "$ref": "#/$defs/expect_file"
+            },
+            {
+              "$ref": "#/$defs/expect_can"
             }
           ]
         },
@@ -310,6 +345,9 @@
                   "description": "write with response (default true) or write command"
                 }
               }
+            },
+            "can": {
+              "$ref": "#/$defs/can_frame"
             }
           },
           "description": "publish to the device through the scenario's MQTT broker",
@@ -1114,6 +1152,85 @@
             "missing": {
               "type": "boolean",
               "description": "pass when there is no such file"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "can_frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 536870911
+        },
+        "data": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          }
+        },
+        "ext": {
+          "type": "boolean",
+          "description": "29-bit id"
+        },
+        "rtr": {
+          "type": "boolean",
+          "description": "remote frame"
+        },
+        "len": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "requested length of a remote frame"
+        }
+      }
+    },
+    "expect_can": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "can"
+      ],
+      "properties": {
+        "can": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 536870911
+            },
+            "ext": {
+              "type": "boolean"
+            },
+            "data": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "description": "the first bytes of the frame's data"
             }
           }
         },

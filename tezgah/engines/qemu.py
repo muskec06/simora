@@ -106,7 +106,7 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None):
+                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None):
         self.exe = exe
         image = flash_image(firmware.parent, out)
         ls = socket.socket()
@@ -175,7 +175,8 @@ class Qemu:
         args[args.index("-monitor") + 1] = f"unix:{self.monitor_path},server=on,wait=off"
         args += os.environ.get("TEZGAH_QEMU_ARGS", "").split()   # debugging, e.g. "-d unimp"
         self.log = open(out / "qemu.log", "w")
-        self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT)
+        env = dict(os.environ, TEZGAH_CAN_PORT=str(can.port)) if can else None   # TWAI to services/can.py
+        self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT, env=env)
         try:
             self.sock, _ = ls.accept()
         except socket.timeout:

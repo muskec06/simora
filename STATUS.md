@@ -56,6 +56,8 @@
   socket terminal); Verino's modbus example passes on ESP32 and BlackPill.
 - S2-16: SD card model (SDHC in SPI mode, FAT16 image; scenarios put and check files); Verino's sdlog example
   passes on ESP32 and BlackPill.
+- S2-17: CAN for both engines (QEMU TWAI on a Tezgah bus bridge, Renode STMCAN with a C# bridge); Verino's can
+  example passes on ESP32 and Nucleo-F446RE.
 
 ## Open questions
 

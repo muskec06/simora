@@ -186,7 +186,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
     if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
         problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
-    if set(services) - {"ble", "modbus"} and not has_net:   # BLE and Modbus (a UART) need no network
+    if set(services) - {"ble", "modbus", "can"} and not has_net:   # BLE, Modbus (a UART) and CAN need no network
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
     from .pins import example, parse

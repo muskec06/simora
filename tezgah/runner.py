@@ -20,6 +20,7 @@ from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
 from .services.ble import NUS_RX, BleController
 from .services.modbus import ModbusBus
+from .services.can import CanBus
 from .services.espnow import EspNowService
 from .services.mqtt import MqttBroker, topic_matches
 from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
@@ -149,6 +150,8 @@ class Run:
             self.services["ble"] = BleController(clock)
         if "modbus" in svc:
             self.services["modbus"] = ModbusBus(clock, svc["modbus"])
+        if "can" in svc:
+            self.services["can"] = CanBus(clock, svc["can"])
         self.udp_net = None
         netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
         if "sntp" in svc or "dns" in svc or "espnow" in svc or netparts:   # UDP services (services/udp.py)
@@ -182,6 +185,8 @@ class Run:
             serials[self.services["modbus"].uart] = self.services["modbus"]
         if serials:
             extra["serials"] = serials
+        if "can" in self.services:
+            extra["can"] = self.services["can"]
         if self.board.get("engine") == "qemu":
             extra["gpio"] = self.uses_pins
             if isinstance(self.udp_net, UdpNet):   # frames through QEMU's NAT; an Ethernet part has its own path
@@ -324,6 +329,13 @@ class Run:
                 if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
                     return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
             return False, None
+        if "can" in e:
+            want = e["can"]
+            for f in self.services["can"].frames[mark:]:
+                if f["dir"] == "rx" and f["id"] == want["id"] and f["ext"] == want.get("ext", f["ext"]) \
+                        and f["data"][:len(want.get("data", []))] == want.get("data", []):
+                    return True, {"at_s": f["at_s"], "line": f"{f['id']:x} " + " ".join(f"{b:02x}" for b in f["data"])}
+            return False, None
         if "file" in e:
             want = e["file"]
             with self.parts[want["device"]].lock:
@@ -407,6 +419,13 @@ class Run:
                 return ("the BLE controller saw no advertising (did the firmware start NimBLE over UART1? sdkconfig: "
                         "CONFIG_BT_CONTROLLER_DISABLED, CONFIG_BT_NIMBLE_TRANSPORT_UART, port 1)")
             return "BLE events: " + "; ".join(f"{v['kind']} {v.get('name', v.get('data', ''))}".strip() for v in evs[-6:])
+        if "can" in e:
+            fr = [f for f in self.services["can"].frames if f["dir"] == "rx"]
+            if not fr:
+                return ("no CAN frame from the device (" + ("bridge connected" if self.services["can"].sock else
+                        "the CAN bridge never connected") + ")")
+            return "frames from the device: " + "; ".join(f"{f['id']:x} " + " ".join(f"{b:02x}" for b in f["data"])
+                                                          for f in fr[-6:])
         if "file" in e:
             want = e["file"]
             with self.parts[want["device"]].lock:
@@ -551,12 +570,16 @@ class Run:
                 m = dict(st["modbus"])
                 self.services["modbus"].set(m.pop("device"), m)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "send" in st and "can" in st["send"]:
+                if not self.services["can"].send(st["send"]["can"]):
+                    raise EngineError("send can: the device's CAN controller is not on the bus (no bridge connection)")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "send" in st and "ble" in st["send"]:
                 m = st["send"]["ble"]
                 if not self.services["ble"].write(m["data"].encode(), m.get("char", NUS_RX), m.get("response", True)):
                     raise EngineError("send ble: no phone connected and ready, or no such characteristic")
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
-            elif "send" in st:
+            elif "send" in st and "can" not in st["send"]:
                 if "mqtt" in st["send"]:
                     m = st["send"]["mqtt"]
                     self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
@@ -578,7 +601,8 @@ class Run:
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
                         "espnow": getattr(self.services.get("espnow"), "packets", []),
                         "ble": getattr(self.services.get("ble"), "events", []),
-                        "modbus": getattr(self.services.get("modbus"), "events", [])}
+                        "modbus": getattr(self.services.get("modbus"), "events", []),
+                        "can": getattr(self.services.get("can"), "frames", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
@@ -644,6 +668,9 @@ def _describe(st: dict) -> str:
             return "ble " + " ".join(f"{k}" if v is True else f"{k} /{v}/" for k, v in e["ble"].items())
         if "modbus" in e:
             return "modbus " + " ".join(f"{k} {v}" for k, v in e["modbus"].items())
+        if "can" in e:
+            c = e["can"]
+            return f"can {c['id']:x}" + (" " + " ".join(f"{b:02x}" for b in c["data"]) if "data" in c else "")
         if "file" in e:
             f = e["file"]
             return f"file {f['device']}:{f['path']}" + (" missing" if f.get("missing") else f" /{f.get('contains', '')}/")
@@ -664,6 +691,9 @@ def _describe(st: dict) -> str:
     if "ble" in st and not isinstance(st["ble"], dict):
         return f"ble {st['ble']}"
     if "send" in st:
+        if "can" in st["send"]:
+            c = st["send"]["can"]
+            return f"send can {c['id']:x} " + " ".join(f"{b:02x}" for b in c.get("data", []))
         if "ble" in st["send"]:
             return f"send ble {st['send']['ble']['data']!r}"
         if "espnow" in st["send"]:
@@ -716,6 +746,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                                    **({"sntp": r.services["sntp"].requests[-20:]} if "sntp" in r.services else {}),
                                    **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {}),
                                    **({"espnow": r.services["espnow"].packets[-20:]} if "espnow" in r.services else {}),
+                                   **({"can": r.services["can"].frames[-40:]} if "can" in r.services else {}),
                                    **({"modbus": r.services["modbus"].events[-30:],
                                        "modbus_wire": [" ".join(w) for w in r.services["modbus"].wire[-40:]]}
                                       if "modbus" in r.services else {}),

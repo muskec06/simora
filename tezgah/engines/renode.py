@@ -27,6 +27,7 @@ STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
 STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
 STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
 STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
+CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
@@ -44,7 +45,7 @@ class Renode:
     name = "renode"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None):   # no network on Renode boards yet
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None):   # no network on Renode boards yet
         from ..pins import parse
         self._start(exe, out / "renode.log")
         self.watch = list(watch)
@@ -127,6 +128,10 @@ class Renode:
         if getattr(self, "adc", False):   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
+        if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
+            self.cmd(f"include @{CAN_BRIDGE}")
+            self.cmd('machine LoadPlatformDescriptionFromString "tzcan: CAN.TezgahCanBridge @ sysbus <0x5F000000, +0x10>"')
+            self.cmd(f'sysbus.tzcan Attach "sysbus.{board.get("can", "can1")}" {can.port}')
         for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
             if f"usart{n}" == board["uart"]:
                 raise EngineError(f"usart{n} is the console (board.uart): put the service on another USART")

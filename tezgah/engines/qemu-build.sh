@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds Espressif's QEMU (ESP32) with Tezgah's patch: an I2C bridge to external device models, exact
-# virtual-time run control, a GPIO register model with interrupts and a pin channel, and SPI DMA with a bridge. Result: $DIR/qemu/build/qemu-system-xtensa (export it as QEMU_XTENSA).
+# virtual-time run control, a GPIO register model with interrupts and a pin channel, SPI DMA with a bridge, and a CAN bus bridge for the TWAI. Result: $DIR/qemu/build/qemu-system-xtensa (export it as QEMU_XTENSA).
 #   sh tezgah/engines/qemu-build.sh [DIR]      (default DIR: ~/.cache/tezgah)
 # Needs: git, ninja, python3-venv, a C compiler, pkg-config, glib2, pixman, libslirp, libgcrypt (Debian/Ubuntu:
 # build-essential pkg-config libglib2.0-dev libpixman-1-dev libslirp-dev libgcrypt20-dev flex bison python3-venv).
