@@ -408,3 +408,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (ExecuteInNearestSyncedState); HandleTimeDomainEvent with a timestamp taken on that thread never ran.
 - YAML 1.1 reads the key `on` as true: scenario keys must avoid on/off/yes/no.
 
+## ESP32-S3 on QEMU (2026-11-21, S2-18)
+- A stock model can hang on start-up code it was never run with: ESP-IDF 6 calibrates the S3's ADC before
+  app_main and polled an unimplemented register; the program counter of the hung CPU and addr2line found it in
+  one step.
+- Shared models carry the assumptions of the chip they were written for: QEMU's generic timer group expected
+  the C3's WDT update latch, which the S3 does not have; the GPIO model needed the S3's register layout and an
+  interrupt line QEMU had left unconnected.
+- QOM: the parent object must be the first member of a state struct; a flag put before it broke the machine
+  silently (QEMU died at the first GPIO access).
+

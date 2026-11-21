@@ -58,6 +58,8 @@
   passes on ESP32 and BlackPill.
 - S2-17: CAN for both engines (QEMU TWAI on a Tezgah bus bridge, Renode STMCAN with a C# bridge); Verino's can
   example passes on ESP32 and Nucleo-F446RE.
+- S2-18: ESP32-S3 machine (run control, GPIO with interrupts, TWAI, Ethernet, watchdog, start-up fix); five
+  Verino examples pass on it.
 
 ## Open questions
 

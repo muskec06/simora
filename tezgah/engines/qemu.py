@@ -67,6 +67,10 @@ def board_mac(board: dict) -> bytes:
 DEFAULT_ICOUNT = 5
 
 ESP32_OFFSETS = (("bootloader.bin", 0x1000), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))
+# ESP32-S3 (and the newer chips) put the second-stage bootloader at the start of the flash
+CHIP_OFFSETS = {"esp32": ESP32_OFFSETS,
+                "esp32s3": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))}
+FLASH_SIZE = {"esp32": "4MB", "esp32s3": "8MB"}
 
 
 def default_exe() -> str:
@@ -87,15 +91,17 @@ def esptool() -> list:
     raise EngineError("esptool not found: set TEZGAH_ESPTOOL or install PlatformIO's tool-esptoolpy")
 
 
-def flash_image(build_dir: Path, out: Path) -> Path:
+def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
+    if chip not in CHIP_OFFSETS:
+        raise EngineError(f"machine {chip}: Tezgah runs esp32 and esp32s3 on QEMU")
     parts = []
-    for name, offset in ESP32_OFFSETS:
+    for name, offset in CHIP_OFFSETS[chip]:
         f = build_dir / name
         if not f.exists():
-            raise EngineError(f"{f} missing: build the ESP32 environment first")
+            raise EngineError(f"{f} missing: build the {chip} environment first")
         parts += [hex(offset), str(f)]
     image = out / "flash.bin"
-    r = subprocess.run(esptool() + ["--chip", "esp32", "merge_bin", "--fill-flash-size", "4MB",
+    r = subprocess.run(esptool() + ["--chip", chip, "merge_bin", "--fill-flash-size", FLASH_SIZE[chip],
                                     "-o", str(image)] + parts, capture_output=True, text=True)
     if r.returncode:
         raise EngineError("esptool merge_bin failed: " + (r.stderr or r.stdout).strip()[-300:])
@@ -108,7 +114,7 @@ class Qemu:
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None):
         self.exe = exe
-        image = flash_image(firmware.parent, out)
+        image = flash_image(firmware.parent, out, board.get("machine", "esp32"))
         ls = socket.socket()
         ls.bind(("127.0.0.1", 0))
         ls.listen(1)

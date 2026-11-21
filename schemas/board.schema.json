@@ -29,9 +29,10 @@
     },
     "machine": {
       "enum": [
-        "esp32"
+        "esp32",
+        "esp32s3"
       ],
-      "description": "qemu: the machine (default esp32)"
+      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet"
     },
     "icount": {
       "oneOf": [

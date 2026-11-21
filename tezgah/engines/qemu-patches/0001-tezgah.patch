@@ -26,7 +26,7 @@ index 8ebadf8..0373c3c 100644
  
  /* Kick the currently round-robin scheduled vCPU to next */
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 4fea1f5..5b4115d 100644
+index 4fea1f5..92e3a4b 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -2,14 +2,22 @@
@@ -52,16 +52,16 @@ index 4fea1f5..5b4115d 100644
  #include "qemu/error-report.h"
  #include "qapi/error.h"
  #include "hw/hw.h"
-@@ -18,37 +26,332 @@
+@@ -18,37 +26,357 @@
  #include "hw/irq.h"
  #include "hw/qdev-properties.h"
  #include "hw/gpio/esp32_gpio.h"
 +#include "chardev/char.h"
 +#include "chardev/char-fe.h"
 +
-+#define NPINS 40
++#define NPINS 49   /* the ESP32 has GPIO0..39; the extra ones are never driven there */
 +#define LO(m) ((uint32_t)(m))
-+#define HI(m) ((uint32_t)((m) >> 32) & 0xff)
++#define HI(m) ((uint32_t)((m) >> 32) & 0x1ffff)
 +
 +enum {
 +    R_OUT = 0x04, R_OUT_W1TS = 0x08, R_OUT_W1TC = 0x0c,
@@ -121,7 +121,7 @@ index 4fea1f5..5b4115d 100644
 +        s->status |= 1ULL << i;
 +    }
 +}
-+
+ 
 +void (*esp32_gpio_output_hook)(int pin, int level);
 +void (*esp32_gpio_change_hook)(void);
 +static Esp32GpioState *tz_gpio;   /* the ESP32 machine's GPIO model (regs on), for the RTC's pin wake-up */
@@ -134,7 +134,7 @@ index 4fea1f5..5b4115d 100644
 +    }
 +    return in;
 +}
- 
++
 +bool esp32_gpio_wake_pending(void)
 +{
 +    for (int i = 0; tz_gpio && i < NPINS; i++) {
@@ -216,11 +216,35 @@ index 4fea1f5..5b4115d 100644
 +        }
 +    }
 +}
++
++/* Tezgah: the ESP32-S3 keeps the ESP32's GPIO registers up to STATUS1, then packs the rest: PCPU_INT at 0x5c,
++ * PCPU_INT1 at 0x68, PIN0 at 0x74, FUNC0_OUT_SEL_CFG at 0x554; its per-pin CPU interrupt enable is bit 13
++ * (the ESP32's APP-CPU bit), which this model counts as the PRO CPU's when s3 is set. */
++static hwaddr layout(Esp32GpioState *s, hwaddr a)
++{
++    if (!s->s3 || a < 0x5c) {
++        return a;
++    }
++    if (a == 0x5c) {
++        return R_PCPU_INT;
++    }
++    if (a == 0x68) {
++        return R_PCPU_INT1;
++    }
++    if (a >= 0x74 && a < 0x74 + 4 * NPINS) {
++        return R_PIN0 + (a - 0x74);
++    }
++    if (a >= 0x554 && a < 0x554 + 4 * NPINS) {
++        return R_FUNC_OUT0 + (a - 0x554);
++    }
++    return a == A_GPIO_STRAP ? a : 0xfff0;   /* other S3 registers: read 0, writes ignored */
++}
  
  static uint64_t esp32_gpio_read(void *opaque, hwaddr addr, unsigned int size)
  {
      Esp32GpioState *s = ESP32_GPIO(opaque);
 -    uint64_t r = 0;
++    addr = layout(s, addr);
 +    if (!s->regs) {
 +        return addr == A_GPIO_STRAP ? s->strap_mode : 0;
 +    }
@@ -244,8 +268,8 @@ index 4fea1f5..5b4115d 100644
 +    case R_STATUS1: return HI(s->status);
 +    case R_ACPU_INT: return LO(s->status & mask_of(s, ENA_APP));
 +    case R_ACPU_INT1: return HI(s->status & mask_of(s, ENA_APP));
-+    case R_PCPU_INT: return LO(s->status & mask_of(s, ENA_PRO));
-+    case R_PCPU_INT1: return HI(s->status & mask_of(s, ENA_PRO));
++    case R_PCPU_INT: return LO(s->status & mask_of(s, s->s3 ? ENA_APP : ENA_PRO));
++    case R_PCPU_INT1: return HI(s->status & mask_of(s, s->s3 ? ENA_APP : ENA_PRO));
      default:
 -        break;
 +        if (addr >= R_PIN0 && addr < R_PIN0 + 4 * NPINS) {
@@ -264,10 +288,11 @@ index 4fea1f5..5b4115d 100644
 +static void esp32_gpio_write(void *opaque, hwaddr addr, uint64_t value, unsigned int size)
  {
 +    Esp32GpioState *s = ESP32_GPIO(opaque);
++    addr = layout(s, addr);
 +    if (!s->regs) {
 +        return;
 +    }
-+    uint64_t v = (uint32_t)value, v1 = (uint64_t)(value & 0xff) << 32;
++    uint64_t v = (uint32_t)value, v1 = (uint64_t)(value & 0x1ffff) << 32;
 +    uint64_t out = s->out, en = s->enable;
 +    switch (addr) {
 +    case R_OUT: out = (out & ~0xffffffffULL) | v; break;
@@ -395,7 +420,7 @@ index 4fea1f5..5b4115d 100644
  }
  
  static void esp32_gpio_realize(DeviceState *dev, Error **errp)
-@@ -63,7 +366,7 @@ static void esp32_gpio_init(Object *obj)
+@@ -63,7 +391,7 @@ static void esp32_gpio_init(Object *obj)
      /* Set the default value for the strap_mode property */
      object_property_set_int(obj, "strap_mode", ESP32_STRAP_MODE_FLASH_BOOT, &error_fatal);
  
@@ -830,10 +855,10 @@ index 5e43732..ce9680f 100644
      s->rtc_fastclk = ESP32_FAST_CLK_8M;
      s->soc_clk = ESP32_SOC_CLK_XTAL;
 diff --git a/hw/misc/meson.build b/hw/misc/meson.build
-index 4c2b5b3..00c5bce 100644
+index 4c2b5b3..2640836 100644
 --- a/hw/misc/meson.build
 +++ b/hw/misc/meson.build
-@@ -145,7 +145,10 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+@@ -145,7 +145,11 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
    'esp32_aes.c',
    'esp32_ledc.c',
    'esp32_flash_enc.c',
@@ -841,7 +866,8 @@ index 4c2b5b3..00c5bce 100644
 +  'ssi_psram.c',
 +  'tezgah_clock.c',
 +  'tezgah_esp32_rmt.c',
-+  'tezgah_can.c'
++  'tezgah_can.c',
++  'tezgah_esp32s3_sens.c'
  ))
  
  system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
@@ -1332,6 +1358,58 @@ index 0000000..7f07331
 +}
 +
 +type_init(tz_rmt_register_types)
+diff --git a/hw/misc/tezgah_esp32s3_sens.c b/hw/misc/tezgah_esp32s3_sens.c
+new file mode 100644
+index 0000000..6148a91
+--- /dev/null
++++ b/hw/misc/tezgah_esp32s3_sens.c
+@@ -0,0 +1,46 @@
++/*
++ * Tezgah: the ESP32-S3's SENS block (SAR ADC one-shot conversions) as far as ESP-IDF's start-up needs it.
++ * QEMU leaves 0x60008800 unimplemented, so the ADC calibration ESP-IDF 6 runs at start-up (read_cal_channel)
++ * polled SENS_SAR_MEAS1/2_CTRL2.MEASx_DONE_SAR forever. Registers keep what is written; the two result
++ * registers read "done" with a mid-scale 12-bit result (2048).
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include "qemu/osdep.h"
++#include "exec/memory.h"
++#include "hw/misc/tezgah_esp32s3_sens.h"
++
++#define SENS_SIZE 0x400
++#define MEAS1_CTRL2 0x0C
++#define MEAS2_CTRL2 0x30
++#define DONE (1u << 16)
++
++static uint32_t regs[SENS_SIZE / 4];
++
++static uint64_t sens_read(void *opaque, hwaddr addr, unsigned size)
++{
++    uint32_t v = regs[(addr & (SENS_SIZE - 1)) / 4];
++    if (addr == MEAS1_CTRL2 || addr == MEAS2_CTRL2) {
++        v = (v & ~0x1FFFFu) | DONE | 2048;
++    }
++    return v;
++}
++
++static void sens_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    regs[(addr & (SENS_SIZE - 1)) / 4] = value;
++}
++
++static const MemoryRegionOps sens_ops = {
++    .read = sens_read,
++    .write = sens_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++void tezgah_esp32s3_sens_init(MemoryRegion *sys_mem, hwaddr base)
++{
++    MemoryRegion *mr = g_new0(MemoryRegion, 1);
++    memory_region_init_io(mr, NULL, &sens_ops, NULL, "tezgah.esp32s3.sens", SENS_SIZE);
++    memory_region_add_subregion_overlap(sys_mem, base, mr, 2);
++}
 diff --git a/hw/net/can/esp32_twai.c b/hw/net/can/esp32_twai.c
 index f613c8f..6e0de1c 100644
 --- a/hw/net/can/esp32_twai.c
@@ -1861,6 +1939,32 @@ index f0f0d64..29bd297 100644
  
      if (ws->parent->wdt_disable || !(ws->en || (ws->flashboot_en && ws->parent->flash_boot_mode))) {
          return;
+diff --git a/hw/timer/esp32s3_timg.c b/hw/timer/esp32s3_timg.c
+index 3746093..138bcd0 100644
+--- a/hw/timer/esp32s3_timg.c
++++ b/hw/timer/esp32s3_timg.c
+@@ -14,6 +14,7 @@ static void esp32s3_timg_class_init(ObjectClass *klass, void *data)
+ {
+     ESPTimgClass* esp = ESP_TIMG_CLASS(klass);
+     esp->m_has_t1 = true;
++    esp->m_wdt_config_direct = true;   /* Tezgah: see esp_timg.h */
+ }
+ 
+ static const TypeInfo esp32s3_timg_info = {
+diff --git a/hw/timer/esp_timg.c b/hw/timer/esp_timg.c
+index 55067f4..3978015 100644
+--- a/hw/timer/esp_timg.c
++++ b/hw/timer/esp_timg.c
+@@ -669,6 +669,9 @@ static void esp_timg_write(void *opaque, hwaddr addr,
+ 
+         /* Watchdog related registers */
+         case A_TIMG_WDTCONFIG0:
++            if (ESP_TIMG_GET_CLASS(s)->m_wdt_config_direct) {   /* Tezgah: no update latch on this chip */
++                value |= R_TIMG_WDTCONFIG0_CONF_UPDATE_EN_MASK;
++            }
+             esp_wdt_update_config(&s->wdt, value);
+             break;
+         case A_TIMG_WDTCONFIG1:
 diff --git a/hw/xtensa/esp32.c b/hw/xtensa/esp32.c
 index e000470..f966030 100644
 --- a/hw/xtensa/esp32.c
@@ -2037,11 +2141,78 @@ index e000470..f966030 100644
  
      esp32_machine_init_openeth(ss);
  
+diff --git a/hw/xtensa/esp32s3.c b/hw/xtensa/esp32s3.c
+index 4a24a04..613ed4c 100644
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -22,6 +22,9 @@
+ #include "hw/misc/unimp.h"
+ #include "hw/irq.h"
+ #include "hw/i2c/i2c.h"
++#include "hw/misc/tezgah_clock.h"
++#include "hw/misc/tezgah_can.h"
++#include "hw/misc/tezgah_esp32s3_sens.h"
+ #include "hw/qdev-properties.h"
+ 
+ #include "qemu/osdep.h"
+@@ -447,6 +450,11 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+ 
+     /* TWAI realization */
+     {
++        /* Tezgah: the TWAI on a CAN bus that reaches the runner (TEZGAH_CAN_PORT, hw/misc/tezgah_can.c) */
++        CanBusState *bus = tezgah_can_bus_from_env();
++        if (bus) {
++            object_property_set_link(OBJECT(&s->twai), "canbus", OBJECT(bus), &error_fatal);
++        }
+         /* Initialize and realize the TWAI device */
+         sysbus_realize(SYS_BUS_DEVICE(&s->twai), &error_fatal);
+         MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->twai), 0);
+@@ -668,6 +676,16 @@ static void esp32s3_machine_init(MachineState *machine)
+     /* Initialize OpenCores Ethernet controller now sicne it requires the interrupt matrix */
+     esp32s3_init_openeth(ss);
+ 
++    /* Tezgah: run control (hw/misc/tezgah_clock.c) and the pin channel of the GPIO model (shared with the ESP32) */
++    Chardev *tezgah_clock = qemu_chr_find("tezgah-clock");
++    if (tezgah_clock) {
++        tezgah_clock_init(tezgah_clock);
++    }
++    Chardev *tezgah_gpio = qemu_chr_find("tezgah-gpio");
++    if (tezgah_gpio) {
++        esp32_gpio_connect_tezgah(ESP32_GPIO(&ss->gpio), tezgah_gpio);
++    }
++
+     /* USB Serial JTAG realization */
+     {
+         sysbus_realize(SYS_BUS_DEVICE(&ss->jtag), &error_fatal);
+@@ -770,9 +788,15 @@ static void esp32s3_machine_init(MachineState *machine)
+ 
+     /* GPIO realization */
+     {
++        /* Tezgah: the ESP32 GPIO register model with interrupts, in the S3's layout (hw/gpio/esp32_gpio.c) */
++        ESP32_GPIO(&ss->gpio)->regs = true;
++        ESP32_GPIO(&ss->gpio)->s3 = true;
+         sysbus_realize(SYS_BUS_DEVICE(&ss->gpio), &error_fatal);
+         MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ss->gpio), 0);
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_GPIO_BASE, mr, 0);
++        /* Tezgah: the GPIO interrupt (the register model raises it; QEMU left it unconnected) */
++        sysbus_connect_irq(SYS_BUS_DEVICE(&ss->gpio), 0,
++                           qdev_get_gpio_in(DEVICE(&ss->intmatrix), ETS_GPIO_INTR_SOURCE));
+     }
+ 
+     {
+@@ -870,6 +894,7 @@ static void esp32s3_machine_init(MachineState *machine)
+     }
+ 
+     esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
++    tezgah_esp32s3_sens_init(sys_mem, DR_REG_SENS_BASE);   /* Tezgah: ADC calibration at start-up */
+     esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+ 
+     
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
-index 163b41a..8e9af9f 100644
+index 163b41a..73120be 100644
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
-@@ -14,14 +14,45 @@ REG32(GPIO_STRAP, 0x0038)
+@@ -14,14 +14,46 @@ REG32(GPIO_STRAP, 0x0038)
  #define ESP32_STRAP_MODE_FLASH_BOOT 0x12
  #define ESP32_STRAP_MODE_UART_BOOT  0x0f
  
@@ -2050,6 +2221,7 @@ index 163b41a..8e9af9f 100644
 +
  typedef struct Esp32GpioState {
      SysBusDevice parent_obj;
++    bool s3;                 /* Tezgah: ESP32-S3 register layout (set by the S3 machine) */
  
      MemoryRegion iomem;
      qemu_irq irq;
@@ -2058,8 +2230,8 @@ index 163b41a..8e9af9f 100644
 +    /* Tezgah: register model (ESP32 machine only; subclasses with other layouts keep it off) */
 +    bool regs;
 +    uint64_t out, enable, ext, status;
-+    uint32_t pin[40];
-+    uint32_t func_out[40];   /* GPIO_FUNCn_OUT_SEL_CFG: matrix output signal per pin */
++    uint32_t pin[49];        /* Tezgah: 40 on the ESP32, 49 on the ESP32-S3 */
++    uint32_t func_out[49];   /* GPIO_FUNCn_OUT_SEL_CFG: matrix output signal per pin */
 +    CharBackend chr;
 +    char line[64];
 +    int line_len;
@@ -2199,6 +2371,16 @@ index 0000000..d43616f
 +#define TYPE_TZ_ESP32_RMT "tezgah.esp32.rmt"
 +typedef struct TzEsp32RmtState TzEsp32RmtState;
 +#define TZ_ESP32_RMT(obj) OBJECT_CHECK(TzEsp32RmtState, (obj), TYPE_TZ_ESP32_RMT)
+diff --git a/include/hw/misc/tezgah_esp32s3_sens.h b/include/hw/misc/tezgah_esp32s3_sens.h
+new file mode 100644
+index 0000000..59b6669
+--- /dev/null
++++ b/include/hw/misc/tezgah_esp32s3_sens.h
+@@ -0,0 +1,4 @@
++/* Tezgah ESP32-S3 SENS block (hw/misc/tezgah_esp32s3_sens.c). SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++#include "exec/memory.h"
++void tezgah_esp32s3_sens_init(MemoryRegion *sys_mem, hwaddr base);
 diff --git a/include/hw/ssi/esp32_spi.h b/include/hw/ssi/esp32_spi.h
 index dcf9bc8..3cc76c1 100644
 --- a/include/hw/ssi/esp32_spi.h
@@ -2277,6 +2459,19 @@ index dbf554a..83309a5 100644
 +
 +/* Tezgah: light and deep sleep stop the APB clock; timers and the watchdog stand still meanwhile. */
 +void esp32_timg_tz_pause(Esp32TimgState *s, bool pause);
+diff --git a/include/hw/timer/esp_timg.h b/include/hw/timer/esp_timg.h
+index 2c31c89..74b8234 100644
+--- a/include/hw/timer/esp_timg.h
++++ b/include/hw/timer/esp_timg.h
+@@ -163,6 +163,8 @@ typedef struct ESPTimgState {
+ 
+ typedef struct ESPTimgClass {
+     SysBusDeviceClass parent_class;
++    /* Tezgah: the ESP32-S3's watchdog has no WDT_CONF_UPDATE_EN latch: WDTCONFIG0 writes take effect at once */
++    bool m_wdt_config_direct;
+     /* Virtual attribute */
+     size_t m_has_t1;
+ } ESPTimgClass;
 diff --git a/target/xtensa/helper.c b/target/xtensa/helper.c
 index 32b95d0..e469b63 100644
 --- a/target/xtensa/helper.c
