@@ -44,7 +44,7 @@ class Renode:
     name = "renode"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None, hostfwd=()):   # no network on Renode boards yet
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None):   # no network on Renode boards yet
         from ..pins import parse
         self._start(exe, out / "renode.log")
         self.watch = list(watch)
@@ -127,6 +127,13 @@ class Renode:
         if getattr(self, "adc", False):   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
+        for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
+            if f"usart{n}" == board["uart"]:
+                raise EngineError(f"usart{n} is the console (board.uart): put the service on another USART")
+            port = free_port()
+            self.cmd(f'emulation CreateServerSocketTerminal {port} "tzuart{n}" false')
+            self.cmd(f"connector Connect sysbus.usart{n} tzuart{n}")
+            link.connect(port)
         self.now = 0.0
 
     def _start(self, exe: str, log_path: Path):

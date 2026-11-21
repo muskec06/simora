@@ -141,6 +141,30 @@
           "additionalProperties": false,
           "description": "BLE (S2-13, qemu esp32): a controller model on UART1 for NimBLE's UART HCI, playing a phone",
           "properties": {}
+        },
+        "modbus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uart",
+            "devices"
+          ],
+          "properties": {
+            "uart": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6,
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode)"
+            },
+            "devices": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "$ref": "#/$defs/modbus_device"
+              }
+            }
+          },
+          "description": "Modbus RTU slaves on a UART (S2-15); the firmware is the master"
         }
       }
     }
@@ -214,6 +238,9 @@
             },
             {
               "$ref": "#/$defs/expect_ble"
+            },
+            {
+              "$ref": "#/$defs/expect_modbus"
             }
           ]
         },
@@ -369,6 +396,32 @@
             "disconnect"
           ],
           "description": "the phone connects (then discovers and subscribes) or disconnects"
+        },
+        "modbus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device"
+          ],
+          "minProperties": 2,
+          "properties": {
+            "device": {
+              "type": "string"
+            },
+            "coils": {
+              "$ref": "#/$defs/modbus_block"
+            },
+            "discrete": {
+              "$ref": "#/$defs/modbus_block"
+            },
+            "holding": {
+              "$ref": "#/$defs/modbus_block"
+            },
+            "input": {
+              "$ref": "#/$defs/modbus_block"
+            }
+          },
+          "description": "change a simulated Modbus device's tables"
         }
       },
       "anyOf": [
@@ -410,6 +463,11 @@
         {
           "required": [
             "ble"
+          ]
+        },
+        {
+          "required": [
+            "modbus"
           ]
         }
       ]
@@ -862,6 +920,131 @@
               "const": true
             }
           }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "modbus_block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "values"
+      ],
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        }
+      },
+      "description": "consecutive addresses from start; coils and discrete inputs take 0 or 1"
+    },
+    "modbus_device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit"
+      ],
+      "properties": {
+        "unit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 247
+        },
+        "coils": {
+          "$ref": "#/$defs/modbus_block"
+        },
+        "discrete": {
+          "$ref": "#/$defs/modbus_block"
+        },
+        "holding": {
+          "$ref": "#/$defs/modbus_block"
+        },
+        "input": {
+          "$ref": "#/$defs/modbus_block"
+        }
+      }
+    },
+    "expect_modbus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modbus"
+      ],
+      "properties": {
+        "modbus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device"
+          ],
+          "properties": {
+            "device": {
+              "type": "string"
+            },
+            "read": {
+              "enum": [
+                "coils",
+                "discrete",
+                "holding",
+                "input"
+              ]
+            },
+            "write": {
+              "enum": [
+                "coils",
+                "holding"
+              ]
+            },
+            "exception": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 11
+            },
+            "addr": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "first value written"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "read"
+              ]
+            },
+            {
+              "required": [
+                "write"
+              ]
+            },
+            {
+              "required": [
+                "exception"
+              ]
+            }
+          ]
         },
         "within": {
           "$ref": "#/$defs/duration"

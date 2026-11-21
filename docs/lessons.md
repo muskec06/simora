@@ -390,3 +390,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A watchdog test needs a "nothing happens" check: the runner had only "this line comes"; `absent` waits the
   whole time and fails on the first match.
 
+## A UART to a model (2026-11-21, S2-15)
+- Renode's server socket terminal works both ways, but bytes from the socket reach the USART spread over
+  virtual time, not as one burst: a Modbus master that gave up after 1.5 characters of silence (the standard)
+  timed out on every answer while QEMU passed. Frames found by length plus a byte timeout of tens of ms (as
+  libmodbus does) work on both engines and on real USB adapters; the wire log in the report showed the answers
+  had been sent, which moved the search from the model to the delivery.
+- QEMU takes UARTs in -serial order: one more device UART needs every lower one listed (`-serial null`).
+

@@ -19,6 +19,7 @@ from .bridge import ModelServer, SpiBusServer
 from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
 from .services.ble import NUS_RX, BleController
+from .services.modbus import ModbusBus
 from .services.espnow import EspNowService
 from .services.mqtt import MqttBroker, topic_matches
 from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
@@ -146,6 +147,8 @@ class Run:
             self.services["mqtt"] = MqttBroker(clock)
         if "ble" in svc:
             self.services["ble"] = BleController(clock)
+        if "modbus" in svc:
+            self.services["modbus"] = ModbusBus(clock, svc["modbus"])
         self.udp_net = None
         netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
         if "sntp" in svc or "dns" in svc or "espnow" in svc or netparts:   # UDP services (services/udp.py)
@@ -174,6 +177,11 @@ class Run:
         if self.uart_path.exists():
             self.uart_path.unlink()
         extra = {"watch": self.watch, "spi": self.spi_buses}
+        serials = {}   # device UART number -> a link with .port (QEMU connects) / .connect (Renode serves)
+        if "modbus" in self.services:
+            serials[self.services["modbus"].uart] = self.services["modbus"]
+        if serials:
+            extra["serials"] = serials
         if self.board.get("engine") == "qemu":
             extra["gpio"] = self.uses_pins
             if isinstance(self.udp_net, UdpNet):   # frames through QEMU's NAT; an Ethernet part has its own path
@@ -316,6 +324,18 @@ class Run:
                 if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
                     return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
             return False, None
+        if "modbus" in e:
+            want = e["modbus"]
+            for ev in self.services["modbus"].events[mark:]:
+                if ev.get("device") != want["device"]:
+                    continue
+                if (("read" in want and ev["kind"] == "read" and ev["table"] == want["read"])
+                        or ("write" in want and ev["kind"] == "write" and ev["table"] == want["write"])
+                        or ("exception" in want and ev["kind"] == "exception" and ev["code"] == want["exception"])) \
+                        and want.get("addr", ev.get("addr")) == ev.get("addr") \
+                        and ("value" not in want or (ev.get("values") or [None])[0] == want["value"]):
+                    return True, {"at_s": ev["at_s"], "line": " ".join(f"{k}={v}" for k, v in ev.items() if k != "at_s")}
+            return False, None
         if "ble" in e:
             want = e["ble"]
             for ev in self.services["ble"].events[mark:]:
@@ -377,6 +397,12 @@ class Run:
                 return ("the BLE controller saw no advertising (did the firmware start NimBLE over UART1? sdkconfig: "
                         "CONFIG_BT_CONTROLLER_DISABLED, CONFIG_BT_NIMBLE_TRANSPORT_UART, port 1)")
             return "BLE events: " + "; ".join(f"{v['kind']} {v.get('name', v.get('data', ''))}".strip() for v in evs[-6:])
+        if "modbus" in e:
+            evs = self.services["modbus"].events
+            if not evs:
+                return (f"no Modbus request reached the devices on UART{self.services['modbus'].uart} (right UART "
+                        "and baud? frames with a bad CRC are listed as kind=crc)")
+            return "Modbus: " + "; ".join(" ".join(f"{k}={v}" for k, v in ev.items() if k != "at_s") for ev in evs[-5:])
         if "espnow" in e:
             n = self.services["espnow"]
             if not n.packets:
@@ -498,6 +524,10 @@ class Run:
                 if st["ble"] == "disconnect":
                     b.disconnect()
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "modbus" in st:
+                m = dict(st["modbus"])
+                self.services["modbus"].set(m.pop("device"), m)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "send" in st and "ble" in st["send"]:
                 m = st["send"]["ble"]
                 if not self.services["ble"].write(m["data"].encode(), m.get("char", NUS_RX), m.get("response", True)):
@@ -524,7 +554,8 @@ class Run:
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
                         "espnow": getattr(self.services.get("espnow"), "packets", []),
-                        "ble": getattr(self.services.get("ble"), "events", [])}
+                        "ble": getattr(self.services.get("ble"), "events", []),
+                        "modbus": getattr(self.services.get("modbus"), "events", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
@@ -588,6 +619,11 @@ def _describe(st: dict) -> str:
             return f"espnow {w.get('to', 'any')}" + (f" /{w['data']}/" if "data" in w else "")
         if "ble" in e:
             return "ble " + " ".join(f"{k}" if v is True else f"{k} /{v}/" for k, v in e["ble"].items())
+        if "modbus" in e:
+            return "modbus " + " ".join(f"{k} {v}" for k, v in e["modbus"].items())
+    if "modbus" in st:
+        m = st["modbus"]
+        return f"modbus {m['device']} " + ", ".join(f"{t}[{b['start']}..]={b['values']}" for t, b in m.items() if t != "device")
     if "analog" in st:
         return "analog " + ", ".join(f"{p}={v} V" for p, v in st["analog"].items())
     if "drive" in st:
@@ -652,6 +688,9 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                                    **({"sntp": r.services["sntp"].requests[-20:]} if "sntp" in r.services else {}),
                                    **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {}),
                                    **({"espnow": r.services["espnow"].packets[-20:]} if "espnow" in r.services else {}),
+                                   **({"modbus": r.services["modbus"].events[-30:],
+                                       "modbus_wire": [" ".join(w) for w in r.services["modbus"].wire[-40:]]}
+                                      if "modbus" in r.services else {}),
                                    **({"ble": r.services["ble"].events[-30:],
                                        "ble_hci_commands": [f"{t} {op:04x}" for t, op in r.services["ble"].commands[-40:]]}
                                       if "ble" in r.services else {})}}

@@ -52,6 +52,8 @@
 
 - S2-14: watchdogs and reset reasons on both engines (Tezgah IWDG + RCC reset flags for Renode; QEMU's TIMG
   watchdog as is); `expect: {uart, absent: true}` for "no restart"; Verino's watchdog example passes.
+- S2-15: Modbus RTU slaves on a device UART for both engines (generic serial link: QEMU -serial socket, Renode
+  socket terminal); Verino's modbus example passes on ESP32 and BlackPill.
 
 ## Open questions
 

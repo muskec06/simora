@@ -160,6 +160,11 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             elif dev not in on_bus:
                 problems.append(f"{where}.expect.{kind}.device: {dev!r} is not on an {kind.upper()} bus "
                                 f"({kind.upper()} parts: {', '.join(on_bus) or 'none'})")
+        mb = (sc.get("services", {}).get("modbus") or {}).get("devices", {})
+        for kind, dev in (("modbus", st.get("modbus", {}).get("device")), ("expect.modbus", e.get("modbus", {}).get("device"))):
+            if dev is not None and dev not in mb:
+                problems.append(f"{where}.{kind}.device: no Modbus device {dev!r} under services.modbus.devices "
+                                f"(devices: {', '.join(mb) or 'none'})")
     for key in ("timer_hz", "systick_hz"):
         if board.get(key) and board.get("engine") != "renode":
             problems.append(f"board.{key}: only for renode boards")
@@ -173,7 +178,12 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                         "ESP-NOW over QEMU's Ethernet)")
     if "ble" in services and not (board.get("engine") == "qemu" and board.get("machine", "esp32") == "esp32"):
         problems.append("services.ble: needs a qemu esp32 board (NimBLE's UART HCI on UART1)")
-    if set(services) - {"ble"} and not has_net:   # BLE needs no network
+    mbus = services.get("modbus")
+    if mbus and board.get("engine") == "renode" and f"usart{mbus['uart']}" == board.get("uart"):
+        problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
+    if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
+        problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
+    if set(services) - {"ble", "modbus"} and not has_net:   # BLE and Modbus (a UART) need no network
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
     from .pins import example, parse

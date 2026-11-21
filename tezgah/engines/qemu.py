@@ -106,7 +106,7 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None):
+                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None):
         self.exe = exe
         image = flash_image(firmware.parent, out)
         ls = socket.socket()
@@ -123,8 +123,16 @@ class Qemu:
                 "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
                 "-monitor", "none",
                 "-chardev", f"socket,id=tezgah-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
-        if ble:   # UART1 to the BLE controller model (services/ble.py); UART0 stays the console
-            args += ble.qemu_args()
+        # UART n is QEMU's (n+1)th -serial; UART0 stays the console. UART1: the BLE controller (services/ble.py)
+        # or a serial link (services/serial.py); a gap below a used UART gets "-serial null".
+        links = dict(serials or {})
+        if ble:
+            if 1 in links:
+                raise EngineError("UART1 carries the BLE controller: put the other service on UART2")
+            links[1] = ble
+        for n in range(1, max(links, default=0) + 1):
+            args += (["-chardev", f"socket,id=tzuart{n},host=127.0.0.1,port={links[n].port},nodelay=on",
+                      "-serial", f"chardev:tzuart{n}"] if n in links else ["-serial", "null"])
         if board.get("machine", "esp32") == "esp32":   # the factory MAC in eFuse (Wi-Fi, Ethernet, ESP-NOW)
             efuse = out / "efuse.bin"
             efuse.write_bytes(esp32_efuse_image(board_mac(board)))

@@ -291,3 +291,14 @@ def test_absent_uart_needs_within():
     assert schema_problems(sc, "scenario") == []
     sc["steps"] = [bad]
     assert any("within" in p for p in schema_problems(sc, "scenario"))
+
+
+def test_modbus_devices_must_exist():
+    sc = {"board": {"name": "b", "engine": "qemu", "machine": "esp32"}, "firmware": "f.elf",
+          "services": {"modbus": {"uart": 2, "devices": {"meter": {"unit": 1, "input": {"start": 0, "values": [1]}}}}},
+          "steps": [{"modbus": {"device": "meter", "input": {"start": 0, "values": [5]}}},
+                    {"expect": {"modbus": {"device": "meter", "read": "input"}}}]}
+    assert schema_problems(sc, "scenario") == []
+    sc["steps"].append({"expect": {"modbus": {"device": "pump", "write": "holding"}}})
+    sc["steps"].append({"expect": {"modbus": {"device": "meter"}}})   # read, write or exception missing
+    assert schema_problems(sc, "scenario")
