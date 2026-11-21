@@ -21,6 +21,7 @@ GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
 STM32G0_RCC = Path(__file__).with_name("Stm32G0Rcc.cs")
+STM32F1_RCC = Path(__file__).with_name("Stm32F1Rcc.cs")
 # Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
 SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
 G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
@@ -63,7 +64,7 @@ class Renode:
         self.cmd('mach create "tezgah"')
         platform = board["platform"]
         name = Path(platform).name
-        if name in ("stm32f4.repl", "stm32g0.repl") or board.get("timer_hz") or board.get("systick_hz"):
+        if name in ("stm32f4.repl", "stm32g0.repl", "stm32f103.repl") or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
@@ -76,10 +77,13 @@ class Renode:
                 self.cmd(f"include @{STM32G0_EXTI}")
                 self.cmd(f"include @{STM32G0_RCC}")
                 self.cmd(f"include @{STM32_IWDG}")
+            if name == "stm32f103.repl":   # Tezgah's F1 RCC and IWDG (the platform has neither)
+                self.cmd(f"include @{STM32F1_RCC}")
+                self.cmd(f"include @{STM32_IWDG}")
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
-        if name in ("stm32f4.repl", "stm32g0.repl"):   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
+        if name in ("stm32f4.repl", "stm32g0.repl", "stm32f103.repl"):   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
@@ -297,6 +301,23 @@ def platform_copy(text: str, name: str, board: dict) -> str:
                 line = f"{m.group(1)}{m.group(2)} -> {m.group(3)} | exti@{G0_GPIO_BASE + 16 * port + int(m.group(2))}"
             lines.append(line)
         text = "\n".join(lines) + "\n"
+    if name == "stm32f103.repl":
+        # The platform downloads an SVD file at start-up (no network here) and only tags RCC_CR: Tezgah's RCC
+        # and IWDG instead, the two SPI units it leaves out (the F4 SPI model: the F1 SPI has the same registers)
+        # and a flash interface that keeps what is written.
+        text = re.sub(r"(?ms)^sysbus:\n\s+init:\n.*?(?=^\S|\Z)", "", text)
+        # The HAL sets PLLON, HSEON and others through the bit-band alias: map it (the platform has none), with
+        # SRAM cut to 64 KiB so the SRAM alias at 0x22000000 does not overlap it.
+        text = re.sub(r"(?m)^(sram: Memory\.MappedMemory @ sysbus 0x20000000\n\s+size: )0x10000000", r"\g<1>0x10000", text)
+        text += ("\nrcc: Miscellaneous.TezgahStm32F1Rcc @ sysbus 0x40021000\n"
+                 "\niwdg: Timers.TezgahStm32Iwdg @ sysbus 0x40003000\n    frequency: 40000\n    f1: true\n"
+                 "\nspi1: SPI.STM32SPI @ sysbus 0x40013000\n    series: STM32Series.F4\n    IRQ -> nvic@35\n"
+                 "\nspi2: SPI.STM32SPI @ sysbus 0x40003800\n    series: STM32Series.F4\n    IRQ -> nvic@36\n"
+                 # FLASH_ACR must read back the wait states, or HAL_RCC_ClockConfig fails and SYSCLK stays at 8 MHz
+                 "\nflashCtrl: Memory.MappedMemory @ sysbus 0x40022000\n    size: 0x400\n"
+                 "\nbitbandPeripherals: Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>\n"
+                 "    peripheralBase: 0x40000000\n"
+                 "\nbitbandSram: Miscellaneous.BitBanding @ sysbus <0x22000000, +0x200000>\n    peripheralBase: 0x20000000\n")
     if board.get("timer_hz"):
         # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
         # are created: setting Frequency later moves the period but not the compare channels (wrong duty).

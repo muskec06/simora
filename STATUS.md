@@ -64,6 +64,8 @@
   accel, spi and pwm-hz spikes pass on esp32s3. Still missing there: RMT, ADC readings.
 - S2-20: STM32G071 (Nucleo-G071RB) for Verino's stand-alone mode: Tezgah G0 RCC model, IWDG on G0, EXTI links
   kept on timer pins, per-model I2C read-ahead; three examples and three spikes pass on it.
+- S2-21: STM32F103 (Blue Pill) for Verino's stand-alone mode: Tezgah F1 RCC model, IWDG, SPI, FLASH_ACR and
+  bit-band aliases added to the platform copy; three examples and three spikes pass on it.
 
 ## Open questions
 

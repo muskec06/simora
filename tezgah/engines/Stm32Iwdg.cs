@@ -12,7 +12,7 @@
 // and PINRSTF; a watchdog restart IWDGRSTF + PINRSTF; SCB AIRCR.SYSRESETREQ SFTRSTF + PINRSTF (the chip drives
 // NRST low on every internal reset). RMVF clears them. Reads of RCC CSR get these bits in place of Renode's.
 // G0 (`g0: true` in the platform): CSR at RCC + 0x60, RMVF is bit 23, and power-on sets PWRRSTF (bit 27) and
-// PINRSTF (bit 25 is OBLRSTF there).
+// PINRSTF (bit 25 is OBLRSTF there). F1 (`f1: true`): CSR at RCC + 0x24, no BORRSTF.
 // Not modelled: the window watchdog, the low-power reset, IWDG freeze in debug (DBGMCU), the hardware watchdog
 // option bit.
 using System;
@@ -26,12 +26,12 @@ namespace Antmicro.Renode.Peripherals.Timers
 {
     public class TezgahStm32Iwdg : IDoubleWordPeripheral, IKnownSize
     {
-        public TezgahStm32Iwdg(IMachine machine, ulong frequency = 32000, bool g0 = false)
+        public TezgahStm32Iwdg(IMachine machine, ulong frequency = 32000, bool g0 = false, bool f1 = false)
         {
             this.machine = machine;
-            RccCsr = g0 ? 0x60 : 0x74;
+            RccCsr = g0 ? 0x60 : f1 ? 0x24 : 0x74;
             Rmvf = g0 ? 1u << 23 : 1u << 24;
-            flags = g0 ? PorRstf | PinRstf : PorRstf | BorRstf | PinRstf;
+            flags = g0 || f1 ? PorRstf | PinRstf : PorRstf | BorRstf | PinRstf;
             timer = new LimitTimer(machine.ClockSource, frequency, this, "tezgah-iwdg", 0xFFF, Direction.Descending,
                                    false, WorkMode.OneShot, true, true, 4);
             timer.LimitReached += Expired;

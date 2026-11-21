@@ -434,3 +434,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Bridge workarounds belong to the model they work around: the I2C read-ahead fixed Renode's F1 I2C and broke
   its F7 I2C.
 
+## STM32F103 on Renode (2026-11-21, S2-21)
+- A platform that "loads" is not a platform that runs vendor code: each missing piece (RCC ready bits, a
+  read-back of FLASH_ACR, the bit-band alias) failed silently into a slower clock, found by the timing of the
+  log lines (three feeds 600 ms apart arrived in 0.2 s) and then by tracing the peripheral accesses.
+- When firmware and model disagree, check the reference manual before changing either: BSRR on an input pin is
+  ignored only by the model, so the firmware change (ODR) had to stay correct on the chip.
+
