@@ -418,3 +418,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - QOM: the parent object must be the first member of a state struct; a flag put before it broke the machine
   silently (QEMU died at the first GPIO access).
 
+## ESP32-S3 buses (2026-11-21, S2-19)
+- Compare register maps field by field before writing a model: the S3 I2C differs from the ESP32's only in
+  its opcode numbers and command count, so a flag on the existing model was enough; GP-SPI and LEDC were
+  rewritten, and both passed their first scenario because the layouts came from ESP-IDF's own headers.
+- An unimplemented device is not neutral: reading 0 can be an invalid value the driver aborts on (LEDC clock
+  select), not only a status bit it waits for.
+

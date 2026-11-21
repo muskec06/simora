@@ -429,6 +429,97 @@ index 4fea1f5..92e3a4b 100644
                            TYPE_ESP32_GPIO, 0x1000);
      sysbus_init_mmio(sbd, &s->iomem);
      sysbus_init_irq(sbd, &s->irq);
+diff --git a/hw/i2c/esp32_i2c.c b/hw/i2c/esp32_i2c.c
+index 5f4022f..32f5576 100644
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -8,6 +8,34 @@
+ static void esp32_i2c_do_transaction(Esp32I2CState * s);
+ static void esp32_i2c_update_irq(Esp32I2CState * s);
+ 
++/* Tezgah: the ESP32-S3 controller has 8 command registers (0x58..0x74, other registers follow)
++ * and numbers the opcodes differently: RSTART 6, WRITE 1, READ 3, STOP 2, END 4. */
++static int esp32_i2c_cmd_count(Esp32I2CState *s)
++{
++    return s->s3 ? 8 : ESP32_I2C_CMD_COUNT;
++}
++
++static int esp32_i2c_is_cmd(Esp32I2CState *s, hwaddr addr)
++{
++    return addr >= A_I2C_CMD && addr < A_I2C_CMD + esp32_i2c_cmd_count(s) * 4;
++}
++
++static int esp32_i2c_opcode(Esp32I2CState *s, uint32_t cmd)
++{
++    int op = FIELD_EX32(cmd, I2C_CMD, OPCODE);
++    if (!s->s3) {
++        return op;
++    }
++    switch (op) {
++    case 6: return I2C_OPCODE_RSTART;
++    case 1: return I2C_OPCODE_WRITE;
++    case 3: return I2C_OPCODE_READ;
++    case 2: return I2C_OPCODE_STOP;
++    case 4: return I2C_OPCODE_END;
++    default: return -1;
++    }
++}
++
+ static void esp32_i2c_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32I2CState * s = Esp32_I2C(obj);
+@@ -52,6 +80,9 @@ static uint64_t esp32_i2c_read(void * opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32I2CState * s = Esp32_I2C(opaque);
+ 
++    if (esp32_i2c_is_cmd(s, addr)) {
++        return s->cmd_reg[(addr - A_I2C_CMD) / 4];
++    }
+     switch(addr) {
+     case A_I2C_CTR:
+         return s->ctr_reg;
+@@ -71,8 +102,6 @@ static uint64_t esp32_i2c_read(void * opaque, hwaddr addr, unsigned int size)
+         return s->int_ena_reg;
+     case A_I2C_INT_ST:
+         return s->int_raw_reg & s->int_ena_reg;
+-    case A_I2C_CMD ... (A_I2C_CMD + ESP32_I2C_CMD_COUNT * 4):
+-        return s->cmd_reg[(addr - A_I2C_CMD) / 4];
+     case A_I2C_TIMEOUT:
+         return s->timeout_reg;
+     case A_I2C_SDA_HOLD:
+@@ -100,6 +129,10 @@ static void esp32_i2c_write(void * opaque, hwaddr addr, uint64_t value, unsigned
+ {
+     Esp32I2CState * s = Esp32_I2C(opaque);
+ 
++    if (esp32_i2c_is_cmd(s, addr)) {
++        s->cmd_reg[(addr - A_I2C_CMD) / 4] = value;
++        return;
++    }
+     switch(addr) {
+     case A_I2C_CTR:
+         if (FIELD_EX32(value, I2C_CTR, MS_MODE) != 1) {
+@@ -137,9 +170,6 @@ static void esp32_i2c_write(void * opaque, hwaddr addr, uint64_t value, unsigned
+         s->int_ena_reg = value;
+         esp32_i2c_update_irq(s);
+         break;
+-    case A_I2C_CMD ... (A_I2C_CMD + ESP32_I2C_CMD_COUNT * 4):
+-        s->cmd_reg[(addr - A_I2C_CMD) / 4] = value;
+-        break;
+     case A_I2C_TIMEOUT:
+         s->timeout_reg = value;
+         break;
+@@ -175,9 +205,9 @@ static void esp32_i2c_write(void * opaque, hwaddr addr, uint64_t value, unsigned
+ static void esp32_i2c_do_transaction(Esp32I2CState * s)
+ {
+     bool stop_or_end = false;
+-    for (int i_cmd = 0; i_cmd < ESP32_I2C_CMD_COUNT && !stop_or_end; ++i_cmd) {
++    for (int i_cmd = 0; i_cmd < esp32_i2c_cmd_count(s) && !stop_or_end; ++i_cmd) {
+         uint32_t cmd = s->cmd_reg[i_cmd];
+-        char opcode = FIELD_EX32(cmd, I2C_CMD, OPCODE);
++        int opcode = esp32_i2c_opcode(s, cmd);
+         switch (opcode) {
+             case I2C_OPCODE_RSTART:
+                 i2c_end_transfer(s->bus);
 diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
 index e72dca0..0eaeb39 100644
 --- a/hw/i2c/meson.build
@@ -855,10 +946,10 @@ index 5e43732..ce9680f 100644
      s->rtc_fastclk = ESP32_FAST_CLK_8M;
      s->soc_clk = ESP32_SOC_CLK_XTAL;
 diff --git a/hw/misc/meson.build b/hw/misc/meson.build
-index 4c2b5b3..2640836 100644
+index 4c2b5b3..e85e1a6 100644
 --- a/hw/misc/meson.build
 +++ b/hw/misc/meson.build
-@@ -145,7 +145,11 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+@@ -145,7 +145,12 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
    'esp32_aes.c',
    'esp32_ledc.c',
    'esp32_flash_enc.c',
@@ -867,7 +958,8 @@ index 4c2b5b3..2640836 100644
 +  'tezgah_clock.c',
 +  'tezgah_esp32_rmt.c',
 +  'tezgah_can.c',
-+  'tezgah_esp32s3_sens.c'
++  'tezgah_esp32s3_sens.c',
++  'tezgah_esp32s3_ledc.c'
  ))
  
  system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
@@ -1358,6 +1450,270 @@ index 0000000..7f07331
 +}
 +
 +type_init(tz_rmt_register_types)
+diff --git a/hw/misc/tezgah_esp32s3_ledc.c b/hw/misc/tezgah_esp32s3_ledc.c
+new file mode 100644
+index 0000000..79a4c36
+--- /dev/null
++++ b/hw/misc/tezgah_esp32s3_ledc.c
+@@ -0,0 +1,258 @@
++/*
++ * Tezgah: ESP32-S3 LED PWM controller (LEDC at 0x60019000; ESP32-S3 TRM chapter "LED PWM Controller"),
++ * enough for ESP-IDF's ledc driver, with the PWM waveform on the pins. Espressif's QEMU has none for the S3
++ * (an unimplemented device reads LEDC_CONF.APB_CLK_SEL as 0, and ledc_ll_get_slow_clk_sel aborts).
++ *
++ * Registers keep what is written. A channel's settings (CONF0 timer and output enable, HPOINT, DUTY) and a
++ * timer's (CONF resolution, divider, pause) take effect at their LOW_SPEED_UPDATE bit, or at
++ * CONF1.DUTY_START for the duty, as on the chip; DUTY_START also raises DUTY_CHNG_END (fades are not
++ * stepped: the target duty applies at once). Each enabled channel plays its waveform in virtual time, one
++ * timer step per edge, and every level change goes out to the GPIO model with its exact virtual time on the
++ * pins whose matrix output selects LEDC_LS_SIG_OUT<ch> (73 + ch). Period = divider / 256 * 2^resolution
++ * ticks of the clock LEDC_CONF.APB_CLK_SEL picks (1: APB 80 MHz, 2: RC_FAST 17.5 MHz, 3: XTAL 40 MHz); high
++ * time = DUTY / 16 ticks of the counter. 0 % stays low, a full duty stays high, a paused timer or a disabled
++ * output holds the idle level.
++ * Not modelled: HPOINT phase, timer overflow counting and interrupts, gamma fades.
++ *
++ * Copyright (c) 2026 Tezgah contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "qemu/module.h"
++#include "qapi/error.h"
++#include "hw/sysbus.h"
++#include "hw/irq.h"
++#include "hw/gpio/esp32_gpio.h"
++#include "hw/misc/tezgah_esp32s3_ledc.h"
++
++#define NCH 8
++#define NTIMER 4
++#define SIG_OUT0 73
++#define R_TIMER(t)   (0xa0 + 8 * (t))
++#define R_INT_RAW    0xc0
++#define R_INT_ST     0xc4
++#define R_INT_ENA    0xc8
++#define R_INT_CLR    0xcc
++#define R_CONF       0xd0
++#define R_DATE       0xfc
++#define CH_UPDATE    (1u << 4)
++#define TIMER_UPDATE (1u << 25)
++#define DUTY_START   (1u << 31)
++
++typedef struct {
++    uint32_t conf0, duty;          /* latched */
++    int level;
++    int64_t t_ps;                  /* virtual time of the next edge */
++    QEMUTimer *timer;
++    struct TzEsp32s3LedcState *s;
++    int ch;
++} TzLedcCh;
++
++struct TzEsp32s3LedcState {
++    SysBusDevice parent_obj;
++    MemoryRegion iomem;
++    qemu_irq irq;
++    uint32_t regs[0x100 / 4];
++    uint32_t timer_conf[NTIMER];   /* latched */
++    TzLedcCh ch[NCH];
++};
++
++static int64_t now_ps(void)
++{
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) * 1000;
++}
++
++static void out(TzLedcCh *c, int level, int64_t ps)
++{
++    if (c->level != level) {
++        c->level = level;
++        esp32_gpio_signal_out(SIG_OUT0 + c->ch, level, ps / 1000);
++    }
++}
++
++/* Period and high time of a channel in ps; false when the output is constant (*level). */
++static bool waveform(TzLedcCh *c, int64_t *period, int64_t *high, int *level)
++{
++    TzEsp32s3LedcState *s = c->s;
++    uint32_t t = s->timer_conf[c->conf0 & 3];
++    static const double clk[4] = {80e6, 80e6, 17.5e6, 40e6};
++    int res = t & 0xf;
++    uint32_t div = (t >> 4) & 0x3ffff;
++    *level = (c->conf0 >> 3) & 1;                     /* IDLE_LV */
++    if (!((c->conf0 >> 2) & 1) || (t >> 22) & 1 || div == 0 || res == 0) {
++        return false;                                 /* output off, timer paused or not set up */
++    }
++    double counts = (double)(1u << res);
++    double duty = (c->duty & 0x7ffff) / 16.0;
++    if (duty <= 0) {
++        *level = 0;
++        return false;
++    }
++    if (duty >= counts) {
++        *level = 1;
++        return false;
++    }
++    double tick_ps = 1e12 / clk[s->regs[R_CONF / 4] & 3] * div / 256.0;
++    *period = (int64_t)(tick_ps * counts + 0.5);
++    *high = (int64_t)(tick_ps * duty + 0.5);
++    return *period > 0 && *high > 0 && *high < *period;
++}
++
++static void restart(TzLedcCh *c)
++{
++    int64_t period, high;
++    int level;
++    timer_del(c->timer);
++    int64_t t = now_ps();
++    if (!waveform(c, &period, &high, &level)) {
++        out(c, level, t);
++        return;
++    }
++    out(c, 1, t);                                     /* a period starts with the rising edge */
++    c->t_ps = t + high;
++    timer_mod_ns(c->timer, c->t_ps / 1000);
++}
++
++static void edge(void *opaque)
++{
++    TzLedcCh *c = opaque;
++    int64_t period, high;
++    int level;
++    if (!waveform(c, &period, &high, &level)) {
++        out(c, level, c->t_ps);
++        return;
++    }
++    if (c->level) {                                   /* falling edge, the next rise ends the period */
++        out(c, 0, c->t_ps);
++        c->t_ps += period - high;
++    } else {
++        out(c, 1, c->t_ps);
++        c->t_ps += high;
++    }
++    timer_mod_ns(c->timer, c->t_ps / 1000);
++}
++
++static void update_irq(TzEsp32s3LedcState *s)
++{
++    qemu_set_irq(s->irq, !!(s->regs[R_INT_RAW / 4] & s->regs[R_INT_ENA / 4]));
++}
++
++static uint64_t ledc_read(void *opaque, hwaddr addr, unsigned size)
++{
++    TzEsp32s3LedcState *s = opaque;
++    if (addr < 0xa0 && addr % 0x14 == 0x10) {         /* CHn_DUTY_R */
++        return s->ch[addr / 0x14].duty & 0x7ffff;
++    }
++    switch (addr) {
++    case R_INT_ST:
++        return s->regs[R_INT_RAW / 4] & s->regs[R_INT_ENA / 4];
++    case R_INT_CLR:
++        return 0;
++    case R_DATE:
++        return 0x19072601;
++    default:
++        return addr < sizeof(s->regs) ? s->regs[addr / 4] : 0;
++    }
++}
++
++static void ledc_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    TzEsp32s3LedcState *s = opaque;
++    if (addr >= sizeof(s->regs)) {
++        return;
++    }
++    if (addr < 0xa0) {
++        int n = addr / 0x14, r = addr % 0x14;
++        TzLedcCh *c = &s->ch[n];
++        if (r == 0x00) {
++            s->regs[addr / 4] = value & ~CH_UPDATE;
++            if (value & CH_UPDATE) {
++                c->conf0 = value;
++                c->duty = s->regs[(n * 0x14 + 0x08) / 4];
++                restart(c);
++            }
++        } else if (r == 0x0c) {
++            s->regs[addr / 4] = value & ~DUTY_START;
++            if (value & DUTY_START) {
++                c->duty = s->regs[(n * 0x14 + 0x08) / 4];
++                s->regs[R_INT_RAW / 4] |= 1u << (4 + n);   /* DUTY_CHNG_END_LSCHn */
++                restart(c);
++            }
++        } else if (r != 0x10) {
++            s->regs[addr / 4] = value;
++        }
++    } else if (addr < R_INT_RAW) {
++        int t = (addr - 0xa0) / 8;
++        if ((addr - 0xa0) % 8 == 0) {
++            s->regs[addr / 4] = value & ~TIMER_UPDATE;
++            /* RST holds the counter at zero; it applies at once, like PAUSE in a running timer */
++            if ((value & TIMER_UPDATE) || ((value ^ s->timer_conf[t]) & (3u << 22))) {
++                s->timer_conf[t] = value & ~TIMER_UPDATE;
++                for (int i = 0; i < NCH; i++) {
++                    if ((s->ch[i].conf0 & 3) == (uint32_t)t) {
++                        restart(&s->ch[i]);
++                    }
++                }
++            }
++        }
++    } else {
++        switch (addr) {
++        case R_INT_CLR:
++            s->regs[R_INT_RAW / 4] &= ~value;
++            break;
++        case R_INT_ST:
++        case R_DATE:
++            break;
++        default:
++            s->regs[addr / 4] = value;
++            break;
++        }
++    }
++    update_irq(s);
++}
++
++static const MemoryRegionOps ledc_ops = {
++    .read = ledc_read,
++    .write = ledc_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 4,
++    .valid.max_access_size = 4,
++};
++
++static void ledc_init(Object *obj)
++{
++    TzEsp32s3LedcState *s = TZ_ESP32S3_LEDC(obj);
++    memory_region_init_io(&s->iomem, obj, &ledc_ops, s, TYPE_TZ_ESP32S3_LEDC, 0x1000);
++    sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
++    sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq);
++    for (int i = 0; i < NCH; i++) {
++        s->ch[i].s = s;
++        s->ch[i].ch = i;
++        s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, edge, &s->ch[i]);
++    }
++}
++
++DeviceState *tz_esp32s3_ledc_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq)
++{
++    DeviceState *dev = qdev_new(TYPE_TZ_ESP32S3_LEDC);
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
++    memory_region_add_subregion_overlap(sys_mem, base, sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0), 1);
++    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
++    return dev;
++}
++
++static const TypeInfo ledc_info = {
++    .name = TYPE_TZ_ESP32S3_LEDC,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(TzEsp32s3LedcState),
++    .instance_init = ledc_init,
++};
++
++static void ledc_register(void)
++{
++    type_register_static(&ledc_info);
++}
++
++type_init(ledc_register)
 diff --git a/hw/misc/tezgah_esp32s3_sens.c b/hw/misc/tezgah_esp32s3_sens.c
 new file mode 100644
 index 0000000..6148a91
@@ -1844,6 +2200,351 @@ index f47bfca..ece1b13 100644
  }
  
  static void esp32_spi_realize(DeviceState *dev, Error **errp)
+diff --git a/hw/ssi/meson.build b/hw/ssi/meson.build
+index 30f1a87..5def29b 100644
+--- a/hw/ssi/meson.build
++++ b/hw/ssi/meson.build
+@@ -13,6 +13,7 @@ system_ss.add(when: 'CONFIG_IMX', if_true: files('imx_spi.c'))
+ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_spi.c'))
+ system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('esp32c3_spi.c'))
+ system_ss.add(when: 'CONFIG_XTENSA_ESP32S3', if_true: files('esp32s3_spi.c'))
++system_ss.add(when: 'CONFIG_XTENSA_ESP32S3', if_true: files('tezgah_esp32s3_gpspi.c'))
+ system_ss.add(when: 'CONFIG_IBEX', if_true: files('ibex_spi_host.c'))
+ system_ss.add(when: 'CONFIG_BCM2835_SPI', if_true: files('bcm2835_spi.c'))
+ system_ss.add(when: 'CONFIG_PNV_SPI', if_true: files('pnv_spi.c'))
+diff --git a/hw/ssi/tezgah_esp32s3_gpspi.c b/hw/ssi/tezgah_esp32s3_gpspi.c
+new file mode 100644
+index 0000000..3083b3c
+--- /dev/null
++++ b/hw/ssi/tezgah_esp32s3_gpspi.c
+@@ -0,0 +1,327 @@
++/*
++ * Tezgah: ESP32-S3 general-purpose SPI master (GP-SPI2 at 0x60024000, GP-SPI3 at 0x60025000; ESP32-S3 TRM
++ * chapter "SPI Controller"), enough for ESP-IDF's spi_master. Espressif's QEMU maps only SPI1 (the flash).
++ *
++ * Writing CMD.USR runs one transaction at once: the command phase (USER.USR_COMMAND, USER2 value, sent low
++ * byte first), the address phase (USER.USR_ADDR, ADDR sent from bit 31 down), then the data phase of
++ * MS_DLEN + 1 bits. Full duplex (USER.DOUTDIN) exchanges MOSI and MISO bytes together; half duplex sends
++ * the MOSI phase, then reads the MISO phase. Data comes from W0..W15 (DATA_BUF, 64 bytes) or, when
++ * DMA_CONF.DMA_TX_ENA is set, from the GDMA out channel bound to this unit; received data goes to W0..W15
++ * or the GDMA in channel (DMA_RX_ENA). Then DMA_INT_RAW.TRANS_DONE is set and the interrupt follows
++ * DMA_INT_ENA. CMD.UPDATE clears itself (spi_ll_apply_config waits for it).
++ *
++ * The bytes go to a device-model process over a chardev (tezgah-spi<host>-<pin>...; tezgah/bridge.py,
++ * SpiBusServer), with the same lines as the ESP32 model: "C GPIO<pin> <level>" for chip-select changes
++ * (GPIO-driven, from the GPIO model's output hook, or the unit's own CSx while a transaction runs) and
++ * "X <hex bytes>" -> "<hex>" per phase.
++ * Not modelled: dummy cycles, dual/quad/octal modes, LSB-first bit order, segmented transfers, slave mode.
++ *
++ * Copyright (c) 2026 Tezgah contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/log.h"
++#include "qemu/module.h"
++#include "qapi/error.h"
++#include "hw/sysbus.h"
++#include "hw/irq.h"
++#include "chardev/char-fe.h"
++#include "exec/address-spaces.h"
++#include "hw/gpio/esp32_gpio.h"
++#include "hw/dma/esp_gdma.h"
++#include "hw/ssi/tezgah_esp32s3_gpspi.h"
++
++#define R_CMD        0x00
++#define R_ADDR       0x04
++#define R_USER       0x10
++#define R_USER1      0x14
++#define R_USER2      0x18
++#define R_MS_DLEN    0x1c
++#define R_MISC       0x20
++#define R_DMA_CONF   0x30
++#define R_INT_ENA    0x34
++#define R_INT_CLR    0x38
++#define R_INT_RAW    0x3c
++#define R_INT_ST     0x40
++#define R_INT_SET    0x44
++#define R_DATA_BUF   0x98
++#define R_DATE       0xf0
++
++#define CMD_UPDATE   (1u << 23)
++#define CMD_USR      (1u << 24)
++#define USER_DOUTDIN (1u << 0)
++#define USER_MOSI    (1u << 27)
++#define USER_MISO    (1u << 28)
++#define USER_ADDR    (1u << 30)
++#define USER_COMMAND (1u << 31)
++#define DMA_RX_ENA   (1u << 27)
++#define DMA_TX_ENA   (1u << 28)
++#define INT_TRANS_DONE (1u << 12)
++
++#define IOMUX_BASE   0x60009000
++
++struct TzEsp32s3GpspiState {
++    SysBusDevice parent_obj;
++    MemoryRegion iomem;
++    qemu_irq irq;
++    uint32_t regs[0x100 / 4];
++    int host;
++    ESPGdmaState *gdma;
++    CharBackend chr;
++    bool tz;
++    int pins[16];
++    int npins;
++};
++
++static TzEsp32s3GpspiState *tz_units[2];
++
++static void tz_pin_hook(int pin, int level)
++{
++    for (int u = 0; u < 2; u++) {
++        TzEsp32s3GpspiState *s = tz_units[u];
++        for (int i = 0; s && s->tz && i < s->npins; i++) {
++            if (s->pins[i] == pin) {
++                char line[32];
++                int n = snprintf(line, sizeof(line), "C GPIO%d %d\n", pin, level ? 1 : 0);
++                qemu_chr_fe_write_all(&s->chr, (const uint8_t *)line, n);
++            }
++        }
++    }
++}
++
++/* One phase: n bytes out (NULL: zeros) and in (NULL: dropped); 0xFF comes back when nothing listens. */
++static void phase(TzEsp32s3GpspiState *s, const uint8_t *tx, uint8_t *rx, int n)
++{
++    if (n <= 0) {
++        return;
++    }
++    int got = 0, hi = -1;
++    if (s->tz) {
++        char *line = g_malloc(3 * n + 3);
++        int p = 1;
++        line[0] = 'X';
++        for (int i = 0; i < n; i++) {
++            p += sprintf(line + p, " %02X", tx ? tx[i] : 0);
++        }
++        line[p++] = '\n';
++        bool ok = qemu_chr_fe_write_all(&s->chr, (const uint8_t *)line, p) == p;
++        g_free(line);
++        while (ok) {
++            uint8_t c;
++            if (qemu_chr_fe_read_all(&s->chr, &c, 1) != 1) {
++                qemu_log_mask(LOG_GUEST_ERROR, "tezgah_esp32s3_gpspi: model not reachable\n");
++                break;
++            }
++            if (c == '\n') {
++                break;
++            }
++            int v = g_ascii_xdigit_value(c);
++            if (v < 0) {
++                continue;
++            }
++            if (hi < 0) {
++                hi = v;
++            } else {
++                if (rx && got < n) {
++                    rx[got] = hi << 4 | v;
++                }
++                got++;
++                hi = -1;
++            }
++        }
++    }
++    for (int i = got; rx && i < n; i++) {
++        rx[i] = 0xFF;
++    }
++}
++
++/* The unit's own chip selects: while a transaction runs, each enabled CSx (MISC.CSx_DIS clear) goes low on
++ * the pins whose matrix output selects it, and on the IO_MUX pin of CS0 (GP-SPI2: GPIO10, function 4). */
++static void hw_cs(TzEsp32s3GpspiState *s, int level)
++{
++    static const int sig2[6] = {110, 111, 112, 113, 114, 115};
++    static const int sig3[6] = {71, 72, 127, -1, -1, -1};
++    const int *sig = s->host == 2 ? sig2 : sig3;
++    if (!s->tz) {
++        return;
++    }
++    for (int i = 0; i < 6; i++) {
++        if (sig[i] < 0 || (s->regs[R_MISC / 4] & (1u << i))) {
++            continue;
++        }
++        int pins[8];
++        int n = esp32_gpio_pins_of_signal(sig[i], pins, 8);
++        if (i == 0 && s->host == 2 && n < 8) {
++            uint32_t mux = 0;
++            address_space_read(&address_space_memory, IOMUX_BASE + 4 + 4 * 10, MEMTXATTRS_UNSPECIFIED, &mux, 4);
++            if (((le32_to_cpu(mux) >> 12) & 7) == 4) {
++                pins[n++] = 10;
++            }
++        }
++        for (int k = 0; k < n; k++) {
++            tz_pin_hook(pins[k], level);
++        }
++    }
++}
++
++static bool gdma_chan(TzEsp32s3GpspiState *s, int dir, uint32_t *chan)
++{
++    return s->gdma && esp_gdma_get_channel_periph(s->gdma, s->host == 2 ? GDMA_SPI2 : GDMA_SPI3, dir, chan);
++}
++
++static void transaction(TzEsp32s3GpspiState *s)
++{
++    uint32_t user = s->regs[R_USER / 4], user1 = s->regs[R_USER1 / 4], user2 = s->regs[R_USER2 / 4];
++    uint32_t conf = s->regs[R_DMA_CONF / 4];
++    uint8_t *buf = (uint8_t *)&s->regs[R_DATA_BUF / 4];
++    int cmd_n = (user & USER_COMMAND) ? (int)((user2 >> 28) + 8) / 8 : 0;
++    int addr_n = (user & USER_ADDR) ? (int)(((user1 >> 27) & 0x1f) + 8) / 8 : 0;
++    int n = (int)((s->regs[R_MS_DLEN / 4] & 0x3ffff) + 8) / 8;
++    bool mosi = user & USER_MOSI, miso = user & USER_MISO;
++    uint32_t out_ch = 0, in_ch = 0;
++    bool dma_out = mosi && (conf & DMA_TX_ENA) && gdma_chan(s, ESP_GDMA_OUT_IDX, &out_ch);
++    bool dma_in = miso && (conf & DMA_RX_ENA) && gdma_chan(s, ESP_GDMA_IN_IDX, &in_ch);
++    if (!dma_out && !dma_in) {
++        n = MIN(n, 64);               /* W0..W15 only */
++    }
++    uint8_t cmd[2], addr[4];
++    for (int i = 0; i < cmd_n && i < 2; i++) {
++        cmd[i] = (user2 & 0xffff) >> (8 * i);
++    }
++    for (int i = 0; i < addr_n && i < 4; i++) {
++        addr[i] = s->regs[R_ADDR / 4] >> (24 - 8 * i);
++    }
++    uint8_t *tx = g_malloc0(MAX(n, 1)), *rx = g_malloc0(MAX(n, 1));
++    if (mosi) {
++        if (dma_out) {
++            esp_gdma_read_channel(s->gdma, out_ch, tx, n);
++        } else {
++            memcpy(tx, buf, MIN(n, 64));
++        }
++    }
++    hw_cs(s, 0);
++    phase(s, cmd, NULL, MIN(cmd_n, 2));
++    phase(s, addr, NULL, MIN(addr_n, 4));
++    if ((user & USER_DOUTDIN) || !mosi || !miso) {
++        if (mosi || miso) {
++            phase(s, mosi ? tx : NULL, rx, n);
++        }
++    } else {
++        phase(s, tx, NULL, n);
++        phase(s, NULL, rx, n);
++    }
++    hw_cs(s, 1);
++    if (miso) {
++        if (dma_in) {
++            esp_gdma_write_channel(s->gdma, in_ch, rx, n);
++        } else {
++            memcpy(buf, rx, MIN(n, 64));
++        }
++    }
++    g_free(tx);
++    g_free(rx);
++}
++
++static void update_irq(TzEsp32s3GpspiState *s)
++{
++    qemu_set_irq(s->irq, !!(s->regs[R_INT_RAW / 4] & s->regs[R_INT_ENA / 4]));
++}
++
++static uint64_t gpspi_read(void *opaque, hwaddr addr, unsigned size)
++{
++    TzEsp32s3GpspiState *s = opaque;
++    switch (addr) {
++    case R_INT_ST:
++        return s->regs[R_INT_RAW / 4] & s->regs[R_INT_ENA / 4];
++    case R_INT_CLR:
++    case R_INT_SET:
++        return 0;
++    case R_DATE:
++        return 0x2101040;
++    default:
++        return addr < sizeof(s->regs) ? s->regs[addr / 4] : 0;
++    }
++}
++
++static void gpspi_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    TzEsp32s3GpspiState *s = opaque;
++    switch (addr) {
++    case R_CMD:
++        s->regs[0] = value & ~(CMD_UPDATE | CMD_USR);
++        if (value & CMD_USR) {
++            transaction(s);
++            s->regs[R_INT_RAW / 4] |= INT_TRANS_DONE;
++        }
++        break;
++    case R_INT_CLR:
++        s->regs[R_INT_RAW / 4] &= ~value;
++        break;
++    case R_INT_SET:
++        s->regs[R_INT_RAW / 4] |= value;
++        break;
++    case R_INT_ST:
++    case R_DATE:
++        break;
++    default:
++        if (addr < sizeof(s->regs)) {
++            s->regs[addr / 4] = value;
++        }
++        break;
++    }
++    update_irq(s);
++}
++
++static const MemoryRegionOps gpspi_ops = {
++    .read = gpspi_read,
++    .write = gpspi_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 4,
++    .valid.max_access_size = 4,
++};
++
++static void gpspi_init(Object *obj)
++{
++    TzEsp32s3GpspiState *s = TZ_ESP32S3_GPSPI(obj);
++    memory_region_init_io(&s->iomem, obj, &gpspi_ops, s, TYPE_TZ_ESP32S3_GPSPI, 0x1000);
++    sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
++    sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq);
++}
++
++DeviceState *tz_esp32s3_gpspi_create(MemoryRegion *sys_mem, hwaddr base, int host, void *gdma, qemu_irq irq)
++{
++    DeviceState *dev = qdev_new(TYPE_TZ_ESP32S3_GPSPI);
++    TzEsp32s3GpspiState *s = TZ_ESP32S3_GPSPI(dev);
++    s->host = host;
++    s->gdma = gdma;
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
++    memory_region_add_subregion_overlap(sys_mem, base, sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0), 1);
++    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
++    tz_units[host == 2 ? 0 : 1] = s;
++    return dev;
++}
++
++void tz_esp32s3_gpspi_connect(DeviceState *dev, Chardev *chr, const int *pins, int npins)
++{
++    TzEsp32s3GpspiState *s = TZ_ESP32S3_GPSPI(dev);
++    qemu_chr_fe_init(&s->chr, chr, &error_abort);
++    s->tz = true;
++    s->npins = MIN(npins, (int)ARRAY_SIZE(s->pins));
++    memcpy(s->pins, pins, s->npins * sizeof(int));
++    esp32_gpio_output_hook = tz_pin_hook;
++}
++
++static const TypeInfo gpspi_info = {
++    .name = TYPE_TZ_ESP32S3_GPSPI,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(TzEsp32s3GpspiState),
++    .instance_init = gpspi_init,
++};
++
++static void gpspi_register(void)
++{
++    type_register_static(&gpspi_info);
++}
++
++type_init(gpspi_register)
 diff --git a/hw/timer/esp32_timg.c b/hw/timer/esp32_timg.c
 index f0f0d64..29bd297 100644
 --- a/hw/timer/esp32_timg.c
@@ -2142,7 +2843,7 @@ index e000470..f966030 100644
      esp32_machine_init_openeth(ss);
  
 diff --git a/hw/xtensa/esp32s3.c b/hw/xtensa/esp32s3.c
-index 4a24a04..613ed4c 100644
+index 4a24a04..267db63 100644
 --- a/hw/xtensa/esp32s3.c
 +++ b/hw/xtensa/esp32s3.c
 @@ -22,6 +22,9 @@
@@ -2155,7 +2856,27 @@ index 4a24a04..613ed4c 100644
  #include "hw/qdev-properties.h"
  
  #include "qemu/osdep.h"
-@@ -447,6 +450,11 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+@@ -64,6 +67,11 @@
+ #include "hw/misc/esp32s3_xts_aes.h"
+ #include "hw/misc/esp32s3_pms.h"
+ #include "hw/net/can/esp32s3_twai.h"
++#include "hw/i2c/esp32_i2c.h"   /* Tezgah: I2C controllers in S3 mode */
++#include "hw/ssi/tezgah_esp32s3_gpspi.h"
++#include "hw/misc/tezgah_esp32s3_ledc.h"
++#include "chardev/char.h"
++#include "hw/qdev-properties-system.h"
+ 
+ #include "cpu_esp32s3.h"
+ 
+@@ -125,6 +133,7 @@ typedef struct Esp32s3SocState {
+     ESP32S3GPIOState gpio;
+     Esp32s3RngState rng;
+     Esp32S3TWAIState twai;
++    Esp32I2CState i2c[2];   /* Tezgah */
+ 
+     Esp32s3RtcCntlState rtc_cntl;
+ 
+@@ -447,6 +456,11 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
  
      /* TWAI realization */
      {
@@ -2167,7 +2888,73 @@ index 4a24a04..613ed4c 100644
          /* Initialize and realize the TWAI device */
          sysbus_realize(SYS_BUS_DEVICE(&s->twai), &error_fatal);
          MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->twai), 0);
-@@ -668,6 +676,16 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -455,6 +469,33 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+         sysbus_connect_irq(SYS_BUS_DEVICE(&s->twai), 0,
+                           qdev_get_gpio_in(intmatrix_dev, ETS_TWAI_INTR_SOURCE));
+     }
++
++    /* Tezgah: LED PWM controller, waveforms on the pins (hw/misc/tezgah_esp32s3_ledc.c) */
++    tz_esp32s3_ledc_create(sys_mem, DR_REG_LEDC_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_LEDC_INTR_SOURCE));
++
++    /* Tezgah: the two I2C controllers (the ESP32 model in S3 mode), each with one bridge to an
++     * external device model per chardev named tezgah-i2c<bus>-<addr> (see hw/i2c/tezgah_i2c_bridge.c) */
++    for (int i = 0; i < 2; i++) {
++        const hwaddr i2c_base[] = { DR_REG_I2C_EXT_BASE, DR_REG_I2C1_EXT_BASE };
++        s->i2c[i].s3 = true;
++        sysbus_realize(SYS_BUS_DEVICE(&s->i2c[i]), &error_fatal);
++        memory_region_add_subregion_overlap(sys_mem, i2c_base[i],
++                                            sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->i2c[i]), 0), 1);
++        sysbus_connect_irq(SYS_BUS_DEVICE(&s->i2c[i]), 0,
++                           qdev_get_gpio_in(intmatrix_dev, ETS_I2C_EXT0_INTR_SOURCE + i));
++        I2CBus *b = I2C_BUS(qdev_get_child_bus(DEVICE(&s->i2c[i]), "i2c"));
++        for (int addr = 0x08; addr < 0x78; addr++) {
++            char id[32];
++            snprintf(id, sizeof(id), "tezgah-i2c%d-%02x", i, addr);
++            Chardev *chr = qemu_chr_find(id);
++            if (!chr) {
++                continue;
++            }
++            I2CSlave *bdev = i2c_slave_new("tezgah-i2c-bridge", addr);
++            qdev_prop_set_chr(DEVICE(bdev), "chardev", chr);
++            i2c_slave_realize_and_unref(bdev, b, &error_fatal);
++        }
++    }
+ }
+ 
+ 
+@@ -549,6 +590,8 @@ static void esp32s3_soc_init(Object *obj)
+     qdev_init_gpio_in_named(DEVICE(s), esp32s3_clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);
+ 
+     object_initialize_child(obj, "twai", &s->twai, TYPE_ESP32S3_TWAI);
++    object_initialize_child(obj, "i2c0", &s->i2c[0], TYPE_ESP32_I2C);
++    object_initialize_child(obj, "i2c1", &s->i2c[1], TYPE_ESP32_I2C);
+ 
+     object_initialize_child(obj, "sdmmc", &s->sdmmc, TYPE_DWC_SDMMC);
+ }
+@@ -600,6 +643,22 @@ static void esp32s3_soc_add_unimp_device(MemoryRegion *dest, const char* name, h
+     g_free(name_apb);
+ }
+ 
++/* Tezgah: chardev tezgah-spi<host>-<pin>[-<pin>...] -> bridge of GP-SPI<host> (2 or 3) */
++static int tezgah_s3_spi_attach(Object *child, void *opaque)
++{
++    DeviceState **gpspi = opaque;
++    const char *id = object_get_canonical_path_component(child);
++    int host, pins[16], n = 0;
++    if (!id || sscanf(id, "tezgah-spi%d", &host) != 1 || host < 2 || host > 3) {
++        return 0;
++    }
++    for (const char *p = strchr(id + strlen("tezgah-spi"), '-'); p && n < 16; p = strchr(p + 1, '-')) {
++        pins[n++] = atoi(p + 1);
++    }
++    tz_esp32s3_gpspi_connect(gpspi[host - 2], CHARDEV(child), pins, n);
++    return 0;
++}
++
+ static void esp32s3_machine_init(MachineState *machine)
+ {
+     DriveInfo *dinfo = drive_get(IF_MTD, 0, 0);
+@@ -668,6 +727,16 @@ static void esp32s3_machine_init(MachineState *machine)
      /* Initialize OpenCores Ethernet controller now sicne it requires the interrupt matrix */
      esp32s3_init_openeth(ss);
  
@@ -2184,7 +2971,7 @@ index 4a24a04..613ed4c 100644
      /* USB Serial JTAG realization */
      {
          sysbus_realize(SYS_BUS_DEVICE(&ss->jtag), &error_fatal);
-@@ -770,9 +788,15 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -770,9 +839,15 @@ static void esp32s3_machine_init(MachineState *machine)
  
      /* GPIO realization */
      {
@@ -2200,14 +2987,37 @@ index 4a24a04..613ed4c 100644
      }
  
      {
-@@ -870,6 +894,7 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -807,6 +882,16 @@ static void esp32s3_machine_init(MachineState *machine)
+                            qdev_get_gpio_in(intmatrix_dev, ETS_SHA_INTR_SOURCE));
+     }
+ 
++    /* Tezgah: GP-SPI2/3 masters, each with a bridge for a chardev named tezgah-spi<host>-<cs pins> */
++    {
++        DeviceState *gpspi[2];
++        gpspi[0] = tz_esp32s3_gpspi_create(sys_mem, DR_REG_SPI2_BASE, 2, ESP_GDMA(&ss->gdma),
++                                           qdev_get_gpio_in(intmatrix_dev, ETS_SPI2_INTR_SOURCE));
++        gpspi[1] = tz_esp32s3_gpspi_create(sys_mem, DR_REG_SPI3_BASE, 3, ESP_GDMA(&ss->gdma),
++                                           qdev_get_gpio_in(intmatrix_dev, ETS_SPI3_INTR_SOURCE));
++        object_child_foreach(container_get(object_get_root(), "/chardevs"), tezgah_s3_spi_attach, gpspi);
++    }
++
+     /* AES realization */
+     {
+         ss->aes.parent.gdma = ESP_GDMA(&ss->gdma);
+@@ -870,7 +955,12 @@ static void esp32s3_machine_init(MachineState *machine)
      }
  
      esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
+-    esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.iomux", DR_REG_IO_MUX_BASE, 0x2000);
 +    tezgah_esp32s3_sens_init(sys_mem, DR_REG_SENS_BASE);   /* Tezgah: ADC calibration at start-up */
-     esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.iomux", DR_REG_IO_MUX_BASE, 0x2000);
++    {   /* Tezgah: IO_MUX keeps what is written (the GP-SPI bridge reads MCU_SEL of GPIO10, FSPICS0) */
++        MemoryRegion *iomux = g_new(MemoryRegion, 1);
++        memory_region_init_ram(iomux, NULL, "esp32s3.iomux", 0x2000, &error_fatal);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_IO_MUX_BASE, iomux, 0);
++    }
  
      
+     esp32s3_machine_init_sd(ss);
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
 index 163b41a..73120be 100644
 --- a/include/hw/gpio/esp32_gpio.h
@@ -2259,6 +3069,18 @@ index 163b41a..73120be 100644
 +void esp32_gpio_signal_out(int signal, int level, int64_t ns);
 +/* Tezgah: the pins whose FUNC_OUT_SEL selects this peripheral output signal (at most max); their count. */
 +int esp32_gpio_pins_of_signal(int signal, int *pins, int max);
+diff --git a/include/hw/i2c/esp32_i2c.h b/include/hw/i2c/esp32_i2c.h
+index b17dc75..e2ca133 100644
+--- a/include/hw/i2c/esp32_i2c.h
++++ b/include/hw/i2c/esp32_i2c.h
+@@ -38,6 +38,7 @@ typedef struct Esp32I2CState {
+     uint32_t stop_hold_reg;
+     uint32_t stop_setup_reg;
+     uint32_t cmd_reg[ESP32_I2C_CMD_COUNT];
++    bool s3;   /* Tezgah: ESP32-S3 layout (8 command registers, other opcode values); set before realize */
+ } Esp32I2CState;
+ 
+ 
 diff --git a/include/hw/misc/esp32_rtc_cntl.h b/include/hw/misc/esp32_rtc_cntl.h
 index 32c240e..3adb0c2 100644
 --- a/include/hw/misc/esp32_rtc_cntl.h
@@ -2371,6 +3193,22 @@ index 0000000..d43616f
 +#define TYPE_TZ_ESP32_RMT "tezgah.esp32.rmt"
 +typedef struct TzEsp32RmtState TzEsp32RmtState;
 +#define TZ_ESP32_RMT(obj) OBJECT_CHECK(TzEsp32RmtState, (obj), TYPE_TZ_ESP32_RMT)
+diff --git a/include/hw/misc/tezgah_esp32s3_ledc.h b/include/hw/misc/tezgah_esp32s3_ledc.h
+new file mode 100644
+index 0000000..76e1083
+--- /dev/null
++++ b/include/hw/misc/tezgah_esp32s3_ledc.h
+@@ -0,0 +1,10 @@
++/* Tezgah: ESP32-S3 LED PWM controller (hw/misc/tezgah_esp32s3_ledc.c). SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++#include "qom/object.h"
++#include "hw/irq.h"
++
++#define TYPE_TZ_ESP32S3_LEDC "tezgah.esp32s3.ledc"
++typedef struct TzEsp32s3LedcState TzEsp32s3LedcState;
++#define TZ_ESP32S3_LEDC(obj) OBJECT_CHECK(TzEsp32s3LedcState, (obj), TYPE_TZ_ESP32S3_LEDC)
++
++DeviceState *tz_esp32s3_ledc_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq);
 diff --git a/include/hw/misc/tezgah_esp32s3_sens.h b/include/hw/misc/tezgah_esp32s3_sens.h
 new file mode 100644
 index 0000000..59b6669
@@ -2432,6 +3270,25 @@ index dcf9bc8..3cc76c1 100644
  REG32(SPI_EXT0, 0xF0)
  REG32(SPI_EXT1, 0xF4)
  REG32(SPI_EXT2, 0xF8)
+diff --git a/include/hw/ssi/tezgah_esp32s3_gpspi.h b/include/hw/ssi/tezgah_esp32s3_gpspi.h
+new file mode 100644
+index 0000000..c44518d
+--- /dev/null
++++ b/include/hw/ssi/tezgah_esp32s3_gpspi.h
+@@ -0,0 +1,13 @@
++/* Tezgah: ESP32-S3 general-purpose SPI master (hw/ssi/tezgah_esp32s3_gpspi.c). SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++#include "qom/object.h"
++#include "chardev/char.h"
++
++#define TYPE_TZ_ESP32S3_GPSPI "tezgah.esp32s3.gpspi"
++typedef struct TzEsp32s3GpspiState TzEsp32s3GpspiState;
++#define TZ_ESP32S3_GPSPI(obj) OBJECT_CHECK(TzEsp32s3GpspiState, (obj), TYPE_TZ_ESP32S3_GPSPI)
++
++/* host: 2 (GP-SPI2, FSPI) or 3 (GP-SPI3); gdma: the SoC's GDMA (ESPGdmaState *), for DMA transfers. */
++DeviceState *tz_esp32s3_gpspi_create(MemoryRegion *sys_mem, hwaddr base, int host, void *gdma, qemu_irq irq);
++/* Sends the bus to a device-model process (same line protocol as the ESP32 SPI bridge, esp32_spi.c). */
++void tz_esp32s3_gpspi_connect(DeviceState *dev, Chardev *chr, const int *pins, int npins);
 diff --git a/include/hw/timer/esp32_timg.h b/include/hw/timer/esp32_timg.h
 index dbf554a..83309a5 100644
 --- a/include/hw/timer/esp32_timg.h

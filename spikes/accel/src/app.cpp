@@ -5,7 +5,10 @@
 #include <lis3dh.h>
 
 namespace {
-#if defined(ESP_PLATFORM)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+constexpr vr::I2cBus kI2c{0, 8, 9};
+constexpr vr::PinId kInt1 = 4;
+#elif defined(ESP_PLATFORM)
 constexpr vr::I2cBus kI2c{0, 21, 22};
 constexpr vr::PinId kInt1 = 4;
 #else

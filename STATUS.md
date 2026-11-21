@@ -60,6 +60,8 @@
   example passes on ESP32 and Nucleo-F446RE.
 - S2-18: ESP32-S3 machine (run control, GPIO with interrupts, TWAI, Ethernet, watchdog, start-up fix); five
   Verino examples pass on it.
+- S2-19: ESP32-S3 I2C (ESP32 model in S3 mode), GP-SPI2/3 with GDMA and LEDC with waveforms on the pins;
+  accel, spi and pwm-hz spikes pass on esp32s3. Still missing there: RMT, ADC readings.
 
 ## Open questions
 

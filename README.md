@@ -17,5 +17,6 @@ python -m tezgah run spikes/bme280/scenario.yaml   # report in spikes/bme280/.te
 
 - Design: [docs/design.md](docs/design.md)
 - Lessons from Verino: [docs/lessons.md](docs/lessons.md)
+- More STM32 chips and other Arm vendors on Renode (research): [docs/renode-platforms.md](docs/renode-platforms.md)
 - Plan: [docs/plan/S0.md](docs/plan/S0.md) · status: [STATUS.md](STATUS.md)
 - First spike: [spikes/renode-stm32](spikes/renode-stm32) (needs `VERINO_DIR` and `RENODE`)

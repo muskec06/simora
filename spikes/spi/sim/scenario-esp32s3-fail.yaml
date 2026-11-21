@@ -1,0 +1,20 @@
+# Twin: the ADC's chip select wired to GPIO8, not the GPIO9 the firmware drives: must fail at step 5
+board:
+  name: esp32s3-spi
+  engine: qemu
+  machine: esp32s3
+  parts:
+    - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+    - {name: adc, model: mcp3008, bus: spi2, cs: GPIO8, set: {vref_v: 3.3, ch0_v: 1.65}}
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH id ef 40 16', within: 2s}
+  - expect: {uart: 'FLASH read vr!', within: 500ms, new: false}   # printed with the ID line
+  - expect: {spi: {device: flash, write: [0x02, 0x00, 0x10, 0x00, 0x76, 0x72, 0x21]}}
+  - expect: {uart: 'FLASH sector sum 1011840', within: 500ms, new: false}   # 4 KiB read in one transfer
+  - expect: {uart: 'ADC ch0 512 1650', within: 1s}
+  - at: 2s
+    set: {adc: {ch0_v: 3.0}}
+  - expect: {uart: 'ADC ch0 930 2997', within: 500ms}
+  - expect: {spi: {device: adc, write: [0x01, 0x80, 0x00]}}
