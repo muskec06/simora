@@ -72,6 +72,8 @@
   G071RB, G0B1RE.
 - S2-23: STM32L4 rules in the generator (Tezgah L4 RCC model, IWDG on L4, PWR/FLASH_ACR read back); seven
   Verino examples and spikes pass on a generated STM32L476RG. Chips with data now include L432KC, L452RE, L476RG.
+- S2-24: channel DMA model for F1, G0 and L4 (requests read from the peripheral, DMAMUX/CSELR need no model);
+  Verino's SPI and UART receive DMA pass on generated F103, G071 and L476.
 
 ## Open questions
 

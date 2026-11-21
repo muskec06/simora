@@ -461,3 +461,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   first line ("after power-on") caught it; scenarios that check a reset reason are worth running on every family.
 - `pio run` does not rebuild a library when only a header changed: delete the env's build folder after editing
   a header-only part of Verino before trusting a scenario result.
+
+## Channel DMA (2026-11-21, S2-24)
+- Reading the request from the register block CPAR points at made one DMA model serve three families and both
+  request routers (DMAMUX, CSELR): routing is the firmware's business, readiness is the peripheral's.
+- A passing scenario does not show which path ran: Verino falls back to polled SPI and interrupt-driven UART
+  receive when no DMA channel is free. Taking the DMA model out of the platform and seeing the scenario fail is
+  the cheap proof that the DMA path is the one under test.

@@ -239,6 +239,19 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             w.add(low, f"DMA.TezgahStm32F4Dma @ sysbus {p['address']:#x}")
             for ch in range(8):
                 w.irq(low, ch, irq_of(p, f"CH{ch}"))
+        elif kind == "bdma" and fam in ("f1", "g0", "l4"):   # channel DMA (Stm32ChannelDma.cs)
+            spis = [q["address"] for q in periph.values() if q.get("kind") == "spi" and q["name"].startswith("SPI")]
+            usarts = [q for q in periph.values() if q.get("kind") == "usart" and q.get("block") == "USART"]
+            old_ip = [q["address"] for q in usarts if (q.get("version") or "") in ("v1", "v2")]
+            new_ip = [q["address"] for q in usarts if (q.get("version") or "") not in ("v1", "v2")]
+            chans = sorted(int(k[2:]) for k in p.get("irqs", {}) if re.fullmatch(r"CH\d", k)) or [7]
+            hexes = lambda xs: " ".join(f"{a:#x}" for a in sorted(xs))
+            w.add(low, f"DMA.TezgahStm32ChannelDma @ sysbus {p['address']:#x}", f"channels: {max(chans)}",
+                  f'spi: "{hexes(spis)}"', f'usart: "{hexes(old_ip)}"', f'usart3: "{hexes(new_ip)}"')
+            for ch in chans:
+                w.irq(low, ch - 1, irq_of(p, f"CH{ch}"))
+        elif kind == "dmamux":   # routing only: the channel DMA reads requests from the peripherals
+            w.add(low, f"Memory.MappedMemory @ sysbus {p['address']:#x}", "size: 0x400")
         elif kind == "adc" and name == "ADC1" and fam == "f4":
             w.add("adc1", f"Analog.TezgahStm32F4Adc @ sysbus {p['address']:#x}")
             w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))

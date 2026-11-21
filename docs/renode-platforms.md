@@ -84,3 +84,5 @@ the models; the result is as good as the model coverage of that family.
   family needs its rule set (RCC model, SPI series, reset values, start-up pieces) and a check run; a new chip of
   a supported family needs only `python -m tezgah.stm32gen --import <chip>.json`.
 - Update (S2-23): STM32L4 added as a family (new RCC model, the rest from existing Renode models).
+- Update (S2-24): F1, G0 and L4 DMA through Tezgah's channel DMA model in place of Renode's STM32G0DMA /
+  STM32LDMA (which move a block at once, ahead of the peripheral).

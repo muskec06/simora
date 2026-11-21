@@ -117,3 +117,19 @@ def test_l476():
 def test_l432_has_no_i2c2():
     text = generate("STM32L432KC")
     assert "i2c1:" in text and "i2c3:" in text and "i2c2:" not in text and "timer3:" not in text
+
+
+def test_channel_dma():
+    """S2-24: F1, G0 and L4 get Tezgah's channel DMA, told which SPI / USART register blocks to read requests from."""
+    f1 = block(generate("STM32F103C8"), "dma1")
+    assert "TezgahStm32ChannelDma" in f1 and "channels: 7" in f1
+    assert 'spi: "0x40003800 0x40013000"' in f1 and 'usart: "0x40004400 0x40004800 0x40013800"' in f1
+    assert 'usart3: ""' in f1 and "0 -> nvic@11" in f1
+    g0 = generate("STM32G071RB")
+    d = block(g0, "dma1")
+    assert 'usart: ""' in d and 'usart3: "0x40004400 0x40004800 0x40004c00 0x40013800"' in d
+    assert "0 -> nvic@9" in d and "1 -> nvicInput10@0" in d and "3 -> nvicInput11@0" in d   # shared lines
+    assert "Memory.MappedMemory @ sysbus 0x40020800" in block(g0, "dmamux1")   # routing only
+    l4 = generate("STM32L476RG")
+    assert "TezgahStm32ChannelDma @ sysbus 0x40020400" in block(l4, "dma2")
+    assert "TezgahStm32F4Dma" in block(generate("STM32F411CE"), "dma1")   # F4 keeps its stream model
