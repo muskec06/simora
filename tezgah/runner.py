@@ -530,8 +530,19 @@ class Run:
                 self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
+                absent = e.get("absent", False)   # uart only (schema): no such line for the whole 'within'
                 while True:
                     ok, detail = self._expect(e, mark, tm)
+                    if absent and ok:
+                        r.update(step=_describe(st), result="fail", at_s=detail["at_s"], seen=[detail["line"]],
+                                 hint="the line came although the step expects it not to")
+                        failed = True
+                        break
+                    if absent and (self.vt - start >= within - 1e-9 or self.vt >= self.timeout - 1e-9):
+                        r.update(step=_describe(st), result="pass" if self.vt - start >= within - 1e-9 else "fail",
+                                 at_s=round(self.vt, 3))
+                        failed = failed or r["result"] == "fail"
+                        break
                     if ok:
                         r.update(step=_describe(st), result="pass", **detail)
                         break
@@ -550,7 +561,8 @@ def _describe(st: dict) -> str:
     if "expect" in st:
         e = st["expect"]
         if "uart" in e:
-            return f"uart /{e['uart']}/" + (f" within {e['within']}" if "within" in e else "")
+            return ("no " if e.get("absent") else "") + f"uart /{e['uart']}/" + (
+                (" for " if e.get("absent") else " within ") + str(e["within"]) if "within" in e else "")
         if "pwm" in e:
             w = e["pwm"]
             return f"pwm {w['pin']}" + (f" duty {w['duty']}" if "duty" in w else "") + (f" hz {w['hz']}" if "hz" in w else "")

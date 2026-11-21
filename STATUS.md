@@ -50,9 +50,13 @@
 - S2-08: W5500 Ethernet model on the SPI bridge (TCP to services, UDP handlers, DHCP, cable input); Verino's
   net_http and net_time run on BlackPill + W5500 with the same scenarios' services as on ESP32.
 
+- S2-14: watchdogs and reset reasons on both engines (Tezgah IWDG + RCC reset flags for Renode; QEMU's TIMG
+  watchdog as is); `expect: {uart, absent: true}` for "no restart"; Verino's watchdog example passes.
+
 ## Open questions
 
 - Public name (T-007), checked before S2.
+- Repository visibility: the maintainer plans a private repository for Tezgah (2026-11-21, to decide later).
 - Paid side: decide at the end of S2 with usage data (docs/s0-findings.md).
 - Network flakiness (2026-11-20): explained and fixed: with icount sleep=off the guest's timeouts expired
   while the host started the forwarding helper; network boards now run sleep=on (docs/lessons.md).

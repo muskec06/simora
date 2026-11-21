@@ -17,6 +17,7 @@ def test_seconds():
 
 def test_describe():
     assert runner._describe({"expect": {"uart": "T=1", "within": "1s"}}) == "uart /T=1/ within 1s"
+    assert runner._describe({"expect": {"uart": "boot", "absent": True, "within": "3s"}}) == "no uart /boot/ for 3s"
     assert runner._describe({"expect": {"i2c": {"device": "bme280", "write": [0xF4, 0x27]}}}) == "i2c bme280 write F4 27"
     assert runner._describe({"set": {"bme280": {"temperature_c": 30}}}) == "set bme280.temperature_c=30"
 

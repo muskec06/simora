@@ -431,7 +431,26 @@
         "new": {
           "type": "boolean",
           "description": "only lines after the step starts (default true)"
+        },
+        "absent": {
+          "type": "boolean",
+          "description": "pass when no such line comes for the whole 'within' time (default false); needs 'within'"
         }
+      },
+      "if": {
+        "properties": {
+          "absent": {
+            "const": true
+          }
+        },
+        "required": [
+          "absent"
+        ]
+      },
+      "then": {
+        "required": [
+          "within"
+        ]
       }
     },
     "expect_i2c": {

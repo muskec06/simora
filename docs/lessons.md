@@ -381,3 +381,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   Keeping the list of commands the host sent (report: ble_hci_commands) found it in one run.
 - What looked like a hang was a short scenario: lock-free traces (esp_rom_printf) showed the main loop alive and
   the missing GAP event, which pointed at the controller, not the firmware.
+
+## Reset reasons (2026-11-21, S2-14)
+- A model that restarts the machine is only half a reset: the firmware also reads why it started. Renode's
+  STM32F4_RCC returns CSR's power-on flags after every reset, so watchdog and software restarts looked like
+  power-ons. State that survives a reset on the chip (reset flags, SBF, RTC flags) has to live in an object
+  that is not reset with the machine, and reach the firmware through read hooks on the peripheral that owns it.
+- A watchdog test needs a "nothing happens" check: the runner had only "this line comes"; `absent` waits the
+  whole time and fails on the first match.
+

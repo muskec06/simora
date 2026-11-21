@@ -45,3 +45,11 @@ def test_f4_pwr_for_standby():
     text = platform_copy("pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000\n", "stm32f4.repl", {})
     assert text == "pwr: Miscellaneous.TezgahStm32F4Pwr @ sysbus 0x40007000\n"
     assert "STM32_PWR" in platform_copy("pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000\n", "stm32g0.repl", {})
+
+
+def test_f4_iwdg_with_reset_flags():
+    src = ("iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000\n    frequency: 32000\n    windowOption: false\n"
+           "    defaultPrescaler: 0x4\n\nrtc: Timers.STM32F4_RTC @ sysbus 0x40002800\n    AlarmIRQ -> nvic@41\n")
+    text = platform_copy(src, "stm32f4.repl", {})
+    assert text.startswith("iwdg: Timers.TezgahStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n\nrtc:")
+    assert "AlarmIRQ -> nvic@41" in text and "windowOption" not in text

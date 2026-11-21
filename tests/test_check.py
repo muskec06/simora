@@ -282,3 +282,12 @@ def test_timer_hz_only_on_renode(tmp_path):
         s["board"].update(engine="qemu", machine="esp32", timer_hz=1000000); s["board"].pop("platform"); s["board"].pop("uart")
         s["board"].pop("parts")
     assert any("timer_hz" in p for p in problems_for(tmp_path, esp))
+
+
+def test_absent_uart_needs_within():
+    good = {"expect": {"uart": "boot", "absent": True, "within": "2s"}}
+    bad = {"expect": {"uart": "boot", "absent": True}}
+    sc = {"board": {"name": "b", "engine": "qemu", "machine": "esp32"}, "firmware": "f.elf", "steps": [good]}
+    assert schema_problems(sc, "scenario") == []
+    sc["steps"] = [bad]
+    assert any("within" in p for p in schema_problems(sc, "scenario"))

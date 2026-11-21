@@ -26,6 +26,7 @@ G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
 STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
 STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
 STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
+STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
@@ -68,11 +69,14 @@ class Renode:
             if name == "stm32f4.repl":   # Tezgah's DMA and PWR (STANDBY)
                 self.cmd(f"include @{STM32F4_DMA}")
                 self.cmd(f"include @{STM32F4_PWR}")
+                self.cmd(f"include @{STM32_IWDG}")
             if name == "stm32g0.repl":   # Tezgah's G0 EXTI
                 self.cmd(f"include @{STM32G0_EXTI}")
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
+        if name == "stm32f4.repl":   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
+            self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
             repl = STM32F4_SYSCFG.read_text().replace("0x40013800", SYSCFG_AT[name])
@@ -247,6 +251,8 @@ def platform_copy(text: str, name: str, board: dict) -> str:
     if name == "stm32f4.repl":
         text = text.replace("DMA.STM32DMA", "DMA.TezgahStm32F4Dma")
         text = text.replace("Miscellaneous.STM32_PWR @", "Miscellaneous.TezgahStm32F4Pwr @")
+        text = re.sub(r"iwdg: Timers\.STM32_IndependentWatchdog @ sysbus 0x40003000\n([ \t]+\w+:.*\n)*",
+                      "iwdg: Timers.TezgahStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n", text)
     if name == "stm32g0.repl":
         text = re.sub(r"exti: IRQControllers\.STM32F4_EXTI @ sysbus 0x40021800\n(\s+\w+:.*\n)*",
                       "exti: IRQControllers.TezgahStm32G0Exti @ sysbus 0x40021800\n", text)
