@@ -66,6 +66,10 @@
   kept on timer pins, per-model I2C read-ahead; three examples and three spikes pass on it.
 - S2-21: STM32F103 (Blue Pill) for Verino's stand-alone mode: Tezgah F1 RCC model, IWDG, SPI, FLASH_ACR and
   bit-band aliases added to the platform copy; three examples and three spikes pass on it.
+- S2-22: STM32 platforms generated from stm32-data (`platform: stm32:<CHIP>`, `tezgah/stm32gen.py`, rules for
+  F1, F4, G0). All 62 STM32 scenarios run on generated platforms; F103 gains CAN; STM32F401RE added from data
+  alone (three Verino examples pass). Chips with data: F103C8/RB, F401CC/CE/RE, F405RG, F411CE, F446RE,
+  G071RB, G0B1RE.
 
 ## Open questions
 

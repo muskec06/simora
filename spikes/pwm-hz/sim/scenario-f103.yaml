@@ -2,7 +2,7 @@
 board:
   name: bluepill-f103c8-pwm-hz
   engine: renode
-  platform: platforms/cpus/stm32f103.repl
+  platform: stm32:STM32F103C8
   uart: usart1
   timer_hz: 72000000
   systick_hz: 72000000              # Verino runs the F103 at 72 MHz

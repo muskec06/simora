@@ -21,7 +21,7 @@
     },
     "platform": {
       "type": "string",
-      "description": "renode: platform description, e.g. platforms/cpus/stm32f4.repl"
+      "description": "renode: stm32:<CHIP> for a platform generated from stm32-data (e.g. stm32:STM32F411CE; python -m tezgah.stm32gen --list), or a platform description file, e.g. platforms/cpus/stm32l151.repl"
     },
     "uart": {
       "type": "string",
@@ -57,12 +57,12 @@
     "timer_hz": {
       "type": "integer",
       "minimum": 1000,
-      "description": "renode: clock of the STM32 timers (Renode's platform files fix one; Verino's F411 setup runs them at 100000000)"
+      "description": "renode: clock of the STM32 timers, fixed when the platform is made (default 10000000; Verino's F411 setup runs them at 100000000)"
     },
     "systick_hz": {
       "type": "integer",
       "minimum": 1000,
-      "description": "renode: SysTick clock, which Renode's platform files fix (stm32g0.repl: 72 MHz); set it to the core clock the firmware runs at so HAL_GetTick keeps time (G0 after reset: 16000000, L1: 2097000)"
+      "description": "renode: SysTick clock, fixed when the platform is made (default 72000000); set it to the core clock the firmware runs at so HAL_GetTick keeps time (G0 after reset: 16000000, L1: 2097000). Generated STM32 platforms also clock their USARTs (v3+) from it"
     },
     "serve": {
       "type": "array",

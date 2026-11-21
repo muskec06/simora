@@ -79,3 +79,7 @@ the models; the result is as good as the model coverage of that family.
 - Update (S2-21): F103 done. stm32f103.repl needed an RCC model, the IWDG, SPI units, a FLASH_ACR that reads back
   and the bit-band aliases, and its SVD download removed. F1's remapped pins (no AF numbers) are handled in
   Verino's generator and backend, not in Renode.
+- Update (S2-22): the generator exists (`tezgah/stm32gen.py`, `platform: stm32:<CHIP>`), with rules for F1, F4
+  and G0; all STM32 scenarios run on its output, and STM32F401RE was added from its data file alone. A new
+  family needs its rule set (RCC model, SPI series, reset values, start-up pieces) and a check run; a new chip of
+  a supported family needs only `python -m tezgah.stm32gen --import <chip>.json`.

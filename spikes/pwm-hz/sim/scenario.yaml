@@ -2,7 +2,7 @@
 board:
   name: blackpill-pwm-hz
   engine: renode
-  platform: platforms/cpus/stm32f4.repl
+  platform: stm32:STM32F411CE
   uart: usart1
   timer_hz: 100000000
   systick_hz: 100000000             # Verino runs the F411 at 100 MHz (Renode: 72 MHz)

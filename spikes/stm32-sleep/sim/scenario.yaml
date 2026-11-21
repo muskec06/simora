@@ -5,9 +5,9 @@
 board:
   name: blackpill-sleep
   engine: renode
-  platform: platforms/cpus/stm32f4.repl
+  platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000             # Verino runs the F411 at 100 MHz (Renode's platform: 72 MHz)
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
 firmware: ../.pio/build/blackpill_f411ce/firmware.elf
 timeout: 8s
 steps:

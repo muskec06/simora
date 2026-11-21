@@ -1,7 +1,7 @@
 // Tezgah: STM32G0 EXTI (RM0444 chapter 13) for Renode. Renode's stm32g0.repl places the F4 EXTI model
 // there, whose registers do not match the G0 (its own comment says so): STM32Cube's HAL then sets edges in
 // what the model takes for IMR, and no GPIO interrupt reaches the NVIC. renode.py loads this file with
-// `include @Stm32G0Exti.cs` and puts it in a copy of the platform:
+// `include @Stm32G0Exti.cs` and puts it in the platform (generated, tezgah/stm32gen.py, or a copy of Renode's):
 //   exti: IRQControllers.TezgahStm32G0Exti @ sysbus 0x40021800
 // Inputs 0-33 are the direct lines (RTC, I2C wake-up, ...), as in the platform file. GPIO pins come in on
 // their own inputs, 64 + 16 * port + pin (port A = 0), so each port has its own lines and EXTICR picks

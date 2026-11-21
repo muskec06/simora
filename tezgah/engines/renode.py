@@ -64,28 +64,31 @@ class Renode:
         self.cmd('mach create "tezgah"')
         platform = board["platform"]
         name = Path(platform).name
-        if name in ("stm32f4.repl", "stm32g0.repl", "stm32f103.repl") or board.get("timer_hz") or board.get("systick_hz"):
+        from ..stm32gen import HAND_FILES, family_of, generate
+        family = family_of(platform)   # "f4", "g0", "f1" or None
+        generated = str(platform).startswith("stm32:")
+        if family:   # Tezgah's models these platforms use
+            for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC),
+                       "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG),
+                       "f1": (STM32F1_RCC, STM32_IWDG)}[family]:
+                if cs != STM32F4_ADC or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
+                    self.cmd(f"include @{cs}")
+        if generated:   # S2-22: generated from stm32-data, Tezgah's models already in (tezgah/stm32gen.py)
+            name = f"{platform[6:].upper()}.repl"
+            platform = out / name
+            platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz")))
+            self.adc = family == "f4"
+        elif name in HAND_FILES or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
             text = platform_copy(src.read_text(), name, board)
-            if name == "stm32f4.repl":   # Tezgah's DMA and PWR (STANDBY)
-                self.cmd(f"include @{STM32F4_DMA}")
-                self.cmd(f"include @{STM32F4_PWR}")
-                self.cmd(f"include @{STM32_IWDG}")
-            if name == "stm32g0.repl":   # Tezgah's G0 EXTI and RCC
-                self.cmd(f"include @{STM32G0_EXTI}")
-                self.cmd(f"include @{STM32G0_RCC}")
-                self.cmd(f"include @{STM32_IWDG}")
-            if name == "stm32f103.repl":   # Tezgah's F1 RCC and IWDG (the platform has neither)
-                self.cmd(f"include @{STM32F1_RCC}")
-                self.cmd(f"include @{STM32_IWDG}")
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
-        if name in ("stm32f4.repl", "stm32g0.repl", "stm32f103.repl"):   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
+        if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
-        if name in SYSCFG_AT:   # EXTI through SYSCFG (all ports, not only A)
+        if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
             repl = STM32F4_SYSCFG.read_text().replace("0x40013800", SYSCFG_AT[name])
             if name == "stm32f4.repl":

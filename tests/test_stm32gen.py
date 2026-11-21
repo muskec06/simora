@@ -1,0 +1,98 @@
+"""Platforms generated from stm32-data (tezgah/stm32gen.py, S2-22)."""
+import re
+
+import pytest
+
+from tezgah.stm32gen import chips, family_of, generate
+
+
+def block(text, name):
+    m = re.search(rf"(?ms)^{name}: .*?(?=^\S|\Z)", text)
+    assert m, f"no block {name}"
+    return m.group(0)
+
+
+def test_every_chip_generates():
+    assert len(chips()) >= 8
+    for c in chips():
+        text = generate(c)
+        assert "nvic: IRQControllers.NVIC" in text and "iwdg: Timers.TezgahStm32Iwdg" in text
+        assert f"// {c} " in text
+
+
+def test_family_of():
+    assert family_of("stm32:STM32F103C8") == "f1"
+    assert family_of("stm32:STM32F411CE") == "f4"
+    assert family_of("stm32:STM32G071RB") == "g0"
+    assert family_of("platforms/cpus/stm32f4.repl") == "f4"
+    assert family_of("platforms/cpus/stm32l151.repl") is None
+    assert family_of("stm32:STM32XX99") is None
+
+
+def test_unknown_chip():
+    with pytest.raises(ValueError, match="no stm32-data for STM32F999"):
+        generate("STM32F999")
+
+
+def test_f103():
+    text = generate("STM32F103C8", timer_hz=72000000, systick_hz=72000000)
+    assert "size: 0x10000" in block(text, "flash") and "size: 0x5000" in block(text, "sram")
+    assert "TezgahStm32F1Rcc" in text and "f1: true" in block(text, "iwdg") and "frequency: 40000" in text
+    assert "systickFrequency: 72000000" in text and "frequency: 72000000" in block(text, "timer2")
+    assert "gpioPorts: [gpioPortA, gpioPortB, gpioPortC, gpioPortD, gpioPortE, gpioPortF, gpioPortG]" in text
+    assert "bitbandPeripherals" in text and "Memory.MappedMemory @ sysbus 0x40022000" in text   # FLASH_ACR
+    assert "series: STM32Series.F4" in block(text, "spi1")
+    # F1 pins: the timer number in place of an AF number; partial remap pins included (PB10 = TIM2_CH3)
+    assert "2 -> gpioPortA#02@2 | gpioPortB#10@2" in block(text, "timer2")
+    assert "initialLimit: 0xffff" in block(text, "timer2")   # TIM2 is 16 bits on F1
+    assert "STMCAN" in block(text, "can1")   # the bxCAN Renode's own F103 file leaves out
+
+
+def test_f411_wiring():
+    text = generate("STM32F411CE")
+    # EXTI 5-9 and 10-15 share NVIC lines: one CombinedInput each, as on the chip
+    assert "numberOfInputs: 5\n    -> nvic@23" in block(text, "nvicInput23")
+    assert "numberOfInputs: 6\n    -> nvic@40" in block(text, "nvicInput40")
+    # TIM1_BRK_TIM9: timer1's break interrupt and timer9 share line 24
+    assert "BreakInterrupt -> nvicInput24@0" in block(text, "timer1")
+    assert "IRQ -> nvicInput24@1" in block(text, "timer9")
+    assert "initialLimit: 0xffffffff" in block(text, "timer2")
+    # one block per pin with every input it feeds: SYSCFG (EXTI), timer inputs, STANDBY wake-up
+    assert "    0 -> syscfg#0@0 | timer2@0 | timer5@0 | pwr@0" in block(text, "gpioPortA")
+    assert "WakeupIRQ -> exti@22 | pwr@1" in block(text, "rtc")
+    assert "22 -> nvic@3" in block(text, "exti")   # RTC_WKUP
+    assert "TezgahStm32F4Dma" in block(text, "dma2") and "TezgahStm32F4Adc" in block(text, "adc1")
+    assert "can1" not in text   # the F411 has no CAN
+
+
+def test_g071():
+    text = generate("STM32G071RB", systick_hz=64000000)
+    assert "TezgahStm32G0Exti" in block(text, "exti") and "TezgahStm32G0Rcc" in text
+    assert "    5 -> exti@69 | timer2@1" not in text
+    assert "    1 -> exti@65 | timer2@1" in block(text, "gpioPortA")   # PA1: EXTI input and TIM2_CH2
+    assert "modeResetValue: 0xebffffff" in block(text, "gpioPortA")
+    assert "STM32F7_USART" in block(text, "usart1") and "frequency: 64000000" in block(text, "usart1")
+    assert "STM32F7_I2C" in block(text, "i2c1")
+    # USART3, USART4 and LPUART1 share line 29
+    assert "IRQ -> nvicInput29@0" in block(text, "usart3") and "IRQ -> nvicInput29@1" in block(text, "usart4")
+    assert "series: STM32Series.G0" in block(text, "spi2")
+    assert "bitband" not in text   # Cortex-M0+
+
+
+def test_unsupported_family(tmp_path, monkeypatch):
+    import json
+    import tezgah.stm32gen as g
+    monkeypatch.setattr(g, "DATA", tmp_path)
+    (tmp_path / "STM32L476RG.json").write_text(json.dumps({"name": "STM32L476RG", "family": "STM32L4"}))
+    with pytest.raises(ValueError, match="family STM32L4 has no Tezgah rules"):
+        generate("STM32L476RG")
+
+
+def test_check_names_a_missing_chip(tmp_path):
+    from tezgah.check import check
+    sc = tmp_path / "s.yaml"
+    sc.write_text("board: {name: b, engine: renode, platform: 'stm32:STM32F999ZZ', uart: usart1}\n"
+                  "firmware: fw.elf\nsteps:\n  - expect: {uart: 'hi', within: 1s}\n")
+    (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
+    problems = check(sc)[2]
+    assert any("board.platform: no stm32-data for STM32F999ZZ" in p for p in problems), problems

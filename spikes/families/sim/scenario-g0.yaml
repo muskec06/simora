@@ -3,7 +3,7 @@
 board:
   name: nucleo-g071rb
   engine: renode
-  platform: platforms/cpus/stm32g0.repl
+  platform: stm32:STM32G071RB
   uart: usart2
   systick_hz: 16000000   # core clock after reset; HAL_GetTick runs on SysTick
 firmware: ../.pio/build/g0/firmware.elf

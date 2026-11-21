@@ -1,0 +1,343 @@
+"""Renode platform descriptions for STM32 chips, generated from stm32-data (S2-22).
+
+Renode's models follow an IP block version, not a chip, so a chip's platform can be put together from its
+peripheral list: base addresses, register block versions, interrupt numbers and timer pins come from
+embassy-rs/stm32-data-generated (Apache-2.0 or MIT, derived from ST's CubeMX database), kept in compact form in
+tezgah/chipdata/stm32/<CHIP>.json. Each supported family has a short rule set below: which Renode or Tezgah
+model serves each block, the clock (RCC) model, reset values, and the pieces a family needs for the HAL to get
+through its start-up (FLASH_ACR read back, bit-band aliases on Cortex-M3/M4). Everything is wired in the
+peripheral's own block, interrupts shared by several sources through a CombinedInput, so no later block replaces
+a connection made earlier (docs/lessons.md).
+
+Use in a scenario:   board: {platform: "stm32:STM32F103C8", ...}
+Print one:           python -m tezgah.stm32gen STM32F103C8
+Import chip files:   python -m tezgah.stm32gen --import STM32F103C8.json ...   (downloaded stm32-data chip files)
+"""
+import argparse
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent / "chipdata" / "stm32"
+FAMILIES = {"STM32F1": "f1", "STM32F4": "f4", "STM32G0": "g0"}
+CPU = {"cm0": "cortex-m0", "cm0p": "cortex-m0", "cm3": "cortex-m3", "cm4": "cortex-m4", "cm7": "cortex-m7"}
+# Renode's hand-written platform files and the family each one serves (the older path, renode.platform_copy).
+HAND_FILES = {"stm32f4.repl": "f4", "stm32g0.repl": "g0", "stm32f103.repl": "f1"}
+# System memory (UID, flash size, calibration values) read back as zeros instead of bus errors, below the option
+# bytes: F4 0x1FFF0000-0x1FFFC000 (option bytes at 0x1FFFC000 belong to the flash controller), F1 up to
+# 0x1FFFF800, G0 up to 0x1FFF7800.
+SYSMEM = {"f4": (0x1FFF0000, 0xC000), "f1": (0x1FFFF000, 0x800), "g0": (0x1FFF0000, 0x7800)}
+# GPIO reset values the HAL relies on (SWD pins in their alternate function; G0 pins reset to analog mode).
+GPIO_RESET = {
+    "f4": {"A": (0xA8000000, 0x0C000000, 0x64000000), "B": (0x00000280, 0x000000C0, 0x00000100)},
+    "g0": {"A": (0xEBFFFFFF, 0x0C000000, 0x24000000), "*": (0xFFFFFFFF, 0, 0)},
+}
+# EXTI lines beyond the 16 GPIO lines, by the interrupt they reach (when the chip has it).
+EXTI_EXTRA = {"f4": {16: "PVD", 17: "RTC_Alarm", 18: "OTG_FS_WKUP", 22: "RTC_WKUP"},
+              "f1": {16: "PVD", 17: "RTC_Alarm", 18: "USBWakeUp"}}
+TIMER_OUT = {"BRK": "BreakInterrupt", "UP": "UpdateInterrupt", "TRG": "TriggerInterrupt",
+             "COM": "CommutationInterrupt", "CC": "CaptureCompareInterrupt"}
+CAN_OUT = {"TX": 0, "RX0": 1, "RX1": 2, "SCE": 3}   # Renode STMCAN outputs
+
+
+def chips() -> list:
+    return sorted(p.stem for p in DATA.glob("STM32*.json"))
+
+
+def load(chip: str) -> dict:
+    path = DATA / f"{chip.upper()}.json"
+    if not path.exists():
+        near = [c for c in chips() if c.startswith(chip.upper()[:9])] or chips()
+        raise ValueError(f"no stm32-data for {chip} (have: {', '.join(near)}; add one with "
+                         f"python -m tezgah.stm32gen --import)")
+    return json.loads(path.read_text())
+
+
+def family_of(platform: str):
+    """The Tezgah family key ("f4", "g0", "f1") of a board's platform, or None."""
+    platform = str(platform)
+    if platform.startswith("stm32:"):
+        try:
+            return FAMILIES.get(load(platform[6:])["family"])
+        except ValueError:
+            return None
+    return HAND_FILES.get(Path(platform).name)
+
+
+class Wiring:
+    """Blocks of a .repl with their connections; NVIC inputs with several sources get a CombinedInput."""
+
+    def __init__(self):
+        self.blocks = {}                 # name -> header and property lines
+        self.links = defaultdict(list)   # (block, output) -> targets; output "" is the default one
+        self.irqs = defaultdict(list)    # NVIC line -> [(block, output)]
+
+    def add(self, name, header, *props):
+        self.blocks[name] = [header, *[f"    {p}" for p in props]]
+
+    def link(self, block, output, target):
+        if target not in self.links[(block, str(output))]:
+            self.links[(block, str(output))].append(target)
+
+    def irq(self, block, output, number):
+        if number is not None and (block, str(output)) not in self.irqs[number]:
+            self.irqs[number].append((block, str(output)))
+
+    def text(self) -> str:
+        for n, srcs in sorted(self.irqs.items()):
+            if len(srcs) == 1:
+                self.link(*srcs[0], f"nvic@{n}")
+                continue
+            self.add(f"nvicInput{n}", "Miscellaneous.CombinedInput @ none", f"numberOfInputs: {len(srcs)}")
+            self.link(f"nvicInput{n}", "", f"nvic@{n}")
+            for i, src in enumerate(srcs):
+                self.link(*src, f"nvicInput{n}@{i}")
+        out = []
+        for name, lines in self.blocks.items():
+            out.append(f"{name}: {lines[0]}")
+            out += lines[1:]
+            for (block, output), targets in self.links.items():
+                if block == name:
+                    out.append(f"    {output + ' ' if output else ''}-> {' | '.join(targets)}")
+            out.append("")
+        return "\n".join(out)
+
+
+def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
+    """The platform description of a chip, with Tezgah's models put in."""
+    d = load(chip)
+    fam = FAMILIES.get(d["family"])
+    if fam is None:
+        raise ValueError(f"{d['name']}: family {d['family']} has no Tezgah rules yet "
+                         f"(supported: {', '.join(sorted(FAMILIES))})")
+    irqn = d["interrupts"]
+    periph = {p["name"]: p for p in d["peripherals"]}
+    w = Wiring()
+    skipped = []
+
+    def irq_of(p, signal):
+        name = p.get("irqs", {}).get(signal)
+        return irqn.get(name) if name else None
+
+    # Memory: flash (banks, without OTP), RAM in contiguous runs, system memory.
+    flash = [m for m in d["memory"] if m["kind"] == "flash" and 0x08000000 <= m["address"] < 0x09000000]
+    w.add("flash", "Memory.MappedMemory @ sysbus 0x08000000",
+          f"size: {max(m['address'] + m['size'] for m in flash) - 0x08000000:#x}")
+    runs = []
+    for m in sorted((m for m in d["memory"] if m["kind"] == "ram"), key=lambda m: m["address"]):
+        if runs and runs[-1][0] + runs[-1][1] == m["address"]:
+            runs[-1][1] += m["size"]
+        else:
+            runs.append([m["address"], m["size"]])
+    for i, (addr, size) in enumerate(runs):
+        w.add("sram" if addr == 0x20000000 else f"ram{i}", f"Memory.MappedMemory @ sysbus {addr:#x}", f"size: {size:#x}")
+    w.add("sysmem", f"Memory.MappedMemory @ sysbus {SYSMEM[fam][0]:#x}", f"size: {SYSMEM[fam][1]:#x}")
+    if fam == "f4":
+        w.add("flash_controller", "MTD.STM32F4_FlashController @ {\n        sysbus "
+              f"{periph['FLASH']['address']:#x};\n        sysbus new Bus.BusMultiRegistration "
+              '{ address: 0x1FFFC000; size: 0x100; region: "optionBytes" }\n    }', "flash: flash")
+    elif fam == "g0":
+        w.add("flash_controller", f"MTD.STM32F4_FlashController @ sysbus {periph['FLASH']['address']:#x}", "flash: flash")
+    else:   # F1: FLASH_ACR must read back the wait states, or HAL_RCC_ClockConfig fails and SYSCLK stays at 8 MHz
+        w.add("flash_controller", f"Memory.MappedMemory @ sysbus {periph['FLASH']['address']:#x}", "size: 0x400")
+
+    # Core.
+    w.add("nvic", "IRQControllers.NVIC @ sysbus 0xE000E000",
+          f"priorityMask: {(0xFF << (8 - d['nvic_priority_bits'])) & 0xFF:#x}",
+          f"systickFrequency: {int(systick_hz or 72000000)}")
+    w.link("nvic", "IRQ", "cpu@0")
+    w.add("cpu", "CPU.CortexM @ sysbus", f'cpuType: "{CPU[d["core"]]}"', "nvic: nvic")
+    if fam in ("f1", "f4"):   # the HAL sets RCC and other bits through the bit-band aliases
+        w.add("bitbandPeripherals", "Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>", "peripheralBase: 0x40000000")
+        w.add("bitbandSram", "Miscellaneous.BitBanding @ sysbus <0x22000000, +0x200000>", "peripheralBase: 0x20000000")
+
+    # Clocks, power, watchdog.
+    rcc = periph["RCC"]["address"]
+    if fam == "f4":
+        w.add("rcc", f"Miscellaneous.STM32F4_RCC @ sysbus {rcc:#x}", "rtcPeripheral: rtc")
+        w.add("pwr", f"Miscellaneous.TezgahStm32F4Pwr @ sysbus {periph['PWR']['address']:#x}")
+    elif fam == "g0":
+        w.add("rcc", f"Miscellaneous.TezgahStm32G0Rcc @ sysbus {rcc:#x}")
+    else:
+        w.add("rcc", f"Miscellaneous.TezgahStm32F1Rcc @ sysbus {rcc:#x}")
+    w.add("iwdg", f"Timers.TezgahStm32Iwdg @ sysbus {periph['IWDG']['address']:#x}",
+          f"frequency: {40000 if fam == 'f1' else 32000}", *(["g0: true"] if fam == "g0" else []),
+          *(["f1: true"] if fam == "f1" else []))
+
+    # EXTI and the GPIO ports.
+    exti = periph["EXTI"]
+    ports = sorted(n[4] for n in periph if re.fullmatch(r"GPIO[A-K]", n))
+    if fam == "f1":   # Renode's AFIO takes ports A-G; the F1 die places them every 0x400 from 0x40010800
+        for i, port in enumerate("ABCDEFG"):
+            periph.setdefault(f"GPIO{port}", {"address": 0x40010800 + 0x400 * i})
+        ports = list("ABCDEFG")
+    if fam == "g0":
+        w.add("exti", f"IRQControllers.TezgahStm32G0Exti @ sysbus {exti['address']:#x}")
+    else:
+        extra = {line: irqn[name] for line, name in EXTI_EXTRA[fam].items() if name in irqn}
+        w.add("exti", f"IRQControllers.STM32F4_EXTI @ sysbus {exti['address']:#x}",
+              f"numberOfOutputLines: {max([19 if fam == 'f1' else 24, *[n + 1 for n in extra]])}")
+        for line, n in extra.items():
+            w.irq("exti", line, n)
+    for line in range(16):
+        w.irq("exti", line, irq_of(exti, f"EXTI{line}"))
+    pin_links = defaultdict(list)   # (port, pin) -> targets of one GPIO input
+    for port in ports:
+        base = periph[f"GPIO{port}"]["address"]
+        if fam == "f1":
+            w.add(f"gpioPort{port}", f"GPIOPort.STM32F1GPIOPort @ sysbus <{base:#x}, +0x400>")
+            continue
+        props = ["numberOfAFs: 16"]
+        reset = GPIO_RESET.get(fam, {}).get(port) or GPIO_RESET.get(fam, {}).get("*")
+        if reset:
+            props = [f"modeResetValue: {reset[0]:#010x}", f"outputSpeedResetValue: {reset[1]:#010x}",
+                     f"pullUpPullDownResetValue: {reset[2]:#010x}", *props]
+        w.add(f"gpioPort{port}", f"GPIOPort.STM32_GPIOPort @ sysbus <{base:#x}, +0x400>", *props)
+        for pin in range(16):   # GPIO -> EXTI: through SYSCFG (F4) or the G0 EXTI's own per-port inputs
+            p = ord(port) - ord("A")
+            pin_links[(port, pin)].append(f"exti@{64 + 16 * p + pin}" if fam == "g0" else f"syscfg#{p}@{pin}")
+    if fam == "f4":
+        w.add("syscfg", f"Miscellaneous.STM32_SYSCFG @ sysbus {periph['SYSCFG']['address']:#x}")
+        w.link("syscfg", "[0-15]", "exti@[0-15]")
+    if fam == "f1":
+        w.add("afio", f"GPIOPort.STM32F1AFIO @ sysbus {periph['AFIO']['address']:#x}",
+              f"gpioPorts: [{', '.join(f'gpioPort{p}' for p in ports)}]")
+        w.link("afio", "[0-15]", "exti@[0-15]")
+
+    # Serial buses.
+    for name, p in sorted(periph.items(), key=lambda kv: kv[1]["address"]):
+        kind, ver, low = p.get("kind"), p.get("version") or "", name.lower()
+        if kind == "usart" and p.get("block") == "USART":
+            if ver in ("v1", "v2"):
+                w.add(low, f"UART.STM32_UART @ sysbus <{p['address']:#x}, +0x100>")
+            else:
+                w.add(low, f"UART.STM32F7_USART @ sysbus {p['address']:#x}",
+                      f"frequency: {int(systick_hz or 200000000)}")
+            w.irq(low, "" if ver in ("v1", "v2") else "IRQ", irq_of(p, "GLOBAL"))
+        elif kind == "spi" and name.startswith("SPI"):
+            w.add(low, f"SPI.STM32SPI @ sysbus {p['address']:#x}", f"series: STM32Series.{'G0' if fam == 'g0' else 'F4'}")
+            w.irq(low, "IRQ", irq_of(p, "GLOBAL"))
+        elif kind == "i2c":
+            w.add(low, f"I2C.{'STM32F1_I2C' if ver == 'v1' else 'STM32F7_I2C'} @ sysbus {p['address']:#x}")
+            w.irq(low, "EventInterrupt", irq_of(p, "EV"))
+            if ver == "v1":
+                w.irq(low, "ErrorInterrupt", irq_of(p, "ER"))
+        elif kind == "can" and ver == "bxcan":
+            cname = "can1" if name == "CAN" else low
+            w.add(cname, f"CAN.STMCAN @ sysbus <{p['address']:#x}, +0x400>", *(["master: can1"] if cname != "can1" else []))
+            for sig, out in CAN_OUT.items():
+                w.irq(cname, out, irq_of(p, sig))
+        elif kind == "dma" and fam == "f4":
+            w.add(low, f"DMA.TezgahStm32F4Dma @ sysbus {p['address']:#x}")
+            for ch in range(8):
+                w.irq(low, ch, irq_of(p, f"CH{ch}"))
+        elif kind == "adc" and name == "ADC1" and fam == "f4":
+            w.add("adc1", f"Analog.TezgahStm32F4Adc @ sysbus {p['address']:#x}")
+            w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
+        elif kind == "adc" and name == "ADC1" and fam == "g0":
+            w.add("adc1", f"Analog.STM32G0_ADC @ sysbus {p['address']:#x}", "referenceVoltage: 3.3",
+                  "externalEventFrequency: 1000")
+            w.irq("adc1", "", irq_of(p, "GLOBAL"))
+        elif kind == "rtc" and fam == "f4":
+            w.add("rtc", f"Timers.STM32F4_RTC @ sysbus {p['address']:#x}")
+            w.link("rtc", "AlarmIRQ", "exti@17")
+            w.link("rtc", "WakeupIRQ", "exti@22")
+            w.link("rtc", "WakeupIRQ", "pwr@1")   # STANDBY wake-up (Stm32F4Pwr.cs)
+        elif kind == "crc" and fam == "f4":
+            w.add("crc", f"CRC.STM32_CRC @ sysbus {p['address']:#x}", "series: STM32Series.F4")
+        elif kind == "rng" and fam == "f4":
+            w.add("rng", f"Miscellaneous.STM32_RNG @ sysbus {p['address']:#x}", "series: STM32Series.F4")
+            w.irq("rng", "", irq_of(p, "GLOBAL"))
+        elif kind == "timer":
+            continue
+        elif kind not in (None, "gpio", "exti", "rcc", "iwdg", "pwr", "flash", "syscfg", "afio", "uid"):
+            skipped.append(name)
+
+    # Timers, their channel outputs to the pins (alternate functions) and the pins back to their inputs.
+    for name, p in sorted(periph.items(), key=lambda kv: int(kv[0][3:]) if kv[0][3:].isdigit() else 99):
+        if p.get("kind") != "timer" or not name[3:].isdigit():
+            continue
+        num, t = int(name[3:]), f"timer{name[3:]}"
+        w.add(t, f"Timers.STM32_Timer @ sysbus {p['address']:#x}", f"frequency: {int(timer_hz or 10000000)}",
+              f"initialLimit: {0xFFFFFFFF if p.get('block') == 'TIM_GP32' else 0xFFFF:#x}")
+        by_sig = {s: irq_of(p, s) for s in TIMER_OUT}
+        if len({n for n in by_sig.values() if n is not None}) <= 1:
+            w.irq(t, "IRQ", next((n for n in by_sig.values() if n is not None), None))
+        else:
+            for sig, out in TIMER_OUT.items():
+                w.irq(t, out, by_sig[sig])
+        for pin, sig, af in p.get("pins", []):
+            m = re.fullmatch(r"CH([1-4])", sig)
+            pm = re.fullmatch(r"P([A-K])(\d+)", pin)
+            if not m or not pm or pm.group(1) not in ports:
+                continue
+            ch = int(m.group(1)) - 1
+            # F1 has no AF numbers: Renode's F1 port takes the timer number in their place.
+            w.link(t, ch, f"gpioPort{pm.group(1)}#{int(pm.group(2)):02d}@{num if fam == 'f1' else af}")
+            pin_links[(pm.group(1), int(pm.group(2)))].append(f"{t}@{ch}")
+    if fam == "f4":   # PA0 is also the WKUP pin of STANDBY
+        pin_links[("A", 0)].append("pwr@0")
+    for (port, pin), targets in sorted(pin_links.items()):
+        for target in targets:
+            w.link(f"gpioPort{port}", pin, target)
+
+    head = (f"// {d['name']} ({d['family']}, {d['core']}): generated by tezgah.stm32gen from stm32-data; do not edit.\n"
+            f"// tezgah-family: {fam}\n"
+            + (f"// Not modelled (reads as unmapped): {', '.join(sorted(skipped))}\n" if skipped else "") + "\n")
+    return head + w.text()
+
+
+def import_chip(src: Path) -> Path:
+    """Keep the parts of a stm32-data chip file the generator uses."""
+    d = json.loads(src.read_text())
+    core = d["cores"][0]
+    out = {"name": d["name"], "family": d["family"], "core": core["name"],
+           "nvic_priority_bits": core.get("nvic_priority_bits") or 4,
+           "memory": [{k: m[k] for k in ("name", "kind", "address", "size")} for m in d["memory"][0]],
+           "interrupts": {i["name"]: i["number"] for i in core["interrupts"]}, "peripherals": []}
+    for p in core["peripherals"]:
+        if "address" not in p:
+            continue
+        r = p.get("registers") or {}
+        q = {"name": p["name"], "address": p["address"], "kind": r.get("kind"), "version": r.get("version"),
+             "block": r.get("block")}
+        irqs = {i["signal"]: i["interrupt"] for i in p.get("interrupts", [])}
+        if irqs:
+            q["irqs"] = irqs
+        if r.get("kind") == "timer":
+            q["pins"] = [[x["pin"], x["signal"], x.get("af")] for x in p.get("pins", [])]
+        out["peripherals"].append(q)
+    DATA.mkdir(parents=True, exist_ok=True)
+    dst = DATA / f"{d['name']}.json"
+    dst.write_text(json.dumps(out, separators=(",", ":"), sort_keys=True) + "\n")
+    return dst
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m tezgah.stm32gen", description=__doc__.split("\n\n")[0])
+    ap.add_argument("chip", nargs="*", help="chip name (STM32F103C8), or stm32-data chip files with --import")
+    ap.add_argument("--import", dest="imp", action="store_true", help="import stm32-data chip files")
+    ap.add_argument("--list", action="store_true", help="list the chips there is data for")
+    ap.add_argument("--timer-hz", type=int)
+    ap.add_argument("--systick-hz", type=int)
+    a = ap.parse_args(argv)
+    if a.list:
+        print("\n".join(f"{c}  {family_of('stm32:' + c) or '-'}" for c in chips()))
+        return 0
+    if a.imp:
+        for f in a.chip:
+            print(import_chip(Path(f)))
+        return 0
+    try:
+        for c in a.chip:
+            sys.stdout.write(generate(c, a.timer_hz, a.systick_hz))
+    except ValueError as ex:
+        print(f"error: {ex}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -441,3 +441,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - When firmware and model disagree, check the reference manual before changing either: BSRR on an input pin is
   ignored only by the model, so the firmware change (ODR) had to stay correct on the chip.
 
+
+## STM32 platforms from stm32-data (2026-11-21, S2-22)
+- Renode's models follow IP versions, so a chip is its peripheral list plus a small rule set per family; the
+  hand-made platform copies held the same knowledge in regex patches, which did not carry over to a new chip.
+- Write every connection of a source in its own block and merge shared NVIC lines with CombinedInput: Renode's
+  files connect two timers straight to one NVIC line (the last one to change wins) and repeat a pin in a later
+  block (which replaces the earlier link). Generated, both problems are gone by construction.
+- Renode's STM32F1AFIO wants exactly seven ports (A-G) whatever the package; the F1 die has them at fixed
+  addresses, so the generator always declares them.
+- The proof of a generator is the old matrix on the new output plus a chip nobody patched by hand: the 62
+  scenarios passed unchanged, then F401RE ran from its data file with no Tezgah change at all.

@@ -171,6 +171,15 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     for key in ("timer_hz", "systick_hz"):
         if board.get(key) and board.get("engine") != "renode":
             problems.append(f"board.{key}: only for renode boards")
+    if str(board.get("platform", "")).startswith("stm32:"):   # a platform generated from stm32-data (S2-22)
+        from .stm32gen import FAMILIES, load
+        try:
+            fam = load(board["platform"][6:])["family"]
+            if fam not in FAMILIES:
+                problems.append(f"board.platform: family {fam} has no Tezgah rules yet "
+                                f"(supported: {', '.join(sorted(FAMILIES))})")
+        except ValueError as ex:
+            problems.append(f"board.platform: {ex}")
     if board.get("serve") and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("board.serve: needs a qemu board with network: user")
     services = sc.get("services", {})
@@ -204,8 +213,10 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
         if "analog" in st:
             from .engines.renode import adc_channel
-            if not (board.get("engine") == "renode" and Path(str(board.get("platform", ""))).name == "stm32f4.repl"):
-                problems.append(f"steps[{i}].analog: analog inputs need an STM32F4 board on Renode (platform stm32f4.repl)")
+            from .stm32gen import family_of
+            if not (board.get("engine") == "renode" and family_of(board.get("platform", "")) == "f4"):
+                problems.append(f"steps[{i}].analog: analog inputs need an STM32F4 board on Renode "
+                                "(platform stm32:STM32F4... or stm32f4.repl)")
             for pin in st["analog"]:
                 if adc_channel(pin) is None:
                     problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the STM32F4 "

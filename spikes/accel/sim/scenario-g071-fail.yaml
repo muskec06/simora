@@ -2,7 +2,7 @@
 board:
   name: nucleo-g071rb-accel
   engine: renode
-  platform: platforms/cpus/stm32g0.repl
+  platform: stm32:STM32G071RB
   uart: usart2
   systick_hz: 64000000              # Verino runs the G071 at 64 MHz
   parts:
