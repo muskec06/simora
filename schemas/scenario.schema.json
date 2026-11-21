@@ -241,6 +241,9 @@
             },
             {
               "$ref": "#/$defs/expect_modbus"
+            },
+            {
+              "$ref": "#/$defs/expect_file"
             }
           ]
         },
@@ -422,6 +425,28 @@
             }
           },
           "description": "change a simulated Modbus device's tables"
+        },
+        "file": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device",
+            "path",
+            "data"
+          ],
+          "properties": {
+            "device": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/[^/]+$"
+            },
+            "data": {
+              "type": "string"
+            }
+          },
+          "description": "put a file (8.3 name, root directory) on a storage part, e.g. a configuration the firmware reads"
         }
       },
       "anyOf": [
@@ -468,6 +493,11 @@
         {
           "required": [
             "modbus"
+          ]
+        },
+        {
+          "required": [
+            "file"
           ]
         }
       ]
@@ -1045,6 +1075,47 @@
               ]
             }
           ]
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device",
+            "path"
+          ],
+          "properties": {
+            "device": {
+              "type": "string",
+              "description": "a storage part (sdcard)"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "contains": {
+              "type": "string",
+              "description": "regular expression searched in the file's text"
+            },
+            "missing": {
+              "type": "boolean",
+              "description": "pass when there is no such file"
+            }
+          }
         },
         "within": {
           "$ref": "#/$defs/duration"

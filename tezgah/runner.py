@@ -324,6 +324,16 @@ class Run:
                 if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
                     return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
             return False, None
+        if "file" in e:
+            want = e["file"]
+            with self.parts[want["device"]].lock:
+                data = self.models[want["device"]].read_file(want["path"])
+            if want.get("missing"):
+                ok = data is None
+            else:
+                ok = data is not None and re.search(want.get("contains", ""), data.decode(errors="replace")) is not None
+            return (True, {"at_s": round(self.vt, 3), "line": f"{want['path']}: " + ("missing" if data is None
+                    else f"{len(data)} bytes")}) if ok else (False, None)
         if "modbus" in e:
             want = e["modbus"]
             for ev in self.services["modbus"].events[mark:]:
@@ -397,6 +407,14 @@ class Run:
                 return ("the BLE controller saw no advertising (did the firmware start NimBLE over UART1? sdkconfig: "
                         "CONFIG_BT_CONTROLLER_DISABLED, CONFIG_BT_NIMBLE_TRANSPORT_UART, port 1)")
             return "BLE events: " + "; ".join(f"{v['kind']} {v.get('name', v.get('data', ''))}".strip() for v in evs[-6:])
+        if "file" in e:
+            want = e["file"]
+            with self.parts[want["device"]].lock:
+                data = self.models[want["device"]].read_file(want["path"])
+            if data is None:
+                return f"{want['path']} is not on {want['device']} (8.3 names; did the firmware close or sync it?)"
+            text = data.decode(errors="replace")
+            return f"{want['path']}: {len(data)} bytes, ends {text[-80:]!r}"
         if "modbus" in e:
             evs = self.services["modbus"].events
             if not evs:
@@ -524,6 +542,11 @@ class Run:
                 if st["ble"] == "disconnect":
                     b.disconnect()
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "file" in st:
+                f = st["file"]
+                with self.parts[f["device"]].lock:
+                    self.models[f["device"]].write_file(f["path"], f["data"].encode())
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "modbus" in st:
                 m = dict(st["modbus"])
                 self.services["modbus"].set(m.pop("device"), m)
@@ -621,6 +644,11 @@ def _describe(st: dict) -> str:
             return "ble " + " ".join(f"{k}" if v is True else f"{k} /{v}/" for k, v in e["ble"].items())
         if "modbus" in e:
             return "modbus " + " ".join(f"{k} {v}" for k, v in e["modbus"].items())
+        if "file" in e:
+            f = e["file"]
+            return f"file {f['device']}:{f['path']}" + (" missing" if f.get("missing") else f" /{f.get('contains', '')}/")
+    if "file" in st:
+        return f"file {st['file']['device']}:{st['file']['path']} ({len(st['file']['data'])} bytes)"
     if "modbus" in st:
         m = st["modbus"]
         return f"modbus {m['device']} " + ", ".join(f"{t}[{b['start']}..]={b['values']}" for t, b in m.items() if t != "device")

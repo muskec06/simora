@@ -54,6 +54,8 @@
   watchdog as is); `expect: {uart, absent: true}` for "no restart"; Verino's watchdog example passes.
 - S2-15: Modbus RTU slaves on a device UART for both engines (generic serial link: QEMU -serial socket, Renode
   socket terminal); Verino's modbus example passes on ESP32 and BlackPill.
+- S2-16: SD card model (SDHC in SPI mode, FAT16 image; scenarios put and check files); Verino's sdlog example
+  passes on ESP32 and BlackPill.
 
 ## Open questions
 

@@ -160,6 +160,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             elif dev not in on_bus:
                 problems.append(f"{where}.expect.{kind}.device: {dev!r} is not on an {kind.upper()} bus "
                                 f"({kind.upper()} parts: {', '.join(on_bus) or 'none'})")
+        for kind, f in (("file", st.get("file")), ("expect.file", e.get("file"))):
+            if f and f["device"] not in names:
+                problems.append(f"{where}.{kind}.device: no part {f['device']!r} on the board (parts: {', '.join(names) or 'none'})")
         mb = (sc.get("services", {}).get("modbus") or {}).get("devices", {})
         for kind, dev in (("modbus", st.get("modbus", {}).get("device")), ("expect.modbus", e.get("modbus", {}).get("device"))):
             if dev is not None and dev not in mb:

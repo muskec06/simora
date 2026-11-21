@@ -1,0 +1,9 @@
+# SD card (SDHC, 64 MiB) in SPI mode, pre-formatted FAT16 without a partition table. Source: SD Physical Layer
+# Simplified Specification 9.10, chapter 7 (SPI mode); FAT layout: Microsoft FAT specification 1.03.
+name: sdcard
+version: 0.1.0
+bus:
+  spi: {mode: 0, max_hz: 25000000}
+inputs:
+  present: {unit: "", range: [0, 1]}     # 0: no card in the slot (it answers nothing)
+behaviour: sdcard.py:SdCard
