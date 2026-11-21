@@ -452,3 +452,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   addresses, so the generator always declares them.
 - The proof of a generator is the old matrix on the new output plus a chip nobody patched by hand: the 62
   scenarios passed unchanged, then F401RE ran from its data file with no Tezgah change at all.
+
+## STM32L4 from rules (2026-11-21, S2-23)
+- A new family took one clock model (70 lines, modelled on the G0 one) and a dozen generator lines; every other
+  block was a Renode model already used by another family. Check which IP versions a family shares before writing
+  models.
+- Reset-flag semantics differ per family: L4 has no POR flag and sets BORRSTF at power-on. The watchdog scenario's
+  first line ("after power-on") caught it; scenarios that check a reset reason are worth running on every family.
+- `pio run` does not rebuild a library when only a header changed: delete the env's build folder after editing
+  a header-only part of Verino before trusting a scenario result.

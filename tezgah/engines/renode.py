@@ -22,6 +22,7 @@ STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
 STM32G0_RCC = Path(__file__).with_name("Stm32G0Rcc.cs")
 STM32F1_RCC = Path(__file__).with_name("Stm32F1Rcc.cs")
+STM32L4_RCC = Path(__file__).with_name("Stm32L4Rcc.cs")
 # Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
 SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
 G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
@@ -70,7 +71,8 @@ class Renode:
         if family:   # Tezgah's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG),
-                       "f1": (STM32F1_RCC, STM32_IWDG)}[family]:
+                       "f1": (STM32F1_RCC, STM32_IWDG),
+                       "l4": (STM32L4_RCC, STM32_IWDG)}[family]:
                 if cs != STM32F4_ADC or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self.cmd(f"include @{cs}")
         if generated:   # S2-22: generated from stm32-data, Tezgah's models already in (tezgah/stm32gen.py)

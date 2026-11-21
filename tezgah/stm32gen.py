@@ -3,7 +3,7 @@
 Renode's models follow an IP block version, not a chip, so a chip's platform can be put together from its
 peripheral list: base addresses, register block versions, interrupt numbers and timer pins come from
 embassy-rs/stm32-data-generated (Apache-2.0 or MIT, derived from ST's CubeMX database), kept in compact form in
-tezgah/chipdata/stm32/<CHIP>.json. Each supported family has a short rule set below: which Renode or Tezgah
+tezgah/chipdata/stm32/<CHIP>.json. Each supported family (F1, F4, G0, L4) has a short rule set below: which Renode or Tezgah
 model serves each block, the clock (RCC) model, reset values, and the pieces a family needs for the HAL to get
 through its start-up (FLASH_ACR read back, bit-band aliases on Cortex-M3/M4). Everything is wired in the
 peripheral's own block, interrupts shared by several sources through a CombinedInput, so no later block replaces
@@ -21,22 +21,25 @@ from collections import defaultdict
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / "chipdata" / "stm32"
-FAMILIES = {"STM32F1": "f1", "STM32F4": "f4", "STM32G0": "g0"}
+FAMILIES = {"STM32F1": "f1", "STM32F4": "f4", "STM32G0": "g0", "STM32L4": "l4"}
 CPU = {"cm0": "cortex-m0", "cm0p": "cortex-m0", "cm3": "cortex-m3", "cm4": "cortex-m4", "cm7": "cortex-m7"}
 # Renode's hand-written platform files and the family each one serves (the older path, renode.platform_copy).
 HAND_FILES = {"stm32f4.repl": "f4", "stm32g0.repl": "g0", "stm32f103.repl": "f1"}
 # System memory (UID, flash size, calibration values) read back as zeros instead of bus errors, below the option
 # bytes: F4 0x1FFF0000-0x1FFFC000 (option bytes at 0x1FFFC000 belong to the flash controller), F1 up to
 # 0x1FFFF800, G0 up to 0x1FFF7800.
-SYSMEM = {"f4": (0x1FFF0000, 0xC000), "f1": (0x1FFFF000, 0x800), "g0": (0x1FFF0000, 0x7800)}
+SYSMEM = {"f4": (0x1FFF0000, 0xC000), "f1": (0x1FFFF000, 0x800), "g0": (0x1FFF0000, 0x7800),
+          "l4": (0x1FFF0000, 0x7800)}
 # GPIO reset values the HAL relies on (SWD pins in their alternate function; G0 pins reset to analog mode).
 GPIO_RESET = {
     "f4": {"A": (0xA8000000, 0x0C000000, 0x64000000), "B": (0x00000280, 0x000000C0, 0x00000100)},
     "g0": {"A": (0xEBFFFFFF, 0x0C000000, 0x24000000), "*": (0xFFFFFFFF, 0, 0)},
+    "l4": {"A": (0xABFFFFFF, 0x0C000000, 0x64000000), "B": (0xFFFFFEBF, 0, 0x00000100), "*": (0xFFFFFFFF, 0, 0)},
 }
 # EXTI lines beyond the 16 GPIO lines, by the interrupt they reach (when the chip has it).
 EXTI_EXTRA = {"f4": {16: "PVD", 17: "RTC_Alarm", 18: "OTG_FS_WKUP", 22: "RTC_WKUP"},
-              "f1": {16: "PVD", 17: "RTC_Alarm", 18: "USBWakeUp"}}
+              "f1": {16: "PVD", 17: "RTC_Alarm", 18: "USBWakeUp"},
+              "l4": {16: "PVD_PVM", 18: "RTC_Alarm", 20: "RTC_WKUP"}}
 TIMER_OUT = {"BRK": "BreakInterrupt", "UP": "UpdateInterrupt", "TRG": "TriggerInterrupt",
              "COM": "CommutationInterrupt", "CC": "CaptureCompareInterrupt"}
 CAN_OUT = {"TX": 0, "RX0": 1, "RX1": 2, "SCE": 3}   # Renode STMCAN outputs
@@ -140,7 +143,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
               '{ address: 0x1FFFC000; size: 0x100; region: "optionBytes" }\n    }', "flash: flash")
     elif fam == "g0":
         w.add("flash_controller", f"MTD.STM32F4_FlashController @ sysbus {periph['FLASH']['address']:#x}", "flash: flash")
-    else:   # F1: FLASH_ACR must read back the wait states, or HAL_RCC_ClockConfig fails and SYSCLK stays at 8 MHz
+    else:   # F1, L4: FLASH_ACR must read back the wait states, or HAL_RCC_ClockConfig fails (F1: SYSCLK stays at 8 MHz)
         w.add("flash_controller", f"Memory.MappedMemory @ sysbus {periph['FLASH']['address']:#x}", "size: 0x400")
 
     # Core.
@@ -149,7 +152,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
           f"systickFrequency: {int(systick_hz or 72000000)}")
     w.link("nvic", "IRQ", "cpu@0")
     w.add("cpu", "CPU.CortexM @ sysbus", f'cpuType: "{CPU[d["core"]]}"', "nvic: nvic")
-    if fam in ("f1", "f4"):   # the HAL sets RCC and other bits through the bit-band aliases
+    if fam in ("f1", "f4", "l4"):   # the HAL sets RCC and other bits through the bit-band aliases
         w.add("bitbandPeripherals", "Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>", "peripheralBase: 0x40000000")
         w.add("bitbandSram", "Miscellaneous.BitBanding @ sysbus <0x22000000, +0x200000>", "peripheralBase: 0x20000000")
 
@@ -160,11 +163,14 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         w.add("pwr", f"Miscellaneous.TezgahStm32F4Pwr @ sysbus {periph['PWR']['address']:#x}")
     elif fam == "g0":
         w.add("rcc", f"Miscellaneous.TezgahStm32G0Rcc @ sysbus {rcc:#x}")
+    elif fam == "l4":   # PWR as memory: the HAL writes VOS and waits for SR2.VOSF to read 0
+        w.add("rcc", f"Miscellaneous.TezgahStm32L4Rcc @ sysbus {rcc:#x}")
+        w.add("pwr", f"Memory.MappedMemory @ sysbus {periph['PWR']['address']:#x}", "size: 0x400")
     else:
         w.add("rcc", f"Miscellaneous.TezgahStm32F1Rcc @ sysbus {rcc:#x}")
     w.add("iwdg", f"Timers.TezgahStm32Iwdg @ sysbus {periph['IWDG']['address']:#x}",
           f"frequency: {40000 if fam == 'f1' else 32000}", *(["g0: true"] if fam == "g0" else []),
-          *(["f1: true"] if fam == "f1" else []))
+          *(["f1: true"] if fam == "f1" else []), *(["l4: true"] if fam == "l4" else []))
 
     # EXTI and the GPIO ports.
     exti = periph["EXTI"]
@@ -198,7 +204,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         for pin in range(16):   # GPIO -> EXTI: through SYSCFG (F4) or the G0 EXTI's own per-port inputs
             p = ord(port) - ord("A")
             pin_links[(port, pin)].append(f"exti@{64 + 16 * p + pin}" if fam == "g0" else f"syscfg#{p}@{pin}")
-    if fam == "f4":
+    if fam in ("f4", "l4"):   # same EXTICR layout
         w.add("syscfg", f"Miscellaneous.STM32_SYSCFG @ sysbus {periph['SYSCFG']['address']:#x}")
         w.link("syscfg", "[0-15]", "exti@[0-15]")
     if fam == "f1":
@@ -217,7 +223,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
                       f"frequency: {int(systick_hz or 200000000)}")
             w.irq(low, "" if ver in ("v1", "v2") else "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "spi" and name.startswith("SPI"):
-            w.add(low, f"SPI.STM32SPI @ sysbus {p['address']:#x}", f"series: STM32Series.{'G0' if fam == 'g0' else 'F4'}")
+            w.add(low, f"SPI.STM32SPI @ sysbus {p['address']:#x}", f"series: STM32Series.{'G0' if fam in ('g0', 'l4') else 'F4'}")
             w.irq(low, "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "i2c":
             w.add(low, f"I2C.{'STM32F1_I2C' if ver == 'v1' else 'STM32F7_I2C'} @ sysbus {p['address']:#x}")

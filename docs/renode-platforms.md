@@ -83,3 +83,4 @@ the models; the result is as good as the model coverage of that family.
   and G0; all STM32 scenarios run on its output, and STM32F401RE was added from its data file alone. A new
   family needs its rule set (RCC model, SPI series, reset values, start-up pieces) and a check run; a new chip of
   a supported family needs only `python -m tezgah.stm32gen --import <chip>.json`.
+- Update (S2-23): STM32L4 added as a family (new RCC model, the rest from existing Renode models).

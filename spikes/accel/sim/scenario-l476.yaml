@@ -1,0 +1,18 @@
+# S1-05: LIS3DH on I2C with its data-ready line wired to PA3 (Nucleo-L476RG, Renode; same pins as the BlackPill). Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-accel
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000              # Verino runs the L476 at 80 MHz
+  parts:
+    - {name: accel, model: lis3dh, bus: i2c1, address: 0x18, lines: {int1: PA3}, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'ACC ready range 4g', within: 2s}
+  - expect: {uart: 'ACC 0 0 1000 irq \d+', within: 1s}          # the data-ready interrupt woke the loop
+  - at: 2s
+    set: {accel: {x_mg: 500, z_mg: -250}}
+  - expect: {uart: 'ACC 500 0 -250 irq \d+', within: 1s}
+  - expect: {i2c: {device: accel, write: [0x22, 0x10]}}          # CTRL_REG3: I1_ZYXDA

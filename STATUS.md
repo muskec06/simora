@@ -70,6 +70,8 @@
   F1, F4, G0). All 62 STM32 scenarios run on generated platforms; F103 gains CAN; STM32F401RE added from data
   alone (three Verino examples pass). Chips with data: F103C8/RB, F401CC/CE/RE, F405RG, F411CE, F446RE,
   G071RB, G0B1RE.
+- S2-23: STM32L4 rules in the generator (Tezgah L4 RCC model, IWDG on L4, PWR/FLASH_ACR read back); seven
+  Verino examples and spikes pass on a generated STM32L476RG. Chips with data now include L432KC, L452RE, L476RG.
 
 ## Open questions
 

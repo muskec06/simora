@@ -83,9 +83,9 @@ def test_unsupported_family(tmp_path, monkeypatch):
     import json
     import tezgah.stm32gen as g
     monkeypatch.setattr(g, "DATA", tmp_path)
-    (tmp_path / "STM32L476RG.json").write_text(json.dumps({"name": "STM32L476RG", "family": "STM32L4"}))
-    with pytest.raises(ValueError, match="family STM32L4 has no Tezgah rules"):
-        generate("STM32L476RG")
+    (tmp_path / "STM32L152RE.json").write_text(json.dumps({"name": "STM32L152RE", "family": "STM32L1"}))
+    with pytest.raises(ValueError, match="family STM32L1 has no Tezgah rules"):
+        generate("STM32L152RE")
 
 
 def test_check_names_a_missing_chip(tmp_path):
@@ -96,3 +96,24 @@ def test_check_names_a_missing_chip(tmp_path):
     (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
     problems = check(sc)[2]
     assert any("board.platform: no stm32-data for STM32F999ZZ" in p for p in problems), problems
+
+
+def test_l476():
+    text = generate("STM32L476RG", systick_hz=80000000)
+    assert "// tezgah-family: l4" in text and family_of("stm32:STM32L476RG") == "l4"
+    assert "TezgahStm32L4Rcc" in block(text, "rcc") and "l4: true" in block(text, "iwdg")
+    assert "Memory.MappedMemory @ sysbus 0x40007000" in block(text, "pwr")              # VOSF reads 0
+    assert "Memory.MappedMemory @ sysbus 0x40022000" in block(text, "flash_controller")  # FLASH_ACR read back
+    assert "size: 0x100000" in block(text, "flash") and "size: 0x18000" in block(text, "sram")
+    assert "size: 0x8000" in block(text, "ram0")   # SRAM2 at 0x10000000
+    assert "STM32_SYSCFG" in block(text, "syscfg") and "    0 -> syscfg#0@0 | timer2@0 | timer5@0" in text
+    assert "modeResetValue: 0xabffffff" in block(text, "gpioPortA")
+    assert "series: STM32Series.G0" in block(text, "spi1") and "STM32F7_USART" in block(text, "uart4")
+    assert "STM32F7_I2C" in block(text, "i2c1") and "STMCAN" in block(text, "can1")
+    assert "BreakInterrupt -> nvicInput24@0" in block(text, "timer1") and "IRQ -> nvicInput24@1" in block(text, "timer15")
+    assert "bitbandPeripherals" in text
+
+
+def test_l432_has_no_i2c2():
+    text = generate("STM32L432KC")
+    assert "i2c1:" in text and "i2c3:" in text and "i2c2:" not in text and "timer3:" not in text

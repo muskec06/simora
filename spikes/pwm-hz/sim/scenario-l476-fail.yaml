@@ -1,0 +1,23 @@
+# Negative twin: expects PA1 to stay at 1 kHz; must fail at step 6.
+# Verino vr::Pwm::set_hz on a Nucleo-L476RG (Renode, timer outputs on the pins; same pins as the BlackPill). Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-pwm-hz
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  timer_hz: 80000000
+  systick_hz: 80000000              # Verino runs the L476 at 80 MHz
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'PWM 1000 Hz', within: 1s}
+  - at: 0.5s
+    expect: {pwm: {pin: PB10, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {pwm: {pin: PA1, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM 440 Hz', within: 1s}
+  - at: 1.5s
+    expect: {pwm: {pin: PB10, duty: [24, 26], hz: [435, 445]}}
+  - expect: {pwm: {pin: PA1, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM tone 2000 Hz', within: 1s}
+  - at: 2.5s
+    expect: {pwm: {pin: PB10, duty: [49, 51], hz: [1980, 2020]}}
