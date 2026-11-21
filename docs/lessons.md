@@ -340,3 +340,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (shorter slices), which pointed at the scheduler. Fix: a 100 us kick under icount (QEMU patch).
 - With the freeze gone, what is left of timing error is the shift: virtual MHz = 1000 / 2^shift
   (shift 5 = 31 MHz). Long instruction paths stretch by 240 / 31 on an ESP32; delays and timers stay right.
+
+## STANDBY in Renode (2026-11-21)
+- A low-power mode Renode does not model shows up as "the call returned": WFI is a plain wait, and SysTick (on
+  the chip stopped in STANDBY) wakes it. `AddHookAtWfiStateChange` on the CPU sees every WFI; a peripheral
+  model can halt the core there and decide the wake-up itself.
+- A machine reset resets every model, including the ones in the chip's backup domain. Keep what must survive
+  in the model that causes the reset (its Reset() knows why it runs) and patch reads of the other model with
+  `SetHookAfterPeripheralRead` instead of rewriting it.

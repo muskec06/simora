@@ -25,6 +25,7 @@ SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
 G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
 STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
 STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
+STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
@@ -64,8 +65,9 @@ class Renode:
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
             text = platform_copy(src.read_text(), name, board)
-            if name == "stm32f4.repl":   # Tezgah's DMA
+            if name == "stm32f4.repl":   # Tezgah's DMA and PWR (STANDBY)
                 self.cmd(f"include @{STM32F4_DMA}")
+                self.cmd(f"include @{STM32F4_PWR}")
             if name == "stm32g0.repl":   # Tezgah's G0 EXTI
                 self.cmd(f"include @{STM32G0_EXTI}")
             platform = out / name
@@ -80,10 +82,13 @@ class Renode:
                 repl += "adc1: Analog.TezgahStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
                 # The RTC wake-up timer reaches the NVIC through EXTI line 22 (RTC_WKUP), as on the chip; the
                 # platform leaves WakeupIRQ unconnected, so STOP mode never ended by the timer.
-                repl += "\nrtc:\n    WakeupIRQ -> exti@22\n"
+                repl += "\nrtc:\n    WakeupIRQ -> exti@22 | pwr@1\n"   # pwr: STANDBY wake-up (Stm32F4Pwr.cs)
             repl += "".join(f"\ngpioPort{p}:\n    [0-15] -> syscfg#{ord(p) - ord('A')}@[0-15]\n" for p in ports)
             (out / "syscfg.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'syscfg.repl'}")
+            if name == "stm32f4.repl":   # PA0 is also the WKUP pin of STANDBY
+                (out / "pwr.repl").write_text("gpioPortA:\n    0 -> pwr@0\n")
+                self.cmd(f"machine LoadPlatformDescription @{out / 'pwr.repl'}")
         if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
             repl = f'tzgpio: Miscellaneous.TezgahGpioWatch @ none\n    path: "{self._gpio_path}"\n'
             ports = {}
@@ -241,6 +246,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
     """The board's platform file with Tezgah's models and clocks put in."""
     if name == "stm32f4.repl":
         text = text.replace("DMA.STM32DMA", "DMA.TezgahStm32F4Dma")
+        text = text.replace("Miscellaneous.STM32_PWR @", "Miscellaneous.TezgahStm32F4Pwr @")
     if name == "stm32g0.repl":
         text = re.sub(r"exti: IRQControllers\.STM32F4_EXTI @ sysbus 0x40021800\n(\s+\w+:.*\n)*",
                       "exti: IRQControllers.TezgahStm32G0Exti @ sysbus 0x40021800\n", text)

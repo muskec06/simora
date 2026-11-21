@@ -39,3 +39,9 @@ def test_clocks():
 def test_f4_dma():
     assert platform_copy("dma1: DMA.STM32DMA @ sysbus 0x40026000\n", "stm32f4.repl", {}).startswith(
         "dma1: DMA.TezgahStm32F4Dma")
+
+
+def test_f4_pwr_for_standby():
+    text = platform_copy("pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000\n", "stm32f4.repl", {})
+    assert text == "pwr: Miscellaneous.TezgahStm32F4Pwr @ sysbus 0x40007000\n"
+    assert "STM32_PWR" in platform_copy("pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000\n", "stm32g0.repl", {})

@@ -1,6 +1,8 @@
-# Negative twin: expects the first button sleep to end by the timer; must fail at step 5.
-# Verino light sleep on a BlackPill (Renode): STOP mode woken by the RTC wake-up timer, then twice by the KEY
-# button (EXTI falling edge). Build first: pio run
+# Negative twin: PA0 stays low, so STANDBY must go on (no WKUP edge); must fail at step 14.
+# Verino sleep on a BlackPill (Renode): STOP mode woken by the RTC wake-up timer, then twice by the KEY
+# button (EXTI falling edge); then STANDBY (Tezgah's PWR model): 800 ms by the RTC timer, a restart that
+# knows it came from the timer, STANDBY again until PA0 rises (WKUP), a restart that knows the pin.
+# Build first: pio run
 board:
   name: blackpill-sleep
   engine: renode
@@ -8,18 +10,23 @@ board:
   uart: usart1
   systick_hz: 100000000             # Verino runs the F411 at 100 MHz (Renode's platform: 72 MHz)
 firmware: ../.pio/build/blackpill_f411ce/firmware.elf
-timeout: 6s
+timeout: 8s
 steps:
   - drive: {PA0: 1}
   - expect: {uart: 'SLEEP start after power-on', within: 1s}
   - expect: {uart: 'SLEEP 0 ended by timer after (49\d|50\d|51\d) ms', within: 1s}
   - at: 1.5s
     drive: {PA0: 0}
-  - expect: {uart: 'SLEEP 1 ended by timer', within: 200ms}
+  - expect: {uart: 'SLEEP 1 ended by button after (9[89]\d|10[0-4]\d) ms', within: 200ms}
   - at: 1.6s
     drive: {PA0: 1}
   - at: 2.5s
     drive: {PA0: 0}
   - expect: {uart: 'SLEEP 2 ended by button', within: 200ms}
   - drive: {PA0: 1}
-  - expect: {uart: 'SLEEP done', within: 500ms}
+  - expect: {uart: 'SLEEP done; deep for 800 ms', within: 500ms}
+  - drive: {PA0: 0}                                               # held while in STANDBY: no WKUP edge yet
+  - expect: {uart: 'SLEEP start after timer', within: 1500ms}    # the chip restarted at the RTC wake-up
+  - expect: {uart: 'SLEEP deep until PA0 rises', within: 200ms, new: false}
+  - expect: {uart: 'SLEEP start after button', within: 500ms}
+  - expect: {uart: 'SLEEP standby done', within: 200ms, new: false}

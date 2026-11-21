@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** Renode STANDBY (S2-09 open item); then the S2 business-model decision
+- **Next task:** S2 open items done; the S2 business-model decision (needs the maintainer), S2-04 deferred
 - **Last updated:** 2026-11-21
 
 ## Done
@@ -40,6 +40,7 @@
 - S2-09: STM32F4 flash store and STOP-mode sleep run in Renode (reset macro, RTC wake-up on EXTI 22).
 - S2-01c: ESP32 timing in QEMU: the two cores froze each other for up to a scheduler slice under icount
   (100 us kick in the patch); light sleep 528 -> 508 ms, boot 0.7 -> 0.4 s.
+- S2-09 (rest): STM32F4 STANDBY in Renode (Tezgah PWR model: halt at WFI, reset on RTC or WKUP wake-up).
 - S2-08: W5500 Ethernet model on the SPI bridge (TCP to services, UDP handlers, DHCP, cable input); Verino's
   net_http and net_time run on BlackPill + W5500 with the same scenarios' services as on ESP32.
 
