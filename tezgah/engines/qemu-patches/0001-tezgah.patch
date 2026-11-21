@@ -1,3 +1,30 @@
+diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
+index 8ebadf8..0373c3c 100644
+--- a/accel/tcg/tcg-accel-ops-rr.c
++++ b/accel/tcg/tcg-accel-ops-rr.c
+@@ -62,9 +62,21 @@ void rr_kick_vcpu_thread(CPUState *unused)
+ static QEMUTimer *rr_kick_vcpu_timer;
+ static CPUState *rr_current_cpu;
+ 
++/*
++ * Tezgah: with -icount the vCPUs share one instruction counter and each runs until the next timer
++ * deadline or this kick. A vCPU spinning in a loop (ESP-IDF stalls the other core in a busy loop for
++ * IPC, sleep entry, flash writes) then used up to the whole 100 ms period while the other core,
++ * which it waits for, stood still: virtual time ran on with no progress (a 500 ms light sleep took
++ * 528 ms, boot 0.3 s longer). On the chip both cores run at once; a 100 us slice keeps the cores in
++ * step to within that (measured: 508 ms, the rest is the CPU speed of the icount shift), for ~15 %
++ * host time.
++ */
++#define TZ_ICOUNT_KICK_PERIOD (100 * SCALE_US)
++
+ static inline int64_t rr_next_kick_time(void)
+ {
+-    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + TCG_KICK_PERIOD;
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++           (icount_enabled() ? TZ_ICOUNT_KICK_PERIOD : TCG_KICK_PERIOD);
+ }
+ 
+ /* Kick the currently round-robin scheduled vCPU to next */
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
 index 4fea1f5..246f34a 100644
 --- a/hw/gpio/esp32_gpio.c

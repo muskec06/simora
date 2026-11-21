@@ -331,3 +331,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   hardware or a later frame-level model.
 - Answers from a service thread arrive at host speed; waiting (host time, bounded) on the first RSR poll after
   a SEND made the arrival poll the same in every run.
+
+## icount and two cores (2026-11-21, S2-01c)
+- `-icount` puts both ESP32 cores on one instruction counter, run round-robin until the next timer deadline or
+  the 100 ms kick. A core spinning for the other (ESP-IDF's IPC stall, spinlocks) burns its slice while the
+  other core is frozen and virtual time runs on: 16 ms lost before a light sleep, 0.3 s at boot. Symptom: a
+  gap in the device's register writes that ends exactly at the next timer event. Adding a debug timer hid it
+  (shorter slices), which pointed at the scheduler. Fix: a 100 us kick under icount (QEMU patch).
+- With the freeze gone, what is left of timing error is the shift: virtual MHz = 1000 / 2^shift
+  (shift 5 = 31 MHz). Long instruction paths stretch by 240 / 31 on an ESP32; delays and timers stay right.

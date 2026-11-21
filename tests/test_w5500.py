@@ -2,6 +2,7 @@
 import socket
 import struct
 import threading
+import time
 
 from tezgah import model
 from tezgah.services import GUEST_IP
@@ -89,10 +90,12 @@ def test_tcp_to_service_and_close_wait():
     c.send(0, b"hi")
     assert c.r(0x02, c.sock(0))[0] & 0x10      # SENDOK
     data = b""
-    for _ in range(20):
+    deadline = time.monotonic() + 2   # the service's FIN may come a little after its data, as firmware polls
+    while time.monotonic() < deadline:
         data += c.recv(0)
         if c.r(0x03, c.sock(0)) == b"\x1c" and c.r16(0x26, c.sock(0)) == 0:
             break
+        time.sleep(0.005)
     assert data == b"echo:hi"
     assert c.r(0x03, c.sock(0)) == b"\x1c"     # CLOSE_WAIT after the service closed
     c.w(0x01, c.sock(0), [0x08])

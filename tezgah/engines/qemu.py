@@ -29,7 +29,10 @@ FWD = Path(__file__).resolve().parents[1] / "fwd.py"
 
 # -icount shift: 2**5 ns per instruction (~31 M instructions per virtual second). Deterministic and about
 # as fast as host-paced time for this kind of firmware (S1-02: shift 3 took 15 s, 5 ~4 s, 7 2 s, off 3.6 s
-# for the BME280 scenario). Larger shifts make compute-heavy code take more virtual time.
+# for the BME280 scenario). Larger shifts make compute-heavy code take more virtual time: shift 5 is ~8x
+# slower than a 240 MHz ESP32 (an ESP32 light-sleep entry and exit take 8 ms longer; shift 3: 1 ms, 3x host
+# time). The patch kicks between the two cores every 100 us under icount (S2-01c), so a core spinning for
+# the other no longer freezes it for a whole slice.
 DEFAULT_ICOUNT = 5
 
 ESP32_OFFSETS = (("bootloader.bin", 0x1000), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))

@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S2-01c (ESP32 sleep timing), Renode STANDBY; then the S2 business-model decision
+- **Next task:** Renode STANDBY (S2-09 open item); then the S2 business-model decision
 - **Last updated:** 2026-11-21
 
 ## Done
@@ -38,6 +38,8 @@
 - S2-02: UDP services over QEMU filter-redirectors: SNTP and DNS stubs (`spikes/net-esp32` sntp scenario).
 - S2-03: ESP32 RMT transmitter in QEMU; `expect: ws2812` decodes LED frames from the pin (`spikes/ws2812`).
 - S2-09: STM32F4 flash store and STOP-mode sleep run in Renode (reset macro, RTC wake-up on EXTI 22).
+- S2-01c: ESP32 timing in QEMU: the two cores froze each other for up to a scheduler slice under icount
+  (100 us kick in the patch); light sleep 528 -> 508 ms, boot 0.7 -> 0.4 s.
 - S2-08: W5500 Ethernet model on the SPI bridge (TCP to services, UDP handlers, DHCP, cable input); Verino's
   net_http and net_time run on BlackPill + W5500 with the same scenarios' services as on ESP32.
 
