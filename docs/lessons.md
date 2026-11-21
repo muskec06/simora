@@ -371,3 +371,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   per service, learnt from a hello the firmware sends at begin().
 - QEMU's ESP32 eFuse is empty without a drive: MAC 00:00:00:00:00:00. A generated eFuse file with the factory
   MAC and its CRC8 (Dallas, 0x8C) makes MAC-dependent code behave as on a chip.
+
+## A BLE controller model for NimBLE (2026-11-21, S2-13)
+- ESP-IDF can run NimBLE without the chip's controller (CONFIG_BT_CONTROLLER_DISABLED + UART transport), so
+  the simulator only needs an HCI controller on a UART: no radio model.
+- HCI commands differ in how they are answered: most with Command Complete, some with Command Status and a later
+  event (Read Remote Version, LE Read Remote Features, Disconnect), and Host Number Of Completed Packets with
+  nothing. One wrong answer does not fail at once: the host pairs the next answer with the wrong command.
+  Keeping the list of commands the host sent (report: ble_hci_commands) found it in one run.
+- What looked like a hang was a short scenario: lock-free traces (esp_rom_printf) showed the main loop alive and
+  the missing GAP event, which pointed at the controller, not the firmware.

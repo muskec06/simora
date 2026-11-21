@@ -171,7 +171,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if "espnow" in services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("services.espnow: needs a qemu board with network: user (Verino's simulation build carries "
                         "ESP-NOW over QEMU's Ethernet)")
-    if services and not has_net:
+    if "ble" in services and not (board.get("engine") == "qemu" and board.get("machine", "esp32") == "esp32"):
+        problems.append("services.ble: needs a qemu esp32 board (NimBLE's UART HCI on UART1)")
+    if set(services) - {"ble"} and not has_net:   # BLE needs no network
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
     from .pins import example, parse
@@ -197,7 +199,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                                     "(PA0-PA7, PB0-PB1, PC0-PC5)")
         if "link" in st and not has_net:
             problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
-        for kind in ("http", "mqtt", "espnow"):
+        if "ble" in st and "ble" not in services:
+            problems.append(f"steps[{i}].ble: the scenario has no ble service (add services.ble)")
+        for kind in ("http", "mqtt", "espnow", "ble"):
             if kind in st.get("expect", {}) and kind not in services:
                 problems.append(f"steps[{i}].expect.{kind}: the scenario has no {kind} service (add services.{kind})")
             if kind in st.get("send", {}) and kind not in services:

@@ -106,7 +106,7 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None):
+                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None):
         self.exe = exe
         image = flash_image(firmware.parent, out)
         ls = socket.socket()
@@ -123,6 +123,8 @@ class Qemu:
                 "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
                 "-monitor", "none",
                 "-chardev", f"socket,id=tezgah-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
+        if ble:   # UART1 to the BLE controller model (services/ble.py); UART0 stays the console
+            args += ble.qemu_args()
         if board.get("machine", "esp32") == "esp32":   # the factory MAC in eFuse (Wi-Fi, Ethernet, ESP-NOW)
             efuse = out / "efuse.bin"
             efuse.write_bytes(esp32_efuse_image(board_mac(board)))

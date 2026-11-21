@@ -41,6 +41,8 @@
 - S2-01c: ESP32 timing in QEMU: the two cores froze each other for up to a scheduler slice under icount
   (100 us kick in the patch); light sleep 528 -> 508 ms, boot 0.7 -> 0.4 s.
 - S2-09 (rest): STM32F4 STANDBY in Renode (Tezgah PWR model: halt at WFI, reset on RTC or WKUP wake-up).
+- S2-12/S2-13: ESP-NOW (UDP to an espnow service; factory MAC in eFuse) and BLE (NimBLE over UART HCI to a
+  controller model that plays the phone) for simulated ESP32s.
 - S2-11: W5500 MACRAW + a frame network (ARP, DHCP, UDP services, TCP proxy) and hardware SPI chip select in
   QEMU: ESP-IDF's W5500 driver and lwIP run Verino's MQTT and ESP-IDF's SNTP on ESP32 + W5500.
 - Verino's portable MQTT client runs on BlackPill + W5500 against the scenario broker (W5500 reply wait once

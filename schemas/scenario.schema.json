@@ -135,6 +135,12 @@
               "description": "devices in range: a unicast packet to one of them is acknowledged; to any other address it is not"
             }
           }
+        },
+        "ble": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "BLE (S2-13, qemu esp32): a controller model on UART1 for NimBLE's UART HCI, playing a phone",
+          "properties": {}
         }
       }
     }
@@ -205,6 +211,9 @@
             },
             {
               "$ref": "#/$defs/expect_espnow"
+            },
+            {
+              "$ref": "#/$defs/expect_ble"
             }
           ]
         },
@@ -247,6 +256,28 @@
                 "data": {
                   "type": "string",
                   "description": "the packet's bytes (UTF-8)"
+                }
+              }
+            },
+            "ble": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "data"
+              ],
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "description": "bytes the phone writes (UTF-8)"
+                },
+                "char": {
+                  "type": "string",
+                  "pattern": "^([0-9a-f]{4}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+                  "description": "the characteristic (default: Nordic UART RX 6e400002-...)"
+                },
+                "response": {
+                  "type": "boolean",
+                  "description": "write with response (default true) or write command"
                 }
               }
             }
@@ -331,6 +362,13 @@
             "maximum": 3.6
           },
           "description": "voltage on ADC input pins in volts, e.g. {PA1: 1.65} (STM32F4 on Renode: ADC1 channels PA0-PA7, PB0-PB1, PC0-PC5)"
+        },
+        "ble": {
+          "enum": [
+            "connect",
+            "disconnect"
+          ],
+          "description": "the phone connects (then discovers and subscribes) or disconnects"
         }
       },
       "anyOf": [
@@ -367,6 +405,11 @@
         {
           "required": [
             "analog"
+          ]
+        },
+        {
+          "required": [
+            "ble"
           ]
         }
       ]
@@ -755,6 +798,49 @@
             "data": {
               "type": "string",
               "description": "regular expression on the packet's bytes as text"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_ble": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ble"
+      ],
+      "properties": {
+        "ble": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 2,
+          "properties": {
+            "advertising": {
+              "type": "string",
+              "description": "regular expression on the advertised name"
+            },
+            "ready": {
+              "const": true,
+              "description": "connected, GATT discovered, notifications on"
+            },
+            "notify": {
+              "type": "string",
+              "description": "regular expression on a notification's bytes as text"
+            },
+            "char": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{4}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+              "description": "the notifying characteristic (default: any)"
+            },
+            "disconnected": {
+              "const": true
             }
           }
         },

@@ -18,6 +18,7 @@ from .check import FORMAT, check
 from .bridge import ModelServer, SpiBusServer
 from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
+from .services.ble import NUS_RX, BleController
 from .services.espnow import EspNowService
 from .services.mqtt import MqttBroker, topic_matches
 from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
@@ -143,6 +144,8 @@ class Run:
             self.services["http"] = HttpStub(routes, clock)
         if "mqtt" in svc:
             self.services["mqtt"] = MqttBroker(clock)
+        if "ble" in svc:
+            self.services["ble"] = BleController(clock)
         self.udp_net = None
         netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
         if "sntp" in svc or "dns" in svc or "espnow" in svc or netparts:   # UDP services (services/udp.py)
@@ -175,6 +178,8 @@ class Run:
             extra["gpio"] = self.uses_pins
             if isinstance(self.udp_net, UdpNet):   # frames through QEMU's NAT; an Ethernet part has its own path
                 extra["udp"] = self.udp_net
+            if "ble" in self.services:            # UART1 to the BLE controller model
+                extra["ble"] = self.services["ble"]
         self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
                                       forwards=forwards,
                                       hostfwd=[(h, g) for g, h in self.served.items()], **extra)
@@ -311,6 +316,16 @@ class Run:
                 if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
                     return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
             return False, None
+        if "ble" in e:
+            want = e["ble"]
+            for ev in self.services["ble"].events[mark:]:
+                k = ev["kind"]
+                if ("advertising" in want and k == "advertising" and re.search(want["advertising"], ev["name"])) \
+                        or ("ready" in want and k == "ready") or ("disconnected" in want and k == "disconnected") \
+                        or ("notify" in want and k == "notify" and re.search(want["notify"], ev["data"])
+                            and want.get("char", ev["char"]) == ev["char"]):
+                    return True, {"at_s": ev["at_s"], "line": f"{k} " + str({x: y for x, y in ev.items() if x not in ("at_s", "kind")})}
+            return False, None
         if "espnow" in e:
             want = e["espnow"]
             for p in self.services["espnow"].packets[mark:]:
@@ -356,6 +371,12 @@ class Run:
             if not b.messages:
                 return f"no client published (clients connected: {len(b.clients)}; broker at 10.0.2.100:1883)"
             return "messages seen: " + "; ".join(f"{m['topic']}={m['payload']}" for m in b.messages[-5:])
+        if "ble" in e:
+            evs = self.services["ble"].events
+            if not evs:
+                return ("the BLE controller saw no advertising (did the firmware start NimBLE over UART1? sdkconfig: "
+                        "CONFIG_BT_CONTROLLER_DISABLED, CONFIG_BT_NIMBLE_TRANSPORT_UART, port 1)")
+            return "BLE events: " + "; ".join(f"{v['kind']} {v.get('name', v.get('data', ''))}".strip() for v in evs[-6:])
         if "espnow" in e:
             n = self.services["espnow"]
             if not n.packets:
@@ -470,7 +491,19 @@ class Run:
             if "request" in st:
                 r.update(self._request(st["request"]["http"], st))
                 failed = r["result"] == "fail"
-            if "send" in st:
+            if "ble" in st and not isinstance(st.get("ble"), dict):
+                b = self.services["ble"]
+                if st["ble"] == "connect" and not b.connect():
+                    raise EngineError("ble connect: the device is not advertising (or a phone is connected already)")
+                if st["ble"] == "disconnect":
+                    b.disconnect()
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "send" in st and "ble" in st["send"]:
+                m = st["send"]["ble"]
+                if not self.services["ble"].write(m["data"].encode(), m.get("char", NUS_RX), m.get("response", True)):
+                    raise EngineError("send ble: no phone connected and ready, or no such characteristic")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            elif "send" in st:
                 if "mqtt" in st["send"]:
                     m = st["send"]["mqtt"]
                     self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
@@ -490,7 +523,8 @@ class Run:
                 within = seconds(e.get("within", self.timeout - self.vt))
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
-                        "espnow": getattr(self.services.get("espnow"), "packets", [])}
+                        "espnow": getattr(self.services.get("espnow"), "packets", []),
+                        "ble": getattr(self.services.get("ble"), "events", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
@@ -540,6 +574,8 @@ def _describe(st: dict) -> str:
         if "espnow" in e:
             w = e["espnow"]
             return f"espnow {w.get('to', 'any')}" + (f" /{w['data']}/" if "data" in w else "")
+        if "ble" in e:
+            return "ble " + " ".join(f"{k}" if v is True else f"{k} /{v}/" for k, v in e["ble"].items())
     if "analog" in st:
         return "analog " + ", ".join(f"{p}={v} V" for p, v in st["analog"].items())
     if "drive" in st:
@@ -549,7 +585,11 @@ def _describe(st: dict) -> str:
     if "request" in st:
         h = st["request"]["http"]
         return f"request {h.get('method', 'GET')} :{h['port']}{h['path']}" + (f" /{h['reply']}/" if "reply" in h else "")
+    if "ble" in st and not isinstance(st["ble"], dict):
+        return f"ble {st['ble']}"
     if "send" in st:
+        if "ble" in st["send"]:
+            return f"send ble {st['send']['ble']['data']!r}"
         if "espnow" in st["send"]:
             m = st["send"]["espnow"]
             return f"send espnow {m['from']} {m['data']}"
@@ -599,7 +639,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                                    "mqtt": r.services["mqtt"].messages[-20:] if "mqtt" in r.services else [],
                                    **({"sntp": r.services["sntp"].requests[-20:]} if "sntp" in r.services else {}),
                                    **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {}),
-                                   **({"espnow": r.services["espnow"].packets[-20:]} if "espnow" in r.services else {})}}
+                                   **({"espnow": r.services["espnow"].packets[-20:]} if "espnow" in r.services else {}),
+                                   **({"ble": r.services["ble"].events[-30:],
+                                       "ble_hci_commands": [f"{t} {op:04x}" for t, op in r.services["ble"].commands[-40:]]}
+                                      if "ble" in r.services else {})}}
                      if r.services else {}))
     with open(out / "trace.log", "w") as f:
         for p, lv, at, _ in r.pin_events:
