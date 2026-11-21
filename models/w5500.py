@@ -304,11 +304,13 @@ class W5500(RegisterDevice):
     def pump(self, s: Socket, wait: bool = False):
         """Move what a TCP service sent into the RX buffer. Right after a SEND the first poll of Sn_RX_RSR
         waits up to wait_s (host time) for the answer, so a reply arrives on the same poll in every run
-        instead of after some number of polls that depends on host load."""
+        instead of after some number of polls that depends on host load. Only that first poll: data that
+        comes later (MQTT messages, a FIN) is taken when it is there."""
         if not s.conn or s.peer_closed:
             return
         if wait and s.awaiting and s.rsr() == 0:
             select.select([s.conn], [], [], self.wait_s)
+            s.awaiting = False    # once per SEND: a protocol without an answer (MQTT QoS 0) must not wait on every poll
         while s.rx_free() > 0:
             try:
                 data = s.conn.recv(s.rx_free())

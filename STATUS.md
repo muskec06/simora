@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S2 open items done; the S2 business-model decision (needs the maintainer), S2-04 deferred
+- **Next task:** S2-11 W5500 MACRAW (ESP-IDF esp_eth driver on ESP32); the S2 business-model decision (needs the maintainer)
 - **Last updated:** 2026-11-21
 
 ## Done
@@ -41,6 +41,8 @@
 - S2-01c: ESP32 timing in QEMU: the two cores froze each other for up to a scheduler slice under icount
   (100 us kick in the patch); light sleep 528 -> 508 ms, boot 0.7 -> 0.4 s.
 - S2-09 (rest): STM32F4 STANDBY in Renode (Tezgah PWR model: halt at WFI, reset on RTC or WKUP wake-up).
+- Verino's portable MQTT client runs on BlackPill + W5500 against the scenario broker (W5500 reply wait once
+  per SEND: 213 s -> 16 s wall).
 - S2-08: W5500 Ethernet model on the SPI bridge (TCP to services, UDP handlers, DHCP, cable input); Verino's
   net_http and net_time run on BlackPill + W5500 with the same scenarios' services as on ESP32.
 

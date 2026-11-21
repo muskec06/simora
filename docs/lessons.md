@@ -348,3 +348,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A machine reset resets every model, including the ones in the chip's backup domain. Keep what must survive
   in the model that causes the reset (its Reset() knows why it runs) and patch reads of the other model with
   `SetHookAfterPeripheralRead` instead of rewriting it.
+
+## Waiting for host services (2026-11-21)
+- A bounded host wait that makes a reply arrive on the same guest poll is good only once per request: a protocol
+  without replies (MQTT QoS 0) otherwise pays the wait on every poll (213 s wall for 6 s virtual).
+- lwIP in ESP-IDF answers FIONREAD only with CONFIG_LWIP_SO_RCVBUF; code that asks "how many bytes are there"
+  must fall back to MSG_PEEK. The bug hid behind read-with-timeout code (HTTP) and showed with poll-style code.
