@@ -1,0 +1,16 @@
+# DS3231 real-time clock with temperature sensor, I2C. Source: Analog Devices / Maxim DS3231 datasheet, register map.
+name: ds3231
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x68], auto_increment: true}
+registers:
+  - {addr: 0x00, name: time, size: 7, access: rw}            # seconds, minutes, hours, day, date, month (+century), year; BCD
+  - {addr: 0x07, name: alarm1, size: 4, access: rw}
+  - {addr: 0x0B, name: alarm2, size: 3, access: rw}
+  - {addr: 0x0E, name: control, reset: 0x1C, access: rw}
+  - {addr: 0x0F, name: status, reset: 0x88, access: rw}      # OSF bit 7 (oscillator stopped, set at power-up), EN32kHz bit 3
+  - {addr: 0x10, name: aging, access: rw}
+  - {addr: 0x11, name: temp, size: 2, access: ro}            # integer degrees, then 0.25 degree steps in bits 7:6
+inputs:
+  temperature_c: {unit: C, range: [-40, 85]}
+behaviour: ds3231.py:Ds3231

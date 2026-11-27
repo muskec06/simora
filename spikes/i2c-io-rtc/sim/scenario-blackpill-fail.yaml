@@ -1,0 +1,23 @@
+# MCP23017 and DS3231 on i2c1. Build first: pio run -e blackpill
+board:
+  name: blackpill-i2c-io-rtc
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  parts:
+    - {name: io, model: mcp23017, bus: i2c1, address: 0x20}
+    - {name: clock, model: ds3231, bus: i2c1, address: 0x68, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'GPB0 high', within: 3s}
+  - expect: {uart: 'TIME 2026-01-01 00:00:0', within: 2s}
+  - expect: {uart: 'TEMP 23.50 C', within: 2s}
+  - expect: {i2c: {device: io, write: [0x14, 0x01, 0x00]}, within: 2s}
+  - at: 4s
+    set: {io: {gpb: 0xFE}}
+  - expect: {uart: 'GPB0 never', within: 1s}
+  - expect: {uart: 'TIME 2026-01-01 00:00:0', within: 1s}
+  - at: 6s
+    set: {clock: {temperature_c: -5.25}}
+  - expect: {uart: 'TEMP -5.25 C', within: 2s}

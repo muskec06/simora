@@ -31,6 +31,7 @@ class RegisterDevice:
         self.spi_read_bit = spi.get("read_bit", 0x80)
         self.spi_increment_bit = spi.get("increment_bit")   # None: always auto-increment
         self.inputs = {}
+        self.now = 0.0           # virtual seconds, set by the runner before every slice
         self.lines = {}          # output line name -> level (interrupt / data-ready pins), see spec "lines"
         self._line_sent = {}
         self.reset()

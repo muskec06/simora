@@ -106,6 +106,8 @@ class Run:
         """Model lines (data ready, interrupt) reach the board's pins between slices. A line the firmware's
         read pulled low is driven low first, then time passes for the model (tick): a new sample raises it
         again, so the firmware sees a rising edge per sample."""
+        for m in self.models.values():   # models that follow time (an RTC) read the clock here
+            m.now = self.vt
         for tick in (False, True):
             for part, line, pin in self.wired:
                 with self.parts[part].lock:

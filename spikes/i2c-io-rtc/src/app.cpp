@@ -1,0 +1,40 @@
+// Simora firmware: Verino's MCP23017 and DS3231 drivers on one I2C bus.
+// GPA0 (output) toggles every 500 ms; GPB0 (input, pull-up) is logged on change as "GPB0 high|low".
+// Once a second: "TIME yyyy-mm-dd hh:mm:ss" and "TEMP <C> C".
+#include <verino.h>
+#include <mcp23017.h>
+#include <ds3231.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
+#endif
+vr::I2c i2c{kI2c};
+Mcp23017 io{i2c, 0x20};
+Ds3231 rtc{i2c};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(io) || !vr::begin(rtc)) vr::log::fatal("I2C expander or RTC missing");
+  io.mode(0, Mcp23017::Mode::Output);
+  io.mode(8, Mcp23017::Mode::InputPullup);
+  if (rtc.lost_power()) rtc.set({2026, 1, 1, 0, 0, 0, 4});
+  vr::Every blink{500}, second{1000};
+  bool led = false;
+  int last = -1;
+  for (;;) {
+    if (blink) { led = !led; io.write(0, led); }
+    if (auto b = io.read(8); b && int(*b) != last) {
+      last = *b;
+      vr::log::info(*b ? "GPB0 high" : "GPB0 low");
+    }
+    if (second) {
+      if (auto t = rtc.now())
+        vr::log::info("TIME %04u-%02u-%02u %02u:%02u:%02u", unsigned(t->year), unsigned(t->month), unsigned(t->day),
+                      unsigned(t->hour), unsigned(t->minute), unsigned(t->second));
+      if (auto c = rtc.temperature_c()) vr::log::info("TEMP %.2f C", *c);
+    }
+  }
+}
