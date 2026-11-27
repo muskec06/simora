@@ -96,3 +96,39 @@ def test_register_device_over_spi():
     dev.spi_select()
     dev.spi_exchange(0x80 | 0x20)          # read without increment: the same register twice
     assert [dev.spi_exchange(0), dev.spi_exchange(0)] == [0x57, 0x57]
+
+
+def _shift(dev, n):
+    dev.spi_select()
+    out = bytes(dev.spi_exchange(0xFF) for _ in range(n))
+    dev.spi_deselect()
+    return out
+
+
+def test_max31855_frame_and_faults():
+    m = model.load("max31855")
+    m.set_input("thermocouple_c", 123.25)
+    m.set_input("internal_c", 25.5)
+    w = int.from_bytes(_shift(m, 4), "big")
+    assert (w >> 18) * 0.25 == 123.25 and (w >> 4 & 0xFFF) * 0.0625 == 25.5
+    assert w & 0x10007 == 0
+    m.set_input("thermocouple_c", -20.5)
+    m.set_input("internal_c", -1.0)
+    m.set_input("fault", 4)
+    w = int.from_bytes(_shift(m, 5), "big") >> 8         # the fifth byte reads 0
+    assert (((w >> 18) ^ 0x2000) - 0x2000) * 0.25 == -20.5
+    assert (((w >> 4 & 0xFFF) ^ 0x800) - 0x800) * 0.0625 == -1.0
+    assert w & 0x10007 == 0x10004                        # fault flag and short to VCC
+
+
+def test_max6675_frame_clip_and_open():
+    k = model.load("max6675")
+    k.set_input("thermocouple_c", 300.25)
+    w = int.from_bytes(_shift(k, 2), "big")
+    assert w == 0x2588 and w >> 3 == 1201
+    k.inputs["thermocouple_c"] = -5.0                    # past the scenario range: the code still clips
+    assert int.from_bytes(_shift(k, 2), "big") == 0      # clips at 0
+    k.set_input("thermocouple_c", 1024.0)
+    assert int.from_bytes(_shift(k, 2), "big") >> 3 == 4095
+    k.set_input("open", 1)
+    assert int.from_bytes(_shift(k, 2), "big") & 4

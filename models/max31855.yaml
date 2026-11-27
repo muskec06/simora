@@ -1,0 +1,10 @@
+# MAX31855 thermocouple-to-digital converter, SPI read-only. Source: Maxim/Analog Devices MAX31855 rev. 6, table 2 (output format).
+name: max31855
+version: 0.1.0
+bus:
+  spi: {mode: 0, max_hz: 5000000}
+inputs:
+  thermocouple_c: {unit: C, range: [-270, 1800]}   # hot junction; the 14-bit field clips at -2048..2047.75 C
+  internal_c: {unit: C, range: [-55, 125]}         # cold junction (the chip's own temperature)
+  fault: {unit: mask, range: [0, 7]}               # 1 open circuit, 2 short to GND, 4 short to VCC
+behaviour: max31855.py:Max31855

@@ -1,0 +1,34 @@
+// Simora firmware: Verino's MAX31855 and MAX6675 drivers on one SPI bus, told apart by chip select.
+// Once a second: "TC <t> C int <t> C" or "TC fault <mask>" and "K <t> C" or "K open".
+#include <verino.h>
+#include <max31855.h>
+#include <max6675.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::SpiBus kSpi{3, 18, 23, 19};   // VSPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19
+constexpr vr::PinId kTcCs = 21, kKCs = 5;
+#else
+constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};   // SPI1: SCK PA5, MOSI PA7, MISO PA6
+constexpr vr::PinId kTcCs = 0 * 16 + 4, kKCs = 1 * 16 + 0;          // PA4, PB0
+#endif
+vr::Spi spi{kSpi};
+Max31855 tc{spi, kTcCs};
+Max6675 kt{spi, kKCs};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(tc) || !vr::begin(kt)) vr::log::fatal("SPI thermocouple converters missing");
+  vr::Every sample{1000};
+  for (;;) {
+    if (!sample) continue;
+    if (auto m = tc.read()) {
+      if (m->fault == Max31855::Fault::None)
+        vr::log::info("TC %.2f C int %.2f C", m->thermocouple_c, m->internal_c);
+      else
+        vr::log::info("TC fault %u", unsigned(m->fault));
+    }
+    if (auto t = kt.read()) vr::log::info("K %.2f C", *t);
+    else vr::log::info("K open");
+  }
+}

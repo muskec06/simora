@@ -1,0 +1,24 @@
+# Twin that must FAIL at step 7 (the converter reports fault 4, never 2).
+# MAX31855 and MAX6675 on spi1. Build first: pio run -e blackpill
+board:
+  name: blackpill-spi-thermo
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: tc, model: max31855, bus: spi1, cs: PA4, set: {thermocouple_c: 123.25, internal_c: 25.5}}
+    - {name: kt, model: max6675, bus: spi1, cs: PB0, set: {thermocouple_c: 300.25}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 9s
+steps:
+  - expect: {uart: 'TC 123.25 C int 25.50 C', within: 3s}
+  - expect: {uart: 'K 300.25 C', within: 1s, new: false}
+  - at: 3s
+    set: {tc: {thermocouple_c: -20.5, internal_c: 30.0}, kt: {thermocouple_c: 1000.0}}
+  - expect: {uart: 'TC -20.50 C int 30.00 C', within: 2s}
+  - expect: {uart: 'K 1000.00 C', within: 1s, new: false}
+  - at: 6s
+    set: {tc: {fault: 4}, kt: {open: 1}}
+  - expect: {uart: 'TC fault 2', within: 2s}
+  - expect: {uart: 'K open', within: 1s, new: false}

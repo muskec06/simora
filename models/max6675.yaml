@@ -1,0 +1,9 @@
+# MAX6675 K-type thermocouple converter, SPI read-only. Source: Maxim MAX6675 rev. 2, figure 1b and table 1 (output format).
+name: max6675
+version: 0.1.0
+bus:
+  spi: {mode: 0, max_hz: 4300000}
+inputs:
+  thermocouple_c: {unit: C, range: [0, 1024]}      # 12 bit, 0.25 C per digit; below 0 the code clips at 0
+  open: {unit: flag, range: [0, 1]}                # 1: thermocouple input open (D2)
+behaviour: max6675.py:Max6675
