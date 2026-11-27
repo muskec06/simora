@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah.model import RegisterDevice  # noqa: E402
+from simora.model import RegisterDevice  # noqa: E402
 
 PAIRS = {0: (0, 1), 1: (1, 0), 2: (2, 3), 3: (3, 2), 4: (4, 5), 5: (5, 4), 6: (6, 7), 7: (7, 6)}
 

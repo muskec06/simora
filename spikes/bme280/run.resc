@@ -1,8 +1,8 @@
 # Renode script for spikes/bme280 (run.sh fills in $cs, $elf, $out and $port).
 include $cs
-mach create "tezgah"
+mach create "simora"
 machine LoadPlatformDescription @platforms/cpus/stm32f4.repl
-machine LoadPlatformDescriptionFromString "bme: I2C.TezgahSocketI2C @ i2c1 0x76 { port: $port; readAhead: 32 }"
+machine LoadPlatformDescriptionFromString "bme: I2C.SimoraSocketI2C @ i2c1 0x76 { port: $port; readAhead: 32 }"
 sysbus LoadELF $elf
 sysbus.usart1 CreateFileBackend $out true
 emulation RunFor "2"

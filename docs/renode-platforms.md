@@ -1,6 +1,6 @@
 # Renode platforms: other STM32 chips and other Arm vendors (research, 2026-11-21)
 
-Question: can Tezgah add STM32 chips beyond the F411/F446 parametrically, and does the same hold for Arm
+Question: can Simora add STM32 chips beyond the F411/F446 parametrically, and does the same hold for Arm
 microcontrollers of other vendors? Sources: the local Renode 1.17.0 portable install (platform files and the
 model classes in `Infrastructure.dll`), stm32-data chip files, Antmicro's dts2repl.
 
@@ -11,7 +11,7 @@ h753, l071, l072, l151, l552, w108, wba52. Their quality varies a lot:
 
 | File | UART | GPIO | I2C | SPI | Timers | RCC | CAN | IWDG | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| stm32f4 (Tezgah's F411/F446 base) | STM32_UART | STM32_GPIOPort | STM32F1_I2C | STM32SPI | STM32_Timer | STM32F4_RCC | STMCAN | yes (Tezgah adds reset flags) | Ethernet, DMA, flash ctrl |
+| stm32f4 (Simora's F411/F446 base) | STM32_UART | STM32_GPIOPort | STM32F1_I2C | STM32SPI | STM32_Timer | STM32F4_RCC | STMCAN | yes (Simora adds reset flags) | Ethernet, DMA, flash ctrl |
 | stm32f103 | STM32_UART | STM32F1GPIOPort + AFIO | STM32F1_I2C | none | STM32_Timer | none | none | none | flash at 0x0 only |
 | stm32g0 | STM32F7_USART | STM32_GPIOPort | STM32F7_I2C | STM32SPI | STM32_Timer | Python stub | STMCAN at the FDCAN address (wrong class) | STM32_IndependentWatchdog | ADC, DMA |
 | stm32l071 / l552 / wba52 / h743 | yes | yes | yes | yes | yes | L0 / L5 / WBA / H7 RCC models | L5: yes | varies | |
@@ -35,10 +35,10 @@ chips, so a generator can emit a `.repl` per chip:
 - spi v1/v2/v3 → STM32SPI; spi v4+ (H7, U5) → STM32H7_SPI
 - timer → STM32_Timer; iwdg → STM32_IndependentWatchdog; bxcan → STMCAN; fdcan → STM32_FDCAN
 - rcc → the family's model where one exists (F0, F4, H7, L0, L5, WBA); otherwise a register stub that keeps
-  writes and reports oscillators and PLLs ready (Tezgah already does this kind of model in C#)
+  writes and reports oscillators and PLLs ready (Simora already does this kind of model in C#)
 - anything else → `Tag` or `sysbus ApplySVD` (named registers, reset values, logged accesses)
 
-Gaps that need Tezgah work per family: RCC for F1, F2, F3, G4, L4, U5; the F1 SPI is missing from
+Gaps that need Simora work per family: RCC for F1, F2, F3, G4, L4, U5; the F1 SPI is missing from
 stm32f103.repl (STM32SPI should fit the F1's SPI v1); G0's FDCAN needs the STM32_FDCAN class; ADC and DMA vary.
 Verino needs per family its alternate-function table (tools/update_stm32_af.py already generates them from
 the same data), the clock tree, and for F1 the older GPIO/AFIO register model.
@@ -65,7 +65,7 @@ matching compatible strings to Renode models, and drives Antmicro's Renode Zephy
 boards). Zephyr has devicetrees for nearly every Arm MCU, so a board gets a platform file wherever Renode has
 the models; the result is as good as the model coverage of that family.
 
-## Conclusion for Tezgah
+## Conclusion for Simora
 
 - STM32: yes, parametric. A generator from stm32-data (plus a small mapping table and RCC stubs) can cover
   most of the line; each new family still needs its RCC stub, a check run with a Verino example, and Verino's
@@ -79,10 +79,10 @@ the models; the result is as good as the model coverage of that family.
 - Update (S2-21): F103 done. stm32f103.repl needed an RCC model, the IWDG, SPI units, a FLASH_ACR that reads back
   and the bit-band aliases, and its SVD download removed. F1's remapped pins (no AF numbers) are handled in
   Verino's generator and backend, not in Renode.
-- Update (S2-22): the generator exists (`tezgah/stm32gen.py`, `platform: stm32:<CHIP>`), with rules for F1, F4
+- Update (S2-22): the generator exists (`simora/stm32gen.py`, `platform: stm32:<CHIP>`), with rules for F1, F4
   and G0; all STM32 scenarios run on its output, and STM32F401RE was added from its data file alone. A new
   family needs its rule set (RCC model, SPI series, reset values, start-up pieces) and a check run; a new chip of
-  a supported family needs only `python -m tezgah.stm32gen --import <chip>.json`.
+  a supported family needs only `python -m simora.stm32gen --import <chip>.json`.
 - Update (S2-23): STM32L4 added as a family (new RCC model, the rest from existing Renode models).
-- Update (S2-24): F1, G0 and L4 DMA through Tezgah's channel DMA model in place of Renode's STM32G0DMA /
+- Update (S2-24): F1, G0 and L4 DMA through Simora's channel DMA model in place of Renode's STM32G0DMA /
   STM32LDMA (which move a block at once, ahead of the peripheral).

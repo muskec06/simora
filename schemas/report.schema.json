@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://tezgah.dev/schemas/report.schema.json",
-  "title": "Tezgah report",
+  "$id": "https://simora.dev/schemas/report.schema.json",
+  "title": "Simora report",
   "description": "Result of one scenario run (report.json). Exit code: 0 pass, 1 fail, 2 error.",
   "type": "object",
   "required": [
-    "tezgah",
+    "simora",
     "format",
     "scenario",
     "result",
@@ -13,7 +13,7 @@
     "time_wall_s"
   ],
   "properties": {
-    "tezgah": {
+    "simora": {
       "type": "string"
     },
     "format": {

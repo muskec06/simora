@@ -5,8 +5,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah import runner  # noqa: E402
-from tezgah.services.can import CanBus  # noqa: E402
+from simora import runner  # noqa: E402
+from simora.services.can import CanBus  # noqa: E402
 
 
 def frame(cid, data, ext=False):

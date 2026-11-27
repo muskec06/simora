@@ -1,5 +1,5 @@
 # at step 1: wrong humidity, twin of scenario-labwired.yaml
-# S0-06: Verino's BME280 driver on a BlackPill, sensor as a Tezgah model. Build first: pio run -e renode_f411
+# S0-06: Verino's BME280 driver on a BlackPill, sensor as a Simora model. Build first: pio run -e renode_f411
 board:
   name: blackpill-bme280
   engine: renode

@@ -13,4 +13,4 @@ steps:
   - expect: {display: {device: oled, lit: {max: 0}, region: [0, 16, 128, 48]}}           # nothing below yet
   - expect: {uart: 'OLED ready', within: 2s}
   - expect: {display: {device: oled, lit: {min: 60}, region: [24, 24, 80, 16]}}
-  - expect: {display: {device: oled, sha256: 9638969624dd1e8a111a287e45ad039345cf6b52159002fbf1c133af3ab932f0}}   # golden picture from a report; regenerate when the driver's drawing changes
+  - expect: {display: {device: oled, sha256: c31895876c115ef8242bbb4ba6591e79c01fbf22a56742d470be68ee731ba66b}}   # golden picture from a report; regenerate when the driver's drawing changes

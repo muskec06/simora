@@ -1,10 +1,10 @@
-"""LabWired's BME280 device file (MIT, (c) 2026 Andrii Shylenko) read through tezgah.labwired must decode,
-with Bosch's compensation formulas, to the same measurements as Tezgah's own model."""
+"""LabWired's BME280 device file (MIT, (c) 2026 Andrii Shylenko) read through simora.labwired must decode,
+with Bosch's compensation formulas, to the same measurements as Simora's own model."""
 import struct
 import pytest
 from pathlib import Path
-from tezgah import labwired
-from tezgah.model import load as mload
+from simora import labwired
+from simora.model import load as mload
 
 pytestmark = pytest.mark.skipif(not (labwired.devices_dir() / "bme280.yaml").exists(), reason="LabWired checkout absent")
 
@@ -55,6 +55,6 @@ def test_survey_counts():
 
 
 def test_scenario_part_resolves():
-    from tezgah import model
+    from simora import model
     d = model.load("labwired.bme280")
     assert d.addresses == [0x76] and "temperature" in d.spec["inputs"]

@@ -1,4 +1,4 @@
-// Tezgah S1-05 firmware: LIS3DH on I2C with the data-ready interrupt on INT1. Each interrupt sets a flag;
+// Simora S1-05 firmware: LIS3DH on I2C with the data-ready interrupt on INT1. Each interrupt sets a flag;
 // the main loop reads the sample and logs "ACC x y z" in mg. After the first sample the firmware also
 // reports the range it configured.
 #include <verino.h>

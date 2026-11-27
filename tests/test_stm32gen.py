@@ -1,9 +1,9 @@
-"""Platforms generated from stm32-data (tezgah/stm32gen.py, S2-22)."""
+"""Platforms generated from stm32-data (simora/stm32gen.py, S2-22)."""
 import re
 
 import pytest
 
-from tezgah.stm32gen import chips, family_of, generate
+from simora.stm32gen import chips, family_of, generate
 
 
 def block(text, name):
@@ -16,7 +16,7 @@ def test_every_chip_generates():
     assert len(chips()) >= 8
     for c in chips():
         text = generate(c)
-        assert "nvic: IRQControllers.NVIC" in text and "iwdg: Timers.TezgahStm32Iwdg" in text
+        assert "nvic: IRQControllers.NVIC" in text and "iwdg: Timers.SimoraStm32Iwdg" in text
         assert f"// {c} " in text
 
 
@@ -37,7 +37,7 @@ def test_unknown_chip():
 def test_f103():
     text = generate("STM32F103C8", timer_hz=72000000, systick_hz=72000000)
     assert "size: 0x10000" in block(text, "flash") and "size: 0x5000" in block(text, "sram")
-    assert "TezgahStm32F1Rcc" in text and "f1: true" in block(text, "iwdg") and "frequency: 40000" in text
+    assert "SimoraStm32F1Rcc" in text and "f1: true" in block(text, "iwdg") and "frequency: 40000" in text
     assert "systickFrequency: 72000000" in text and "frequency: 72000000" in block(text, "timer2")
     assert "gpioPorts: [gpioPortA, gpioPortB, gpioPortC, gpioPortD, gpioPortE, gpioPortF, gpioPortG]" in text
     assert "bitbandPeripherals" in text and "Memory.MappedMemory @ sysbus 0x40022000" in text   # FLASH_ACR
@@ -61,13 +61,13 @@ def test_f411_wiring():
     assert "    0 -> syscfg#0@0 | timer2@0 | timer5@0 | pwr@0" in block(text, "gpioPortA")
     assert "WakeupIRQ -> exti@22 | pwr@1" in block(text, "rtc")
     assert "22 -> nvic@3" in block(text, "exti")   # RTC_WKUP
-    assert "TezgahStm32F4Dma" in block(text, "dma2") and "TezgahStm32F4Adc" in block(text, "adc1")
+    assert "SimoraStm32F4Dma" in block(text, "dma2") and "SimoraStm32F4Adc" in block(text, "adc1")
     assert "can1" not in text   # the F411 has no CAN
 
 
 def test_g071():
     text = generate("STM32G071RB", systick_hz=64000000)
-    assert "TezgahStm32G0Exti" in block(text, "exti") and "TezgahStm32G0Rcc" in text
+    assert "SimoraStm32G0Exti" in block(text, "exti") and "SimoraStm32G0Rcc" in text
     assert "    5 -> exti@69 | timer2@1" not in text
     assert "    1 -> exti@65 | timer2@1" in block(text, "gpioPortA")   # PA1: EXTI input and TIM2_CH2
     assert "modeResetValue: 0xebffffff" in block(text, "gpioPortA")
@@ -81,15 +81,15 @@ def test_g071():
 
 def test_unsupported_family(tmp_path, monkeypatch):
     import json
-    import tezgah.stm32gen as g
+    import simora.stm32gen as g
     monkeypatch.setattr(g, "DATA", tmp_path)
     (tmp_path / "STM32L152RE.json").write_text(json.dumps({"name": "STM32L152RE", "family": "STM32L1"}))
-    with pytest.raises(ValueError, match="family STM32L1 has no Tezgah rules"):
+    with pytest.raises(ValueError, match="family STM32L1 has no Simora rules"):
         generate("STM32L152RE")
 
 
 def test_check_names_a_missing_chip(tmp_path):
-    from tezgah.check import check
+    from simora.check import check
     sc = tmp_path / "s.yaml"
     sc.write_text("board: {name: b, engine: renode, platform: 'stm32:STM32F999ZZ', uart: usart1}\n"
                   "firmware: fw.elf\nsteps:\n  - expect: {uart: 'hi', within: 1s}\n")
@@ -100,8 +100,8 @@ def test_check_names_a_missing_chip(tmp_path):
 
 def test_l476():
     text = generate("STM32L476RG", systick_hz=80000000)
-    assert "// tezgah-family: l4" in text and family_of("stm32:STM32L476RG") == "l4"
-    assert "TezgahStm32L4Rcc" in block(text, "rcc") and "l4: true" in block(text, "iwdg")
+    assert "// simora-family: l4" in text and family_of("stm32:STM32L476RG") == "l4"
+    assert "SimoraStm32L4Rcc" in block(text, "rcc") and "l4: true" in block(text, "iwdg")
     assert "Memory.MappedMemory @ sysbus 0x40007000" in block(text, "pwr")              # VOSF reads 0
     assert "Memory.MappedMemory @ sysbus 0x40022000" in block(text, "flash_controller")  # FLASH_ACR read back
     assert "size: 0x100000" in block(text, "flash") and "size: 0x18000" in block(text, "sram")
@@ -120,9 +120,9 @@ def test_l432_has_no_i2c2():
 
 
 def test_channel_dma():
-    """S2-24: F1, G0 and L4 get Tezgah's channel DMA, told which SPI / USART register blocks to read requests from."""
+    """S2-24: F1, G0 and L4 get Simora's channel DMA, told which SPI / USART register blocks to read requests from."""
     f1 = block(generate("STM32F103C8"), "dma1")
-    assert "TezgahStm32ChannelDma" in f1 and "channels: 7" in f1
+    assert "SimoraStm32ChannelDma" in f1 and "channels: 7" in f1
     assert 'spi: "0x40003800 0x40013000"' in f1 and 'usart: "0x40004400 0x40004800 0x40013800"' in f1
     assert 'usart3: ""' in f1 and "0 -> nvic@11" in f1
     g0 = generate("STM32G071RB")
@@ -131,5 +131,5 @@ def test_channel_dma():
     assert "0 -> nvic@9" in d and "1 -> nvicInput10@0" in d and "3 -> nvicInput11@0" in d   # shared lines
     assert "Memory.MappedMemory @ sysbus 0x40020800" in block(g0, "dmamux1")   # routing only
     l4 = generate("STM32L476RG")
-    assert "TezgahStm32ChannelDma @ sysbus 0x40020400" in block(l4, "dma2")
-    assert "TezgahStm32F4Dma" in block(generate("STM32F411CE"), "dma1")   # F4 keeps its stream model
+    assert "SimoraStm32ChannelDma @ sysbus 0x40020400" in block(l4, "dma2")
+    assert "SimoraStm32F4Dma" in block(generate("STM32F411CE"), "dma1")   # F4 keeps its stream model

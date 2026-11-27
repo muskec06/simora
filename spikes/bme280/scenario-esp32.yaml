@@ -1,4 +1,4 @@
-# S0-04: the same driver and scenario on an ESP32 (Espressif QEMU with Tezgah's patches).
+# S0-04: the same driver and scenario on an ESP32 (Espressif QEMU with Simora's patches).
 # Build first: pio run -e qemu_esp32. Needs QEMU_XTENSA.
 board:
   name: esp32-bme280

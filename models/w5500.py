@@ -14,7 +14,7 @@ Sockets are carried to the scenario, not to a real network (the simulation stays
     other addresses are dropped, as on a network where nobody listens.
   - Input `link` 0 pulls the cable: PHYCFGR.LNK reads 0 and CONNECT times out.
   - MACRAW (socket 0, S2-11; ESP-IDF's W5500 driver uses it, lwIP on the ESP32 does TCP/IP): each frame the
-    firmware sends goes to EthNet (tezgah/services/ethnet.py: ARP, DHCP, the UDP services, a TCP proxy to
+    firmware sends goes to EthNet (simora/services/ethnet.py: ARP, DHCP, the UDP services, a TCP proxy to
     the TCP services); frames for the device land in the RX buffer with the part's 2-byte length header
     when the firmware polls Sn_IR, Sn_SR or Sn_RX_RSR, as many as fit.
 Not modelled: LISTEN (no host connects in), PPPoE, interrupts on the INTn pin (firmware polls; ESP-IDF's
@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah.model import RegisterDevice  # noqa: E402
+from simora.model import RegisterDevice  # noqa: E402
 
 VERSION = 0x04
 # Sn_SR values (section 4.2)
@@ -113,7 +113,7 @@ class W5500(RegisterDevice):
 
     def attach_network(self, tcp_targets: dict, udp_handlers: dict, clock):
         self.tcp_targets, self.udp_handlers, self.clock = tcp_targets, udp_handlers, clock
-        from tezgah.services.ethnet import EthNet
+        from simora.services.ethnet import EthNet
         self.ethnet = EthNet(udp_handlers, tcp_targets, self.log)
 
     def on_reset(self):

@@ -3,7 +3,7 @@ import socket
 import struct
 import time
 
-from tezgah.services.ble import BleController, adv_name, uuid_text
+from simora.services.ble import BleController, adv_name, uuid_text
 
 
 def host():

@@ -1,17 +1,18 @@
-# Tezgah — design
+# Simora — design
 
-Status: draft 0.1, 2026-11-20. "Tezgah" (Turkish: workbench) is a codename; the public name is chosen
-before the first publication (see T-007).
+Status: draft 0.1, 2026-11-20. Name: "Simora" (chosen 2026-11-27, formerly the codename "Tezgah"). It is both the
+project and the planned commercial name; the trademark and domain check (T-007) is still open and must be done
+before the first publication.
 
 ## 1. What it is
 
-Tezgah runs unchanged firmware (an ELF or a flash image) on a simulated board: a microcontroller plus
+Simora runs unchanged firmware (an ELF or a flash image) on a simulated board: a microcontroller plus
 the parts wired to it (sensors, displays, buttons, buses). A **scenario** file drives the parts over time
 and states what must be seen; the run ends with a **machine-readable report**. People use it from the
 terminal and CI; AI coding agents use it through the same CLI or an MCP server.
 
 It grew out of phase C of Verino (the `sim` verification level). Verino is its first and best-supported
-user, but Tezgah does not depend on Verino: it runs Arduino, ESP-IDF, STM32Cube, Zephyr or Rust firmware
+user, but Simora does not depend on Verino: it runs Arduino, ESP-IDF, STM32Cube, Zephyr or Rust firmware
 alike.
 
 ### Goals
@@ -37,13 +38,13 @@ alike.
 |---|---|---|
 | T-001 | Separate repository and product; Verino uses it only through the CLI and the report format | the sim can serve every framework; Verino's repo stays small and permissive |
 | T-002 | Engines are reused behind an adapter: Renode, Espressif QEMU, LabWired are candidates; S0 picks | a CPU core plus peripherals is years of work that already exists |
-| T-003 | Engines run as separate processes, spoken to over their own protocol (monitor, socket, gdb) | keeps a GPL engine (QEMU) out of Tezgah's own code |
+| T-003 | Engines run as separate processes, spoken to over their own protocol (monitor, socket, gdb) | keeps a GPL engine (QEMU) out of Simora's own code |
 | T-004 | Device models are register files with behaviour hooks, described in YAML and written in C++ or Python; one model serves every engine through the adapter | models are the product's lasting value; they must not be tied to one engine |
 | T-005 | Open core (permissive licence, Apache-2.0 planned) + paid hosted service | builds a model community and lets Verino use it; matches how the market pays (section 8) |
 | T-006 | AI agents first: every command has a JSON output, failures say what to change, an MCP server wraps the CLI | the product is used by agents as much as by people |
-| T-007 | Codename until S2; the public name is checked for trademarks and domains before publishing | "simulator for AI agents" names are crowded (section 7) |
-| T-008 | Hardware test rig (HIL) stays in Verino for now; Tezgah only reads its results for model parity | the rig needs boards and wiring; the sim does not |
-| T-009 | ESP32 runs on Espressif QEMU with Tezgah's patch (I2C bridge, run control) | S0: the only engine tried that boots unmodified ESP-IDF 6.1 (docs/s0-findings.md) |
+| T-007 | Name chosen: Simora (2026-11-27, was Tezgah); trademarks and domains are checked before publishing | "simulator for AI agents" names are crowded (section 7) |
+| T-008 | Hardware test rig (HIL) stays in Verino for now; Simora only reads its results for model parity | the rig needs boards and wiring; the sim does not |
+| T-009 | ESP32 runs on Espressif QEMU with Simora's patch (I2C bridge, run control) | S0: the only engine tried that boots unmodified ESP-IDF 6.1 (docs/s0-findings.md) |
 | T-010 | STM32 runs on Renode for now; LabWired is the second choice | S0: both run Verino's STM32 build; Renode ran it ~11x faster (6x counting start-up) |
 | T-011 | LabWired is treated as rival and as a source: S1 tries to read its MIT device files | it has 131 device models; writing them again is waste |
 | T-012 | ESP32 networking is simulated through QEMU's Ethernet (open_eth), not Wi-Fi; Verino hides the bring-up behind one call | QEMU has no Wi-Fi radio; everything above esp_netif is the same code (docs/network.md) |
@@ -52,7 +53,7 @@ alike.
 
 ```
 scenario.yaml ─┐
-firmware.elf ──┼─> tezgah run ──> engine adapter ──> engine process (Renode | QEMU | LabWired)
+firmware.elf ──┼─> simora run ──> engine adapter ──> engine process (Renode | QEMU | LabWired)
 board.yaml ────┘        │                 ▲               │ CPU + on-chip peripherals
                         │                 └─ bus bridge ◄─┘ I2C / SPI / UART / GPIO / ADC traffic
                         │                       │
@@ -64,7 +65,7 @@ board.yaml ────┘        │                 ▲               │ CPU 
 - **Board file** (`board.yaml`): which chip, which engine platform, which parts on which pins and bus
   addresses. Verino can generate it from `verino.yaml` and the solved pins.
 - **Engine adapter**: starts the engine, loads the firmware, routes bus traffic between the engine's
-  peripheral and Tezgah's device models, advances virtual time, collects UART output and GPIO edges.
+  peripheral and Simora's device models, advances virtual time, collects UART output and GPIO edges.
   - Renode: peripherals attached through its Python/C# peripheral API or an external socket peripheral.
   - QEMU (Espressif fork for ESP32): an I2C/SPI bridge device on a chardev socket.
   - LabWired: to be evaluated in S0 (MIT, Rust, has its own descriptors).
@@ -79,7 +80,7 @@ board.yaml ────┘        │                 ▲               │ CPU 
 ## 4. Formats (first drafts, fixed in S1)
 
 Fixed in S1-01 as JSON Schema (format 1): `schemas/scenario.schema.json`, `schemas/board.schema.json`,
-`schemas/report.schema.json`. `python -m tezgah check` validates a scenario and its board against them and
+`schemas/report.schema.json`. `python -m simora check` validates a scenario and its board against them and
 against the model files. The examples below were the S0 drafts; the schemas are authoritative.
 
 Scenario:
@@ -101,7 +102,7 @@ steps:
 Report (`report.json`):
 
 ```json
-{"tezgah": "0.1.0", "engine": "renode-1.15.3", "board": "blackpill-bme280",
+{"simora": "0.1.0", "engine": "renode-1.15.3", "board": "blackpill-bme280",
  "result": "fail", "time_virtual_s": 5.0, "time_wall_s": 1.9,
  "steps": [{"n": 2, "expect": "uart T=25.0", "result": "pass", "at_s": 1.21},
            {"n": 4, "expect": "uart T=31.5", "result": "fail",
@@ -124,10 +125,10 @@ behaviour: bme280.py        # computes raw readings from inputs, using the datas
 
 ## 5. Relation to Verino
 
-- Verino keeps the `sim` verification level. A driver reaches `sim` when its example passes a Tezgah
+- Verino keeps the `sim` verification level. A driver reaches `sim` when its example passes a Simora
   scenario; the level reads `report.json` only.
-- Verino's register-file native devices and `regs.yaml` are the seed of Tezgah's model format; the
-  BME280 model values already checked there (25.0825 °C, 100 653.27 Pa, 55.0007 %) become Tezgah's first
+- Verino's register-file native devices and `regs.yaml` are the seed of Simora's model format; the
+  BME280 model values already checked there (25.0825 °C, 100 653.27 Pa, 55.0007 %) become Simora's first
   golden test.
 - Verino's `tests/renode` stays in Verino as a regression test of its STM32 backend; a copy is the S0
   starting point here (`spikes/renode-stm32`).
@@ -137,7 +138,7 @@ behaviour: bme280.py        # computes raw readings from inputs, using the datas
 | Engine | Licence | Chips of interest | Known from Verino | Open question for S0 |
 |---|---|---|---|---|
 | Renode 1.15.3 | MIT | STM32F4, many Cortex-M | runs Verino's STM32 code: SPI loop, UART RXNE, timer IRQ (8/8); no SPI TX DMA, no UART DMA, no F4 ADC; I2C reads need a read-ahead bridge, no stop condition (docs/lessons.md) | external models work over a socket (S0-02, C# peripheral compiled at load time); newer version's coverage |
-| QEMU (Espressif fork) | GPL-2.0 | ESP32, S3, C3 | S0-04: ESP-IDF 6.1 + Verino boot; I2C/SPI/UART/GPIO/LEDC/RMT/PCNT/TWAI modelled; Tezgah patch adds an I2C bridge and exact run control (docs/lessons.md) | SPI bridge, S3/C3 machines, `-icount` determinism |
+| QEMU (Espressif fork) | GPL-2.0 | ESP32, S3, C3 | S0-04: ESP-IDF 6.1 + Verino boot; I2C/SPI/UART/GPIO/LEDC/RMT/PCNT/TWAI modelled; Simora patch adds an I2C bridge and exact run control (docs/lessons.md) | SPI bridge, S3/C3 machines, `-icount` determinism |
 | LabWired | MIT core, hosted parts closed | STM32L476, RP2040, nRF52840, ESP32 | not yet run | descriptor format, model API, fidelity, could it be the engine instead of a rival |
 
 ## 7. Market
@@ -150,7 +151,7 @@ behaviour: bme280.py        # computes raw readings from inputs, using the datas
 - **Cirkit Designer**: ESP32-S3 simulator in the browser (WebAssembly) with a circuit canvas.
 - Classic: SEGGER Ozone-Sim, IAR C-SPY simulator (CPU only, little peripheral simulation), Proteus.
 
-Conclusion: "a simulator that AI agents can call" is no longer a gap on its own. Tezgah's edge has to come
+Conclusion: "a simulator that AI agents can call" is no longer a gap on its own. Simora's edge has to come
 from what the others lack:
 
 1. **Models with proof.** Each model is generated from a register description and checked against the
@@ -181,7 +182,7 @@ S1–S2 as open infrastructure for Verino, decide on paid parts at the end of S2
 | Stage | Content | Exit |
 |---|---|---|
 | S0 spike | Renode STM32 + external BME280 model; ESP32 on QEMU + the same model; LabWired tried on the same app; engine choice recorded | one model file passes the same scenario on two engines, or the reason it cannot |
-| S1 core | formats fixed, `tezgah run`, JSON report, models: BME280, SSD1306, LIS3DH, button, LED; Verino `sim` level wired | Verino driver examples reach `sim` in CI |
+| S1 core | formats fixed, `simora run`, JSON report, models: BME280, SSD1306, LIS3DH, button, LED; Verino `sim` level wired | Verino driver examples reach `sim` in CI |
 | S2 CI | GitHub Action, MCP server, run history; public name chosen; first publication (needs the maintainer's approval) | the Verino driver repo re-checks every driver nightly |
 | S3 product | hosted runner, paid plans, maybe browser view | first paying users |
 

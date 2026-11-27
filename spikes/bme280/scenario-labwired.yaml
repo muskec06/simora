@@ -1,5 +1,5 @@
 # LabWired's BME280 device file (MIT, (c) 2026 Andrii Shylenko) driven by the same firmware as scenario.yaml
-# S0-06: Verino's BME280 driver on a BlackPill, sensor as a Tezgah model. Build first: pio run -e renode_f411
+# S0-06: Verino's BME280 driver on a BlackPill, sensor as a Simora model. Build first: pio run -e renode_f411
 board:
   name: blackpill-bme280
   engine: renode

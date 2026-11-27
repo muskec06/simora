@@ -1,4 +1,4 @@
-name: "tezgah-esp32-bme280"
+name: "simora-esp32-bme280"
 chip: "esp32"
 cpu_hz: 240_000_000
 debug_uart: "uart0"

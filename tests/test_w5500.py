@@ -4,9 +4,9 @@ import struct
 import threading
 import time
 
-from tezgah import model
-from tezgah.services import GUEST_IP
-from tezgah.services.udp import DhcpServer, DnsServer, UdpHandlers
+from simora import model
+from simora.services import GUEST_IP
+from simora.services.udp import DhcpServer, DnsServer, UdpHandlers
 
 COMMON, SREG, STX, SRX = 0, 1, 2, 3
 

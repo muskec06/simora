@@ -1,7 +1,7 @@
 # Lessons from Verino (phases A and B, Nov 2026)
 
 What the Verino work taught about simulating and testing firmware without hardware. Each item says what
-happened and what Tezgah should do about it.
+happened and what Simora should do about it.
 
 ## Renode 1.15.3 (STM32F4 platform)
 
@@ -12,26 +12,26 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - **Not modelled:** SPI TX DMA (`TXDMAEN`), UART DMA (`CR3`), the F4 ADC. Firmware that uses them hangs
   or times out. Verino added build switches to run without them (`VR_SPI_DMA_MIN=0xFFFFFFFF`,
   `VR_UART_RX_DMA=0`).
-  → Tezgah: keep a per-engine **coverage table** (peripheral × feature) and refuse early with a clear message
+  → Simora: keep a per-engine **coverage table** (peripheral × feature) and refuse early with a clear message
   ("this firmware enables SPI1 TX DMA; Renode 1.15.3 does not model it") instead of a timeout.
 - **Left-over bytes:** after a DMA attempt failed, bytes queued in Renode's SPI model corrupted the next
   transfer. The cause looked like a firmware bug until DMA was switched off.
-  → Tezgah: reset bus-model state between test cases, and print the engine's queue state in the report
+  → Simora: reset bus-model state between test cases, and print the engine's queue state in the report
   when a transfer mismatches.
 - **I2C master (STM32F4_I2C), found in S0-02:** the model asks the device for one byte per transfer
   (`Read(1)`) and serves the rest of a multi-byte read from what that call returned. With a device that
   answers exactly what was asked, HAL's 2- and 3-byte reads silently return zeros and reads of 4+ bytes
   time out; CR1 bit 11 (POS, used by HAL for 2-byte reads) is unmodelled. It never calls
   `FinishTransmission`, so the device sees no stop condition.
-  → Tezgah's Renode bridge answers each read with a block (`readAhead`, right for register devices, wrong
+  → Simora's Renode bridge answers each read with a block (`readAhead`, right for register devices, wrong
   for FIFO devices) and treats the next command as the end of a write. Silent zeros are the worst kind of
   engine gap: every bridge gets a probe test (reads of 1..N bytes against known data) before it is trusted.
 - **Timers:** timers ran at a fixed 10 MHz, not the clock the firmware configured; code that derives the
   prescaler from the measured clock still worked, code with hard-coded values would not.
-  → Tezgah: record the engine's clock assumptions per platform and check them in a golden test.
+  → Simora: record the engine's clock assumptions per platform and check them in a golden test.
 - **Virtual time:** `emulation RunFor "0.3"` then stimuli then `RunFor "8"` works but is coarse; the
   script, not the firmware, decides when input arrives.
-  → Tezgah: scenario steps with virtual timestamps, executed by the runner, not hand-written monitor scripts.
+  → Simora: scenario steps with virtual timestamps, executed by the runner, not hand-written monitor scripts.
 - **Monitor over TCP (`-P port`), found in S0-06:** the monitor speaks telnet. It opens with DO BINARY,
   WILL ECHO, WILL SGA, WONT LINEMODE and, unanswered, waits about 13 s before the first prompt; answering
   cut start-up from ~16 s to ~3.5 s (a scenario from 24.8 s to 8.6 s wall). A command sent before the
@@ -39,10 +39,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   → Measure start-up separately from run time; a slow start is often a protocol wait, not the engine.
 - **Robustness:** a wall-clock `timeout 300` around the engine and an explicit `DONE n/m` line were needed
   to tell "failed" from "hung" from "never started".
-  → Tezgah: every run has a virtual and a wall-clock limit; the report always says which ended it.
+  → Simora: every run has a virtual and a wall-clock limit; the report always says which ended it.
 - **Versions:** a newer Renode build was not tried; downloading and running new binaries needs the
   maintainer's approval in this environment.
-  → Tezgah: pin engine versions; upgrading an engine is a recorded change with the golden tests re-run.
+  → Simora: pin engine versions; upgrading an engine is a recorded change with the golden tests re-run.
 
 ## Espressif QEMU 9.2.2 (ESP32), found in S0-04
 
@@ -51,7 +51,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   `esp32` machine itself puts a TMP105 at 0x48 on I2C0 (25 C).
 - **No outside devices:** the I2C buses are not reachable with `-device` (a comment in
   `hw/xtensa/esp32.c` says why). An attempt looked accepted only because a grep hid QEMU's error.
-  → Tezgah patches the machine (bridge per chardev) and keeps the patch with a build script. Always read an
+  → Simora patches the machine (bridge per chardev) and keeps the patch with a build script. Always read an
   engine's whole stderr when trying an option.
 - **Stop between write and read:** ESP-IDF 6.1's I2C master sends `W reg | stop | R n | stop`, not a
   repeated start. Device models keep their register pointer across a stop.
@@ -59,7 +59,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   per byte (the firmware's 50 ms bus timeout fired, the driver retried forever). One write per line and
   `nodelay=on` (and TCP_NODELAY on the model side): 0.2 ms.
   → Every bridge sets no-delay on both ends; a per-byte time is part of the bridge probe test.
-- **No RunFor:** QEMU has no "run for N ns". Tezgah's `tezgah-clock` arms a QEMU_CLOCK_VIRTUAL timer and
+- **No RunFor:** QEMU has no "run for N ns". Simora's `simora-clock` arms a QEMU_CLOCK_VIRTUAL timer and
   starts the VM. Calling `vm_stop` from that timer hung (it can run in a vCPU thread): the timer only
   requests the stop, and the answer is sent from a run-state handler. Stops land ~0.5 ms after the slice;
   the runner uses the engine's reported time, not its own sum.
@@ -74,12 +74,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 
 - Builds from source with the local Rust (1.97; it pins 1.95) in 11.5 min on 2 cores; 2.2 GB of build
   output, so delete `target/` after copying the binary.
-- Test scripts look like Tezgah's: firmware + system manifest + assertions, exit 0/1/2, `stimuli:` with
+- Test scripts look like Simora's: firmware + system manifest + assertions, exit 0/1/2, `stimuli:` with
   `after_cycles` triggers (schema 1.2). Steps above 50 M need `wall_time_ms` in the script.
 - Triggers count cycles, not seconds: my first stimulus fired before the firmware's first reading.
-  → Tezgah keeps seconds in scenarios and converts per engine.
+  → Simora keeps seconds in scenarios and converts per engine.
 - Its fidelity document is candid about gaps (ESP32 ROM/IDF thunks); reading it first predicted the
-  ESP-IDF crash exactly. → Tezgah gets a coverage table of the same honesty (S1-02).
+  ESP-IDF crash exactly. → Simora gets a coverage table of the same honesty (S1-02).
 
 ## Network, found 2026-11-20
 
@@ -102,13 +102,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## GPIO, found 2026-11-20 (S1-04)
 
 - Espressif QEMU's ESP32 GPIO model ignores every write and reads only the boot strap; its interrupt line
-  is not wired. Tezgah's patch adds the registers ESP-IDF's gpio driver uses (OUT/ENABLE/IN, STATUS,
+  is not wired. Simora's patch adds the registers ESP-IDF's gpio driver uses (OUT/ENABLE/IN, STATUS,
   per-pin type and enable, PRO/APP masks) and wires the line; ESP-IDF's ISR service worked on the first run.
   The ESP32-S3 inherits the type with another register layout, so the model is on for `esp32` only.
 - Renode: a peripheral at `@ none` cannot be named from the monitor or from a later platform description;
   create and wire it in one description and let it write a file. SYSCFG EXTICR is not implemented (EXTI
   lines stay on port A): a button on another port gets no interrupt.
-- While the guest idles, `-icount` jumps to the guest's next timer and Tezgah's stop lands up to ~95 ms late
+- While the guest idles, `-icount` jumps to the guest's next timer and Simora's stop lands up to ~95 ms late
   (multiples of the 10 ms tick). Inputs applied at a stop then moved a press across a tick and changed the
   run. → Inputs with a time are scheduled in the device at the start; runs became byte-identical (5 of 5).
   Pin expectations use event times, not list positions, for "after this step".
@@ -123,7 +123,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 
 - Espressif QEMU's ESP32 SPI model was written for the flash: no DMA, and one buffer index shared by MOSI
   and MISO. ESP-IDF's spi_master uses DMA for every transfer when the bus has a channel (Verino asks for
-  `SPI_DMA_CH_AUTO`), so no byte ever moved. Tezgah's patch adds the ESP32's in-peripheral DMA (lldesc
+  `SPI_DMA_CH_AUTO`), so no byte ever moved. Simora's patch adds the ESP32's in-peripheral DMA (lldesc
   lists from DMA_OUT_LINK / DMA_IN_LINK, low 20 bits of a DRAM address; ESP-IDF starts an in link at
   address 0 as a silicon workaround, read as "no link"), full and half duplex, and a 4 KiB read across two
   descriptors passes.
@@ -131,7 +131,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   command length means a command" (kept for the flash host) sent two stray bytes first on SPI2/3.
 - Chip select is a plain GPIO in Verino and most drivers. QEMU: the GPIO model calls a hook on every
   driven output change, synchronously from the vCPU, so the select reaches the model process in order with
-  the bytes. Renode: its STM32 SPI holds one peripheral per bus and has no chip select; Tezgah's peripheral
+  the bytes. Renode: its STM32 SPI holds one peripheral per bus and has no chip select; Simora's peripheral
   stands for the whole bus and takes the CS pins as GPIO inputs, wired in one platform description.
 - Both engines report a pin's output latch (0) before the firmware makes it an output: every part on the
   bus looked selected and the ADC answered during the flash's ID read (MISO ANDed to FC 00 00). A chip
@@ -168,7 +168,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Register-file I2C devices (`i2c_device(addr)`) plus replay scripts let drivers be tested on the host in
   milliseconds, under ASan and UBSan. A BME280 model computed the expected values independently of the
   driver (T 25.0825 °C, P 100 653.27 Pa, H 55.0007 %).
-  → Tezgah: the same register-file idea is the model format; the host model and the engine model should be
+  → Simora: the same register-file idea is the model format; the host model and the engine model should be
   one source.
 - A guessed expected value (humidity) was wrong; the model's value was right.
   → Expected values come from the model or the datasheet formula, never typed in by hand.
@@ -181,7 +181,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 
 - An executable decision list (`decisions.yaml` + `design_check.py`) kept code and design in step; it even
   caught forbidden words in comments.
-  → Tezgah gets the same from S1.
+  → Simora gets the same from S1.
 - Size and behaviour claims were only trusted when measured; a size re-run found a RAM regression that the
   flash-only check had missed.
   → Check every number the product shows (run time, coverage) in CI, not once.
@@ -207,7 +207,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Inputs use their names (`temperature`, `humidity`, `pressure` in hPa), not ours.
 
 ## Verino contract (S1-07)
-- Verino consumes Tezgah's `report.json` (format 1) and writes Tezgah's board file; neither side imports the other.
+- Verino consumes Simora's `report.json` (format 1) and writes Simora's board file; neither side imports the other.
   `sim` needs a clean pass (no failed step, engine named) and a driver list from the person: a report does not say
   which drivers its scenario exercised, so `hwcheck.py sim` takes `--driver`.
 - The board file names parts after the brief's devices (`env`), not after models, so scenario steps use those names.
@@ -233,14 +233,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - (S2-01, done) The model is in the QEMU patch now. Three things mattered: ESP-IDF only adds the RTC time slept
   to esp_timer if the TIMG counters stood still (they do on the chip, APB clock off), the interrupt watchdog
   must stand still too or it resets the chip right after the wake-up, and stalling the CPUs during sleep made
-  QEMU's idle warp jump over Tezgah's slice ends (3.4 s late) while letting them spin keeps stops exact.
+  QEMU's idle warp jump over Simora's slice ends (3.4 s late) while letting them spin keeps stops exact.
 
 ## Renode 1.17.0 (2026-11-20)
-- Drop-in for Tezgah: the C# bridges (I2C, SPI, GPIO watch) compile under its .NET build (Mono is gone, C# 12);
+- Drop-in for Simora: the C# bridges (I2C, SPI, GPIO watch) compile under its .NET build (Mono is gone, C# 12);
   all STM32 scenarios, twins, the bridge probes and Verino's `tests/renode` (8/8) pass, about as fast as 1.15.3.
 - Broke one thing: STM32_GPIOPort now re-writes input pins on a mode change, and stm32f4.repl wires every port
   straight to the same EXTI lines, so configuring the LED port pulled EXTI line 0 low and the button's falling
-  edge never came. Tezgah now loads a SYSCFG overlay (`engines/stm32f4-syscfg.repl`, ports routed through
+  edge never came. Simora now loads a SYSCFG overlay (`engines/stm32f4-syscfg.repl`, ports routed through
   STM32_SYSCFG as in Renode's F7 platform); that also lets EXTICR pick ports other than A (the 1.15.3 gap;
   not yet checked with a firmware that uses another port).
 - Still missing on STM32F4: SPI TX DMA and UART DMA (Verino's tests/renode built with DMA on: 2/8), F4 ADC
@@ -308,7 +308,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (computed in ps over the frame), not the time the QEMU timer happened to fire.
 
 ## STM32 software reset in Renode (S2-09)
-- NVIC_SystemReset resets the machine and then runs its `reset` macro; with none ("macro tezgah.reset is not
+- NVIC_SystemReset resets the machine and then runs its `reset` macro; with none ("macro simora.reset is not
   registered") the CPU fetched its vectors from 0x0 and ran off into nothing. The engine sets the macro to
   `sysbus LoadELF <firmware>`: vectors and code come back, flash outside the ELF (a settings store) is kept.
 - Renode's flash starts as zeros, not 0xFF: a flash store must not take an all-zero sector for written data
@@ -355,7 +355,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - lwIP in ESP-IDF answers FIONREAD only with CONFIG_LWIP_SO_RCVBUF; code that asks "how many bytes are there"
   must fall back to MSG_PEEK. The bug hid behind read-with-timeout code (HTTP) and showed with poll-style code.
 
-## ESP-IDF drivers on Tezgah's SPI bridge (2026-11-21, S2-11)
+## ESP-IDF drivers on Simora's SPI bridge (2026-11-21, S2-11)
 - Verino's SPI drives chip select as a GPIO, so a bridge that watches pin levels worked; ESP-IDF's spi_master
   drives CS from the SPI unit through the GPIO matrix, or straight through IO_MUX on the native pin. Both
   needed modelling (SPI unit CS lines, IO_MUX MCU_SEL kept). First sign: an empty SPI trace.
@@ -366,7 +366,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## Radios without a radio (2026-11-21, S2-12)
 - The Wi-Fi pattern (D-050) carries over: when the emulator has no radio, keep the API and move the transport
   to something the emulator has (Ethernet), with the runner playing the other side. ESP-NOW took one header
-  in Verino and one service in Tezgah.
+  in Verino and one service in Simora.
 - The runner needs to talk first for peer-to-peer protocols: the frame path now remembers the device's address
   per service, learnt from a hello the firmware sends at begin().
 - QEMU's ESP32 eFuse is empty without a drive: MAC 00:00:00:00:00:00. A generated eFuse file with the factory
@@ -451,7 +451,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Renode's STM32F1AFIO wants exactly seven ports (A-G) whatever the package; the F1 die has them at fixed
   addresses, so the generator always declares them.
 - The proof of a generator is the old matrix on the new output plus a chip nobody patched by hand: the 62
-  scenarios passed unchanged, then F401RE ran from its data file with no Tezgah change at all.
+  scenarios passed unchanged, then F401RE ran from its data file with no Simora change at all.
 
 ## STM32L4 from rules (2026-11-21, S2-23)
 - A new family took one clock model (70 lines, modelled on the G0 one) and a dozen generator lines; every other
@@ -468,3 +468,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A passing scenario does not show which path ran: Verino falls back to polled SPI and interrupt-driven UART
   receive when no DMA channel is free. Taking the DMA model out of the platform and seeing the scenario fail is
   the cheap proof that the DMA path is the one under test.
+
+## Renaming the project (2026-11-27)
+- A blanket rename also changes pictures: the OLED spike drew "Hello Tezgah", so its golden `sha256` changed with
+  the word. After a rename, run every scenario once; a `sha256` failure there means regenerate the hash from the
+  report, not a bug.
+- QEMU device and chardev names carry the project name (`simora-clock`, `simora-gpio`...). Rename the patched
+  tree in step with the patch file and rebuild (incremental, ~20 s); `qemu-build.sh` detects an applied patch by
+  `simora_clock` in `hw/misc/meson.build`, so an old tree built with the `tezgah` patch must be renamed or re-cloned.

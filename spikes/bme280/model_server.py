@@ -1,4 +1,4 @@
-"""Tezgah S0-02: serves one I2C device model to Renode's TezgahSocketI2C over TCP.
+"""Simora S0-02: serves one I2C device model to Renode's SimoraSocketI2C over TCP.
 
     python model_server.py --port 5555 --trace trace.log
 One request line, one answer line (protocol in SocketI2C.cs). Every bus transaction is written to the
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tezgah import model  # noqa: E402
+from simora import model  # noqa: E402
 
 ADDR = 0x76
 

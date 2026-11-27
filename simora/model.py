@@ -1,0 +1,163 @@
+"""Device models: a register file described in YAML plus behaviour hooks in Python.
+
+A model file `models/<name>.yaml` lists the registers (address, size, reset value, access), the bus
+and the inputs a scenario may set; `behaviour: <file>.py:<Class>` names a subclass of RegisterDevice
+that adds what a table cannot say (calibration, conversions, commands). `load(name)` returns an
+instance. Unlisted addresses read 0 and ignore writes, like reserved registers on most parts.
+"""
+import importlib.util
+from pathlib import Path
+
+import yaml
+
+MODELS = Path(__file__).resolve().parents[1] / "models"
+
+
+class RegisterDevice:
+    def __init__(self, spec: dict):
+        self.spec = spec
+        self.name = spec["name"]
+        self.access = {}      # byte address -> "ro" | "rw" | "wo"
+        self.reg_addr = {}    # register name -> first byte address
+        for r in spec.get("registers", []):
+            self.reg_addr[r["name"]] = r["addr"]
+            for i in range(r.get("size", 1)):
+                self.access[r["addr"] + i] = r.get("access", "rw")
+        bus = spec.get("bus", {}).get("i2c", {})
+        self.auto_increment = bus.get("auto_increment", True)
+        self.i2c_increment_bit = bus.get("increment_bit")   # register address bit that asks for auto-increment
+        self.addresses = bus.get("addresses", [])
+        spi = spec.get("bus", {}).get("spi", {})
+        self.spi_read_bit = spi.get("read_bit", 0x80)
+        self.spi_increment_bit = spi.get("increment_bit")   # None: always auto-increment
+        self.inputs = {}
+        self.lines = {}          # output line name -> level (interrupt / data-ready pins), see spec "lines"
+        self._line_sent = {}
+        self.reset()
+
+    # --- hooks for behaviour classes ---
+    def on_reset(self):
+        pass
+
+    def on_write(self, addr: int, value: int):
+        """Called after a byte was written to a writable address."""
+
+    def on_read(self, addr: int) -> int:
+        """The byte a read of addr returns (default: the register); side effects of reads go here.
+        self.read_start is the register the current read began at: Renode's I2C bridge reads ahead
+        (docs/lessons.md), so a read that began at a status register must not trigger the side effects of
+        the data registers it ran over."""
+        return self.regs[addr]
+
+    def on_input(self, name: str, value: float):
+        """Called after an input changed."""
+
+    # --- state ---
+    def reset(self):
+        self.regs = bytearray(256)
+        for r in self.spec.get("registers", []):
+            reset = r.get("reset", 0)
+            data = reset if isinstance(reset, list) else [reset]
+            for i, b in enumerate(data):
+                self.regs[r["addr"] + i] = b
+        self.ptr = 0
+        self.spi_select()
+        self.on_reset()
+
+    def reg(self, name: str, size: int = 1) -> bytes:
+        a = self.reg_addr[name]
+        return bytes(self.regs[a:a + size])
+
+    def set_line(self, name: str, level: int):
+        self.lines[name] = int(level)
+
+    def line_changes(self) -> list:
+        """(name, level) of output lines that changed since the last call; the runner drives the pins."""
+        out = [(k, v) for k, v in self.lines.items() if self._line_sent.get(k) != v]
+        self._line_sent.update(self.lines)
+        return out
+
+    def tick(self):
+        """Called by the runner between time slices: behaviour that depends on time passing."""
+
+    def set_input(self, name: str, value: float):
+        spec = self.spec.get("inputs", {})
+        if name not in spec:
+            raise KeyError(f"{self.name} has no input {name!r}; inputs: {', '.join(spec)}")
+        lo, hi = spec[name].get("range", [float("-inf"), float("inf")])
+        if not lo <= value <= hi:
+            raise ValueError(f"{self.name}.{name} = {value} is outside {lo}..{hi}")
+        self.inputs[name] = float(value)
+        self.on_input(name, float(value))
+
+    # --- I2C register protocol: first written byte sets the pointer ---
+    def i2c_write(self, data: bytes):
+        if not data:
+            return
+        self._i2c_inc = self.auto_increment
+        if self.i2c_increment_bit is not None:
+            self._i2c_inc = bool(data[0] & self.i2c_increment_bit)
+            self.ptr = data[0] & ~self.i2c_increment_bit & 0xFF
+        else:
+            self.ptr = data[0]
+        self.read_start = self.ptr
+        for b in data[1:]:
+            a = self.ptr
+            if self.access.get(a) in ("rw", "wo"):
+                self.regs[a] = b
+                self.on_write(a, b)
+            if self._i2c_inc:
+                self.ptr = (self.ptr + 1) & 0xFF
+
+    def i2c_read(self, count: int) -> bytes:
+        out = bytearray()
+        inc = getattr(self, "_i2c_inc", self.auto_increment)
+        for _ in range(count):
+            a = self.ptr
+            out.append(self.on_read(a) if self.access.get(a) in ("ro", "rw") else 0)
+            if inc:
+                self.ptr = (self.ptr + 1) & 0xFF
+        return bytes(out)
+
+
+    # --- SPI register protocol (most sensors): first byte = address | read bit [| increment bit] ---
+    # Behaviour classes of devices with commands (flash, ADCs) override these three.
+    def spi_select(self):
+        """Chip select fell."""
+        self._spi_first, self._spi_read, self._spi_inc = True, False, True
+
+    def spi_exchange(self, byte: int) -> int:
+        """One byte on MOSI in, the byte the device puts on MISO out."""
+        if self._spi_first:
+            self._spi_first = False
+            self._spi_read = bool(byte & self.spi_read_bit)
+            mask = 0xFF & ~self.spi_read_bit
+            if self.spi_increment_bit is not None:
+                self._spi_inc = bool(byte & self.spi_increment_bit)
+                mask &= ~self.spi_increment_bit
+            self.ptr = self.read_start = byte & mask
+            return 0xFF
+        a = self.ptr
+        if self._spi_inc:
+            self.ptr = (self.ptr + 1) & 0xFF
+        if self._spi_read:
+            return self.on_read(a) if self.access.get(a) in ("ro", "rw") else 0
+        if self.access.get(a) in ("rw", "wo"):
+            self.regs[a] = byte
+            self.on_write(a, byte)
+        return 0xFF
+
+    def spi_deselect(self):
+        """Chip select rose."""
+
+
+def load(name: str, models_dir: Path = MODELS) -> RegisterDevice:
+    if name.startswith("labwired."):          # LabWired device file, see simora/labwired.py
+        from . import labwired
+        return labwired.load(name.split(".", 1)[1])
+    spec = yaml.safe_load((models_dir / f"{name}.yaml").read_text())
+    file, _, cls = spec["behaviour"].partition(":")
+    mod_spec = importlib.util.spec_from_file_location(f"simora_model_{name}", models_dir / file)
+    mod = importlib.util.module_from_spec(mod_spec)
+    mod_spec.loader.exec_module(mod)
+    return getattr(mod, cls)(spec)

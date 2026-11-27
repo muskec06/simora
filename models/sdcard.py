@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah.model import RegisterDevice  # noqa: E402
+from simora.model import RegisterDevice  # noqa: E402
 
 SECTORS = 131072            # 64 MiB
 SPC, RESERVED, NFATS, ROOT_ENTRIES, FAT_SECTORS = 4, 1, 2, 512, 128
@@ -44,7 +44,7 @@ class SdCard(RegisterDevice):
     def format(self):
         b = self.block(0)
         b[0:3] = b"\xEB\x3C\x90"
-        b[3:11] = b"TEZGAH  "
+        b[3:11] = b"SIMORA  "
         struct.pack_into("<HBHBHHBHHHII", b, 11, 512, SPC, RESERVED, NFATS, ROOT_ENTRIES, 0, 0xF8, FAT_SECTORS,
                          63, 255, 0, SECTORS)
         b[36:39] = b"\x80\x00\x29"

@@ -1,4 +1,4 @@
-// Tezgah S1-05 firmware: Verino's SSD1306 driver. A greeting on the first line, one second later a large
+// Simora S1-05 firmware: Verino's SSD1306 driver. A greeting on the first line, one second later a large
 // "READY" in the middle. Logs "OLED hello" and "OLED ready" after each display() call.
 #include <verino.h>
 #include <ssd1306.h>
@@ -17,7 +17,7 @@ VR_APP() {
   if (!vr::begin(oled)) vr::log::fatal("OLED missing");
   oled.clear();
   oled.set_cursor(0, 0);
-  oled.print("Hello Tezgah");
+  oled.print("Hello Simora");
   if (oled.display()) vr::log::info("OLED hello");
   vr::delay_ms(1000);
   oled.set_text_size(2);

@@ -1,7 +1,7 @@
 .pio/
 __pycache__/
 .pytest_cache/
-.tezgah/
+.simora/
 spikes/*/CMakeLists.txt
 spikes/*/src/CMakeLists.txt
 spikes/*/sdkconfig.*

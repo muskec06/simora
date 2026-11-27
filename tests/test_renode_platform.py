@@ -1,5 +1,5 @@
-"""The platform copy renode.py loads: Tezgah's models and clocks put into Renode's files."""
-from tezgah.engines.renode import platform_copy
+"""The platform copy renode.py loads: Simora's models and clocks put into Renode's files."""
+from simora.engines.renode import platform_copy
 
 G0 = """exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40021800
     numberOfOutputLines: 34
@@ -23,7 +23,7 @@ timer2: Timers.STM32_Timer @ sysbus 0x40000000
 
 def test_g0_exti_and_ports():
     text = platform_copy(G0, "stm32g0.repl", {})
-    assert "exti: IRQControllers.TezgahStm32G0Exti @ sysbus 0x40021800\n    [0, 1] -> nvicInput5@[0, 1]" in text
+    assert "exti: IRQControllers.SimoraStm32G0Exti @ sysbus 0x40021800\n    [0, 1] -> nvicInput5@[0, 1]" in text
     assert "numberOfOutputLines" not in text
     assert "    [0-15] -> exti@[64-79]" in text   # port A
     assert "    [0-15] -> exti@[96-111]" in text  # port C
@@ -38,12 +38,12 @@ def test_clocks():
 
 def test_f4_dma():
     assert platform_copy("dma1: DMA.STM32DMA @ sysbus 0x40026000\n", "stm32f4.repl", {}).startswith(
-        "dma1: DMA.TezgahStm32F4Dma")
+        "dma1: DMA.SimoraStm32F4Dma")
 
 
 def test_f4_pwr_for_standby():
     text = platform_copy("pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000\n", "stm32f4.repl", {})
-    assert text == "pwr: Miscellaneous.TezgahStm32F4Pwr @ sysbus 0x40007000\n"
+    assert text == "pwr: Miscellaneous.SimoraStm32F4Pwr @ sysbus 0x40007000\n"
     assert "STM32_PWR" in platform_copy("pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000\n", "stm32g0.repl", {})
 
 
@@ -51,5 +51,5 @@ def test_f4_iwdg_with_reset_flags():
     src = ("iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000\n    frequency: 32000\n    windowOption: false\n"
            "    defaultPrescaler: 0x4\n\nrtc: Timers.STM32F4_RTC @ sysbus 0x40002800\n    AlarmIRQ -> nvic@41\n")
     text = platform_copy(src, "stm32f4.repl", {})
-    assert text.startswith("iwdg: Timers.TezgahStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n\nrtc:")
+    assert text.startswith("iwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n\nrtc:")
     assert "AlarmIRQ -> nvic@41" in text and "windowOption" not in text

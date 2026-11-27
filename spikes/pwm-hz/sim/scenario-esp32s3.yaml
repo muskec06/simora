@@ -1,4 +1,4 @@
-# Verino vr::Pwm::set_hz on an ESP32-S3 (QEMU, Tezgah LEDC model: waveforms on the pins). Build first: pio run -e esp32s3
+# Verino vr::Pwm::set_hz on an ESP32-S3 (QEMU, Simora LEDC model: waveforms on the pins). Build first: pio run -e esp32s3
 board:
   name: esp32s3-pwm-hz
   engine: qemu

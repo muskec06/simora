@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah.services.http import HttpStub  # noqa: E402
-from tezgah.services.mqtt import MqttBroker, _enc_len, topic_matches  # noqa: E402
+from simora.services.http import HttpStub  # noqa: E402
+from simora.services.mqtt import MqttBroker, _enc_len, topic_matches  # noqa: E402
 
 
 def clock():

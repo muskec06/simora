@@ -1,5 +1,5 @@
 # Negative twin: expects the second frame unchanged; must fail at step 4.
-# S2-03: verino-drivers ws2812 on ESP32 (QEMU, Tezgah's RMT model). Build first: pio run.
+# S2-03: verino-drivers ws2812 on ESP32 (QEMU, Simora's RMT model). Build first: pio run.
 # Frames are decoded from the GPIO18 waveform: 3 LEDs, then the colours move one LED on.
 board:
   name: esp32-ws2812

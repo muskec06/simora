@@ -1,0 +1,174 @@
+"""Serves a device model to an engine's socket peripheral (protocol in engines/SocketI2C.cs) and keeps
+a trace of bus transactions in Verino's replay-script syntax, each tagged with virtual time."""
+import socket
+import socketserver
+import threading
+
+
+class ModelServer:
+    def __init__(self, model, address: int, clock):
+        self.model, self.address, self.clock = model, address, clock
+        self.trace = []   # (virtual seconds, line)
+        self.lock = threading.Lock()
+        outer = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def setup(self):
+                self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)   # one round trip per byte
+                super().setup()
+
+            def handle(self):
+                pending = None
+
+                def flush_write():
+                    nonlocal pending
+                    if pending is not None and len(pending) > 1:
+                        outer.log("W %02X " % outer.address + " ".join(f"{b:02X}" for b in pending))
+                    pending = None
+
+                for raw in self.rfile:
+                    cmd, _, rest = raw.decode().strip().partition(" ")
+                    answer = "OK"
+                    with outer.lock:
+                        if cmd != "R":
+                            flush_write()   # no stop condition from Renode 1.15.3: a write ends at the next command
+                        if cmd == "W":
+                            pending = bytes(int(h, 16) for h in rest.split())
+                            outer.model.i2c_write(pending)
+                        elif cmd == "R":
+                            data = outer.model.i2c_read(int(rest))
+                            answer = " ".join(f"{b:02X}" for b in data)
+                            reg = f"{pending[0]:02X} " if pending is not None and len(pending) == 1 else ""
+                            outer.log(f"R {outer.address:02X} {reg}> {answer}")
+                            pending = None
+                        elif cmd == "RESET":
+                            outer.model.reset()
+                        elif cmd != "F":
+                            answer = "ERR unknown command"
+                    self.wfile.write((answer + "\n").encode())
+                    self.wfile.flush()
+
+        socketserver.ThreadingTCPServer.allow_reuse_address = True
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def log(self, line: str):
+        self.trace.append((self.clock(), line))
+
+    def set_input(self, name: str, value: float):
+        with self.lock:
+            self.model.set_input(name, value)
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class SpiPart:
+    """One device on an SPI bus: its model, its trace (one line per chip-select cycle) and its inputs."""
+
+    def __init__(self, name: str, cs: str, model, lock):
+        self.name, self.cs, self.model, self.lock = name, cs, model, lock
+        self.trace = []   # (virtual seconds, "T <mosi hex> > <miso hex>")
+        self.selected = False
+        self.driven_high = False   # a chip select counts once the firmware drove it high (see chip_select)
+        self.mosi, self.miso = bytearray(), bytearray()
+
+    def set_input(self, name: str, value: float):
+        with self.lock:
+            self.model.set_input(name, value)
+
+    def close(self):
+        pass   # the bus server owns the socket
+
+
+class SpiBusServer:
+    """Serves the devices of one SPI bus to an engine's socket peripheral, routed by chip-select pin.
+
+    Protocol (engines/SocketSPI.cs, QEMU hw/ssi/simora_spi_bridge.c), one line each:
+      "C <pin> <level>"  no answer   a chip-select pin of a part changed (0 selects)
+      "X <hex bytes>"    -> "<hex>"  bytes clocked out on MOSI; the answer has as many bytes from MISO
+      "RESET"            -> "OK"
+    Chip-select lines carry no answer: the engine sends them in order with the bytes, so the next X
+    already sees the new selection, at no extra round trip. With nothing selected MISO reads FFh.
+
+    A chip select that the firmware has not yet driven high is taken as pulled up, as on a board: engines
+    report a pin's output latch (0 after reset) before the firmware made it an output, which would select
+    every part on the bus at once (seen on Renode's STM32: the ADC answered during the flash's ID read).
+    """
+
+    def __init__(self, parts: list, clock):
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.by_cs = {}
+        for name, cs, m in parts:
+            self.by_cs[cs] = SpiPart(name, cs, m, self.lock)
+        outer = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def setup(self):
+                self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                super().setup()
+
+            def handle(self):
+                for raw in self.rfile:
+                    cmd, _, rest = raw.decode().strip().partition(" ")
+                    with outer.lock:
+                        if cmd == "C":
+                            pin, _, level = rest.partition(" ")
+                            outer.chip_select(pin, level.strip() == "1")
+                            continue
+                        if cmd == "X":
+                            answer = " ".join(f"{b:02X}" for b in outer.exchange(bytes.fromhex(rest)))
+                        elif cmd == "RESET":
+                            for p in outer.by_cs.values():
+                                p.model.reset()
+                                p.selected = False
+                            answer = "OK"
+                        else:
+                            answer = "ERR unknown command"
+                    self.wfile.write((answer + "\n").encode())
+                    self.wfile.flush()
+
+        socketserver.ThreadingTCPServer.allow_reuse_address = True
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def chip_select(self, pin: str, high: bool):
+        p = self.by_cs.get(pin)
+        if p is None:
+            return
+        if high:
+            p.driven_high = True
+        if not p.driven_high or p.selected == (not high):
+            return
+        if not high:
+            p.selected = True
+            p.mosi, p.miso = bytearray(), bytearray()
+            p.model.spi_select()
+            return
+        p.selected = False
+        p.model.spi_deselect()
+        if p.mosi:
+            p.trace.append((self.clock(), "T " + p.mosi.hex(" ").upper() + " > " + p.miso.hex(" ").upper()))
+
+    def exchange(self, data: bytes) -> bytes:
+        sel = [p for p in self.by_cs.values() if p.selected]
+        out = bytearray()
+        for b in data:
+            r = 0xFF
+            for p in sel:          # two devices selected at once: open-drain-like AND of their outputs
+                r &= p.model.spi_exchange(b) & 0xFF
+                p.mosi.append(b)
+            for p in sel:
+                p.miso.append(r)
+            out.append(r)
+        return bytes(out)
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()

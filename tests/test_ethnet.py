@@ -4,9 +4,9 @@ import struct
 import threading
 import time
 
-from tezgah.services import GUEST_IP
-from tezgah.services.ethnet import ACK, FIN, PSH, SYN, ip_packet, tcp_segment
-from tezgah.services.udp import DhcpServer, UdpHandlers
+from simora.services import GUEST_IP
+from simora.services.ethnet import ACK, FIN, PSH, SYN, ip_packet, tcp_segment
+from simora.services.udp import DhcpServer, UdpHandlers
 
 from test_w5500 import Chip, dhcp_packet
 

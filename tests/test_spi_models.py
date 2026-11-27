@@ -3,8 +3,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah import model  # noqa: E402
-from tezgah.bridge import SpiBusServer  # noqa: E402
+from simora import model  # noqa: E402
+from simora.bridge import SpiBusServer  # noqa: E402
 
 
 def cycle(srv, cs, data):

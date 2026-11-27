@@ -8,8 +8,8 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah.check import check, schema_problems  # noqa: E402
-from tezgah.runner import run  # noqa: E402
+from simora.check import check, schema_problems  # noqa: E402
+from simora.runner import run  # noqa: E402
 
 GOOD = {
     "board": {"name": "bp", "engine": "renode", "platform": "platforms/cpus/stm32f4.repl", "uart": "usart1",
@@ -161,7 +161,7 @@ def test_error_report_written_and_valid(tmp_path):
 
 
 def test_full_report_shape_is_valid():
-    rep = {"tezgah": "0.0.1", "format": 1, "scenario": "s.yaml", "result": "fail", "engine": "renode",
+    rep = {"simora": "0.0.1", "format": 1, "scenario": "s.yaml", "result": "fail", "engine": "renode",
            "board": "bp", "time_virtual_s": 3.0, "time_wall_s": 9.5, "models": {"bme280": "0.1.0"},
            "uart_tail": ["T=31.50"],
            "steps": [{"n": 1, "step": "uart /x/", "result": "pass", "at_s": 0.7, "line": "x"},
@@ -234,7 +234,7 @@ def test_serve_needs_a_network_board(tmp_path):
     ("renode", "PA0", True), ("renode", "PH15", True), ("renode", "PC16", False), ("renode", "GPIO2", False),
     ("qemu", "GPIO0", True), ("qemu", "GPIO39", True), ("qemu", "GPIO40", False), ("qemu", "PA0", False)])
 def test_pin_names(engine, name, ok):
-    from tezgah.pins import parse
+    from simora.pins import parse
     assert (parse(name, engine) is not None) is ok
 
 
@@ -245,7 +245,7 @@ def test_wrong_pin_name_is_reported(tmp_path):
 
 @pytest.mark.parametrize("pin,ch", [("PA0", 0), ("PA7", 7), ("PB1", 9), ("PC5", 15), ("PA8", None), ("PB2", None), ("GPIO4", None)])
 def test_adc_channels(pin, ch):
-    from tezgah.engines.renode import adc_channel
+    from simora.engines.renode import adc_channel
     assert adc_channel(pin) == ch
 
 
@@ -260,7 +260,7 @@ def test_analog_step_checks_pin_and_board(tmp_path):
 
 
 def test_pwm_measured_from_pin_edges(tmp_path):
-    from tezgah.runner import Run
+    from simora.runner import Run
     r = Run.__new__(Run)
     r._pin_since = 0.0
     # 1 kHz, 25 % high, starting low

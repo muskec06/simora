@@ -11,14 +11,14 @@
 - S0-01: the spike passes 8/8 from this repository.
 - S0-02: Verino's BME280 driver on Renode reads an external Python model over a socket bridge; input
   change and negative twin pass; Renode I2C gaps recorded in docs/lessons.md.
-- S0-03: model format = YAML register file + behaviour class (`tezgah/model.py`, `models/bme280.*`).
-- S0-06: `python -m tezgah run` drives Renode over its monitor, writes `report.json`; scenario and its
+- S0-03: model format = YAML register file + behaviour class (`simora/model.py`, `models/bme280.*`).
+- S0-06: `python -m simora run` drives Renode over its monitor, writes `report.json`; scenario and its
   failing twin checked by `spikes/bme280/check.sh`.
-- S0-04: ESP32 on Espressif QEMU with Tezgah's patch (I2C bridge, exact run control); the same model
+- S0-04: ESP32 on Espressif QEMU with Simora's patch (I2C bridge, exact run control); the same model
   and scenario steps pass on STM32/Renode and ESP32/QEMU (`spikes/bme280/check.sh`).
 - S0-05: LabWired 0.26.0 runs the STM32 build with its own BME280 model; not the ESP-IDF build.
 - S0-07: `docs/s0-findings.md`: engines compared, decisions T-009..T-011, product recommendation.
-- S1-01: formats fixed as JSON Schema; `tezgah check` and a check before every run.
+- S1-01: formats fixed as JSON Schema; `simora check` and a check before every run.
 - S1-02: QEMU deterministic by default (icount 5); bridge probes and twins run first in check.sh.
 - Network evaluation (docs/network.md, T-012): QEMU has no Wi-Fi; ESP-IDF 6.1 over its emulated Ethernet
   gets DHCP and talks HTTP to the host, also under run control and -icount. Board option `network: user`.
@@ -40,7 +40,7 @@
 - S2-09: STM32F4 flash store and STOP-mode sleep run in Renode (reset macro, RTC wake-up on EXTI 22).
 - S2-01c: ESP32 timing in QEMU: the two cores froze each other for up to a scheduler slice under icount
   (100 us kick in the patch); light sleep 528 -> 508 ms, boot 0.7 -> 0.4 s.
-- S2-09 (rest): STM32F4 STANDBY in Renode (Tezgah PWR model: halt at WFI, reset on RTC or WKUP wake-up).
+- S2-09 (rest): STM32F4 STANDBY in Renode (Simora PWR model: halt at WFI, reset on RTC or WKUP wake-up).
 - S2-12/S2-13: ESP-NOW (UDP to an espnow service; factory MAC in eFuse) and BLE (NimBLE over UART HCI to a
   controller model that plays the phone) for simulated ESP32s.
 - S2-11: W5500 MACRAW + a frame network (ARP, DHCP, UDP services, TCP proxy) and hardware SPI chip select in
@@ -50,35 +50,35 @@
 - S2-08: W5500 Ethernet model on the SPI bridge (TCP to services, UDP handlers, DHCP, cable input); Verino's
   net_http and net_time run on BlackPill + W5500 with the same scenarios' services as on ESP32.
 
-- S2-14: watchdogs and reset reasons on both engines (Tezgah IWDG + RCC reset flags for Renode; QEMU's TIMG
+- S2-14: watchdogs and reset reasons on both engines (Simora IWDG + RCC reset flags for Renode; QEMU's TIMG
   watchdog as is); `expect: {uart, absent: true}` for "no restart"; Verino's watchdog example passes.
 - S2-15: Modbus RTU slaves on a device UART for both engines (generic serial link: QEMU -serial socket, Renode
   socket terminal); Verino's modbus example passes on ESP32 and BlackPill.
 - S2-16: SD card model (SDHC in SPI mode, FAT16 image; scenarios put and check files); Verino's sdlog example
   passes on ESP32 and BlackPill.
-- S2-17: CAN for both engines (QEMU TWAI on a Tezgah bus bridge, Renode STMCAN with a C# bridge); Verino's can
+- S2-17: CAN for both engines (QEMU TWAI on a Simora bus bridge, Renode STMCAN with a C# bridge); Verino's can
   example passes on ESP32 and Nucleo-F446RE.
 - S2-18: ESP32-S3 machine (run control, GPIO with interrupts, TWAI, Ethernet, watchdog, start-up fix); five
   Verino examples pass on it.
 - S2-19: ESP32-S3 I2C (ESP32 model in S3 mode), GP-SPI2/3 with GDMA and LEDC with waveforms on the pins;
   accel, spi and pwm-hz spikes pass on esp32s3. Still missing there: RMT, ADC readings.
-- S2-20: STM32G071 (Nucleo-G071RB) for Verino's stand-alone mode: Tezgah G0 RCC model, IWDG on G0, EXTI links
+- S2-20: STM32G071 (Nucleo-G071RB) for Verino's stand-alone mode: Simora G0 RCC model, IWDG on G0, EXTI links
   kept on timer pins, per-model I2C read-ahead; three examples and three spikes pass on it.
-- S2-21: STM32F103 (Blue Pill) for Verino's stand-alone mode: Tezgah F1 RCC model, IWDG, SPI, FLASH_ACR and
+- S2-21: STM32F103 (Blue Pill) for Verino's stand-alone mode: Simora F1 RCC model, IWDG, SPI, FLASH_ACR and
   bit-band aliases added to the platform copy; three examples and three spikes pass on it.
-- S2-22: STM32 platforms generated from stm32-data (`platform: stm32:<CHIP>`, `tezgah/stm32gen.py`, rules for
+- S2-22: STM32 platforms generated from stm32-data (`platform: stm32:<CHIP>`, `simora/stm32gen.py`, rules for
   F1, F4, G0). All 62 STM32 scenarios run on generated platforms; F103 gains CAN; STM32F401RE added from data
   alone (three Verino examples pass). Chips with data: F103C8/RB, F401CC/CE/RE, F405RG, F411CE, F446RE,
   G071RB, G0B1RE.
-- S2-23: STM32L4 rules in the generator (Tezgah L4 RCC model, IWDG on L4, PWR/FLASH_ACR read back); seven
+- S2-23: STM32L4 rules in the generator (Simora L4 RCC model, IWDG on L4, PWR/FLASH_ACR read back); seven
   Verino examples and spikes pass on a generated STM32L476RG. Chips with data now include L432KC, L452RE, L476RG.
 - S2-24: channel DMA model for F1, G0 and L4 (requests read from the peripheral, DMAMUX/CSELR need no model);
   Verino's SPI and UART receive DMA pass on generated F103, G071 and L476.
 
 ## Open questions
 
-- Public name (T-007), checked before S2.
-- Repository visibility: the maintainer plans a private repository for Tezgah (2026-11-21, to decide later).
+- Name: Simora (chosen 2026-11-27, formerly Tezgah). Trademark and domain check (T-007) before the first publication; simora.dev in the schema $id values is a placeholder, not a registered domain.
+- Repository visibility: the maintainer plans a private repository for Simora (2026-11-21, to decide later).
 - Paid side: decide at the end of S2 with usage data (docs/s0-findings.md).
 - Network flakiness (2026-11-20): explained and fixed: with icount sleep=off the guest's timeouts expired
   while the host started the forwarding helper; network boards now run sleep=on (docs/lessons.md).

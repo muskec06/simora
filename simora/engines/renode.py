@@ -1,0 +1,357 @@
+"""Renode engine adapter: starts Renode with its monitor on a TCP port and drives it command by command.
+
+Lessons (docs/lessons.md): the monitor speaks telnet. It opens with DO BINARY, WILL ECHO, WILL SGA,
+WONT LINEMODE and, if the client does not answer, waits about 13 s before it serves the first prompt;
+answering at once cuts start-up from ~16 s to ~3.5 s. A command sent before the first prompt loses its
+start, so the client waits for a prompt after every command. Errors come back as text, so every answer
+is checked for them.
+"""
+import os
+import re
+import socket
+import subprocess
+import time
+from pathlib import Path
+
+ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
+PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
+ERRORS = ("There was an error", "No such command", "Could not", "Exception")
+SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
+GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
+STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
+STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
+STM32G0_RCC = Path(__file__).with_name("Stm32G0Rcc.cs")
+STM32F1_RCC = Path(__file__).with_name("Stm32F1Rcc.cs")
+STM32L4_RCC = Path(__file__).with_name("Stm32L4Rcc.cs")
+# Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
+SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
+G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
+STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
+STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
+STM32_CHANNEL_DMA = Path(__file__).with_name("Stm32ChannelDma.cs")
+STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
+STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
+CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
+SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
+
+
+class EngineError(RuntimeError):
+    pass
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Renode:
+    name = "renode"
+
+    def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None):   # no network on Renode boards yet
+        from ..pins import parse
+        self._start(exe, out / "renode.log")
+        self.watch = list(watch)
+        self._gpio_path, self._gpio_off = out / "gpio.log", 0
+        try:
+            self.version = self.cmd("version").splitlines()[0]
+        except (EngineError, IndexError):
+            self.version = "renode"
+        self.cmd(f"include @{SOCKET_I2C}")
+        if self.watch:
+            self.cmd(f"include @{GPIO_WATCH}")
+        if spi:
+            self.cmd(f"include @{SOCKET_SPI}")
+        self.cmd('mach create "simora"')
+        platform = board["platform"]
+        name = Path(platform).name
+        from ..stm32gen import HAND_FILES, family_of, generate
+        family = family_of(platform)   # "f4", "g0", "f1" or None
+        generated = str(platform).startswith("stm32:")
+        if family:   # Simora's models these platforms use
+            for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC),
+                       "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA),
+                       "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA),
+                       "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA)}[family]:
+                if (cs != STM32F4_ADC and cs != STM32_CHANNEL_DMA) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
+                    self.cmd(f"include @{cs}")
+        if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
+            name = f"{platform[6:].upper()}.repl"
+            platform = out / name
+            platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz")))
+            self.adc = family == "f4"
+        elif name in HAND_FILES or board.get("timer_hz") or board.get("systick_hz"):
+            src = Path(platform)
+            if not src.is_absolute():
+                src = Path(exe).resolve().parent / src
+            text = platform_copy(src.read_text(), name, board)
+            platform = out / name
+            platform.write_text(text)
+        self.cmd(f"machine LoadPlatformDescription @{platform}")
+        if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
+            self.cmd("sysbus.iwdg Attach")
+        if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)
+            ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
+            repl = STM32F4_SYSCFG.read_text().replace("0x40013800", SYSCFG_AT[name])
+            if name == "stm32f4.repl":
+                self.cmd(f"include @{STM32F4_ADC}")
+                self.adc = True
+                repl += "adc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
+                # The RTC wake-up timer reaches the NVIC through EXTI line 22 (RTC_WKUP), as on the chip; the
+                # platform leaves WakeupIRQ unconnected, so STOP mode never ended by the timer.
+                repl += "\nrtc:\n    WakeupIRQ -> exti@22 | pwr@1\n"   # pwr: STANDBY wake-up (Stm32F4Pwr.cs)
+            repl += "".join(f"\ngpioPort{p}:\n    [0-15] -> syscfg#{ord(p) - ord('A')}@[0-15]\n" for p in ports)
+            (out / "syscfg.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'syscfg.repl'}")
+            if name == "stm32f4.repl":   # PA0 is also the WKUP pin of STANDBY
+                (out / "pwr.repl").write_text("gpioPortA:\n    0 -> pwr@0\n")
+                self.cmd(f"machine LoadPlatformDescription @{out / 'pwr.repl'}")
+        if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
+            repl = f'tzgpio: Miscellaneous.SimoraGpioWatch @ none\n    path: "{self._gpio_path}"\n'
+            ports = {}
+            for i, name in enumerate(self.watch):
+                port, n = parse(name, "renode")
+                ports.setdefault(port, []).append(f"    {n} -> tzgpio@{i}")
+            for port, lines in ports.items():
+                repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
+            (out / "gpio.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
+        for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
+            names = list(srv.by_cs)
+            repl = f'tz{bus}: SPI.SimoraSocketSPI @ {bus}\n    port: {srv.port}\n    pins: "{" ".join(names)}"\n'
+            ports = {}
+            for i, name in enumerate(names):
+                port, n = parse(name, "renode")
+                ports.setdefault(port, []).append(f"    {n} -> tz{bus}@{i}")
+            for port, lines in ports.items():
+                repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
+            (out / f"{bus}.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
+        # STM32F1_I2C (F1, F4) serves a multi-byte read from one slave Read: the bridge reads ahead. STM32F7_I2C
+        # (G0, F7, L0...) asks for each byte and keeps RXNE set while bytes are queued, so it must get exactly one.
+        pfile = Path(platform) if Path(platform).is_absolute() else Path(exe).resolve().parent / platform
+        read_ahead = 32 if not pfile.exists() or "I2C.STM32F1_I2C" in pfile.read_text() else 1
+        for p in board.get("parts", []):
+            if not p["bus"].startswith("i2c"):
+                continue
+            self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
+                     f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
+        self.cmd(f"sysbus LoadELF @{firmware}")
+        for periph in os.environ.get("SIMORA_RENODE_NOISY", "").split():   # debugging: every access of these in renode.log
+            self.cmd(f"logLevel -1 sysbus.{periph}")
+            self.cmd(f"sysbus LogPeripheralAccess sysbus.{periph}")
+        # A software reset (NVIC SYSRESETREQ) runs the machine's "reset" macro: without one the CPU restarts from
+        # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
+        # store) keeps what the firmware wrote, as on the chip.
+        self.cmd(f'macro reset "sysbus LoadELF @{firmware}"')
+        if getattr(self, "adc", False):   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
+            self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
+        self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
+        if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
+            self.cmd(f"include @{CAN_BRIDGE}")
+            self.cmd('machine LoadPlatformDescriptionFromString "tzcan: CAN.SimoraCanBridge @ sysbus <0x5F000000, +0x10>"')
+            self.cmd(f'sysbus.tzcan Attach "sysbus.{board.get("can", "can1")}" {can.port}')
+        for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
+            if f"usart{n}" == board["uart"]:
+                raise EngineError(f"usart{n} is the console (board.uart): put the service on another USART")
+            port = free_port()
+            self.cmd(f'emulation CreateServerSocketTerminal {port} "tzuart{n}" false')
+            self.cmd(f"connector Connect sysbus.usart{n} tzuart{n}")
+            link.connect(port)
+        self.now = 0.0
+
+    def _start(self, exe: str, log_path: Path):
+        self.exe = exe
+        self.port = free_port()
+        self.log = open(log_path, "w")
+        self.proc = subprocess.Popen([exe, "--disable-gui", "-P", str(self.port)],
+                                     stdout=self.log, stderr=subprocess.STDOUT)
+        deadline = time.time() + 60
+        while True:
+            try:
+                self.sock = socket.create_connection(("127.0.0.1", self.port), timeout=1)
+                break
+            except OSError:
+                if time.time() > deadline or self.proc.poll() is not None:
+                    raise EngineError(f"Renode did not open its monitor port ({exe})")
+                time.sleep(0.2)
+        self.sock.settimeout(0.2)
+        self._buf = b""
+        self._negotiate()
+        for _ in range(15):   # an empty line wakes the monitor; one sent during telnet negotiation is lost
+            try:
+                self.cmd("", timeout=2)
+                break
+            except EngineError:
+                if self.proc.poll() is not None:
+                    raise
+        else:
+            raise EngineError("Renode's monitor never showed a prompt")
+
+    def _negotiate(self):
+        """Answers the monitor's telnet options: WILL BINARY, DO ECHO, DO SGA, DONT LINEMODE."""
+        deadline = time.time() + 5
+        while b"\xff\xfc\x22" not in self._buf and time.time() < deadline:
+            try:
+                self._buf += self.sock.recv(64)
+            except socket.timeout:
+                pass
+        self.sock.sendall(b"\xff\xfb\x00\xff\xfd\x01\xff\xfd\x03\xff\xfe\x22")
+
+    def cmd(self, line: str, timeout: float = 60.0) -> str:
+        self.sock.sendall((line + "\n").encode())
+        deadline = time.time() + timeout
+        while True:
+            text = ANSI.sub(b"", self._buf).decode(errors="replace").replace("\r", "")
+            m = PROMPT.search(text)
+            if m:
+                self._buf = b""
+                out = text[: m.start()]
+                if line and out.startswith(line):
+                    out = out[len(line):]
+                out = out.strip()
+                if any(e in out for e in ERRORS):
+                    raise EngineError(f"{line!r}: {out}")
+                return out
+            if time.time() > deadline:
+                raise EngineError(f"no prompt after {line!r} within {timeout} s")
+            try:
+                data = self.sock.recv(65536)
+                if not data:
+                    raise EngineError("Renode closed the monitor connection")
+                self._buf += data
+            except socket.timeout:
+                if self.proc.poll() is not None:
+                    raise EngineError("Renode exited")
+
+    def analog(self, name: str, volts: float):
+        ch = adc_channel(name)
+        if ch is None or not getattr(self, "adc", False):
+            raise EngineError(f"{name}: no ADC input on this board")
+        self.cmd(f"sysbus.adc1 SetChannelVoltage {ch} {float(volts):.6f}")
+
+    def drive(self, name: str, level: int):
+        from ..pins import parse
+        port, n = parse(name, "renode")
+        self.cmd(f"sysbus.gpioPort{port} OnGPIO {n} {'true' if level else 'false'}")
+
+    def read_gpio(self) -> list:
+        """New output changes since the last call: (pin, level, seconds)."""
+        if not self.watch or not self._gpio_path.exists():
+            return []
+        with open(self._gpio_path) as f:
+            f.seek(self._gpio_off)
+            data = f.read()
+        nl = data.rfind("\n")
+        if nl < 0:
+            return []
+        self._gpio_off += nl + 1
+        out = []
+        for line in data[: nl + 1].splitlines():
+            i, level, t = line.split()
+            out.append((self.watch[int(i)], int(level), float(t)))
+        return out
+
+    def run_for(self, seconds: float):
+        self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)
+        self.now += seconds
+
+    def close(self):
+        try:
+            self.sock.sendall(b"quit\n")
+        except OSError:
+            pass
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+        self.log.close()
+        # Renode 1.17 (.NET) keeps a per-process temp folder (compiled C# peripherals; ~100 MB when it was
+        # killed mid-start) and does not remove it: drop the one of this process.
+        import shutil
+        import tempfile
+        shutil.rmtree(Path(tempfile.gettempdir()) / f"renode-{self.proc.pid}", ignore_errors=True)
+
+
+VREFINT_V = 1.21   # the model's VREFINT (Stm32F4Adc.cs)
+
+
+def platform_copy(text: str, name: str, board: dict) -> str:
+    """The board's platform file with Simora's models and clocks put in."""
+    if name == "stm32f4.repl":
+        text = text.replace("DMA.STM32DMA", "DMA.SimoraStm32F4Dma")
+        text = text.replace("Miscellaneous.STM32_PWR @", "Miscellaneous.SimoraStm32F4Pwr @")
+        text = re.sub(r"iwdg: Timers\.STM32_IndependentWatchdog @ sysbus 0x40003000\n([ \t]+\w+:.*\n)*",
+                      "iwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n", text)
+    if name == "stm32g0.repl":
+        text = re.sub(r"exti: IRQControllers\.STM32F4_EXTI @ sysbus 0x40021800\n(\s+\w+:.*\n)*",
+                      "exti: IRQControllers.SimoraStm32G0Exti @ sysbus 0x40021800\n", text)
+        text = re.sub(r"iwdg: Timers\.STM32_IndependentWatchdog @ sysbus 0x40003000\n([ \t]+\w+:.*\n)*",
+                      "iwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n    g0: true\n", text)
+        text = re.sub(r"rcc: Python\.PythonPeripheral @ sysbus 0x40021000\n.*?\n'''\n",
+                      "rcc: Miscellaneous.SimoraStm32G0Rcc @ sysbus 0x40021000\n", text, flags=re.S)
+        lines, port = [], None
+        for line in text.splitlines():
+            m = re.match(r"gpioPort([A-F]):", line)
+            if m:
+                port = ord(m.group(1)) - ord("A")
+            elif not line.startswith((" ", "\t")):
+                port = None
+            if port is not None and re.fullmatch(r"\s+\[0-15\] -> exti@\[0-15\]\s*", line):
+                b = G0_GPIO_BASE + 16 * port
+                line = f"    [0-15] -> exti@[{b}-{b + 15}]"
+            elif port is not None and (m := re.fullmatch(r"(\s+)(\d+) -> (.+?)\s*", line)):
+                # A later block's connection of a pin (timer inputs) replaces the earlier one: keep EXTI on it.
+                line = f"{m.group(1)}{m.group(2)} -> {m.group(3)} | exti@{G0_GPIO_BASE + 16 * port + int(m.group(2))}"
+            lines.append(line)
+        text = "\n".join(lines) + "\n"
+    if name == "stm32f103.repl":
+        # The platform downloads an SVD file at start-up (no network here) and only tags RCC_CR: Simora's RCC
+        # and IWDG instead, the two SPI units it leaves out (the F4 SPI model: the F1 SPI has the same registers)
+        # and a flash interface that keeps what is written.
+        text = re.sub(r"(?ms)^sysbus:\n\s+init:\n.*?(?=^\S|\Z)", "", text)
+        # The HAL sets PLLON, HSEON and others through the bit-band alias: map it (the platform has none), with
+        # SRAM cut to 64 KiB so the SRAM alias at 0x22000000 does not overlap it.
+        text = re.sub(r"(?m)^(sram: Memory\.MappedMemory @ sysbus 0x20000000\n\s+size: )0x10000000", r"\g<1>0x10000", text)
+        text += ("\nrcc: Miscellaneous.SimoraStm32F1Rcc @ sysbus 0x40021000\n"
+                 "\niwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 40000\n    f1: true\n"
+                 "\nspi1: SPI.STM32SPI @ sysbus 0x40013000\n    series: STM32Series.F4\n    IRQ -> nvic@35\n"
+                 "\nspi2: SPI.STM32SPI @ sysbus 0x40003800\n    series: STM32Series.F4\n    IRQ -> nvic@36\n"
+                 # FLASH_ACR must read back the wait states, or HAL_RCC_ClockConfig fails and SYSCLK stays at 8 MHz
+                 "\nflashCtrl: Memory.MappedMemory @ sysbus 0x40022000\n    size: 0x400\n"
+                 "\nbitbandPeripherals: Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>\n"
+                 "    peripheralBase: 0x40000000\n"
+                 "\nbitbandSram: Miscellaneous.BitBanding @ sysbus <0x22000000, +0x200000>\n    peripheralBase: 0x20000000\n")
+    if board.get("timer_hz"):
+        # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
+        # are created: setting Frequency later moves the period but not the compare channels (wrong duty).
+        text = re.sub(r"(?m)^(\s+frequency:\s*)10000000\s*$", rf"\g<1>{int(board['timer_hz'])}", text)
+    if board.get("systick_hz"):
+        # The SysTick clock is fixed too (stm32g0.repl: 72 MHz); HAL_GetTick follows it, so it must match the
+        # core clock the firmware runs at (G0 after reset: HSI 16 MHz; L1: MSI 2.097 MHz).
+        text = re.sub(r"(?m)^(\s+systickFrequency:\s*)\d+\s*$", rf"\g<1>{int(board['systick_hz'])}", text)
+    return text
+
+
+def adc_channel(pin: str):
+    """STM32F4 ADC1 channel of a pin name, or None: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15."""
+    m = re.fullmatch(r"P([ABC])(\d{1,2})", pin)
+    if not m:
+        return None
+    port, n = m.group(1), int(m.group(2))
+    if port == "A" and n <= 7:
+        return n
+    if port == "B" and n <= 1:
+        return 8 + n
+    if port == "C" and n <= 5:
+        return 10 + n
+    return None
+
+
+def default_exe() -> str:
+    exe = os.environ.get("RENODE")
+    if not exe:
+        raise EngineError("set RENODE to the renode executable (Renode portable, 1.17.0 or 1.15.3)")
+    return exe

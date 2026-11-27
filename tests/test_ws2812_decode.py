@@ -1,5 +1,5 @@
 """WS2812 frames decoded from pin edges (runner._ws2812)."""
-from tezgah.runner import Run
+from simora.runner import Run
 
 
 def wave(data: bytes, t0=1.0, t1=0.9e-6, t0h=0.3e-6, period=1.25e-6):

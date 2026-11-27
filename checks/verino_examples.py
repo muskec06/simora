@@ -1,6 +1,6 @@
-"""Runs every simulation scenario of Verino's examples and of Tezgah's own spikes, each with its failing twin.
+"""Runs every simulation scenario of Verino's examples and of Simora's own spikes, each with its failing twin.
 
-For each examples/<name>/sim/<scenario>.yaml (Verino) or spikes/<name>/sim/<scenario>.yaml (Tezgah) with a <scenario>-fail.yaml next to it: build the firmware the
+For each examples/<name>/sim/<scenario>.yaml (Verino) or spikes/<name>/sim/<scenario>.yaml (Simora) with a <scenario>-fail.yaml next to it: build the firmware the
 scenario names (pio run -e <env> in the example), run the scenario (must pass) and the twin (must fail at
 the step its first comment line names: "... at step N"). Engines are taken from the board; scenarios for an
 engine that is not set up (RENODE, QEMU_XTENSA) are skipped and listed.
@@ -22,7 +22,7 @@ ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA"}
 
 
 def run(scenario: Path, out: Path) -> dict:
-    subprocess.run([sys.executable, "-m", "tezgah", "run", str(scenario), "--out", str(out)], cwd=ROOT,
+    subprocess.run([sys.executable, "-m", "simora", "run", str(scenario), "--out", str(out)], cwd=ROOT,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return json.loads((out / "report.json").read_text())
 
@@ -31,7 +31,7 @@ def main(names) -> int:
     verino = Path(os.environ.get("VERINO_DIR", ROOT.parent / "verino")).resolve()
     os.environ.setdefault("VERINO_DIR", str(verino))
     os.environ.setdefault("VERINO_DRIVERS_DIR", str((ROOT.parent / "verino-drivers").resolve()))
-    tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "tezgah-verino-check"
+    tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "simora-verino-check"
     failures, skipped, built = [], [], set()
     for sim in sorted(verino.glob("examples/*/sim")) + sorted(ROOT.glob("spikes/*/sim")):
         ex = sim.parent

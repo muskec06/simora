@@ -1,6 +1,6 @@
 #!/bin/sh
 # Check per engine that is set up (Renode: STM32, RENODE; QEMU: ESP32, QEMU_XTENSA, see
-# tezgah/engines/qemu-build.sh): first the bridge probe (reads of 1..5 bytes, S1-02), then the scenario;
+# simora/engines/qemu-build.sh): first the bridge probe (reads of 1..5 bytes, S1-02), then the scenario;
 # each must pass (exit 0) and its twin must fail (exit 1) at the step named.
 #   VERINO_DIR=... VERINO_DRIVERS_DIR=... RENODE=... QEMU_XTENSA=... sh check.sh
 set -e
@@ -13,12 +13,12 @@ envs=""
 pio run -s $envs
 cd ../..
 pair() {   # pair <scenario> <twin> <step where the twin must fail>
-  python3 -m tezgah run "$spike/$1.yaml"
+  python3 -m simora run "$spike/$1.yaml"
   set +e
-  python3 -m tezgah run "$spike/$2.yaml"; rc=$?
+  python3 -m simora run "$spike/$2.yaml"; rc=$?
   set -e
   [ "$rc" = 1 ] || { echo "$2 should fail with exit 1, got $rc"; exit 1; }
-  python3 -c "import json,sys; r=json.load(open('$spike/.tezgah/$2/report.json')); sys.exit(0 if r['steps'][$3-1]['result']=='fail' else 1)"
+  python3 -c "import json,sys; r=json.load(open('$spike/.simora/$2/report.json')); sys.exit(0 if r['steps'][$3-1]['result']=='fail' else 1)"
   echo "check: $1 passes, $2 fails at step $3"
 }
 if [ -n "$RENODE" ]; then pair probe-renode probe-renode-fail 5; pair scenario scenario-fail 3; pair scenario-labwired scenario-labwired-fail 1; fi

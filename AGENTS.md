@@ -1,8 +1,8 @@
-# AGENTS.md — Tezgah
+# AGENTS.md — Simora
 
 Instructions for every agent and contributor in this repository.
 
-Tezgah (codename) runs unchanged firmware on simulated boards, driven by scenario files, with
+Simora runs unchanged firmware on simulated boards, driven by scenario files, with
 machine-readable reports for CI and AI agents. Design: `docs/design.md`. Lessons from Verino:
 `docs/lessons.md`. Plan: `docs/plan/S0.md`. Status: `STATUS.md`.
 

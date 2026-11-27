@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://tezgah.dev/schemas/board.schema.json",
-  "title": "Tezgah board",
+  "$id": "https://simora.dev/schemas/board.schema.json",
+  "title": "Simora board",
   "description": "A simulated board: which engine runs which chip, and the device models wired to it.",
   "type": "object",
   "additionalProperties": false,
@@ -21,7 +21,7 @@
     },
     "platform": {
       "type": "string",
-      "description": "renode: stm32:<CHIP> for a platform generated from stm32-data (e.g. stm32:STM32F411CE; python -m tezgah.stm32gen --list), or a platform description file, e.g. platforms/cpus/stm32l151.repl"
+      "description": "renode: stm32:<CHIP> for a platform generated from stm32-data (e.g. stm32:STM32F411CE; python -m simora.stm32gen --list), or a platform description file, e.g. platforms/cpus/stm32l151.repl"
     },
     "uart": {
       "type": "string",

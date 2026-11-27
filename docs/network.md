@@ -15,15 +15,15 @@ what stays for hardware.
 - **LabWired** treats the ESP32 Wi-Fi MAC/PHY as a closed blob it cannot emulate; it has notes on an
   ESP32-C3 Wi-Fi MAC bridge (reverse engineering).
 - Emulating Espressif's Wi-Fi in QEMU means modelling the registers the closed Wi-Fi library drives:
-  reverse engineering of the kind Wokwi did. Not realistic for Tezgah now.
+  reverse engineering of the kind Wokwi did. Not realistic for Simora now.
 
 ## Measured here (spikes/net-esp32)
 
 ESP-IDF 6.1 (PlatformIO, espressif32 8.0.0) with openeth and the generic PHY (6.1 keeps only
-`esp_eth_phy_new_generic` in the framework) on Tezgah's QEMU:
+`esp_eth_phy_new_generic` in the framework) on Simora's QEMU:
 
 - DHCP gives 10.0.2.15 at ~1 s after boot; an HTTP GET to a Python server on the host returns 200 and
-  the body. Works host-paced and with `-icount shift=5`, and as a Tezgah scenario (`network: user` on the
+  the body. Works host-paced and with `-icount shift=5`, and as a Simora scenario (`network: user` on the
   board): pass in 2 s wall.
 - ESP-IDF logs "add mac address to filter not supported" for multicast: harmless (the emulated MAC has no
   filter; frames still arrive).
@@ -43,7 +43,7 @@ failures with a real AP), provisioning (SoftAP, BLE, SmartConfig), ESP-NOW, Wi-F
 
 ## Decision
 
-- **T-012:** Tezgah simulates the network of an ESP32 through QEMU's Ethernet, not Wi-Fi. The firmware's
+- **T-012:** Simora simulates the network of an ESP32 through QEMU's Ethernet, not Wi-Fi. The firmware's
   Wi-Fi bring-up is the only part that differs; Verino hides it behind one call (`vr::net`, Verino
   D-050), so the application code under test is the code that ships.
 - Scenarios get network services and stimuli (S1-09, S1-10): an HTTP stub and an MQTT broker run by the

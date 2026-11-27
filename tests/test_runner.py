@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah import runner  # noqa: E402
-from tezgah.engines.renode import ANSI, PROMPT  # noqa: E402
+from simora import runner  # noqa: E402
+from simora.engines.renode import ANSI, PROMPT  # noqa: E402
 
 
 def test_seconds():
@@ -56,4 +56,4 @@ def test_monitor_prompt_after_ansi_and_telnet_bytes():
     raw = b"\xff\xfd\x00\x1b[0mRenode, version 1.15.3\n\r\x1b[31;1m(monitor) \x1b[0m"
     text = ANSI.sub(b"", raw).decode().replace("\r", "")
     assert PROMPT.search(text) and text.startswith("Renode")
-    assert PROMPT.search("x\n(tezgah) ")
+    assert PROMPT.search("x\n(simora) ")

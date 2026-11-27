@@ -1,0 +1,764 @@
+"""Scenario runner: firmware + board + timeline of stimuli and expectations -> report.json.
+
+Virtual time advances in small slices (QUANTUM) through the engine's monitor, so each expectation is
+checked against what the firmware printed or put on the bus by a given virtual time. The device models
+run in this process; a `set` step changes a model input between two slices.
+"""
+import json
+import re
+import socket
+import threading
+import time
+from pathlib import Path
+
+import yaml
+
+from . import __version__, model
+from .check import FORMAT, check
+from .bridge import ModelServer, SpiBusServer
+from .services import GUEST_IP, GUEST_PORTS
+from .services.http import HttpStub
+from .services.ble import NUS_RX, BleController
+from .services.modbus import ModbusBus
+from .services.can import CanBus
+from .services.espnow import EspNowService
+from .services.mqtt import MqttBroker, topic_matches
+from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
+from .engines import qemu, renode
+from .engines.renode import EngineError
+
+ENGINES = {"renode": (renode.Renode, renode.default_exe), "qemu": (qemu.Qemu, qemu.default_exe)}
+
+QUANTUM = 0.1   # seconds of virtual time per monitor round trip
+
+
+def seconds(v) -> float:
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.fullmatch(r"\s*([\d.]+)\s*(ms|s)?\s*", str(v))
+    if not m:
+        raise ValueError(f"not a duration: {v!r}")
+    return float(m.group(1)) / (1000.0 if m.group(2) == "ms" else 1.0)
+
+
+class ScenarioError(ValueError):
+    def __init__(self, problems: list):
+        super().__init__(f"{len(problems)} problem(s) in the scenario: " + "; ".join(problems))
+        self.problems = problems
+
+
+class Run:
+    def __init__(self, scenario: Path, out: Path, exe: str | None = None):
+        self.path = scenario.resolve()
+        self.base = self.path.parent
+        self.sc, self.board, problems = check(self.path)
+        if problems:
+            raise ScenarioError(problems)
+        self.out = out
+        out.mkdir(parents=True, exist_ok=True)
+        kind = self.board.get("engine", "renode")
+        if kind not in ENGINES:
+            raise EngineError(f"unknown engine {kind!r}; known: {', '.join(ENGINES)}")
+        self.engine_cls, find_exe = ENGINES[kind]
+        self.exe = exe or find_exe()
+        self.vt = 0.0
+        self.timeout = seconds(self.sc.get("timeout", "10s"))
+        self.uart, self._uart_off = [], 0   # (virtual seconds, line)
+        self.uart_path = out / "uart.log"
+        self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
+        self.pin_events, self.pin_level = [], {}   # (pin, level, at_s, previous level or None)
+        steps = self.sc.get("steps", [])
+        self.watch = list(dict.fromkeys(st["expect"][k]["name" if k == "pin" else "pin"] for st in steps
+                                        for k in ("pin", "pwm", "ws2812") if k in st.get("expect", {})))
+        self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
+                      for line, pin in p.get("lines", {}).items()]   # model line -> board pin
+        self.uses_pins = bool(self.watch) or any("drive" in st for st in steps) or bool(self.wired)
+
+    # --- engine time and output ---
+    def _read_uart(self):
+        if not self.uart_path.exists():
+            return
+        with open(self.uart_path, "rb") as f:
+            f.seek(self._uart_off)
+            data = f.read()
+        nl = data.rfind(b"\n")
+        if nl < 0:
+            return
+        self._uart_off += nl + 1
+        for line in data[: nl + 1].decode(errors="replace").splitlines():
+            self.uart.append((round(self.vt, 3), line.rstrip("\r")))
+
+    def advance(self, dt: float):
+        while dt > 1e-9:
+            d = min(QUANTUM, dt)
+            self.engine.run_for(d)
+            self.vt = self.engine.now   # the engine's own clock (QEMU stops a little after the slice)
+            dt -= d
+            self._read_uart()
+            self._read_pins()
+            self._drive_lines()
+
+    def _drive_lines(self):
+        """Model lines (data ready, interrupt) reach the board's pins between slices. A line the firmware's
+        read pulled low is driven low first, then time passes for the model (tick): a new sample raises it
+        again, so the firmware sees a rising edge per sample."""
+        for tick in (False, True):
+            for part, line, pin in self.wired:
+                with self.parts[part].lock:
+                    if tick:
+                        self.models[part].tick()
+                    changes = dict(self.models[part].line_changes())
+                if line in changes:
+                    self.engine.drive(pin, changes[line])
+
+    def _read_pins(self):
+        if not self.uses_pins:
+            return
+        for pin, level, t in self.engine.read_gpio():
+            prev = self.pin_level.get(pin)
+            self.pin_level[pin] = level
+            self.pin_events.append((pin, level, round(t, 9), prev))   # ns: WS2812 bits are 0.3 / 0.9 us
+
+    # --- setup ---
+    def start(self):
+        clock = lambda: round(self.vt, 3)   # noqa: E731
+        spi = {}
+        for p in self.board.get("parts", []):
+            m = model.load(p["model"])
+            for k, v in (p.get("set") or {}).items():
+                m.set_input(k, v)
+            self.models[p["name"]] = m
+            if p["bus"].startswith("spi"):   # one server per SPI bus, devices told apart by chip select
+                spi.setdefault(p["bus"], []).append((p["name"], p["cs"], m))
+            else:
+                self.parts[p["name"]] = ModelServer(m, p["address"], clock)
+        for bus, devs in spi.items():
+            self.spi_buses[bus] = srv = SpiBusServer(devs, clock)
+            for part in srv.by_cs.values():
+                self.parts[part.name] = part
+        svc = self.sc.get("services", {})
+        if "http" in svc:
+            routes = [dict(r, file=str((self.base / r["file"]).resolve())) if "file" in r else r
+                      for r in svc["http"].get("routes", [])]
+            for r in routes:
+                if "file" in r and not Path(r["file"]).is_file():
+                    raise EngineError(f"services.http route {r['path']}: file {r['file']} not found (build it first)")
+            self.services["http"] = HttpStub(routes, clock)
+        if "mqtt" in svc:
+            self.services["mqtt"] = MqttBroker(clock)
+        if "ble" in svc:
+            self.services["ble"] = BleController(clock)
+        if "modbus" in svc:
+            self.services["modbus"] = ModbusBus(clock, svc["modbus"])
+        if "can" in svc:
+            self.services["can"] = CanBus(clock, svc["can"])
+        self.udp_net = None
+        netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
+        if "sntp" in svc or "dns" in svc or "espnow" in svc or netparts:   # UDP services (services/udp.py)
+            # QEMU: frames through the runner; Ethernet parts (W5500) call the handlers directly
+            qemu_nat = self.board.get("engine") == "qemu" and self.board.get("network") == "user"
+            self.udp_net = UdpNet() if qemu_nat else UdpHandlers()
+            if netparts:
+                self.services["dhcp"] = DhcpServer(self.udp_net, clock)
+            if "espnow" in svc:
+                self.services["espnow"] = EspNowService(self.udp_net, clock, svc["espnow"].get("peers", []))
+            if "sntp" in svc:
+                self.services["sntp"] = SntpServer(self.udp_net, clock, svc["sntp"].get("time"))
+            if "dns" in svc:
+                self.services["dns"] = DnsServer(self.udp_net, clock, svc["dns"].get("names"))
+        forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items() if k in GUEST_PORTS]
+        for m in netparts:
+            m.attach_network({(GUEST_IP, g): ("127.0.0.1", h) for g, h in forwards}, self.udp_net.handlers, clock)
+        self.served = {}    # device port -> free host port that QEMU forwards to it
+        for port in self.board.get("serve", []):
+            with socket.socket() as t:
+                t.bind(("127.0.0.1", 0))
+                self.served[port] = t.getsockname()[1]
+        firmware = (self.base / self.sc["firmware"]).resolve()
+        if not firmware.exists():
+            raise EngineError(f"firmware not found: {firmware} (build it first)")
+        if self.uart_path.exists():
+            self.uart_path.unlink()
+        extra = {"watch": self.watch, "spi": self.spi_buses}
+        serials = {}   # device UART number -> a link with .port (QEMU connects) / .connect (Renode serves)
+        if "modbus" in self.services:
+            serials[self.services["modbus"].uart] = self.services["modbus"]
+        if serials:
+            extra["serials"] = serials
+        if "can" in self.services:
+            extra["can"] = self.services["can"]
+        if self.board.get("engine") == "qemu":
+            extra["gpio"] = self.uses_pins
+            if isinstance(self.udp_net, UdpNet):   # frames through QEMU's NAT; an Ethernet part has its own path
+                extra["udp"] = self.udp_net
+            if "ble" in self.services:            # UART1 to the BLE controller model
+                extra["ble"] = self.services["ble"]
+        self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
+                                      forwards=forwards,
+                                      hostfwd=[(h, g) for g, h in self.served.items()], **extra)
+        self.engine_version = self.engine.version
+        for part, line, pin in self.wired:   # the level the model holds at power-up
+            self.models[part].line_changes()
+            self.engine.drive(pin, self.models[part].lines.get(line, 0))
+
+    def save_displays(self) -> dict:
+        out = {}
+        for name, m in self.models.items():
+            if hasattr(m, "png"):
+                m.png(self.out / f"{name}.png")
+                out[name] = {"png": f"{name}.png", "width": m.w, "height": m.mux, "on": m.on,
+                             "lit": m.lit(), "sha256": m.bitmap_sha256()}
+        return out
+
+    # --- steps ---
+    def _pwm(self, name: str):
+        """(duty %, Hz) of the last full period of a pin since the step began, or None."""
+        ev = [(lv, at) for pin, lv, at, prev in self.pin_events
+              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+        rises = [i for i, (lv, _) in enumerate(ev) if lv == 1]
+        for a, b in zip(reversed(rises[:-1]), reversed(rises[1:])):
+            falls = [at for lv, at in ev[a + 1:b] if lv == 0]
+            if falls:
+                period = ev[b][1] - ev[a][1]
+                if period > 0:
+                    return 100.0 * (falls[0] - ev[a][1]) / period, 1.0 / period
+            break
+        return None
+
+    def _ws2812(self, name: str):
+        """The last complete WS2812 frame on a pin since the step began: bytes as sent (GRB per LED), or None.
+        A bit is a high pulse (1: longer than 0.55 us); a frame ends with the line low for 50 us or more."""
+        ev = [(lv, at) for pin, lv, at, prev in self.pin_events
+              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+        frames, bits, rise, last = [], [], None, None
+        for lv, at in ev:
+            if lv == 1:
+                if last is not None and at - last >= 50e-6 and bits:
+                    frames.append(bits)
+                    bits = []
+                rise = at
+            elif rise is not None:
+                bits.append(1 if at - rise > 0.55e-6 else 0)
+                last, rise = at, None
+        if bits and last is not None and self.vt - last >= 50e-6 and rise is None:
+            frames.append(bits)
+        for f in reversed(frames):
+            if len(f) % 8 == 0:
+                return bytes(int("".join(map(str, f[i:i + 8])), 2) for i in range(0, len(f), 8))
+        return None
+
+    @staticmethod
+    def _ws2812_leds(frame: bytes) -> list:
+        return [f"#{frame[i + 1]:02x}{frame[i]:02x}{frame[i + 2]:02x}" for i in range(0, len(frame) - 2, 3)]
+
+    def _expect(self, e: dict, mark: int, tmark: int):
+        """Returns (found, detail) for an expectation over output since the step started."""
+        if "uart" in e:
+            rx = re.compile(e["uart"])
+            for at, line in self.uart[mark:]:
+                if rx.search(line):
+                    return True, {"at_s": at, "line": line}
+            return False, None
+        if "i2c" in e:
+            spec = e["i2c"]
+            srv = self.parts[spec["device"]]
+            want = "W %02X " % srv.address + " ".join(f"{b:02X}" for b in spec["write"])
+            for at, line in srv.trace if spec.get("any_time", True) else srv.trace[tmark:]:
+                if line == want or line.startswith(want + " "):
+                    return True, {"at_s": at, "line": line}
+            return False, None
+        if "display" in e:
+            want = e["display"]
+            m = self.models[want["device"]]
+            lit = m.lit(want.get("region"))
+            lo, hi = want.get("lit", {}).get("min", 0), want.get("lit", {}).get("max", float("inf"))
+            ok = (("powered" not in want or m.on == want["powered"]) and lo <= lit <= hi
+                  and ("sha256" not in want or m.bitmap_sha256() == want["sha256"]))
+            return (True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {lit} lit pixels"}) if ok else (False, None)
+        if "spi" in e:
+            spec = e["spi"]
+            want = "T " + " ".join(f"{b:02X}" for b in spec["write"])
+            part = self.parts[spec["device"]]
+            for at, line in part.trace if spec.get("any_time", True) else part.trace[tmark:]:
+                if line == want or line.startswith(want + " "):
+                    return True, {"at_s": at, "line": line}
+            return False, None
+        if "pwm" in e:
+            m = self._pwm(e["pwm"]["pin"])
+            if m:
+                duty, hz = m
+                lo, hi = e["pwm"].get("duty", [0, 100])
+                flo, fhi = e["pwm"].get("hz", [0, float("inf")])
+                if lo - 1e-9 <= duty <= hi + 1e-9 and flo <= hz <= fhi:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{e['pwm']['pin']} {duty:.1f} % {hz:.1f} Hz"}
+            return False, None
+        if "ws2812" in e:
+            w = e["ws2812"]
+            f = self._ws2812(w["pin"])
+            if f is not None:
+                leds = self._ws2812_leds(f)
+                if leds == [c.lower() for c in w["leds"]]:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{w['pin']} " + " ".join(leds)}
+            return False, None
+        if "pin" in e:
+            want = e["pin"]
+            name = want["name"]
+            if "level" in want and self.pin_level.get(name) == want["level"] and not e.get("new", False):
+                return True, {"at_s": round(self.vt, 3), "line": f"{name} = {want['level']}"}
+            since = self._pin_since   # by time, not by list position: QEMU may stop a few ms after a
+            for pin, level, at, prev in self.pin_events:   # slice end, and outputs from then belong later
+                if pin != name or at < since - 1e-9:
+                    continue
+                if "level" in want and level == want["level"]:
+                    return True, {"at_s": round(at, 3), "line": f"{name} = {level}"}
+                edge = want.get("edge")
+                if edge and prev is not None and prev != level and (
+                        edge == "any" or (edge == "rising") == (level == 1)):
+                    return True, {"at_s": round(at, 3), "line": f"{name} {'rising' if level else 'falling'}"}
+            return False, None
+        if "http" in e:
+            want = e["http"]
+            for q in self.services["http"].requests[mark:]:
+                if ((not want.get("method") or q["method"] == want["method"])
+                        and re.search(want.get("path", ""), q["path"]) and re.search(want.get("body", ""), q["body"])):
+                    return True, {"at_s": q["at_s"], "line": f"{q['method']} {q['path']} -> {q['status']}"}
+            return False, None
+        if "mqtt" in e:
+            want = e["mqtt"]
+            for m in self.services["mqtt"].messages[mark:]:
+                if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
+                    return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
+            return False, None
+        if "can" in e:
+            want = e["can"]
+            for f in self.services["can"].frames[mark:]:
+                if f["dir"] == "rx" and f["id"] == want["id"] and f["ext"] == want.get("ext", f["ext"]) \
+                        and f["data"][:len(want.get("data", []))] == want.get("data", []):
+                    return True, {"at_s": f["at_s"], "line": f"{f['id']:x} " + " ".join(f"{b:02x}" for b in f["data"])}
+            return False, None
+        if "file" in e:
+            want = e["file"]
+            with self.parts[want["device"]].lock:
+                data = self.models[want["device"]].read_file(want["path"])
+            if want.get("missing"):
+                ok = data is None
+            else:
+                ok = data is not None and re.search(want.get("contains", ""), data.decode(errors="replace")) is not None
+            return (True, {"at_s": round(self.vt, 3), "line": f"{want['path']}: " + ("missing" if data is None
+                    else f"{len(data)} bytes")}) if ok else (False, None)
+        if "modbus" in e:
+            want = e["modbus"]
+            for ev in self.services["modbus"].events[mark:]:
+                if ev.get("device") != want["device"]:
+                    continue
+                if (("read" in want and ev["kind"] == "read" and ev["table"] == want["read"])
+                        or ("write" in want and ev["kind"] == "write" and ev["table"] == want["write"])
+                        or ("exception" in want and ev["kind"] == "exception" and ev["code"] == want["exception"])) \
+                        and want.get("addr", ev.get("addr")) == ev.get("addr") \
+                        and ("value" not in want or (ev.get("values") or [None])[0] == want["value"]):
+                    return True, {"at_s": ev["at_s"], "line": " ".join(f"{k}={v}" for k, v in ev.items() if k != "at_s")}
+            return False, None
+        if "ble" in e:
+            want = e["ble"]
+            for ev in self.services["ble"].events[mark:]:
+                k = ev["kind"]
+                if ("advertising" in want and k == "advertising" and re.search(want["advertising"], ev["name"])) \
+                        or ("ready" in want and k == "ready") or ("disconnected" in want and k == "disconnected") \
+                        or ("notify" in want and k == "notify" and re.search(want["notify"], ev["data"])
+                            and want.get("char", ev["char"]) == ev["char"]):
+                    return True, {"at_s": ev["at_s"], "line": f"{k} " + str({x: y for x, y in ev.items() if x not in ("at_s", "kind")})}
+            return False, None
+        if "espnow" in e:
+            want = e["espnow"]
+            for p in self.services["espnow"].packets[mark:]:
+                if (not want.get("to") or p["to"] == want["to"].lower()) and re.search(want.get("data", ""), p["data"]):
+                    return True, {"at_s": p["at_s"], "line": f"{p['to']} {p['data']}" + (" (acked)" if p["acked"] else "")}
+            return False, None
+        raise ValueError(f"unknown expectation: {e}")
+
+    def _hint(self, e: dict) -> str:
+        fatal = [l for _, l in self.uart if l.startswith("[F]")]
+        if fatal:
+            return f"the firmware stopped with a fatal error: {fatal[-1]}"
+        if "uart" in e:
+            if not self.uart:
+                return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
+            return f"pattern {e['uart']!r} not seen; last line: {self.uart[-1][1]!r}"
+        if "pwm" in e:
+            m = self._pwm(e["pwm"]["pin"])
+            if not m:
+                return (f"no full PWM period on {e['pwm']['pin']} since the step began (no output, a constant level, or no "
+                        "timer output on this pin; Renode before 1.17 does not route STM32F4 timer channels to pins)")
+            return f"measured {m[0]:.1f} % at {m[1]:.1f} Hz on {e['pwm']['pin']}"
+        if "ws2812" in e:
+            w = e["ws2812"]
+            f = self._ws2812(w["pin"])
+            if f is None:
+                return (f"no complete WS2812 frame on {w['pin']} since the step began (no RMT output on this pin, or "
+                        "the line did not stay low 50 us after the last bit)")
+            return f"last frame on {w['pin']}: " + " ".join(self._ws2812_leds(f))
+        if "pin" in e:
+            name = e["pin"]["name"]
+            seen = [(lv, at) for pin, lv, at, _ in self.pin_events if pin == name]
+            if not seen:
+                return f"the firmware never drove {name} (not an output, or another pin in the firmware)"
+            return f"{name} changes: " + ", ".join(f"{lv} at {at:g} s" for lv, at in seen[-6:])
+        if "http" in e:
+            reqs = self.services["http"].requests
+            if not reqs:
+                return "no request reached the HTTP stub (the device must use 10.0.2.100:80; is the network up?)"
+            return "requests seen: " + "; ".join(f"{q['method']} {q['path']} -> {q['status']}" for q in reqs[-5:])
+        if "mqtt" in e:
+            b = self.services["mqtt"]
+            if not b.messages:
+                return f"no client published (clients connected: {len(b.clients)}; broker at 10.0.2.100:1883)"
+            return "messages seen: " + "; ".join(f"{m['topic']}={m['payload']}" for m in b.messages[-5:])
+        if "ble" in e:
+            evs = self.services["ble"].events
+            if not evs:
+                return ("the BLE controller saw no advertising (did the firmware start NimBLE over UART1? sdkconfig: "
+                        "CONFIG_BT_CONTROLLER_DISABLED, CONFIG_BT_NIMBLE_TRANSPORT_UART, port 1)")
+            return "BLE events: " + "; ".join(f"{v['kind']} {v.get('name', v.get('data', ''))}".strip() for v in evs[-6:])
+        if "can" in e:
+            fr = [f for f in self.services["can"].frames if f["dir"] == "rx"]
+            if not fr:
+                return ("no CAN frame from the device (" + ("bridge connected" if self.services["can"].sock else
+                        "the CAN bridge never connected") + ")")
+            return "frames from the device: " + "; ".join(f"{f['id']:x} " + " ".join(f"{b:02x}" for b in f["data"])
+                                                          for f in fr[-6:])
+        if "file" in e:
+            want = e["file"]
+            with self.parts[want["device"]].lock:
+                data = self.models[want["device"]].read_file(want["path"])
+            if data is None:
+                return f"{want['path']} is not on {want['device']} (8.3 names; did the firmware close or sync it?)"
+            text = data.decode(errors="replace")
+            return f"{want['path']}: {len(data)} bytes, ends {text[-80:]!r}"
+        if "modbus" in e:
+            evs = self.services["modbus"].events
+            if not evs:
+                return (f"no Modbus request reached the devices on UART{self.services['modbus'].uart} (right UART "
+                        "and baud? frames with a bad CRC are listed as kind=crc)")
+            return "Modbus: " + "; ".join(" ".join(f"{k}={v}" for k, v in ev.items() if k != "at_s") for ev in evs[-5:])
+        if "espnow" in e:
+            n = self.services["espnow"]
+            if not n.packets:
+                return ("no ESP-NOW packet from the device" + ("" if n.device else
+                        " (it never started ESP-NOW: no hello on 10.0.2.100:7700)"))
+            return "packets seen: " + "; ".join(f"{p['to']}={p['data']}" for p in n.packets[-5:])
+        if "display" in e:
+            want, m = e["display"], self.models[e["display"]["device"]]
+            shown = f"{'on' if m.on else 'off'}, {m.lit(want.get('region'))} lit pixels"
+            if "sha256" in want and m.bitmap_sha256() != want["sha256"]:
+                shown += f", picture sha256 {m.bitmap_sha256()[:16]}... (wanted {want['sha256'][:16]}...)"
+            return f"{want['device']} shows: {shown}; the firmware may not have written it yet, or wrote another picture"
+        if "spi" in e:
+            part = self.parts[e["spi"]["device"]]
+            cycles = [l.split(" > ")[0][2:] for _, l in part.trace]
+            if not cycles:
+                return (f"no chip-select cycle on {part.cs} reached {part.name} (the firmware never pulled "
+                        f"{part.cs} low, or it drives another pin)")
+            return "cycles seen (MOSI): " + "; ".join(sorted(set(cycles))[:8])
+        if "i2c" in e:
+            srv = self.parts[e["i2c"]["device"]]
+            writes = sorted({l for _, l in srv.trace if l.startswith("W ")})
+            return "writes seen: " + ("; ".join(writes) if writes else "none (the firmware never wrote to this device)")
+        return ""
+
+    def _request(self, q: dict, st: dict) -> dict:
+        """HTTP request from the host to a server on the device. The call runs in a thread so virtual time keeps
+        advancing while the guest answers; connection errors are retried (the server may not listen yet)."""
+        host_port = self.served[q["port"]]
+        box = {}
+        stop = threading.Event()
+        method, path, body = q.get("method", "GET"), q["path"], q.get("body", "")
+
+        def go():
+            while not stop.is_set():
+                try:
+                    with socket.create_connection(("127.0.0.1", host_port), timeout=3) as c:
+                        c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\nContent-Length: {len(body)}\r\n\r\n"
+                                   + body).encode())
+                        data = b""
+                        while chunk := c.recv(4096):
+                            data += chunk
+                    if data:
+                        box["raw"] = data
+                        return
+                except OSError:
+                    pass
+                stop.wait(0.2)
+
+        start, within = self.vt, seconds(q.get("within", "5s"))
+        th = threading.Thread(target=go, daemon=True)
+        th.start()
+        while th.is_alive() and self.vt - start < within - 1e-9 and self.vt < self.timeout - 1e-9:
+            self.advance(QUANTUM)
+        stop.set()
+        th.join(1)
+        out = {"step": _describe(st), "at_s": round(self.vt, 3)}
+        raw = box.get("raw")
+        if raw is None:
+            return {**out, "result": "fail", "hint": f"no answer from the device on port {q['port']} within "
+                    f"{within:g} s (is the server listening, and the port in board.serve?)"}
+        head, _, text = raw.decode("utf-8", "replace").partition("\r\n\r\n")
+        status = int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0
+        self.replies = getattr(self, "replies", []) + [{"port": q["port"], "path": path, "status": status, "body": text[:200]}]
+        want = q.get("status")
+        if (status != want) if want else not 200 <= status < 300:
+            return {**out, "result": "fail", "hint": f"status {status}, expected {want or '2xx'}; body: {text[:80]!r}"}
+        if "reply" in q and not re.search(q["reply"], text):
+            return {**out, "result": "fail", "hint": f"reply /{q['reply']}/ not in the body: {text[:120]!r}"}
+        return {**out, "result": "pass"}
+
+    def steps(self) -> list:
+        results, failed = [], False
+        # Timed inputs go to an engine that can schedule them before anything runs: they then land at
+        # exactly their time, however late the engine stops after a slice (QEMU: up to ~95 ms when idle).
+        pre = set()
+        if getattr(self.engine, "schedules_inputs", False):
+            for n, st in enumerate(self.sc.get("steps", []), 1):
+                if "drive" in st and "at" in st:
+                    for pin, level in st["drive"].items():
+                        self.engine.drive(pin, level, at=seconds(st["at"]))
+                    pre.add(n)
+        for n, st in enumerate(self.sc.get("steps", []), 1):
+            r = {"n": n}
+            if failed:
+                r.update(step=_describe(st), result="skipped")
+                results.append(r)
+                continue
+            scheduled = n in pre
+            if "at" in st:
+                target = seconds(st["at"])
+                if target > self.vt + 1e-6:
+                    self.advance(target - self.vt)
+            if "analog" in st:
+                for pin, volts in st["analog"].items():
+                    self.engine.analog(pin, volts)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "drive" in st:
+                for pin, level in ({} if scheduled else st["drive"]).items():
+                    self.engine.drive(pin, level)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "link" in st:
+                eth = [n for n, m in self.models.items() if hasattr(m, "attach_network")]
+                if eth:          # an Ethernet part (W5500): its cable
+                    for n in eth:
+                        self.parts[n].set_input("link", 1.0 if st["link"] == "up" else 0.0)
+                elif not hasattr(self.engine, "set_link"):
+                    raise EngineError(f"engine {self.engine.name} cannot change the network link")
+                else:
+                    self.engine.set_link(st["link"] == "up")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "request" in st:
+                r.update(self._request(st["request"]["http"], st))
+                failed = r["result"] == "fail"
+            if "ble" in st and not isinstance(st.get("ble"), dict):
+                b = self.services["ble"]
+                if st["ble"] == "connect" and not b.connect():
+                    raise EngineError("ble connect: the device is not advertising (or a phone is connected already)")
+                if st["ble"] == "disconnect":
+                    b.disconnect()
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "file" in st:
+                f = st["file"]
+                with self.parts[f["device"]].lock:
+                    self.models[f["device"]].write_file(f["path"], f["data"].encode())
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "modbus" in st:
+                m = dict(st["modbus"])
+                self.services["modbus"].set(m.pop("device"), m)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "send" in st and "can" in st["send"]:
+                if not self.services["can"].send(st["send"]["can"]):
+                    raise EngineError("send can: the device's CAN controller is not on the bus (no bridge connection)")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "send" in st and "ble" in st["send"]:
+                m = st["send"]["ble"]
+                if not self.services["ble"].write(m["data"].encode(), m.get("char", NUS_RX), m.get("response", True)):
+                    raise EngineError("send ble: no phone connected and ready, or no such characteristic")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            elif "send" in st and "can" not in st["send"]:
+                if "mqtt" in st["send"]:
+                    m = st["send"]["mqtt"]
+                    self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
+                else:
+                    m = st["send"]["espnow"]
+                    if not self.services["espnow"].send(m["from"], m["data"]):
+                        raise EngineError("send espnow: the device has not started ESP-NOW (no hello on 10.0.2.100:7700)")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "set" in st:
+                for part, inputs in st["set"].items():
+                    for k, v in inputs.items():
+                        self.parts[part].set_input(k, v)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "expect" in st:
+                e = st["expect"]
+                start = self.vt
+                within = seconds(e.get("within", self.timeout - self.vt))
+                pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
+                        "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
+                        "espnow": getattr(self.services.get("espnow"), "packets", []),
+                        "ble": getattr(self.services.get("ble"), "events", []),
+                        "modbus": getattr(self.services.get("modbus"), "events", []),
+                        "can": getattr(self.services.get("can"), "frames", [])}
+                kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
+                mark = len(pool[kind]) if e.get("new", True) else 0
+                self._pin_since = start if e.get("new", True) else 0.0
+                tmark = {k: len(s.trace) for k, s in self.parts.items()}
+                tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
+                absent = e.get("absent", False)   # uart only (schema): no such line for the whole 'within'
+                while True:
+                    ok, detail = self._expect(e, mark, tm)
+                    if absent and ok:
+                        r.update(step=_describe(st), result="fail", at_s=detail["at_s"], seen=[detail["line"]],
+                                 hint="the line came although the step expects it not to")
+                        failed = True
+                        break
+                    if absent and (self.vt - start >= within - 1e-9 or self.vt >= self.timeout - 1e-9):
+                        r.update(step=_describe(st), result="pass" if self.vt - start >= within - 1e-9 else "fail",
+                                 at_s=round(self.vt, 3))
+                        failed = failed or r["result"] == "fail"
+                        break
+                    if ok:
+                        r.update(step=_describe(st), result="pass", **detail)
+                        break
+                    if self.vt - start >= within - 1e-9 or self.vt >= self.timeout - 1e-9:
+                        seen = ([l for _, l in self.uart[mark:]][-5:] if kind == "uart" else [])
+                        r.update(step=_describe(st), result="fail", at_s=round(self.vt, 3),
+                                 seen=seen, hint=self._hint(e))
+                        failed = True
+                        break
+                    self.advance(QUANTUM)
+            results.append(r)
+        return results
+
+
+def _describe(st: dict) -> str:
+    if "expect" in st:
+        e = st["expect"]
+        if "uart" in e:
+            return ("no " if e.get("absent") else "") + f"uart /{e['uart']}/" + (
+                (" for " if e.get("absent") else " within ") + str(e["within"]) if "within" in e else "")
+        if "pwm" in e:
+            w = e["pwm"]
+            return f"pwm {w['pin']}" + (f" duty {w['duty']}" if "duty" in w else "") + (f" hz {w['hz']}" if "hz" in w else "")
+        if "ws2812" in e:
+            return f"ws2812 {e['ws2812']['pin']} {' '.join(e['ws2812']['leds'])}"
+        if "display" in e:
+            d = e["display"]
+            return f"display {d['device']}" + "".join(f" {k} {d[k]}" for k in ("powered", "lit", "sha256") if k in d)
+        for kind in ("i2c", "spi"):
+            if kind in e:
+                return f"{kind} {e[kind]['device']} write " + " ".join(f"{b:02X}" for b in e[kind]["write"])
+        if "http" in e:
+            h = e["http"]
+            return "http " + " ".join(x for x in (h.get("method"), h.get("path") and f"/{h['path']}/",
+                                                   h.get("body") and f"body /{h['body']}/") if x)
+        if "pin" in e:
+            p = e["pin"]
+            return f"pin {p['name']} " + (p["edge"] if "edge" in p else f"= {p['level']}")
+        if "mqtt" in e:
+            return f"mqtt {e['mqtt']['topic']}" + (f" /{e['mqtt']['payload']}/" if "payload" in e["mqtt"] else "")
+        if "espnow" in e:
+            w = e["espnow"]
+            return f"espnow {w.get('to', 'any')}" + (f" /{w['data']}/" if "data" in w else "")
+        if "ble" in e:
+            return "ble " + " ".join(f"{k}" if v is True else f"{k} /{v}/" for k, v in e["ble"].items())
+        if "modbus" in e:
+            return "modbus " + " ".join(f"{k} {v}" for k, v in e["modbus"].items())
+        if "can" in e:
+            c = e["can"]
+            return f"can {c['id']:x}" + (" " + " ".join(f"{b:02x}" for b in c["data"]) if "data" in c else "")
+        if "file" in e:
+            f = e["file"]
+            return f"file {f['device']}:{f['path']}" + (" missing" if f.get("missing") else f" /{f.get('contains', '')}/")
+    if "file" in st:
+        return f"file {st['file']['device']}:{st['file']['path']} ({len(st['file']['data'])} bytes)"
+    if "modbus" in st:
+        m = st["modbus"]
+        return f"modbus {m['device']} " + ", ".join(f"{t}[{b['start']}..]={b['values']}" for t, b in m.items() if t != "device")
+    if "analog" in st:
+        return "analog " + ", ".join(f"{p}={v} V" for p, v in st["analog"].items())
+    if "drive" in st:
+        return "drive " + ", ".join(f"{p}={v}" for p, v in st["drive"].items())
+    if "link" in st:
+        return f"link {st['link']}"
+    if "request" in st:
+        h = st["request"]["http"]
+        return f"request {h.get('method', 'GET')} :{h['port']}{h['path']}" + (f" /{h['reply']}/" if "reply" in h else "")
+    if "ble" in st and not isinstance(st["ble"], dict):
+        return f"ble {st['ble']}"
+    if "send" in st:
+        if "can" in st["send"]:
+            c = st["send"]["can"]
+            return f"send can {c['id']:x} " + " ".join(f"{b:02x}" for b in c.get("data", []))
+        if "ble" in st["send"]:
+            return f"send ble {st['send']['ble']['data']!r}"
+        if "espnow" in st["send"]:
+            m = st["send"]["espnow"]
+            return f"send espnow {m['from']} {m['data']}"
+        m = st["send"]["mqtt"]
+        return f"send mqtt {m['topic']} {m['payload']}"
+    if "set" in st:
+        return "set " + ", ".join(f"{p}.{k}={v}" for p, kv in st["set"].items() for k, v in kv.items())
+    return str(st)
+
+
+def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
+    wall = time.time()
+    try:
+        r = Run(scenario, out, exe)
+    except ScenarioError as ex:   # nothing ran: still write a report, so an agent reads one place
+        out.mkdir(parents=True, exist_ok=True)
+        report = {"simora": __version__, "format": FORMAT, "scenario": str(scenario), "result": "error",
+                  "error": str(ex), "problems": ex.problems, "time_virtual_s": 0.0,
+                  "time_wall_s": round(time.time() - wall, 2)}
+        (out / "report.json").write_text(json.dumps(report, indent=1) + "\n")
+        return report
+    report = {"simora": __version__, "format": FORMAT, "scenario": str(scenario), "result": "error"}
+    try:
+        r.start()
+        steps = r.steps()
+        report.update(result="fail" if any(s["result"] == "fail" for s in steps) else "pass", steps=steps)
+    except (EngineError, ValueError, KeyError) as ex:
+        report.update(error=str(ex))
+    finally:
+        if hasattr(r, "engine"):
+            r.engine.close()
+        r._read_uart()
+        displays = r.save_displays()
+        for s in list(r.parts.values()) + list(r.spi_buses.values()) + list(r.services.values()):
+            s.close()
+        if getattr(r, "udp_net", None):
+            r.udp_net.close()
+    report.update(engine=getattr(r, "engine_version", None), **({"displays": displays} if displays else {}), board=r.board.get("name"),
+                  time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
+                  models={k: m.spec.get("version") for k, m in r.models.items()},
+                  **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
+                     if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
+                  uart_tail=[l for _, l in r.uart[-5:]],
+                  **({"pins": [{"at_s": at, "pin": p, "level": lv} for p, lv, at, _ in r.pin_events[-50:]]}
+                     if r.pin_events else {}),
+                  **({"services": {"http": r.services["http"].requests[-20:] if "http" in r.services else [],
+                                   "mqtt": r.services["mqtt"].messages[-20:] if "mqtt" in r.services else [],
+                                   **({"sntp": r.services["sntp"].requests[-20:]} if "sntp" in r.services else {}),
+                                   **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {}),
+                                   **({"espnow": r.services["espnow"].packets[-20:]} if "espnow" in r.services else {}),
+                                   **({"can": r.services["can"].frames[-40:]} if "can" in r.services else {}),
+                                   **({"modbus": r.services["modbus"].events[-30:],
+                                       "modbus_wire": [" ".join(w) for w in r.services["modbus"].wire[-40:]]}
+                                      if "modbus" in r.services else {}),
+                                   **({"ble": r.services["ble"].events[-30:],
+                                       "ble_hci_commands": [f"{t} {op:04x}" for t, op in r.services["ble"].commands[-40:]]}
+                                      if "ble" in r.services else {})}}
+                     if r.services else {}))
+    with open(out / "trace.log", "w") as f:
+        for p, lv, at, _ in r.pin_events:
+            f.write(f"{at:8.3f} {'gpio':10s} {p} = {lv}\n")
+        for name, s in r.parts.items():
+            for at, line in s.trace:
+                f.write(f"{at:8.3f} {name:10s} {line}\n")
+    (out / "report.json").write_text(json.dumps(report, indent=1) + "\n")
+    return report

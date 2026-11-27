@@ -2,8 +2,8 @@
 import socket
 import struct
 
-from tezgah.services import GUEST_IP
-from tezgah.services.udp import NTP_EPOCH, DnsServer, SntpServer, UdpNet, ip_checksum, udp_frame
+from simora.services import GUEST_IP
+from simora.services.udp import NTP_EPOCH, DnsServer, SntpServer, UdpNet, ip_checksum, udp_frame
 
 GUEST_MAC = bytes.fromhex("020000000001")
 GUEST = socket.inet_aton("10.0.2.15")
@@ -72,7 +72,7 @@ def test_arp_for_service_address_and_passthrough():
 
 
 def test_espnow_hello_send_ack_and_push():
-    from tezgah.services.espnow import EspNowService
+    from simora.services.espnow import EspNowService
     net = Net()
     n = EspNowService(net, lambda: 1.25, peers=["24:6f:28:aa:bb:cc"])
     me = bytes.fromhex("246f28010203")

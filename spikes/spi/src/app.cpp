@@ -1,4 +1,4 @@
-// Tezgah S1-03 firmware: two SPI devices on one bus, told apart by chip select.
+// Simora S1-03 firmware: two SPI devices on one bus, told apart by chip select.
 // At start: the flash's JEDEC ID, then a page program and a read back. Every 250 ms: MCP3008 channel 0
 // as "ADC ch0 <raw> <mV>".
 #include <verino.h>

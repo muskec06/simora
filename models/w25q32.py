@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah.model import RegisterDevice  # noqa: E402
+from simora.model import RegisterDevice  # noqa: E402
 
 SIZE = 4 * 1024 * 1024
 JEDEC = (0xEF, 0x40, 0x16)

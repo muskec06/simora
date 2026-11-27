@@ -1,0 +1,295 @@
+"""Scenario check: JSON Schema (schemas/) plus what a schema cannot say.
+
+Each problem is one line that names the place ("steps[2].set.bme280.temperature_c") and what to change,
+so a person or an agent can fix the file without reading this code. `simora check` and every run use it;
+a run with problems stops before the engine starts (exit 2).
+"""
+import json
+import re
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
+FORMAT = 1
+
+
+ETHERNET_MODELS = ("w5500",)   # parts that carry the scenario's services (S2-08)
+
+
+def _validator(name: str) -> Draft202012Validator:
+    resources = []
+    for f in SCHEMAS.glob("*.schema.json"):
+        schema = json.loads(f.read_text())
+        resources += [(f.name, Resource.from_contents(schema)), (schema["$id"], Resource.from_contents(schema))]
+    registry = Registry().with_resources(resources)
+    return Draft202012Validator(json.loads((SCHEMAS / f"{name}.schema.json").read_text()), registry=registry)
+
+
+def _where(path) -> str:
+    out = ""
+    for p in path:
+        out += f"[{p}]" if isinstance(p, int) else (f".{p}" if out else str(p))
+    return out or "(top level)"
+
+
+def schema_problems(data, name: str) -> list:
+    errors = sorted(_validator(name).iter_errors(data), key=lambda e: list(e.absolute_path))
+    out = []
+    for e in errors:
+        # oneOf/anyOf: a branch that failed on the type itself is the wrong branch; among the others the
+        # deepest error says what is really wrong
+        best = e
+        while best.context:
+            relevant = [c for c in best.context if not (c.validator == "type" and
+                                                        list(c.absolute_path) == list(best.absolute_path))] or best.context
+            best = max(relevant, key=lambda c: len(list(c.absolute_path)))
+        msg = best.message
+        if best.validator == "additionalProperties":
+            msg = msg.replace("Additional properties are not allowed", "unknown key")
+        out.append(f"{_where(best.absolute_path)}: {msg}")
+    return out
+
+
+def load_board(sc: dict, base: Path):
+    b = sc.get("board")
+    if isinstance(b, str):
+        path = base / b
+        if not path.exists():
+            return None, [f"board: file {b} not found"]
+        return yaml.safe_load(path.read_text()), []
+    return b, []
+
+
+def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, list]:
+    """Returns (scenario, board, problems)."""
+    from . import model   # late: model imports yaml only
+    models_dir = models_dir or model.MODELS
+    try:
+        sc = yaml.safe_load(scenario.read_text())
+    except (OSError, yaml.YAMLError) as ex:
+        return {}, {}, [f"{scenario}: cannot read: {ex}"]
+    if not isinstance(sc, dict):
+        return {}, {}, ["(top level): a scenario is a mapping with board, firmware and steps"]
+    problems = schema_problems(sc, "scenario")
+    board, p = load_board(sc, scenario.parent)
+    problems += p
+    if isinstance(sc.get("board"), str) and isinstance(board, dict):
+        problems += [f"board ({sc['board']}).{x}" for x in schema_problems(board, "board")]
+    if problems or not isinstance(board, dict):
+        return sc, board or {}, problems
+
+    # parts: models exist, inputs exist and are in range
+    specs = {}
+    for i, part in enumerate(board.get("parts", [])):
+        f = models_dir / f"{part['model']}.yaml"
+        if str(part["model"]).startswith("labwired."):
+            from . import labwired
+            try:
+                specs[part["name"]] = labwired.load(part["model"].split(".", 1)[1]).spec
+            except (FileNotFoundError, labwired.Unsupported) as ex:
+                problems.append(f"board.parts[{i}].model: {ex}")
+                continue
+            problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
+            problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
+            continue
+        if not f.exists():
+            known = ", ".join(sorted(x.stem for x in models_dir.glob("*.yaml")))
+            problems.append(f"board.parts[{i}].model: no model {part['model']!r} (known: {known})")
+            continue
+        specs[part["name"]] = yaml.safe_load(f.read_text())
+        problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
+        problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
+        from .pins import example, parse
+        for line, pin in part.get("lines", {}).items():
+            if line not in specs[part["name"]].get("lines", {}):
+                problems.append(f"board.parts[{i}].lines.{line}: {part['model']} has no line {line!r} "
+                                f"(lines: {', '.join(specs[part['name']].get('lines', {})) or 'none'})")
+            elif parse(pin, board.get("engine")) is None:
+                problems.append(f"board.parts[{i}].lines.{line}: {pin!r} is not a pin of a "
+                                f"{board.get('engine')} board ({example(board.get('engine'))})")
+    names = [p["name"] for p in board.get("parts", [])]
+    for dup in {n for n in names if names.count(n) > 1}:
+        problems.append(f"board.parts: name {dup!r} used twice")
+
+    # firmware
+    fw = scenario.parent / sc["firmware"]
+    if not fw.exists():
+        problems.append(f"firmware: {sc['firmware']} not found (build it first)")
+
+    # steps
+    last_at = 0.0
+    from .runner import seconds
+    for i, st in enumerate(sc["steps"]):
+        where = f"steps[{i}]"
+        if "at" in st:
+            at = seconds(st["at"])
+            if at < last_at:
+                problems.append(f"{where}.at: {st['at']} is earlier than a previous step ({last_at:g} s); "
+                                f"steps run in order")
+            last_at = max(last_at, at)
+        for part, inputs in st.get("set", {}).items():
+            if part not in specs and part not in names:
+                problems.append(f"{where}.set.{part}: no part {part!r} on the board (parts: {', '.join(names) or 'none'})")
+            elif part in specs:
+                problems += _inputs(specs[part], inputs, f"{where}.set.{part}")
+        e = st.get("expect", {})
+        if "uart" in e:
+            try:
+                re.compile(e["uart"])
+            except re.error as ex:
+                problems.append(f"{where}.expect.uart: not a valid regular expression: {ex}")
+        if "display" in e:
+            dev = e["display"]["device"]
+            shown = [p["name"] for p in board.get("parts", []) if "display" in specs.get(p["name"], {})]
+            if dev not in shown:
+                problems.append(f"{where}.expect.display.device: {dev!r} is not a display part "
+                                f"(display parts: {', '.join(shown) or 'none'})")
+            if not any(k in e["display"] for k in ("powered", "lit", "sha256")):
+                problems.append(f"{where}.expect.display: say what to check: powered, lit {{min, max}} or sha256")
+        for kind in ("i2c", "spi"):
+            if kind not in e:
+                continue
+            dev = e[kind]["device"]
+            on_bus = [p["name"] for p in board.get("parts", []) if p["bus"].startswith(kind)]
+            if dev not in names:
+                problems.append(f"{where}.expect.{kind}.device: no part {dev!r} on the board "
+                                f"(parts: {', '.join(names) or 'none'})")
+            elif dev not in on_bus:
+                problems.append(f"{where}.expect.{kind}.device: {dev!r} is not on an {kind.upper()} bus "
+                                f"({kind.upper()} parts: {', '.join(on_bus) or 'none'})")
+        for kind, f in (("file", st.get("file")), ("expect.file", e.get("file"))):
+            if f and f["device"] not in names:
+                problems.append(f"{where}.{kind}.device: no part {f['device']!r} on the board (parts: {', '.join(names) or 'none'})")
+        mb = (sc.get("services", {}).get("modbus") or {}).get("devices", {})
+        for kind, dev in (("modbus", st.get("modbus", {}).get("device")), ("expect.modbus", e.get("modbus", {}).get("device"))):
+            if dev is not None and dev not in mb:
+                problems.append(f"{where}.{kind}.device: no Modbus device {dev!r} under services.modbus.devices "
+                                f"(devices: {', '.join(mb) or 'none'})")
+    for key in ("timer_hz", "systick_hz"):
+        if board.get(key) and board.get("engine") != "renode":
+            problems.append(f"board.{key}: only for renode boards")
+    if str(board.get("platform", "")).startswith("stm32:"):   # a platform generated from stm32-data (S2-22)
+        from .stm32gen import FAMILIES, load
+        try:
+            fam = load(board["platform"][6:])["family"]
+            if fam not in FAMILIES:
+                problems.append(f"board.platform: family {fam} has no Simora rules yet "
+                                f"(supported: {', '.join(sorted(FAMILIES))})")
+        except ValueError as ex:
+            problems.append(f"board.platform: {ex}")
+    if board.get("serve") and not (board.get("engine") == "qemu" and board.get("network") == "user"):
+        problems.append("board.serve: needs a qemu board with network: user")
+    services = sc.get("services", {})
+    eth = [p["name"] for p in board.get("parts", []) if p.get("model") in ETHERNET_MODELS]
+    has_net = (board.get("engine") == "qemu" and board.get("network") == "user") or bool(eth)
+    if "espnow" in services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
+        problems.append("services.espnow: needs a qemu board with network: user (Verino's simulation build carries "
+                        "ESP-NOW over QEMU's Ethernet)")
+    if "ble" in services and not (board.get("engine") == "qemu" and board.get("machine", "esp32") == "esp32"):
+        problems.append("services.ble: needs a qemu esp32 board (NimBLE's UART HCI on UART1)")
+    mbus = services.get("modbus")
+    if mbus and board.get("engine") == "renode" and f"usart{mbus['uart']}" == board.get("uart"):
+        problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
+    if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
+        problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
+    if set(services) - {"ble", "modbus", "can"} and not has_net:   # BLE, Modbus (a UART) and CAN need no network
+        problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
+                        "or an Ethernet part (model w5500)")
+    from .pins import example, parse
+    for i, st in enumerate(sc["steps"]):
+        names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
+            + [st["expect"][k]["pin"] for k in ("pwm", "ws2812") if k in st.get("expect", {})]
+        for n in names:
+            if parse(n, board.get("engine")) is None:
+                problems.append(f"steps[{i}]: pin {n!r} is not a pin of a {board.get('engine')} board "
+                                f"({example(board.get('engine'))})")
+        if "request" in st:
+            h = st["request"]["http"]
+            if h["port"] not in board.get("serve", []):
+                problems.append(f"steps[{i}].request.http.port: {h['port']} is not in board.serve "
+                                f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
+        if "analog" in st:
+            from .engines.renode import adc_channel
+            from .stm32gen import family_of
+            if not (board.get("engine") == "renode" and family_of(board.get("platform", "")) == "f4"):
+                problems.append(f"steps[{i}].analog: analog inputs need an STM32F4 board on Renode "
+                                "(platform stm32:STM32F4... or stm32f4.repl)")
+            for pin in st["analog"]:
+                if adc_channel(pin) is None:
+                    problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the STM32F4 "
+                                    "(PA0-PA7, PB0-PB1, PC0-PC5)")
+        if "link" in st and not has_net:
+            problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
+        if "ble" in st and "ble" not in services:
+            problems.append(f"steps[{i}].ble: the scenario has no ble service (add services.ble)")
+        for kind in ("http", "mqtt", "espnow", "ble"):
+            if kind in st.get("expect", {}) and kind not in services:
+                problems.append(f"steps[{i}].expect.{kind}: the scenario has no {kind} service (add services.{kind})")
+            if kind in st.get("send", {}) and kind not in services:
+                problems.append(f"steps[{i}].send.{kind}: the scenario has no {kind} service (add services.{kind})")
+        e = st.get("expect", {})
+        for key in ("path", "body"):
+            if key in e.get("http", {}):
+                try:
+                    re.compile(e["http"][key])
+                except re.error as ex:
+                    problems.append(f"steps[{i}].expect.http.{key}: not a valid regular expression: {ex}")
+        if "data" in e.get("espnow", {}):
+            try:
+                re.compile(e["espnow"]["data"])
+            except re.error as ex:
+                problems.append(f"steps[{i}].expect.espnow.data: not a valid regular expression: {ex}")
+        if "payload" in e.get("mqtt", {}):
+            try:
+                re.compile(e["mqtt"]["payload"])
+            except re.error as ex:
+                problems.append(f"steps[{i}].expect.mqtt.payload: not a valid regular expression: {ex}")
+    if "timeout" in sc and seconds(sc["timeout"]) < last_at:
+        problems.append(f"timeout: {sc['timeout']} ends before the last step's at ({last_at:g} s)")
+    return sc, board, problems
+
+
+BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}}
+
+
+def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
+    """Bus fields match the bus kind, the model speaks that bus, the chip select is a pin of the board."""
+    from .pins import example, parse
+    out, kind = [], part["bus"][:3]
+    model_buses = list(spec.get("bus", {}))
+    if kind not in model_buses:
+        out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
+                   f"(it has: {', '.join(model_buses) or 'none'})")
+    allowed = BUSES.get(engine, {}).get(kind)
+    if allowed and part["bus"] not in allowed:
+        out.append(f"{where}.bus: {part['bus']} is not a {kind.upper()} bus of the {engine} board "
+                   f"(use {' or '.join(allowed)})")
+    if kind == "i2c":
+        if "address" not in part:
+            out.append(f"{where}: an I2C part needs address (its 7-bit bus address)")
+        if "cs" in part:
+            out.append(f"{where}.cs: chip select is for SPI parts; I2C parts have an address")
+    else:
+        if "cs" not in part:
+            out.append(f"{where}: an SPI part needs cs (the chip-select pin, e.g. {example(engine).split('..')[0]})")
+        elif parse(part["cs"], engine) is None:
+            out.append(f"{where}.cs: {part['cs']!r} is not a pin of a {engine} board ({example(engine)})")
+        if "address" in part:
+            out.append(f"{where}.address: SPI parts are selected by cs, not by an address")
+    return out
+
+
+def _inputs(spec: dict, values: dict, where: str) -> list:
+    out, known = [], spec.get("inputs", {})
+    for name, v in values.items():
+        if name not in known:
+            out.append(f"{where}.{name}: {spec['name']} has no input {name!r} (inputs: {', '.join(known)})")
+            continue
+        lo, hi = known[name].get("range", [float("-inf"), float("inf")])
+        if not lo <= v <= hi:
+            unit = known[name].get("unit", "")
+            out.append(f"{where}.{name}: {v} is outside {lo}..{hi} {unit}".rstrip())
+    return out

@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tezgah.model import RegisterDevice  # noqa: E402
+from simora.model import RegisterDevice  # noqa: E402
 
 SENS_MG = {  # (resolution bits) -> mg per digit for FS 2, 4, 8, 16 g
     12: (1, 2, 4, 12),

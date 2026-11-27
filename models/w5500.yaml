@@ -1,6 +1,6 @@
 # WIZnet W5500 hardwired TCP/IP Ethernet controller. Source: W5500 datasheet v1.1.0, section 2 (SPI frame),
 # section 4 (common and socket registers). The chip runs TCP, UDP and IP itself: the firmware writes socket
-# registers and buffers over SPI. Tezgah carries the sockets to the scenario's services (w5500.py).
+# registers and buffers over SPI. Simora carries the sockets to the scenario's services (w5500.py).
 name: w5500
 version: 0.1.0
 bus:

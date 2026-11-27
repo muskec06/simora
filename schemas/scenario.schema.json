@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://tezgah.dev/schemas/scenario.schema.json",
-  "title": "Tezgah scenario",
+  "$id": "https://simora.dev/schemas/scenario.schema.json",
+  "title": "Simora scenario",
   "description": "Firmware on a board, and a timeline of inputs and expectations.",
   "type": "object",
   "additionalProperties": false,

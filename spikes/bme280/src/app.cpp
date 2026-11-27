@@ -1,6 +1,6 @@
-// Tezgah S0-02 firmware: Verino's BME280 driver on a BlackPill (I2C1, PB7 SDA / PB6 SCL) under Renode.
+// Simora S0-02 firmware: Verino's BME280 driver on a BlackPill (I2C1, PB7 SDA / PB6 SCL) under Renode.
 // The BME280 is a model in another process (model_server.py). Prints one measurement every 500 ms
-// as "TEZGAH T=<c> P=<pa> H=<pct>" on the log UART.
+// as "SIMORA T=<c> P=<pa> H=<pct>" on the log UART.
 #include <verino.h>
 #include <bme280.h>
 
@@ -14,16 +14,16 @@ vr::I2c i2c{kI2c1};
 Bme280 env{i2c, 0x76};
 }  // namespace
 
-#if !defined(TEZGAH_PROBE)
+#if !defined(SIMORA_PROBE)
 VR_APP() {
-  if (!vr::begin(env)) vr::log::fatal("TEZGAH BME280 missing");
+  if (!vr::begin(env)) vr::log::fatal("SIMORA BME280 missing");
   vr::Every sample{500};
   for (;;) {
     if (!sample) continue;
     if (auto m = env.read())
-      vr::log::info("TEZGAH T=%.2f P=%.0f H=%.1f", m->temperature_c, m->pressure_pa, m->humidity_pct);
+      vr::log::info("SIMORA T=%.2f P=%.0f H=%.1f", m->temperature_c, m->pressure_pa, m->humidity_pct);
     else
-      vr::log::error("TEZGAH read failed");
+      vr::log::error("SIMORA read failed");
   }
 }
 #endif

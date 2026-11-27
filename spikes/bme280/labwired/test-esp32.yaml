@@ -8,4 +8,4 @@ limits:
   wall_time_ms: 90000
   stop_when_assertions_pass: true
 assertions:
-  - uart_contains: "TEZGAH T="
+  - uart_contains: "SIMORA T="

@@ -1,6 +1,6 @@
 """services.http routes with file: answer with the file's bytes (OTA images)."""
 import urllib.request
-from tezgah.services.http import HttpStub
+from simora.services.http import HttpStub
 
 
 def test_route_serves_file_bytes(tmp_path):

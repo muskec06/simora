@@ -1,5 +1,5 @@
 # Verino sleep on a BlackPill (Renode): STOP mode woken by the RTC wake-up timer, then twice by the KEY
-# button (EXTI falling edge); then STANDBY (Tezgah's PWR model): 800 ms by the RTC timer, a restart that
+# button (EXTI falling edge); then STANDBY (Simora's PWR model): 800 ms by the RTC timer, a restart that
 # knows it came from the timer, STANDBY again until PA0 rises (WKUP), a restart that knows the pin.
 # Build first: pio run
 board:

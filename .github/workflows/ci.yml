@@ -1,5 +1,5 @@
-# Tezgah CI (S1-08). Not run anywhere yet: nothing is published; checks/ci.sh is the same thing on a desk.
-# Verino and verino-drivers are checked out next to Tezgah (repository names are placeholders until they are public).
+# Simora CI (S1-08). Not run anywhere yet: nothing is published; checks/ci.sh is the same thing on a desk.
+# Verino and verino-drivers are checked out next to Simora (repository names are placeholders until they are public).
 name: ci
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with: {path: tezgah}
+        with: {path: simora}
       - uses: actions/checkout@v4
         with: {repository: "${{ github.repository_owner }}/verino", path: verino}
       - uses: actions/checkout@v4
@@ -36,28 +36,28 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('verino/library.json', 'tezgah/spikes/*/platformio.ini') }}
+          key: pio-${{ hashFiles('verino/library.json', 'simora/spikes/*/platformio.ini') }}
       - name: Renode portable
         run: |
           curl -sSL -o renode.tar.gz "https://github.com/renode/renode/releases/download/v${RENODE_VERSION}/renode-${RENODE_VERSION}.linux-portable.tar.gz"
           mkdir -p "$RUNNER_TEMP/renode" && tar xzf renode.tar.gz -C "$RUNNER_TEMP/renode" --strip-components=1
           echo "RENODE=$RUNNER_TEMP/renode/renode" >> "$GITHUB_ENV"
-      - name: QEMU build cache (Espressif QEMU + Tezgah patch)
+      - name: QEMU build cache (Espressif QEMU + Simora patch)
         id: qemu
         uses: actions/cache@v4
         with:
-          path: ~/.cache/tezgah
-          key: qemu-${{ env.QEMU_TAG }}-${{ hashFiles('tezgah/tezgah/engines/qemu-patches/*', 'tezgah/tezgah/engines/qemu-build.sh') }}
+          path: ~/.cache/simora
+          key: qemu-${{ env.QEMU_TAG }}-${{ hashFiles('simora/simora/engines/qemu-patches/*', 'simora/simora/engines/qemu-build.sh') }}
       - name: Build QEMU
         if: steps.qemu.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y build-essential pkg-config libglib2.0-dev libpixman-1-dev \
             libslirp-dev libgcrypt20-dev flex bison python3-venv ninja-build
-          sh tezgah/tezgah/engines/qemu-build.sh
+          sh simora/simora/engines/qemu-build.sh
       - name: Scenarios and their failing twins
-        working-directory: tezgah
+        working-directory: simora
         run: |
-          export QEMU_XTENSA="$HOME/.cache/tezgah/qemu/build/qemu-system-xtensa"
+          export QEMU_XTENSA="$HOME/.cache/simora/qemu/build/qemu-system-xtensa"
           export VERINO_DIR="$GITHUB_WORKSPACE/verino" VERINO_DRIVERS_DIR="$GITHUB_WORKSPACE/verino-drivers"
           python3 checks/verino_examples.py
           for s in spikes/bme280 ; do sh $s/check.sh; done
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tezgah-reports
+          name: simora-reports
           path: |
-            tezgah/**/.tezgah/**/report.json
-            tezgah/**/.tezgah/**/*.png
+            simora/**/.simora/**/report.json
+            simora/**/.simora/**/*.png

@@ -12,9 +12,9 @@ pio run -s -e $env
 out=$(mktemp)
 elf="$(pwd)/.pio/build/$env/firmware.elf"
 sed -e "s|\$elf|@$elf|; s|\$out|@$out|" run.resc > .pio/run.resc
-if [ "${DMA:-0}" = 1 ]; then   # Tezgah's DMA in place of Renode's (STM32DMA runs ahead of the peripheral)
-  tz="$(cd ../../tezgah/engines && pwd)"
-  sed 's/DMA.STM32DMA/DMA.TezgahStm32F4Dma/' "$(dirname "$RENODE")/platforms/cpus/stm32f4.repl" > .pio/stm32f4-tz.repl
+if [ "${DMA:-0}" = 1 ]; then   # Simora's DMA in place of Renode's (STM32DMA runs ahead of the peripheral)
+  tz="$(cd ../../simora/engines && pwd)"
+  sed 's/DMA.STM32DMA/DMA.SimoraStm32F4Dma/' "$(dirname "$RENODE")/platforms/cpus/stm32f4.repl" > .pio/stm32f4-tz.repl
   sed -i "s|@platforms/cpus/stm32f4.repl|@$(pwd)/.pio/stm32f4-tz.repl|; s|^mach create|include @$tz/Stm32F4Dma.cs\nmach create|" .pio/run.resc
 fi
 timeout 300 "$RENODE" --disable-gui --console --plain -e "include @$(pwd)/.pio/run.resc" > .pio/renode.log 2>&1 || true
