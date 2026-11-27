@@ -71,9 +71,10 @@ class Run:
         steps = self.sc.get("steps", [])
         self.watch = list(dict.fromkeys(st["expect"][k]["name" if k == "pin" else "pin"] for st in steps
                                         for k in ("pin", "pwm", "ws2812") if k in st.get("expect", {})))
+        self.dac_events = []   # (pin, mV, at_s) of the DAC outputs
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
-        self.uses_pins = bool(self.watch) or any("drive" in st or "analog" in st for st in steps) or bool(self.wired)
+        self.uses_pins = bool(self.watch) or any("drive" in st or "analog" in st or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
 
     # --- engine time and output ---
     def _read_uart(self):
@@ -121,6 +122,8 @@ class Run:
             prev = self.pin_level.get(pin)
             self.pin_level[pin] = level
             self.pin_events.append((pin, level, round(t, 9), prev))   # ns: WS2812 bits are 0.3 / 0.9 us
+        if hasattr(self.engine, "read_dac"):
+            self.dac_events += [(p, mv, round(t, 9)) for p, mv, t in self.engine.read_dac()]
 
     # --- setup ---
     def start(self):
@@ -218,6 +221,13 @@ class Run:
         return out
 
     # --- steps ---
+    def _dac(self, name: str):
+        """(last, min, max) mV of a DAC pin over the step window (the value held when it began counts), or None."""
+        ev = [(mv, at) for p, mv, at in self.dac_events if p == name]
+        before = [mv for mv, at in ev if at < self._pin_since - 1e-9]
+        vals = before[-1:] + [mv for mv, at in ev if at >= self._pin_since - 1e-9]
+        return (vals[-1], min(vals), max(vals)) if vals else None
+
     def _pwm(self, name: str):
         """(duty %, Hz) of the last full period of a pin since the step began, or None."""
         ev = [(lv, at) for pin, lv, at, prev in self.pin_events
@@ -298,6 +308,15 @@ class Run:
                 flo, fhi = e["pwm"].get("hz", [0, float("inf")])
                 if lo - 1e-9 <= duty <= hi + 1e-9 and flo <= hz <= fhi:
                     return True, {"at_s": round(self.vt, 3), "line": f"{e['pwm']['pin']} {duty:.1f} % {hz:.1f} Hz"}
+            return False, None
+        if "dac" in e:
+            d = e["dac"]
+            m = self._dac(d["pin"])
+            if m:
+                ok = all(d[key][0] - 1e-9 <= v <= d[key][1] + 1e-9
+                         for key, v in zip(("mv", "min", "max"), m) if key in d)
+                if ok:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{d['pin']} {m[0]} mV (min {m[1]}, max {m[2]})"}
             return False, None
         if "ws2812" in e:
             w = e["ws2812"]
@@ -402,6 +421,11 @@ class Run:
                 return (f"no full PWM period on {e['pwm']['pin']} since the step began (no output, a constant level, or no "
                         "timer output on this pin; Renode before 1.17 does not route STM32F4 timer channels to pins)")
             return f"measured {m[0]:.1f} % at {m[1]:.1f} Hz on {e['pwm']['pin']}"
+        if "dac" in e:
+            m = self._dac(e["dac"]["pin"])
+            if not m:
+                return f"no DAC output on {e['dac']['pin']} (GPIO25 / GPIO26 of a qemu esp32 board, written by the firmware)"
+            return f"{e['dac']['pin']}: last {m[0]} mV, min {m[1]}, max {m[2]} since the step began"
         if "ws2812" in e:
             w = e["ws2812"]
             f = self._ws2812(w["pin"])
@@ -623,7 +647,7 @@ class Run:
                         "modbus": getattr(self.services.get("modbus"), "events", []),
                         "gps": getattr(self.services.get("gps"), "events", []),
                         "can": getattr(self.services.get("can"), "frames", [])}
-                kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
+                kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e or "dac" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
                 self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
@@ -664,6 +688,9 @@ def _describe(st: dict) -> str:
         if "pwm" in e:
             w = e["pwm"]
             return f"pwm {w['pin']}" + (f" duty {w['duty']}" if "duty" in w else "") + (f" hz {w['hz']}" if "hz" in w else "")
+        if "dac" in e:
+            w = e["dac"]
+            return f"dac {w['pin']}" + "".join(f" {k} {w[k]}" for k in ("mv", "min", "max") if k in w)
         if "ws2812" in e:
             return f"ws2812 {e['ws2812']['pin']} {' '.join(e['ws2812']['leds'])}"
         if "display" in e:

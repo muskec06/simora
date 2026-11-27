@@ -26,7 +26,7 @@ index 8ebadf8..aac7082 100644
  
  /* Kick the currently round-robin scheduled vCPU to next */
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 4fea1f5..cfb1455 100644
+index 4fea1f5..54f45bf 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -2,14 +2,22 @@
@@ -52,7 +52,7 @@ index 4fea1f5..cfb1455 100644
  #include "qemu/error-report.h"
  #include "qapi/error.h"
  #include "hw/hw.h"
-@@ -18,37 +26,421 @@
+@@ -18,37 +26,435 @@
  #include "hw/irq.h"
  #include "hw/qdev-properties.h"
  #include "hw/gpio/esp32_gpio.h"
@@ -155,11 +155,11 @@ index 4fea1f5..cfb1455 100644
 +    int lv = pin < 0 ? konst : (tz_gpio ? level_of(tz_gpio, pin) : 0);
 +    return lv ^ inv;
 +}
- 
++
 +void (*esp32_gpio_output_hook)(int pin, int level);
 +void (*esp32_gpio_change_hook)(void);
 +/* tz_gpio: the ESP32 machine's GPIO model (regs on), for the RTC's pin wake-up (declared above) */
- 
++
 +uint64_t esp32_gpio_levels(void)
 +{
 +    uint64_t in = 0;
@@ -194,11 +194,24 @@ index 4fea1f5..cfb1455 100644
 +    qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
 +}
 +
++/* Simora: the 8-bit DAC drives GPIO25 / GPIO26; "D <pin> <mV> <virtual ns>" */
++static Esp32GpioState *tz_gpio_dev;
++
++void esp32_gpio_report_dac(int pin, int mv)
++{
++    if (!tz_gpio_dev || !qemu_chr_fe_backend_connected(&tz_gpio_dev->chr)) {
++        return;
++    }
++    char buf[64];
++    int n = snprintf(buf, sizeof(buf), "D %d %d %" PRId64 "\n", pin, mv, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    qemu_chr_fe_write_all(&tz_gpio_dev->chr, (const uint8_t *)buf, n);
++}
++
 +static void report(Esp32GpioState *s, int i, int level)
 +{
 +    report_at(s, i, level, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
 +}
-+
+ 
 +void esp32_gpio_signal_out(int signal, int level, int64_t ns)
 +{
 +    for (int i = 0; tz_gpio && i < NPINS; i++) {
@@ -218,7 +231,7 @@ index 4fea1f5..cfb1455 100644
 +    }
 +    return n;
 +}
-+
+ 
 +/* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
 +static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
 +{
@@ -465,6 +478,7 @@ index 4fea1f5..cfb1455 100644
 +void esp32_gpio_connect_simora(Esp32GpioState *s, Chardev *chr)
 +{
 +    qemu_chr_fe_init(&s->chr, chr, &error_fatal);
++    tz_gpio_dev = s;
 +    qemu_chr_fe_set_handlers(&s->chr, tz_can_read, tz_read, NULL, NULL, s, NULL, true);
 +    s->sched_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sched_fire, s);
 +}
@@ -484,7 +498,7 @@ index 4fea1f5..cfb1455 100644
  }
  
  static void esp32_gpio_realize(DeviceState *dev, Error **errp)
-@@ -63,7 +455,7 @@ static void esp32_gpio_init(Object *obj)
+@@ -63,7 +469,7 @@ static void esp32_gpio_init(Object *obj)
      /* Set the default value for the strap_mode property */
      object_property_set_int(obj, "strap_mode", ESP32_STRAP_MODE_FLASH_BOOT, &error_fatal);
  
@@ -754,7 +768,7 @@ index 0000000..6b912db
 +
 +type_init(bridge_register_types)
 diff --git a/hw/misc/esp32_rtc_cntl.c b/hw/misc/esp32_rtc_cntl.c
-index 5e43732..1073a0c 100644
+index 5e43732..3a78221 100644
 --- a/hw/misc/esp32_rtc_cntl.c
 +++ b/hw/misc/esp32_rtc_cntl.c
 @@ -20,10 +20,135 @@
@@ -946,7 +960,7 @@ index 5e43732..1073a0c 100644
      }
  }
  
-@@ -181,11 +345,38 @@ static void esp32_rtc_cntl_reset_hold(Object *obj, ResetType type)
+@@ -181,11 +345,47 @@ static void esp32_rtc_cntl_reset_hold(Object *obj, ResetType type)
  {
      Esp32RtcCntlState *s = ESP32_RTC_CNTL(obj);
  
@@ -971,6 +985,15 @@ index 5e43732..1073a0c 100644
 +{
 +    Esp32RtcCntlState *s = ESP32_RTC_CNTL(opaque);
 +    s->rtcio[(addr / 4) & 0xff] = value;
++    if (addr == 0x84 || addr == 0x88) {   /* PAD_DAC1 / PAD_DAC2: code [26:19], XPD_DAC bit 18, DAC_XPD_FORCE bit 10 */
++        static int last[2] = {-1, -1};
++        int ch = addr == 0x88;
++        int mv = ((value >> 18) & 1) || ((value >> 10) & 1) ? (int)(((value >> 19) & 0xff) * 3300 / 255) : 0;
++        if (mv != last[ch]) {
++            last[ch] = mv;
++            esp32_gpio_report_dac(25 + ch, mv);
++        }
++    }
 +}
 +
 +static const MemoryRegionOps tz_rtcio_ops = {
@@ -986,7 +1009,7 @@ index 5e43732..1073a0c 100644
  }
  
  static void esp32_rtc_cntl_init(Object *obj)
-@@ -196,17 +387,22 @@ static void esp32_rtc_cntl_init(Object *obj)
+@@ -196,17 +396,22 @@ static void esp32_rtc_cntl_init(Object *obj)
      memory_region_init_io(&s->iomem, obj, &esp32_rtc_cntl_ops, s,
                            TYPE_ESP32_RTC_CNTL, ESP32_RTC_CNTL_SIZE);
      sysbus_init_mmio(sbd, &s->iomem);
@@ -3654,10 +3677,10 @@ index 4a24a04..7e90f6e 100644
      
      esp32s3_machine_init_sd(ss);
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
-index 163b41a..4287739 100644
+index 163b41a..2e7f1b2 100644
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
-@@ -14,14 +14,52 @@ REG32(GPIO_STRAP, 0x0038)
+@@ -14,14 +14,53 @@ REG32(GPIO_STRAP, 0x0038)
  #define ESP32_STRAP_MODE_FLASH_BOOT 0x12
  #define ESP32_STRAP_MODE_UART_BOOT  0x0f
  
@@ -3704,6 +3727,7 @@ index 163b41a..4287739 100644
 +void esp32_gpio_signal_out(int signal, int level, int64_t ns);
 +/* Simora: millivolts a test drives on a pin ("V <pin> <mV>"), -1 when none */
 +int esp32_gpio_analog_mv(int pin);
++void esp32_gpio_report_dac(int pin, int mv);
 +/* Simora: input side of the GPIO matrix (ESP32): peripheral signal -> pin, and pin-change listeners */
 +void esp32_gpio_add_input_listener(void (*cb)(void *opaque, int pin, int was, int now), void *opaque);
 +int esp32_gpio_signal_pin(int sig, int *konst, int *invert);

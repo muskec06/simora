@@ -309,3 +309,15 @@ def test_modbus_devices_must_exist():
     sc["steps"].append({"expect": {"modbus": {"device": "pump", "write": "holding"}}})
     sc["steps"].append({"expect": {"modbus": {"device": "meter"}}})   # read, write or exception missing
     assert schema_problems(sc, "scenario")
+
+
+def test_dac_expectation(tmp_path):
+    def good(s):
+        s["board"] = {"engine": "qemu", "machine": "esp32"}
+        s["steps"] = [{"expect": {"dac": {"pin": "GPIO25", "min": [0, 30], "max": [3270, 3300]}, "within": "2s"}}]
+    assert problems_for(tmp_path, good) == []
+
+    def empty(s):
+        good(s)
+        s["steps"] = [{"expect": {"dac": {"pin": "GPIO25"}}}]
+    assert problems_for(tmp_path, empty)

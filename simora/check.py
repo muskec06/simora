@@ -208,7 +208,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     from .pins import example, parse
     for i, st in enumerate(sc["steps"]):
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
-            + [st["expect"][k]["pin"] for k in ("pwm", "ws2812") if k in st.get("expect", {})]
+            + [st["expect"][k]["pin"] for k in ("pwm", "ws2812", "dac") if k in st.get("expect", {})]
         for n in names:
             if parse(n, board.get("engine")) is None:
                 problems.append(f"steps[{i}]: pin {n!r} is not a pin of a {board.get('engine')} board "

@@ -304,6 +304,9 @@
               "$ref": "#/$defs/expect_pwm"
             },
             {
+              "$ref": "#/$defs/expect_dac"
+            },
+            {
               "$ref": "#/$defs/expect_ws2812"
             },
             {
@@ -908,6 +911,28 @@
         "new": {
           "type": "boolean"
         }
+      }
+    },
+    "expect_dac": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dac"],
+      "properties": {
+        "dac": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pin"],
+          "minProperties": 2,
+          "properties": {
+            "pin": {"type": "string"},
+            "mv": {"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},
+            "min": {"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},
+            "max": {"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}
+          },
+          "description": "DAC output (GPIO25 / GPIO26 on a qemu esp32 board): last value, and the lowest and highest value since the step began, each accepted range in mV [min, max]"
+        },
+        "new": {"type": "boolean"},
+        "within": {"$ref": "#/$defs/duration"}
       }
     },
     "expect_pwm": {

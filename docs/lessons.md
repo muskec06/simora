@@ -531,3 +531,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The ESP32 routes a peripheral input through `GPIO_FUNCx_IN_SEL_CFG` (0x130 + 4 x signal): bits 5:0 pin, 0x30 constant low, 0x38 constant high, bit 6 invert. PCNT signals are 39 + 4 x unit + channel (pulse input) and 41 + 4 x unit + channel (control input). Every input starts on constant low, or an unconfigured unit would count pin 0.
 - Scripted pin edges run ahead of the expectations: the runner hands them to QEMU with their time, so a log line they cause can appear before the next `expect` starts. Use `new: false` for it, and start the scripted edges after the app's first report.
 - Renode's STM32 timer ignores slave mode (external clock, encoder): a timer meant to count TI1 edges counted 55718 per second on its own clock.
+
+## DAC (2026-11-27, S2-35)
+- The ESP32 DAC is two RTC_IO registers (0x84, 0x88): the one-shot driver writes the code into bits [26:19] and sets XPD_DAC; the pad is 0..VDD3P3 (3.3 V assumed). The RTC_IO block lives in the RTC_CNTL model, so the hook sits there.
+- A DAC output is a level, not an edge: `expect: dac` also counts the value held when the step began, so a min/max window over a sine needs a step of at least one period.

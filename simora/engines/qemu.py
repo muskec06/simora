@@ -196,7 +196,7 @@ class Qemu:
                 raise EngineError("QEMU did not connect the UDP frame path (filter-redirector)")
         self.sock.settimeout(60)
         self.f = self.sock.makefile("rw")
-        self._events, self._ack, self._refused = [], threading.Event(), False
+        self._events, self._dac, self._ack, self._refused = [], [], threading.Event(), False
         self._elock = threading.Lock()
         if gl:
             try:
@@ -237,6 +237,9 @@ class Qemu:
             elif len(parts) == 4 and parts[0] == "O":
                 with self._elock:
                     self._events.append((f"GPIO{parts[1]}", int(parts[2]), int(parts[3]) / 1e9))
+            elif len(parts) == 4 and parts[0] == "D":   # DAC output: pin, mV, virtual ns
+                with self._elock:
+                    self._dac.append((f"GPIO{parts[1]}", int(parts[2]), int(parts[3]) / 1e9))
 
     schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time, sent any time before
 
@@ -263,6 +266,11 @@ class Qemu:
             raise EngineError(f"QEMU did not take the voltage of {name}")
         if self._refused:
             raise EngineError(f"QEMU refused the voltage of {name}")
+
+    def read_dac(self) -> list:
+        with self._elock:
+            out, self._dac = self._dac, []
+        return out
 
     def read_gpio(self) -> list:
         with self._elock:
