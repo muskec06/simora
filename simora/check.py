@@ -63,6 +63,9 @@ def load_board(sc: dict, base: Path):
     return b, []
 
 
+ESP32_ADC_GPIOS = {32, 33, 34, 35, 36, 37, 38, 39, 0, 2, 4, 12, 13, 14, 15, 25, 26, 27}
+
+
 def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, list]:
     """Returns (scenario, board, problems)."""
     from . import model   # late: model imports yaml only
@@ -223,12 +226,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             from .stm32gen import family_of
             fam = family_of(board.get("platform", ""))
             if board.get("engine") == "qemu":
-                if board.get("machine") != "esp32s3":
-                    problems.append(f"steps[{i}].analog: on QEMU analog inputs need machine: esp32s3")
+                s3 = board.get("machine") == "esp32s3"
                 for pin in st["analog"]:
                     gp = parse(pin, "qemu")
-                    if gp is None or not (1 <= gp <= 20):
+                    if s3 and (gp is None or not 1 <= gp <= 20):
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32-S3 (GPIO1..GPIO20)")
+                    elif not s3 and gp not in ESP32_ADC_GPIOS:
+                        problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32 (ADC1: GPIO32..GPIO39; "
+                                        "ADC2: GPIO0, 2, 4, 12, 13, 14, 15, 25, 26, 27)")
             else:
                 if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0")):
                     problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1, L4 or G0 board on Renode "

@@ -256,7 +256,14 @@ def test_analog_step_checks_pin_and_board(tmp_path):
     def esp(s):
         s["board"].update(engine="qemu", machine="esp32"); s["board"].pop("platform"); s["board"].pop("uart")
         s["steps"].append({"analog": {"PA1": 1.2}})
-    assert any("machine: esp32s3" in p for p in problems_for(tmp_path, esp))
+    assert any("not an ADC pin of the ESP32 (" in p for p in problems_for(tmp_path, esp))
+    def esp_pin(pin):
+        def f(s):
+            s["board"].update(engine="qemu", machine="esp32"); s["board"].pop("platform"); s["board"].pop("uart")
+            s["steps"].append({"analog": {pin: 1.2}})
+        return f
+    assert problems_for(tmp_path, esp_pin("GPIO34")) == []
+    assert any("not an ADC pin" in p for p in problems_for(tmp_path, esp_pin("GPIO21")))
     def s3(pin):
         def f(s):
             s["board"].update(engine="qemu", machine="esp32s3"); s["board"].pop("platform"); s["board"].pop("uart")
