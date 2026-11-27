@@ -78,9 +78,12 @@
   on L4, ACR and OPTR read back); the F1 and L4 platforms had plain memory, G0 Renode's F4 controller. Verino's
   `vr::Settings` passes on generated F103, G071 and L476 (`examples/settings` with twins, spike `settings-stress`).
   Programming stays plain writes to the flash memory: the model does not check that a unit was erased.
-- S2-26: L4 PWR model (`Stm32L4Pwr.cs`: CR1.LPMS, CR3/CR4/SR1/SCR, STANDBY by WKUP1 or the RTC timer, reset with the
+- S2-26: L4 PWR model (`Stm32LpPwr.cs`: CR1.LPMS, CR3/CR4/SR1/SCR, STANDBY by WKUP1 or the RTC timer, reset with the
   flags kept) and the F4 RTC model on the L4 platform (same layout; lines 18 and 20). Verino's `vr::sleep` passes on a generated
-  L476RG: spike `stm32-sleep`, 16 steps, with a twin. G0 and F1 sleep need RTC models first (Renode has none).
+  L476RG: spike `stm32-sleep`, 16 steps, with a twin. F1 sleep needs an RTC model first (Renode has none).
+- S2-27: G0 sleep. `Stm32G0Rtc.cs` (RTC v3: ICSR/SR/SCR, WPR lock, wake-up timer, backup domain kept over reset) and the PWR model
+  reused for G0 (`rtcIsr: -1`); PA0 is WKUP1 on G0 too. Verino's `vr::sleep` passes on a generated G071RB: spike `stm32-sleep`, 16 steps,
+  with a twin; F4 and L4 still pass. Open: F1 sleep (counter RTC alarm model + PWR CR.PDDS).
 
 ## Open questions
 

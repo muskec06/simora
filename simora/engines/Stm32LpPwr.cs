@@ -1,9 +1,10 @@
-// Simora: STM32L4 power controller (RM0351 chapter 5) with STANDBY for Renode. The L4 platform had PWR as plain
-// memory: a STANDBY entry (CR1.LPMS = 011 + SLEEPDEEP + WFI) left the core in WFI, and the next SysTick woke
+// Simora: STM32L4 and STM32G0 power controller (RM0351 and RM0444 chapter 5: the same CR1..SCR layout) with
+// STANDBY for Renode. The L4 platform had PWR as plain memory and G0 none: a STANDBY entry (CR1.LPMS = 011 + SLEEPDEEP + WFI) left the core in WFI, and the next SysTick woke
 // it as from a plain sleep, so vr::sleep::deep() returned. STOP works on WFI as in Renode (clocks are not modelled). renode.py loads this file
-// with `include @Stm32L4Pwr.cs` and puts it in a copy of the platform:
-//   pwr: Miscellaneous.SimoraStm32L4Pwr @ sysbus 0x40007000
-// with input 0 = WKUP1 pin (PA0) and input 1 = RTC wake-up (WakeupIRQ, also to EXTI 20).
+// with `include @Stm32LpPwr.cs` and puts it in a copy of the platform:
+//   pwr: Miscellaneous.SimoraStm32LpPwr @ sysbus 0x40007000
+//       rtcIsr: 0x0C   (L4: the F4 RTC's ISR, whose WUTF is kept over STANDBY here; G0: -1, its RTC model keeps its own)
+// with input 0 = WKUP1 pin (PA0) and input 1 = RTC wake-up (L4: WakeupIRQ, also to EXTI 20; G0: IRQ).
 //
 // STANDBY: at WFI with CR1.LPMS = 011 and SCB SCR.SLEEPDEEP set, the core is halted (nothing runs, interrupts
 // included). A wake-up event (RTC wake-up timer, or an edge on WKUP1 with CR3.EWUP1, the polarity in CR4.WP1)
@@ -20,11 +21,12 @@ using Antmicro.Renode.Peripherals.CPU;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class SimoraStm32L4Pwr : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver
+    public class SimoraStm32LpPwr : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver
     {
-        public SimoraStm32L4Pwr(IMachine machine)
+        public SimoraStm32LpPwr(IMachine machine, long rtcIsr = 0x0C)
         {
             this.machine = machine;
+            this.rtcIsr = rtcIsr;
             Reset();
         }
 
@@ -124,12 +126,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     break;
                 }
             }
-            if(machine.TryGetByName("sysbus.rtc", out IBusPeripheral rtc))
+            if(rtcIsr >= 0 && machine.TryGetByName("sysbus.rtc", out IBusPeripheral rtc))
             {
-                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rtc, (v, off) => off == RtcIsr && keepWutf ? v | RtcWutf : v);
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rtc, (v, off) => off == rtcIsr && keepWutf ? v | RtcWutf : v);
                 machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rtc, (v, off) =>
                 {
-                    if(off == RtcIsr && (v & RtcWutf) == 0)
+                    if(off == rtcIsr && (v & RtcWutf) == 0)
                     {
                         keepWutf = false;   // rc_w0: the firmware cleared the flag
                     }
@@ -168,6 +170,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly IMachine machine;
+        private readonly long rtcIsr;
         private readonly bool[] inputs = new bool[2];
         private TranslationCPU cpu;
         private uint[] regs = new uint[0x100];
@@ -179,7 +182,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint Wuf1 = 1, CwufAll = 0x1F, SbfBit = 1u << 8, CsbfBit = 1u << 8, Wufi = 1u << 15;
         private const ulong ScbScr = 0xE000ED10;
         private const uint ScrSleepDeep = 1u << 2;
-        private const long RtcIsr = 0x0C;
         private const uint RtcWutf = 1u << 10;
     }
 }

@@ -490,3 +490,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (alarm 18, wake-up 20). Check a register map before writing a model: the PWR model was the only new piece.
 - Renode ships one STM32 RTC model. G0 (RTC v3: ICSR, SR, SCR) and F1 (counter RTC, alarm only) each need their own.
 - STOP is only a WFI in the simulator, so the clock restore after it is checked by reading the RM, not by a scenario.
+
+## G0 sleep (2026-11-27, S2-27)
+- Renode's `LimitTimer` keeps its value when `Limit` changes: call `ResetValue()` after setting a new limit, or the first run
+  uses the old count (the first sleep ended after 0 ms). Setting `Value` above the old limit throws.
+- Renode's `Frequency` is `ulong` and the ternary of `uint` and `long` does not compile: cast both sides.
+- The G0 RTC wake-up is a direct EXTI line (19): no rising-edge register, the mask alone arms it.
