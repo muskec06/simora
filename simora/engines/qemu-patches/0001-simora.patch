@@ -1,5 +1,5 @@
 diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
-index 8ebadf8..0373c3c 100644
+index 8ebadf8..aac7082 100644
 --- a/accel/tcg/tcg-accel-ops-rr.c
 +++ b/accel/tcg/tcg-accel-ops-rr.c
 @@ -62,9 +62,21 @@ void rr_kick_vcpu_thread(CPUState *unused)
@@ -26,7 +26,7 @@ index 8ebadf8..0373c3c 100644
  
  /* Kick the currently round-robin scheduled vCPU to next */
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 4fea1f5..92e3a4b 100644
+index 4fea1f5..d644412 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -2,14 +2,22 @@
@@ -430,7 +430,7 @@ index 4fea1f5..92e3a4b 100644
      sysbus_init_mmio(sbd, &s->iomem);
      sysbus_init_irq(sbd, &s->irq);
 diff --git a/hw/i2c/esp32_i2c.c b/hw/i2c/esp32_i2c.c
-index 5f4022f..32f5576 100644
+index 5f4022f..6afc39f 100644
 --- a/hw/i2c/esp32_i2c.c
 +++ b/hw/i2c/esp32_i2c.c
 @@ -8,6 +8,34 @@
@@ -521,7 +521,7 @@ index 5f4022f..32f5576 100644
              case I2C_OPCODE_RSTART:
                  i2c_end_transfer(s->bus);
 diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
-index e72dca0..0eaeb39 100644
+index e72dca0..85d6be4 100644
 --- a/hw/i2c/meson.build
 +++ b/hw/i2c/meson.build
 @@ -15,7 +15,7 @@ i2c_ss.add(when: 'CONFIG_SMBUS_EEPROM', if_true: files('smbus_eeprom.c'))
@@ -535,7 +535,7 @@ index e72dca0..0eaeb39 100644
  i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
 diff --git a/hw/i2c/simora_i2c_bridge.c b/hw/i2c/simora_i2c_bridge.c
 new file mode 100644
-index 0000000..3d69ab4
+index 0000000..6b912db
 --- /dev/null
 +++ b/hw/i2c/simora_i2c_bridge.c
 @@ -0,0 +1,150 @@
@@ -690,7 +690,7 @@ index 0000000..3d69ab4
 +
 +type_init(bridge_register_types)
 diff --git a/hw/misc/esp32_rtc_cntl.c b/hw/misc/esp32_rtc_cntl.c
-index 5e43732..ce9680f 100644
+index 5e43732..1073a0c 100644
 --- a/hw/misc/esp32_rtc_cntl.c
 +++ b/hw/misc/esp32_rtc_cntl.c
 @@ -20,10 +20,135 @@
@@ -946,10 +946,10 @@ index 5e43732..ce9680f 100644
      s->rtc_fastclk = ESP32_FAST_CLK_8M;
      s->soc_clk = ESP32_SOC_CLK_XTAL;
 diff --git a/hw/misc/meson.build b/hw/misc/meson.build
-index 4c2b5b3..e85e1a6 100644
+index 4c2b5b3..dc006ec 100644
 --- a/hw/misc/meson.build
 +++ b/hw/misc/meson.build
-@@ -145,7 +145,12 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+@@ -145,7 +145,13 @@ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
    'esp32_aes.c',
    'esp32_ledc.c',
    'esp32_flash_enc.c',
@@ -959,13 +959,14 @@ index 4c2b5b3..e85e1a6 100644
 +  'simora_esp32_rmt.c',
 +  'simora_can.c',
 +  'simora_esp32s3_sens.c',
-+  'simora_esp32s3_ledc.c'
++  'simora_esp32s3_ledc.c',
++  'simora_esp32s3_rmt.c'
  ))
  
  system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
 diff --git a/hw/misc/simora_can.c b/hw/misc/simora_can.c
 new file mode 100644
-index 0000000..cb30000
+index 0000000..9890846
 --- /dev/null
 +++ b/hw/misc/simora_can.c
 @@ -0,0 +1,103 @@
@@ -1074,7 +1075,7 @@ index 0000000..cb30000
 +}
 diff --git a/hw/misc/simora_clock.c b/hw/misc/simora_clock.c
 new file mode 100644
-index 0000000..e1b45ea
+index 0000000..984ae2d
 --- /dev/null
 +++ b/hw/misc/simora_clock.c
 @@ -0,0 +1,108 @@
@@ -1188,7 +1189,7 @@ index 0000000..e1b45ea
 +}
 diff --git a/hw/misc/simora_esp32_rmt.c b/hw/misc/simora_esp32_rmt.c
 new file mode 100644
-index 0000000..7f07331
+index 0000000..1aa6ba9
 --- /dev/null
 +++ b/hw/misc/simora_esp32_rmt.c
 @@ -0,0 +1,258 @@
@@ -1452,7 +1453,7 @@ index 0000000..7f07331
 +type_init(tz_rmt_register_types)
 diff --git a/hw/misc/simora_esp32s3_ledc.c b/hw/misc/simora_esp32s3_ledc.c
 new file mode 100644
-index 0000000..79a4c36
+index 0000000..0e95493
 --- /dev/null
 +++ b/hw/misc/simora_esp32s3_ledc.c
 @@ -0,0 +1,258 @@
@@ -1714,9 +1715,299 @@ index 0000000..79a4c36
 +}
 +
 +type_init(ledc_register)
+diff --git a/hw/misc/simora_esp32s3_rmt.c b/hw/misc/simora_esp32s3_rmt.c
+new file mode 100644
+index 0000000..69fc520
+--- /dev/null
++++ b/hw/misc/simora_esp32s3_rmt.c
+@@ -0,0 +1,284 @@
++/*
++ * Simora: ESP32-S3 RMT transmitter (ESP32-S3 TRM chapter "Remote Control Peripheral"; registers as in ESP-IDF's
++ * soc/esp32s3 rmt_reg.h), enough for ESP-IDF's rmt_tx driver without DMA (WS2812 strips, IR remotes).
++ *
++ * Channels 0..3 are the transmitters; each plays items from its own 48-word block of RMT RAM (0x60016800
++ * + 192 * channel, MEM_SIZE blocks from there on) when TX_START is written (CONF_UPDATE first, as the
++ * driver does): a 32-bit item is level0/duration0 then level1/duration1. A zero duration ends the frame
++ * (TX_END). With MEM_TX_WRAP_EN the read pointer wraps to the block start and every TX_LIM items raise
++ * TX_THR_EVENT, so the driver can refill the half just played (ping-pong). Ticks: the source clock chosen
++ * in SYS_CONF (APB 80 MHz, RC_FAST 17.5 MHz, XTAL 40 MHz) divided by 1 + SCLK_DIV_NUM + A/B and by the
++ * channel's DIV_CNT (0 = 256). Items are played in virtual time (one timer step per item) and each level
++ * change goes out to the GPIO model with its exact virtual time, on the pins whose matrix output selects
++ * RMT_SIG_OUT<ch> (81 + ch).
++ * Not modelled: receive (channels 4..7), carrier, loop and continuous modes, DMA, the idle output level
++ * other than the one the channel is set to.
++ *
++ * Copyright (c) 2026 Simora contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/log.h"
++#include "qapi/error.h"
++#include "qemu/timer.h"
++#include "qemu/module.h"
++#include "hw/sysbus.h"
++#include "hw/irq.h"
++#include "hw/gpio/esp32_gpio.h"
++#include "hw/misc/simora_esp32s3_rmt.h"
++
++#define NCH 4
++#define BLOCK_WORDS 48
++#define RAM_OFF 0x800
++#define RAM_WORDS (8 * BLOCK_WORDS)
++#define SIG_OUT0 81
++
++typedef struct {
++    uint32_t conf0, lim;
++    bool busy;
++    int pos, played;          /* word index in the channel's memory window, items since the last event */
++    int64_t t_ps;             /* virtual time of the next item, in ps (exact over a frame) */
++    int level;
++    QEMUTimer *timer;
++    struct TzEsp32s3RmtState *s;
++} TzRmtCh;
++
++struct TzEsp32s3RmtState {
++    SysBusDevice parent_obj;
++    MemoryRegion iomem;
++    qemu_irq irq;
++    uint32_t ram[RAM_WORDS];
++    uint32_t int_raw, int_ena, sys_conf;
++    TzRmtCh ch[NCH];
++};
++
++static void tz_rmt_update_irq(TzEsp32s3RmtState *s)
++{
++    qemu_set_irq(s->irq, (s->int_raw & s->int_ena) != 0);
++}
++
++/* Duration of n ticks in ps: source clock / (1 + div_num + a / b) / DIV_CNT, exact for the usual dividers. */
++static int64_t tz_rmt_ticks_ps(TzRmtCh *c, uint32_t n)
++{
++    TzEsp32s3RmtState *s = c->s;
++    int div = (c->conf0 >> 8) & 0xff;
++    if (div == 0) {
++        div = 256;
++    }
++    double src = 80e6;
++    switch ((s->sys_conf >> 24) & 3) {
++    case 2: src = 17.5e6; break;
++    case 3: src = 40e6; break;
++    default: break;
++    }
++    double num = 1 + ((s->sys_conf >> 4) & 0xff);
++    unsigned a = (s->sys_conf >> 12) & 0x3f, b = (s->sys_conf >> 18) & 0x3f;
++    if (b) {
++        num += (double)a / b;
++    }
++    double period_ps = 1e12 / src * num;
++    return (int64_t)((double)n * div * period_ps + 0.5);
++}
++
++static void tz_rmt_out(int ch, int level, int64_t ns)
++{
++    esp32_gpio_signal_out(SIG_OUT0 + ch, level, ns);
++}
++
++static void tz_rmt_step(void *opaque)
++{
++    TzRmtCh *c = opaque;
++    TzEsp32s3RmtState *s = c->s;
++    int n = c - s->ch;
++    int blocks = (c->conf0 >> 16) & 0xf;
++    if (blocks == 0) {
++        blocks = 1;
++    }
++    int window = MIN(blocks, 8 - n) * BLOCK_WORDS;
++    if (!c->busy) {
++        return;
++    }
++    uint32_t item = s->ram[n * BLOCK_WORDS + c->pos];
++    uint32_t d0 = item & 0x7fff, d1 = (item >> 16) & 0x7fff;
++    int l0 = (item >> 15) & 1, l1 = (item >> 31) & 1;
++    int64_t ps0 = tz_rmt_ticks_ps(c, d0), ps1 = tz_rmt_ticks_ps(c, d1);
++    int64_t t = c->t_ps;
++    bool end = d0 == 0;
++    if (!end) {
++        if (l0 != c->level) {
++            tz_rmt_out(n, l0, t / 1000);
++            c->level = l0;
++        }
++        if (d1 && l1 != c->level) {
++            tz_rmt_out(n, l1, (t + ps0) / 1000);
++            c->level = l1;
++        }
++        end = d1 == 0;
++        t += ps0 + ps1;
++    }
++    if (end) {
++        int idle = ((c->conf0 >> 6) & 1) ? (int)((c->conf0 >> 5) & 1) : 0;
++        c->busy = false;
++        if (c->level != idle) {   /* the line returns to the idle level */
++            tz_rmt_out(n, idle, t / 1000);
++            c->level = idle;
++        }
++        s->int_raw |= 1u << n;   /* TX_END */
++        tz_rmt_update_irq(s);
++        return;
++    }
++    c->pos++;
++    c->played++;
++    if (c->pos >= window) {
++        if (c->conf0 & (1u << 4)) {   /* MEM_TX_WRAP_EN */
++            c->pos = 0;
++        } else {
++            c->busy = false;     /* ran off the memory without an end marker: error */
++            s->int_raw |= 1u << (4 + n);
++            tz_rmt_update_irq(s);
++            return;
++        }
++    }
++    uint32_t lim = c->lim & 0x1ff;
++    if ((c->conf0 & (1u << 4)) && lim && c->played >= (int)lim) {
++        c->played = 0;
++        s->int_raw |= 1u << (8 + n);   /* TX_THR_EVENT */
++        tz_rmt_update_irq(s);
++    }
++    c->t_ps = t;
++    timer_mod(c->timer, t / 1000);
++}
++
++static void tz_rmt_start(TzEsp32s3RmtState *s, int n)
++{
++    TzRmtCh *c = &s->ch[n];
++    c->busy = true;
++    c->played = 0;
++    c->t_ps = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) * 1000;
++    tz_rmt_step(c);
++}
++
++static uint64_t tz_rmt_read(void *opaque, hwaddr addr, unsigned size)
++{
++    TzEsp32s3RmtState *s = opaque;
++    if (addr >= RAM_OFF && addr < RAM_OFF + 4 * RAM_WORDS) {
++        return s->ram[(addr - RAM_OFF) / 4];
++    }
++    if (addr >= 0x20 && addr < 0x30) {   /* TX_START, MEM_RD_RST, CONF_UPDATE, TX_STOP are write-only actions */
++        return s->ch[(addr - 0x20) / 4].conf0 & ~((1u << 0) | (1u << 1) | (1u << 7) | (1u << 24));
++    }
++    if (addr >= 0xa0 && addr < 0xb0) {
++        return s->ch[(addr - 0xa0) / 4].lim;
++    }
++    switch (addr) {
++    case 0x70: return s->int_raw;
++    case 0x74: return s->int_raw & s->int_ena;
++    case 0x78: return s->int_ena;
++    case 0xc0: return s->sys_conf;
++    case 0xcc: return 0x02101001;   /* DATE */
++    }
++    return 0;
++}
++
++static void tz_rmt_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    TzEsp32s3RmtState *s = opaque;
++    if (addr >= RAM_OFF && addr < RAM_OFF + 4 * RAM_WORDS) {
++        s->ram[(addr - RAM_OFF) / 4] = value;
++        return;
++    }
++    if (addr >= 0x20 && addr < 0x30) {
++        int n = (addr - 0x20) / 4;
++        TzRmtCh *c = &s->ch[n];
++        c->conf0 = value & ~((1u << 0) | (1u << 1) | (1u << 2) | (1u << 7) | (1u << 24));
++        if (value & (1u << 1)) {   /* MEM_RD_RST */
++            c->pos = 0;
++        }
++        if ((value & (1u << 7)) && c->busy) {   /* TX_STOP */
++            c->busy = false;
++            timer_del(c->timer);
++        }
++        if ((value & 1) && !c->busy) {   /* TX_START */
++            tz_rmt_start(s, n);
++        }
++        return;
++    }
++    if (addr >= 0xa0 && addr < 0xb0) {
++        s->ch[(addr - 0xa0) / 4].lim = value;
++        return;
++    }
++    switch (addr) {
++    case 0x78: s->int_ena = value; break;
++    case 0x7c: s->int_raw &= ~value; break;
++    case 0xc0: s->sys_conf = value; break;
++    default: return;
++    }
++    tz_rmt_update_irq(s);
++}
++
++static const MemoryRegionOps tz_rmt_ops = {
++    .read = tz_rmt_read,
++    .write = tz_rmt_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = {.min_access_size = 1, .max_access_size = 4},
++    .impl = {.min_access_size = 4, .max_access_size = 4},
++};
++
++static void tz_rmt_reset_hold(Object *obj, ResetType type)
++{
++    TzEsp32s3RmtState *s = TZ_ESP32S3_RMT(obj);
++    s->int_raw = s->int_ena = 0;
++    s->sys_conf = 0x01000002;   /* APB source, divider 1 */
++    for (int i = 0; i < NCH; i++) {
++        TzRmtCh *c = &s->ch[i];
++        timer_del(c->timer);
++        c->busy = false;
++        c->conf0 = 0x00010200;   /* reset values: DIV_CNT 2, MEM_SIZE 1 */
++        c->lim = 0x80;
++        c->pos = c->played = c->level = 0;
++    }
++    tz_rmt_update_irq(s);
++}
++
++static void tz_rmt_init(Object *obj)
++{
++    TzEsp32s3RmtState *s = TZ_ESP32S3_RMT(obj);
++    memory_region_init_io(&s->iomem, obj, &tz_rmt_ops, s, TYPE_TZ_ESP32S3_RMT, 0x1000);
++    sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
++    sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq);
++    for (int i = 0; i < NCH; i++) {
++        s->ch[i].s = s;
++        s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rmt_step, &s->ch[i]);
++    }
++}
++
++static void tz_rmt_class_init(ObjectClass *klass, void *data)
++{
++    ResettableClass *rc = RESETTABLE_CLASS(klass);
++    rc->phases.hold = tz_rmt_reset_hold;
++}
++
++static const TypeInfo tz_rmt_info = {
++    .name = TYPE_TZ_ESP32S3_RMT,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(TzEsp32s3RmtState),
++    .instance_init = tz_rmt_init,
++    .class_init = tz_rmt_class_init,
++};
++
++DeviceState *tz_esp32s3_rmt_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq)
++{
++    DeviceState *dev = qdev_new(TYPE_TZ_ESP32S3_RMT);
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
++    memory_region_add_subregion_overlap(sys_mem, base, sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0), 1);
++    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
++    return dev;
++}
++
++static void tz_rmt_register_types(void)
++{
++    type_register_static(&tz_rmt_info);
++}
++
++type_init(tz_rmt_register_types)
 diff --git a/hw/misc/simora_esp32s3_sens.c b/hw/misc/simora_esp32s3_sens.c
 new file mode 100644
-index 0000000..6148a91
+index 0000000..4b4d7e7
 --- /dev/null
 +++ b/hw/misc/simora_esp32s3_sens.c
 @@ -0,0 +1,46 @@
@@ -1767,7 +2058,7 @@ index 0000000..6148a91
 +    memory_region_add_subregion_overlap(sys_mem, base, mr, 2);
 +}
 diff --git a/hw/net/can/esp32_twai.c b/hw/net/can/esp32_twai.c
-index f613c8f..6e0de1c 100644
+index f613c8f..b4b472b 100644
 --- a/hw/net/can/esp32_twai.c
 +++ b/hw/net/can/esp32_twai.c
 @@ -54,7 +54,10 @@ static void esp32_twai_irq_handler(void *opaque, int irq_num, int level)
@@ -1826,7 +2117,7 @@ index f613c8f..6e0de1c 100644
      if (s->canbus) {
          if (can_sja_connect_to_bus(&s->sja_state, s->canbus) < 0) {
 diff --git a/hw/net/can/esp32_twai.h b/hw/net/can/esp32_twai.h
-index 0077601..9741a45 100644
+index 0077601..03a393e 100644
 --- a/hw/net/can/esp32_twai.h
 +++ b/hw/net/can/esp32_twai.h
 @@ -12,6 +12,7 @@
@@ -1849,7 +2140,7 @@ index 0077601..9741a45 100644
  
  typedef struct Esp32TWAIClass {
 diff --git a/hw/ssi/esp32_spi.c b/hw/ssi/esp32_spi.c
-index f47bfca..ece1b13 100644
+index f47bfca..1747c1e 100644
 --- a/hw/ssi/esp32_spi.c
 +++ b/hw/ssi/esp32_spi.c
 @@ -20,6 +20,10 @@
@@ -2201,7 +2492,7 @@ index f47bfca..ece1b13 100644
  
  static void esp32_spi_realize(DeviceState *dev, Error **errp)
 diff --git a/hw/ssi/meson.build b/hw/ssi/meson.build
-index 30f1a87..5def29b 100644
+index 30f1a87..bcd4985 100644
 --- a/hw/ssi/meson.build
 +++ b/hw/ssi/meson.build
 @@ -13,6 +13,7 @@ system_ss.add(when: 'CONFIG_IMX', if_true: files('imx_spi.c'))
@@ -2214,7 +2505,7 @@ index 30f1a87..5def29b 100644
  system_ss.add(when: 'CONFIG_PNV_SPI', if_true: files('pnv_spi.c'))
 diff --git a/hw/ssi/simora_esp32s3_gpspi.c b/hw/ssi/simora_esp32s3_gpspi.c
 new file mode 100644
-index 0000000..3083b3c
+index 0000000..8fa66e9
 --- /dev/null
 +++ b/hw/ssi/simora_esp32s3_gpspi.c
 @@ -0,0 +1,327 @@
@@ -2641,7 +2932,7 @@ index f0f0d64..29bd297 100644
      if (ws->parent->wdt_disable || !(ws->en || (ws->flashboot_en && ws->parent->flash_boot_mode))) {
          return;
 diff --git a/hw/timer/esp32s3_timg.c b/hw/timer/esp32s3_timg.c
-index 3746093..138bcd0 100644
+index 3746093..dd081b9 100644
 --- a/hw/timer/esp32s3_timg.c
 +++ b/hw/timer/esp32s3_timg.c
 @@ -14,6 +14,7 @@ static void esp32s3_timg_class_init(ObjectClass *klass, void *data)
@@ -2653,7 +2944,7 @@ index 3746093..138bcd0 100644
  
  static const TypeInfo esp32s3_timg_info = {
 diff --git a/hw/timer/esp_timg.c b/hw/timer/esp_timg.c
-index 55067f4..3978015 100644
+index 55067f4..615f886 100644
 --- a/hw/timer/esp_timg.c
 +++ b/hw/timer/esp_timg.c
 @@ -669,6 +669,9 @@ static void esp_timg_write(void *opaque, hwaddr addr,
@@ -2667,7 +2958,7 @@ index 55067f4..3978015 100644
              break;
          case A_TIMG_WDTCONFIG1:
 diff --git a/hw/xtensa/esp32.c b/hw/xtensa/esp32.c
-index e000470..f966030 100644
+index e000470..ef650ac 100644
 --- a/hw/xtensa/esp32.c
 +++ b/hw/xtensa/esp32.c
 @@ -23,6 +23,11 @@
@@ -2843,7 +3134,7 @@ index e000470..f966030 100644
      esp32_machine_init_openeth(ss);
  
 diff --git a/hw/xtensa/esp32s3.c b/hw/xtensa/esp32s3.c
-index 4a24a04..267db63 100644
+index 4a24a04..7e90f6e 100644
 --- a/hw/xtensa/esp32s3.c
 +++ b/hw/xtensa/esp32s3.c
 @@ -22,6 +22,9 @@
@@ -2856,19 +3147,20 @@ index 4a24a04..267db63 100644
  #include "hw/qdev-properties.h"
  
  #include "qemu/osdep.h"
-@@ -64,6 +67,11 @@
+@@ -64,6 +67,12 @@
  #include "hw/misc/esp32s3_xts_aes.h"
  #include "hw/misc/esp32s3_pms.h"
  #include "hw/net/can/esp32s3_twai.h"
 +#include "hw/i2c/esp32_i2c.h"   /* Simora: I2C controllers in S3 mode */
 +#include "hw/ssi/simora_esp32s3_gpspi.h"
 +#include "hw/misc/simora_esp32s3_ledc.h"
++#include "hw/misc/simora_esp32s3_rmt.h"
 +#include "chardev/char.h"
 +#include "hw/qdev-properties-system.h"
  
  #include "cpu_esp32s3.h"
  
-@@ -125,6 +133,7 @@ typedef struct Esp32s3SocState {
+@@ -125,6 +134,7 @@ typedef struct Esp32s3SocState {
      ESP32S3GPIOState gpio;
      Esp32s3RngState rng;
      Esp32S3TWAIState twai;
@@ -2876,7 +3168,7 @@ index 4a24a04..267db63 100644
  
      Esp32s3RtcCntlState rtc_cntl;
  
-@@ -447,6 +456,11 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+@@ -447,6 +457,11 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
  
      /* TWAI realization */
      {
@@ -2888,7 +3180,7 @@ index 4a24a04..267db63 100644
          /* Initialize and realize the TWAI device */
          sysbus_realize(SYS_BUS_DEVICE(&s->twai), &error_fatal);
          MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->twai), 0);
-@@ -455,6 +469,33 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+@@ -455,6 +470,33 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
          sysbus_connect_irq(SYS_BUS_DEVICE(&s->twai), 0,
                            qdev_get_gpio_in(intmatrix_dev, ETS_TWAI_INTR_SOURCE));
      }
@@ -2922,7 +3214,7 @@ index 4a24a04..267db63 100644
  }
  
  
-@@ -549,6 +590,8 @@ static void esp32s3_soc_init(Object *obj)
+@@ -549,6 +591,8 @@ static void esp32s3_soc_init(Object *obj)
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);
  
      object_initialize_child(obj, "twai", &s->twai, TYPE_ESP32S3_TWAI);
@@ -2931,7 +3223,16 @@ index 4a24a04..267db63 100644
  
      object_initialize_child(obj, "sdmmc", &s->sdmmc, TYPE_DWC_SDMMC);
  }
-@@ -600,6 +643,22 @@ static void esp32s3_soc_add_unimp_device(MemoryRegion *dest, const char* name, h
+@@ -592,7 +636,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(Esp32s3MachineState, ESP32S3_MACHINE)
+ 
+ // -----------------------------------------------
+ 
+-static void esp32s3_soc_add_unimp_device(MemoryRegion *dest, const char* name, hwaddr dport_base_addr, size_t size)
++static G_GNUC_UNUSED void esp32s3_soc_add_unimp_device(MemoryRegion *dest, const char* name, hwaddr dport_base_addr, size_t size)
+ {
+     create_unimplemented_device(name, dport_base_addr, size);
+     char * name_apb = g_strdup_printf("%s-apb", name);
+@@ -600,6 +644,22 @@ static void esp32s3_soc_add_unimp_device(MemoryRegion *dest, const char* name, h
      g_free(name_apb);
  }
  
@@ -2954,7 +3255,7 @@ index 4a24a04..267db63 100644
  static void esp32s3_machine_init(MachineState *machine)
  {
      DriveInfo *dinfo = drive_get(IF_MTD, 0, 0);
-@@ -668,6 +727,16 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -668,6 +728,16 @@ static void esp32s3_machine_init(MachineState *machine)
      /* Initialize OpenCores Ethernet controller now sicne it requires the interrupt matrix */
      esp32s3_init_openeth(ss);
  
@@ -2971,7 +3272,7 @@ index 4a24a04..267db63 100644
      /* USB Serial JTAG realization */
      {
          sysbus_realize(SYS_BUS_DEVICE(&ss->jtag), &error_fatal);
-@@ -770,9 +839,15 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -770,9 +840,15 @@ static void esp32s3_machine_init(MachineState *machine)
  
      /* GPIO realization */
      {
@@ -2987,7 +3288,7 @@ index 4a24a04..267db63 100644
      }
  
      {
-@@ -807,6 +882,16 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -807,6 +883,16 @@ static void esp32s3_machine_init(MachineState *machine)
                             qdev_get_gpio_in(intmatrix_dev, ETS_SHA_INTR_SOURCE));
      }
  
@@ -3004,11 +3305,13 @@ index 4a24a04..267db63 100644
      /* AES realization */
      {
          ss->aes.parent.gdma = ESP_GDMA(&ss->gdma);
-@@ -870,7 +955,12 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -869,8 +955,13 @@ static void esp32s3_machine_init(MachineState *machine)
+         memory_region_add_subregion_overlap(sys_mem, esp32s3_memmap[ESP32S3_MEMREGION_FRAMEBUF].base, &ss->rgb.vram, 0);
      }
  
-     esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
+-    esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
 -    esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.iomux", DR_REG_IO_MUX_BASE, 0x2000);
++    tz_esp32s3_rmt_create(sys_mem, DR_REG_RMT_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_RMT_INTR_SOURCE));
 +    simora_esp32s3_sens_init(sys_mem, DR_REG_SENS_BASE);   /* Simora: ADC calibration at start-up */
 +    {   /* Simora: IO_MUX keeps what is written (the GP-SPI bridge reads MCU_SEL of GPIO10, FSPICS0) */
 +        MemoryRegion *iomux = g_new(MemoryRegion, 1);
@@ -3019,7 +3322,7 @@ index 4a24a04..267db63 100644
      
      esp32s3_machine_init_sd(ss);
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
-index 163b41a..73120be 100644
+index 163b41a..d1a677a 100644
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
 @@ -14,14 +14,46 @@ REG32(GPIO_STRAP, 0x0038)
@@ -3070,7 +3373,7 @@ index 163b41a..73120be 100644
 +/* Simora: the pins whose FUNC_OUT_SEL selects this peripheral output signal (at most max); their count. */
 +int esp32_gpio_pins_of_signal(int signal, int *pins, int max);
 diff --git a/include/hw/i2c/esp32_i2c.h b/include/hw/i2c/esp32_i2c.h
-index b17dc75..e2ca133 100644
+index b17dc75..2e7236d 100644
 --- a/include/hw/i2c/esp32_i2c.h
 +++ b/include/hw/i2c/esp32_i2c.h
 @@ -38,6 +38,7 @@ typedef struct Esp32I2CState {
@@ -3082,7 +3385,7 @@ index b17dc75..e2ca133 100644
  
  
 diff --git a/include/hw/misc/esp32_rtc_cntl.h b/include/hw/misc/esp32_rtc_cntl.h
-index 32c240e..3adb0c2 100644
+index 32c240e..be1437c 100644
 --- a/include/hw/misc/esp32_rtc_cntl.h
 +++ b/include/hw/misc/esp32_rtc_cntl.h
 @@ -2,6 +2,7 @@
@@ -3159,7 +3462,7 @@ index 32c240e..3adb0c2 100644
      FIELD(RTC_CNTL_RESET_STATE, APPCPU_STAT_VECTOR_SEL, 12, 1)
 diff --git a/include/hw/misc/simora_can.h b/include/hw/misc/simora_can.h
 new file mode 100644
-index 0000000..9012f97
+index 0000000..ec0ed9d
 --- /dev/null
 +++ b/include/hw/misc/simora_can.h
 @@ -0,0 +1,5 @@
@@ -3170,7 +3473,7 @@ index 0000000..9012f97
 +CanBusState *simora_can_bus_from_env(void);
 diff --git a/include/hw/misc/simora_clock.h b/include/hw/misc/simora_clock.h
 new file mode 100644
-index 0000000..376f339
+index 0000000..2d96294
 --- /dev/null
 +++ b/include/hw/misc/simora_clock.h
 @@ -0,0 +1,6 @@
@@ -3182,7 +3485,7 @@ index 0000000..376f339
 +#endif
 diff --git a/include/hw/misc/simora_esp32_rmt.h b/include/hw/misc/simora_esp32_rmt.h
 new file mode 100644
-index 0000000..d43616f
+index 0000000..2a1bb9f
 --- /dev/null
 +++ b/include/hw/misc/simora_esp32_rmt.h
 @@ -0,0 +1,7 @@
@@ -3195,7 +3498,7 @@ index 0000000..d43616f
 +#define TZ_ESP32_RMT(obj) OBJECT_CHECK(TzEsp32RmtState, (obj), TYPE_TZ_ESP32_RMT)
 diff --git a/include/hw/misc/simora_esp32s3_ledc.h b/include/hw/misc/simora_esp32s3_ledc.h
 new file mode 100644
-index 0000000..76e1083
+index 0000000..05c70e1
 --- /dev/null
 +++ b/include/hw/misc/simora_esp32s3_ledc.h
 @@ -0,0 +1,10 @@
@@ -3209,9 +3512,25 @@ index 0000000..76e1083
 +#define TZ_ESP32S3_LEDC(obj) OBJECT_CHECK(TzEsp32s3LedcState, (obj), TYPE_TZ_ESP32S3_LEDC)
 +
 +DeviceState *tz_esp32s3_ledc_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq);
+diff --git a/include/hw/misc/simora_esp32s3_rmt.h b/include/hw/misc/simora_esp32s3_rmt.h
+new file mode 100644
+index 0000000..c87ebe6
+--- /dev/null
++++ b/include/hw/misc/simora_esp32s3_rmt.h
+@@ -0,0 +1,10 @@
++/* Simora: ESP32-S3 RMT transmitter (hw/misc/simora_esp32s3_rmt.c). SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++#include "qom/object.h"
++#include "hw/irq.h"
++
++#define TYPE_TZ_ESP32S3_RMT "simora.esp32s3.rmt"
++typedef struct TzEsp32s3RmtState TzEsp32s3RmtState;
++#define TZ_ESP32S3_RMT(obj) OBJECT_CHECK(TzEsp32s3RmtState, (obj), TYPE_TZ_ESP32S3_RMT)
++
++DeviceState *tz_esp32s3_rmt_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq);
 diff --git a/include/hw/misc/simora_esp32s3_sens.h b/include/hw/misc/simora_esp32s3_sens.h
 new file mode 100644
-index 0000000..59b6669
+index 0000000..cae6c97
 --- /dev/null
 +++ b/include/hw/misc/simora_esp32s3_sens.h
 @@ -0,0 +1,4 @@
@@ -3220,7 +3539,7 @@ index 0000000..59b6669
 +#include "exec/memory.h"
 +void simora_esp32s3_sens_init(MemoryRegion *sys_mem, hwaddr base);
 diff --git a/include/hw/ssi/esp32_spi.h b/include/hw/ssi/esp32_spi.h
-index dcf9bc8..3cc76c1 100644
+index dcf9bc8..3ec9867 100644
 --- a/include/hw/ssi/esp32_spi.h
 +++ b/include/hw/ssi/esp32_spi.h
 @@ -3,6 +3,7 @@
@@ -3272,7 +3591,7 @@ index dcf9bc8..3cc76c1 100644
  REG32(SPI_EXT2, 0xF8)
 diff --git a/include/hw/ssi/simora_esp32s3_gpspi.h b/include/hw/ssi/simora_esp32s3_gpspi.h
 new file mode 100644
-index 0000000..c44518d
+index 0000000..4bd5498
 --- /dev/null
 +++ b/include/hw/ssi/simora_esp32s3_gpspi.h
 @@ -0,0 +1,13 @@
@@ -3290,7 +3609,7 @@ index 0000000..c44518d
 +/* Sends the bus to a device-model process (same line protocol as the ESP32 SPI bridge, esp32_spi.c). */
 +void tz_esp32s3_gpspi_connect(DeviceState *dev, Chardev *chr, const int *pins, int npins);
 diff --git a/include/hw/timer/esp32_timg.h b/include/hw/timer/esp32_timg.h
-index dbf554a..83309a5 100644
+index dbf554a..f572c3f 100644
 --- a/include/hw/timer/esp32_timg.h
 +++ b/include/hw/timer/esp32_timg.h
 @@ -41,6 +41,7 @@ typedef struct Esp32TimgTimerState {
@@ -3317,7 +3636,7 @@ index dbf554a..83309a5 100644
 +/* Simora: light and deep sleep stop the APB clock; timers and the watchdog stand still meanwhile. */
 +void esp32_timg_tz_pause(Esp32TimgState *s, bool pause);
 diff --git a/include/hw/timer/esp_timg.h b/include/hw/timer/esp_timg.h
-index 2c31c89..74b8234 100644
+index 2c31c89..da01296 100644
 --- a/include/hw/timer/esp_timg.h
 +++ b/include/hw/timer/esp_timg.h
 @@ -163,6 +163,8 @@ typedef struct ESPTimgState {
@@ -3330,7 +3649,7 @@ index 2c31c89..74b8234 100644
      size_t m_has_t1;
  } ESPTimgClass;
 diff --git a/target/xtensa/helper.c b/target/xtensa/helper.c
-index 32b95d0..e469b63 100644
+index 32b95d0..de9eece 100644
 --- a/target/xtensa/helper.c
 +++ b/target/xtensa/helper.c
 @@ -323,6 +323,9 @@ void xtensa_runstall(CPUXtensaState *env, bool runstall)

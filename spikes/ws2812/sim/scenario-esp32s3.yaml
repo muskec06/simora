@@ -1,0 +1,13 @@
+# S2-03: verino-drivers ws2812 on ESP32 (QEMU, Simora's S3 RMT model). Build first: pio run.
+# Frames are decoded from the GPIO18 waveform: 3 LEDs, then the colours move one LED on.
+board:
+  name: esp32s3-ws2812
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'RGB frame 0', within: 3s}
+  - expect: {ws2812: {pin: GPIO18, leds: ["#ff0000", "#00ff00", "#0000ff"]}, within: 100ms, new: false}
+  - expect: {uart: 'RGB frame 1', within: 1s}
+  - expect: {ws2812: {pin: GPIO18, leds: ["#0000ff", "#ff0000", "#00ff00"]}, within: 100ms, new: false}

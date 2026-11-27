@@ -513,3 +513,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Renode's G0 ADC accepted the HAL's writes but returned 0 for the sampling-time register, so HAL_ADC_Init failed and the app died with "Core start failed"
   and no other message. `SIMORA_RENODE_NOISY=adc1` showed the last access (the read-back). When a model keeps only some bits, write one that keeps them all.
 - G0 HAL puts the ADC in CHSELRMOD sequencer mode: CHSELR is a list of nibbles (0xF ends it), not a bit per channel; the first conversion channel is the low nibble.
+
+## S3 RMT (2026-11-27, S2-31)
+- The S3 RMT has the same item format as the ESP32 but a different register map: TX CONF0 at 0x20+4n (CONF_UPDATE bit 24 and TX_START bit 0 are write-only actions), INT at 0x70..0x7c with TX_END 0-3, ERR 4-7, TX_THR_EVENT 8-11, TX_LIM at 0xa0+4n, SYS_CONF 0xc0 for the source clock, RAM at +0x800 (48 words per channel), GPIO matrix signals 81+ch.
+- `esp32s3_soc_add_unimp_device` became unused once RMT was the last caller; it carries G_GNUC_UNUSED instead of being deleted so the next unimplemented block can use it.

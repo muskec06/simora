@@ -104,3 +104,4 @@
 ## Blocked / needs the maintainer
 
 - (none; downloads for S0 approved on 2026-11-20)
+- S2-31: ESP32-S3 RMT transmitter in the patched QEMU (`simora_esp32s3_rmt.c`: 4 TX channels, 48-word blocks, wrap + TX_THR_EVENT ping-pong, SYS_CONF clock/dividers, exact-time level changes on GPIO matrix signals 81..84). `spikes/ws2812` now also runs on ESP32-S3 (3 LEDs, two frames) with a twin that fails at step 4. Not modelled: RX, carrier, loop/continuous mode, DMA.
