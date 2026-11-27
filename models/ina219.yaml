@@ -1,0 +1,9 @@
+# INA219 current / power monitor, I2C. Source: Texas Instruments SBOS448G, section 8.6 (register maps).
+name: ina219
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x40, 0x41, 0x44, 0x45]}
+inputs:
+  bus_v: {unit: V, range: [0, 32]}              # voltage on VIN-
+  shunt_mv: {unit: mV, range: [-320, 320]}      # drop across the shunt (VIN+ - VIN-)
+behaviour: ina219.py:Ina219

@@ -543,3 +543,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 
 ## PCNT glitch filter (2026-11-27, S2-40)
 - The reset value of PCNT CONF0 already has the filter on (16 cycles); a model that counts every edge differs from the chip only for pulses shorter than the filter, so a scenario needs sub-microsecond `at:` times (e.g. `3.5000002s`) to see it.
+
+## Device models with 16-bit registers (2026-11-27, S2-41)
+- Renode's bridge reads a block, QEMU's bridge one byte at a time: a model that returns the register's two bytes per call returned the high byte twice on QEMU. Keep a byte index that runs on until the next write.

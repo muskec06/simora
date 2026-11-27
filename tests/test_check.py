@@ -63,7 +63,7 @@ def test_schema_problems_name_the_place(tmp_path, mutate, expected):
      "steps[0].expect.uart: not a valid regular expression"),
     (lambda s: s["steps"].append({"at": "1s", "set": {"bme280": {"humidity_pct": 50}}}),
      "steps[3].at: 1s is earlier than a previous step (2 s); steps run in order"),
-    (lambda s: s["board"]["parts"][0].update(model="bme999"), "board.parts[0].model: no model 'bme999' (known: bme280,"),
+    (lambda s: s["board"]["parts"][0].update(model="bme999"), "board.parts[0].model: no model 'bme999' (known: ads1115,"),
     (lambda s: s["steps"][2]["expect"]["i2c"].update(device="oled"),
      "steps[2].expect.i2c.device: no part 'oled' on the board (parts: bme280)"),
     (lambda s: s.update(timeout="1s"), "timeout: 1s ends before the last step's at (2 s)"),

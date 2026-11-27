@@ -1,0 +1,11 @@
+# ADS1115 16-bit ADC with PGA, I2C. Source: Texas Instruments SBAS444 (ADS111x datasheet), section 9.6 (registers).
+name: ads1115
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x48, 0x49, 0x4A, 0x4B]}
+inputs:                                  # voltages on the pins in millivolts, relative to GND
+  ain0_mv: {unit: mV, range: [-300, 5500]}
+  ain1_mv: {unit: mV, range: [-300, 5500]}
+  ain2_mv: {unit: mV, range: [-300, 5500]}
+  ain3_mv: {unit: mV, range: [-300, 5500]}
+behaviour: ads1115.py:Ads1115
