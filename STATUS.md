@@ -83,7 +83,7 @@
   L476RG: spike `stm32-sleep`, 16 steps, with a twin. F1 sleep needs an RTC model first (Renode has none).
 - S2-27: G0 sleep. `Stm32G0Rtc.cs` (RTC v3: ICSR/SR/SCR, WPR lock, wake-up timer, backup domain kept over reset) and the PWR model
   reused for G0 (`rtcIsr: -1`); PA0 is WKUP1 on G0 too. Verino's `vr::sleep` passes on a generated G071RB: spike `stm32-sleep`, 16 steps,
-  with a twin; F4 and L4 still pass. .
+  with a twin; F4 and L4 still pass.
 - S2-28: F1 sleep. `Stm32F1Rtc.cs` (32-bit counter, PRL/CNT/ALR in configuration mode, ALRF, state kept over reset) and the F4 PWR model reused
   for F1 (`rtcIsr: -1`, same CR/CSR bits). Verino's `vr::sleep` passes on a generated F103C8: spike `stm32-sleep`, 16 steps, with a twin;
   F4, L4, G0 still pass. Sleep now covers every stand-alone family.
