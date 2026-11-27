@@ -30,9 +30,9 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: simora}
       - uses: actions/checkout@v4
-        with: {repository: "${{ github.repository_owner }}/verino", path: verino}
+        with: {repository: "${{ github.repository_owner }}/verino", path: verino, token: "${{ secrets.CROSS_REPO_TOKEN || github.token }}"}
       - uses: actions/checkout@v4
-        with: {repository: "${{ github.repository_owner }}/verino-drivers", path: verino-drivers}
+        with: {repository: "${{ github.repository_owner }}/verino-drivers", path: verino-drivers, token: "${{ secrets.CROSS_REPO_TOKEN || github.token }}"}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install platformio pyyaml jsonschema pytest
