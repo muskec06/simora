@@ -40,7 +40,7 @@ def test_f103():
     assert "SimoraStm32F1Rcc" in text and "f1: true" in block(text, "iwdg") and "frequency: 40000" in text
     assert "systickFrequency: 72000000" in text and "frequency: 72000000" in block(text, "timer2")
     assert "gpioPorts: [gpioPortA, gpioPortB, gpioPortC, gpioPortD, gpioPortE, gpioPortF, gpioPortG]" in text
-    assert "bitbandPeripherals" in text and "Memory.MappedMemory @ sysbus 0x40022000" in text   # FLASH_ACR
+    assert "bitbandPeripherals" in text and "SimoraStm32Flash @ sysbus 0x40022000" in text   # FLASH_ACR + pages
     assert "series: STM32Series.F4" in block(text, "spi1")
     # F1 pins: the timer number in place of an AF number; partial remap pins included (PB10 = TIM2_CH3)
     assert "2 -> gpioPortA#02@2 | gpioPortB#10@2" in block(text, "timer2")
@@ -103,7 +103,8 @@ def test_l476():
     assert "// simora-family: l4" in text and family_of("stm32:STM32L476RG") == "l4"
     assert "SimoraStm32L4Rcc" in block(text, "rcc") and "l4: true" in block(text, "iwdg")
     assert "Memory.MappedMemory @ sysbus 0x40007000" in block(text, "pwr")              # VOSF reads 0
-    assert "Memory.MappedMemory @ sysbus 0x40022000" in block(text, "flash_controller")  # FLASH_ACR read back
+    fc = block(text, "flash_controller")   # Stm32Flash.cs: ACR reads back, pages erase
+    assert "SimoraStm32Flash @ sysbus 0x40022000" in fc and 'layout: "new"' in fc and "bank2Base: 0x8080000" in fc
     assert "size: 0x100000" in block(text, "flash") and "size: 0x18000" in block(text, "sram")
     assert "size: 0x8000" in block(text, "ram0")   # SRAM2 at 0x10000000
     assert "STM32_SYSCFG" in block(text, "syscfg") and "    0 -> syscfg#0@0 | timer2@0 | timer5@0" in text

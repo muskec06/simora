@@ -141,10 +141,12 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         w.add("flash_controller", "MTD.STM32F4_FlashController @ {\n        sysbus "
               f"{periph['FLASH']['address']:#x};\n        sysbus new Bus.BusMultiRegistration "
               '{ address: 0x1FFFC000; size: 0x100; region: "optionBytes" }\n    }', "flash: flash")
-    elif fam == "g0":
-        w.add("flash_controller", f"MTD.STM32F4_FlashController @ sysbus {periph['FLASH']['address']:#x}", "flash: flash")
-    else:   # F1, L4: FLASH_ACR must read back the wait states, or HAL_RCC_ClockConfig fails (F1: SYSCLK stays at 8 MHz)
-        w.add("flash_controller", f"Memory.MappedMemory @ sysbus {periph['FLASH']['address']:#x}", "size: 0x400")
+    else:   # F1, G0, L4: Stm32Flash.cs (ACR reads back the wait states, pages erase for vr::Settings)
+        banks = sorted(m["address"] for m in flash)
+        w.add("flash_controller", f"Miscellaneous.SimoraStm32Flash @ sysbus {periph['FLASH']['address']:#x}",
+              f'layout: "{"f1" if fam == "f1" else "new"}"', f"pageSize: {0x400 if fam == 'f1' else 0x800:#x}",
+              *([f"bank2Base: {banks[1]:#x}"] if fam == "l4" and len(banks) > 1 else []),
+              *(["pnbBits: 8"] if fam == "l4" else []))
 
     # Core.
     w.add("nvic", "IRQControllers.NVIC @ sysbus 0xE000E000",

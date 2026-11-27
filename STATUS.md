@@ -74,6 +74,10 @@
   Verino examples and spikes pass on a generated STM32L476RG. Chips with data now include L432KC, L452RE, L476RG.
 - S2-24: channel DMA model for F1, G0 and L4 (requests read from the peripheral, DMAMUX/CSELR need no model);
   Verino's SPI and UART receive DMA pass on generated F103, G071 and L476.
+- S2-25: flash controller model for F1 (FPEC), G0 and L4 (`Stm32Flash.cs`: key sequence, page erase by PER+STRT, bank 2
+  on L4, ACR and OPTR read back); the F1 and L4 platforms had plain memory, G0 Renode's F4 controller. Verino's
+  `vr::Settings` passes on generated F103, G071 and L476 (`examples/settings` with twins, spike `settings-stress`).
+  Programming stays plain writes to the flash memory: the model does not check that a unit was erased.
 
 ## Open questions
 

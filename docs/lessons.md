@@ -476,3 +476,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - QEMU device and chardev names carry the project name (`simora-clock`, `simora-gpio`...). Rename the patched
   tree in step with the patch file and rebuild (incremental, ~20 s); `qemu-build.sh` detects an applied patch by
   `simora_clock` in `hw/misc/meson.build`, so an old tree built with the `tezgah` patch must be renamed or re-cloned.
+
+## Flash controller (2026-11-27, S2-25)
+- Renode's flash memory starts as zeros and accepts any write, so a settings test passes with erase taken out of the
+  model (it did: the first stress run could not tell). An explicit check that programs a unit, erases the area and
+  reads 0xFFFFFFFF back is what proves the erase is wired; keep one in every spike that needs the controller.
+- That check also found a real firmware bug on L4: `FLASH_BANK2_BASE` is not defined for the L476 headers, so the
+  bank-2 branch compiled away and the page index was taken in bank 1. The dual-bank test is now the flash size.
+- A scenario step that follows another on the same UART needs `new: false` when the lines arrive together.

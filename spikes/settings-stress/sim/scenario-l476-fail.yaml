@@ -1,0 +1,12 @@
+# Fails on purpose (the twin of scenario-l476.yaml): the stress count is one too high, at step 2.
+board:
+  name: nucleo_l476rg-settings-stress
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3001', within: 55s, new: false}

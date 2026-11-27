@@ -1,0 +1,12 @@
+# Settings stress on nucleo_g071rb (Renode). Build first: pio run -e nucleo_g071rb
+board:
+  name: nucleo_g071rb-settings-stress
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+  systick_hz: 64000000
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3000', within: 55s, new: false}

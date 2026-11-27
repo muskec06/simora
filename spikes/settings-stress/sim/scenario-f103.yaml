@@ -1,0 +1,12 @@
+# Settings stress on bluepill_f103c8 (Renode). Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill_f103c8-settings-stress
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3000', within: 55s, new: false}
