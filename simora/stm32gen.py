@@ -251,7 +251,8 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             chans = sorted(int(k[2:]) for k in p.get("irqs", {}) if re.fullmatch(r"CH\d", k)) or [7]
             hexes = lambda xs: " ".join(f"{a:#x}" for a in sorted(xs))
             w.add(low, f"DMA.SimoraStm32ChannelDma @ sysbus {p['address']:#x}", f"channels: {max(chans)}",
-                  f'spi: "{hexes(spis)}"', f'usart: "{hexes(old_ip)}"', f'usart3: "{hexes(new_ip)}"')
+                  f'spi: "{hexes(spis)}"', f'usart: "{hexes(old_ip)}"', f'usart3: "{hexes(new_ip)}"',
+                  f'adc: "{hexes([q["address"] for n, q in periph.items() if fam == "f1" and n == "ADC1"])}"')
             for ch in chans:
                 w.irq(low, ch - 1, irq_of(p, f"CH{ch}"))
         elif kind == "dmamux":   # routing only: the channel DMA reads requests from the peripherals
@@ -260,7 +261,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             w.add("adc1", f"Analog.SimoraStm32F4Adc @ sysbus {p['address']:#x}", f"TimerHz: {int(timer_hz or 10000000)}")
             w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "adc" and name == "ADC1" and fam in ("f1", "l4", "g0"):   # Stm32Adc.cs
-            w.add("adc1", f"Analog.SimoraStm32Adc @ sysbus {p['address']:#x}", f'layout: "{fam}"')
+            w.add("adc1", f"Analog.SimoraStm32Adc @ sysbus {p['address']:#x}", f'layout: "{fam}"', f"TimerHz: {int(timer_hz or 10000000)}")
             if irq_of(p, "GLOBAL") is not None:
                 w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "rtc" and fam in ("f4", "l4"):   # the L4 RTC has the F4 register layout

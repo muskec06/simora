@@ -12,23 +12,38 @@
 //       EOS; DEEPPWD and ADVREGEN are kept as written. Channels: 0 VREFINT (CCR.VREFEN), 17 temperature (CCR.TSEN).
 //   g0: as l4 (no DEEPPWD), the channel is SQ1 (the low nibble of CHSELR) when CFGR1.CHSELRMOD is set, else the lowest set bit of CHSELR, ISR.CCRDY is set after every
 //       configuration write, ADCAL also sets ISR.EOCAL. Channels: 12 temperature (CCR.TSEN), 13 VREFINT (CCR.VREFEN).
-// Not modelled: scan and continuous sequences, injected channels, external triggers, DMA, watchdogs, oversampling.
+// F1 only: with CR2.EXTTRIG and EXTSEL = 100 (TIM3_TRGO) one conversion per update event of TIM3 (the period from its PSC and
+// ARR, the clock from TimerHz); the channel DMA reads DR as 16 bit (Stm32ChannelDma.cs asks when CR2.DMA and SR.EOC).
+// Not modelled: scan and continuous sequences, injected channels, other triggers, the L4 and G0 triggers, watchdogs, oversampling.
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Timers;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Analog
 {
-    public class SimoraStm32Adc : IDoubleWordPeripheral, IKnownSize
+    public class SimoraStm32Adc : IDoubleWordPeripheral, IWordPeripheral, IKnownSize
     {
         public SimoraStm32Adc(IMachine machine, string layout = "f1")
         {
             g0 = layout == "g0";
             l4 = layout == "l4" || g0;
+            this.machine = machine;
             IRQ = new GPIO();
+            poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
+                                  WorkMode.Periodic, true, true);
+            poll.LimitReached += Trigger;
             Reset();
         }
+
+        public long TimerHz { get; set; } = 10000000;
+
+        // 16-bit access (the DMA reads DR with PSIZE = 16 bit)
+        public ushort ReadWord(long offset) => (ushort)(ReadDoubleWord(offset & ~3L) >> (int)(8 * (offset & 2)));
+
+        public void WriteWord(long offset, ushort value) => WriteDoubleWord(offset & ~3L, value);
 
         public GPIO IRQ { get; }
         public long Size => 0x400;
@@ -56,6 +71,9 @@ namespace Antmicro.Renode.Peripherals.Analog
             volts_[ts] = 0.76;     // temperature sensor at 25 C (V25, datasheet typical)
             volts_[vref] = l4 ? 1.21 : 1.20;   // VREFINT typical (F1 datasheet 1.20 V, which Verino assumes: no factory reading)
             IRQ.Unset();
+            poll.Enabled = false;
+            poll.Limit = 1000;
+            running = false;
         }
 
         public uint ReadDoubleWord(long offset)
@@ -113,6 +131,9 @@ namespace Antmicro.Renode.Peripherals.Analog
                 case 0x08:
                     // CAL and RSTCAL finish at once; SWSTART is an action, not a state
                     cr2 = value & ~(F1Cal | F1RstCal | F1SwStart);
+                    poll.Enabled = !l4 && (cr2 & F1ExtTrig) != 0 && (cr2 & F1Adon) != 0 && ((cr2 >> 17) & 7) == 4;   // TIM3_TRGO
+                    running = false;
+                    poll.Limit = 1000;
                     if((value & F1SwStart) != 0 && (cr2 & F1Adon) != 0)
                     {
                         ConvertF1();
@@ -120,6 +141,31 @@ namespace Antmicro.Renode.Peripherals.Analog
                     break;
                 case 0x34: sqr3 = value; break;
             }
+        }
+
+        // F1 external trigger: TIM3's TRGO (EXTSEL = 100). Idle: look at the timer every 1 ms. Once it runs, one
+        // conversion per update event (the period read from PSC and ARR, whole microseconds), the timer looked at again
+        // every 256 conversions. Renode's timer keeps no CR2.MMS, so any master mode counts.
+        private void Trigger()
+        {
+            if(running && (++count & 0xFF) != 0)
+            {
+                ConvertF1();
+                return;
+            }
+            var bus = machine.SystemBus;
+            const ulong timer = 0x40000400UL;
+            if((bus.ReadDoubleWord(timer) & 1) == 0)
+            {
+                running = false;
+                poll.Limit = 1000;
+                return;
+            }
+            var psc = bus.ReadDoubleWord(timer + 0x28);
+            var arr = bus.ReadDoubleWord(timer + 0x2C);
+            poll.Limit = (ulong)Math.Max(5.0, Math.Round((psc + 1.0) * (arr + 1.0) * 1e6 / TimerHz));
+            running = true;
+            ConvertF1();
         }
 
         private void CfgDone()
@@ -212,12 +258,16 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
         }
 
-        private const uint F1Adon = 1, F1Cal = 1u << 2, F1RstCal = 1u << 3, F1Align = 1u << 11, F1SwStart = 1u << 22, F1TsVrefe = 1u << 23;
+        private const uint F1Adon = 1, F1Cal = 1u << 2, F1RstCal = 1u << 3, F1Align = 1u << 11, F1ExtTrig = 1u << 20, F1SwStart = 1u << 22, F1TsVrefe = 1u << 23;
         private const uint F1Eoc = 1u << 1, F1Strt = 1u << 4, F1EocIe = 1u << 5;
         private const uint CcRdy = 1u << 13, EoCal = 1u << 11;
         private const uint AdRdy = 1, EoSmp = 1u << 1, Eoc = 1u << 2, Eos = 1u << 3;
         private const uint AdEn = 1, AdDis = 1u << 1, AdStart = 1u << 2, AdStop = 1u << 4, AdCal = 1u << 31, DeepPwd = 1u << 29;
         private const uint VrefEn = 1u << 22, TsEn = 1u << 23;
+        private readonly IMachine machine;
+        private readonly LimitTimer poll;
+        private bool running;
+        private uint count;
         private readonly bool l4, g0;
         private uint smpr, chselr, cfgr2;
         private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr3, dr, ccr;

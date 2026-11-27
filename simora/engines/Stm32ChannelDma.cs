@@ -24,13 +24,14 @@ namespace Antmicro.Renode.Peripherals.DMA
 {
     public class SimoraStm32ChannelDma : IDoubleWordPeripheral, IKnownSize, INumberedGPIOOutput, IGPIOReceiver
     {
-        public SimoraStm32ChannelDma(IMachine machine, int channels = 7, string spi = "", string usart = "", string usart3 = "")
+        public SimoraStm32ChannelDma(IMachine machine, int channels = 7, string spi = "", string usart = "", string usart3 = "", string adc = "")
         {
             this.machine = machine;
             count = Math.Max(1, Math.Min(8, channels));
             spiBases = Parse(spi);
             usartBases = Parse(usart);
             usart3Bases = Parse(usart3);
+            adcBases = Parse(adc);
             var c = new Dictionary<int, IGPIO>();
             chans = new Channel[count];
             for(var i = 0; i < count; i++)
@@ -216,6 +217,13 @@ namespace Antmicro.Renode.Peripherals.DMA
                     return toPeripheral ? (cr3 & 0x80) != 0 && (isr & 0x80) != 0 : (cr3 & 0x40) != 0 && (isr & 0x20) != 0;
                 }
             }
+            foreach(var b in adcBases)   // STM32F1 ADC: DR at 0x4C, CR2.DMA (bit 8) and SR.EOC (bit 1)
+            {
+                if(par == b + 0x4C && !toPeripheral)
+                {
+                    return (bus.ReadDoubleWord(b + 0x08) & 0x100) != 0 && (bus.ReadDoubleWord(b) & 2) != 0;
+                }
+            }
             return null;
         }
 
@@ -278,7 +286,7 @@ namespace Antmicro.Renode.Peripherals.DMA
         private readonly IMachine machine;
         private readonly int count;
         private readonly Channel[] chans;
-        private readonly uint[] spiBases, usartBases, usart3Bases;
+        private readonly uint[] spiBases, usartBases, usart3Bases, adcBases;
         private readonly LimitTimer tick;
         private uint cselr;
     }
