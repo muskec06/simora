@@ -252,6 +252,18 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the level of {name} (more than 256 timed inputs in the scenario?)")
 
+    def analog(self, name: str, volts: float):
+        """Puts a voltage on an ADC pin of the ESP32-S3 (the SENS model turns it into a code, hw/misc/simora_esp32s3_sens.c)."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        self.gsock.sendall(f"V {parse(name, 'qemu')} {int(round(volts * 1000))}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the voltage of {name}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the voltage of {name}")
+
     def read_gpio(self) -> list:
         with self._elock:
             out, self._events = self._events, []

@@ -215,13 +215,21 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             from .engines.renode import adc_channel
             from .stm32gen import family_of
             fam = family_of(board.get("platform", ""))
-            if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0")):
-                problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1, L4 or G0 board on Renode "
-                                "(platform stm32:STM32F4..., F1..., L4... or stm32f4.repl)")
-            for pin in st["analog"]:
-                if adc_channel(pin, fam or "f4") is None:
-                    problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the {(fam or 'f4').upper()} "
-                                    "(G0: PA0-PA7, PB0-PB2, PB7; F4, F1: PA0-PA7, PB0-PB1, PC0-PC5; L4: see simora/engines/renode.py L4_ADC)")
+            if board.get("engine") == "qemu":
+                if board.get("machine") != "esp32s3":
+                    problems.append(f"steps[{i}].analog: on QEMU analog inputs need machine: esp32s3")
+                for pin in st["analog"]:
+                    gp = parse(pin, "qemu")
+                    if gp is None or not (1 <= gp <= 20):
+                        problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32-S3 (GPIO1..GPIO20)")
+            else:
+                if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0")):
+                    problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1, L4 or G0 board on Renode "
+                                    "(platform stm32:STM32F4..., F1..., L4... or stm32f4.repl) or an esp32s3 board on QEMU")
+                for pin in st["analog"]:
+                    if adc_channel(pin, fam or "f4") is None:
+                        problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the {(fam or 'f4').upper()} "
+                                        "(G0: PA0-PA7, PB0-PB2, PB7; F4, F1: PA0-PA7, PB0-PB1, PC0-PC5; L4: see simora/engines/renode.py L4_ADC)")
         if "link" in st and not has_net:
             problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
         if "ble" in st and "ble" not in services:

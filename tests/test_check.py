@@ -256,7 +256,14 @@ def test_analog_step_checks_pin_and_board(tmp_path):
     def esp(s):
         s["board"].update(engine="qemu", machine="esp32"); s["board"].pop("platform"); s["board"].pop("uart")
         s["steps"].append({"analog": {"PA1": 1.2}})
-    assert any("need an STM32F4, F1, L4 or G0 board" in p for p in problems_for(tmp_path, esp))
+    assert any("machine: esp32s3" in p for p in problems_for(tmp_path, esp))
+    def s3(pin):
+        def f(s):
+            s["board"].update(engine="qemu", machine="esp32s3"); s["board"].pop("platform"); s["board"].pop("uart")
+            s["steps"].append({"analog": {pin: 1.2}})
+        return f
+    assert problems_for(tmp_path, s3("GPIO4")) == []
+    assert any("not an ADC pin of the ESP32-S3" in p for p in problems_for(tmp_path, s3("GPIO30")))
 
 
 def test_pwm_measured_from_pin_edges(tmp_path):

@@ -72,7 +72,7 @@ class Run:
                                         for k in ("pin", "pwm", "ws2812") if k in st.get("expect", {})))
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
-        self.uses_pins = bool(self.watch) or any("drive" in st for st in steps) or bool(self.wired)
+        self.uses_pins = bool(self.watch) or any("drive" in st or "analog" in st for st in steps) or bool(self.wired)
 
     # --- engine time and output ---
     def _read_uart(self):

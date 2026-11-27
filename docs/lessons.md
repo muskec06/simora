@@ -517,3 +517,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## S3 RMT (2026-11-27, S2-31)
 - The S3 RMT has the same item format as the ESP32 but a different register map: TX CONF0 at 0x20+4n (CONF_UPDATE bit 24 and TX_START bit 0 are write-only actions), INT at 0x70..0x7c with TX_END 0-3, ERR 4-7, TX_THR_EVENT 8-11, TX_LIM at 0xa0+4n, SYS_CONF 0xc0 for the source clock, RAM at +0x800 (48 words per channel), GPIO matrix signals 81+ch.
 - `esp32s3_soc_add_unimp_device` became unused once RMT was the last caller; it carries G_GNUC_UNUSED instead of being deleted so the next unimplemented block can use it.
+
+## S3 ADC (2026-11-27, S2-32)
+- IDF 6 one-shot on the S3 only needs SENS: EN_PAD (bit 19..30 of MEAS1/2_CTRL2) picks the channel, ATTEN1/2 two bits per channel, DONE bit 16, data in [15:0]. Without eFuse calibration Verino's read_mv() uses 0..3100 mV, so 1.65 V gives 2179 raw.
+- After changing `INCLUDE_DIRS` in a component CMakeLists, ninja does not rebuild objects that picked the old header from the include path; delete the object (`.pio/build/<env>/src/app.cpp.o`) or the first build keeps the old pins.
+- The runner opens the GPIO channel for any scenario with `analog:` steps now, not only `drive:`.

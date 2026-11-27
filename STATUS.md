@@ -105,3 +105,4 @@
 
 - (none; downloads for S0 approved on 2026-11-20)
 - S2-31: ESP32-S3 RMT transmitter in the patched QEMU (`simora_esp32s3_rmt.c`: 4 TX channels, 48-word blocks, wrap + TX_THR_EVENT ping-pong, SYS_CONF clock/dividers, exact-time level changes on GPIO matrix signals 81..84). `spikes/ws2812` now also runs on ESP32-S3 (3 LEDs, two frames) with a twin that fails at step 4. Not modelled: RX, carrier, loop/continuous mode, DMA.
+- S2-32: ESP32-S3 ADC: `analog:` steps now work on QEMU esp32s3 (GPIO1..20). The runner sends "V <pin> <mV>" on the GPIO channel; the SENS model (`simora_esp32s3_sens.c`) reads SAR1/2_EN_PAD and SAR_ATTEN to turn it into a 12-bit code (full scale 950/1250/1750/3100 mV by attenuation; internal channels and undriven pins keep 2048 so the start-up calibration passes). `examples/analog` passes on esp32s3 with a twin. Not modelled: ADC2 arbiter, DIGI/DMA controller (AnalogStream stays Renode-F4 only), eFuse calibration.

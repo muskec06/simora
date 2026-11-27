@@ -26,7 +26,7 @@ index 8ebadf8..aac7082 100644
  
  /* Kick the currently round-robin scheduled vCPU to next */
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 4fea1f5..d644412 100644
+index 4fea1f5..2f02a54 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -2,14 +2,22 @@
@@ -52,7 +52,7 @@ index 4fea1f5..d644412 100644
  #include "qemu/error-report.h"
  #include "qapi/error.h"
  #include "hw/hw.h"
-@@ -18,37 +26,357 @@
+@@ -18,37 +26,374 @@
  #include "hw/irq.h"
  #include "hw/qdev-properties.h"
  #include "hw/gpio/esp32_gpio.h"
@@ -121,7 +121,7 @@ index 4fea1f5..d644412 100644
 +        s->status |= 1ULL << i;
 +    }
 +}
- 
++
 +void (*esp32_gpio_output_hook)(int pin, int level);
 +void (*esp32_gpio_change_hook)(void);
 +static Esp32GpioState *tz_gpio;   /* the ESP32 machine's GPIO model (regs on), for the RTC's pin wake-up */
@@ -159,7 +159,7 @@ index 4fea1f5..d644412 100644
 +    int n = snprintf(buf, sizeof(buf), "O %d %d %" PRId64 "\n", i, level, ns);
 +    qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
 +}
-+
+ 
 +static void report(Esp32GpioState *s, int i, int level)
 +{
 +    report_at(s, i, level, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
@@ -361,6 +361,14 @@ index 4fea1f5..d644412 100644
 +
 +/* "I <pin> <level> [<virtual ns>]" lines from the test runner: now, or at that exact virtual time (the
 + * runner sends it ahead, so where QEMU happened to stop between two slices does not matter). */
++/* "V <pin> <mV>": the voltage a test puts on a pin for the SAR ADC models (stored +1, 0 = nothing driven) */
++static int32_t tz_analog_mv1[NPINS];
++
++int esp32_gpio_analog_mv(int pin)
++{
++    return (pin >= 0 && pin < NPINS) ? tz_analog_mv1[pin] - 1 : -1;
++}
++
 +static int tz_can_read(void *opaque)
 +{
 +    Esp32GpioState *s = opaque;
@@ -381,6 +389,15 @@ index 4fea1f5..d644412 100644
 +        s->line_len = 0;
 +        int pin, level;
 +        int64_t at = 0;
++        int mv;
++        if (sscanf(s->line, "V %d %d", &pin, &mv) == 2) {
++            bool vok = pin >= 0 && pin < NPINS && mv >= 0;
++            if (vok) {
++                tz_analog_mv1[pin] = mv + 1;
++            }
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
++            continue;
++        }
 +        int n = sscanf(s->line, "I %d %d %" SCNd64, &pin, &level, &at);
 +        bool ok = n >= 2 && pin >= 0 && pin < NPINS;
 +        if (ok && n == 3 && at > qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) && s->nsched == ARRAY_SIZE(s->sched)) {
@@ -420,7 +437,7 @@ index 4fea1f5..d644412 100644
  }
  
  static void esp32_gpio_realize(DeviceState *dev, Error **errp)
-@@ -63,7 +391,7 @@ static void esp32_gpio_init(Object *obj)
+@@ -63,7 +408,7 @@ static void esp32_gpio_init(Object *obj)
      /* Set the default value for the strap_mode property */
      object_property_set_int(obj, "strap_mode", ESP32_STRAP_MODE_FLASH_BOOT, &error_fatal);
  
@@ -2007,10 +2024,10 @@ index 0000000..69fc520
 +type_init(tz_rmt_register_types)
 diff --git a/hw/misc/simora_esp32s3_sens.c b/hw/misc/simora_esp32s3_sens.c
 new file mode 100644
-index 0000000..4b4d7e7
+index 0000000..dff789f
 --- /dev/null
 +++ b/hw/misc/simora_esp32s3_sens.c
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,70 @@
 +/*
 + * Simora: the ESP32-S3's SENS block (SAR ADC one-shot conversions) as far as ESP-IDF's start-up needs it.
 + * QEMU leaves 0x60008800 unimplemented, so the ADC calibration ESP-IDF 6 runs at start-up (read_cal_channel)
@@ -2022,19 +2039,43 @@ index 0000000..4b4d7e7
 +#include "qemu/osdep.h"
 +#include "exec/memory.h"
 +#include "hw/misc/simora_esp32s3_sens.h"
++#include "hw/gpio/esp32_gpio.h"
 +
 +#define SENS_SIZE 0x400
 +#define MEAS1_CTRL2 0x0C
 +#define MEAS2_CTRL2 0x30
 +#define DONE (1u << 16)
++#define ATTEN1 0x14
++#define ATTEN2 0x38
++#define EN_PAD_S 19
 +
 +static uint32_t regs[SENS_SIZE / 4];
++
++/* Full scale in mV per attenuation (0, 2.5, 6, 12 dB), as ESP-IDF documents the S3 ranges without eFuse
++ * calibration; ADC1 channel n is GPIO n+1, ADC2 channel n is GPIO n+11. */
++static uint32_t adc_code(unsigned unit, uint32_t ctrl2)
++{
++    static const int full_mv[4] = {950, 1250, 1750, 3100};
++    uint32_t pad = (ctrl2 >> EN_PAD_S) & 0xfff;
++    if (pad == 0 || (pad & (pad - 1))) {
++        return 2048;   /* internal channel or none: the mid-scale ESP-IDF's start-up calibration expects */
++    }
++    int ch = __builtin_ctz(pad);
++    int mv = esp32_gpio_analog_mv((unit ? 11 : 1) + ch);
++    if (mv < 0) {
++        return 2048;
++    }
++    uint32_t at = (regs[(unit ? ATTEN2 : ATTEN1) / 4] >> (2 * ch)) & 3;
++    uint64_t code = (uint64_t)mv * 4095 / full_mv[at];
++    return code > 4095 ? 4095 : code;
++}
++
 +
 +static uint64_t sens_read(void *opaque, hwaddr addr, unsigned size)
 +{
 +    uint32_t v = regs[(addr & (SENS_SIZE - 1)) / 4];
 +    if (addr == MEAS1_CTRL2 || addr == MEAS2_CTRL2) {
-+        v = (v & ~0x1FFFFu) | DONE | 2048;
++        v = (v & ~0x1FFFFu) | DONE | adc_code(addr == MEAS2_CTRL2, v);
 +    }
 +    return v;
 +}
@@ -3322,10 +3363,10 @@ index 4a24a04..7e90f6e 100644
      
      esp32s3_machine_init_sd(ss);
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
-index 163b41a..d1a677a 100644
+index 163b41a..d6a444d 100644
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
-@@ -14,14 +14,46 @@ REG32(GPIO_STRAP, 0x0038)
+@@ -14,14 +14,48 @@ REG32(GPIO_STRAP, 0x0038)
  #define ESP32_STRAP_MODE_FLASH_BOOT 0x12
  #define ESP32_STRAP_MODE_UART_BOOT  0x0f
  
@@ -3370,6 +3411,8 @@ index 163b41a..d1a677a 100644
 +/* Simora: a peripheral output signal (matrix index, e.g. RMT_SIG_OUT0 = 87) changed at virtual time ns:
 + * reported on every pin whose FUNC_OUT_SEL selects it. */
 +void esp32_gpio_signal_out(int signal, int level, int64_t ns);
++/* Simora: millivolts a test drives on a pin ("V <pin> <mV>"), -1 when none */
++int esp32_gpio_analog_mv(int pin);
 +/* Simora: the pins whose FUNC_OUT_SEL selects this peripheral output signal (at most max); their count. */
 +int esp32_gpio_pins_of_signal(int signal, int *pins, int max);
 diff --git a/include/hw/i2c/esp32_i2c.h b/include/hw/i2c/esp32_i2c.h
