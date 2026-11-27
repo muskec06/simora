@@ -26,7 +26,7 @@ index 8ebadf8..aac7082 100644
  
  /* Kick the currently round-robin scheduled vCPU to next */
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 4fea1f5..54f45bf 100644
+index 4fea1f5..7fd5de3 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -2,14 +2,22 @@
@@ -52,7 +52,7 @@ index 4fea1f5..54f45bf 100644
  #include "qemu/error-report.h"
  #include "qapi/error.h"
  #include "hw/hw.h"
-@@ -18,37 +26,435 @@
+@@ -18,37 +26,438 @@
  #include "hw/irq.h"
  #include "hw/qdev-properties.h"
  #include "hw/gpio/esp32_gpio.h"
@@ -75,7 +75,7 @@ index 4fea1f5..54f45bf 100644
 +    R_PIN0 = 0x88,
 +    R_FUNC_OUT0 = 0x530,
 +};
-+
+ 
 +#define PIN_INT_TYPE(v) (((v) >> 7) & 7)
 +#define PIN_INT_ENA(v)  (((v) >> 13) & 0x1f)
 +#define ENA_APP 0x01
@@ -91,7 +91,7 @@ index 4fea1f5..54f45bf 100644
 +    }
 +    return m;
 +}
-+
+ 
 +static int level_of(Esp32GpioState *s, int i)
 +{
 +    return (s->enable >> i) & 1 ? (s->out >> i) & 1 : (s->ext >> i) & 1;
@@ -211,7 +211,7 @@ index 4fea1f5..54f45bf 100644
 +{
 +    report_at(s, i, level, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
 +}
- 
++
 +void esp32_gpio_signal_out(int signal, int level, int64_t ns)
 +{
 +    for (int i = 0; tz_gpio && i < NPINS; i++) {
@@ -231,7 +231,7 @@ index 4fea1f5..54f45bf 100644
 +    }
 +    return n;
 +}
- 
++
 +/* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
 +static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
 +{
@@ -285,6 +285,9 @@ index 4fea1f5..54f45bf 100644
 +    if (a >= 0x74 && a < 0x74 + 4 * NPINS) {
 +        return R_PIN0 + (a - 0x74);
 +    }
++    if (a >= 0x154 && a < 0x154 + 4 * 256) {   /* input matrix */
++        return R_FUNC_IN0 + (a - 0x154);
++    }
 +    if (a >= 0x554 && a < 0x554 + 4 * NPINS) {
 +        return R_FUNC_OUT0 + (a - 0x554);
 +    }
@@ -329,7 +332,7 @@ index 4fea1f5..54f45bf 100644
 +        if (addr >= R_FUNC_OUT0 && addr < R_FUNC_OUT0 + 4 * NPINS) {
 +            return s->func_out[(addr - R_FUNC_OUT0) / 4];
 +        }
-+        if (!s->s3 && addr >= R_FUNC_IN0 && addr < R_FUNC_IN0 + 4 * 256) {
++        if (addr >= R_FUNC_IN0 && addr < R_FUNC_IN0 + 4 * 256) {
 +            return tz_func_in[(addr - R_FUNC_IN0) / 4];
 +        }
 +        return 0;
@@ -372,7 +375,7 @@ index 4fea1f5..54f45bf 100644
 +            s->pin[(addr - R_PIN0) / 4] = (uint32_t)value;
 +        } else if (addr >= R_FUNC_OUT0 && addr < R_FUNC_OUT0 + 4 * NPINS) {
 +            s->func_out[(addr - R_FUNC_OUT0) / 4] = (uint32_t)value;
-+        } else if (!s->s3 && addr >= R_FUNC_IN0 && addr < R_FUNC_IN0 + 4 * 256) {
++        } else if (addr >= R_FUNC_IN0 && addr < R_FUNC_IN0 + 4 * 256) {
 +            tz_func_in[(addr - R_FUNC_IN0) / 4] = (uint32_t)value;
 +            tz_gpio = s;
 +        }
@@ -498,7 +501,7 @@ index 4fea1f5..54f45bf 100644
  }
  
  static void esp32_gpio_realize(DeviceState *dev, Error **errp)
-@@ -63,7 +469,7 @@ static void esp32_gpio_init(Object *obj)
+@@ -63,7 +472,7 @@ static void esp32_gpio_init(Object *obj)
      /* Set the default value for the strap_mode property */
      object_property_set_int(obj, "strap_mode", ESP32_STRAP_MODE_FLASH_BOOT, &error_fatal);
  
@@ -1277,10 +1280,10 @@ index 0000000..984ae2d
 +}
 diff --git a/hw/misc/simora_esp32_pcnt.c b/hw/misc/simora_esp32_pcnt.c
 new file mode 100644
-index 0000000..03dd722
+index 0000000..a020112
 --- /dev/null
 +++ b/hw/misc/simora_esp32_pcnt.c
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,253 @@
 +/*
 + * Simora: ESP32 pulse counter (ESP32 TRM "Pulse Count Controller"; registers as in ESP-IDF's soc/esp32
 + * pcnt_reg.h). Eight units with two channels each. A channel counts on edges of its signal input
@@ -1302,10 +1305,11 @@ index 0000000..03dd722
 +#include "qemu/module.h"
 +#include "hw/sysbus.h"
 +#include "hw/irq.h"
++#include "hw/qdev-properties.h"
 +#include "hw/gpio/esp32_gpio.h"
 +#include "hw/misc/simora_esp32_pcnt.h"
 +
-+#define NUNITS 8
++#define NUNITS 8   /* the S3 has 4 */
 +
 +typedef struct {
 +    uint32_t conf0, conf1, conf2;
@@ -1319,6 +1323,8 @@ index 0000000..03dd722
 +    qemu_irq irq;
 +    TzPcntUnit u[NUNITS];
 +    uint32_t int_raw, int_ena, ctrl;
++    bool s3;
++    int nunits, o_cnt, o_int, o_status, o_ctrl, sig, ctl;   /* register layout and GPIO matrix signals */
 +} TzEsp32PcntState;
 +
 +#define TZ_ESP32_PCNT(obj) OBJECT_CHECK(TzEsp32PcntState, (obj), TYPE_TZ_ESP32_PCNT)
@@ -1348,7 +1354,7 @@ index 0000000..03dd722
 +        return;
 +    }
 +    int dir = mode == 1 ? 1 : -1;
-+    int ctrl_level = esp32_gpio_signal_level(41 + 4 * n + c);
++    int ctrl_level = esp32_gpio_signal_level(s->ctl + 4 * n + c);
 +    int cm = (u->conf0 >> ((ctrl_level ? 20 : 22) + sh)) & 3;
 +    if (cm == 2) {
 +        return;                       /* inhibited */
@@ -1381,10 +1387,10 @@ index 0000000..03dd722
 +static void pin_changed(void *opaque, int pin, int was, int now)
 +{
 +    TzEsp32PcntState *s = opaque;
-+    for (int n = 0; n < NUNITS; n++) {
++    for (int n = 0; n < s->nunits; n++) {
 +        for (int c = 0; c < 2; c++) {
 +            int konst, inv;
-+            if (esp32_gpio_signal_pin(39 + 4 * n + c, &konst, &inv) == pin) {
++            if (esp32_gpio_signal_pin(s->sig + 4 * n + c, &konst, &inv) == pin) {
 +                int a = was ^ inv, b = now ^ inv;
 +                if (a != b) {
 +                    count_edge(s, n, c, b);
@@ -1397,7 +1403,7 @@ index 0000000..03dd722
 +static uint64_t pcnt_read(void *opaque, hwaddr addr, unsigned size)
 +{
 +    TzEsp32PcntState *s = opaque;
-+    if (addr < 0x60) {
++    if (addr < 12 * s->nunits) {
 +        TzPcntUnit *u = &s->u[addr / 12];
 +        switch (addr % 12) {
 +        case 0: return u->conf0;
@@ -1405,18 +1411,26 @@ index 0000000..03dd722
 +        default: return u->conf2;
 +        }
 +    }
-+    if (addr >= 0x60 && addr < 0x80) {
-+        return (uint16_t)s->u[(addr - 0x60) / 4].cnt;
++    if (addr >= s->o_cnt && addr < s->o_cnt + 4 * s->nunits) {
++        return (uint16_t)s->u[(addr - s->o_cnt) / 4].cnt;
 +    }
-+    if (addr >= 0x90 && addr < 0xb0) {
-+        return s->u[(addr - 0x90) / 4].status;
++    if (addr >= s->o_status && addr < s->o_status + 4 * s->nunits) {
++        return s->u[(addr - s->o_status) / 4].status;
 +    }
-+    switch (addr) {
-+    case 0x80: return s->int_raw;
-+    case 0x84: return s->int_raw & s->int_ena;
-+    case 0x88: return s->int_ena;
-+    case 0xb0: return s->ctrl;
-+    case 0xfc: return 0x16020109;   /* DATE */
++    if (addr == s->o_int) {
++        return s->int_raw;
++    }
++    if (addr == s->o_int + 4) {
++        return s->int_raw & s->int_ena;
++    }
++    if (addr == s->o_int + 8) {
++        return s->int_ena;
++    }
++    if (addr == s->o_ctrl) {
++        return s->ctrl;
++    }
++    if (addr == 0xfc) {
++        return 0x16020109;   /* DATE */
 +    }
 +    return 0;
 +}
@@ -1424,7 +1438,7 @@ index 0000000..03dd722
 +static void pcnt_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
 +{
 +    TzEsp32PcntState *s = opaque;
-+    if (addr < 0x60) {
++    if (addr < 12 * s->nunits) {
 +        TzPcntUnit *u = &s->u[addr / 12];
 +        switch (addr % 12) {
 +        case 0: u->conf0 = value; break;
@@ -1433,18 +1447,24 @@ index 0000000..03dd722
 +        }
 +        return;
 +    }
-+    switch (addr) {
-+    case 0x88: s->int_ena = value; break;
-+    case 0x8c: s->int_raw &= ~value; for (int n = 0; n < NUNITS; n++) { if (value & (1u << n)) { s->u[n].status = 0; } } break;
-+    case 0xb0:
++    if (addr == s->o_int + 8) {
++        s->int_ena = value;
++    } else if (addr == s->o_int + 12) {
++        s->int_raw &= ~value;
++        for (int n = 0; n < s->nunits; n++) {
++            if (value & (1u << n)) {
++                s->u[n].status = 0;
++            }
++        }
++    } else if (addr == s->o_ctrl) {
 +        s->ctrl = value;
-+        for (int n = 0; n < NUNITS; n++) {
++        for (int n = 0; n < s->nunits; n++) {
 +            if ((value >> (2 * n)) & 1) {
 +                s->u[n].cnt = 0;
 +            }
 +        }
-+        break;
-+    default: return;
++    } else {
++        return;
 +    }
 +    update_irq(s);
 +}
@@ -1460,13 +1480,30 @@ index 0000000..03dd722
 +{
 +    TzEsp32PcntState *s = TZ_ESP32_PCNT(obj);
 +    memset(s->u, 0, sizeof s->u);
-+    for (int n = 0; n < NUNITS; n++) {
++    for (int n = 0; n < s->nunits; n++) {
 +        s->u[n].conf0 = 0x3c10;         /* reset value: thresholds and limits enabled, filter 16 */
 +        s->u[n].conf2 = 0x80007fff;     /* L_LIM -32768? ESP-IDF always sets its own limits */
 +    }
 +    s->int_raw = s->int_ena = 0;
-+    s->ctrl = 0x0000ffff & 0x5555;      /* counters in reset until the driver clears it */
++    s->ctrl = s->s3 ? 0x55 : 0x5555;      /* counters in reset until the driver clears it */
 +    update_irq(s);
++}
++
++static Property pcnt_props[] = {
++    DEFINE_PROP_BOOL("s3", TzEsp32PcntState, s3, false),
++    DEFINE_PROP_END_OF_LIST(),
++};
++
++static void pcnt_realize(DeviceState *dev, Error **errp)
++{
++    TzEsp32PcntState *s = TZ_ESP32_PCNT(dev);
++    s->nunits = s->s3 ? 4 : 8;
++    s->o_cnt = s->s3 ? 0x30 : 0x60;
++    s->o_int = s->s3 ? 0x40 : 0x80;
++    s->o_status = s->s3 ? 0x50 : 0x90;
++    s->o_ctrl = s->s3 ? 0x60 : 0xb0;
++    s->sig = s->s3 ? 33 : 39;    /* GPIO matrix: pulse inputs; control inputs are 2 further on */
++    s->ctl = s->sig + 2;
 +}
 +
 +static void pcnt_init(Object *obj)
@@ -1482,6 +1519,8 @@ index 0000000..03dd722
 +{
 +    ResettableClass *rc = RESETTABLE_CLASS(klass);
 +    rc->phases.hold = pcnt_reset_hold;
++    device_class_set_props(DEVICE_CLASS(klass), pcnt_props);
++    DEVICE_CLASS(klass)->realize = pcnt_realize;
 +}
 +
 +static const TypeInfo pcnt_info = {
@@ -3489,7 +3528,7 @@ index e000470..f6cadaa 100644
      esp32_machine_init_openeth(ss);
  
 diff --git a/hw/xtensa/esp32s3.c b/hw/xtensa/esp32s3.c
-index 4a24a04..7e90f6e 100644
+index 4a24a04..e23889d 100644
 --- a/hw/xtensa/esp32s3.c
 +++ b/hw/xtensa/esp32s3.c
 @@ -22,6 +22,9 @@
@@ -3502,7 +3541,7 @@ index 4a24a04..7e90f6e 100644
  #include "hw/qdev-properties.h"
  
  #include "qemu/osdep.h"
-@@ -64,6 +67,12 @@
+@@ -64,6 +67,13 @@
  #include "hw/misc/esp32s3_xts_aes.h"
  #include "hw/misc/esp32s3_pms.h"
  #include "hw/net/can/esp32s3_twai.h"
@@ -3510,12 +3549,13 @@ index 4a24a04..7e90f6e 100644
 +#include "hw/ssi/simora_esp32s3_gpspi.h"
 +#include "hw/misc/simora_esp32s3_ledc.h"
 +#include "hw/misc/simora_esp32s3_rmt.h"
++#include "hw/misc/simora_esp32_pcnt.h"
 +#include "chardev/char.h"
 +#include "hw/qdev-properties-system.h"
  
  #include "cpu_esp32s3.h"
  
-@@ -125,6 +134,7 @@ typedef struct Esp32s3SocState {
+@@ -125,6 +135,7 @@ typedef struct Esp32s3SocState {
      ESP32S3GPIOState gpio;
      Esp32s3RngState rng;
      Esp32S3TWAIState twai;
@@ -3523,7 +3563,7 @@ index 4a24a04..7e90f6e 100644
  
      Esp32s3RtcCntlState rtc_cntl;
  
-@@ -447,6 +457,11 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+@@ -447,6 +458,11 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
  
      /* TWAI realization */
      {
@@ -3535,7 +3575,7 @@ index 4a24a04..7e90f6e 100644
          /* Initialize and realize the TWAI device */
          sysbus_realize(SYS_BUS_DEVICE(&s->twai), &error_fatal);
          MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->twai), 0);
-@@ -455,6 +470,33 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
+@@ -455,6 +471,33 @@ static void esp32s3_soc_realize(DeviceState *dev, Error **errp)
          sysbus_connect_irq(SYS_BUS_DEVICE(&s->twai), 0,
                            qdev_get_gpio_in(intmatrix_dev, ETS_TWAI_INTR_SOURCE));
      }
@@ -3569,7 +3609,7 @@ index 4a24a04..7e90f6e 100644
  }
  
  
-@@ -549,6 +591,8 @@ static void esp32s3_soc_init(Object *obj)
+@@ -549,6 +592,8 @@ static void esp32s3_soc_init(Object *obj)
      qdev_init_gpio_in_named(DEVICE(s), esp32s3_clk_update, ESP32S3_RTC_CLK_UPDATE_GPIO, 1);
  
      object_initialize_child(obj, "twai", &s->twai, TYPE_ESP32S3_TWAI);
@@ -3578,7 +3618,7 @@ index 4a24a04..7e90f6e 100644
  
      object_initialize_child(obj, "sdmmc", &s->sdmmc, TYPE_DWC_SDMMC);
  }
-@@ -592,7 +636,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(Esp32s3MachineState, ESP32S3_MACHINE)
+@@ -592,7 +637,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(Esp32s3MachineState, ESP32S3_MACHINE)
  
  // -----------------------------------------------
  
@@ -3587,7 +3627,7 @@ index 4a24a04..7e90f6e 100644
  {
      create_unimplemented_device(name, dport_base_addr, size);
      char * name_apb = g_strdup_printf("%s-apb", name);
-@@ -600,6 +644,22 @@ static void esp32s3_soc_add_unimp_device(MemoryRegion *dest, const char* name, h
+@@ -600,6 +645,22 @@ static void esp32s3_soc_add_unimp_device(MemoryRegion *dest, const char* name, h
      g_free(name_apb);
  }
  
@@ -3610,7 +3650,7 @@ index 4a24a04..7e90f6e 100644
  static void esp32s3_machine_init(MachineState *machine)
  {
      DriveInfo *dinfo = drive_get(IF_MTD, 0, 0);
-@@ -668,6 +728,16 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -668,6 +729,16 @@ static void esp32s3_machine_init(MachineState *machine)
      /* Initialize OpenCores Ethernet controller now sicne it requires the interrupt matrix */
      esp32s3_init_openeth(ss);
  
@@ -3627,7 +3667,7 @@ index 4a24a04..7e90f6e 100644
      /* USB Serial JTAG realization */
      {
          sysbus_realize(SYS_BUS_DEVICE(&ss->jtag), &error_fatal);
-@@ -770,9 +840,15 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -770,9 +841,15 @@ static void esp32s3_machine_init(MachineState *machine)
  
      /* GPIO realization */
      {
@@ -3643,7 +3683,7 @@ index 4a24a04..7e90f6e 100644
      }
  
      {
-@@ -807,6 +883,16 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -807,6 +884,16 @@ static void esp32s3_machine_init(MachineState *machine)
                             qdev_get_gpio_in(intmatrix_dev, ETS_SHA_INTR_SOURCE));
      }
  
@@ -3660,13 +3700,20 @@ index 4a24a04..7e90f6e 100644
      /* AES realization */
      {
          ss->aes.parent.gdma = ESP_GDMA(&ss->gdma);
-@@ -869,8 +955,13 @@ static void esp32s3_machine_init(MachineState *machine)
+@@ -869,8 +956,20 @@ static void esp32s3_machine_init(MachineState *machine)
          memory_region_add_subregion_overlap(sys_mem, esp32s3_memmap[ESP32S3_MEMREGION_FRAMEBUF].base, &ss->rgb.vram, 0);
      }
  
 -    esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
 -    esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.iomux", DR_REG_IO_MUX_BASE, 0x2000);
 +    tz_esp32s3_rmt_create(sys_mem, DR_REG_RMT_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_RMT_INTR_SOURCE));
++    {   /* Simora: pulse counter, S3 layout (4 units, signals 33..48) */
++        DeviceState *pcnt = qdev_new(TYPE_TZ_ESP32_PCNT);
++        qdev_prop_set_bit(pcnt, "s3", true);
++        sysbus_realize_and_unref(SYS_BUS_DEVICE(pcnt), &error_fatal);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_PCNT_BASE, sysbus_mmio_get_region(SYS_BUS_DEVICE(pcnt), 0), 1);
++        sysbus_connect_irq(SYS_BUS_DEVICE(pcnt), 0, qdev_get_gpio_in(intmatrix_dev, ETS_PCNT_INTR_SOURCE));
++    }
 +    simora_esp32s3_sens_init(sys_mem, DR_REG_SENS_BASE);   /* Simora: ADC calibration at start-up */
 +    {   /* Simora: IO_MUX keeps what is written (the GP-SPI bridge reads MCU_SEL of GPIO10, FSPICS0) */
 +        MemoryRegion *iomux = g_new(MemoryRegion, 1);
