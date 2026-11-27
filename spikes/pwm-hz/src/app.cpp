@@ -1,6 +1,6 @@
 // vr::Pwm::set_hz on STM32F4: PB10 (TIM2 CH3) at 1 kHz 25 %, PA1 (TIM2 CH2) 75 % on the same timer; after 1 s
 // both move to 440 Hz with their duties kept, after 2 s PB10 plays a 50 % tone at 2 kHz.
-// ESP32-S3 (LEDC, one timer for both channels): GPIO5 and GPIO6 instead of PB10 and PA1.
+// ESP32-S3 (LEDC, one timer for both channels) and ESP32: GPIO5 and GPIO6 instead of PB10 and PA1.
 #include <verino.h>
 
 #if defined(ESP_PLATFORM)

@@ -1,0 +1,20 @@
+# Twin: GPIO6 expected to keep 1 kHz after set_hz(440) on the shared timer: must fail at step 6
+# Build first: pio run -e esp32dev
+board:
+  name: esp32-pwm-hz-fail
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'PWM 1000 Hz', within: 2s}
+  - at: 0.8s
+    expect: {pwm: {pin: GPIO5, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {pwm: {pin: GPIO6, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM 440 Hz', within: 1s}
+  - at: 1.8s
+    expect: {pwm: {pin: GPIO5, duty: [24, 26], hz: [435, 445]}}
+  - expect: {pwm: {pin: GPIO6, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM tone 2000 Hz', within: 1s}
+  - at: 2.8s
+    expect: {pwm: {pin: GPIO5, duty: [49, 51], hz: [1980, 2020]}}
