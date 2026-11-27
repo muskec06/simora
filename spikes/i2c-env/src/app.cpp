@@ -1,0 +1,26 @@
+// Simora firmware: Verino's SHT3x (0x44) and AHT20 (0x38) drivers on one I2C bus.
+// Once a second: "SHT <T> C <RH> %" and "AHT <T> C <RH> %".
+#include <verino.h>
+#include <sht3x.h>
+#include <aht20.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
+#endif
+vr::I2c i2c{kI2c};
+Sht3x sht{i2c, 0x44};
+Aht20 aht{i2c};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(sht) || !vr::begin(aht)) vr::log::fatal("I2C humidity sensors missing");
+  vr::Every sample{1000};
+  for (;;) {
+    if (!sample) continue;
+    if (auto m = sht.read()) vr::log::info("SHT %.2f C %.1f %%", m->temperature_c, m->humidity_pct);
+    if (auto m = aht.read()) vr::log::info("AHT %.2f C %.1f %%", m->temperature_c, m->humidity_pct);
+  }
+}

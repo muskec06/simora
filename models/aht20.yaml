@@ -1,0 +1,9 @@
+# AHT20 temperature and humidity sensor, I2C. Source: Aosong AHT20 datasheet V1.0, sections 5.3 to 5.5 and 7.4.
+name: aht20
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x38]}
+inputs:
+  temperature_c: {unit: C, range: [-40, 85]}
+  humidity_pct: {unit: "%", range: [0, 100]}
+behaviour: aht20.py:Aht20
