@@ -1,0 +1,10 @@
+# SCD40/SCD41 CO2, temperature and humidity sensor, I2C. Source: Sensirion SCD4x datasheet v1.6, sections 3.5 to 3.9.
+name: scd4x
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x62]}
+inputs:
+  co2_ppm: {unit: ppm, range: [0, 40000]}
+  temperature_c: {unit: C, range: [-10, 60]}
+  humidity_pct: {unit: "%", range: [0, 100]}
+behaviour: scd4x.py:Scd4x

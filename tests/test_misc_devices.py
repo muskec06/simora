@@ -58,3 +58,67 @@ def test_pca9685_prescale_needs_sleep():
     p.i2c_write(bytes([0x06, 0, 0, 0, 0x08]))              # LED0 off count 800h, auto-increment
     p.i2c_write(bytes([0x09]))
     assert p.i2c_read(1)[0] == 0x08
+
+
+def _crc(data):
+    crc = 0xFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc << 1 ^ 0x31) & 0xFF if crc & 0x80 else crc << 1 & 0xFF
+    return crc
+
+
+def test_pcf8574_latch_and_external_pins():
+    p = model.load("pcf8574")
+    assert p.i2c_read(1) == b"\xff"                      # power-on: all high
+    p.i2c_write(bytes([0xFE]))
+    assert p.i2c_read(1) == b"\xfe"                      # written low reads low
+    p.set_input("pins", 0x7F)                            # outside pulls pin 7 low
+    assert p.i2c_read(1) == b"\x7e"
+    p.i2c_write(bytes([0x00]))
+    p.set_input("pins", 0xFF)
+    assert p.i2c_read(1) == b"\x00"                      # a pin written low cannot be pulled high
+
+
+def test_sht4x_measure_and_serial():
+    s = model.load("sht4x")
+    s.set_input("temperature_c", 23.5)
+    s.set_input("humidity_pct", 45)
+    s.i2c_write(bytes([0xFD]))
+    r = s.i2c_read(1) + s.i2c_read(5)                    # byte-wise
+    assert abs(-45 + 175 * (r[0] << 8 | r[1]) / 65535 - 23.5) < 0.01
+    assert abs(-6 + 125 * (r[3] << 8 | r[4]) / 65535 - 45) < 0.01
+    assert r[2] == _crc(r[:2]) and r[5] == _crc(r[3:5])
+    s.i2c_write(bytes([0x89]))
+    f = s.i2c_read(6)
+    assert f[0] << 24 | f[1] << 16 | f[3] << 8 | f[4] == 0x0A1B2C3D
+
+
+def test_scd4x_periodic_cycle_on_the_virtual_clock():
+    c = model.load("scd4x")
+    c.set_input("co2_ppm", 800)
+    c.set_input("temperature_c", 24.0)
+    c.set_input("humidity_pct", 40)
+    c.now = 0.0
+    c.i2c_write(bytes([0x21, 0xB1]))
+    c.now = 4.9
+    c.i2c_write(bytes([0xE4, 0xB8]))
+    assert c.i2c_read(3)[:2] == b"\x80\x00"              # nothing yet: bits 10..0 are zero
+    c.now = 5.0
+    c.i2c_write(bytes([0xE4, 0xB8]))
+    assert int.from_bytes(c.i2c_read(3)[:2], "big") & 0x7FF
+    c.i2c_write(bytes([0xEC, 0x05]))
+    f = c.i2c_read(1) + c.i2c_read(8)
+    assert int.from_bytes(f[0:2], "big") == 800
+    assert abs(-45 + 175 * int.from_bytes(f[3:5], "big") / 65536 - 24.0) < 0.01
+    assert abs(100 * int.from_bytes(f[6:8], "big") / 65536 - 40) < 0.01
+    assert f[2] == _crc(f[0:2]) and f[5] == _crc(f[3:5]) and f[8] == _crc(f[6:8])
+    c.i2c_write(bytes([0xE4, 0xB8]))
+    assert c.i2c_read(3)[:2] == b"\x80\x00"              # reading cleared it
+    c.now = 10.0
+    c.i2c_write(bytes([0xE4, 0xB8]))
+    assert int.from_bytes(c.i2c_read(3)[:2], "big") & 0x7FF
+    c.i2c_write(bytes([0x3F, 0x86]))                     # stop
+    c.i2c_write(bytes([0xE4, 0xB8]))
+    assert c.i2c_read(3)[:2] == b"\x80\x00"

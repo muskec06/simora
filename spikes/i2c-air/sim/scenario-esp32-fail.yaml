@@ -1,0 +1,26 @@
+# Twin that must FAIL at step 11 (the CO2 never reaches 2000 ppm).
+# PCF8574, SHT4x and SCD4x on i2c0. Build first: pio run -e esp32
+board:
+  name: esp32-i2c-air
+  engine: qemu
+  machine: esp32
+  parts:
+    - {name: io, model: pcf8574, bus: i2c0, address: 0x20}
+    - {name: sht, model: sht4x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 45}}
+    - {name: air, model: scd4x, bus: i2c0, address: 0x62, set: {co2_ppm: 800, temperature_c: 24.0, humidity_pct: 40}}
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 16s
+steps:
+  - expect: {uart: 'SHT serial 0A1B2C3D', within: 3s}
+  - expect: {i2c: {device: air, write: [0x3F, 0x86]}}
+  - expect: {i2c: {device: air, write: [0x21, 0xB1]}}
+  - expect: {uart: 'SHT 23.50 C 45.0 %', within: 2s}
+  - expect: {uart: 'IO FF', within: 1s, new: false}
+  - at: 3s
+    set: {io: {pins: 0x7F}, sht: {temperature_c: -10.25, humidity_pct: 80}}
+  - expect: {uart: 'IO 7E', within: 2s}
+  - expect: {uart: 'SHT -10.25 C 80.0 %', within: 1s, new: false}
+  - expect: {uart: 'CO2 800 24.00 C 40.0 %', within: 4s}
+  - at: 7s
+    set: {air: {co2_ppm: 1200, temperature_c: 30.0, humidity_pct: 55}}
+  - expect: {uart: 'CO2 2000 30.00 C 55.0 %', within: 6s}
