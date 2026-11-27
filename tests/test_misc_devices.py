@@ -122,3 +122,47 @@ def test_scd4x_periodic_cycle_on_the_virtual_clock():
     c.i2c_write(bytes([0x3F, 0x86]))                     # stop
     c.i2c_write(bytes([0xE4, 0xB8]))
     assert c.i2c_read(3)[:2] == b"\x80\x00"
+
+
+def _burst(dev, reg, n):
+    dev.i2c_write(bytes([reg]))
+    return dev.i2c_read(n)
+
+
+def test_lis2dw12_id_scaling_and_drdy():
+    a = model.load("lis2dw12")
+    assert _burst(a, 0x0F, 1) == b"\x44"
+    a.set_input("x_mg", 500)
+    a.set_input("z_mg", -250)
+    assert _burst(a, 0x27, 1) == b"\x00"                 # ODR 0: powered down
+    a.i2c_write(bytes([0x20, 0x51]))                     # 100 Hz, high performance
+    assert _burst(a, 0x27, 1) == b"\x01"
+    r = _burst(a, 0x28, 6)
+    x, z = (int.from_bytes(r[i:i + 2], "little", signed=True) >> 2 for i in (0, 4))
+    assert abs(x * 0.244 - 500) < 0.3 and abs(z * 0.244 + 250) < 0.3
+    assert a.regs[0x27] == 0                             # reading OUT_Z_H consumed the sample
+    assert _burst(a, 0x27, 1) == b"\x01"                 # the next one is in at the next status read
+    a.i2c_write(bytes([0x25, 0x30]))                     # 16 g: 1.952 mg per digit
+    r = _burst(a, 0x28, 6)
+    assert abs((int.from_bytes(r[0:2], "little", signed=True) >> 2) * 1.952 - 500) < 1.0
+
+
+def test_lsm6dso_id_scaling_and_flags():
+    m = model.load("lsm6dso")
+    assert _burst(m, 0x0F, 1) == b"\x6c"
+    m.set_input("az_mg", 1000)
+    m.set_input("gx_dps", 87.5)
+    m.i2c_write(bytes([0x10, 0x40]))                     # accelerometer 104 Hz, 2 g
+    assert _burst(m, 0x1E, 1) == b"\x01"                 # the gyroscope is still off
+    m.i2c_write(bytes([0x11, 0x40]))                     # gyroscope 104 Hz, 250 dps
+    assert _burst(m, 0x1E, 1) == b"\x03"
+    g = _burst(m, 0x22, 6)
+    assert int.from_bytes(g[0:2], "little", signed=True) == 10000   # 87.5 dps / 8.75 mdps
+    assert m.regs[0x1E] & 2 == 0 and m.regs[0x1E] & 1        # GDA cleared, XLDA still waiting
+    a = _burst(m, 0x28, 6)
+    assert abs(int.from_bytes(a[4:6], "little", signed=True) * 0.061 - 1000) < 0.1
+    m.i2c_write(bytes([0x10, 0x48]))                     # FS_XL = 2: 4 g, 0.122 mg per digit
+    a = _burst(m, 0x28, 6)
+    assert int.from_bytes(a[4:6], "little", signed=True) == 8197
+    m.i2c_write(bytes([0x12, 0x01]))                     # SW_RESET
+    assert m.regs[0x12] == 0x04 and m.regs[0x10] == 0

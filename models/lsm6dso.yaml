@@ -1,0 +1,29 @@
+# LSM6DSO 6-axis IMU. Source: ST DS12140 (register map) and ST's lsm6dso_reg.h/.c (sensitivities, bit positions).
+name: lsm6dso
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x6A, 0x6B], auto_increment: true}
+registers:
+  - {addr: 0x0F, name: who_am_i, reset: 0x6C, access: ro}
+  - {addr: 0x10, name: ctrl1_xl, access: rw}                 # ODR_XL 7:4, FS_XL 3:2 (0: 2 g, 1: 16 g, 2: 4 g, 3: 8 g)
+  - {addr: 0x11, name: ctrl2_g, access: rw}                  # ODR_G 7:4, FS_G 3:2, FS_125 1
+  - {addr: 0x12, name: ctrl3_c, reset: 0x04, access: rw}     # SW_RESET 0, IF_INC 2, BDU 6
+  - {addr: 0x13, name: ctrl4_c, access: rw}
+  - {addr: 0x14, name: ctrl5_c, access: rw}
+  - {addr: 0x15, name: ctrl6_c, access: rw}
+  - {addr: 0x16, name: ctrl7_g, access: rw}
+  - {addr: 0x17, name: ctrl8_xl, access: rw}
+  - {addr: 0x18, name: ctrl9_xl, access: rw}
+  - {addr: 0x19, name: ctrl10_c, access: rw}
+  - {addr: 0x1E, name: status_reg, access: ro}               # XLDA 0, GDA 1, TDA 2
+  - {addr: 0x20, name: out_temp_l, size: 2, access: ro}
+  - {addr: 0x22, name: outx_l_g, size: 6, access: ro}        # gyroscope X, Y, Z, little-endian int16
+  - {addr: 0x28, name: outx_l_a, size: 6, access: ro}        # accelerometer X, Y, Z, little-endian int16
+inputs:                                                      # acceleration in milli-g (+-16 g), angular rate in degrees per second (+-2000)
+  ax_mg: {unit: mg, range: [-16000, 16000]}
+  ay_mg: {unit: mg, range: [-16000, 16000]}
+  az_mg: {unit: mg, range: [-16000, 16000]}
+  gx_dps: {unit: dps, range: [-2000, 2000]}
+  gy_dps: {unit: dps, range: [-2000, 2000]}
+  gz_dps: {unit: dps, range: [-2000, 2000]}
+behaviour: lsm6dso.py:Lsm6dso

@@ -1,0 +1,31 @@
+// Simora firmware: Verino's LIS2DW12 (0x19, 2 g) and LSM6DSO (0x6A, 2 g, 250 dps) drivers on one I2C bus.
+// Once a second, when a new sample is ready: "ACC <x> <y> <z>" in mg and "IMU <ax> <ay> <az> <gx> <gy> <gz>"
+// in mg and milli-degrees per second.
+#include <verino.h>
+#include <lis2dw12.h>
+#include <lsm6dso.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
+#endif
+vr::I2c i2c{kI2c};
+Lis2dw12 acc{i2c, 0x19};
+Lsm6dso imu{i2c, 0x6A};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(acc) || !vr::begin(imu)) vr::log::fatal("I2C motion sensors missing");
+  vr::Every sample{1000};
+  for (;;) {
+    if (!sample) continue;
+    if (acc.ready())
+      if (auto m = acc.read()) vr::log::info("ACC %.0f %.0f %.0f", m->x_mg, m->y_mg, m->z_mg);
+    if (imu.ready())
+      if (auto m = imu.read())
+        vr::log::info("IMU %.0f %.0f %.0f %.0f %.0f %.0f", m->ax_mg, m->ay_mg, m->az_mg, m->gx_mdps, m->gy_mdps,
+                      m->gz_mdps);
+  }
+}

@@ -1,0 +1,21 @@
+# LIS2DW12 3-axis accelerometer. Source: ST DS12020 (register map) and ST's lis2dw12_reg.h/.c (sensitivities, bit positions).
+name: lis2dw12
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x18, 0x19], auto_increment: true}
+registers:
+  - {addr: 0x0F, name: who_am_i, reset: 0x44, access: ro}
+  - {addr: 0x20, name: ctrl1, access: rw}                    # ODR 7:4, MODE 3:2, LP_MODE 1:0
+  - {addr: 0x21, name: ctrl2, reset: 0x04, access: rw}       # SOFT_RESET 6, BDU 3, IF_ADD_INC 2
+  - {addr: 0x22, name: ctrl3, access: rw}
+  - {addr: 0x23, name: ctrl4_int1_pad_ctrl, access: rw}
+  - {addr: 0x24, name: ctrl5_int2_pad_ctrl, access: rw}
+  - {addr: 0x25, name: ctrl6, access: rw}                    # BW 7:6, FS 5:4, LOW_NOISE 2
+  - {addr: 0x26, name: out_t, access: ro}
+  - {addr: 0x27, name: status, access: ro}                   # DRDY = bit 0
+  - {addr: 0x28, name: out_x_l, size: 6, access: ro}         # X, Y, Z as little-endian int16, left-justified
+inputs:                                                      # acceleration in milli-g, full scale +-16 g
+  x_mg: {unit: mg, range: [-16000, 16000]}
+  y_mg: {unit: mg, range: [-16000, 16000]}
+  z_mg: {unit: mg, range: [-16000, 16000]}
+behaviour: lis2dw12.py:Lis2dw12
