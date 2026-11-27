@@ -103,7 +103,7 @@ class Renode:
             if name == "stm32f4.repl":
                 self.cmd(f"include @{STM32F4_ADC}")
                 self.adc = True
-                repl += "adc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
+                repl += f"adc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n    TimerHz: {int(board.get('timer_hz') or 10000000)}\n"
                 # The RTC wake-up timer reaches the NVIC through EXTI line 22 (RTC_WKUP), as on the chip; the
                 # platform leaves WakeupIRQ unconnected, so STOP mode never ended by the timer.
                 repl += "\nrtc:\n    WakeupIRQ -> exti@22 | pwr@1\n"   # pwr: STANDBY wake-up (Stm32F4Pwr.cs)

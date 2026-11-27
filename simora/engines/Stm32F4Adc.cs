@@ -6,25 +6,36 @@
 // first channel of SQR3 at once (12, 10, 8 or 6 bit, right or left aligned), sets SR.EOC (and STRT), raises
 // IRQ when CR1.EOCIE is set; reading DR clears EOC. Channel voltages come from the scenario
 // (SetChannelVoltage); channel 17 is VREFINT (1.21 V), channel 16 the temperature sensor (25 C).
-// Not modelled: scan and continuous sequences, injected channels, external triggers, DMA, watchdog.
+// External trigger (CR2.EXTEN != 0): the TRGO of TIM2 (EXTSEL 6) or TIM3 (EXTSEL 8) starts a conversion each
+// update event; the timer's own registers (CEN, PSC, ARR; Renode keeps no CR2.MMS, so any master mode counts) give the rate, looked at every 1 ms
+// while a trigger is armed, then one conversion per period, with the timer clock set by TimerHz. DMA reads DR through the
+// system bus (Stm32F4Dma.cs) and so clears EOC.
+// Not modelled: scan and continuous sequences, injected channels, other trigger sources, watchdog.
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Timers;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Analog
 {
-    public class SimoraStm32F4Adc : IDoubleWordPeripheral, IKnownSize
+    public class SimoraStm32F4Adc : IDoubleWordPeripheral, IWordPeripheral, IKnownSize
     {
         public SimoraStm32F4Adc(IMachine machine)
         {
+            this.machine = machine;
             IRQ = new GPIO();
+            poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
+                                  WorkMode.Periodic, true, true);
+            poll.LimitReached += Trigger;
             Reset();
         }
 
         public GPIO IRQ { get; }
         public long Size => 0x400;
         public double Vdda { get; set; } = 3.3;
+        public long TimerHz { get; set; } = 10000000;
 
         public void SetChannelVoltage(int channel, double volts)
         {
@@ -45,6 +56,9 @@ namespace Antmicro.Renode.Peripherals.Analog
             volts_[16] = 0.76;   // temperature sensor at 25 C (V25, datasheet typical)
             volts_[17] = 1.21;   // VREFINT typical
             IRQ.Unset();
+            poll.Enabled = false;
+            running = false;
+            poll.Limit = 1000;
         }
 
         public uint ReadDoubleWord(long offset)
@@ -69,6 +83,11 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
         }
 
+        // 16-bit access (the DMA reads DR with PSIZE = 16 bit)
+        public ushort ReadWord(long offset) => (ushort)(ReadDoubleWord(offset & ~3L) >> (int)(8 * (offset & 2)));
+
+        public void WriteWord(long offset, ushort value) => WriteDoubleWord(offset & ~3L, value);
+
         public void WriteDoubleWord(long offset, uint value)
         {
             switch(offset)
@@ -77,6 +96,9 @@ namespace Antmicro.Renode.Peripherals.Analog
                 case 0x04: cr1 = value; UpdateIrq(); break;
                 case 0x08:
                     cr2 = value & ~SWSTART;
+                    poll.Enabled = (cr2 & EXTEN) != 0 && (cr2 & ADON) != 0;
+                    running = false;
+            poll.Limit = 1000;
                     if((value & SWSTART) != 0 && (cr2 & ADON) != 0)
                     {
                         Convert();
@@ -104,9 +126,42 @@ namespace Antmicro.Renode.Peripherals.Analog
             UpdateIrq();
         }
 
+        // Idle: look at the timer every 1 ms. Once it runs, one conversion per update event (the period read from
+        // PSC and ARR, whole microseconds), the timer looked at again every 256 conversions.
+        private void Trigger()
+        {
+            ulong timer = ((cr2 >> 24) & 0xF) == 6 ? 0x40000000UL : ((cr2 >> 24) & 0xF) == 8 ? 0x40000400UL : 0UL;
+            if(timer == 0)
+            {
+                return;
+            }
+            if(running && (++count & 0xFF) != 0)
+            {
+                Convert();
+                return;
+            }
+            var bus = machine.SystemBus;
+            var on = (bus.ReadDoubleWord(timer) & 1) != 0;
+            if(!on)
+            {
+                running = false;
+                poll.Limit = 1000;
+                return;
+            }
+            var psc = bus.ReadDoubleWord(timer + 0x28);
+            var arr = bus.ReadDoubleWord(timer + 0x2C);
+            poll.Limit = (ulong)Math.Max(5.0, Math.Round((psc + 1.0) * (arr + 1.0) * 1e6 / TimerHz));
+            running = true;
+            Convert();
+        }
+
         private void UpdateIrq() => IRQ.Set((sr & EOC) != 0 && (cr1 & EOCIE) != 0);
 
-        private const uint ADON = 1, ALIGN = 1u << 11, SWSTART = 1u << 30, EOC = 1u << 1, STRT = 1u << 4, EOCIE = 1u << 5;
+        private const uint ADON = 1, ALIGN = 1u << 11, EXTEN = 3u << 28, SWSTART = 1u << 30, EOC = 1u << 1, STRT = 1u << 4, EOCIE = 1u << 5;
+        private readonly IMachine machine;
+        private readonly LimitTimer poll;
+        private bool running;
+        private uint count;
         private uint sr, cr1, cr2, smpr1, smpr2, sqr1, sqr2, sqr3, dr, ccr;
         private readonly double[] volts_ = new double[19];
     }

@@ -535,3 +535,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## DAC (2026-11-27, S2-35)
 - The ESP32 DAC is two RTC_IO registers (0x84, 0x88): the one-shot driver writes the code into bits [26:19] and sets XPD_DAC; the pad is 0..VDD3P3 (3.3 V assumed). The RTC_IO block lives in the RTC_CNTL model, so the hook sits there.
 - A DAC output is a level, not an edge: `expect: dac` also counts the value held when the step began, so a min/max window over a sine needs a step of at least one period.
+
+## ADC trigger and DMA (2026-11-27, S2-36)
+- A peripheral that the DMA reads with PSIZE = 16 bit needs `IWordPeripheral`; without it Renode logs "Word read isn't supported", returns 0 and never clears EOC, so the stream stalls and the log floods (a 0.1 s run took over two minutes).
+- Do not poll a timer from a model every few microseconds: Renode slows to a crawl. Look every 1 ms while idle, then take one event per period (the timer rate read once from PSC and ARR).
+- The generated platform (`stm32gen.py`) and the hand F4 platform (`renode.py`) both create the ADC; a property like `TimerHz` has to be set in both.

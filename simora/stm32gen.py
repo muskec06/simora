@@ -257,7 +257,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         elif kind == "dmamux":   # routing only: the channel DMA reads requests from the peripherals
             w.add(low, f"Memory.MappedMemory @ sysbus {p['address']:#x}", "size: 0x400")
         elif kind == "adc" and name == "ADC1" and fam == "f4":
-            w.add("adc1", f"Analog.SimoraStm32F4Adc @ sysbus {p['address']:#x}")
+            w.add("adc1", f"Analog.SimoraStm32F4Adc @ sysbus {p['address']:#x}", f"TimerHz: {int(timer_hz or 10000000)}")
             w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "adc" and name == "ADC1" and fam in ("f1", "l4", "g0"):   # Stm32Adc.cs
             w.add("adc1", f"Analog.SimoraStm32Adc @ sysbus {p['address']:#x}", f'layout: "{fam}"')
