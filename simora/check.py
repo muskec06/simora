@@ -195,7 +195,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
     if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
         problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
-    if set(services) - {"ble", "modbus", "can"} and not has_net:   # BLE, Modbus (a UART) and CAN need no network
+    gps = services.get("gps")
+    if gps and board.get("engine") == "renode" and f"usart{gps['uart']}" == board.get("uart"):
+        problems.append(f"services.gps.uart: usart{gps['uart']} is the console (board.uart); use another USART")
+    if gps and mbus and gps["uart"] == mbus["uart"]:
+        problems.append("services.gps.uart: the Modbus service already uses that UART")
+    if gps and board.get("engine") == "qemu" and gps["uart"] == 1 and "ble" in services:
+        problems.append("services.gps.uart: UART1 carries the BLE controller; use UART2")
+    if set(services) - {"ble", "modbus", "can", "gps"} and not has_net:   # BLE, Modbus, GPS (UARTs) and CAN need no network
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
     from .pins import example, parse

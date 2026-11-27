@@ -522,3 +522,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - IDF 6 one-shot on the S3 only needs SENS: EN_PAD (bit 19..30 of MEAS1/2_CTRL2) picks the channel, ATTEN1/2 two bits per channel, DONE bit 16, data in [15:0]. Without eFuse calibration Verino's read_mv() uses 0..3100 mV, so 1.65 V gives 2179 raw.
 - After changing `INCLUDE_DIRS` in a component CMakeLists, ninja does not rebuild objects that picked the old header from the include path; delete the object (`.pio/build/<env>/src/app.cpp.o`) or the first build keeps the old pins.
 - The runner opens the GPIO channel for any scenario with `analog:` steps now, not only `drive:`.
+
+## GPS service (2026-11-27, S2-33)
+- A module that talks on its own needs a time hook: the runner calls `tick(vt)` of the GPS service after every slice, and sentences go out when their virtual time has passed, so a firmware's `read_line` sees whole lines on its own schedule.
+- A command the firmware sends at start-up is logged before the scenario's first expectation finishes; check it with `new: false`.

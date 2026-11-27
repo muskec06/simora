@@ -19,6 +19,7 @@ from .bridge import ModelServer, SpiBusServer
 from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
 from .services.ble import NUS_RX, BleController
+from .services.gps import GpsReceiver
 from .services.modbus import ModbusBus
 from .services.can import CanBus
 from .services.espnow import EspNowService
@@ -97,6 +98,8 @@ class Run:
             self._read_uart()
             self._read_pins()
             self._drive_lines()
+            if "gps" in self.services:
+                self.services["gps"].tick(self.vt)
 
     def _drive_lines(self):
         """Model lines (data ready, interrupt) reach the board's pins between slices. A line the firmware's
@@ -150,6 +153,8 @@ class Run:
             self.services["ble"] = BleController(clock)
         if "modbus" in svc:
             self.services["modbus"] = ModbusBus(clock, svc["modbus"])
+        if "gps" in svc:
+            self.services["gps"] = GpsReceiver(clock, svc["gps"])
         if "can" in svc:
             self.services["can"] = CanBus(clock, svc["can"])
         self.udp_net = None
@@ -183,6 +188,8 @@ class Run:
         serials = {}   # device UART number -> a link with .port (QEMU connects) / .connect (Renode serves)
         if "modbus" in self.services:
             serials[self.services["modbus"].uart] = self.services["modbus"]
+        if "gps" in self.services:
+            serials[self.services["gps"].uart] = self.services["gps"]
         if serials:
             extra["serials"] = serials
         if "can" in self.services:
@@ -346,6 +353,11 @@ class Run:
                 ok = data is not None and re.search(want.get("contains", ""), data.decode(errors="replace")) is not None
             return (True, {"at_s": round(self.vt, 3), "line": f"{want['path']}: " + ("missing" if data is None
                     else f"{len(data)} bytes")}) if ok else (False, None)
+        if "gps" in e:
+            for ev in self.services["gps"].events[mark:]:
+                if ev["kind"] == "rx" and re.search(e["gps"]["received"], ev["text"]):
+                    return True, {"at_s": ev["at_s"], "line": ev["text"]}
+            return False, None
         if "modbus" in e:
             want = e["modbus"]
             for ev in self.services["modbus"].events[mark:]:
@@ -434,6 +446,10 @@ class Run:
                 return f"{want['path']} is not on {want['device']} (8.3 names; did the firmware close or sync it?)"
             text = data.decode(errors="replace")
             return f"{want['path']}: {len(data)} bytes, ends {text[-80:]!r}"
+        if "gps" in e:
+            rx = [ev["text"] for ev in self.services["gps"].events if ev["kind"] == "rx"]
+            return ("nothing from the firmware reached the GPS on UART" + str(self.services["gps"].uart)
+                    if not rx else "lines from the firmware: " + "; ".join(rx[-5:]))
         if "modbus" in e:
             evs = self.services["modbus"].events
             if not evs:
@@ -566,6 +582,9 @@ class Run:
                 with self.parts[f["device"]].lock:
                     self.models[f["device"]].write_file(f["path"], f["data"].encode())
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "gps" in st:
+                self.services["gps"].set(**st["gps"])
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "modbus" in st:
                 m = dict(st["modbus"])
                 self.services["modbus"].set(m.pop("device"), m)
@@ -602,6 +621,7 @@ class Run:
                         "espnow": getattr(self.services.get("espnow"), "packets", []),
                         "ble": getattr(self.services.get("ble"), "events", []),
                         "modbus": getattr(self.services.get("modbus"), "events", []),
+                        "gps": getattr(self.services.get("gps"), "events", []),
                         "can": getattr(self.services.get("can"), "frames", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
@@ -666,6 +686,8 @@ def _describe(st: dict) -> str:
             return f"espnow {w.get('to', 'any')}" + (f" /{w['data']}/" if "data" in w else "")
         if "ble" in e:
             return "ble " + " ".join(f"{k}" if v is True else f"{k} /{v}/" for k, v in e["ble"].items())
+        if "gps" in e:
+            return "gps received /" + e["gps"]["received"] + "/"
         if "modbus" in e:
             return "modbus " + " ".join(f"{k} {v}" for k, v in e["modbus"].items())
         if "can" in e:
@@ -676,6 +698,8 @@ def _describe(st: dict) -> str:
             return f"file {f['device']}:{f['path']}" + (" missing" if f.get("missing") else f" /{f.get('contains', '')}/")
     if "file" in st:
         return f"file {st['file']['device']}:{st['file']['path']} ({len(st['file']['data'])} bytes)"
+    if "gps" in st:
+        return "gps " + ", ".join(f"{k}={v}" for k, v in st["gps"].items())
     if "modbus" in st:
         m = st["modbus"]
         return f"modbus {m['device']} " + ", ".join(f"{t}[{b['start']}..]={b['values']}" for t, b in m.items() if t != "device")

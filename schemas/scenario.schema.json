@@ -197,6 +197,47 @@
             }
           },
           "description": "the other nodes on the device's CAN bus (S2-17); every frame the device sends is acknowledged"
+        },
+        "gps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uart"
+          ],
+          "properties": {
+            "uart": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6,
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode)"
+            },
+            "fix": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "lat": {
+                  "type": "number"
+                },
+                "lon": {
+                  "type": "number"
+                },
+                "alt": {
+                  "type": "number"
+                },
+                "sats": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 99
+                }
+              }
+            },
+            "every": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "seconds between fixes (virtual time), default 1"
+            }
+          },
+          "description": "an NMEA GPS receiver on a UART (S2-33): sends GGA and RMC sentences, logs what the firmware sends"
         }
       }
     }
@@ -273,6 +314,9 @@
             },
             {
               "$ref": "#/$defs/expect_modbus"
+            },
+            {
+              "$ref": "#/$defs/expect_gps"
             },
             {
               "$ref": "#/$defs/expect_file"
@@ -485,6 +529,28 @@
             }
           },
           "description": "put a file (8.3 name, root directory) on a storage part, e.g. a configuration the firmware reads"
+        },
+        "gps": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "lat": {
+              "type": "number"
+            },
+            "lon": {
+              "type": "number"
+            },
+            "alt": {
+              "type": "number"
+            },
+            "sats": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            }
+          },
+          "description": "move the simulated GPS receiver"
         }
       },
       "anyOf": [
@@ -531,6 +597,11 @@
         {
           "required": [
             "modbus"
+          ]
+        },
+        {
+          "required": [
+            "gps"
           ]
         },
         {
@@ -1231,6 +1302,34 @@
                 "maximum": 255
               },
               "description": "the first bytes of the frame's data"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_gps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gps"
+      ],
+      "properties": {
+        "gps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "received"
+          ],
+          "properties": {
+            "received": {
+              "type": "string",
+              "description": "regex: a line the firmware sent to the GPS"
             }
           }
         },
