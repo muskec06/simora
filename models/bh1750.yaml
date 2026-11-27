@@ -1,0 +1,8 @@
+# BH1750FVI ambient light sensor, I2C. Source: ROHM BH1750FVI datasheet rev. D, instruction set and measurement flow.
+name: bh1750
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x23, 0x5C]}
+inputs:
+  lux: {unit: lx, range: [0, 54612]}
+behaviour: bh1750.py:Bh1750

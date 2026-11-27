@@ -1,0 +1,6 @@
+# MCP4725 12-bit DAC with EEPROM, I2C. Source: Microchip DS22039D, section 6 (I2C commands) and figure 6-3.
+name: mcp4725
+version: 0.1.0
+bus:
+  i2c: {addresses: [0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67]}
+behaviour: mcp4725.py:Mcp4725
