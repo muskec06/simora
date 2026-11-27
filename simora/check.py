@@ -214,13 +214,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         if "analog" in st:
             from .engines.renode import adc_channel
             from .stm32gen import family_of
-            if not (board.get("engine") == "renode" and family_of(board.get("platform", "")) == "f4"):
-                problems.append(f"steps[{i}].analog: analog inputs need an STM32F4 board on Renode "
-                                "(platform stm32:STM32F4... or stm32f4.repl)")
+            fam = family_of(board.get("platform", ""))
+            if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4")):
+                problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1 or L4 board on Renode "
+                                "(platform stm32:STM32F4..., F1..., L4... or stm32f4.repl)")
             for pin in st["analog"]:
-                if adc_channel(pin) is None:
-                    problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the STM32F4 "
-                                    "(PA0-PA7, PB0-PB1, PC0-PC5)")
+                if adc_channel(pin, fam or "f4") is None:
+                    problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the {(fam or 'f4').upper()} "
+                                    "(F4, F1: PA0-PA7, PB0-PB1, PC0-PC5; L4: see simora/engines/renode.py L4_ADC)")
         if "link" in st and not has_net:
             problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
         if "ble" in st and "ble" not in services:

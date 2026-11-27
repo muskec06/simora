@@ -259,6 +259,10 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         elif kind == "adc" and name == "ADC1" and fam == "f4":
             w.add("adc1", f"Analog.SimoraStm32F4Adc @ sysbus {p['address']:#x}")
             w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
+        elif kind == "adc" and name == "ADC1" and fam in ("f1", "l4"):   # Stm32Adc.cs
+            w.add("adc1", f"Analog.SimoraStm32Adc @ sysbus {p['address']:#x}", f'layout: "{fam}"')
+            if irq_of(p, "GLOBAL") is not None:
+                w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "adc" and name == "ADC1" and fam == "g0":
             w.add("adc1", f"Analog.STM32G0_ADC @ sysbus {p['address']:#x}", "referenceVoltage: 3.3",
                   "externalEventFrequency: 1000")

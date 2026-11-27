@@ -60,6 +60,14 @@ def test_sleep_models():   # PWR with STANDBY and the RTC wake-up on every stand
         assert "pwr@0" in text   # PA0 is the WKUP pin
 
 
+def test_adc_models():   # F1 and L4 have no Renode ADC: Stm32Adc.cs, channel numbers by family (C-41)
+    from simora.engines.renode import adc_channel
+    assert 'SimoraStm32Adc @ sysbus 0x40012400' in block(generate("STM32F103C8"), "adc1")
+    l4 = block(generate("STM32L476RG"), "adc1")
+    assert "SimoraStm32Adc @ sysbus 0x50040000" in l4 and 'layout: "l4"' in l4
+    assert adc_channel("PA1", "f1") == 1 and adc_channel("PA1", "l4") == 6 and adc_channel("PB10", "l4") is None
+
+
 def test_f411_wiring():
     text = generate("STM32F411CE")
     # EXTI 5-9 and 10-15 share NVIC lines: one CombinedInput each, as on the chip

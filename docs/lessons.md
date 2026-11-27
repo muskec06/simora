@@ -501,3 +501,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The F1 PWR registers (CR.PDDS/CWUF/CSBF, CSR.WUF/SBF/EWUP) are the F4 ones: the F4 model needed only a switch to leave the RTC flag hook off
   (`rtcIsr: -1`), because the new RTC keeps its own state over the machine reset.
 - The F1 RTC has no sub-second or wake-up timer. Verino sets PRL to 39 (LSI 40 kHz) so the counter counts ms and the alarm is a 1 ms resolution timer.
+
+## F1 and L4 ADC (2026-11-27, S2-29)
+- The F1 ADC registers match the F4 ones except for the control bits (SWSTART 22, CAL/RSTCAL), and L4's ADC is a different block (ISR/CR/CFGR/SQR1,
+  ADEN/ADRDY handshake, ADCAL self-clears): one model, two layouts, kept apart by a constructor argument.
+- The first F1 run read 1635 mV for 1.65 V: Verino assumes 1.20 V for VREFINT on F1 (no factory reading), so the model must use 1.20 V, not 1.21 V.
+- L4's factory VREFINT_CAL is measured at VDDA = 3.0 V: the model's reading is 1.21 / 3.0 * 4095, not / 3.3 as on F4.

@@ -256,7 +256,7 @@ def test_analog_step_checks_pin_and_board(tmp_path):
     def esp(s):
         s["board"].update(engine="qemu", machine="esp32"); s["board"].pop("platform"); s["board"].pop("uart")
         s["steps"].append({"analog": {"PA1": 1.2}})
-    assert any("need an STM32F4 board" in p for p in problems_for(tmp_path, esp))
+    assert any("need an STM32F4, F1 or L4 board" in p for p in problems_for(tmp_path, esp))
 
 
 def test_pwm_measured_from_pin_edges(tmp_path):

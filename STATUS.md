@@ -87,6 +87,9 @@
 - S2-28: F1 sleep. `Stm32F1Rtc.cs` (32-bit counter, PRL/CNT/ALR in configuration mode, ALRF, state kept over reset) and the F4 PWR model reused
   for F1 (`rtcIsr: -1`, same CR/CSR bits). Verino's `vr::sleep` passes on a generated F103C8: spike `stm32-sleep`, 16 steps, with a twin;
   F4, L4, G0 still pass. Sleep now covers every stand-alone family.
+- S2-29: F1 and L4 ADC (`Stm32Adc.cs`, layouts "f1" and "l4": single software-started conversions, VREFINT, temperature sensor; L4 factory VREFINT_CAL
+  written at 0x1FFF75AA for VDDA 3.0 V, F1 VREFINT 1.20 V). `analog` steps and `adc_channel(pin, family)` cover F4, F1 and L4 (L4 pin table). Verino's
+  `examples/analog` passes on Blue Pill and Nucleo-L476RG with twins; F4 unchanged. Open: G0 `analog` step (Renode's own ADC model), AnalogStream outside F4.
 
 ## Open questions
 

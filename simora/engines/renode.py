@@ -32,6 +32,7 @@ STM32_CHANNEL_DMA = Path(__file__).with_name("Stm32ChannelDma.cs")
 STM32_FLASH = Path(__file__).with_name("Stm32Flash.cs")
 STM32_LP_PWR = Path(__file__).with_name("Stm32LpPwr.cs")
 STM32G0_RTC = Path(__file__).with_name("Stm32G0Rtc.cs")
+STM32_ADC = Path(__file__).with_name("Stm32Adc.cs")
 STM32F1_RTC = Path(__file__).with_name("Stm32F1Rtc.cs")
 STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
 STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
@@ -76,15 +77,16 @@ class Renode:
         if family:   # Simora's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC),
-                       "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC),
-                       "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR)}[family]:
-                if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
+                       "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC),
+                       "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC)}[family]:
+                if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self.cmd(f"include @{cs}")
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
             platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz")))
-            self.adc = family == "f4"
+            self.adc = family in ("f4", "f1", "l4")
+            self.family = family
         elif name in HAND_FILES or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
@@ -149,8 +151,10 @@ class Renode:
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
         self.cmd(f'macro reset "sysbus LoadELF @{firmware}"')
-        if getattr(self, "adc", False):   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
+        if getattr(self, "adc", False) and getattr(self, "family", "f4") == "f4":   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
+        elif getattr(self, "family", None) == "l4":   # RM0351: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
+            self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
             self.cmd(f"include @{CAN_BRIDGE}")
@@ -230,7 +234,7 @@ class Renode:
                     raise EngineError("Renode exited")
 
     def analog(self, name: str, volts: float):
-        ch = adc_channel(name)
+        ch = adc_channel(name, getattr(self, "family", "f4"))
         if ch is None or not getattr(self, "adc", False):
             raise EngineError(f"{name}: no ADC input on this board")
         self.cmd(f"sysbus.adc1 SetChannelVoltage {ch} {float(volts):.6f}")
@@ -339,8 +343,15 @@ def platform_copy(text: str, name: str, board: dict) -> str:
     return text
 
 
-def adc_channel(pin: str):
-    """STM32F4 ADC1 channel of a pin name, or None: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15."""
+# L4 (STM32L476) ADC1 input of a pin: RM0351 / datasheet alternate-function table (single-ended, ADC1).
+L4_ADC = {"PA0": 5, "PA1": 6, "PA2": 7, "PA3": 8, "PA4": 9, "PA5": 10, "PA6": 11, "PA7": 12, "PB0": 15, "PB1": 16,
+          "PC0": 1, "PC1": 2, "PC2": 3, "PC3": 4, "PC4": 13, "PC5": 14}
+
+
+def adc_channel(pin: str, family: str = "f4"):
+    """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC."""
+    if family == "l4":
+        return L4_ADC.get(pin)
     m = re.fullmatch(r"P([ABC])(\d{1,2})", pin)
     if not m:
         return None
