@@ -102,7 +102,7 @@ def test_l476():
     text = generate("STM32L476RG", systick_hz=80000000)
     assert "// simora-family: l4" in text and family_of("stm32:STM32L476RG") == "l4"
     assert "SimoraStm32L4Rcc" in block(text, "rcc") and "l4: true" in block(text, "iwdg")
-    assert "Memory.MappedMemory @ sysbus 0x40007000" in block(text, "pwr")              # VOSF reads 0
+    assert "SimoraStm32L4Pwr @ sysbus 0x40007000" in block(text, "pwr")                  # VOSF reads 0, STANDBY
     fc = block(text, "flash_controller")   # Stm32Flash.cs: ACR reads back, pages erase
     assert "SimoraStm32Flash @ sysbus 0x40022000" in fc and 'layout: "new"' in fc and "bank2Base: 0x8080000" in fc
     assert "size: 0x100000" in block(text, "flash") and "size: 0x18000" in block(text, "sram")

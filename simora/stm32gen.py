@@ -165,9 +165,9 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         w.add("pwr", f"Miscellaneous.SimoraStm32F4Pwr @ sysbus {periph['PWR']['address']:#x}")
     elif fam == "g0":
         w.add("rcc", f"Miscellaneous.SimoraStm32G0Rcc @ sysbus {rcc:#x}")
-    elif fam == "l4":   # PWR as memory: the HAL writes VOS and waits for SR2.VOSF to read 0
+    elif fam == "l4":   # Stm32L4Pwr.cs: VOS/VOSF as the HAL expects, STANDBY with its wake-up sources
         w.add("rcc", f"Miscellaneous.SimoraStm32L4Rcc @ sysbus {rcc:#x}")
-        w.add("pwr", f"Memory.MappedMemory @ sysbus {periph['PWR']['address']:#x}", "size: 0x400")
+        w.add("pwr", f"Miscellaneous.SimoraStm32L4Pwr @ sysbus {periph['PWR']['address']:#x}")
     else:
         w.add("rcc", f"Miscellaneous.SimoraStm32F1Rcc @ sysbus {rcc:#x}")
     w.add("iwdg", f"Timers.SimoraStm32Iwdg @ sysbus {periph['IWDG']['address']:#x}",
@@ -261,11 +261,11 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             w.add("adc1", f"Analog.STM32G0_ADC @ sysbus {p['address']:#x}", "referenceVoltage: 3.3",
                   "externalEventFrequency: 1000")
             w.irq("adc1", "", irq_of(p, "GLOBAL"))
-        elif kind == "rtc" and fam == "f4":
+        elif kind == "rtc" and fam in ("f4", "l4"):   # the L4 RTC has the F4 register layout
             w.add("rtc", f"Timers.STM32F4_RTC @ sysbus {p['address']:#x}")
-            w.link("rtc", "AlarmIRQ", "exti@17")
-            w.link("rtc", "WakeupIRQ", "exti@22")
-            w.link("rtc", "WakeupIRQ", "pwr@1")   # STANDBY wake-up (Stm32F4Pwr.cs)
+            w.link("rtc", "AlarmIRQ", "exti@17" if fam == "f4" else "exti@18")
+            w.link("rtc", "WakeupIRQ", "exti@22" if fam == "f4" else "exti@20")
+            w.link("rtc", "WakeupIRQ", "pwr@1")   # STANDBY wake-up (Stm32F4Pwr.cs, Stm32L4Pwr.cs)
         elif kind == "crc" and fam == "f4":
             w.add("crc", f"CRC.STM32_CRC @ sysbus {p['address']:#x}", "series: STM32Series.F4")
         elif kind == "rng" and fam == "f4":
@@ -298,7 +298,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             # F1 has no AF numbers: Renode's F1 port takes the timer number in their place.
             w.link(t, ch, f"gpioPort{pm.group(1)}#{int(pm.group(2)):02d}@{num if fam == 'f1' else af}")
             pin_links[(pm.group(1), int(pm.group(2)))].append(f"{t}@{ch}")
-    if fam == "f4":   # PA0 is also the WKUP pin of STANDBY
+    if fam in ("f4", "l4"):   # PA0 is also the WKUP pin of STANDBY (WKUP1 on L4)
         pin_links[("A", 0)].append("pwr@0")
     for (port, pin), targets in sorted(pin_links.items()):
         for target in targets:

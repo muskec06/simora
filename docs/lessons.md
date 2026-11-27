@@ -484,3 +484,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - That check also found a real firmware bug on L4: `FLASH_BANK2_BASE` is not defined for the L476 headers, so the
   bank-2 branch compiled away and the page index was taken in bank 1. The dual-bank test is now the flash size.
 - A scenario step that follows another on the same UART needs `new: false` when the lines arrive together.
+
+## L4 sleep (2026-11-27, S2-26)
+- The L4 RTC has the F4 register layout, so Renode's `STM32F4_RTC` serves it unchanged; only the EXTI lines differ
+  (alarm 18, wake-up 20). Check a register map before writing a model: the PWR model was the only new piece.
+- Renode ships one STM32 RTC model. G0 (RTC v3: ICSR, SR, SCR) and F1 (counter RTC, alarm only) each need their own.
+- STOP is only a WFI in the simulator, so the clock restore after it is checked by reading the RM, not by a scenario.
