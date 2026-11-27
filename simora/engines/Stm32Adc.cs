@@ -1,6 +1,8 @@
-// Simora: STM32F1 and STM32L4 ADC1 for Renode, which has neither. Loaded with `include @Stm32Adc.cs`:
+// Simora: STM32F1, STM32L4 and STM32G0 ADC1 for Renode (it has no F1 or L4 ADC, and its G0 model does not keep the
+// sampling-time bits the HAL reads back). Loaded with `include @Stm32Adc.cs`:
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x40012400       layout: "f1"   (RM0008 chapter 11)
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x50040000       layout: "l4"   (RM0351 chapter 18, ADC1 + common registers)
+//   adc1: Analog.SimoraStm32Adc @ sysbus 0x40012400       layout: "g0"   (RM0444 chapter 15)
 // Single, software-started regular conversions as STM32Cube's HAL does them, the first channel of the sequence only,
 // 12, 10, 8 or 6 bit (L4), right or left aligned. Channel voltages come from the scenario (SetChannelVoltage), the
 // internal channels are VREFINT (1.21 V) and the temperature sensor (25 C), each only while its enable bit is set.
@@ -8,6 +10,8 @@
 //       Channels: 16 temperature, 17 VREFINT (CR2.TSVREFE).
 //   l4: CR.ADCAL finishes at once, ADEN sets ISR.ADRDY, ADDIS clears both, ADSTART converts (SQR1 SQ1) and sets ISR.EOC and
 //       EOS; DEEPPWD and ADVREGEN are kept as written. Channels: 0 VREFINT (CCR.VREFEN), 17 temperature (CCR.TSEN).
+//   g0: as l4 (no DEEPPWD), the channel is SQ1 (the low nibble of CHSELR) when CFGR1.CHSELRMOD is set, else the lowest set bit of CHSELR, ISR.CCRDY is set after every
+//       configuration write, ADCAL also sets ISR.EOCAL. Channels: 12 temperature (CCR.TSEN), 13 VREFINT (CCR.VREFEN).
 // Not modelled: scan and continuous sequences, injected channels, external triggers, DMA, watchdogs, oversampling.
 using System;
 using Antmicro.Renode.Core;
@@ -20,7 +24,8 @@ namespace Antmicro.Renode.Peripherals.Analog
     {
         public SimoraStm32Adc(IMachine machine, string layout = "f1")
         {
-            l4 = layout == "l4";
+            g0 = layout == "g0";
+            l4 = layout == "l4" || g0;
             IRQ = new GPIO();
             Reset();
         }
@@ -44,9 +49,10 @@ namespace Antmicro.Renode.Peripherals.Analog
         public void Reset()
         {
             isr = ier = cr = cfgr = sr1 = cr1 = cr2 = sqr1 = sqr3 = dr = ccr = 0;
-            if(l4) { cr = DeepPwd; }
+            smpr = chselr = cfgr2 = 0;
+            if(l4 && !g0) { cr = DeepPwd; }
             Array.Clear(volts_, 0, volts_.Length);
-            int ts = l4 ? 17 : 16, vref = l4 ? 0 : 17;
+            int ts = g0 ? 12 : l4 ? 17 : 16, vref = g0 ? 13 : l4 ? 0 : 17;
             volts_[ts] = 0.76;     // temperature sensor at 25 C (V25, datasheet typical)
             volts_[vref] = l4 ? 1.21 : 1.20;   // VREFINT typical (F1 datasheet 1.20 V, which Verino assumes: no factory reading)
             IRQ.Unset();
@@ -62,6 +68,9 @@ namespace Antmicro.Renode.Peripherals.Analog
                     case 0x04: return ier;
                     case 0x08: return cr;
                     case 0x0C: return cfgr;
+                    case 0x10: return cfgr2;
+                    case 0x14: return smpr;
+                    case 0x28: return chselr;
                     case 0x30: return sqr1;
                     case 0x40: isr &= ~(Eoc | Eos); UpdateIrq(); return dr;
                     case 0x308: return ccr;
@@ -88,7 +97,10 @@ namespace Antmicro.Renode.Peripherals.Analog
                     case 0x00: isr &= ~value; UpdateIrq(); break;   // write 1 to clear
                     case 0x04: ier = value; UpdateIrq(); break;
                     case 0x08: WriteCrL4(value); break;
-                    case 0x0C: cfgr = value; break;
+                    case 0x0C: cfgr = value; CfgDone(); break;
+                    case 0x10: cfgr2 = value; CfgDone(); break;
+                    case 0x14: smpr = value; CfgDone(); break;
+                    case 0x28: chselr = value; CfgDone(); break;
                     case 0x30: sqr1 = value; break;
                     case 0x308: ccr = value; break;
                 }
@@ -110,9 +122,21 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
         }
 
+        private void CfgDone()
+        {
+            if(g0)
+            {
+                isr |= CcRdy;
+            }
+        }
+
         private void WriteCrL4(uint value)
         {
             var old = cr;
+            if((value & AdCal) != 0 && g0)
+            {
+                isr |= EoCal;
+            }
             cr = (value & ~(AdCal | AdStart | AdStop | AdDis)) | (old & AdEn);
             if((value & AdEn) != 0 && (old & AdEn) == 0)
             {
@@ -155,7 +179,21 @@ namespace Antmicro.Renode.Peripherals.Analog
         private void ConvertL4()
         {
             var channel = (int)((sqr1 >> 6) & 0x1F);
-            var internalOn = !(channel == 0 && (ccr & VrefEn) == 0) && !(channel == 17 && (ccr & TsEn) == 0);
+            var vref = g0 ? 13 : 0;
+            var ts = g0 ? 12 : 17;
+            if(g0 && (cfgr & (1u << 21)) != 0)   // CHSELRMOD = 1: SQ1 is the low nibble of CHSELR
+            {
+                channel = (int)(chselr & 0xF);
+            }
+            else if(g0)
+            {
+                channel = 0;
+                while(channel < 19 && (chselr & (1u << channel)) == 0)
+                {
+                    channel++;
+                }
+            }
+            var internalOn = !(channel == vref && (ccr & VrefEn) == 0) && !(channel == ts && (ccr & TsEn) == 0);
             var bits = 12 - 2 * (int)((cfgr >> 3) & 3);   // RES: 12, 10, 8, 6 bit
             dr = Sample(channel, bits, (cfgr & (1u << 5)) != 0, internalOn);
             isr |= Eoc | Eos | EoSmp;
@@ -176,10 +214,12 @@ namespace Antmicro.Renode.Peripherals.Analog
 
         private const uint F1Adon = 1, F1Cal = 1u << 2, F1RstCal = 1u << 3, F1Align = 1u << 11, F1SwStart = 1u << 22, F1TsVrefe = 1u << 23;
         private const uint F1Eoc = 1u << 1, F1Strt = 1u << 4, F1EocIe = 1u << 5;
+        private const uint CcRdy = 1u << 13, EoCal = 1u << 11;
         private const uint AdRdy = 1, EoSmp = 1u << 1, Eoc = 1u << 2, Eos = 1u << 3;
         private const uint AdEn = 1, AdDis = 1u << 1, AdStart = 1u << 2, AdStop = 1u << 4, AdCal = 1u << 31, DeepPwd = 1u << 29;
         private const uint VrefEn = 1u << 22, TsEn = 1u << 23;
-        private readonly bool l4;
+        private readonly bool l4, g0;
+        private uint smpr, chselr, cfgr2;
         private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr3, dr, ccr;
         private readonly double[] volts_ = new double[19];
     }

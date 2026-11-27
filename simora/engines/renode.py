@@ -76,7 +76,7 @@ class Renode:
         generated = str(platform).startswith("stm32:")
         if family:   # Simora's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC),
-                       "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC),
+                       "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC),
                        "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC)}[family]:
                 if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
@@ -85,7 +85,7 @@ class Renode:
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
             platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz")))
-            self.adc = family in ("f4", "f1", "l4")
+            self.adc = family in ("f4", "f1", "l4", "g0")
             self.family = family
         elif name in HAND_FILES or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
@@ -153,7 +153,7 @@ class Renode:
         self.cmd(f'macro reset "sysbus LoadELF @{firmware}"')
         if getattr(self, "adc", False) and getattr(self, "family", "f4") == "f4":   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
-        elif getattr(self, "family", None) == "l4":   # RM0351: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
+        elif getattr(self, "family", None) in ("l4", "g0"):   # RM0351, RM0444: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
@@ -352,6 +352,8 @@ def adc_channel(pin: str, family: str = "f4"):
     """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC."""
     if family == "l4":
         return L4_ADC.get(pin)
+    if family == "g0":   # STM32G071: PA0-7 -> 0-7, PB0-2 -> 8-10, PB7 -> 11
+        return {"PB0": 8, "PB1": 9, "PB2": 10, "PB7": 11}.get(pin, int(pin[2:]) if re.fullmatch(r"PA[0-7]", pin) else None)
     m = re.fullmatch(r"P([ABC])(\d{1,2})", pin)
     if not m:
         return None

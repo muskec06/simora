@@ -65,6 +65,9 @@ def test_adc_models():   # F1 and L4 have no Renode ADC: Stm32Adc.cs, channel nu
     assert 'SimoraStm32Adc @ sysbus 0x40012400' in block(generate("STM32F103C8"), "adc1")
     l4 = block(generate("STM32L476RG"), "adc1")
     assert "SimoraStm32Adc @ sysbus 0x50040000" in l4 and 'layout: "l4"' in l4
+    g0 = block(generate("STM32G071RB"), "adc1")
+    assert "SimoraStm32Adc @ sysbus 0x40012400" in g0 and 'layout: "g0"' in g0
+    assert adc_channel("PB1", "g0") == 9 and adc_channel("PA1", "g0") == 1 and adc_channel("PA9", "g0") is None
     assert adc_channel("PA1", "f1") == 1 and adc_channel("PA1", "l4") == 6 and adc_channel("PB10", "l4") is None
 
 

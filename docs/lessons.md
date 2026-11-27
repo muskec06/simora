@@ -507,3 +507,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   ADEN/ADRDY handshake, ADCAL self-clears): one model, two layouts, kept apart by a constructor argument.
 - The first F1 run read 1635 mV for 1.65 V: Verino assumes 1.20 V for VREFINT on F1 (no factory reading), so the model must use 1.20 V, not 1.21 V.
 - L4's factory VREFINT_CAL is measured at VDDA = 3.0 V: the model's reading is 1.21 / 3.0 * 4095, not / 3.3 as on F4.
+
+
+## G0 ADC (2026-11-27, S2-30)
+- Renode's G0 ADC accepted the HAL's writes but returned 0 for the sampling-time register, so HAL_ADC_Init failed and the app died with "Core start failed"
+  and no other message. `SIMORA_RENODE_NOISY=adc1` showed the last access (the read-back). When a model keeps only some bits, write one that keeps them all.
+- G0 HAL puts the ADC in CHSELRMOD sequencer mode: CHSELR is a list of nibbles (0xF ends it), not a bit per channel; the first conversion channel is the low nibble.
