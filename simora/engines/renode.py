@@ -36,6 +36,7 @@ STM32_ADC = Path(__file__).with_name("Stm32Adc.cs")
 STM32F1_RTC = Path(__file__).with_name("Stm32F1Rtc.cs")
 STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
 STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
+STM32_TIMER = Path(__file__).with_name("Stm32Timer.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
@@ -82,6 +83,7 @@ class Renode:
                 if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self.cmd(f"include @{cs}")
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
+            self.cmd(f"include @{STM32_TIMER}")   # timers with encoder and external clock modes
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
             platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz")))

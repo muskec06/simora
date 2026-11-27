@@ -546,3 +546,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 
 ## Device models with 16-bit registers (2026-11-27, S2-41)
 - Renode's bridge reads a block, QEMU's bridge one byte at a time: a model that returns the register's two bytes per call returned the high byte twice on QEMU. Keep a byte index that runs on until the next write.
+
+## Subclassing Renode peripherals (2026-11-27, S2-43)
+- The stock `STM32_Timer` has public `OnGPIO`, `ReadDoubleWord` and `WriteDoubleWord`, but reflection's `IsVirtual` is true only because they implement interfaces: they are sealed in practice. A subclass hides them with `new` and lists the interfaces again (`IGPIOReceiver`, `IDoubleWordPeripheral`); the bus and the platform loader dispatch through the interfaces, so the subclass is called.
+- Slave modes need the internal clock off: `Enabled = false` after every write of CR1, SMCR or EGR when CEN is set and SMS counts the pins. Without it the timer free-ran (38 000 counts a second in a pulse counter).
+- Trigger select values (RM0383 SMCR.TS): 4 = TI1F_ED, 5 = TI1FP1, 6 = TI2FP2, 7 = ETRF. HAL's `TIM_TS_TI1F_ED` is 0x04 << 4, not 5.
+- To read the shape of a Renode class without its source: run `renode --disable-gui -e 'i @script.py'` with an IronPython script that writes to a file (`print` goes to the monitor, not to stdout), and look at `GetMethods`, `GetFields`, `GetConstructors` of the type.

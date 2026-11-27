@@ -16,7 +16,7 @@ gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x50000000, +0x400>
 gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x50000800, +0x400>
     [0-15] -> exti@[0-15]
 
-timer2: Timers.STM32_Timer @ sysbus 0x40000000
+timer2: Timers.SimoraStm32Timer @ sysbus 0x40000000
     frequency: 10000000
 """
 
