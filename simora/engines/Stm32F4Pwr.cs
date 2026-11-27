@@ -3,6 +3,7 @@
 // the next SysTick woke it as from a plain sleep, so vr::sleep::deep() returned. renode.py loads this file
 // with `include @Stm32F4Pwr.cs` and puts it in a copy of the platform:
 //   pwr: Miscellaneous.SimoraStm32F4Pwr @ sysbus 0x40007000
+// (STM32F1 has the same CR/CSR bits: the PWR of the F1 platform is this class with rtcIsr: -1.)
 // with input 0 = WKUP pin (PA0) and input 1 = RTC wake-up (WakeupIRQ, also to EXTI 22).
 //
 // STANDBY: at WFI with CR.PDDS and SCB SCR.SLEEPDEEP set, the core is halted (nothing runs, interrupts
@@ -23,9 +24,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class SimoraStm32F4Pwr : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver
     {
-        public SimoraStm32F4Pwr(IMachine machine)
+        public SimoraStm32F4Pwr(IMachine machine, long rtcIsr = 0x0C)
         {
             this.machine = machine;
+            this.rtcIsr = rtcIsr;
             Reset();
         }
 
@@ -112,12 +114,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     break;
                 }
             }
-            if(machine.TryGetByName("sysbus.rtc", out IBusPeripheral rtc))
+            if(rtcIsr >= 0 && machine.TryGetByName("sysbus.rtc", out IBusPeripheral rtc))
             {
-                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rtc, (v, off) => off == RtcIsr && keepWutf ? v | RtcWutf : v);
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rtc, (v, off) => off == rtcIsr && keepWutf ? v | RtcWutf : v);
                 machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rtc, (v, off) =>
                 {
-                    if(off == RtcIsr && (v & RtcWutf) == 0)
+                    if(off == rtcIsr && (v & RtcWutf) == 0)
                     {
                         keepWutf = false;   // rc_w0: the firmware cleared the flag
                     }
@@ -165,7 +167,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint CsrWuf = 1u << 0, CsrSbf = 1u << 1, CsrEwup = 1u << 8, CsrBre = 1u << 9, CsrVosRdy = 1u << 14;
         private const ulong ScbScr = 0xE000ED10;
         private const uint ScrSleepDeep = 1u << 2;
-        private const long RtcIsr = 0x0C;
+        private readonly long rtcIsr;   // -1: the RTC keeps its flags over the reset itself (F1)
         private const uint RtcWutf = 1u << 10;
     }
 }

@@ -496,3 +496,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   uses the old count (the first sleep ended after 0 ms). Setting `Value` above the old limit throws.
 - Renode's `Frequency` is `ulong` and the ternary of `uint` and `long` does not compile: cast both sides.
 - The G0 RTC wake-up is a direct EXTI line (19): no rising-edge register, the mask alone arms it.
+
+## F1 sleep (2026-11-27, S2-28)
+- The F1 PWR registers (CR.PDDS/CWUF/CSBF, CSR.WUF/SBF/EWUP) are the F4 ones: the F4 model needed only a switch to leave the RTC flag hook off
+  (`rtcIsr: -1`), because the new RTC keeps its own state over the machine reset.
+- The F1 RTC has no sub-second or wake-up timer. Verino sets PRL to 39 (LSI 40 kHz) so the counter counts ms and the alarm is a 1 ms resolution timer.

@@ -32,6 +32,7 @@ STM32_CHANNEL_DMA = Path(__file__).with_name("Stm32ChannelDma.cs")
 STM32_FLASH = Path(__file__).with_name("Stm32Flash.cs")
 STM32_LP_PWR = Path(__file__).with_name("Stm32LpPwr.cs")
 STM32G0_RTC = Path(__file__).with_name("Stm32G0Rtc.cs")
+STM32F1_RTC = Path(__file__).with_name("Stm32F1Rtc.cs")
 STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
 STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
@@ -75,9 +76,9 @@ class Renode:
         if family:   # Simora's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC),
-                       "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH),
+                       "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR)}[family]:
-                if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
+                if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self.cmd(f"include @{cs}")
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             name = f"{platform[6:].upper()}.repl"

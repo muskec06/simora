@@ -48,6 +48,18 @@ def test_f103():
     assert "STMCAN" in block(text, "can1")   # the bxCAN Renode's own F103 file leaves out
 
 
+def test_sleep_models():   # PWR with STANDBY and the RTC wake-up on every stand-alone family but F4's own (C-40b/c)
+    f1 = generate("STM32F103C8")
+    assert "SimoraStm32F4Pwr @ sysbus 0x40007000" in block(f1, "pwr") and "rtcIsr: -1" in block(f1, "pwr")
+    rtc = block(f1, "rtc")
+    assert "SimoraStm32F1Rtc @ sysbus 0x40002800" in rtc and "exti@17" in rtc and "pwr@1" in rtc
+    g0 = generate("STM32G071RB")
+    assert "SimoraStm32LpPwr" in block(g0, "pwr") and "rtcIsr: -1" in block(g0, "pwr")
+    assert "SimoraStm32G0Rtc @ sysbus 0x40002800" in block(g0, "rtc") and "pwr@1" in block(g0, "rtc")
+    for text in (f1, g0):
+        assert "pwr@0" in text   # PA0 is the WKUP pin
+
+
 def test_f411_wiring():
     text = generate("STM32F411CE")
     # EXTI 5-9 and 10-15 share NVIC lines: one CombinedInput each, as on the chip

@@ -171,6 +171,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         w.add("pwr", f"Miscellaneous.SimoraStm32LpPwr @ sysbus {periph['PWR']['address']:#x}")
     else:
         w.add("rcc", f"Miscellaneous.SimoraStm32F1Rcc @ sysbus {rcc:#x}")
+        w.add("pwr", f"Miscellaneous.SimoraStm32F4Pwr @ sysbus {periph['PWR']['address']:#x}", "rtcIsr: -1")   # same CR/CSR bits
     w.add("iwdg", f"Timers.SimoraStm32Iwdg @ sysbus {periph['IWDG']['address']:#x}",
           f"frequency: {40000 if fam == 'f1' else 32000}", *(["g0: true"] if fam == "g0" else []),
           *(["f1: true"] if fam == "f1" else []), *(["l4: true"] if fam == "l4" else []))
@@ -267,6 +268,11 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             w.link("rtc", "AlarmIRQ", "exti@17" if fam == "f4" else "exti@18")
             w.link("rtc", "WakeupIRQ", "exti@22" if fam == "f4" else "exti@20")
             w.link("rtc", "WakeupIRQ", "pwr@1")   # STANDBY wake-up (Stm32F4Pwr.cs, Stm32LpPwr.cs)
+        elif kind == "rtc" and fam == "f1":   # counter RTC with an alarm: Stm32F1Rtc.cs
+            w.add("rtc", f"Timers.SimoraStm32F1Rtc @ sysbus {p['address']:#x}")
+            w.irq("rtc", "IRQ", irq_of(p, "ALARM"))
+            w.link("rtc", "IRQ", "exti@17")
+            w.link("rtc", "IRQ", "pwr@1")
         elif kind == "rtc" and fam == "g0":   # RTC v3: Stm32G0Rtc.cs; the line also wakes STANDBY (Stm32LpPwr.cs)
             w.add("rtc", f"Timers.SimoraStm32G0Rtc @ sysbus {p['address']:#x}")
             w.irq("rtc", "IRQ", irq_of(p, "WKUP"))
@@ -303,7 +309,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             # F1 has no AF numbers: Renode's F1 port takes the timer number in their place.
             w.link(t, ch, f"gpioPort{pm.group(1)}#{int(pm.group(2)):02d}@{num if fam == 'f1' else af}")
             pin_links[(pm.group(1), int(pm.group(2)))].append(f"{t}@{ch}")
-    if fam in ("f4", "l4", "g0"):   # PA0 is also the WKUP pin of STANDBY (WKUP1 on L4 and G0)
+    if fam in ("f1", "f4", "l4", "g0"):   # PA0 is also the WKUP pin of STANDBY (WKUP1 on L4 and G0)
         pin_links[("A", 0)].append("pwr@0")
     for (port, pin), targets in sorted(pin_links.items()):
         for target in targets:
