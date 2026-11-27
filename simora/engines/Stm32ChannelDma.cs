@@ -6,6 +6,7 @@
 //   SPI (bases in `spi`)          DR:  TX when CR2.TXDMAEN and SR.TXE, RX when CR2.RXDMAEN and SR.RXNE
 //   USART v1/v2 (bases in `usart`) DR: TX when CR3.DMAT and SR.TXE, RX when CR3.DMAR and SR.RXNE
 //   USART v3+ (bases in `usart3`) TDR / RDR: TX when CR3.DMAT and ISR.TXE, RX when CR3.DMAR and ISR.RXNE
+//   ADC (`adc` F1: DR 0x4C, CR2.DMA and SR.EOC; `adc2` L4 and G0: DR 0x40, CFGR.DMAEN and ISR.EOC): RX
 // Other peripheral addresses and memory-to-memory move at once. Normal and circular mode, CNDTR counting down,
 // PINC/MINC, PSIZE/MSIZE, HTIF/TCIF/GIF with their interrupts (outputs 0.. = channel 1..), IFCR, EN kept set at
 // the end of a normal transfer (as on the chip). Channels are serviced when enabled and then every 50 us of
@@ -24,7 +25,7 @@ namespace Antmicro.Renode.Peripherals.DMA
 {
     public class SimoraStm32ChannelDma : IDoubleWordPeripheral, IKnownSize, INumberedGPIOOutput, IGPIOReceiver
     {
-        public SimoraStm32ChannelDma(IMachine machine, int channels = 7, string spi = "", string usart = "", string usart3 = "", string adc = "")
+        public SimoraStm32ChannelDma(IMachine machine, int channels = 7, string spi = "", string usart = "", string usart3 = "", string adc = "", string adc2 = "")
         {
             this.machine = machine;
             count = Math.Max(1, Math.Min(8, channels));
@@ -32,6 +33,7 @@ namespace Antmicro.Renode.Peripherals.DMA
             usartBases = Parse(usart);
             usart3Bases = Parse(usart3);
             adcBases = Parse(adc);
+            adc2Bases = Parse(adc2);
             var c = new Dictionary<int, IGPIO>();
             chans = new Channel[count];
             for(var i = 0; i < count; i++)
@@ -224,6 +226,13 @@ namespace Antmicro.Renode.Peripherals.DMA
                     return (bus.ReadDoubleWord(b + 0x08) & 0x100) != 0 && (bus.ReadDoubleWord(b) & 2) != 0;
                 }
             }
+            foreach(var b in adc2Bases)   // STM32L4 and G0 ADC: DR at 0x40, CFGR.DMAEN (bit 0) and ISR.EOC (bit 2)
+            {
+                if(par == b + 0x40 && !toPeripheral)
+                {
+                    return (bus.ReadDoubleWord(b + 0x0C) & 1) != 0 && (bus.ReadDoubleWord(b) & 4) != 0;
+                }
+            }
             return null;
         }
 
@@ -286,7 +295,7 @@ namespace Antmicro.Renode.Peripherals.DMA
         private readonly IMachine machine;
         private readonly int count;
         private readonly Channel[] chans;
-        private readonly uint[] spiBases, usartBases, usart3Bases, adcBases;
+        private readonly uint[] spiBases, usartBases, usart3Bases, adcBases, adc2Bases;
         private readonly LimitTimer tick;
         private uint cselr;
     }

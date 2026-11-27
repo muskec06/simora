@@ -14,7 +14,10 @@
 //       configuration write, ADCAL also sets ISR.EOCAL. Channels: 12 temperature (CCR.TSEN), 13 VREFINT (CCR.VREFEN).
 // F1 only: with CR2.EXTTRIG and EXTSEL = 100 (TIM3_TRGO) one conversion per update event of TIM3 (the period from its PSC and
 // ARR, the clock from TimerHz); the channel DMA reads DR as 16 bit (Stm32ChannelDma.cs asks when CR2.DMA and SR.EOC).
-// Not modelled: scan and continuous sequences, injected channels, other triggers, the L4 and G0 triggers, watchdogs, oversampling.
+// L4 and G0: with CFGR.EXTEN != 0 ADSTART arms the ADC instead of converting; EXTSEL = TIM3_TRGO (L4 0100, G0 011) or TIM2_TRGO
+// (L4 1011, G0 010) then gives one conversion per update event of that timer, as on F1; ADSTP, ADDIS and a new ADSTART disarm or
+// re-arm. The channel DMA reads DR when CFGR.DMAEN and ISR.EOC.
+// Not modelled: scan and continuous sequences, injected channels, other triggers, watchdogs, oversampling.
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
@@ -74,6 +77,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             poll.Enabled = false;
             poll.Limit = 1000;
             running = false;
+            armed = false;
         }
 
         public uint ReadDoubleWord(long offset)
@@ -150,12 +154,12 @@ namespace Antmicro.Renode.Peripherals.Analog
         {
             if(running && (++count & 0xFF) != 0)
             {
-                ConvertF1();
+                ConvertTriggered();
                 return;
             }
             var bus = machine.SystemBus;
-            const ulong timer = 0x40000400UL;
-            if((bus.ReadDoubleWord(timer) & 1) == 0)
+            var timer = TriggerTimer();
+            if(timer == 0 || (bus.ReadDoubleWord(timer) & 1) == 0)
             {
                 running = false;
                 poll.Limit = 1000;
@@ -165,7 +169,40 @@ namespace Antmicro.Renode.Peripherals.Analog
             var arr = bus.ReadDoubleWord(timer + 0x2C);
             poll.Limit = (ulong)Math.Max(5.0, Math.Round((psc + 1.0) * (arr + 1.0) * 1e6 / TimerHz));
             running = true;
-            ConvertF1();
+            ConvertTriggered();
+        }
+
+        // The timer that drives the armed ADC: F1 always TIM3; L4 and G0 by EXTSEL (TIM3 0x40000400, TIM2 0x40000000), 0 for others.
+        private ulong TriggerTimer()
+        {
+            if(!l4)
+            {
+                return 0x40000400UL;
+            }
+            var sel = g0 ? (cfgr >> 6) & 7 : (cfgr >> 6) & 15;
+            if(sel == (g0 ? 3u : 4u)) { return 0x40000400UL; }
+            if(sel == (g0 ? 2u : 11u)) { return 0x40000000UL; }
+            return 0;
+        }
+
+        private void ConvertTriggered()
+        {
+            if(l4)
+            {
+                ConvertL4();
+            }
+            else
+            {
+                ConvertF1();
+            }
+        }
+
+        private void Rearm()
+        {
+            // L4 and G0: armed = ADSTART given while EXTEN != 0 and the ADC enabled; started again at the next look at the timer
+            poll.Enabled = l4 && armed && (cr & AdEn) != 0 && TriggerTimer() != 0;
+            running = false;
+            poll.Limit = 1000;
         }
 
         private void CfgDone()
@@ -193,11 +230,24 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 cr &= ~AdEn;
                 isr &= ~AdRdy;
+                armed = false;
+            }
+            if((value & AdStop) != 0)
+            {
+                armed = false;
             }
             if((value & AdStart) != 0 && (cr & AdEn) != 0)
             {
-                ConvertL4();
+                if((cfgr & (3u << 10)) != 0)   // EXTEN: hardware trigger
+                {
+                    armed = true;
+                }
+                else
+                {
+                    ConvertL4();
+                }
             }
+            Rearm();
             UpdateIrq();
         }
 
@@ -266,7 +316,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private const uint VrefEn = 1u << 22, TsEn = 1u << 23;
         private readonly IMachine machine;
         private readonly LimitTimer poll;
-        private bool running;
+        private bool running, armed;
         private uint count;
         private readonly bool l4, g0;
         private uint smpr, chselr, cfgr2;

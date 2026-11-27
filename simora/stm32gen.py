@@ -252,7 +252,8 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
             hexes = lambda xs: " ".join(f"{a:#x}" for a in sorted(xs))
             w.add(low, f"DMA.SimoraStm32ChannelDma @ sysbus {p['address']:#x}", f"channels: {max(chans)}",
                   f'spi: "{hexes(spis)}"', f'usart: "{hexes(old_ip)}"', f'usart3: "{hexes(new_ip)}"',
-                  f'adc: "{hexes([q["address"] for n, q in periph.items() if fam == "f1" and n == "ADC1"])}"')
+                  f'adc: "{hexes([q["address"] for n, q in periph.items() if fam == "f1" and n == "ADC1"])}"',
+                  f'adc2: "{hexes([q["address"] for n, q in periph.items() if fam in ("l4", "g0") and n == "ADC1"])}"')
             for ch in chans:
                 w.irq(low, ch - 1, irq_of(p, f"CH{ch}"))
         elif kind == "dmamux":   # routing only: the channel DMA reads requests from the peripherals

@@ -151,6 +151,9 @@ def test_channel_dma():
     assert 'usart3: ""' in f1 and "0 -> nvic@11" in f1
     assert 'adc: "0x40012400"' in f1 and "TimerHz: 72000000" in block(generate("STM32F103C8", 72000000), "adc1")   # S2-44: ADC1 requests and trigger
     assert 'adc: ""' in block(generate("STM32G071RB"), "dma1")
+    assert 'adc2: "0x40012400"' in block(generate("STM32G071RB"), "dma1")   # S2-51: G0 and L4 ADC1 requests (DR 0x40, CFGR.DMAEN)
+    assert 'adc2: "0x50040000"' in block(generate("STM32L476RG"), "dma1")
+    assert 'adc2: ""' in block(generate("STM32F103C8"), "dma1")
     g0 = generate("STM32G071RB")
     d = block(g0, "dma1")
     assert 'usart: ""' in d and 'usart3: "0x40004400 0x40004800 0x40004c00 0x40013800"' in d
