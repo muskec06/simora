@@ -4,6 +4,9 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"   # nightly: every scenario and its twin on the default branch, plus the driver evidence check
 
 env:
   RENODE_VERSION: 1.17.0
@@ -59,6 +62,7 @@ jobs:
         run: |
           export QEMU_XTENSA="$HOME/.cache/simora/qemu/build/qemu-system-xtensa"
           export VERINO_DIR="$GITHUB_WORKSPACE/verino" VERINO_DRIVERS_DIR="$GITHUB_WORKSPACE/verino-drivers"
+          python3 checks/driver_evidence.py
           python3 checks/verino_examples.py
           for s in spikes/bme280 ; do sh $s/check.sh; done
           DMA=1 sh spikes/renode-stm32/run.sh

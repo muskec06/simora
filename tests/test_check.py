@@ -328,3 +328,17 @@ def test_dac_expectation(tmp_path):
         good(s)
         s["steps"] = [{"expect": {"dac": {"pin": "GPIO25"}}}]
     assert problems_for(tmp_path, empty)
+
+
+def test_driver_evidence_flags_a_missing_scenario(tmp_path):
+    import importlib.util
+    import json
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("driver_evidence", Path(__file__).resolve().parents[1] / "checks" / "driver_evidence.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    lib = tmp_path / "drivers" / "demo"
+    lib.mkdir(parents=True)
+    (lib / "library.json").write_text(json.dumps({"verino": {"level": "sim", "sim": [
+        {"example": "nowhere", "scenario": "scenario.yaml", "models": {}}]}}))
+    assert any("not found" in p for p in mod.check(tmp_path, tmp_path))
