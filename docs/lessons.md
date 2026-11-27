@@ -540,3 +540,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A peripheral that the DMA reads with PSIZE = 16 bit needs `IWordPeripheral`; without it Renode logs "Word read isn't supported", returns 0 and never clears EOC, so the stream stalls and the log floods (a 0.1 s run took over two minutes).
 - Do not poll a timer from a model every few microseconds: Renode slows to a crawl. Look every 1 ms while idle, then take one event per period (the timer rate read once from PSC and ARR).
 - The generated platform (`stm32gen.py`) and the hand F4 platform (`renode.py`) both create the ADC; a property like `TimerHz` has to be set in both.
+
+## PCNT glitch filter (2026-11-27, S2-40)
+- The reset value of PCNT CONF0 already has the filter on (16 cycles); a model that counts every edge differs from the chip only for pulses shorter than the filter, so a scenario needs sub-microsecond `at:` times (e.g. `3.5000002s`) to see it.

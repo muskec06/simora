@@ -1548,10 +1548,10 @@ index 0000000..ef6c3d7
 +type_init(ledc_register)
 diff --git a/hw/misc/simora_esp32_pcnt.c b/hw/misc/simora_esp32_pcnt.c
 new file mode 100644
-index 0000000..a020112
+index 0000000..32ce103
 --- /dev/null
 +++ b/hw/misc/simora_esp32_pcnt.c
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,280 @@
 +/*
 + * Simora: ESP32 pulse counter (ESP32 TRM "Pulse Count Controller"; registers as in ESP-IDF's soc/esp32
 + * pcnt_reg.h). Eight units with two channels each. A channel counts on edges of its signal input
@@ -1560,7 +1560,7 @@ index 0000000..a020112
 + * (PCNT_CTRL_CH<c>_IN<u> = 41 + 4u + c): keep, reverse the direction, or inhibit. The counter is 16 bit signed;
 + * reaching the high or low limit raises that event and clears it to 0; zero crossing and the two thresholds
 + * raise their events when enabled. Pause and reset come from CTRL.
-+ * Not modelled: the glitch filter (every edge counts), counting modes other than the edge/level actions,
++ * Not modelled: counting modes other than the edge/level actions,
 + * the "core status" word beyond the event bits.
 + *
 + * Copyright (c) 2026 Simora contributors
@@ -1569,6 +1569,7 @@ index 0000000..a020112
 +
 +#include "qemu/osdep.h"
 +#include "qemu/log.h"
++#include "qemu/timer.h"
 +#include "qapi/error.h"
 +#include "qemu/module.h"
 +#include "hw/sysbus.h"
@@ -1590,6 +1591,8 @@ index 0000000..a020112
 +    MemoryRegion iomem;
 +    qemu_irq irq;
 +    TzPcntUnit u[NUNITS];
++    QEMUTimer *flt[NUNITS][2];   /* glitch filter: an edge counts once its level has held for the filter time */
++    struct { void *s; int n, c; bool rise; } fctx[NUNITS][2];
 +    uint32_t int_raw, int_ena, ctrl;
 +    bool s3;
 +    int nunits, o_cnt, o_int, o_status, o_ctrl, sig, ctl;   /* register layout and GPIO matrix signals */
@@ -1652,6 +1655,12 @@ index 0000000..a020112
 +    }
 +}
 +
++static void filter_done(void *opaque)
++{
++    struct { void *s; int n, c; bool rise; } *x = opaque;
++    count_edge(x->s, x->n, x->c, x->rise);
++}
++
 +static void pin_changed(void *opaque, int pin, int was, int now)
 +{
 +    TzEsp32PcntState *s = opaque;
@@ -1661,7 +1670,17 @@ index 0000000..a020112
 +            if (esp32_gpio_signal_pin(s->sig + 4 * n + c, &konst, &inv) == pin) {
 +                int a = was ^ inv, b = now ^ inv;
 +                if (a != b) {
-+                    count_edge(s, n, c, b);
++                    uint32_t cf = s->u[n].conf0;
++                    if ((cf & (1u << 10)) && (cf & 0x3ff)) {   /* filter on: APB cycles of 12.5 ns */
++                        if (timer_pending(s->flt[n][c])) {      /* a second edge inside the window: a glitch, both vanish */
++                            timer_del(s->flt[n][c]);
++                        } else {
++                            s->fctx[n][c].rise = b;
++                            timer_mod_ns(s->flt[n][c], qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + (cf & 0x3ff) * 25 / 2);
++                        }
++                    } else {
++                        count_edge(s, n, c, b);
++                    }
 +                }
 +            }
 +        }
@@ -1780,6 +1799,14 @@ index 0000000..a020112
 +    memory_region_init_io(&s->iomem, obj, &pcnt_ops, s, TYPE_TZ_ESP32_PCNT, 0x1000);
 +    sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
 +    sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq);
++    for (int n = 0; n < NUNITS; n++) {
++        for (int c = 0; c < 2; c++) {
++            s->fctx[n][c].s = s;
++            s->fctx[n][c].n = n;
++            s->fctx[n][c].c = c;
++            s->flt[n][c] = timer_new_ns(QEMU_CLOCK_VIRTUAL, filter_done, &s->fctx[n][c]);
++        }
++    }
 +    esp32_gpio_add_input_listener(pin_changed, s);
 +}
 +
