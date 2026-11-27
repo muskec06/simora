@@ -526,3 +526,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## GPS service (2026-11-27, S2-33)
 - A module that talks on its own needs a time hook: the runner calls `tick(vt)` of the GPS service after every slice, and sentences go out when their virtual time has passed, so a firmware's `read_line` sees whole lines on its own schedule.
 - A command the firmware sends at start-up is logged before the scenario's first expectation finishes; check it with `new: false`.
+
+## PCNT and the GPIO input matrix (2026-11-27, S2-34)
+- The ESP32 routes a peripheral input through `GPIO_FUNCx_IN_SEL_CFG` (0x130 + 4 x signal): bits 5:0 pin, 0x30 constant low, 0x38 constant high, bit 6 invert. PCNT signals are 39 + 4 x unit + channel (pulse input) and 41 + 4 x unit + channel (control input). Every input starts on constant low, or an unconfigured unit would count pin 0.
+- Scripted pin edges run ahead of the expectations: the runner hands them to QEMU with their time, so a log line they cause can appear before the next `expect` starts. Use `new: false` for it, and start the scripted edges after the app's first report.
+- Renode's STM32 timer ignores slave mode (external clock, encoder): a timer meant to count TI1 edges counted 55718 per second on its own clock.
