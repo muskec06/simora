@@ -101,7 +101,7 @@
           },
           "bus": {
             "type": "string",
-            "pattern": "^(i2c|spi)[0-9]$",
+            "pattern": "^(i2c|spi|lpspi)[0-9]$",
             "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI)"
           },
           "address": {

@@ -137,7 +137,8 @@ class Renode:
             self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
         for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
             names = list(srv.by_cs)
-            repl = f'tz{bus}: SPI.SimoraSocketSPI @ {bus}\n    port: {srv.port}\n    pins: "{" ".join(names)}"\n'
+            at = f"{bus} 0" if bus.startswith("lpspi") else bus   # LPSPI registers children by address (chip select number)
+            repl = f'tz{bus}: SPI.SimoraSocketSPI @ {at}\n    port: {srv.port}\n    pins: "{" ".join(names)}"\n'
             ports = {}
             for i, name in enumerate(names):
                 port, n = parse(name, "renode")

@@ -5,7 +5,11 @@
 #include <max6675.h>
 
 namespace {
-#if defined(ESP_PLATFORM)
+#if defined(VR_BACKEND_MCUX)
+// i.MX RT1064 LPSPI1; pad mux is not done yet, so the pin ids only mark the pins (SCK GPIO_SD_B0_00 = GPIO3_IO12 ...).
+constexpr vr::SpiBus kSpi{1, 2 * 32 + 12, 2 * 32 + 14, 2 * 32 + 15};
+constexpr vr::PinId kTcCs = 0 * 32 + 4, kKCs = 0 * 32 + 5;           // GPIO1_IO04, GPIO1_IO05
+#elif defined(ESP_PLATFORM)
 constexpr vr::SpiBus kSpi{3, 18, 23, 19};   // VSPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19
 constexpr vr::PinId kTcCs = 21, kKCs = 5;
 #else

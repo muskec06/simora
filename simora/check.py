@@ -156,7 +156,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if kind not in e:
                 continue
             dev = e[kind]["device"]
-            on_bus = [p["name"] for p in board.get("parts", []) if p["bus"].startswith(kind)]
+            on_bus = [p["name"] for p in board.get("parts", []) if kind in p["bus"]]
             if dev not in names:
                 problems.append(f"{where}.expect.{kind}.device: no part {dev!r} on the board "
                                 f"(parts: {', '.join(names) or 'none'})")
@@ -285,7 +285,7 @@ BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}}
 def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
     """Bus fields match the bus kind, the model speaks that bus, the chip select is a pin of the board."""
     from .pins import example, parse
-    out, kind = [], part["bus"][:3]
+    out, kind = [], ("spi" if part["bus"].startswith("lpspi") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "

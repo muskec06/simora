@@ -136,7 +136,7 @@ class Run:
             for k, v in (p.get("set") or {}).items():
                 m.set_input(k, v)
             self.models[p["name"]] = m
-            if p["bus"].startswith("spi"):   # one server per SPI bus, devices told apart by chip select
+            if p["bus"].startswith(("spi", "lpspi")):   # one server per SPI bus, devices told apart by chip select
                 spi.setdefault(p["bus"], []).append((p["name"], p["cs"], m))
             else:
                 self.parts[p["name"]] = ModelServer(m, p["address"], clock)
