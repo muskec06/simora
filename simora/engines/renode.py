@@ -17,6 +17,7 @@ ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
 PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
+IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
@@ -109,6 +110,12 @@ class Renode:
             (out / "imxrt-gpio-irq.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-gpio-irq.repl'}")
             self.cmd(f"include @{IMXRT_LPI2C}")   # Renode has no LPI2C model; LPI2C1..4 at 0x403F0000 + 0x4000 n, IRQs 28..31
+            self.cmd(f"include @{IMXRT_FLEXPWM}")   # the platform's IMXRT_PWM is a stub: replace it (FlexPWM1..4)
+            for i in range(1, 5):
+                self.cmd(f"sysbus Unregister sysbus.pwm{i}")
+            fp = "".join(f"\nfpwm{i}: Timers.SimoraImxrtFlexPwm @ sysbus {0x403DC000 + 0x4000 * (i - 1):#x}\n" for i in range(1, 5))
+            (out / "imxrt-pwm.repl").write_text(fp)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-pwm.repl'}")
             lp = "".join(f"\nlpi2c{i}: I2C.SimoraImxrtLpi2c @ sysbus {0x403F0000 + 0x4000 * (i - 1):#x}\n    IRQ -> nvic@{27 + i}\n"
                          for i in range(1, 5))
             (out / "imxrt-lpi2c.repl").write_text(lp)
@@ -139,6 +146,11 @@ class Renode:
                 ports.setdefault(port, []).append(f"    {n} -> tzgpio@{i}")
             for port, lines in ports.items():
                 repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
+            if getattr(self, "imxrt", False):   # a watched pin that is a FlexPWM output also gets that output
+                for i, name in enumerate(self.watch):
+                    if name in IMXRT_PWM:
+                        m, sm, ch = IMXRT_PWM[name]
+                        repl += f"\nfpwm{m}:\n    {ch}{sm} -> tzgpio@{i}\n"
             (out / "gpio.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
         for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
@@ -372,6 +384,17 @@ def platform_copy(text: str, name: str, board: dict) -> str:
 # L4 (STM32L476) ADC1 input of a pin: RM0351 / datasheet alternate-function table (single-ended, ADC1).
 L4_ADC = {"PA0": 5, "PA1": 6, "PA2": 7, "PA3": 8, "PA4": 9, "PA5": 10, "PA6": 11, "PA7": 12, "PB0": 15, "PB1": 16,
           "PC0": 1, "PC1": 2, "PC2": 3, "PC3": 4, "PC4": 13, "PC5": 14}
+
+
+# i.MX RT1062/1064 pad to FlexPWM output: GPIO<n>_IO<bit> -> (module, submodule, "A"|"B"). Source: Teensy 4 core,
+# teensy4/pwm.c (pwm_pin_info, RT1062, pad names in its comments; pad to GPIO: AD_B0_n = GPIO1_IOn, AD_B1_n =
+# GPIO1_IO(16+n), B0_n = GPIO2_IOn, B1_n = GPIO2_IO(16+n), SD_B0_n = GPIO3_IO(12+n), EMC_n = GPIO4_IOn for n < 32,
+# EMC_32 = GPIO3_IO18). UNVERIFIED against the RT1064 reference manual. The X channel is not modelled.
+IMXRT_PWM = {"GPIO4_IO04": (4, 2, "A"), "GPIO4_IO05": (4, 2, "B"), "GPIO4_IO06": (2, 0, "A"), "GPIO4_IO08": (2, 1, "A"),
+             "GPIO2_IO10": (2, 2, "A"), "GPIO2_IO17": (1, 3, "B"), "GPIO2_IO16": (1, 3, "A"), "GPIO2_IO11": (2, 2, "B"),
+             "GPIO1_IO24": (4, 0, "A"), "GPIO1_IO25": (4, 1, "A"), "GPIO3_IO18": (3, 1, "B"), "GPIO4_IO31": (3, 1, "A"),
+             "GPIO4_IO07": (2, 0, "B"), "GPIO3_IO12": (1, 0, "A"), "GPIO3_IO13": (1, 0, "B"), "GPIO3_IO14": (1, 1, "A"),
+             "GPIO3_IO15": (1, 1, "B"), "GPIO3_IO16": (1, 2, "A"), "GPIO3_IO17": (1, 2, "B")}
 
 
 # i.MX RT1062/1064 pad to ADC input: GPIO1_IO<n> -> (ADC unit, channel). Source: Teensy 4 core, teensy4/analog.c
