@@ -1,0 +1,19 @@
+# Twin that must FAIL at step 5 (the humidity never reaches 99 %).
+# SHT3x and AHT20 on i2c1. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-i2c-env
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: sht, model: sht3x, bus: lpi2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 45}}
+    - {name: aht, model: aht20, bus: lpi2c1, address: 0x38, set: {temperature_c: 21.0, humidity_pct: 60}}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'SHT 23.50 C 45.0 %', within: 3s}
+  - expect: {uart: 'AHT 21.00 C 60.0 %', within: 1s, new: false}
+  - at: 4s
+    set: {sht: {temperature_c: -10.25, humidity_pct: 80}, aht: {temperature_c: 40.0, humidity_pct: 10}}
+  - expect: {uart: 'SHT -10.25 C 80.0 %', within: 2s}
+  - expect: {uart: 'AHT 40.00 C 99.0 %', within: 1s, new: false}

@@ -1,0 +1,26 @@
+# PCF8574, SHT4x and SCD4x on i2c1. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-i2c-air
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: io, model: pcf8574, bus: lpi2c1, address: 0x20}
+    - {name: sht, model: sht4x, bus: lpi2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 45}}
+    - {name: air, model: scd4x, bus: lpi2c1, address: 0x62, set: {co2_ppm: 800, temperature_c: 24.0, humidity_pct: 40}}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 16s
+steps:
+  - expect: {uart: 'SHT serial 0A1B2C3D', within: 3s}
+  - expect: {i2c: {device: air, write: [0x3F, 0x86]}}
+  - expect: {i2c: {device: air, write: [0x21, 0xB1]}}
+  - expect: {uart: 'SHT 23.50 C 45.0 %', within: 2s}
+  - expect: {uart: 'IO FF', within: 1s, new: false}
+  - at: 3s
+    set: {io: {pins: 0x7F}, sht: {temperature_c: -10.25, humidity_pct: 80}}
+  - expect: {uart: 'IO 7E', within: 2s}
+  - expect: {uart: 'SHT -10.25 C 80.0 %', within: 1s, new: false}
+  - expect: {uart: 'CO2 800 24.00 C 40.0 %', within: 4s}
+  - at: 7s
+    set: {air: {co2_ppm: 1200, temperature_c: 30.0, humidity_pct: 55}}
+  - expect: {uart: 'CO2 1200 30.00 C 55.0 %', within: 6s}

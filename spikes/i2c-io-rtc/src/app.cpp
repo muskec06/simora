@@ -8,6 +8,8 @@
 namespace {
 #if defined(ESP_PLATFORM)
 constexpr vr::I2cBus kI2c{0, 21, 22};
+#elif defined(VR_BACKEND_MCUX)
+constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1
 #else
 constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
 #endif
@@ -36,5 +38,6 @@ VR_APP() {
                       unsigned(t->hour), unsigned(t->minute), unsigned(t->second));
       if (auto c = rtc.temperature_c()) vr::log::info("TEMP %.2f C", *c);
     }
+    vr::delay_ms(1);   // the loop is not paced by anything else; the sim bus costs no virtual time
   }
 }

@@ -1,0 +1,17 @@
+# Twin: the display answers at 0x3D, the firmware writes to 0x3C: nobody acks, must fail at step 1
+board:
+  name: mimxrt1064-oled
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: oled, model: ssd1306, bus: lpi2c1, address: 0x3D}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'OLED hello', within: 2s}
+  - expect: {display: {device: oled, powered: true, lit: {min: 30}, region: [0, 0, 128, 8]}}   # text in the first row
+  - expect: {display: {device: oled, lit: {max: 0}, region: [0, 16, 128, 48]}}           # nothing below yet
+  - expect: {uart: 'OLED ready', within: 2s}
+  - expect: {display: {device: oled, lit: {min: 60}, region: [24, 24, 80, 16]}}
+  - expect: {display: {device: oled, sha256: c31895876c115ef8242bbb4ba6591e79c01fbf22a56742d470be68ee731ba66b}}   # golden picture from a report; regenerate when the driver's drawing changes
