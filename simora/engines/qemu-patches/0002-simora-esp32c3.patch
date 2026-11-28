@@ -5,7 +5,7 @@ diff --git a/hw/misc/meson.build b/hw/misc/meson.build
  
  system_ss.add(when: 'CONFIG_MSF2', if_true: files('msf2-sysreg.c'))
  system_ss.add(when: 'CONFIG_NRF51_SOC', if_true: files('nrf51_rng.c'))
-+system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('simora_clock.c', 'simora_esp32s3_ledc.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('simora_clock.c', 'simora_esp32s3_ledc.c', 'simora_can.c'))
  system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
    'esp32_crosscore_int.c',
    'esp32_dport.c',
@@ -64,7 +64,7 @@ index 192ab47..293808d 100644
 +    select I2C
  
 diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
-index ed698fb..c292339 100644
+index ed698fb..08fb6eb 100644
 --- a/hw/riscv/esp32c3.c
 +++ b/hw/riscv/esp32c3.c
 @@ -33,6 +33,10 @@
@@ -78,15 +78,16 @@ index ed698fb..c292339 100644
  #include "hw/nvram/esp32c3_efuse.h"
  #include "hw/riscv/esp32c3_clk.h"
  #include "hw/riscv/esp32c3_intmatrix.h"
-@@ -50,6 +54,7 @@
+@@ -50,6 +54,8 @@
  #include "hw/dma/esp32c3_gdma.h"
  #include "hw/display/esp_rgb.h"
  #include "hw/net/can/esp32c3_twai.h"
 +#include "hw/misc/simora_clock.h"
++#include "hw/misc/simora_can.h"
  
  #define ESP32C3_IO_WARNING          0
  
-@@ -73,6 +78,7 @@ struct Esp32C3MachineState {
+@@ -73,6 +79,7 @@ struct Esp32C3MachineState {
      ESP32C3IntMatrixState intmatrix;
      ESP32C3UARTState uart[ESP32C3_UART_COUNT];
      ESP32C3GPIOState gpio;
@@ -94,7 +95,7 @@ index ed698fb..c292339 100644
      ESP32C3CacheState cache;
      ESP32C3EfuseState efuse;
      ESP32C3ClockState clock;
-@@ -323,6 +329,22 @@ static void esp32c3_load_firmware(MachineState *machine)
+@@ -323,6 +330,22 @@ static void esp32c3_load_firmware(MachineState *machine)
  }
  
  
@@ -117,7 +118,7 @@ index ed698fb..c292339 100644
  static void esp32c3_machine_init(MachineState *machine)
  {
      /* First thing to do is to check if a drive format and a file ahve been passed through the command line.
-@@ -381,6 +403,12 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -381,6 +404,12 @@ static void esp32c3_machine_init(MachineState *machine)
  
      qdev_realize(DEVICE(&ms->soc), NULL, &error_fatal);
  
@@ -130,7 +131,7 @@ index ed698fb..c292339 100644
      memory_region_init_io(&ms->iomem, OBJECT(&ms->soc), &esp32c3_io_ops,
                            NULL, "esp32c3.iomem", 0xd1000);
      memory_region_add_subregion(sys_mem, ESP32C3_IO_START_ADDR, &ms->iomem);
-@@ -406,6 +434,7 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -406,6 +435,7 @@ static void esp32c3_machine_init(MachineState *machine)
  
      object_initialize_child(OBJECT(machine), "intmatrix", &ms->intmatrix, TYPE_ESP32C3_INTMATRIX);
      object_initialize_child(OBJECT(machine), "gpio", &ms->gpio, TYPE_ESP32C3_GPIO);
@@ -138,7 +139,7 @@ index ed698fb..c292339 100644
      object_initialize_child(OBJECT(machine), "extmem", &ms->cache, TYPE_ESP32C3_CACHE);
      object_initialize_child(OBJECT(machine), "efuse", &ms->efuse, TYPE_ESP32C3_EFUSE);
      object_initialize_child(OBJECT(machine), "clock", &ms->clock, TYPE_ESP32C3_CLOCK);
-@@ -487,9 +516,43 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -487,9 +517,43 @@ static void esp32c3_machine_init(MachineState *machine)
  
      /* GPIO realization */
      {
@@ -182,7 +183,7 @@ index ed698fb..c292339 100644
      }
  
      /* (Extmem) Cache realization */
-@@ -583,6 +646,17 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -583,6 +647,17 @@ static void esp32c3_machine_init(MachineState *machine)
  
      }
  
@@ -200,3 +201,17 @@ index ed698fb..c292339 100644
      /* SHA realization */
      {
          ms->sha.parent.gdma = ESP_GDMA(&ms->gdma);
+@@ -651,6 +726,13 @@ static void esp32c3_machine_init(MachineState *machine)
+     }
+ 
+     /* TWAI peripheral realization */
++    /* Simora: the TWAI on a CAN bus that reaches the runner (SIMORA_CAN_PORT, hw/misc/simora_can.c) */
++    {
++        CanBusState *bus = simora_can_bus_from_env();
++        if (bus) {
++            object_property_set_link(OBJECT(&ms->twai), "canbus", OBJECT(bus), &error_fatal);
++        }
++    }
+     sysbus_realize(SYS_BUS_DEVICE(&ms->twai), &error_fatal);
+     MemoryRegion *twai_mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ms->twai), 0);
+     memory_region_add_subregion_overlap(sys_mem, DR_REG_TWAI_BASE, twai_mr, 0);
