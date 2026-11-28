@@ -234,6 +234,12 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                     elif not s3 and gp not in ESP32_ADC_GPIOS:
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32 (ADC1: GPIO32..GPIO39; "
                                         "ADC2: GPIO0, 2, 4, 12, 13, 14, 15, 25, 26, 27)")
+            elif "imxrt" in board.get("platform", "") and board.get("engine") == "renode":
+                from .engines.renode import imxrt_adc
+                for pin in st["analog"]:
+                    if imxrt_adc(pin) is None:
+                        problems.append(f"steps[{i}].analog.{pin}: not an ADC input of the i.MX RT1064 "
+                                        "(GPIO1_IO12, IO13, IO16..IO31; see IMXRT_ADC in simora/engines/renode.py)")
             else:
                 if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0")):
                     problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1, L4 or G0 board on Renode "

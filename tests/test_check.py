@@ -342,3 +342,11 @@ def test_driver_evidence_flags_a_missing_scenario(tmp_path):
     (lib / "library.json").write_text(json.dumps({"verino": {"level": "sim", "sim": [
         {"example": "nowhere", "scenario": "scenario.yaml", "models": {}}]}}))
     assert any("not found" in p for p in mod.check(tmp_path, tmp_path))
+
+
+def test_imxrt_adc_pads():
+    from simora.engines.renode import imxrt_adc
+    assert imxrt_adc("GPIO1_IO27") == (1, 0)      # GPIO_AD_B1_11, ADC1 channel 0
+    assert imxrt_adc("GPIO1_IO31") == (2, 4)      # GPIO_AD_B1_15, ADC2 channel 4
+    assert imxrt_adc("GPIO1_IO00") is None
+    assert imxrt_adc("GPIO2_IO27") is None

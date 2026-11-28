@@ -102,6 +102,7 @@ class Renode:
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
+        self.imxrt = "imxrt" in name
         if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5
             repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
             (out / "imxrt-gpio-irq.repl").write_text(repl)
@@ -246,6 +247,12 @@ class Renode:
                     raise EngineError("Renode exited")
 
     def analog(self, name: str, volts: float):
+        if getattr(self, "imxrt", False):
+            ua = imxrt_adc(name)
+            if ua is None:
+                raise EngineError(f"{name}: no ADC input on this board")
+            self.cmd(f"sysbus.adc{ua[0]} SetVoltage {int(round(float(volts) * 1000000))} {ua[1]}")   # IMXRT_ADC takes microvolts
+            return
         ch = adc_channel(name, getattr(self, "family", "f4"))
         if ch is None or not getattr(self, "adc", False):
             raise EngineError(f"{name}: no ADC input on this board")
@@ -358,6 +365,18 @@ def platform_copy(text: str, name: str, board: dict) -> str:
 # L4 (STM32L476) ADC1 input of a pin: RM0351 / datasheet alternate-function table (single-ended, ADC1).
 L4_ADC = {"PA0": 5, "PA1": 6, "PA2": 7, "PA3": 8, "PA4": 9, "PA5": 10, "PA6": 11, "PA7": 12, "PB0": 15, "PB1": 16,
           "PC0": 1, "PC1": 2, "PC2": 3, "PC3": 4, "PC4": 13, "PC5": 14}
+
+
+# i.MX RT1062/1064 pad to ADC input: GPIO1_IO<n> -> (ADC unit, channel). Source: Teensy 4 core, teensy4/analog.c
+# (RT1062), see src/backends/mcuxpresso.cpp in Verino. UNVERIFIED against the RT1064 reference manual.
+IMXRT_ADC = {12: (1, 1), 13: (1, 2), 16: (1, 5), 17: (1, 6), 18: (1, 7), 19: (1, 8), 20: (1, 9), 21: (1, 10),
+             22: (1, 11), 23: (1, 12), 24: (1, 13), 25: (1, 14), 26: (1, 15), 27: (1, 0),
+             28: (2, 1), 29: (2, 2), 30: (2, 3), 31: (2, 4)}
+
+
+def imxrt_adc(pin: str):
+    m = re.fullmatch(r"GPIO1_IO(\d{1,2})", pin)
+    return IMXRT_ADC.get(int(m.group(1))) if m else None
 
 
 def adc_channel(pin: str, family: str = "f4"):
