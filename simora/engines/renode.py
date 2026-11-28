@@ -172,11 +172,12 @@ class Renode:
             self.cmd('machine LoadPlatformDescriptionFromString "tzcan: CAN.SimoraCanBridge @ sysbus <0x5F000000, +0x10>"')
             self.cmd(f'sysbus.tzcan Attach "sysbus.{board.get("can", "can1")}" {can.port}')
         for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
-            if f"usart{n}" == board["uart"]:
-                raise EngineError(f"usart{n} is the console (board.uart): put the service on another USART")
+            kind = "lpuart" if board["uart"].startswith("lpuart") else "usart"   # i.MX RT: LPUARTn
+            if f"{kind}{n}" == board["uart"]:
+                raise EngineError(f"{kind}{n} is the console (board.uart): put the service on another UART")
             port = free_port()
             self.cmd(f'emulation CreateServerSocketTerminal {port} "tzuart{n}" false')
-            self.cmd(f"connector Connect sysbus.usart{n} tzuart{n}")
+            self.cmd(f"connector Connect sysbus.{kind}{n} tzuart{n}")
             link.connect(port)
         self.now = 0.0
 

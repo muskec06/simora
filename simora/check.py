@@ -194,12 +194,12 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if "ble" in services and not (board.get("engine") == "qemu" and board.get("machine", "esp32") == "esp32"):
         problems.append("services.ble: needs a qemu esp32 board (NimBLE's UART HCI on UART1)")
     mbus = services.get("modbus")
-    if mbus and board.get("engine") == "renode" and f"usart{mbus['uart']}" == board.get("uart"):
+    if mbus and board.get("engine") == "renode" and board.get("uart") in (f"usart{mbus['uart']}", f"lpuart{mbus['uart']}"):
         problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
     if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
         problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
     gps = services.get("gps")
-    if gps and board.get("engine") == "renode" and f"usart{gps['uart']}" == board.get("uart"):
+    if gps and board.get("engine") == "renode" and board.get("uart") in (f"usart{gps['uart']}", f"lpuart{gps['uart']}"):
         problems.append(f"services.gps.uart: usart{gps['uart']} is the console (board.uart); use another USART")
     if gps and mbus and gps["uart"] == mbus["uart"]:
         problems.append("services.gps.uart: the Modbus service already uses that UART")
