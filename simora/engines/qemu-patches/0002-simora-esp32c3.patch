@@ -383,7 +383,7 @@ index 192ab47..293808d 100644
 +    select I2C
  
 diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
-index ed698fb..e5a6a06 100644
+index ed698fb..da0e6b1 100644
 --- a/hw/riscv/esp32c3.c
 +++ b/hw/riscv/esp32c3.c
 @@ -33,6 +33,12 @@
@@ -504,12 +504,19 @@ index ed698fb..e5a6a06 100644
      }
  
      /* (Extmem) Cache realization */
-@@ -583,6 +649,19 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -583,6 +649,26 @@ static void esp32c3_machine_init(MachineState *machine)
  
      }
  
++    {   /* Simora: IO_MUX keeps what is written (the GP-SPI bridge reads MCU_SEL of GPIO10, FSPICS0) */
++        MemoryRegion *iomux = g_new(MemoryRegion, 1);
++        memory_region_init_ram(iomux, NULL, "esp32c3.iomux", 0x1000, &error_fatal);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_IO_MUX_BASE, iomux, 0);
++    }
++
 +    /* Simora: GP-SPI2 master with a bridge for a chardev named simora-spi2-<cs pins> */
 +    {
++        tz_gpspi_c3 = 1;
 +        DeviceState *gpspi = tz_esp32s3_gpspi_create(sys_mem, DR_REG_SPI2_BASE, 2, ESP_GDMA(&ms->gdma),
 +                                                     qdev_get_gpio_in(intmatrix_dev, ETS_SPI2_INTR_SOURCE));
 +        object_child_foreach(container_get(object_get_root(), "/chardevs"), simora_c3_spi_attach, gpspi);
@@ -524,7 +531,7 @@ index ed698fb..e5a6a06 100644
      /* SHA realization */
      {
          ms->sha.parent.gdma = ESP_GDMA(&ms->gdma);
-@@ -651,6 +730,13 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -651,6 +737,13 @@ static void esp32c3_machine_init(MachineState *machine)
      }
  
      /* TWAI peripheral realization */
@@ -550,6 +557,35 @@ index bcd4985..28377c7 100644
  system_ss.add(when: 'CONFIG_IBEX', if_true: files('ibex_spi_host.c'))
  system_ss.add(when: 'CONFIG_BCM2835_SPI', if_true: files('bcm2835_spi.c'))
  system_ss.add(when: 'CONFIG_PNV_SPI', if_true: files('pnv_spi.c'))
+diff --git a/hw/ssi/simora_esp32s3_gpspi.c b/hw/ssi/simora_esp32s3_gpspi.c
+index 8fa66e9..711ba45 100644
+--- a/hw/ssi/simora_esp32s3_gpspi.c
++++ b/hw/ssi/simora_esp32s3_gpspi.c
+@@ -138,9 +138,14 @@ static void phase(TzEsp32s3GpspiState *s, const uint8_t *tx, uint8_t *rx, int n)
+ 
+ /* The unit's own chip selects: while a transaction runs, each enabled CSx (MISC.CSx_DIS clear) goes low on
+  * the pins whose matrix output selects it, and on the IO_MUX pin of CS0 (GP-SPI2: GPIO10, function 4). */
++/* The C3 sets this: its FSPICSx matrix signals are 68..73 and CS0 sits on GPIO10 as IO_MUX function 2. */
++int tz_gpspi_c3;
++
+ static void hw_cs(TzEsp32s3GpspiState *s, int level)
+ {
+-    static const int sig2[6] = {110, 111, 112, 113, 114, 115};
++    static const int sig2s3[6] = {110, 111, 112, 113, 114, 115};
++    static const int sig2c3[6] = {68, 69, 70, 71, 72, 73};
++    const int *sig2 = tz_gpspi_c3 ? sig2c3 : sig2s3;
+     static const int sig3[6] = {71, 72, 127, -1, -1, -1};
+     const int *sig = s->host == 2 ? sig2 : sig3;
+     if (!s->tz) {
+@@ -155,7 +160,7 @@ static void hw_cs(TzEsp32s3GpspiState *s, int level)
+         if (i == 0 && s->host == 2 && n < 8) {
+             uint32_t mux = 0;
+             address_space_read(&address_space_memory, IOMUX_BASE + 4 + 4 * 10, MEMTXATTRS_UNSPECIFIED, &mux, 4);
+-            if (((le32_to_cpu(mux) >> 12) & 7) == 4) {
++            if (((le32_to_cpu(mux) >> 12) & 7) == (tz_gpspi_c3 ? 2 : 4)) {
+                 pins[n++] = 10;
+             }
+         }
 diff --git a/include/hw/misc/simora_esp32c3_saradc.h b/include/hw/misc/simora_esp32c3_saradc.h
 new file mode 100644
 index 0000000..0d377be
@@ -579,3 +615,12 @@ index c87ebe6..042453e 100644
  
  DeviceState *tz_esp32s3_rmt_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq);
 +DeviceState *tz_esp32c3_rmt_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq);
+diff --git a/include/hw/ssi/simora_esp32s3_gpspi.h b/include/hw/ssi/simora_esp32s3_gpspi.h
+index 4bd5498..cc5ba56 100644
+--- a/include/hw/ssi/simora_esp32s3_gpspi.h
++++ b/include/hw/ssi/simora_esp32s3_gpspi.h
+@@ -11,3 +11,4 @@ typedef struct TzEsp32s3GpspiState TzEsp32s3GpspiState;
+ DeviceState *tz_esp32s3_gpspi_create(MemoryRegion *sys_mem, hwaddr base, int host, void *gdma, qemu_irq irq);
+ /* Sends the bus to a device-model process (same line protocol as the ESP32 SPI bridge, esp32_spi.c). */
+ void tz_esp32s3_gpspi_connect(DeviceState *dev, Chardev *chr, const int *pins, int npins);
++extern int tz_gpspi_c3;   /* set by the ESP32-C3 machine before the unit is created */
