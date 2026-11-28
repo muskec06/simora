@@ -17,6 +17,7 @@ ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
 PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
+IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
@@ -107,6 +108,11 @@ class Renode:
             repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
             (out / "imxrt-gpio-irq.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-gpio-irq.repl'}")
+            self.cmd(f"include @{IMXRT_LPI2C}")   # Renode has no LPI2C model; LPI2C1..4 at 0x403F0000 + 0x4000 n, IRQs 28..31
+            lp = "".join(f"\nlpi2c{i}: I2C.SimoraImxrtLpi2c @ sysbus {0x403F0000 + 0x4000 * (i - 1):#x}\n    IRQ -> nvic@{27 + i}\n"
+                         for i in range(1, 5))
+            (out / "imxrt-lpi2c.repl").write_text(lp)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-lpi2c.repl'}")
         if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)
@@ -152,7 +158,7 @@ class Renode:
         pfile = Path(platform) if Path(platform).is_absolute() else Path(exe).resolve().parent / platform
         read_ahead = 32 if not pfile.exists() or "I2C.STM32F1_I2C" in pfile.read_text() else 1
         for p in board.get("parts", []):
-            if not p["bus"].startswith("i2c"):
+            if not p["bus"].startswith(("i2c", "lpi2c")):
                 continue
             self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')

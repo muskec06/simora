@@ -285,7 +285,7 @@ BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}}
 def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
     """Bus fields match the bus kind, the model speaks that bus, the chip select is a pin of the board."""
     from .pins import example, parse
-    out, kind = [], ("spi" if part["bus"].startswith("lpspi") else part["bus"][:3])
+    out, kind = [], ("spi" if part["bus"].startswith("lpspi") else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
