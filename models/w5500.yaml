@@ -3,6 +3,10 @@
 # registers and buffers over SPI. Simora carries the sockets to the scenario's services (w5500.py).
 name: w5500
 version: 0.1.0
+fidelity:
+  modelled: "SPI frames, common and socket registers, TCP/UDP to scenario services, MACRAW"
+  timing: "none (commands complete at once)"
+  not_modelled: ["LISTEN", "PPPoE", "INTn pin", "wake-on-LAN", "IP conflict and unreachable registers"]
 bus:
   spi: {mode: 0, max_hz: 80000000}
 inputs:

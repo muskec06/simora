@@ -3,6 +3,10 @@
 # multiplex ratio command (A8h) sets the visible height.
 name: ssd1306
 version: 0.1.0
+fidelity:
+  modelled: "I2C control bytes, command set, GDDRAM addressing modes, remap, inverse, contrast; pixels and PNG"
+  timing: "none"
+  not_modelled: ["scrolling", "charge pump effect", "timing"]
 bus:
   i2c: {addresses: [0x3C, 0x3D]}
 display: {width: 128, height: 64}

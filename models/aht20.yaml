@@ -1,6 +1,10 @@
 # AHT20 temperature and humidity sensor, I2C. Source: Aosong AHT20 datasheet V1.0, sections 5.3 to 5.5 and 7.4.
 name: aht20
 version: 0.1.0
+fidelity:
+  modelled: "commands, status, 20-bit results, CRC-8"
+  timing: "none"
+  not_modelled: ["80 ms conversion (busy bit never set)"]
 bus:
   i2c: {addresses: [0x38]}
 inputs:

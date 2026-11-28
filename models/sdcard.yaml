@@ -2,6 +2,10 @@
 # Simplified Specification 9.10, chapter 7 (SPI mode); FAT layout: Microsoft FAT specification 1.03.
 name: sdcard
 version: 0.1.0
+fidelity:
+  modelled: "SPI-mode commands, SDHC blocks, FAT16 volume"
+  timing: "none (busy lasts one byte)"
+  not_modelled: ["write protection", "erase commands", "SDSC byte addressing", "data CRC check"]
 bus:
   spi: {mode: 0, max_hz: 25000000}
 inputs:

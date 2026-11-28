@@ -1,6 +1,10 @@
 # MAX31855 thermocouple-to-digital converter, SPI read-only. Source: Maxim/Analog Devices MAX31855 rev. 6, table 2 (output format).
 name: max31855
 version: 0.1.0
+fidelity:
+  modelled: "32-bit frame, thermocouple and cold-junction temperature, fault bits"
+  timing: "none"
+  not_modelled: ["conversion time and 70 ms update period"]
 bus:
   spi: {mode: 0, max_hz: 5000000}
 inputs:

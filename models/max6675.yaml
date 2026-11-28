@@ -1,6 +1,10 @@
 # MAX6675 K-type thermocouple converter, SPI read-only. Source: Maxim MAX6675 rev. 2, figure 1b and table 1 (output format).
 name: max6675
 version: 0.1.0
+fidelity:
+  modelled: "16-bit frame, temperature, open-thermocouple bit"
+  timing: "none"
+  not_modelled: ["0.17..0.22 s conversion time"]
 bus:
   spi: {mode: 0, max_hz: 4300000}
 inputs:

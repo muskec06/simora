@@ -1,5 +1,6 @@
 """simora run <scenario.yaml> [--out DIR]: exit 0 pass, 1 fail, 2 error (setup or engine).
-simora check <scenario.yaml>: exit 0 if the scenario is valid, 2 with one line per problem."""
+simora check <scenario.yaml>: exit 0 if the scenario is valid, 2 with one line per problem.
+simora models [--json | --markdown]: the device models and what each simulates (fidelity)."""
 import argparse
 import json
 import sys
@@ -19,7 +20,15 @@ def main(argv=None) -> int:
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
+    m = sub.add_parser("models", help="list the device models and their fidelity")
+    m.add_argument("--json", action="store_true")
+    m.add_argument("--markdown", action="store_true", help="the table in docs/models.md")
     a = ap.parse_args(argv)
+    if a.cmd == "models":
+        from .model import catalog, catalog_markdown
+        cat = catalog()
+        print(json.dumps(cat, indent=1) if a.json else catalog_markdown(cat))
+        return 0
     if a.cmd == "check":
         from .check import check
         _, _, problems = check(a.scenario.resolve())

@@ -1,6 +1,10 @@
 # LIS2DW12 3-axis accelerometer. Source: ST DS12020 (register map) and ST's lis2dw12_reg.h/.c (sensitivities, bit positions).
 name: lis2dw12
 version: 0.1.0
+fidelity:
+  modelled: "scaling per full scale, 14/12-bit modes, DRDY"
+  timing: "one sample per STATUS read or time slice"
+  not_modelled: ["output data rate", "interrupt pins", "FIFO", "wake-up, tap, free-fall", "offsets and filters", "temperature output"]
 bus:
   i2c: {addresses: [0x18, 0x19], auto_increment: true}
 registers:

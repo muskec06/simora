@@ -1,6 +1,10 @@
 # LSM6DSO 6-axis IMU. Source: ST DS12140 (register map) and ST's lsm6dso_reg.h/.c (sensitivities, bit positions).
 name: lsm6dso
 version: 0.1.0
+fidelity:
+  modelled: "accelerometer and gyroscope scaling, XLDA/GDA"
+  timing: "one sample per STATUS read or time slice"
+  not_modelled: ["output data rate", "interrupts", "FIFO", "embedded functions and sensor hub", "filters and offsets", "temperature output", "OIS"]
 bus:
   i2c: {addresses: [0x6A, 0x6B], auto_increment: true}
 registers:

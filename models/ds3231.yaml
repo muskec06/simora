@@ -1,6 +1,10 @@
 # DS3231 real-time clock with temperature sensor, I2C. Source: Analog Devices / Maxim DS3231 datasheet, register map.
 name: ds3231
 version: 0.1.0
+fidelity:
+  modelled: "BCD time registers, 12/24 h, century, OSF, temperature"
+  timing: "clock runs on virtual time (whole seconds)"
+  not_modelled: ["alarms firing", "square-wave and 32 kHz outputs", "aging offset", "temperature conversion delay"]
 bus:
   i2c: {addresses: [0x68], auto_increment: true}
 registers:

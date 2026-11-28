@@ -2,6 +2,10 @@
 # figure 6-1 (8-bit segments).
 name: mcp3008
 version: 0.1.0
+fidelity:
+  modelled: "clock-by-clock SPI framing, single-ended and differential codes"
+  timing: "none"
+  not_modelled: ["sample-and-hold timing"]
 bus:
   spi: {mode: 0, max_hz: 3600000}    # 3.6 MHz at 5 V, 1.35 MHz at 2.7 V
 inputs:                              # voltages on the pins; outside 0..VREF the code clips

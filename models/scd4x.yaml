@@ -1,6 +1,10 @@
 # SCD40/SCD41 CO2, temperature and humidity sensor, I2C. Source: Sensirion SCD4x datasheet v1.6, sections 3.5 to 3.9.
 name: scd4x
 version: 0.1.0
+fidelity:
+  modelled: "periodic mode, data-ready, CO2/T/RH words, serial, CRC-8"
+  timing: "first sample 5 s after start, then every 5 s (virtual time)"
+  not_modelled: ["low-power periodic and single-shot modes", "calibration, altitude and pressure compensation", "self test", "persisting settings"]
 bus:
   i2c: {addresses: [0x62]}
 inputs:

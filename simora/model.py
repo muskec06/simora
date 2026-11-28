@@ -162,3 +162,23 @@ def load(name: str, models_dir: Path = MODELS) -> RegisterDevice:
     mod = importlib.util.module_from_spec(mod_spec)
     mod_spec.loader.exec_module(mod)
     return getattr(mod, cls)(spec)
+
+
+def catalog(models_dir: Path = MODELS) -> list:
+    """Every model's name, bus, inputs and fidelity (models/<name>.yaml), sorted by name."""
+    out = []
+    for f in sorted(models_dir.glob("*.yaml")):
+        spec = yaml.safe_load(f.read_text())
+        fid = spec.get("fidelity") or {}
+        out.append({"name": spec["name"], "version": spec.get("version"), "bus": sorted(spec.get("bus", {})),
+                    "inputs": sorted(spec.get("inputs", {})), "modelled": fid.get("modelled"),
+                    "timing": fid.get("timing"), "not_modelled": fid.get("not_modelled", [])})
+    return out
+
+
+def catalog_markdown(cat: list) -> str:
+    rows = ["| Model | Bus | Inputs | Modelled | Timing | Not modelled |", "|---|---|---|---|---|---|"]
+    for m in cat:
+        rows.append(f"| {m['name']} | {', '.join(m['bus'])} | {', '.join(m['inputs']) or '-'} | {m['modelled']} | "
+                    f"{m['timing']} | {'; '.join(m['not_modelled'])} |")
+    return "\n".join(rows)

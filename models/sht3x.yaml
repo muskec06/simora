@@ -1,6 +1,10 @@
 # SHT30/31/35 temperature and humidity sensor, I2C. Source: Sensirion SHT3x-DIS datasheet v7, sections 4.3 to 4.13.
 name: sht3x
 version: 0.1.0
+fidelity:
+  modelled: "single-shot commands, status, CRC-8"
+  timing: "none"
+  not_modelled: ["conversion time", "periodic mode and ART", "heater", "alert pins", "clock stretching"]
 bus:
   i2c: {addresses: [0x44, 0x45]}
 inputs:

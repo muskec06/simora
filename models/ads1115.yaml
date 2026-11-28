@@ -1,6 +1,10 @@
 # ADS1115 16-bit ADC with PGA, I2C. Source: Texas Instruments SBAS444 (ADS111x datasheet), section 9.6 (registers).
 name: ads1115
 version: 0.1.0
+fidelity:
+  modelled: "registers, single-shot and continuous conversion, MUX and PGA"
+  timing: "none (OS bit polls once)"
+  not_modelled: ["conversion time", "comparator and ALERT pin"]
 bus:
   i2c: {addresses: [0x48, 0x49, 0x4A, 0x4B]}
 inputs:                                  # voltages on the pins in millivolts, relative to GND

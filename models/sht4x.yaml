@@ -1,6 +1,10 @@
 # SHT40/41/43/45 temperature and humidity sensor, I2C. Source: Sensirion SHT4x datasheet v6.6, sections 4.5 to 4.9.
 name: sht4x
 version: 0.1.0
+fidelity:
+  modelled: "measure, serial and reset commands, CRC-8"
+  timing: "none"
+  not_modelled: ["conversion time", "heater effect"]
 bus:
   i2c: {addresses: [0x44, 0x45, 0x46]}
 inputs:

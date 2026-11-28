@@ -1,6 +1,10 @@
 # BME280 humidity / pressure / temperature sensor. Source: Bosch BST-BME280-DS002, section 5 (memory map).
 name: bme280
 version: 0.1.0
+fidelity:
+  modelled: "registers, calibration, inverse compensation of the inputs"
+  timing: "none"
+  not_modelled: ["measurement time", "IIR filter", "oversampling noise"]
 bus:
   i2c: {addresses: [0x76, 0x77], auto_increment: true}
 registers:

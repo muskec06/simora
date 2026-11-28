@@ -1,6 +1,10 @@
 # INA219 current / power monitor, I2C. Source: Texas Instruments SBOS448G, section 8.6 (register maps).
 name: ina219
 version: 0.1.0
+fidelity:
+  modelled: "registers, calibration, current and power equations, PGA clipping"
+  timing: "none"
+  not_modelled: ["conversion time", "averaging"]
 bus:
   i2c: {addresses: [0x40, 0x41, 0x44, 0x45]}
 inputs:
