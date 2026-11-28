@@ -4,7 +4,9 @@
 #include <ssd1306.h>
 
 namespace {
-#if defined(ESP_PLATFORM)
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+constexpr vr::I2cBus kI2c{0, 4, 5};   // I2C0: SDA GPIO4, SCL GPIO5
+#elif defined(ESP_PLATFORM)
 constexpr vr::I2cBus kI2c{0, 21, 22};
 #elif defined(VR_BACKEND_MCUX)
 constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1

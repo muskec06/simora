@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** the S2 business-model decision (needs the maintainer); S2-04 deferred
+- **Next task:** S3-00 (`docs/plan/S3.md`, web product plan; the maintainer decided audience, first MCUs and browser simulation on 2026-11-29); prices and the name still open
 - **Last updated:** 2026-11-21
 
 ## Done

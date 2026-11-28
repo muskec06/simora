@@ -1,0 +1,25 @@
+# BH1750, INA226, MCP4725 and PCA9685 on i2c0. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-i2c-misc
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: light, model: bh1750, bus: i2c0, address: 0x23, set: {lux: 300}}
+    - {name: shunt, model: ina226, bus: i2c0, address: 0x40, set: {bus_v: 12.0, shunt_mv: 25.0}}
+    - {name: dac, model: mcp4725, bus: i2c0, address: 0x60}
+    - {name: leds, model: pca9685, bus: i2c0, address: 0x41}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'DAC eeprom 1000', within: 2s}
+  - expect: {i2c: {device: dac, write: [0x08, 0x00]}}
+  - expect: {i2c: {device: dac, write: [0x60, 0x3E, 0x80]}}
+  - expect: {uart: 'PWM prescale 121', within: 1s, new: false}
+  - expect: {i2c: {device: leds, write: [0x06, 0x00, 0x00, 0x00, 0x08]}}
+  - expect: {i2c: {device: leds, write: [0x0A, 0x00, 0x00, 0x33, 0x01]}}
+  - expect: {uart: 'LUX 300', within: 2s}
+  - expect: {uart: 'INA 12.000 V 250.0 mA 3000.0 mW', within: 1s, new: false}
+  - at: 4s
+    set: {light: {lux: 1000}, shunt: {bus_v: 5.0, shunt_mv: -10.0}}
+  - expect: {uart: 'LUX 1000', within: 2s}
+  - expect: {uart: 'INA 5.000 V -100.0 mA -500.0 mW', within: 1s, new: false}

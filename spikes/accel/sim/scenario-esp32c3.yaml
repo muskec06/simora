@@ -1,0 +1,16 @@
+# S1-05: LIS3DH on I2C with its data-ready line wired to GPIO3 (ESP32-C3, QEMU). Build first: pio run -e esp32c3
+board:
+  name: esp32c3-accel
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: accel, model: lis3dh, bus: i2c0, address: 0x18, lines: {int1: GPIO3}, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'ACC ready range 4g', within: 2s}
+  - expect: {uart: 'ACC 0 0 1000 irq \d+', within: 1s}          # the data-ready interrupt woke the loop
+  - at: 2s
+    set: {accel: {x_mg: 500, z_mg: -250}}
+  - expect: {uart: 'ACC 500 0 -250 irq \d+', within: 1s}
+  - expect: {i2c: {device: accel, write: [0x22, 0x10]}}          # CTRL_REG3: I1_ZYXDA
