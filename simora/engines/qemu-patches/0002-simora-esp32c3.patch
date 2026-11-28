@@ -10,6 +10,204 @@ index 85d6be4..694ccf5 100644
  i2c_ss.add(when: 'CONFIG_PCA954X', if_true: files('i2c_mux_pca954x.c'))
  i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
  i2c_ss.add(when: 'CONFIG_BCM2835_I2C', if_true: files('bcm2835_i2c.c'))
+diff --git a/hw/misc/esp32c3_rtc_cntl.c b/hw/misc/esp32c3_rtc_cntl.c
+index 14c045c..f302945 100644
+--- a/hw/misc/esp32c3_rtc_cntl.c
++++ b/hw/misc/esp32c3_rtc_cntl.c
+@@ -16,12 +16,121 @@
+ #include "hw/sysbus.h"
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
++#include "qemu/timer.h"
++#include "qemu/host-utils.h"
+ #include "hw/misc/esp32c3_rtc_cntl.h"
++#include "hw/timer/esp_timg.h"
++#include "hw/gpio/esp32_gpio.h"
+ 
+ 
+ #define RTCCNTL_DEBUG     0
+ #define RTCCNTL_WARNING   0
+ 
++/* Simora: the RTC time counter and sleep. The RTC slow clock runs at 136 kHz (what the TIMG calibration reports);
++ * the counter is the virtual time in slow-clock ticks and keeps counting through resets, as on the chip.
++ * ESP-IDF sets the wake-up sources (WAKEUP_STATE[31:15], bit 2 GPIO, bit 3 timer), the alarm (SLP_TIMER0/1)
++ * and SLEEP_EN, then polls INT_RAW for SLP_WAKEUP. The CPU is not stalled: it spins in that poll, so virtual
++ * time advances by instructions (an idle warp would jump past Simora's stops). ESP-IDF stops the systimer
++ * and the TIMG watchdogs itself and adds the RTC time slept to esp_timer. Deep sleep (DIG_PWC.DG_WRAP_PD_EN)
++ * ends with a reset with the deep-sleep reason; RTC memory, the RTC time and the wake-up cause survive. */
++#define TZ_RTC_HZ        136000
++#define TZ_WAKE_GPIO     (1u << 2)
++#define TZ_WAKE_TIMER    (1u << 3)
++#define TZ_WAKE_SOURCES  0x1ffffu
++#define R_TIME_UPDATE    0x0c
++#define R_TIME_LOW0      0x10
++#define R_TIME_HIGH0     0x14
++#define R_STATE0         0x18
++#define R_WAKEUP_STATE   0x3c
++#define R_INT_ENA        0x40
++#define R_INT_RAW        0x44
++#define R_INT_ST         0x48
++#define R_INT_CLR        0x4c
++#define R_SLP_REJECT_CONF 0x68
++#define R_DIG_PWC        0x88
++#define R_SLP_WAKEUP_CAUSE 0xf8
++#define R_GPIO_WAKEUP    0x110
++
++static uint64_t tz_rtc_ticks(void)
++{
++    return muldiv64(qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), TZ_RTC_HZ, NANOSECONDS_PER_SECOND);
++}
++
++static void tz_rtc_wake(void *opaque)
++{
++    ESP32C3RtcCntlState *s = ESP32C3_RTC_CNTL(opaque);
++    if (!s->sleeping) {
++        return;
++    }
++    s->sleeping = false;
++    esp_timg_tz_sleep(false);
++    if (s->wakeup_cause != TZ_WAKE_GPIO) {
++        s->wakeup_cause = TZ_WAKE_TIMER;
++    }
++    if (s->deep) {
++        s->reason = ESP32C3_DEEPSLEEP_RESET;
++        qemu_irq_raise(s->cpu_reset);
++        return;
++    }
++    s->int_raw |= 1u;   /* SLP_WAKEUP */
++}
++
++static ESP32C3RtcCntlState *tz_rtc_dev;
++#define TZ_PIN_WAKE_NS 10000
++
++/* A GPIO level that matches a pin's wake-up setting ends the sleep a little later. */
++static void tz_pin_check(ESP32C3RtcCntlState *s)
++{
++    uint32_t ena = (s->wakeup_state >> 15) & TZ_WAKE_SOURCES;
++    bool hit = false;
++    if (!s->sleeping || !(ena & TZ_WAKE_GPIO)) {
++        return;
++    }
++    /* deep sleep: RTC_CNTL_GPIO_WAKEUP, pin n enable bit 31-n, level type at bits 23-3n (4 low, 5 high) */
++    uint64_t lv = esp32_gpio_levels();
++    for (int n = 0; n < 6; n++) {
++        int t = (s->gpio_wakeup >> (23 - 3 * n)) & 7;
++        if (((s->gpio_wakeup >> (31 - n)) & 1) && (t == 4 || t == 5) && (int)((lv >> n) & 1) == (t == 5)) {
++            hit = true;
++        }
++    }
++    if (!hit && !s->deep) {   /* light sleep: the pin's own wake-up setting in the GPIO matrix */
++        hit = esp32_gpio_wake_pending();
++    }
++    if (!hit) {
++        return;
++    }
++    s->wakeup_cause = TZ_WAKE_GPIO;
++    timer_mod(s->wake_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + TZ_PIN_WAKE_NS);
++}
++
++static void tz_gpio_changed(void)
++{
++    if (tz_rtc_dev) {
++        tz_pin_check(tz_rtc_dev);
++    }
++}
++
++static void tz_rtc_sleep(ESP32C3RtcCntlState *s)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    uint32_t ena = (s->wakeup_state >> 15) & TZ_WAKE_SOURCES;
++    s->deep = (s->dig_pwc >> 31) & 1;
++    s->sleeping = true;
++    esp_timg_tz_sleep(true);
++    if (ena & TZ_WAKE_TIMER) {
++        uint64_t target = ((uint64_t)(s->slp_timer1 & 0xffff) << 32) | s->slp_timer0;
++        uint64_t ticks = tz_rtc_ticks();
++        int64_t delay = target > ticks ? muldiv64(target - ticks, NANOSECONDS_PER_SECOND, TZ_RTC_HZ) : 1000;
++        timer_mod(s->wake_timer, now + delay);
++    } else if (!(ena & TZ_WAKE_GPIO)) {
++        qemu_log_mask(LOG_UNIMP, "esp32c3 rtc_cntl: %s sleep with no modelled wake-up source (sources 0x%x): "
++                      "the chip stays asleep\n", s->deep ? "deep" : "light", ena);
++    }
++    s->wakeup_cause = TZ_WAKE_TIMER;
++    tz_pin_check(s);   /* a wake level already present wakes the chip at once */
++}
++
+ 
+ static void esp32c3_reset_request(void *opaque, int n, int level)
+ {
+@@ -62,6 +171,20 @@ static uint64_t esp32c3_rtc_cntl_read(void* opaque, hwaddr addr, unsigned int si
+         case A_RTC_CNTL_RTC_STORE7:
+             r = s->scratch_reg[(addr - A_RTC_CNTL_RTC_STORE4) / 4 + 4];
+             break;
++        case R_TIME_UPDATE: r = 1u << 30; break;   /* VALID */
++        case R_TIME_LOW0: r = s->time_low; break;
++        case R_TIME_HIGH0: r = s->time_high; break;
++        case 0x04: r = s->slp_timer0; break;
++        case 0x08: r = s->slp_timer1; break;
++        case R_STATE0: r = s->sleeping ? (1u << 31) : 0; break;
++        case R_WAKEUP_STATE: r = s->wakeup_state; break;
++        case R_INT_ENA: r = s->int_ena; break;
++        case R_INT_RAW: r = s->int_raw; break;
++        case R_INT_ST: r = s->int_raw & s->int_ena; break;
++        case R_SLP_REJECT_CONF: r = s->slp_reject_conf; break;
++        case R_DIG_PWC: r = s->dig_pwc; break;
++        case R_SLP_WAKEUP_CAUSE: r = s->wakeup_cause; break;
++        case R_GPIO_WAKEUP: r = s->gpio_wakeup; break;
+         default:
+ #if RTCCNTL_WARNING
+             /* Other registers are not supported yet */
+@@ -106,6 +229,28 @@ static void esp32c3_rtc_cntl_write(void* opaque, hwaddr addr, uint64_t value, un
+             s->scratch_reg[(addr - A_RTC_CNTL_RTC_STORE4) / 4 + 4] = value;
+             break;
+ 
++        case R_TIME_UPDATE:
++            if (value & (1u << 31)) {
++                uint64_t t = tz_rtc_ticks();
++                s->time_low = (uint32_t)t;
++                s->time_high = (uint32_t)(t >> 32) & 0xffff;
++            }
++            break;
++        case 0x04: s->slp_timer0 = value; break;
++        case 0x08: s->slp_timer1 = value; break;
++        case R_STATE0:
++            if ((value & (1u << 31)) && !s->sleeping) {
++                tz_rtc_sleep(s);
++            }
++            break;
++        case R_WAKEUP_STATE:   /* the sources are written; the cause is read through SLP_WAKEUP_CAUSE */
++            s->wakeup_state = value;
++            break;
++        case R_INT_ENA: s->int_ena = value; break;
++        case R_INT_CLR: s->int_raw &= ~(uint32_t)value; break;
++        case R_SLP_REJECT_CONF: s->slp_reject_conf = value; break;
++        case R_DIG_PWC: s->dig_pwc = value; break;
++        case R_GPIO_WAKEUP: s->gpio_wakeup = value; break;
+         default:
+ #if RTCCNTL_WARNING
+             /* Other registers are not supported yet */
+@@ -128,6 +273,11 @@ static void esp32c3_rtc_cntl_reset_hold(Object *obj, ResetType type)
+     static bool first_boot = true;
+     ESP32C3RtcCntlState *s = ESP32C3_RTC_CNTL(obj);
+     s->options0 = 0;
++    s->sleeping = false;
++    s->int_raw = 0;
++    if (s->wake_timer) {
++        timer_del(s->wake_timer);
++    }
+ 
+     if (first_boot) {
+         s->reason = ESP32C3_POWERON_RESET;
+@@ -151,6 +301,9 @@ static void esp32c3_rtc_cntl_init(Object *obj)
+     ESP32C3RtcCntlState *s = ESP32C3_RTC_CNTL(obj);
+     SysBusDevice *sbd = SYS_BUS_DEVICE(obj);
+ 
++    s->wake_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rtc_wake, s);
++    tz_rtc_dev = s;
++    esp32_gpio_change_hook = tz_gpio_changed;
+     memory_region_init_io(&s->iomem, obj, &esp_rtc_cntl_ops, s,
+                           TYPE_ESP32C3_RTC_CNTL, ESP32C3_RTC_CNTL_IO_SIZE);
+     sysbus_init_mmio(sbd, &s->iomem);
 diff --git a/hw/misc/meson.build b/hw/misc/meson.build
 index 2d4af7f..873da1d 100644
 --- a/hw/misc/meson.build
@@ -545,6 +743,20 @@ index ed698fb..da0e6b1 100644
      sysbus_realize(SYS_BUS_DEVICE(&ms->twai), &error_fatal);
      MemoryRegion *twai_mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ms->twai), 0);
      memory_region_add_subregion_overlap(sys_mem, DR_REG_TWAI_BASE, twai_mr, 0);
+diff --git a/hw/riscv/esp32c3_clk.c b/hw/riscv/esp32c3_clk.c
+index 10aa7f4..948cf6d 100644
+--- a/hw/riscv/esp32c3_clk.c
++++ b/hw/riscv/esp32c3_clk.c
+@@ -68,6 +68,9 @@ static uint64_t esp32c3_clock_read(void *opaque, hwaddr addr, unsigned int size)
+         case A_SYSTEM_EXTERNAL_DEVICE_ENCRYPT_DECRYPT_CONTROL:
+             r = s->sys_ext_dev_enc_dec_ctrl;
+             break;
++        case 0x48:   /* Simora: SYSTEM_RTC_FASTMEM_CONFIG, RTC_MEM_CRC_FINISH (bit 31) is always set */
++            r = 1u << 31;
++            break;
+         default:
+ #if CLOCK_WARNING
+             warn_report("[CLOCK] Unsupported read from %08lx\n", addr);
 diff --git a/hw/ssi/meson.build b/hw/ssi/meson.build
 index bcd4985..28377c7 100644
 --- a/hw/ssi/meson.build
@@ -586,6 +798,61 @@ index 8fa66e9..711ba45 100644
                  pins[n++] = 10;
              }
          }
+diff --git a/hw/timer/esp_timg.c b/hw/timer/esp_timg.c
+index 615f886..3f1656d 100644
+--- a/hw/timer/esp_timg.c
++++ b/hw/timer/esp_timg.c
+@@ -790,8 +790,28 @@ static void esp_timg_realize(DeviceState *dev, Error **errp)
+ }
+ 
+ 
++/* Simora: sleep stops the watchdogs (the CPU spins in a poll in the model, so the interrupt watchdog would fire):
++ * esp_timg_tz_sleep(true) stops every watchdog's countdown, esp_timg_tz_sleep(false) restarts the current stage. */
++static ESPTimgState *tz_timgs[4];
++static int tz_ntimgs;
++
++void esp_timg_tz_sleep(bool sleeping)
++{
++    for (int i = 0; i < tz_ntimgs; i++) {
++        ESPWdtState *wdt = &tz_timgs[i]->wdt;
++        if (sleeping) {
++            timer_del(&wdt->counter.timer);
++        } else if (esp_wdt_enabled(wdt)) {
++            esp_virtual_counter_alarm_in_ticks(&wdt->counter, wdt->stage[wdt->current_stage]);
++        }
++    }
++}
++
+ static void esp_timg_init(Object *obj)
+ {
++    if (tz_ntimgs < 4) {
++        tz_timgs[tz_ntimgs++] = ESP_TIMG(obj);
++    }
+     ESPTimgState *s = ESP_TIMG(obj);
+     SysBusDevice *sbd = SYS_BUS_DEVICE(obj);
+     ESPTimgClass *klass = ESP_TIMG_GET_CLASS(s);
+diff --git a/include/hw/misc/esp32c3_rtc_cntl.h b/include/hw/misc/esp32c3_rtc_cntl.h
+index d355202..4d8e38d 100644
+--- a/include/hw/misc/esp32c3_rtc_cntl.h
++++ b/include/hw/misc/esp32c3_rtc_cntl.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "qemu/timer.h"
+ 
+ #include "hw/hw.h"
+ #include "hw/sysbus.h"
+@@ -55,6 +56,11 @@ typedef struct ESP32C3RtcCntlState {
+     /* IRQ used to notify the machine that we need a reset */
+     qemu_irq cpu_reset;
+ 
++    /* Simora: RTC time, sleep (hw/misc/esp32c3_rtc_cntl.c) */
++    uint32_t slp_timer0, slp_timer1, wakeup_state, int_ena, int_raw, slp_reject_conf, dig_pwc;
++    uint32_t wakeup_cause, time_low, time_high, gpio_wakeup;
++    bool sleeping, deep;
++    QEMUTimer *wake_timer;
+ } ESP32C3RtcCntlState;
+ 
+ 
 diff --git a/include/hw/misc/simora_esp32c3_saradc.h b/include/hw/misc/simora_esp32c3_saradc.h
 new file mode 100644
 index 0000000..0d377be
@@ -624,3 +891,13 @@ index 4bd5498..cc5ba56 100644
  /* Sends the bus to a device-model process (same line protocol as the ESP32 SPI bridge, esp32_spi.c). */
  void tz_esp32s3_gpspi_connect(DeviceState *dev, Chardev *chr, const int *pins, int npins);
 +extern int tz_gpspi_c3;   /* set by the ESP32-C3 machine before the unit is created */
+diff --git a/include/hw/timer/esp_timg.h b/include/hw/timer/esp_timg.h
+index da01296..6ce1410 100644
+--- a/include/hw/timer/esp_timg.h
++++ b/include/hw/timer/esp_timg.h
+@@ -286,3 +286,5 @@ REG32(TIMGCLK, 0x00fc)
+     FIELD(TIMGCLK, CLK_EN, 31, 1)
+     FIELD(TIMGCLK, TIMER_CLK_IS_ACTIVE, 30, 1)
+     FIELD(TIMGCLK, WDT_CLK_IS_ACTIVE, 29, 1)
++
++void esp_timg_tz_sleep(bool sleeping);   /* Simora: watchdogs stand still while the chip sleeps */
