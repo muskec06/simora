@@ -24,22 +24,29 @@ index 2d4af7f..873da1d 100644
    'esp32_dport.c',
 diff --git a/hw/misc/simora_esp32c3_saradc.c b/hw/misc/simora_esp32c3_saradc.c
 new file mode 100644
-index 0000000..61062d3
+index 0000000..9ce56e8
 --- /dev/null
 +++ b/hw/misc/simora_esp32c3_saradc.c
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,146 @@
 +/*
 + * Simora: the ESP32-C3's APB_SARADC as far as ESP-IDF's one-shot driver (adc_oneshot) uses it. Registers keep
 + * what is written. Writing ONETIME_SAMPLE with ONETIME_START latches a 12-bit result in the data register of
 + * the selected unit and sets that unit's DONE bit in INT_RAW (cleared through INT_CLR). The value follows the
 + * GPIO analog level set from the outside (ADC1 channel n is GPIO n, n = 0..4; ADC2 channel 0 is GPIO5),
 + * scaled with the attenuation in ONETIME_ATTEN (0, 2.5, 6, 12 dB = 750, 1050, 1300, 2500 mV, ESP-IDF's
-+ * documented ranges without eFuse calibration). Not modelled: continuous mode, DMA, filters, thresholds.
++ * documented ranges without eFuse calibration).
++ * Continuous mode (adc_continuous): while TIMER_EN (CTRL2) and DMA_CONF.APB_ADC_TRANS are set, a timer produces
++ * one frame of EOF_NUM conversions, one per 2 * TIMER_TARGET cycles of the 5 MHz digital clock (APB / 16, the
++ * ESP-IDF default divider), walking the pattern table (6-bit entries: atten | channel << 2 | unit << 5, length
++ * from CTRL) and writes them as 4-byte "type2" words (data[11:0] | channel[16:13] | unit[17]) through the GDMA
++ * ADC channel. A frame carries the levels at its end. Not modelled: filters, thresholds, the ADC2 arbiter.
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later
 + */
 +#include "qemu/osdep.h"
 +#include "exec/memory.h"
++#include "qemu/timer.h"
++#include "hw/dma/esp_gdma.h"
 +#include "hw/gpio/esp32_gpio.h"
 +#include "hw/misc/simora_esp32c3_saradc.h"
 +
@@ -49,8 +56,19 @@ index 0000000..61062d3
 +#define DATA2 0x30
 +#define INT_RAW 0x44
 +#define INT_CLR 0x4c
++#define CTRL 0x00
++#define CTRL2 0x04
++#define PATT1 0x18
++#define DMA_CONF 0x50
++#define TIMER_EN (1u << 24)
++#define TRANS (1u << 31)
++#define MAX_FRAME_WORDS 4096
 +
 +static uint32_t regs[SIZE / 4];
++static ESPGdmaState *gdma;
++static QEMUTimer *timer;
++static bool running;
++static uint32_t pidx;
 +
 +static uint32_t code(unsigned unit, unsigned ch, unsigned atten)
 +{
@@ -67,6 +85,56 @@ index 0000000..61062d3
 +    return c > 4095 ? 4095 : c;
 +}
 +
++static uint32_t convert(void)
++{
++    uint32_t len = ((regs[CTRL / 4] >> 15) & 0xF) + 1;
++    uint32_t i = pidx % len, e;
++    pidx = (pidx + 1) % len;
++    e = (regs[(PATT1 + (i / 4) * 4) / 4] >> (18 - (i % 4) * 6)) & 0x3F;
++    uint32_t unit = (e >> 5) & 1, ch = (e >> 2) & 7;
++    return code(unit, ch, e & 3) | (ch << 13) | (unit << 17);
++}
++
++static uint64_t period_ns(void)
++{
++    uint32_t t = (regs[CTRL2 / 4] >> 12) & 0xFFF;
++    return (uint64_t)(t ? t : 1) * 400;   /* 2 * target cycles of 5 MHz */
++}
++
++static void frame(void *opaque)
++{
++    static uint32_t buf[MAX_FRAME_WORDS];
++    uint32_t n = MIN(MAX(regs[DMA_CONF / 4] & 0xFFFF, 1), MAX_FRAME_WORDS), chan;
++    if (!running) {
++        return;
++    }
++    for (uint32_t i = 0; i < n; i++) {
++        buf[i] = convert();
++    }
++    if (gdma && esp_gdma_get_channel_periph(gdma, GDMA_ADC, ESP_GDMA_IN_IDX, &chan)) {
++        esp_gdma_stream_in(gdma, chan, (uint8_t *)buf, n * 4);
++    }
++    timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + n * period_ns());
++}
++
++static void update(void)
++{
++    bool go = (regs[CTRL2 / 4] & TIMER_EN) && (regs[DMA_CONF / 4] & TRANS);
++    uint32_t chan;
++    if (go && !running) {
++        running = true;
++        pidx = 0;
++        if (gdma && esp_gdma_get_channel_periph(gdma, GDMA_ADC, ESP_GDMA_IN_IDX, &chan)) {
++            esp_gdma_stream_restart(gdma, chan);
++        }
++        timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++                         MAX(regs[DMA_CONF / 4] & 0xFFFF, 1) * period_ns());
++    } else if (!go && running) {
++        running = false;
++        timer_del(timer);
++    }
++}
++
 +static uint64_t rd(void *opaque, hwaddr addr, unsigned size)
 +{
 +    return regs[(addr & (SIZE - 1)) / 4];
@@ -80,6 +148,9 @@ index 0000000..61062d3
 +        return;
 +    }
 +    regs[addr / 4] = value;
++    if (addr == CTRL2 || addr == DMA_CONF) {
++        update();
++    }
 +    if (addr == ONETIME && (value & (1u << 29))) {   /* ONETIME_START */
 +        unsigned sel = (value >> 25) & 0xf, atten = (value >> 23) & 3;
 +        unsigned unit = sel >> 3, ch = sel & 7;
@@ -95,8 +166,10 @@ index 0000000..61062d3
 +    .valid = { .min_access_size = 4, .max_access_size = 4 },
 +};
 +
-+void simora_esp32c3_saradc_init(MemoryRegion *sys_mem, hwaddr base)
++void simora_esp32c3_saradc_init(MemoryRegion *sys_mem, hwaddr base, void *dma)
 +{
++    gdma = dma;
++    timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, frame, NULL);
 +    MemoryRegion *mr = g_new0(MemoryRegion, 1);
 +    memory_region_init_io(mr, NULL, &ops, NULL, "simora.esp32c3.saradc", SIZE);
 +    memory_region_add_subregion_overlap(sys_mem, base, mr, 2);
@@ -310,7 +383,7 @@ index 192ab47..293808d 100644
 +    select I2C
  
 diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
-index ed698fb..42c517a 100644
+index ed698fb..e5a6a06 100644
 --- a/hw/riscv/esp32c3.c
 +++ b/hw/riscv/esp32c3.c
 @@ -33,6 +33,12 @@
@@ -446,7 +519,7 @@ index ed698fb..42c517a 100644
 +    tz_esp32s3_ledc_sig_out0 = 45;
 +    tz_esp32s3_ledc_create(sys_mem, DR_REG_LEDC_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_LEDC_INTR_SOURCE));
 +    tz_esp32c3_rmt_create(sys_mem, DR_REG_RMT_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_RMT_INTR_SOURCE));
-+    simora_esp32c3_saradc_init(sys_mem, DR_REG_APB_SARADC_BASE);
++    simora_esp32c3_saradc_init(sys_mem, DR_REG_APB_SARADC_BASE, ESP_GDMA(&ms->gdma));
 +
      /* SHA realization */
      {
@@ -479,14 +552,14 @@ index bcd4985..28377c7 100644
  system_ss.add(when: 'CONFIG_PNV_SPI', if_true: files('pnv_spi.c'))
 diff --git a/include/hw/misc/simora_esp32c3_saradc.h b/include/hw/misc/simora_esp32c3_saradc.h
 new file mode 100644
-index 0000000..41365db
+index 0000000..0d377be
 --- /dev/null
 +++ b/include/hw/misc/simora_esp32c3_saradc.h
 @@ -0,0 +1,4 @@
 +/* Simora ESP32-C3 APB_SARADC, one-shot (hw/misc/simora_esp32c3_saradc.c). SPDX-License-Identifier: GPL-2.0-or-later */
 +#pragma once
 +#include "exec/memory.h"
-+void simora_esp32c3_saradc_init(MemoryRegion *sys_mem, hwaddr base);
++void simora_esp32c3_saradc_init(MemoryRegion *sys_mem, hwaddr base, void *gdma);
 diff --git a/include/hw/misc/simora_esp32s3_ledc.h b/include/hw/misc/simora_esp32s3_ledc.h
 index 05c70e1..0afd5af 100644
 --- a/include/hw/misc/simora_esp32s3_ledc.h
