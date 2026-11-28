@@ -1,0 +1,18 @@
+# S1-05: SSD1306 on I2C (BlackPill, Renode). Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-oled
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  parts:
+    - {name: oled, model: ssd1306, bus: i2c1, address: 0x3C}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'OLED hello', within: 2s}
+  - expect: {display: {device: oled, powered: true, lit: {min: 30}, region: [0, 0, 128, 8]}}   # text in the first row
+  - expect: {display: {device: oled, lit: {max: 0}, region: [0, 16, 128, 48]}}           # nothing below yet
+  - expect: {uart: 'OLED ready', within: 2s}
+  - expect: {display: {device: oled, lit: {min: 60}, region: [24, 24, 80, 16]}}
+  - expect: {display: {device: oled, sha256: 3f0bbd785e9c3269911a577c952ab8f97af2588ddccf8942c9404917b8a27b3f}}   # golden picture from a report; regenerate when the driver's drawing changes

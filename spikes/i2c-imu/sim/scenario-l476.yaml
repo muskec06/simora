@@ -1,0 +1,19 @@
+# LIS2DW12 and LSM6DSO on i2c1. Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-i2c-imu
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  parts:
+    - {name: acc, model: lis2dw12, bus: i2c1, address: 0x19, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
+    - {name: imu, model: lsm6dso, bus: i2c1, address: 0x6A, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 87.5, gy_dps: 0, gz_dps: -17.5}}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ACC 0 0 1000', within: 3s}
+  - expect: {uart: 'IMU 0 500 1000 87500 0 -17500', within: 1s, new: false}
+  - at: 4s
+    set: {acc: {x_mg: 500, z_mg: -250}, imu: {gx_dps: -35, gz_dps: 8.75}}
+  - expect: {uart: 'ACC 500 0 -250', within: 2s}
+  - expect: {uart: 'IMU 0 500 1000 -35000 0 8750', within: 1s, new: false}
