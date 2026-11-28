@@ -3,7 +3,12 @@
 #include <verino.h>
 #include <ws2812.h>
 
-Ws2812<3> strip{18};
+#ifdef CONFIG_IDF_TARGET_ESP32C3
+static constexpr int kLedPin = 6;   // GPIO18/19 are the C3's USB pins
+#else
+static constexpr int kLedPin = 18;
+#endif
+Ws2812<3> strip{kLedPin};
 
 VR_APP() {
   if (!vr::begin(strip)) vr::log::fatal("RGB strip missing");
