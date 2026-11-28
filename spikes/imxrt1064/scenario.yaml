@@ -9,5 +9,8 @@ firmware: out/firmware.elf
 timeout: 6s
 steps:
   - expect: {uart: 'imxrt1064 up', within: 1s}
+  - expect: {uart: 'gpio high=0 dr=1 low=0 dr=0', within: 1s, new: false}   # PSR does not follow the output latch in Renode's model; DR does
+  - expect: {uart: 'gpt cnt>0=1', within: 1s, new: false}
+  - expect: {uart: 'adc coco=1', within: 1s, new: false}
   - expect: {uart: 'tick 1', within: 2s}
   - expect: {uart: 'tick 3', within: 3s}

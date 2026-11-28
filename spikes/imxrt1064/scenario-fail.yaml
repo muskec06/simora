@@ -1,4 +1,4 @@
-# Twin that must FAIL at step 3 (tick 9 never comes within the run). # Spike: i.MX RT1064 (MIMXRT1064-EVK platform of Renode 1.17) runs a RAM-linked program that counts seconds on LPUART1.
+# Twin that must FAIL at step 6 (tick 9 never comes within the run). # Spike: i.MX RT1064 (MIMXRT1064-EVK platform of Renode 1.17) runs a RAM-linked program that counts seconds on LPUART1.
 # Build first: MCUX_SDK_DIR=<mcux-sdk checkout> ./build.sh
 board:
   name: imxrt1064-spike
@@ -9,5 +9,8 @@ firmware: out/firmware.elf
 timeout: 6s
 steps:
   - expect: {uart: 'imxrt1064 up', within: 1s}
+  - expect: {uart: 'gpio high=0 dr=1 low=0 dr=0', within: 1s, new: false}
+  - expect: {uart: 'gpt cnt>0=1', within: 1s, new: false}
+  - expect: {uart: 'adc coco=1', within: 1s, new: false}
   - expect: {uart: 'tick 1', within: 2s}
   - expect: {uart: 'tick 9', within: 3s}

@@ -41,6 +41,36 @@ int main(void)
     SysTick->VAL = 0;
     SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
     puts_("imxrt1064 up\r\n");
+
+    /* Peripheral probe: what Renode's platform models well enough for a Verino backend. */
+    GPIO1->GDIR |= 1u << 9;                       /* GPIO1_IO09 as output, read back through the pad */
+    GPIO1->DR |= 1u << 9;
+    puts_("gpio high=");
+    put_u((GPIO1->PSR >> 9) & 1u);
+    puts_(" dr=");
+    put_u((GPIO1->DR >> 9) & 1u);
+    GPIO1->DR &= ~(1u << 9);
+    puts_(" low=");
+    put_u((GPIO1->PSR >> 9) & 1u);
+    puts_(" dr=");
+    put_u((GPIO1->DR >> 9) & 1u);
+    puts_("\r\n");
+    GPT1->CR = GPT_CR_CLKSRC(1) | GPT_CR_EN_MASK | GPT_CR_ENMOD_MASK;
+    uint32_t t0 = ms;
+    while (ms - t0 < 10u) {
+    }
+    puts_("gpt cnt>0=");
+    put_u(GPT1->CNT > 0 ? 1u : 0u);
+    puts_("\r\n");
+    ADC1->HC[0] = ADC_HC_ADCH(1);                 /* software-triggered conversion on channel 1 */
+    uint32_t spin = 0;
+    while (!(ADC1->HS & ADC_HS_COCO0_MASK) && ++spin < 100000u) {
+    }
+    puts_("adc coco=");
+    put_u((ADC1->HS & ADC_HS_COCO0_MASK) ? 1u : 0u);
+    puts_(" r=");
+    put_u(ADC1->R[0]);
+    puts_("\r\n");
     uint32_t last = 0, n = 0;
     for (;;) {
         if (ms - last >= 1000u) {
