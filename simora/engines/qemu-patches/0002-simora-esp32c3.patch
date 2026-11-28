@@ -11,17 +11,96 @@ index 85d6be4..694ccf5 100644
  i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
  i2c_ss.add(when: 'CONFIG_BCM2835_I2C', if_true: files('bcm2835_i2c.c'))
 diff --git a/hw/misc/meson.build b/hw/misc/meson.build
-index 2d4af7f..d5fca20 100644
+index 2d4af7f..873da1d 100644
 --- a/hw/misc/meson.build
 +++ b/hw/misc/meson.build
 @@ -136,6 +136,7 @@ system_ss.add(when: 'CONFIG_ASPEED_SOC', if_true: files(
  
  system_ss.add(when: 'CONFIG_MSF2', if_true: files('msf2-sysreg.c'))
  system_ss.add(when: 'CONFIG_NRF51_SOC', if_true: files('nrf51_rng.c'))
-+system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('simora_clock.c', 'simora_esp32s3_ledc.c', 'simora_can.c', 'simora_esp32s3_rmt.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('simora_clock.c', 'simora_esp32s3_ledc.c', 'simora_can.c', 'simora_esp32s3_rmt.c', 'simora_esp32c3_saradc.c'))
  system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
    'esp32_crosscore_int.c',
    'esp32_dport.c',
+diff --git a/hw/misc/simora_esp32c3_saradc.c b/hw/misc/simora_esp32c3_saradc.c
+new file mode 100644
+index 0000000..61062d3
+--- /dev/null
++++ b/hw/misc/simora_esp32c3_saradc.c
+@@ -0,0 +1,73 @@
++/*
++ * Simora: the ESP32-C3's APB_SARADC as far as ESP-IDF's one-shot driver (adc_oneshot) uses it. Registers keep
++ * what is written. Writing ONETIME_SAMPLE with ONETIME_START latches a 12-bit result in the data register of
++ * the selected unit and sets that unit's DONE bit in INT_RAW (cleared through INT_CLR). The value follows the
++ * GPIO analog level set from the outside (ADC1 channel n is GPIO n, n = 0..4; ADC2 channel 0 is GPIO5),
++ * scaled with the attenuation in ONETIME_ATTEN (0, 2.5, 6, 12 dB = 750, 1050, 1300, 2500 mV, ESP-IDF's
++ * documented ranges without eFuse calibration). Not modelled: continuous mode, DMA, filters, thresholds.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include "qemu/osdep.h"
++#include "exec/memory.h"
++#include "hw/gpio/esp32_gpio.h"
++#include "hw/misc/simora_esp32c3_saradc.h"
++
++#define SIZE 0x400
++#define ONETIME 0x20
++#define DATA1 0x2c
++#define DATA2 0x30
++#define INT_RAW 0x44
++#define INT_CLR 0x4c
++
++static uint32_t regs[SIZE / 4];
++
++static uint32_t code(unsigned unit, unsigned ch, unsigned atten)
++{
++    static const int full_mv[4] = {750, 1050, 1300, 2500};
++    int pin = unit ? 5 : (int)ch;
++    if ((unit && ch) || (!unit && ch > 4)) {
++        return 2048;   /* internal or unconnected channel */
++    }
++    int mv = esp32_gpio_analog_mv(pin);
++    if (mv < 0) {
++        return 2048;
++    }
++    uint64_t c = (uint64_t)mv * 4095 / full_mv[atten & 3];
++    return c > 4095 ? 4095 : c;
++}
++
++static uint64_t rd(void *opaque, hwaddr addr, unsigned size)
++{
++    return regs[(addr & (SIZE - 1)) / 4];
++}
++
++static void wr(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    addr &= SIZE - 1;
++    if (addr == INT_CLR) {
++        regs[INT_RAW / 4] &= ~(uint32_t)value;
++        return;
++    }
++    regs[addr / 4] = value;
++    if (addr == ONETIME && (value & (1u << 29))) {   /* ONETIME_START */
++        unsigned sel = (value >> 25) & 0xf, atten = (value >> 23) & 3;
++        unsigned unit = sel >> 3, ch = sel & 7;
++        regs[(unit ? DATA2 : DATA1) / 4] = code(unit, ch, atten);
++        regs[INT_RAW / 4] |= 1u << (unit ? 30 : 31);
++    }
++}
++
++static const MemoryRegionOps ops = {
++    .read = rd,
++    .write = wr,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++void simora_esp32c3_saradc_init(MemoryRegion *sys_mem, hwaddr base)
++{
++    MemoryRegion *mr = g_new0(MemoryRegion, 1);
++    memory_region_init_io(mr, NULL, &ops, NULL, "simora.esp32c3.saradc", SIZE);
++    memory_region_add_subregion_overlap(sys_mem, base, mr, 2);
++}
 diff --git a/hw/misc/simora_esp32s3_ledc.c b/hw/misc/simora_esp32s3_ledc.c
 index 0e95493..f96cbef 100644
 --- a/hw/misc/simora_esp32s3_ledc.c
@@ -231,14 +310,15 @@ index 192ab47..293808d 100644
 +    select I2C
  
 diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
-index ed698fb..23360d3 100644
+index ed698fb..42c517a 100644
 --- a/hw/riscv/esp32c3.c
 +++ b/hw/riscv/esp32c3.c
-@@ -33,6 +33,11 @@
+@@ -33,6 +33,12 @@
  #include "hw/misc/esp32c3_cache.h"
  #include "hw/char/esp32c3_uart.h"
  #include "hw/gpio/esp32c3_gpio.h"
 +#include "hw/i2c/i2c.h"
++#include "hw/misc/simora_esp32c3_saradc.h"   /* Simora: one-shot ADC */
 +#include "hw/misc/simora_esp32s3_rmt.h"   /* Simora: RMT transmitter (C3 layout) */
 +#include "hw/misc/simora_esp32s3_ledc.h"   /* Simora: LED PWM (the C3 has the S3's LEDC block, 6 channels) */
 +#include "hw/ssi/simora_esp32s3_gpspi.h"   /* Simora: GP-SPI2 (the C3 has the S3's GP-SPI block) */
@@ -246,7 +326,7 @@ index ed698fb..23360d3 100644
  #include "hw/nvram/esp32c3_efuse.h"
  #include "hw/riscv/esp32c3_clk.h"
  #include "hw/riscv/esp32c3_intmatrix.h"
-@@ -50,6 +55,8 @@
+@@ -50,6 +56,8 @@
  #include "hw/dma/esp32c3_gdma.h"
  #include "hw/display/esp_rgb.h"
  #include "hw/net/can/esp32c3_twai.h"
@@ -255,7 +335,7 @@ index ed698fb..23360d3 100644
  
  #define ESP32C3_IO_WARNING          0
  
-@@ -73,6 +80,7 @@ struct Esp32C3MachineState {
+@@ -73,6 +81,7 @@ struct Esp32C3MachineState {
      ESP32C3IntMatrixState intmatrix;
      ESP32C3UARTState uart[ESP32C3_UART_COUNT];
      ESP32C3GPIOState gpio;
@@ -263,7 +343,7 @@ index ed698fb..23360d3 100644
      ESP32C3CacheState cache;
      ESP32C3EfuseState efuse;
      ESP32C3ClockState clock;
-@@ -323,6 +331,22 @@ static void esp32c3_load_firmware(MachineState *machine)
+@@ -323,6 +332,22 @@ static void esp32c3_load_firmware(MachineState *machine)
  }
  
  
@@ -286,7 +366,7 @@ index ed698fb..23360d3 100644
  static void esp32c3_machine_init(MachineState *machine)
  {
      /* First thing to do is to check if a drive format and a file ahve been passed through the command line.
-@@ -381,6 +405,12 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -381,6 +406,12 @@ static void esp32c3_machine_init(MachineState *machine)
  
      qdev_realize(DEVICE(&ms->soc), NULL, &error_fatal);
  
@@ -299,7 +379,7 @@ index ed698fb..23360d3 100644
      memory_region_init_io(&ms->iomem, OBJECT(&ms->soc), &esp32c3_io_ops,
                            NULL, "esp32c3.iomem", 0xd1000);
      memory_region_add_subregion(sys_mem, ESP32C3_IO_START_ADDR, &ms->iomem);
-@@ -406,6 +436,7 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -406,6 +437,7 @@ static void esp32c3_machine_init(MachineState *machine)
  
      object_initialize_child(OBJECT(machine), "intmatrix", &ms->intmatrix, TYPE_ESP32C3_INTMATRIX);
      object_initialize_child(OBJECT(machine), "gpio", &ms->gpio, TYPE_ESP32C3_GPIO);
@@ -307,7 +387,7 @@ index ed698fb..23360d3 100644
      object_initialize_child(OBJECT(machine), "extmem", &ms->cache, TYPE_ESP32C3_CACHE);
      object_initialize_child(OBJECT(machine), "efuse", &ms->efuse, TYPE_ESP32C3_EFUSE);
      object_initialize_child(OBJECT(machine), "clock", &ms->clock, TYPE_ESP32C3_CLOCK);
-@@ -487,9 +518,43 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -487,9 +519,43 @@ static void esp32c3_machine_init(MachineState *machine)
  
      /* GPIO realization */
      {
@@ -351,7 +431,7 @@ index ed698fb..23360d3 100644
      }
  
      /* (Extmem) Cache realization */
-@@ -583,6 +648,18 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -583,6 +649,19 @@ static void esp32c3_machine_init(MachineState *machine)
  
      }
  
@@ -366,11 +446,12 @@ index ed698fb..23360d3 100644
 +    tz_esp32s3_ledc_sig_out0 = 45;
 +    tz_esp32s3_ledc_create(sys_mem, DR_REG_LEDC_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_LEDC_INTR_SOURCE));
 +    tz_esp32c3_rmt_create(sys_mem, DR_REG_RMT_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_RMT_INTR_SOURCE));
++    simora_esp32c3_saradc_init(sys_mem, DR_REG_APB_SARADC_BASE);
 +
      /* SHA realization */
      {
          ms->sha.parent.gdma = ESP_GDMA(&ms->gdma);
-@@ -651,6 +728,13 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -651,6 +730,13 @@ static void esp32c3_machine_init(MachineState *machine)
      }
  
      /* TWAI peripheral realization */
@@ -396,6 +477,16 @@ index bcd4985..28377c7 100644
  system_ss.add(when: 'CONFIG_IBEX', if_true: files('ibex_spi_host.c'))
  system_ss.add(when: 'CONFIG_BCM2835_SPI', if_true: files('bcm2835_spi.c'))
  system_ss.add(when: 'CONFIG_PNV_SPI', if_true: files('pnv_spi.c'))
+diff --git a/include/hw/misc/simora_esp32c3_saradc.h b/include/hw/misc/simora_esp32c3_saradc.h
+new file mode 100644
+index 0000000..41365db
+--- /dev/null
++++ b/include/hw/misc/simora_esp32c3_saradc.h
+@@ -0,0 +1,4 @@
++/* Simora ESP32-C3 APB_SARADC, one-shot (hw/misc/simora_esp32c3_saradc.c). SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++#include "exec/memory.h"
++void simora_esp32c3_saradc_init(MemoryRegion *sys_mem, hwaddr base);
 diff --git a/include/hw/misc/simora_esp32s3_ledc.h b/include/hw/misc/simora_esp32s3_ledc.h
 index 05c70e1..0afd5af 100644
 --- a/include/hw/misc/simora_esp32s3_ledc.h

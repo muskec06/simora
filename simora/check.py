@@ -227,9 +227,13 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             fam = family_of(board.get("platform", ""))
             if board.get("engine") == "qemu":
                 s3 = board.get("machine") == "esp32s3"
+                c3 = board.get("machine") == "esp32c3"
                 for pin in st["analog"]:
                     gp = parse(pin, "qemu")
-                    if s3 and (gp is None or not 1 <= gp <= 20):
+                    if c3:
+                        if gp is None or not 0 <= gp <= 5:
+                            problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32-C3 (GPIO0..GPIO4 are ADC1, GPIO5 is ADC2)")
+                    elif s3 and (gp is None or not 1 <= gp <= 20):
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32-S3 (GPIO1..GPIO20)")
                     elif not s3 and gp not in ESP32_ADC_GPIOS:
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32 (ADC1: GPIO32..GPIO39; "
