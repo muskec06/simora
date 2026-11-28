@@ -9,11 +9,41 @@ diff --git a/hw/misc/meson.build b/hw/misc/meson.build
  system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
    'esp32_crosscore_int.c',
    'esp32_dport.c',
+diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
+--- a/hw/i2c/meson.build
++++ b/hw/i2c/meson.build
+@@ -17,6 +17,7 @@
+ i2c_ss.add(when: 'CONFIG_PPC4XX', if_true: files('ppc4xx_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files('esp32_i2c.c', 'simora_i2c_bridge.c'))
+ i2c_ss.add(when: 'CONFIG_XTENSA_ESP32S3', if_true: files('esp32_i2c.c'))
++i2c_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('esp32_i2c.c', 'simora_i2c_bridge.c'))
+ i2c_ss.add(when: 'CONFIG_PCA954X', if_true: files('i2c_mux_pca954x.c'))
+ i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
+ i2c_ss.add(when: 'CONFIG_BCM2835_I2C', if_true: files('bcm2835_i2c.c'))
+diff --git a/hw/riscv/Kconfig b/hw/riscv/Kconfig
+index 192ab47..293808d 100644
+--- a/hw/riscv/Kconfig
++++ b/hw/riscv/Kconfig
+@@ -119,4 +119,5 @@ config RISCV_ESP32C3
+     select OPENCORES_ETH
+     select UNIMP
+     select ESP_RGB
++    select I2C
+ 
 diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
-index ed698fb..c97bf31 100644
+index ed698fb..b137808 100644
 --- a/hw/riscv/esp32c3.c
 +++ b/hw/riscv/esp32c3.c
-@@ -50,6 +50,7 @@
+@@ -33,6 +33,8 @@
+ #include "hw/misc/esp32c3_cache.h"
+ #include "hw/char/esp32c3_uart.h"
+ #include "hw/gpio/esp32c3_gpio.h"
++#include "hw/i2c/i2c.h"
++#include "hw/i2c/esp32_i2c.h"   /* Simora: the I2C controller in S3 mode */
+ #include "hw/nvram/esp32c3_efuse.h"
+ #include "hw/riscv/esp32c3_clk.h"
+ #include "hw/riscv/esp32c3_intmatrix.h"
+@@ -50,6 +52,7 @@
  #include "hw/dma/esp32c3_gdma.h"
  #include "hw/display/esp_rgb.h"
  #include "hw/net/can/esp32c3_twai.h"
@@ -21,7 +51,15 @@ index ed698fb..c97bf31 100644
  
  #define ESP32C3_IO_WARNING          0
  
-@@ -381,6 +382,12 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -73,6 +76,7 @@ struct Esp32C3MachineState {
+     ESP32C3IntMatrixState intmatrix;
+     ESP32C3UARTState uart[ESP32C3_UART_COUNT];
+     ESP32C3GPIOState gpio;
++    Esp32I2CState i2c;   /* Simora */
+     ESP32C3CacheState cache;
+     ESP32C3EfuseState efuse;
+     ESP32C3ClockState clock;
+@@ -381,6 +385,12 @@ static void esp32c3_machine_init(MachineState *machine)
  
      qdev_realize(DEVICE(&ms->soc), NULL, &error_fatal);
  
@@ -34,7 +72,15 @@ index ed698fb..c97bf31 100644
      memory_region_init_io(&ms->iomem, OBJECT(&ms->soc), &esp32c3_io_ops,
                            NULL, "esp32c3.iomem", 0xd1000);
      memory_region_add_subregion(sys_mem, ESP32C3_IO_START_ADDR, &ms->iomem);
-@@ -487,9 +494,20 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -406,6 +416,7 @@ static void esp32c3_machine_init(MachineState *machine)
+ 
+     object_initialize_child(OBJECT(machine), "intmatrix", &ms->intmatrix, TYPE_ESP32C3_INTMATRIX);
+     object_initialize_child(OBJECT(machine), "gpio", &ms->gpio, TYPE_ESP32C3_GPIO);
++    object_initialize_child(OBJECT(machine), "i2c0", &ms->i2c, TYPE_ESP32_I2C);
+     object_initialize_child(OBJECT(machine), "extmem", &ms->cache, TYPE_ESP32C3_CACHE);
+     object_initialize_child(OBJECT(machine), "efuse", &ms->efuse, TYPE_ESP32C3_EFUSE);
+     object_initialize_child(OBJECT(machine), "clock", &ms->clock, TYPE_ESP32C3_CLOCK);
+@@ -487,9 +498,43 @@ static void esp32c3_machine_init(MachineState *machine)
  
      /* GPIO realization */
      {
@@ -51,6 +97,29 @@ index ed698fb..c97bf31 100644
 +        Chardev *simora_gpio = qemu_chr_find("simora-gpio");
 +        if (simora_gpio) {
 +            esp32_gpio_connect_simora(ESP32_GPIO(&ms->gpio), simora_gpio);
++        }
++    }
++
++    /* Simora: the I2C controller (the ESP32 model in S3 mode: the C3 has the same 8 command registers and opcodes),
++     * with one bridge to an external device model per chardev named simora-i2c0-<addr> (hw/i2c/simora_i2c_bridge.c) */
++    {
++        ms->i2c.s3 = true;
++        sysbus_realize(SYS_BUS_DEVICE(&ms->i2c), &error_fatal);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_I2C_EXT_BASE,
++                                            sysbus_mmio_get_region(SYS_BUS_DEVICE(&ms->i2c), 0), 1);
++        sysbus_connect_irq(SYS_BUS_DEVICE(&ms->i2c), 0,
++                           qdev_get_gpio_in(intmatrix_dev, ETS_I2C_EXT0_INTR_SOURCE));
++        I2CBus *b = I2C_BUS(qdev_get_child_bus(DEVICE(&ms->i2c), "i2c"));
++        for (int addr = 0x08; addr < 0x78; addr++) {
++            char id[32];
++            snprintf(id, sizeof(id), "simora-i2c0-%02x", addr);
++            Chardev *chr = qemu_chr_find(id);
++            if (!chr) {
++                continue;
++            }
++            I2CSlave *bdev = i2c_slave_new("simora-i2c-bridge", addr);
++            qdev_prop_set_chr(DEVICE(bdev), "chardev", chr);
++            i2c_slave_realize_and_unref(bdev, b, &error_fatal);
 +        }
      }
  
