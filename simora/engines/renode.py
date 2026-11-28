@@ -95,14 +95,14 @@ class Renode:
             self.cmd(f"include @{STM32_TIMER}")   # timers with encoder and external clock modes
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
-            platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")))
+            platform.write_text(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board))
             self.adc = family in ("f4", "f1", "l4", "g0")
             self.family = family
         elif name in HAND_FILES or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
-            text = platform_copy(src.read_text(), name, board)
+            text = uart_clock(platform_copy(src.read_text(), name, board), board)
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
@@ -333,6 +333,17 @@ class Renode:
 
 
 VREFINT_V = 1.21   # the model's VREFINT (Stm32F4Adc.cs)
+
+
+def uart_clock(text: str, board: dict) -> str:
+    """Give every STM32_UART the clock the firmware's baud divider is computed from. Renode derives the baud rate
+    (and so the time a received byte takes) from BRR and `frequency`, default 8 MHz: a 9600 baud GPS stream on a
+    firmware running its APB at 100 MHz arrived at 767 baud (12.7 ms a byte, a fix took 1.8 s and the stream fell ever
+    further behind). `uart_hz` (board key) or the core clock `systick_hz` is used; a slower APB only makes the baud
+    rate Renode uses higher, never lower. Without either, 180 MHz (the fastest STM32 core Simora models)."""
+    hz = int(board.get("uart_hz") or board.get("systick_hz") or 180_000_000)
+    return re.sub(r"(?m)^(u?s?art\d+: UART\.STM32_UART @ sysbus [^\n]*\n)(?![ \t]+frequency:)",
+                  rf"\g<1>    frequency: {hz}\n", text)
 
 
 def platform_copy(text: str, name: str, board: dict) -> str:
