@@ -69,14 +69,22 @@ DEFAULT_ICOUNT = 5
 ESP32_OFFSETS = (("bootloader.bin", 0x1000), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))
 # ESP32-S3 (and the newer chips) put the second-stage bootloader at the start of the flash
 CHIP_OFFSETS = {"esp32": ESP32_OFFSETS,
-                "esp32s3": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))}
-FLASH_SIZE = {"esp32": "4MB", "esp32s3": "8MB"}
+                "esp32s3": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000)),
+                "esp32c3": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))}
+FLASH_SIZE = {"esp32": "4MB", "esp32s3": "8MB", "esp32c3": "4MB"}
 
 
 def default_exe() -> str:
     exe = os.environ.get("QEMU_XTENSA")
     if not exe:
         raise EngineError("set QEMU_XTENSA to qemu-system-xtensa built with Simora's patches")
+    return exe
+
+
+def riscv_exe() -> str:
+    exe = os.environ.get("QEMU_RISCV32")
+    if not exe:
+        raise EngineError("set QEMU_RISCV32 to qemu-system-riscv32 built with Simora's patches (esp32c3 machine)")
     return exe
 
 
@@ -93,7 +101,7 @@ def esptool() -> list:
 
 def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
     if chip not in CHIP_OFFSETS:
-        raise EngineError(f"machine {chip}: Simora runs esp32 and esp32s3 on QEMU")
+        raise EngineError(f"machine {chip}: Simora runs esp32, esp32s3 and esp32c3 on QEMU")
     parts = []
     for name, offset in CHIP_OFFSETS[chip]:
         f = build_dir / name

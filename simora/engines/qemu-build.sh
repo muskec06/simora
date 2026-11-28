@@ -23,3 +23,14 @@ cd build
   --disable-tools
 ninja qemu-system-xtensa
 echo "QEMU_XTENSA=$(pwd)/qemu-system-xtensa"
+# ESP32-C3 (RISC-V): a second build directory, qemu-system-riscv32 (SIMORA_RISCV=0 skips it)
+if [ "${SIMORA_RISCV:-1}" = 1 ]; then
+  cd ..
+  mkdir -p build-riscv
+  cd build-riscv
+  [ -f build.ninja ] || ../configure --target-list=riscv32-softmmu --enable-gcrypt --enable-slirp --disable-docs \
+    --disable-werror --disable-user --disable-capstone --disable-vnc --disable-sdl --disable-gtk --disable-opengl \
+    --disable-tools
+  ninja qemu-system-riscv32
+  echo "QEMU_RISCV32=$(pwd)/qemu-system-riscv32"
+fi

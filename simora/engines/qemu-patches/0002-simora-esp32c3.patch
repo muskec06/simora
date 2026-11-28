@@ -1,0 +1,36 @@
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -136,6 +136,7 @@
+ 
+ system_ss.add(when: 'CONFIG_MSF2', if_true: files('msf2-sysreg.c'))
+ system_ss.add(when: 'CONFIG_NRF51_SOC', if_true: files('nrf51_rng.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('simora_clock.c'))
+ system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
+   'esp32_crosscore_int.c',
+   'esp32_dport.c',
+diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
+index ed698fb..8e40339 100644
+--- a/hw/riscv/esp32c3.c
++++ b/hw/riscv/esp32c3.c
+@@ -50,6 +50,7 @@
+ #include "hw/dma/esp32c3_gdma.h"
+ #include "hw/display/esp_rgb.h"
+ #include "hw/net/can/esp32c3_twai.h"
++#include "hw/misc/simora_clock.h"
+ 
+ #define ESP32C3_IO_WARNING          0
+ 
+@@ -381,6 +382,12 @@ static void esp32c3_machine_init(MachineState *machine)
+ 
+     qdev_realize(DEVICE(&ms->soc), NULL, &error_fatal);
+ 
++    /* Simora run control (hw/misc/simora_clock.c) */
++    Chardev *simora_clock = qemu_chr_find("simora-clock");
++    if (simora_clock) {
++        simora_clock_init(simora_clock);
++    }
++
+     memory_region_init_io(&ms->iomem, OBJECT(&ms->soc), &esp32c3_io_ops,
+                           NULL, "esp32c3.iomem", 0xd1000);
+     memory_region_add_subregion(sys_mem, ESP32C3_IO_START_ADDR, &ms->iomem);

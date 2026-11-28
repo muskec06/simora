@@ -61,7 +61,12 @@ class Run:
         if kind not in ENGINES:
             raise EngineError(f"unknown engine {kind!r}; known: {', '.join(ENGINES)}")
         self.engine_cls, find_exe = ENGINES[kind]
-        self.exe = exe or find_exe()
+        if exe:
+            self.exe = exe
+        elif kind == "qemu" and self.board.get("machine") == "esp32c3":
+            self.exe = qemu.riscv_exe()   # the RISC-V chips run on qemu-system-riscv32
+        else:
+            self.exe = find_exe()
         self.vt = 0.0
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)

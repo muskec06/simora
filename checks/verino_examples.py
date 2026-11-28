@@ -40,10 +40,12 @@ def main(names) -> int:
         for twin in sorted(sim.glob("*-fail.yaml")):
             scen = twin.with_name(twin.name.replace("-fail.yaml", ".yaml"))
             sc = yaml.safe_load(scen.read_text())
-            engine = (sc["board"] if isinstance(sc["board"], dict) else yaml.safe_load((sim / sc["board"]).read_text()))["engine"]
+            bd = sc["board"] if isinstance(sc["board"], dict) else yaml.safe_load((sim / sc["board"]).read_text())
+            engine = bd["engine"]
+            var = "QEMU_RISCV32" if bd.get("machine") == "esp32c3" else ENV_OF[engine]   # the RISC-V chips: qemu-system-riscv32
             label = f"{ex.name}/{scen.stem}"
-            if not os.environ.get(ENV_OF[engine]):
-                skipped.append(f"{label} ({ENV_OF[engine]} not set)")
+            if not os.environ.get(var):
+                skipped.append(f"{label} ({var} not set)")
                 continue
             # the firmware, and images the scenario serves (services.http routes with file: .pio/build/<env>/...)
             files = [sc["firmware"]] + [r["file"] for r in sc.get("services", {}).get("http", {}).get("routes", [])
