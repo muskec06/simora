@@ -20,6 +20,7 @@ SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
+IMXRT_FLEXCAN = Path(__file__).resolve().parent / "ImxrtFlexCan.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
@@ -122,6 +123,10 @@ class Renode:
             (out / "imxrt-wdog.repl").write_text("\nsrc: Timers.SimoraImxrtSrc @ sysbus 0x400F8000\n\nwdog1: Timers.SimoraImxrtWdog @ sysbus 0x400B8000\n")
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-wdog.repl'}")
             self.cmd("sysbus.src Attach")
+            self.cmd(f"include @{IMXRT_FLEXCAN}")   # FlexCAN1 and FlexCAN2 (Renode has only address tags for them)
+            fc = "".join(f"\ncan{i}: CAN.SimoraImxrtFlexCan @ sysbus {0x401D0000 + 0x4000 * (i - 1):#x}\n    IRQ -> nvic@{35 + i}\n" for i in (1, 2))
+            (out / "imxrt-can.repl").write_text(fc)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-can.repl'}")
             lp = "".join(f"\nlpi2c{i}: I2C.SimoraImxrtLpi2c @ sysbus {0x403F0000 + 0x4000 * (i - 1):#x}\n    IRQ -> nvic@{27 + i}\n"
                          for i in range(1, 5))
             (out / "imxrt-lpi2c.repl").write_text(lp)
