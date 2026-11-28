@@ -1,0 +1,13 @@
+# Spike: i.MX RT1064 (MIMXRT1064-EVK platform of Renode 1.17) runs a RAM-linked program that counts seconds on LPUART1.
+# Build first: MCUX_SDK_DIR=<mcux-sdk checkout> ./build.sh
+board:
+  name: imxrt1064-spike
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: out/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'imxrt1064 up', within: 1s}
+  - expect: {uart: 'tick 1', within: 2s}
+  - expect: {uart: 'tick 3', within: 3s}
