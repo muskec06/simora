@@ -33,7 +33,7 @@
         "esp32s3",
         "esp32c3"
       ],
-      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0 and GP-SPI2; no LEDC, RMT or TWAI yet"
+      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2 and LEDC; no RMT or TWAI bridge yet"
     },
     "icount": {
       "oneOf": [

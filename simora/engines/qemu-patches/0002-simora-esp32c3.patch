@@ -5,10 +5,32 @@ diff --git a/hw/misc/meson.build b/hw/misc/meson.build
  
  system_ss.add(when: 'CONFIG_MSF2', if_true: files('msf2-sysreg.c'))
  system_ss.add(when: 'CONFIG_NRF51_SOC', if_true: files('nrf51_rng.c'))
-+system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('simora_clock.c'))
++system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files('simora_clock.c', 'simora_esp32s3_ledc.c'))
  system_ss.add(when: 'CONFIG_XTENSA_ESP32', if_true: files(
    'esp32_crosscore_int.c',
    'esp32_dport.c',
+diff --git a/hw/misc/simora_esp32s3_ledc.c b/hw/misc/simora_esp32s3_ledc.c
+--- a/hw/misc/simora_esp32s3_ledc.c
++++ b/hw/misc/simora_esp32s3_ledc.c
+@@ -29,7 +29,8 @@
+ 
+ #define NCH 8
+ #define NTIMER 4
+-#define SIG_OUT0 73
++int tz_esp32s3_ledc_sig_out0 = 73;   /* matrix signal of channel 0 (the ESP32-C3 sets 45) */
++#define SIG_OUT0 tz_esp32s3_ledc_sig_out0
+ #define R_TIMER(t)   (0xa0 + 8 * (t))
+ #define R_INT_RAW    0xc0
+ #define R_INT_ST     0xc4
+diff --git a/include/hw/misc/simora_esp32s3_ledc.h b/include/hw/misc/simora_esp32s3_ledc.h
+--- a/include/hw/misc/simora_esp32s3_ledc.h
++++ b/include/hw/misc/simora_esp32s3_ledc.h
+@@ -7,4 +7,5 @@
+ typedef struct TzEsp32s3LedcState TzEsp32s3LedcState;
+ #define TZ_ESP32S3_LEDC(obj) OBJECT_CHECK(TzEsp32s3LedcState, (obj), TYPE_TZ_ESP32S3_LEDC)
+ 
++extern int tz_esp32s3_ledc_sig_out0;
+ DeviceState *tz_esp32s3_ledc_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq);
 diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
 --- a/hw/i2c/meson.build
 +++ b/hw/i2c/meson.build
@@ -42,20 +64,21 @@ index 192ab47..293808d 100644
 +    select I2C
  
 diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
-index ed698fb..1cb2828 100644
+index ed698fb..c292339 100644
 --- a/hw/riscv/esp32c3.c
 +++ b/hw/riscv/esp32c3.c
-@@ -33,6 +33,9 @@
+@@ -33,6 +33,10 @@
  #include "hw/misc/esp32c3_cache.h"
  #include "hw/char/esp32c3_uart.h"
  #include "hw/gpio/esp32c3_gpio.h"
 +#include "hw/i2c/i2c.h"
++#include "hw/misc/simora_esp32s3_ledc.h"   /* Simora: LED PWM (the C3 has the S3's LEDC block, 6 channels) */
 +#include "hw/ssi/simora_esp32s3_gpspi.h"   /* Simora: GP-SPI2 (the C3 has the S3's GP-SPI block) */
 +#include "hw/i2c/esp32_i2c.h"   /* Simora: the I2C controller in S3 mode */
  #include "hw/nvram/esp32c3_efuse.h"
  #include "hw/riscv/esp32c3_clk.h"
  #include "hw/riscv/esp32c3_intmatrix.h"
-@@ -50,6 +53,7 @@
+@@ -50,6 +54,7 @@
  #include "hw/dma/esp32c3_gdma.h"
  #include "hw/display/esp_rgb.h"
  #include "hw/net/can/esp32c3_twai.h"
@@ -63,7 +86,7 @@ index ed698fb..1cb2828 100644
  
  #define ESP32C3_IO_WARNING          0
  
-@@ -73,6 +77,7 @@ struct Esp32C3MachineState {
+@@ -73,6 +78,7 @@ struct Esp32C3MachineState {
      ESP32C3IntMatrixState intmatrix;
      ESP32C3UARTState uart[ESP32C3_UART_COUNT];
      ESP32C3GPIOState gpio;
@@ -71,7 +94,7 @@ index ed698fb..1cb2828 100644
      ESP32C3CacheState cache;
      ESP32C3EfuseState efuse;
      ESP32C3ClockState clock;
-@@ -323,6 +328,22 @@ static void esp32c3_load_firmware(MachineState *machine)
+@@ -323,6 +329,22 @@ static void esp32c3_load_firmware(MachineState *machine)
  }
  
  
@@ -94,7 +117,7 @@ index ed698fb..1cb2828 100644
  static void esp32c3_machine_init(MachineState *machine)
  {
      /* First thing to do is to check if a drive format and a file ahve been passed through the command line.
-@@ -381,6 +402,12 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -381,6 +403,12 @@ static void esp32c3_machine_init(MachineState *machine)
  
      qdev_realize(DEVICE(&ms->soc), NULL, &error_fatal);
  
@@ -107,7 +130,7 @@ index ed698fb..1cb2828 100644
      memory_region_init_io(&ms->iomem, OBJECT(&ms->soc), &esp32c3_io_ops,
                            NULL, "esp32c3.iomem", 0xd1000);
      memory_region_add_subregion(sys_mem, ESP32C3_IO_START_ADDR, &ms->iomem);
-@@ -406,6 +433,7 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -406,6 +434,7 @@ static void esp32c3_machine_init(MachineState *machine)
  
      object_initialize_child(OBJECT(machine), "intmatrix", &ms->intmatrix, TYPE_ESP32C3_INTMATRIX);
      object_initialize_child(OBJECT(machine), "gpio", &ms->gpio, TYPE_ESP32C3_GPIO);
@@ -115,7 +138,7 @@ index ed698fb..1cb2828 100644
      object_initialize_child(OBJECT(machine), "extmem", &ms->cache, TYPE_ESP32C3_CACHE);
      object_initialize_child(OBJECT(machine), "efuse", &ms->efuse, TYPE_ESP32C3_EFUSE);
      object_initialize_child(OBJECT(machine), "clock", &ms->clock, TYPE_ESP32C3_CLOCK);
-@@ -487,9 +515,43 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -487,9 +516,43 @@ static void esp32c3_machine_init(MachineState *machine)
  
      /* GPIO realization */
      {
@@ -159,7 +182,7 @@ index ed698fb..1cb2828 100644
      }
  
      /* (Extmem) Cache realization */
-@@ -583,6 +645,13 @@ static void esp32c3_machine_init(MachineState *machine)
+@@ -583,6 +646,17 @@ static void esp32c3_machine_init(MachineState *machine)
  
      }
  
@@ -169,6 +192,10 @@ index ed698fb..1cb2828 100644
 +                                                     qdev_get_gpio_in(intmatrix_dev, ETS_SPI2_INTR_SOURCE));
 +        object_child_foreach(container_get(object_get_root(), "/chardevs"), simora_c3_spi_attach, gpspi);
 +    }
++
++    /* Simora: LED PWM controller, waveforms on the pins (matrix signals 45..50 on the C3) */
++    tz_esp32s3_ledc_sig_out0 = 45;
++    tz_esp32s3_ledc_create(sys_mem, DR_REG_LEDC_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_LEDC_INTR_SOURCE));
 +
      /* SHA realization */
      {

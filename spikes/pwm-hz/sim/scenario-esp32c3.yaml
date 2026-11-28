@@ -1,0 +1,19 @@
+# Verino vr::Pwm::set_hz on an ESP32-C3 (QEMU, Simora LEDC model: waveforms on the pins). Build first: pio run -e esp32c3
+board:
+  name: esp32c3-pwm-hz
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'PWM 1000 Hz', within: 2s}
+  - at: 0.8s
+    expect: {pwm: {pin: GPIO5, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {pwm: {pin: GPIO6, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM 440 Hz', within: 1s}
+  - at: 1.8s
+    expect: {pwm: {pin: GPIO5, duty: [24, 26], hz: [435, 445]}}
+  - expect: {pwm: {pin: GPIO6, duty: [74, 76], hz: [435, 445]}, new: false}   # same timer: moved, duty kept
+  - expect: {uart: 'PWM tone 2000 Hz', within: 1s}
+  - at: 2.8s
+    expect: {pwm: {pin: GPIO5, duty: [49, 51], hz: [1980, 2020]}}
