@@ -86,7 +86,7 @@ class Renode:
             self.cmd(f"include @{STM32_TIMER}")   # timers with encoder and external clock modes
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
-            platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz")))
+            platform.write_text(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")))
             self.adc = family in ("f4", "f1", "l4", "g0")
             self.family = family
         elif name in HAND_FILES or board.get("timer_hz") or board.get("systick_hz"):

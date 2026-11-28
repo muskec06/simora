@@ -59,6 +59,11 @@
       "minimum": 1000,
       "description": "renode: clock of the STM32 timers, fixed when the platform is made (default 10000000; Verino's F411 setup runs them at 100000000)"
     },
+    "timer_hz_apb2": {
+      "type": "integer",
+      "minimum": 1000,
+      "description": "renode, generated STM32 platforms: clock of the timers on the APB2 bus (TIM1, TIM8..TIM11, address 0x40010000 and up) when it differs from timer_hz, which then covers APB1 (F446 at 100 MHz: 50000000 and 100000000)"
+    },
     "systick_hz": {
       "type": "integer",
       "minimum": 1000,

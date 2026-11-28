@@ -162,3 +162,13 @@ def test_channel_dma():
     l4 = generate("STM32L476RG")
     assert "SimoraStm32ChannelDma @ sysbus 0x40020400" in block(l4, "dma2")
     assert "SimoraStm32F4Dma" in block(generate("STM32F411CE"), "dma1")   # F4 keeps its stream model
+
+
+def test_timer_hz_apb2_splits_the_timer_clock():
+    from simora.stm32gen import generate
+    text = generate("STM32F446RE", 50000000, 100000000, 100000000)
+    import re
+    def freq(name):
+        return int(re.search(rf"{name}: Timers\.SimoraStm32Timer.*?frequency: (\d+)", text, re.S).group(1))
+    assert freq("timer2") == 50000000     # APB1
+    assert freq("timer1") == 100000000    # APB2

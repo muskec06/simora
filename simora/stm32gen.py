@@ -108,7 +108,7 @@ class Wiring:
         return "\n".join(out)
 
 
-def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
+def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> str:
     """The platform description of a chip, with Simora's models put in."""
     d = load(chip)
     fam = FAMILIES.get(d["family"])
@@ -294,7 +294,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None) -> str:
         if p.get("kind") != "timer" or not name[3:].isdigit():
             continue
         num, t = int(name[3:]), f"timer{name[3:]}"
-        w.add(t, f"Timers.SimoraStm32Timer @ sysbus {p['address']:#x}", f"frequency: {int(timer_hz or 10000000)}",
+        w.add(t, f"Timers.SimoraStm32Timer @ sysbus {p['address']:#x}", f"frequency: {int((timer_hz_apb2 if p['address'] >= 0x40010000 and timer_hz_apb2 else timer_hz) or 10000000)}",
               f"initialLimit: {0xFFFFFFFF if p.get('block') == 'TIM_GP32' else 0xFFFF:#x}")
         by_sig = {s: irq_of(p, s) for s in TIMER_OUT}
         if len({n for n in by_sig.values() if n is not None}) <= 1:
