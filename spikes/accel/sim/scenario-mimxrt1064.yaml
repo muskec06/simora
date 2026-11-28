@@ -1,0 +1,17 @@
+# S1-05: LIS3DH on I2C with its data-ready line wired to GPIO1_IO03 (MIMXRT1064-EVK, Renode). Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-accel
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: accel, model: lis3dh, bus: lpi2c1, address: 0x18, lines: {int1: GPIO1_IO03}, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'ACC ready range 4g', within: 2s}
+  - expect: {uart: 'ACC 0 0 1000 irq \d+', within: 1s}          # the data-ready interrupt woke the loop
+  - at: 2s
+    set: {accel: {x_mg: 500, z_mg: -250}}
+  - expect: {uart: 'ACC 500 0 -250 irq \d+', within: 1s}
+  - expect: {i2c: {device: accel, write: [0x22, 0x10]}}          # CTRL_REG3: I1_ZYXDA
