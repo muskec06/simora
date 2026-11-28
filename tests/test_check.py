@@ -78,7 +78,7 @@ SPI_PART = {"name": "adc", "model": "mcp3008", "bus": "spi1", "cs": "PB0"}
 
 
 @pytest.mark.parametrize("part,expected", [
-    ({**SPI_PART, "cs": "PB16"}, "board.parts[1].cs: 'PB16' is not a pin of a renode board (PA0..PH15)"),
+    ({**SPI_PART, "cs": "PB16"}, "board.parts[1].cs: 'PB16' is not a pin of a renode board (PA0..PH15, GPIO1_IO00..GPIO5_IO31)"),
     ({k: v for k, v in SPI_PART.items() if k != "cs"}, "board.parts[1]: an SPI part needs cs"),
     ({**SPI_PART, "address": 0x10}, "board.parts[1].address: SPI parts are selected by cs"),
     ({**SPI_PART, "bus": "i2c1", "address": 0x48}, "board.parts[1].bus: model mcp3008 has no I2C interface (it has: spi)"),
@@ -114,7 +114,7 @@ def _accel_board(s, line="int1", pin="PA3"):
 
 @pytest.mark.parametrize("line,pin,expected", [
     ("int2", "PA3", "board.parts[1].lines.int2: lis3dh has no line 'int2' (lines: int1)"),
-    ("int1", "GPIO4", "board.parts[1].lines.int1: 'GPIO4' is not a pin of a renode board (PA0..PH15)"),
+    ("int1", "GPIO4", "board.parts[1].lines.int1: 'GPIO4' is not a pin of a renode board (PA0..PH15, GPIO1_IO00..GPIO5_IO31)"),
 ])
 def test_line_wiring_problems(tmp_path, line, pin, expected):
     ps = problems_for(tmp_path, lambda s: _accel_board(s, line, pin))
@@ -240,7 +240,7 @@ def test_pin_names(engine, name, ok):
 
 def test_wrong_pin_name_is_reported(tmp_path):
     ps = problems_for(tmp_path, lambda s: s["steps"].append({"at": "3s", "drive": {"GPIO0": 1}}))
-    assert ps == ["steps[3]: pin 'GPIO0' is not a pin of a renode board (PA0..PH15)"]
+    assert ps == ["steps[3]: pin 'GPIO0' is not a pin of a renode board (PA0..PH15, GPIO1_IO00..GPIO5_IO31)"]
 
 
 @pytest.mark.parametrize("pin,ch", [("PA0", 0), ("PA7", 7), ("PB1", 9), ("PC5", 15), ("PA8", None), ("PB2", None), ("GPIO4", None)])

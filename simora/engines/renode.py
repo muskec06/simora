@@ -41,6 +41,11 @@ CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 
 
+def gpio_ref(port: str) -> str:
+    """Peripheral name of a GPIO port: gpioPortA on STM32, gpio5 on the i.MX RT (pins.parse gives \"rt5\")."""
+    return f"gpio{port[2:]}" if port.startswith("rt") else f"gpioPort{port}"
+
+
 class EngineError(RuntimeError):
     pass
 
@@ -97,6 +102,10 @@ class Renode:
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
+        if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5
+            repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
+            (out / "imxrt-gpio-irq.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-gpio-irq.repl'}")
         if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)
@@ -122,7 +131,7 @@ class Renode:
                 port, n = parse(name, "renode")
                 ports.setdefault(port, []).append(f"    {n} -> tzgpio@{i}")
             for port, lines in ports.items():
-                repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
+                repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
             (out / "gpio.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
         for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
@@ -133,7 +142,7 @@ class Renode:
                 port, n = parse(name, "renode")
                 ports.setdefault(port, []).append(f"    {n} -> tz{bus}@{i}")
             for port, lines in ports.items():
-                repl += f"\ngpioPort{port}:\n" + "\n".join(lines) + "\n"
+                repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
             (out / f"{bus}.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
         # STM32F1_I2C (F1, F4) serves a multi-byte read from one slave Read: the bridge reads ahead. STM32F7_I2C
@@ -244,7 +253,7 @@ class Renode:
     def drive(self, name: str, level: int):
         from ..pins import parse
         port, n = parse(name, "renode")
-        self.cmd(f"sysbus.gpioPort{port} OnGPIO {n} {'true' if level else 'false'}")
+        self.cmd(f"sysbus.{gpio_ref(port)} OnGPIO {n} {'true' if level else 'false'}")
 
     def read_gpio(self) -> list:
         """New output changes since the last call: (pin, level, seconds)."""
