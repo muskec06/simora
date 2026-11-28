@@ -10,7 +10,7 @@ diff --git a/hw/misc/meson.build b/hw/misc/meson.build
    'esp32_crosscore_int.c',
    'esp32_dport.c',
 diff --git a/hw/riscv/esp32c3.c b/hw/riscv/esp32c3.c
-index ed698fb..8e40339 100644
+index ed698fb..c97bf31 100644
 --- a/hw/riscv/esp32c3.c
 +++ b/hw/riscv/esp32c3.c
 @@ -50,6 +50,7 @@
@@ -34,3 +34,24 @@ index ed698fb..8e40339 100644
      memory_region_init_io(&ms->iomem, OBJECT(&ms->soc), &esp32c3_io_ops,
                            NULL, "esp32c3.iomem", 0xd1000);
      memory_region_add_subregion(sys_mem, ESP32C3_IO_START_ADDR, &ms->iomem);
+@@ -487,9 +494,20 @@ static void esp32c3_machine_init(MachineState *machine)
+ 
+     /* GPIO realization */
+     {
++        /* Simora: the register model with the S3 layout (the C3's GPIO block has the same register map) */
++        ESP32_GPIO(&ms->gpio)->regs = true;
++        ESP32_GPIO(&ms->gpio)->s3 = true;
+         sysbus_realize(SYS_BUS_DEVICE(&ms->gpio), &error_fatal);
+         MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ms->gpio), 0);
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_GPIO_BASE, mr, 0);
++        /* Simora: the GPIO interrupt (the register model raises it; QEMU left it unconnected) */
++        sysbus_connect_irq(SYS_BUS_DEVICE(&ms->gpio), 0,
++                           qdev_get_gpio_in(intmatrix_dev, ETS_GPIO_INTR_SOURCE));
++        /* Simora pin channel (hw/gpio/esp32_gpio.c) */
++        Chardev *simora_gpio = qemu_chr_find("simora-gpio");
++        if (simora_gpio) {
++            esp32_gpio_connect_simora(ESP32_GPIO(&ms->gpio), simora_gpio);
++        }
+     }
+ 
+     /* (Extmem) Cache realization */
