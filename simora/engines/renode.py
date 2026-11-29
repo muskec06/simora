@@ -51,6 +51,18 @@ def gpio_ref(port: str) -> str:
     return f"gpio{port[2:]}" if port.startswith("rt") else f"gpioPort{port}"
 
 
+def renode_config() -> Path:
+    """Simora's own Renode config: the compiler cache on, so the C# models (include @x.cs) are compiled once
+    per content instead of at every start (about 4 s of a BlackPill start, S3-01). The user's config is untouched."""
+    d = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora"
+    d.mkdir(parents=True, exist_ok=True)
+    cfg = d / "renode.config"
+    want = "[general]\ncompiler-cache-enabled = True\n"
+    if not cfg.exists() or "compiler-cache-enabled = True" not in cfg.read_text():
+        cfg.write_text(want)
+    return cfg
+
+
 class EngineError(RuntimeError):
     pass
 
@@ -222,7 +234,8 @@ class Renode:
         self.pipe = os.environ.get("SIMORA_RENODE_MONITOR", "pipe") != "socket"
         if self.pipe:
             self.log = open(log_path, "w")
-            self.proc = subprocess.Popen([exe, "--console", "--plain", "--disable-gui", "--hide-log"],
+            self.proc = subprocess.Popen([exe, "--console", "--plain", "--disable-gui", "--hide-log",
+                                          "--config", str(renode_config())],
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
             os.set_blocking(self.proc.stdout.fileno(), False)
             self.cmd("", timeout=60)   # the first prompt
