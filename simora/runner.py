@@ -68,6 +68,9 @@ class Run:
         else:
             self.exe = find_exe()
         self.vt = 0.0
+        # realtime: virtual time follows the wall clock, as in an interactive session (S3-01); the runner
+        # waits after each slice; realtime_lag_max_s records how far the engine fell behind the wall clock.
+        self.realtime, self.rt0, self.rt_lag = bool(self.board.get("realtime")), None, 0.0
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
@@ -96,11 +99,22 @@ class Run:
             self.uart.append((round(self.vt, 3), line.rstrip("\r")))
 
     def advance(self, dt: float):
+        if getattr(self, "cpu_setup", None) is None:   # engine CPU spent before the first slice: start-up
+            from .engines.cpu import tree_cpu_s
+            self.cpu_setup = tree_cpu_s(self.engine.proc.pid)
         while dt > 1e-9:
             d = min(QUANTUM, dt)
             self.engine.run_for(d)
             self.vt = self.engine.now   # the engine's own clock (QEMU stops a little after the slice)
             dt -= d
+            if self.realtime:
+                if self.rt0 is None:
+                    self.rt0 = time.monotonic() - self.vt
+                ahead = self.vt - (time.monotonic() - self.rt0)
+                if ahead > 0:
+                    time.sleep(ahead)
+                else:
+                    self.rt_lag = max(self.rt_lag, -ahead)
             self._read_uart()
             self._read_pins()
             self._drive_lines()
@@ -783,7 +797,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     except (EngineError, ValueError, KeyError) as ex:
         report.update(error=str(ex))
     finally:
+        cpu = {}
         if hasattr(r, "engine"):
+            from .engines.cpu import tree_cpu_s
+            cpu = {"engine_cpu_s": tree_cpu_s(r.engine.proc.pid), "engine_cpu_setup_s": getattr(r, "cpu_setup", None), "runner_cpu_s": round(time.process_time(), 2)}
             r.engine.close()
         r._read_uart()
         displays = r.save_displays()
@@ -796,6 +813,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                   models={k: m.spec.get("version") for k, m in r.models.items()},
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
                      if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
+                  **cpu, **({"realtime_lag_max_s": round(r.rt_lag, 3)} if getattr(r, "realtime", False) else {}),
                   uart_tail=[l for _, l in r.uart[-5:]],
                   **({"pins": [{"at_s": at, "pin": p, "level": lv} for p, lv, at, _ in r.pin_events[-50:]]}
                      if r.pin_events else {}),
