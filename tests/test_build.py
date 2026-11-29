@@ -21,3 +21,17 @@ def test_sync_writes_only_changes_and_removes_stale(tmp_path):
     assert (slot / "src" / "app.cpp").read_text() == "int b;"
     assert not (slot / "src" / "old.cpp").exists() and (slot / ".simora-lock").exists()
     assert ".pio/junk" not in project_files(proj)
+
+
+def test_overlay_takes_only_user_sources_into_the_base(tmp_path):
+    from simora.build import overlay
+    base, proj = tmp_path / "base", tmp_path / "proj"
+    for d, files in ((base, {"platformio.ini": "base", "CMakeLists.txt": "b", "src/CMakeLists.txt": "glob", "src/app.cpp": "demo"}),
+                     (proj, {"platformio.ini": "user", "src/app.cpp": "user app", "src/CMakeLists.txt": "user cmake",
+                             "include/pins.h": "pins", "lib/x/x.h": "lib"})):
+        for rel, text in files.items():
+            (d / rel).parent.mkdir(parents=True, exist_ok=True)
+            (d / rel).write_text(text)
+    got = {r: p.read_text() for r, p in overlay(proj, base).items()}
+    assert got == {"platformio.ini": "base", "CMakeLists.txt": "b", "src/CMakeLists.txt": "glob",
+                   "src/app.cpp": "user app", "include/pins.h": "pins"}

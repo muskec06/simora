@@ -6,7 +6,10 @@ to 4.4 s (ESP32-C3). So each build runs in one of a few slots that stay at fixed
 files are synced into the slot (unchanged files keep their times, so only what changed is compiled) and
 the slot's `.pio` is kept. A slot that last built the same project is preferred.
 
-    python -m simora build <project dir> -e <env> [--root DIR] [--slots N]
+    python -m simora build <project dir> -e <env> [--base] [--root DIR] [--slots N]
+
+With --base the slot is Simora's build base (simora/buildbase: every Verino driver, fixed ESP-IDF files) and
+the project gives only src/ and include/: any project of a board then compiles only its own sources.
 """
 import fcntl
 import hashlib
@@ -39,10 +42,25 @@ def project_files(project: Path) -> dict:
     return out
 
 
-def sync(project: Path, slot: Path) -> dict:
-    """Makes slot hold exactly the project's files (outside .pio); returns counts of written and removed."""
-    src = project_files(project)
-    have = project_files(slot)
+BASE = Path(__file__).parent / "buildbase"   # the fixed project of live-session builds (platformio.ini there)
+USER_DIRS = ("src/", "include/")
+
+
+def overlay(project: Path, base: Path | None) -> dict:
+    """The files a slot should hold: the project's own, or with a base, the base's files with the project's
+    src/ and include/ in place of the base's (the base keeps its src/CMakeLists.txt)."""
+    if base is None:
+        return project_files(project)
+    files = {r: p for r, p in project_files(base).items() if not r.startswith(USER_DIRS) or r == "src/CMakeLists.txt"}
+    files.update({r: p for r, p in project_files(project).items() if r.startswith(USER_DIRS) and r != "src/CMakeLists.txt"})
+    return files
+
+
+def sync(project: Path, slot: Path, base: Path | None = None) -> dict:
+    """Makes slot hold exactly those files (outside .pio; the build's own sdkconfig.<env> stays); returns
+    counts of written and removed."""
+    src = overlay(project, base)
+    have = {r: p for r, p in project_files(slot).items() if not (base is not None and r.startswith("sdkconfig."))}
     written = removed = 0
     for rel, p in src.items():
         dst = slot / rel
@@ -64,9 +82,19 @@ class BuildPool:
         self.root, self.slots = (root or default_root()), slots
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def _slot(self, env: str, project_id: str):
+    def prewarm(self, project: Path, env: str, base: Path | None = None) -> list:
+        """Builds project into every slot of env that has no build yet (at server start): a user's first build
+        then only compiles what differs from it (S3-03). Returns the results, one per slot built."""
+        out = []
+        for k in range(self.slots):
+            d = self.root / f"{env}-{k}"
+            if not (d / ".pio" / "build" / env / "firmware.elf").exists():
+                out.append(self.build(project, env, slot_index=k, base=base))
+        return out
+
+    def _slot(self, env: str, project_id: str, only: int | None = None):
         """Locks and returns a free slot directory for env, preferring the one that built project_id last."""
-        cands = [self.root / f"{env}-{k}" for k in range(self.slots)]
+        cands = [self.root / f"{env}-{k}" for k in (range(self.slots) if only is None else [only])]
         for d in cands:
             d.mkdir(parents=True, exist_ok=True)
         # the slot that built this project, then any slot already built for env (framework and Verino
@@ -88,13 +116,14 @@ class BuildPool:
                 raise TimeoutError(f"no free build slot for {env}")
             time.sleep(0.5)
 
-    def build(self, project: Path, env: str, out: Path | None = None, timeout: float = 900) -> dict:
+    def build(self, project: Path, env: str, out: Path | None = None, timeout: float = 900,
+              slot_index: int | None = None, base: Path | None = None) -> dict:
         project = project.resolve()
         project_id = hashlib.sha1(str(project).encode()).hexdigest()[:12]
-        slot, fd = self._slot(env, project_id)
+        slot, fd = self._slot(env, project_id, slot_index)
         t0 = time.time()
         try:
-            synced = sync(project, slot)
+            synced = sync(project, slot, base)
             (slot / ".simora-project").write_text(project_id)
             (slot / ".simora-used").write_text(str(time.time()))
             p = subprocess.run(["pio", "run", "-e", env], cwd=slot, capture_output=True, text=True, timeout=timeout)
@@ -117,7 +146,12 @@ class BuildPool:
             os.close(fd)
 
 
-def main_build(project: Path, env: str, root: Path | None, slots: int, out: Path | None) -> int:
-    r = BuildPool(root, slots).build(project, env, out)
+def main_build(project: Path, env: str, root: Path | None, slots: int, out: Path | None, prewarm: bool = False,
+               base: Path | None = None) -> int:
+    if prewarm:
+        rs = BuildPool(root, slots).prewarm(project, env, base)
+        print(json.dumps([{k: r[k] for k in ("ok", "slot", "seconds", "compiled")} for r in rs], indent=1))
+        return 0 if all(r["ok"] for r in rs) else 1
+    r = BuildPool(root, slots).build(project, env, out, base=base)
     print(json.dumps(r, indent=1))
     return 0 if r["ok"] else 1

@@ -1,0 +1,3 @@
+# Verino defaults (as Verino's template/sdkconfig.defaults)
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_FREERTOS_HZ=1000

@@ -43,10 +43,13 @@ def main(argv=None) -> int:
     b.add_argument("--root", type=Path, help="slot directory (default ~/.cache/simora/builds)")
     b.add_argument("--slots", type=int, default=2, help="slots per env (default 2)")
     b.add_argument("--out", type=Path, help="copy the firmware files here")
+    b.add_argument("--prewarm", action="store_true", help="build the project into every empty slot of the env")
+    b.add_argument("--base", action="store_true", help="build src/ and include/ in Simora's build base (all drivers)")
     a = ap.parse_args(argv)
     if a.cmd == "build":
         from .build import main_build
-        return main_build(a.project, a.env, a.root, a.slots, a.out)
+        from .build import BASE
+        return main_build(a.project, a.env, a.root, a.slots, a.out, a.prewarm, BASE if a.base else None)
     if a.cmd == "serve":
         from .serve import Limits, serve
         serve(a.session, a.port, [w for w in a.watch.split(",") if w],
