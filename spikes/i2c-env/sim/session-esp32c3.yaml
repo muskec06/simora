@@ -1,0 +1,10 @@
+# Live session (S3-02): i2c-env on the ESP32-C3, no steps. python -m simora live|serve <this file>
+board:
+  name: esp32c3-i2c-env
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: sht, model: sht3x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 45}}
+    - {name: aht, model: aht20, bus: i2c0, address: 0x38, set: {temperature_c: 21.0, humidity_pct: 60}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+live: true
