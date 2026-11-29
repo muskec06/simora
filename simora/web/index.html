@@ -153,6 +153,21 @@ footer .right { margin-left: auto; }
 .cm-s-default .cm-comment { color: #5b6778; font-style: italic; } .cm-s-default .cm-meta { color: #89ddff; }
 .cm-s-default .cm-operator { color: #89ddff; } .cm-s-default .cm-variable, .cm-s-default .cm-variable-2 { color: #d6dee8; }
 .cm-s-default .cm-builtin { color: #ffcb6b; } .cm-s-default .cm-bracket, .cm-s-default .cm-punctuation { color: #8b98a9; }
+.tabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); }
+.tabs button { height: 30px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; font-weight: 500; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.msgs { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 9px 12px; border-radius: 10px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.msg.user { align-self: flex-end; background: var(--accent-dim); border: 1px solid rgba(34,211,238,.35); }
+.msg.assistant { align-self: flex-start; background: var(--bg2); border: 1px solid var(--line2); }
+.msg.tool { align-self: flex-start; color: var(--muted); font: 11.5px var(--mono); padding: 2px 4px; }
+.msg.tool::before { content: "⚙ "; color: var(--accent); }
+.msg.error { align-self: flex-start; color: var(--err); border: 1px solid rgba(248,113,113,.35); background: rgba(248,113,113,.06); }
+.ask { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.ask textarea { flex: 1; min-height: 44px; max-height: 140px; resize: vertical; border-radius: 9px; border: 1px solid var(--line2); background: var(--bg2); color: var(--text); padding: 10px 12px; font: 13px/1.45 var(--sans); outline: none; }
+.ask textarea:focus { border-color: rgba(34,211,238,.5); }
+.hint { color: var(--faint); font-size: 12px; padding: 0 2px; }
 .buildlog { max-height: 34%; overflow: auto; border-top: 1px solid var(--line); font: 11.5px/1.5 var(--mono); color: var(--muted); padding: 8px 14px; white-space: pre-wrap; }
 .buildlog .ok { color: var(--high); } .buildlog .bad { color: var(--err); }
 .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent-dim); border-top-color: var(--accent); animation: sp 0.8s linear infinite; display: inline-block; }
@@ -239,8 +254,13 @@ footer .right { margin-left: auto; }
     <button class="btn primary" id="buildRun"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>Build &amp; run</button>
     <button class="btn" id="closeDrawer" title="Close">✕</button>
   </div>
-  <div class="parts-edit" id="partsEdit"></div>
-  <div class="editor" id="editor"><textarea id="code" spellcheck="false"></textarea></div>
+  <div class="tabs"><button class="on" data-tab="chat">Assistant</button><button data-tab="code">Code and parts</button></div>
+  <div class="chat" id="tabChat">
+    <div class="msgs" id="chatMsgs"><div class="hint">Describe the device: "a greenhouse node with a temperature sensor, an OLED and a fan above 28 C". The assistant writes the code, picks the parts and runs it here.</div></div>
+    <div class="ask"><textarea id="askText" placeholder="Describe what to build or change…"></textarea><button class="btn primary" id="askBtn">Send</button></div>
+  </div>
+  <div class="parts-edit hidden" id="partsEdit"></div>
+  <div class="editor hidden" id="editor"><textarea id="code" spellcheck="false"></textarea></div>
   <div class="buildlog" id="buildlog">Write the app, choose its parts, then Build &amp; run. Only src/app.cpp is sent; drivers for every part model are in the build.</div>
 </aside>
 
@@ -596,7 +616,9 @@ function connectLive(url) {
   ws.onmessage = (e) => { const m = JSON.parse(e.data);
     if (m.t === "catalog") { benchCatalog(m); return; }
     if (m.t === "build") { benchBuild(m); return; }
-    if (m.t === "hello" && S.hello) { S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true); setMode("live", "Live"); }
+    if (m.t === "chat") { chatMsg(m); return; }
+    if (m.t === "project") { benchProject(m); return; }
+    if (m.t === "hello") { if (S.hello) { S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true); } setMode("live", "Live"); }
     if (m.t === "error" && !S.hello) { buildLog(`<span class="bad">${esc(m.error)}</span>`); }
     apply(m); if (m.t === "hello") title(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
   ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); $("play").disabled = true; $("stop").disabled = true; } };
@@ -635,8 +657,25 @@ function benchCatalog(m) {
     bench.cm = CodeMirror.fromTextArea($("code"), { mode: "text/x-c++src", lineNumbers: true, indentUnit: 2, tabSize: 2, matchBrackets: true });
   }
   selectBoard(m.boards[0].id, true); renderPartsEdit(); openDrawer(true);
+  if (!m.assistant) { $("chatMsgs").innerHTML = '<div class="hint">The assistant is off: start <span class="mono">simora app</span> with ANTHROPIC_API_KEY set. You can still write the code under "Code and parts" and press Build &amp; run.</div>'; showTab("code"); }
   $("title").textContent = "Workbench"; $("subtitle").textContent = "Edit the app, choose parts, Build & run (Ctrl+Enter)"; setMode("live", "Ready");
 }
+function showTab(t) {
+  for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("on", b.dataset.tab === t);
+  $("tabChat").classList.toggle("hidden", t !== "chat"); $("partsEdit").classList.toggle("hidden", t !== "code"); $("editor").classList.toggle("hidden", t !== "code");
+  if (t === "code" && bench.cm) setTimeout(() => bench.cm.refresh(), 0);
+}
+for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => showTab(b.dataset.tab);
+function chatMsg(m) {
+  const box = $("chatMsgs"); box.querySelector(".hint")?.remove();
+  const d = document.createElement("div"); d.className = "msg " + m.role; d.textContent = m.text; box.appendChild(d); box.scrollTop = box.scrollHeight;
+}
+function benchProject(m) {   // the assistant wrote code and parts: show them
+  selectBoard(m.board, false); setCode(m.files["src/app.cpp"] || ""); bench.parts = (m.parts || []).map(p => ({ ...p })); renderPartsEdit();
+}
+function ask() { const t = $("askText").value.trim(); if (!t) return; $("askText").value = ""; send({ t: "chat", text: t }); }
+$("askBtn").onclick = ask;
+$("askText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
 function code() { return bench.cm ? bench.cm.getValue() : $("code").value; }
 function setCode(t) { if (bench.cm) bench.cm.setValue(t); else $("code").value = t; }
 function selectBoard(id, loadTemplate) {
@@ -665,6 +704,7 @@ function benchBuild(m) {
   bench.building = false; $("buildRun").disabled = false;
   const head = m.ok ? `<span class="ok">Built in ${m.seconds} s</span> · ${m.compiled} files compiled${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
   buildLog(head + (m.ok ? "" : "\n\n" + esc((m.log_tail || []).join("\n"))));
+  if (m.ok && !$("tabChat").classList.contains("hidden")) return;   // chatting: keep the drawer open
   if (m.ok) setTimeout(() => openDrawer(false), 400);
 }
 $("codeBtn").onclick = () => openDrawer(!$("drawer").classList.contains("open"));
