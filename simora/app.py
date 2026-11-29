@@ -27,13 +27,13 @@ TEMPLATES = Path(__file__).parent / "web" / "templates"
 # name the parts use, and the pins the page traces and offers as buttons.
 BOARDS = {
     "esp32c3": {"label": "ESP32-C3 DevKitM", "env": "esp32c3", "board": {"engine": "qemu", "machine": "esp32c3"},
-                "i2c": "i2c0", "watch": ["GPIO3", "GPIO8", "GPIO9"]},
+                "i2c": "i2c0", "watch": ["GPIO3", "GPIO8", "GPIO9"], "verino": "esp32-c3-devkitm-1"},
     "esp32": {"label": "ESP32 DevKit", "env": "esp32", "board": {"engine": "qemu", "machine": "esp32"},
-              "i2c": "i2c0", "watch": ["GPIO0", "GPIO18", "GPIO25"]},
+              "i2c": "i2c0", "watch": ["GPIO0", "GPIO18", "GPIO25"], "verino": "esp32dev"},
     "blackpill": {"label": "BlackPill F411", "env": "blackpill",
                   "board": {"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1",
                             "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
-                  "i2c": "i2c1", "watch": ["PA0", "PC13"]},
+                  "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce"},
 }
 DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"temperature_c": 23.4, "humidity_pct": 48}},
                  {"name": "oled", "model": "ssd1306", "address": 0x3C}]
@@ -44,9 +44,11 @@ def catalog() -> dict:
     """What the page needs to start a project: boards, their templates, default parts."""
     from .model import catalog as model_catalog
     models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog()]
+    from .hwcatalog import board_data, modules
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "watch": b["watch"],
-                                        "template": (TEMPLATES / f"{k}.cpp").read_text()} for k, b in BOARDS.items()],
-            "parts": DEFAULT_PARTS}
+                                        "template": (TEMPLATES / f"{k}.cpp").read_text(),
+                                        "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
+            "modules": modules(), "parts": DEFAULT_PARTS}
 
 
 def write_project(files: dict, dest: Path):
