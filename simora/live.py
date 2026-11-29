@@ -33,6 +33,34 @@ def pwm_of(edges: list):
     return None
 
 
+def is_ws2812(edges: list) -> bool:
+    """A WS2812 data stream: every high pulse is shorter than 2 us (bits are 0.3 to 0.9 us high)."""
+    highs = [b[1] - a[1] for a, b in zip(edges, edges[1:]) if a[0] == 1 and b[0] == 0]
+    return len(highs) >= 8 and max(highs) < 2e-6
+
+
+def ws2812_frame(edges: list):
+    """The last complete WS2812 frame in one slice's (level, at_s) edges: bytes as sent (GRB), or None. As
+    Run._ws2812, but a slice's stream counts as ended when its last edge falls: QEMU's edge times can run a
+    little past the slice end, so the "line low for 50 us" test against virtual time would drop it."""
+    frames, bits, rise, last = [], [], None, None
+    for lv, at in edges:
+        if lv == 1:
+            if last is not None and at - last >= 50e-6 and bits:
+                frames.append(bits)
+                bits = []
+            rise = at
+        elif rise is not None:
+            bits.append(1 if at - rise > 0.55e-6 else 0)
+            last, rise = at, None
+    if bits and rise is None:
+        frames.append(bits)
+    for f in reversed(frames):
+        if len(f) % 8 == 0:
+            return bytes(int("".join(map(str, f[i:i + 8])), 2) for i in range(0, len(f), 8))
+    return None
+
+
 def pack_rows(rows: list) -> str:
     """Rows of 0/1 pixels packed MSB first per row (each row padded to whole bytes), base64."""
     out = bytearray()
@@ -66,6 +94,9 @@ class LiveSession:
         self._rec = None
         self._uart_n = self._pin_n = 0
         self._screens = {}
+        self._dac_n = 0
+        self._leds = {}          # pin -> last WS2812 colours sent
+        self._slice_t0 = 0.0
         self.error = None
 
     # --- messages ---
@@ -150,12 +181,25 @@ class LiveSession:
                 by_pin.setdefault(pin, []).append((level, at))
         self._pin_n = len(r.pin_events)
         for pin, edges in by_pin.items():
+            if len(edges) > EDGES_AS_PWM and is_ws2812(edges):
+                frame = ws2812_frame(edges)
+                leds = r._ws2812_leds(frame) if frame else None
+                if leds and self._leds.get(pin) != leds:
+                    self._leds[pin] = leds
+                    self.emit({"t": "ws2812", "vt": vt, "pin": pin, "leds": leds})
+                continue
             p = pwm_of(edges) if len(edges) > EDGES_AS_PWM else None
             if p:
                 self.emit({"t": "pwm", "vt": vt, "pin": pin, "duty_pct": p[0], "hz": p[1], "level": edges[-1][0]})
             else:
                 for level, at in edges:
                     self.emit({"t": "pin", "vt": round(at, 6), "pin": pin, "level": level})
+        last_mv = {}
+        for pin, mv, at in r.dac_events[self._dac_n:]:
+            last_mv[pin] = (mv, at)
+        self._dac_n = len(r.dac_events)
+        for pin, (mv, at) in last_mv.items():
+            self.emit({"t": "dac", "vt": round(at, 6), "pin": pin, "mv": mv})
         for name, m in r.models.items():
             if hasattr(m, "pixels"):
                 with r.parts[name].lock:
@@ -182,6 +226,7 @@ class LiveSession:
                 if not self.running.is_set():
                     self.running.wait()
                     continue
+                self._slice_t0 = r.vt
                 r.advance(self.slice)
                 self._changes()
             reason = "stopped" if self.stop_event.is_set() else "time"

@@ -1,0 +1,7 @@
+# Live session (S3-02): WS2812 strip on the ESP32-C3 GPIO6. python -m simora live|serve <this file> --watch GPIO6
+board:
+  name: esp32c3-ws2812
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+live: true

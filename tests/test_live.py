@@ -45,3 +45,16 @@ def test_client_messages():
     _handle_client_message(s, "not json")
     assert s.calls == [("set", "sht", "temperature_c", 30), ("drive", "PA0", 1), ("analog", "PA1", 1.2),
                        ("pause",), ("resume",), ("stop",), ("emit", "error"), ("emit", "error"), ("emit", "error")]
+
+
+def test_is_ws2812_tells_led_data_from_pwm():
+    from simora.live import is_ws2812
+    led, t = [], 0.0
+    for bit in [1, 0, 1, 1, 0, 0, 1, 0, 1, 1]:
+        hi = 0.9e-6 if bit else 0.35e-6
+        led += [(1, t), (0, t + hi)]
+        t += 1.25e-6
+    pwm = []
+    for k in range(10):
+        pwm += [(1, k * 1e-3), (0, k * 1e-3 + 0.5e-3)]
+    assert is_ws2812(led) and not is_ws2812(pwm)

@@ -32,6 +32,8 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `uart` | `vt`, `line` | each line the firmware printed |
 | `pin` | `vt` (to the microsecond), `pin`, `level` | each edge of a watched pin, when a slice has 8 edges or fewer on it |
 | `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | instead of `pin` when a slice has more edges: the last full period |
+| `ws2812` | `vt`, `pin`, `leds` (`#rrggbb` per LED, as the strip shows them) | a watched pin carried a WS2812 frame that differs from the last one sent (instead of `pin`/`pwm`) |
+| `dac` | `vt`, `pin`, `mv` | a DAC output changed: its last value in the slice |
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
 | `paused`, `resumed` | `vt` | the session stopped or started advancing (virtual time stands still while paused) |
@@ -59,5 +61,4 @@ an `error` "session time limit reached".
 ## Not yet
 
 Platform preloading (BlackPill sessions start 1.7 s after connecting with the warm Renode pool), a warm
-QEMU pool, hibernating a paused session to disk, WS2812 frames,
-DAC levels, network services and logic-analyzer captures, authentication (the server is local only).
+QEMU pool, hibernating a paused session to disk, network services and logic-analyzer captures, authentication (the server is local only).
