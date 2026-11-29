@@ -100,6 +100,22 @@ async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: L
             sender.cancel()
 
 
+WEB = Path(__file__).parent / "web" / "index.html"
+
+
+def _page(connection, request):
+    """Plain HTTP GET (no WebSocket upgrade): the live board page, which then connects back here."""
+    if request.headers.get("Upgrade", "").lower() == "websocket":
+        return None
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+    if request.path.split("?")[0] not in ("/", "/index.html"):
+        return Response(404, "Not Found", Headers([("Content-Length", "0")]), b"")
+    body = WEB.read_text().replace("<body>", '<body data-served="1">', 1).encode()
+    return Response(200, "OK", Headers([("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
+                                        ("Cache-Control", "no-store")]), body)
+
+
 def serve(spec: Path, port: int = 8765, watch=(), out_root: Path | None = None, limits: Limits | None = None):
     import websockets
     spec = spec.resolve()
@@ -114,8 +130,8 @@ def serve(spec: Path, port: int = 8765, watch=(), out_root: Path | None = None, 
 
     async def main():
         async with websockets.serve(lambda ws: _session(ws, spec, out_root, watch, counter, limits),
-                                    "127.0.0.1", port):
-            print(f"live sessions of {spec.name} on ws://127.0.0.1:{port}", flush=True)
+                                    "127.0.0.1", port, process_request=_page):
+            print(f"live sessions of {spec.name}: open http://127.0.0.1:{port}/ (WebSocket on the same port)", flush=True)
             await asyncio.Future()
 
     asyncio.run(main())

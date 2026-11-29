@@ -11,6 +11,10 @@ python -m simora live <session.yaml> --seconds 5 --set 3:sht.temperature_c=30   
 python -m simora serve <session.yaml> --port 8765 --watch GPIO2,PA5              # one session per connection
 ```
 
+`serve` also answers a plain HTTP GET of `/` with the live board page (`simora/web/index.html`), which
+connects back on the same port: open http://127.0.0.1:8765/. The same page replays a `session.jsonl`
+(open or drop the file, or `?replay=<url>`).
+
 A session file is a scenario with `live: true` and no `steps` (example:
 `spikes/i2c-env/sim/session-blackpill.yaml`). The server listens on 127.0.0.1 only; the firmware and parts
 come from the file on the server, never from the client. `serve` needs the `websockets` package (BSD).
@@ -28,7 +32,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 
 | `t` | Fields | When |
 |---|---|---|
-| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `fidelity` | first |
+| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity` | first |
 | `uart` | `vt`, `line` | each line the firmware printed |
 | `pin` | `vt` (to the microsecond), `pin`, `level` | each edge of a watched pin, when a slice has 8 edges or fewer on it |
 | `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | instead of `pin` when a slice has more edges: the last full period |

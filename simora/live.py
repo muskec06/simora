@@ -95,6 +95,7 @@ class LiveSession:
         self._uart_n = self._pin_n = 0
         self._screens = {}
         self._dac_n = 0
+        self._pwm_sent = {}
         self._leds = {}          # pin -> last WS2812 colours sent
         self._slice_t0 = 0.0
         self.error = None
@@ -113,7 +114,8 @@ class LiveSession:
         for p in r.board.get("parts", []):
             spec = r.models[p["name"]].spec
             parts.append({"name": p["name"], "model": p["model"], "bus": p.get("bus"),
-                          "inputs": spec.get("inputs", {}), "fidelity": spec.get("fidelity")})
+                          "inputs": spec.get("inputs", {}), "values": r.models[p["name"]].current_inputs(),
+                          "fidelity": spec.get("fidelity")})
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
                 "watch": r.watch, "parts": parts}
@@ -190,8 +192,11 @@ class LiveSession:
                 continue
             p = pwm_of(edges) if len(edges) > EDGES_AS_PWM else None
             if p:
-                self.emit({"t": "pwm", "vt": vt, "pin": pin, "duty_pct": p[0], "hz": p[1], "level": edges[-1][0]})
+                if self._pwm_sent.get(pin) != p:   # only when duty or frequency changed
+                    self._pwm_sent[pin] = p
+                    self.emit({"t": "pwm", "vt": vt, "pin": pin, "duty_pct": p[0], "hz": p[1], "level": edges[-1][0]})
             else:
+                self._pwm_sent.pop(pin, None)
                 for level, at in edges:
                     self.emit({"t": "pin", "vt": round(at, 6), "pin": pin, "level": level})
         last_mv = {}

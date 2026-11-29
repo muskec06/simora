@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simora — live board</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='5' width='14' height='14' rx='3' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1' fill='%2322d3ee'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #090c11; --bg2: #0d1118; --panel: #11161f; --panel2: #151b26; --line: #1e2633; --line2: #2a3443;
+  --text: #e6edf3; --muted: #8b98a9; --faint: #5b6778;
+  --accent: #22d3ee; --accent-dim: rgba(34, 211, 238, .14); --high: #34d399; --high-dim: rgba(52, 211, 153, .16);
+  --warn: #f5b041; --err: #f87171; --violet: #a78bfa;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r: 10px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); }
+body { display: grid; grid-template-rows: 56px 1fr 26px; overflow: hidden; }
+button { font: inherit; color: inherit; }
+.mono { font-family: var(--mono); }
+
+/* header */
+header { display: flex; align-items: center; gap: 18px; padding: 0 16px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .2px; font-size: 15px; }
+.brand svg { display: block; }
+.brand small { color: var(--faint); font-weight: 500; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; margin-left: 2px; }
+.sep { width: 1px; height: 24px; background: var(--line); }
+.session { display: flex; flex-direction: column; min-width: 0; }
+.session b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session span { color: var(--muted); font-size: 11.5px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); display: inline-block; }
+.chip.live i { background: var(--high); box-shadow: 0 0 0 3px var(--high-dim); }
+.chip.replay i { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+.chip.ended i { background: var(--faint); }
+.chip.warn { color: var(--warn); border-color: rgba(245,176,65,.35); }
+.transport { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.btn { height: 30px; min-width: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text); transition: background .15s, border-color .15s; }
+.btn:hover { background: var(--panel2); border-color: #3a4657; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--accent-dim); border-color: rgba(34,211,238,.45); color: var(--accent); }
+.btn svg { width: 14px; height: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+.seg button { height: 28px; padding: 0 8px; border: 0; background: var(--panel); color: var(--muted); cursor: pointer; font-family: var(--mono); font-size: 11.5px; }
+.seg button.on { background: var(--panel2); color: var(--text); }
+.scrub { width: 220px; accent-color: var(--accent); }
+.clock { font-family: var(--mono); font-size: 20px; font-weight: 500; letter-spacing: .5px; min-width: 112px; text-align: right; }
+.clock small { color: var(--faint); font-size: 11px; margin-left: 3px; }
+.metrics { display: flex; flex-direction: column; align-items: flex-end; color: var(--muted); font-size: 11px; font-family: var(--mono); line-height: 1.35; }
+
+/* layout */
+main { display: grid; grid-template-columns: 290px minmax(0, 1fr) 430px; gap: 12px; padding: 12px; min-height: 0; }
+.col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); display: flex; flex-direction: column; min-height: 0; }
+.panel > h2 { margin: 0; padding: 11px 14px; font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+.panel > h2 .count { margin-left: auto; color: var(--faint); font-family: var(--mono); letter-spacing: 0; text-transform: none; font-weight: 500; }
+.panel .body { padding: 12px 14px; overflow: auto; min-height: 0; }
+.grow { flex: 1; }
+
+/* parts */
+.part { border: 1px solid var(--line); border-radius: 9px; background: var(--bg2); margin-bottom: 10px; }
+.part header { all: unset; display: flex; align-items: center; gap: 8px; padding: 9px 11px; }
+.part header b { font-weight: 600; }
+.part header .model { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.badge { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--accent); background: var(--accent-dim); padding: 2px 6px; border-radius: 5px; }
+.input { padding: 4px 11px 10px; }
+.input .row { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: 12px; }
+.input .val { font-family: var(--mono); color: var(--text); font-size: 13px; }
+.input .val small { color: var(--faint); margin-left: 2px; }
+input[type=range].slider { width: 100%; accent-color: var(--accent); margin: 6px 0 0; }
+input[type=range].slider:disabled { opacity: .55; }
+.fid { border-top: 1px solid var(--line); padding: 8px 11px 10px; font-size: 11.5px; color: var(--muted); }
+.fid summary { cursor: pointer; color: var(--faint); list-style: none; display: flex; align-items: center; gap: 6px; }
+.fid summary::-webkit-details-marker { display: none; }
+.fid summary::before { content: "›"; display: inline-block; transition: transform .15s; }
+.fid[open] summary::before { transform: rotate(90deg); }
+.fid p { margin: 6px 0 0; }
+.fid em { color: var(--text); font-style: normal; }
+.empty { color: var(--faint); font-size: 12px; padding: 6px 2px; }
+
+/* board */
+.stage { position: relative; background:
+  radial-gradient(ellipse at 50% 35%, rgba(34,211,238,.06), transparent 60%),
+  linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 24px 24px,
+  linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 24px 24px, var(--bg2);
+  background-blend-mode: normal; border-radius: 0 0 var(--r) var(--r); }
+.stage::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,12,17,.55), rgba(9,12,17,.75)); pointer-events: none; border-radius: inherit; }
+.stage > * { position: relative; z-index: 1; }
+.board-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 18px; align-items: start; }
+.board-svg { width: 100%; height: auto; display: block; }
+.devices { display: flex; flex-direction: column; gap: 14px; }
+.device { background: rgba(13,17,24,.86); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px 12px; backdrop-filter: blur(2px); }
+.device .dh { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; margin-bottom: 8px; }
+.device .dh b { color: var(--text); font-weight: 600; font-size: 12px; }
+.device .dh .badge { margin-left: auto; }
+.oled-frame { background: #05070a; border: 1px solid #222b38; border-radius: 6px; padding: 10px; box-shadow: inset 0 0 0 1px #0c1118, 0 10px 28px rgba(0,0,0,.45); }
+canvas.oled { width: 100%; image-rendering: pixelated; display: block; border-radius: 2px; }
+.strip { display: flex; gap: 10px; flex-wrap: wrap; padding: 6px 2px; }
+.led { width: 26px; height: 26px; border-radius: 50%; background: #1a212c; border: 1px solid #2a3443; transition: background .12s, box-shadow .12s; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.press { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); cursor: pointer; font: 12px var(--mono); user-select: none; }
+.press:active, .press.down { background: var(--accent-dim); border-color: rgba(34,211,238,.6); color: var(--accent); }
+.meter { display: grid; grid-template-columns: 56px 1fr 70px; gap: 10px; align-items: center; font-family: var(--mono); font-size: 12px; margin: 4px 0; }
+.meter .bar { height: 8px; border-radius: 4px; background: #1a212c; overflow: hidden; }
+.meter .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--violet)); width: 0; transition: width .1s; }
+.meter .v { text-align: right; color: var(--text); }
+.meter .n { color: var(--muted); }
+
+/* signals */
+.signals { height: 100%; }
+canvas.sig { width: 100%; height: 100%; display: block; }
+
+/* console */
+.console { font-family: var(--mono); font-size: 11.5px; line-height: 1.55; padding: 8px 0; overflow: auto; flex: 1; min-height: 0; }
+.console .ln { display: grid; grid-template-columns: 52px max-content; gap: 10px; padding: 0 14px; white-space: pre; }
+.console .ln:hover { background: rgba(255,255,255,.025); }
+.console .t { color: var(--faint); text-align: right; }
+.console .I { color: #c9d4df; } .console .W { color: var(--warn); } .console .E { color: var(--err); } .console .boot { color: var(--faint); }
+.console .ev { color: var(--accent); }
+.tools { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.tools input[type=search] { flex: 1; height: 28px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: var(--text); padding: 0 10px; font: 12px var(--mono); outline: none; }
+.tools input[type=search]:focus { border-color: rgba(34,211,238,.5); }
+.tools label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+footer { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--bg2); color: var(--faint); font: 11px var(--mono); }
+footer .right { margin-left: auto; }
+
+/* drop + overlay */
+.drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(9,12,17,.82); z-index: 10; border: 2px dashed rgba(34,211,238,.5); margin: 10px; border-radius: 14px; color: var(--accent); font-size: 15px; }
+.drop.on { display: flex; }
+.welcome { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(9,12,17,.9); z-index: 9; }
+.welcome .card { width: 460px; background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; padding: 26px; }
+.welcome h1 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.welcome p { margin: 0 0 18px; color: var(--muted); }
+.welcome .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.hidden { display: none !important; }
+@media (max-width: 1200px) { main { grid-template-columns: 260px minmax(0,1fr); } .col.right { grid-column: 1 / -1; } .board-wrap { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" stroke="#22d3ee" stroke-width="1.6"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#22d3ee"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" stroke="#22d3ee" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Simora <small>live board</small>
+  </div>
+  <div class="sep"></div>
+  <div class="session"><b id="title">No session</b><span id="subtitle">Open a recording or connect to a server</span></div>
+  <span class="chip" id="mode"><i></i><span>Idle</span></span>
+  <div class="transport">
+    <button class="btn" id="restart" title="Restart" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+    <button class="btn primary" id="play" title="Play / pause" disabled><svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg></button>
+    <button class="btn" id="stop" title="Stop the live session" disabled><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <input type="range" class="scrub" id="scrub" min="0" max="1000" value="0" disabled>
+    <div class="seg" id="speed"><button data-s="0.5">0.5×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+  </div>
+  <div class="clock"><span id="clock">0.000</span><small>s</small></div>
+  <div class="metrics"><span id="lag">lag —</span><span id="msgs">0 msgs</span></div>
+</header>
+
+<main>
+  <div class="col">
+    <section class="panel grow">
+      <h2>Parts <span class="count" id="partCount"></span></h2>
+      <div class="body" id="parts"><div class="empty">The session's sensors and their inputs appear here.</div></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="panel">
+      <h2>Board <span class="count" id="platform"></span></h2>
+      <div class="stage">
+        <div class="board-wrap">
+          <svg class="board-svg" id="board" viewBox="0 0 420 300" aria-label="Board"></svg>
+          <div class="devices" id="devices"><div class="empty">Displays, LED strips and DAC outputs appear here.</div></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel grow" style="min-height: 190px">
+      <h2>Signals <span class="count" id="sigInfo">last 5 s</span></h2>
+      <div class="signals" style="flex:1; min-height:0; padding: 8px 10px 10px"><canvas class="sig" id="sig"></canvas></div>
+    </section>
+  </div>
+
+  <div class="col right">
+    <section class="panel grow">
+      <h2>Serial <span class="count" id="uartCount">0 lines</span></h2>
+      <div class="tools"><input type="search" id="filter" placeholder="Filter lines"><label><input type="checkbox" id="follow" checked> Follow</label><label><input type="checkbox" id="showBoot"> Boot log</label></div>
+      <div class="console" id="console"></div>
+    </section>
+    <section class="panel" style="max-height: 30%">
+      <h2>Events <span class="count" id="evCount"></span></h2>
+      <div class="console" id="events" style="padding-top:6px"></div>
+    </section>
+  </div>
+</main>
+
+<footer><span id="status">Ready</span><span class="right" id="foot">protocol 1</span></footer>
+
+<div class="drop" id="drop">Drop a session.jsonl recording</div>
+<div class="welcome" id="welcome">
+  <div class="card">
+    <h1>Simora live board</h1>
+    <p>Watch firmware run on a simulated board: serial output, pins, displays, LEDs and sensors. Replay a recorded session (<span class="mono">session.jsonl</span>) or connect to a running <span class="mono">simora serve</span>.</p>
+    <div class="actions">
+      <button class="btn primary" id="openFile">Open recording…</button>
+      <button class="btn" id="connect">Connect live</button>
+      <button class="btn hidden" id="demo">Play the demo</button>
+    </div>
+    <input type="file" id="file" accept=".jsonl,.json,.txt" class="hidden">
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const WINDOW_S = 5;
+
+// ---------- state ----------
+let S;
+function fresh() {
+  return { hello: null, vt: 0, lag: 0, end: null, uart: [], events: [], pins: {}, pinHist: {}, pwm: {}, leds: {}, dac: {}, dacHist: {},
+           displays: {}, inputs: {}, outputs: new Set(), released: new Set(), n: 0 };
+}
+S = fresh();
+
+// ---------- message application (shared by replay and live) ----------
+function apply(m) {
+  S.n++;
+  if (m.vt !== undefined && m.t !== "pin" && m.t !== "dac") S.vt = Math.max(S.vt, m.vt);
+  switch (m.t) {
+    case "hello": S.hello = m; for (const p of m.parts || []) { S.inputs[p.name] = { ...(p.values || {}) }; } buildParts(); buildBoard(); break;
+    case "tick": S.vt = m.vt; S.lag = m.lag_s || 0; break;
+    case "uart": S.uart.push(m); break;
+    case "pin": S.outputs.add(m.pin); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); delete S.pwm[m.pin]; break;
+    case "pwm": S.outputs.add(m.pin); S.pwm[m.pin] = m; S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, "pwm", m.duty_pct, m.hz]); break;
+    case "ws2812": S.outputs.add(m.pin); S.leds[m.pin] = m.leds; break;
+    case "dac": S.dac[m.pin] = m.mv; (S.dacHist[m.pin] ||= []).push([m.vt, m.mv]); break;
+    case "display": S.displays[m.part] = m; break;
+    case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.events.push(m); break;
+    case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
+    case "analog": case "paused": case "resumed": case "error": S.events.push(m); break;
+    case "end": S.end = m; S.events.push(m); break;
+  }
+}
+
+// ---------- parts ----------
+function buildParts() {
+  const parts = S.hello?.parts || [];
+  $("partCount").textContent = parts.length ? `${parts.length}` : "";
+  const box = $("parts"); box.innerHTML = "";
+  if (!parts.length) { box.innerHTML = '<div class="empty">This session has no simulated parts.</div>'; return; }
+  for (const p of parts) {
+    const el = document.createElement("div"); el.className = "part";
+    el.innerHTML = `<header><b>${esc(p.name)}</b><span class="model">${esc(p.model)}</span><span class="badge">${esc(p.bus || "")}</span></header>`;
+    for (const [name, spec] of Object.entries(p.inputs || {})) {
+      const [lo, hi] = spec.range || [0, 100];
+      const step = (hi - lo) > 200 ? 1 : 0.1;
+      const row = document.createElement("div"); row.className = "input";
+      row.innerHTML = `<div class="row"><span>${esc(label(name))}</span><span class="val"><span data-v></span><small>${esc(spec.unit || "")}</small></span></div>
+        <input type="range" class="slider" min="${lo}" max="${hi}" step="${step}">`;
+      const slider = row.querySelector("input"), out = row.querySelector("[data-v]");
+      slider.dataset.part = p.name; slider.dataset.input = name;
+      const v0 = S.inputs[p.name]?.[name];
+      slider.value = v0 ?? (lo + hi) / 2; out.textContent = v0 === undefined ? "—" : fmt(v0);
+      slider.addEventListener("input", () => { out.textContent = fmt(+slider.value); });
+      slider.addEventListener("change", () => send({ t: "set", part: p.name, input: name, value: +slider.value }));
+      slider.disabled = mode !== "live";
+      el.appendChild(row);
+    }
+    if (p.fidelity) {
+      const f = document.createElement("details"); f.className = "fid";
+      f.innerHTML = `<summary>What is simulated</summary><p><em>Modelled:</em> ${esc(p.fidelity.modelled || "")}</p>
+        <p><em>Timing:</em> ${esc(p.fidelity.timing || "")}</p><p><em>Not modelled:</em> ${esc((p.fidelity.not_modelled || []).join(", "))}</p>`;
+      el.appendChild(f);
+    }
+    box.appendChild(el);
+  }
+}
+function syncSliders() {
+  for (const s of document.querySelectorAll("input.slider")) {
+    const v = S.inputs[s.dataset.part]?.[s.dataset.input];
+    if (v !== undefined && document.activeElement !== s) {
+      s.value = v; s.parentElement.querySelector("[data-v]").textContent = fmt(v);
+    }
+    s.disabled = mode !== "live" || !!S.end;
+  }
+}
+
+// ---------- board drawing ----------
+function boardPins() {
+  const set = new Set(S.hello?.watch || []);
+  for (const k of [...Object.keys(S.pinHist), ...Object.keys(S.leds), ...Object.keys(S.dac)]) set.add(k);
+  return [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+let boardKey = "";
+function buildBoard() {
+  const pins = boardPins(); const key = pins.join(",") + "|" + (S.hello?.platform || "");
+  if (key === boardKey) return; boardKey = key;
+  const plat = (S.hello?.platform || "").replace(/^stm32:/, "") || "MCU";
+  $("platform").textContent = S.hello ? `${S.hello.engine} · ${plat}` : "";
+  const parts = S.hello?.parts || [];
+  const svg = $("board");
+  const W = 420, H = 300;
+  let g = `<defs>
+    <linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f3b33"/><stop offset="1" stop-color="#0a2a25"/></linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20252e"/><stop offset="1" stop-color="#121519"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="10" y="10" width="${W - 20}" height="${H - 20}" rx="14" fill="url(#pcb)" stroke="#1d5a4e" stroke-width="1.2"/>
+  <g stroke="#1b5247" stroke-width="1" fill="none" opacity=".75">
+    <path d="M150 150 H60 V90"/><path d="M270 150 H360 V210"/><path d="M210 210 V262 H120"/><path d="M210 90 V40 H300"/>
+  </g>
+  ${[...Array(4)].map((_, i) => `<circle cx="${i % 2 ? W - 26 : 26}" cy="${i < 2 ? 26 : H - 26}" r="5.5" fill="#0a1f1b" stroke="#2a7a68" stroke-width="1.4"/>`).join("")}
+  <rect x="150" y="96" width="120" height="108" rx="8" fill="url(#chip)" stroke="#39414d"/>
+  ${[...Array(9)].map((_, i) => `<rect x="${158 + i * 12}" y="88" width="5" height="8" fill="#9aa3ae"/><rect x="${158 + i * 12}" y="204" width="5" height="8" fill="#9aa3ae"/>`).join("")}
+  ${[...Array(8)].map((_, i) => `<rect x="142" y="${104 + i * 12}" width="8" height="5" fill="#9aa3ae"/><rect x="270" y="${104 + i * 12}" width="8" height="5" fill="#9aa3ae"/>`).join("")}
+  <text x="210" y="146" text-anchor="middle" fill="#e6edf3" font-family="JetBrains Mono, monospace" font-size="13" font-weight="500">${esc(plat)}</text>
+  <text x="210" y="166" text-anchor="middle" fill="#8b98a9" font-family="Inter, sans-serif" font-size="9.5" textLength="${Math.min(108, (S.hello?.board || "").length * 5.4)}" lengthAdjust="spacingAndGlyphs">${esc(S.hello?.board || "")}</text>
+  <circle cx="162" cy="108" r="3" fill="#39414d"/>`;
+  // header with pins
+  const shown = pins.slice(0, 10);
+  const hx = 32, hy = 236;
+  g += `<rect x="${hx - 8}" y="${hy - 14}" width="${Math.max(1, shown.length) * 36 + 8}" height="44" rx="6" fill="#071a16" stroke="#1d5a4e"/>`;
+  shown.forEach((p, i) => {
+    const x = hx + 10 + i * 36;
+    g += `<g data-pin="${esc(p)}"><circle class="pinled" cx="${x}" cy="${hy}" r="6.5" fill="#1a212c" stroke="#3a4657"/>
+      <text x="${x}" y="${hy + 22}" text-anchor="middle" fill="#8b98a9" font-family="JetBrains Mono, monospace" font-size="8.5">${esc(p.replace("GPIO", "IO"))}</text></g>`;
+  });
+  if (!shown.length) g += `<text x="${hx + 4}" y="${hy + 4}" fill="#5b6778" font-family="Inter, sans-serif" font-size="10.5">no watched pins</text>`;
+  // parts on the bus
+  parts.slice(0, 4).forEach((p, i) => {
+    const x = 300 + (i % 2) * 54, y = 34 + Math.floor(i / 2) * 50;
+    g += `<rect x="${x}" y="${y}" width="46" height="36" rx="5" fill="#141922" stroke="#3a4657"/>
+      <text x="${x + 23}" y="${y + 16}" text-anchor="middle" fill="#e6edf3" font-family="JetBrains Mono, monospace" font-size="8.5">${esc(p.model.slice(0, 7))}</text>
+      <text x="${x + 23}" y="${y + 28}" text-anchor="middle" fill="#22d3ee" font-family="JetBrains Mono, monospace" font-size="7.5">${esc(p.bus || "")}</text>`;
+  });
+  if (parts.length) g += `<path d="M270 128 H290 V52 H300" stroke="#22d3ee" stroke-width="1.2" fill="none" opacity=".55"/>`;
+  svg.innerHTML = g;
+}
+function paintBoard() {
+  for (const el of document.querySelectorAll("#board [data-pin]")) {
+    const p = el.dataset.pin, led = el.querySelector(".pinled");
+    let fill = "#1a212c", glow = "";
+    if (S.leds[p]) { const c = S.leds[p].find(c => c !== "#000000") || "#1a212c"; fill = c; glow = "url(#glow)"; }
+    else if (S.pwm[p]) { const d = S.pwm[p].duty_pct / 100; fill = `rgba(52,211,153,${0.25 + 0.75 * d})`; glow = "url(#glow)"; }
+    else if (S.dac[p] !== undefined) { const d = Math.min(1, S.dac[p] / 3300); fill = `rgba(167,139,250,${0.2 + 0.8 * d})`; glow = "url(#glow)"; }
+    else if (S.pins[p] === 1) { fill = "#34d399"; glow = "url(#glow)"; }
+    led.setAttribute("fill", fill); led.setAttribute("filter", glow);
+  }
+}
+
+// ---------- devices ----------
+let devKey = "";
+function buildDevices() {
+  const keys = [...Object.keys(S.displays).map(k => "d:" + k), ...Object.keys(S.leds).map(k => "l:" + k), ...Object.keys(S.dac).map(k => "a:" + k), ...Object.keys(S.pwm).map(k => "p:" + k)];
+  // buttons: watched pins the firmware has not driven (outputs send pin, pwm, ws2812 or dac messages)
+  // (decided after 1.5 s of firmware time, so outputs have shown themselves; they are never driven)
+  const inputs = mode === "live" && S.vt >= 1.5 ? (S.hello?.watch || []).filter(p => !S.outputs.has(p)) : [];
+  const key = keys.sort().join(",") + "|" + inputs.join(",");
+  if (key === devKey) return; devKey = key;
+  const box = $("devices"); box.innerHTML = "";
+  if (inputs.length) {
+    box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Buttons</b> hold to press (pin low, released high)</div>
+      <div class="controls">${inputs.map(p => `<button class="press" data-press="${esc(p)}">${esc(p.replace("GPIO", "IO"))}</button>`).join("")}</div></div>`);
+    for (const b of box.querySelectorAll("[data-press]")) {
+      if (!S.released.has(b.dataset.press)) { S.released.add(b.dataset.press); send({ t: "drive", pin: b.dataset.press, level: 1 }); }   // idle high (pull-up)
+      const down = (e) => { e.preventDefault(); b.classList.add("down"); send({ t: "drive", pin: b.dataset.press, level: 0 }); };
+      const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); send({ t: "drive", pin: b.dataset.press, level: 1 }); };
+      b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
+    }
+  }
+  if (!keys.length) { if (!inputs.length) box.innerHTML = '<div class="empty">Displays, LED strips and DAC outputs appear here.</div>'; return; }
+  for (const name of Object.keys(S.displays)) {
+    const d = S.displays[name];
+    box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>${esc(name)}</b> ${d.width}×${d.height} OLED<span class="badge" id="oledst-${esc(name)}">on</span></div>
+      <div class="oled-frame"><canvas class="oled" id="oled-${esc(name)}" width="${d.width * 4}" height="${d.height * 4}"></canvas></div></div>`);
+  }
+  for (const pin of Object.keys(S.leds)) {
+    box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>WS2812</b> strip on ${esc(pin)}<span class="badge">${S.leds[pin].length} LEDs</span></div>
+      <div class="strip" id="strip-${esc(pin)}">${S.leds[pin].map(() => '<div class="led"></div>').join("")}</div></div>`);
+  }
+  const meters = [...Object.keys(S.dac).map(p => ["dac", p]), ...Object.keys(S.pwm).map(p => ["pwm", p])];
+  if (meters.length) {
+    box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Outputs</b> DAC and PWM</div>${meters.map(([k, p]) =>
+      `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
+  }
+}
+const oledCache = {};
+function paintDevices() {
+  for (const [name, d] of Object.entries(S.displays)) {
+    const c = $("oled-" + name); if (!c) continue;
+    const st = $("oledst-" + name); if (st) st.textContent = d.on ? "on" : "off";
+    if (oledCache[name] === d) continue; oledCache[name] = d;
+    const ctx = c.getContext("2d"), raw = atob(d.rows), stride = Math.ceil(d.width / 8), z = 4;
+    ctx.fillStyle = "#04060a"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.shadowColor = "rgba(120, 210, 255, .55)"; ctx.shadowBlur = 6; ctx.fillStyle = "#d7f3ff";
+    for (let y = 0; y < d.height; y++) for (let x = 0; x < d.width; x++) {
+      if (raw.charCodeAt(y * stride + (x >> 3)) >> (7 - (x & 7)) & 1) ctx.fillRect(x * z, y * z, z, z);
+    }
+    ctx.shadowBlur = 0;
+  }
+  for (const [pin, leds] of Object.entries(S.leds)) {
+    const box = $("strip-" + pin); if (!box) continue;
+    leds.forEach((c, i) => { const el = box.children[i]; if (!el) return; const off = c === "#000000";
+      el.style.background = off ? "#1a212c" : c; el.style.boxShadow = off ? "none" : `0 0 14px 3px ${c}99, inset 0 0 6px #ffffff66`; });
+  }
+  for (const [pin, mv] of Object.entries(S.dac)) {
+    const b = $("m-dac-" + pin), v = $("mv-dac-" + pin); if (b) b.style.width = Math.min(100, mv / 33) + "%"; if (v) v.textContent = mv + " mV";
+  }
+  for (const [pin, p] of Object.entries(S.pwm)) {
+    const b = $("m-pwm-" + pin), v = $("mv-pwm-" + pin); if (b) b.style.width = p.duty_pct + "%"; if (v) v.textContent = p.duty_pct.toFixed(1) + " %";
+  }
+}
+
+// ---------- signals (logic analyzer) ----------
+function paintSignals() {
+  const c = $("sig"), dpr = devicePixelRatio || 1, r = c.getBoundingClientRect();
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+  const ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = r.width, H = r.height; ctx.clearRect(0, 0, W, H);
+  const rows = [...Object.keys(S.pinHist).map(p => ["pin", p]), ...Object.keys(S.dacHist).map(p => ["dac", p])];
+  const L = 64, t1 = S.vt, t0 = t1 - WINDOW_S, x = (t) => L + (t - t0) / WINDOW_S * (W - L - 8);
+  ctx.font = "11px JetBrains Mono, monospace";
+  // grid
+  ctx.strokeStyle = "#1a2230"; ctx.lineWidth = 1; ctx.fillStyle = "#5b6778";
+  for (let s = Math.ceil(t0); s <= t1; s += 1) { const xx = Math.round(x(s)) + .5; ctx.beginPath(); ctx.moveTo(xx, 0); ctx.lineTo(xx, H - 14); ctx.stroke(); if (s >= 0) ctx.fillText(s + "s", xx + 3, H - 3); }
+  if (!rows.length) { ctx.fillStyle = "#5b6778"; ctx.font = "12px Inter, sans-serif"; ctx.fillText("Watched pins and DAC outputs are traced here (simora serve --watch …).", L, H / 2); return; }
+  const rh = Math.min(64, (H - 20) / rows.length);
+  rows.forEach(([k, p], i) => {
+    const y0 = 6 + i * rh, hi = y0 + 6, lo = y0 + rh - 10;
+    ctx.fillStyle = "#8b98a9"; ctx.fillText(p.replace("GPIO", "IO"), 8, (hi + lo) / 2 + 4);
+    ctx.strokeStyle = k === "dac" ? "#a78bfa" : "#34d399"; ctx.lineWidth = 1.6; ctx.beginPath();
+    if (k === "pin") {
+      // segments: a level (0/1) or a PWM band (duty, Hz) from its time to the next entry
+      const h = S.pinHist[p], segs = []; let cur = null;
+      for (const e of h) { if (e[0] > t1) break; const v = e[1] === "pwm" ? { pwm: e[2], hz: e[3] } : { lv: e[1] }; if (e[0] < t0) { cur = v; continue; } segs.push([t0, cur]); cur = v; segs.push([e[0], v]); }
+      const pts = [[t0, cur], ...segs.filter(sg => sg[0] >= t0)];
+      ctx.stroke(); ctx.beginPath();
+      for (let k = 0; k < pts.length; k++) {
+        const [ta, v] = pts[k], tb = k + 1 < pts.length ? pts[k + 1][0] : t1, xa = x(Math.max(ta, t0)), xb = x(tb);
+        if (!v) continue;
+        if (v.pwm !== undefined) {
+          ctx.fillStyle = `rgba(52,211,153,${0.12 + 0.35 * v.pwm / 100})`; ctx.fillRect(xa, hi, xb - xa, lo - hi);
+          ctx.strokeStyle = "rgba(52,211,153,.55)"; ctx.lineWidth = 1; ctx.strokeRect(xa + .5, hi + .5, xb - xa - 1, lo - hi - 1);
+          if (xb - xa > 90) { ctx.save(); ctx.beginPath(); ctx.rect(xa, hi, xb - xa - 4, lo - hi); ctx.clip();
+            ctx.fillStyle = "#c7f5e2"; ctx.fillText(`${v.pwm.toFixed(1)} % · ${Math.round(v.hz)} Hz`, xa + 8, (hi + lo) / 2 + 4); ctx.restore(); }
+        } else {
+          ctx.strokeStyle = "#34d399"; ctx.lineWidth = 1.6; ctx.beginPath(); const y = v.lv ? hi : lo;
+          const prev = k > 0 ? pts[k - 1][1] : null;
+          if (prev && prev.lv !== undefined && prev.lv !== v.lv) { ctx.moveTo(xa, prev.lv ? hi : lo); ctx.lineTo(xa, y); } else ctx.moveTo(xa, y);
+          ctx.lineTo(xb, y); ctx.stroke();
+        }
+      }
+      ctx.beginPath();
+    } else {
+      const h = S.dacHist[p], sy = (mv) => lo - (lo - hi) * Math.min(1, mv / 3300); let last = null, started = false;
+      for (const [t, mv] of h) { if (t < t0) { last = mv; continue; } if (!started) { ctx.moveTo(L, sy(last ?? mv)); started = true; } ctx.lineTo(x(t), sy(last ?? mv)); ctx.lineTo(x(t), sy(mv)); last = mv; }
+      if (last !== null) { if (!started) ctx.moveTo(L, sy(last)); ctx.lineTo(x(t1), sy(last)); }
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "#1a2230"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, y0 + rh - 2.5); ctx.lineTo(W - 8, y0 + rh - 2.5); ctx.stroke();
+  });
+}
+
+// ---------- console ----------
+let uartShown = 0, evShown = 0;
+function lineClass(s) { if (/^\[E\]|error|panic|abort/i.test(s)) return "E"; if (/^\[W\]/.test(s)) return "W"; if (/^\[I\]/.test(s)) return "I"; return "boot"; }
+function isBoot(s) { return !/^\[[IWE]\]/.test(s); }
+function renderConsole(reset) {
+  const box = $("console"), q = $("filter").value.toLowerCase(), boot = $("showBoot").checked;
+  if (reset) { box.innerHTML = ""; uartShown = 0; }
+  const frag = document.createDocumentFragment();
+  for (; uartShown < S.uart.length; uartShown++) {
+    const m = S.uart[uartShown];
+    if (!boot && isBoot(m.line)) continue;
+    if (q && !m.line.toLowerCase().includes(q)) continue;
+    const d = document.createElement("div"); d.className = "ln";
+    d.innerHTML = `<span class="t">${m.vt.toFixed(2)}</span><span class="${lineClass(m.line)}">${esc(m.line)}</span>`;
+    frag.appendChild(d);
+  }
+  box.appendChild(frag);
+  $("uartCount").textContent = `${S.uart.length} lines`;
+  if ($("follow").checked) box.scrollTop = box.scrollHeight;
+}
+function renderEvents(reset) {
+  const box = $("events"); if (reset) { box.innerHTML = ""; evShown = 0; }
+  for (; evShown < S.events.length; evShown++) {
+    const m = S.events[evShown]; let txt = "", cls = "ev";
+    if (m.t === "input") txt = `set ${m.part}.${m.input} = ${fmt(m.value)}`;
+    else if (m.t === "drive") txt = `drive ${m.pin} = ${m.level}`;
+    else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
+    else if (m.t === "paused" || m.t === "resumed") txt = m.t;
+    else if (m.t === "error") { txt = m.error; cls = "E"; }
+    else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
+    box.insertAdjacentHTML("beforeend", `<div class="ln"><span class="t">${m.vt !== undefined ? m.vt.toFixed(2) : ""}</span><span class="${cls}">${esc(txt)}</span></div>`);
+  }
+  $("evCount").textContent = S.events.length ? String(S.events.length) : "";
+  box.scrollTop = box.scrollHeight;
+}
+
+// ---------- frame ----------
+let dirty = true;
+function frame() {
+  if (player) player.step();
+  if (dirty || player?.playing || mode === "live") {
+    $("clock").textContent = S.vt.toFixed(3);
+    const lag = $("lag"); lag.textContent = `lag ${S.lag.toFixed(2)} s`; lag.style.color = S.lag > 0.5 ? "var(--warn)" : "";
+    $("msgs").textContent = `${S.n} msgs`;
+    buildBoard(); paintBoard(); buildDevices(); paintDevices(); paintSignals(); renderConsole(false); renderEvents(false); syncSliders();
+    if (player) $("scrub").value = Math.round(1000 * S.vt / Math.max(0.001, player.duration));
+    if (S.end) { setMode(mode, "Ended"); $("foot").textContent = `ended: ${S.end.reason} · wall ${S.end.wall_s ?? "—"} s · engine CPU ${S.end.engine_cpu_s ?? "—"} s · max lag ${S.end.lag_max_s ?? "—"} s`; }
+    dirty = false;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- replay ----------
+let player = null, mode = "idle", ws = null;
+class Player {
+  constructor(msgs) { this.msgs = msgs; this.i = 0; this.playing = false; this.speed = 1; this.t = 0; this.last = 0;
+    this.duration = Math.max(0, ...msgs.filter(m => m.vt !== undefined).map(m => m.vt)); }
+  play() { this.playing = true; this.last = performance.now(); setPlayIcon(true); }
+  pause() { this.playing = false; setPlayIcon(false); dirty = true; }
+  seek(t) { S = fresh(); boardKey = devKey = ""; this.i = 0; this.t = t; this.advance(); renderConsole(true); renderEvents(true); buildParts(); dirty = true; }
+  advance() { while (this.i < this.msgs.length) { const m = this.msgs[this.i]; if (m.vt !== undefined && m.vt > this.t && m.t !== "hello") break; apply(m); this.i++; } S.vt = Math.max(S.vt, Math.min(this.t, this.duration)); }
+  step() { if (!this.playing) return; const now = performance.now(); this.t += (now - this.last) / 1000 * this.speed; this.last = now; this.advance();
+    if (this.i >= this.msgs.length) { this.pause(); } }
+}
+function loadRecording(text, name) {
+  const msgs = text.split(/\r?\n/).filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  if (!msgs.length || msgs[0].t !== "hello") { status(`${name}: not a Simora session recording`); return; }
+  closeLive(); player = new Player(msgs); mode = "replay";
+  $("welcome").classList.add("hidden"); setMode("replay", "Replay");
+  for (const id of ["play", "restart", "scrub"]) $(id).disabled = false; $("stop").disabled = true;
+  player.seek(0); title(); player.play(); status(`Replaying ${name} · ${msgs.length} messages · ${player.duration.toFixed(1)} s`);
+}
+
+// ---------- live ----------
+function connectLive(url) {
+  closeLive(); player = null; S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true);
+  url ||= new URLSearchParams(location.search).get("ws") || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host || "127.0.0.1:8765"}/`;
+  status(`Connecting to ${url} …`);
+  try { ws = new WebSocket(url); } catch (e) { status(`Cannot connect: ${e.message}`); return; }
+  ws.onopen = () => { mode = "live"; $("welcome").classList.add("hidden"); setMode("live", "Live"); status(`Connected to ${url}`);
+    $("play").disabled = false; $("stop").disabled = false; $("restart").disabled = true; $("scrub").disabled = true; setPlayIcon(true); };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); apply(m); if (m.t === "hello") title(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
+  ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); $("play").disabled = true; $("stop").disabled = true; } };
+  ws.onerror = () => status(`No Simora server at ${url}`);
+}
+function closeLive() { if (ws) { try { ws.close(); } catch {} ws = null; } }
+function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+
+// ---------- controls ----------
+$("play").onclick = () => {
+  if (mode === "replay" && player) { if (player.playing) player.pause(); else { if (player.i >= player.msgs.length) player.seek(0); player.play(); } }
+  else if (mode === "live") { const pausing = $("playIcon").dataset.on === "1"; send({ t: pausing ? "pause" : "resume" }); }
+};
+$("restart").onclick = () => { if (player) { player.seek(0); player.play(); } };
+$("stop").onclick = () => send({ t: "stop" });
+$("scrub").oninput = (e) => { if (player) { const was = player.playing; player.seek(player.duration * e.target.value / 1000); if (was) player.play(); } };
+for (const b of document.querySelectorAll("#speed button")) b.onclick = () => {
+  document.querySelectorAll("#speed button").forEach(x => x.classList.toggle("on", x === b)); if (player) player.speed = +b.dataset.s; };
+$("filter").oninput = () => renderConsole(true);
+$("showBoot").onchange = () => renderConsole(true);
+$("openFile").onclick = () => $("file").click();
+$("file").onchange = async (e) => { const f = e.target.files[0]; if (f) loadRecording(await f.text(), f.name); };
+$("connect").onclick = () => connectLive();
+addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("on"); });
+addEventListener("dragleave", (e) => { if (e.target === $("drop")) $("drop").classList.remove("on"); });
+addEventListener("drop", async (e) => { e.preventDefault(); $("drop").classList.remove("on"); const f = e.dataTransfer.files[0]; if (f) loadRecording(await f.text(), f.name); });
+addEventListener("resize", () => { dirty = true; });
+
+// ---------- helpers ----------
+function setPlayIcon(on) { const i = $("playIcon"); i.dataset.on = on ? "1" : "0"; i.innerHTML = on ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>' : '<path d="M7 5v14l12-7z"/>'; }
+function setMode(kind, text) { $("scrub").classList.toggle("hidden", kind === "live"); $("speed").classList.toggle("hidden", kind === "live"); const c = $("mode"); c.className = "chip " + (text === "Ended" || text === "Disconnected" ? "ended" : kind); c.querySelector("span").textContent = text; }
+function title() { const h = S.hello; if (!h) return; $("title").textContent = h.board || "Session"; $("subtitle").textContent = `${(h.platform || "").replace(/^stm32:/, "")} · ${h.engine} · slice ${Math.round(h.slice_s * 1000)} ms · ${(h.parts || []).length} parts`; }
+function status(s) { $("status").textContent = s; }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function fmt(v) { v = +v; return Math.abs(v) >= 100 ? v.toFixed(0) : String(+v.toFixed(2)); }
+function label(n) { return n.replace(/_(c|pct|hpa|pa|v|mv|a|ua|lux|ppm|g|dps)$/i, "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()); }
+
+// ---------- start ----------
+addEventListener("DOMContentLoaded", async function start() {
+  const q = new URLSearchParams(location.search);
+  const embedded = document.getElementById("recording");
+  if (embedded && embedded.textContent.trim()) { $("demo").classList.remove("hidden"); $("demo").onclick = () => loadRecording(embedded.textContent, "demo recording"); }
+  if (q.get("replay")) { try { const r = await fetch(q.get("replay")); loadRecording(await r.text(), q.get("replay")); return; } catch (e) { status(`Cannot load ${q.get("replay")}`); } }
+  if (q.get("autoplay") !== null && embedded && embedded.textContent.trim()) { loadRecording(embedded.textContent, "demo recording"); return; }
+  if (document.body.dataset.served || (location.protocol.startsWith("http") && q.get("live") !== null)) connectLive();
+});
+</script>
+<script type="application/x-ndjson" id="recording"></script>
+</body>
+</html>

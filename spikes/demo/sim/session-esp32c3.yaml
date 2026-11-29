@@ -1,0 +1,11 @@
+# Live session (S3-04 showcase): climate node on the ESP32-C3. Build first (see src/app.cpp), then
+# python -m simora live|serve spikes/demo/sim/session-esp32c3.yaml --watch GPIO3,GPIO8,GPIO9
+board:
+  name: esp32c3-climate-node
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: env, model: bme280, bus: i2c0, address: 0x76, set: {temperature_c: 23.4, humidity_pct: 48}}
+    - {name: oled, model: ssd1306, bus: i2c0, address: 0x3C}
+firmware: ../.pio/build/esp32c3/firmware.elf
+live: true

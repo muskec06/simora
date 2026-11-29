@@ -81,6 +81,10 @@ class RegisterDevice:
     def tick(self):
         """Called by the runner between time slices: behaviour that depends on time passing."""
 
+    def current_inputs(self) -> dict:
+        """The inputs as the model reads them now (the ones set so far; a model may add its defaults)."""
+        return dict(self.inputs)
+
     def set_input(self, name: str, value: float):
         spec = self.spec.get("inputs", {})
         if name not in spec:

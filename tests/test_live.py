@@ -58,3 +58,13 @@ def test_is_ws2812_tells_led_data_from_pwm():
     for k in range(10):
         pwm += [(1, k * 1e-3), (0, k * 1e-3 + 0.5e-3)]
     assert is_ws2812(led) and not is_ws2812(pwm)
+
+
+def test_server_serves_the_page_on_plain_get():
+    from websockets.datastructures import Headers
+    from websockets.http11 import Request
+    from simora.serve import _page
+    r = _page(None, Request("/", Headers([("Host", "x")])))
+    assert r.status_code == 200 and b'data-served="1"' in r.body and b"Simora" in r.body
+    assert _page(None, Request("/", Headers([("Upgrade", "websocket")]))) is None
+    assert _page(None, Request("/nope", Headers())).status_code == 404

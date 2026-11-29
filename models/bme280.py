@@ -80,6 +80,9 @@ class Bme280(RegisterDevice):
             self._latch()
             self.regs[addr] = value & 0xFC
 
+    def current_inputs(self) -> dict:
+        return dict(zip(NAMES, self.expected())) | self.inputs
+
     def set_input(self, name, value):
         if not self.inputs and name in NAMES:   # the first input holds the other two at their present values
             self.inputs = dict(zip(NAMES, self.expected()))
