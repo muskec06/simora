@@ -11,6 +11,7 @@ import re
 import select
 import socket
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -51,6 +52,85 @@ def gpio_ref(port: str) -> str:
     return f"gpio{port[2:]}" if port.startswith("rt") else f"gpioPort{port}"
 
 
+def spawn_renode(exe: str, stderr):
+    proc = subprocess.Popen([exe, "--console", "--plain", "--disable-gui", "--hide-log", "--config", str(renode_config())],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr)
+    os.set_blocking(proc.stdout.fileno(), False)
+    return proc
+
+
+class RenodePool:
+    """Renode processes started ahead and waiting at their first prompt, so a live session does not wait for
+    Renode itself (1.6 s, S3-01). Only the server uses it: set POOL = RenodePool(exe, n)."""
+    def __init__(self, exe: str, size: int = 1):
+        self.exe, self.size = exe, size
+        self.ready, self.lock = [], threading.Lock()
+        self.includes = []   # C# models the sessions used: a new warm process loads them before it is taken
+        for _ in range(size):
+            self._refill()
+
+    def _refill(self):
+        def go():
+            proc = spawn_renode(self.exe, subprocess.DEVNULL)
+            buf, deadline = b"", time.time() + 60
+            while time.time() < deadline and proc.poll() is None:
+                r, _, _ = select.select([proc.stdout], [], [], 0.2)
+                if r:
+                    buf += proc.stdout.read(65536) or b""
+                    if PROMPT.search(ANSI.sub(b"", buf).decode(errors="replace").replace("\r", "")):
+                        buf = b""
+                        if not self._preload(proc):
+                            break
+                        with self.lock:
+                            self.ready.append(proc)
+                        return
+            proc.kill()
+        threading.Thread(target=go, daemon=True).start()
+
+    def learn(self, path: str):
+        with self.lock:
+            if path not in self.includes:
+                self.includes.append(path)
+
+    def _preload(self, proc) -> bool:
+        proc.simora_included = set()
+        with self.lock:
+            todo = list(self.includes)
+        for path in todo:
+            proc.stdin.write(f"include @{path}\n".encode())
+            proc.stdin.flush()
+            buf, deadline = b"", time.time() + 60
+            while True:
+                if time.time() > deadline or proc.poll() is not None:
+                    return False
+                r, _, _ = select.select([proc.stdout], [], [], 0.2)
+                if r:
+                    buf += proc.stdout.read(65536) or b""
+                    text = ANSI.sub(b"", buf).decode(errors="replace").replace("\r", "")
+                    if PROMPT.search(text):
+                        if any(e in text for e in ERRORS):
+                            return False
+                        proc.simora_included.add(path)
+                        break
+        return True
+
+    def take(self, exe: str):
+        with self.lock:
+            proc = self.ready.pop(0) if self.ready and exe == self.exe else None
+        if proc is not None:
+            self._refill()
+        return proc
+
+    def close(self):
+        with self.lock:
+            for p in self.ready:
+                p.kill()
+            self.ready.clear()
+
+
+POOL = None
+
+
 def renode_config() -> Path:
     """Simora's own Renode config: the compiler cache on, so the C# models (include @x.cs) are compiled once
     per content instead of at every start (about 4 s of a BlackPill start, S3-01). The user's config is untouched."""
@@ -86,11 +166,11 @@ class Renode:
             self.version = self.cmd("version").splitlines()[0]
         except (EngineError, IndexError):
             self.version = "renode"
-        self.cmd(f"include @{SOCKET_I2C}")
+        self._include(SOCKET_I2C)
         if self.watch:
-            self.cmd(f"include @{GPIO_WATCH}")
+            self._include(GPIO_WATCH)
         if spi:
-            self.cmd(f"include @{SOCKET_SPI}")
+            self._include(SOCKET_SPI)
         self.cmd('mach create "simora"')
         platform = board["platform"]
         name = Path(platform).name
@@ -103,9 +183,9 @@ class Renode:
                        "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC)}[family]:
                 if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
-                    self.cmd(f"include @{cs}")
+                    self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
-            self.cmd(f"include @{STM32_TIMER}")   # timers with encoder and external clock modes
+            self._include(STM32_TIMER)   # timers with encoder and external clock modes
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
             platform.write_text(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board))
@@ -124,19 +204,19 @@ class Renode:
             repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
             (out / "imxrt-gpio-irq.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-gpio-irq.repl'}")
-            self.cmd(f"include @{IMXRT_LPI2C}")   # Renode has no LPI2C model; LPI2C1..4 at 0x403F0000 + 0x4000 n, IRQs 28..31
-            self.cmd(f"include @{IMXRT_FLEXPWM}")   # the platform's IMXRT_PWM is a stub: replace it (FlexPWM1..4)
+            self._include(IMXRT_LPI2C)   # Renode has no LPI2C model; LPI2C1..4 at 0x403F0000 + 0x4000 n, IRQs 28..31
+            self._include(IMXRT_FLEXPWM)   # the platform's IMXRT_PWM is a stub: replace it (FlexPWM1..4)
             for i in range(1, 5):
                 self.cmd(f"sysbus Unregister sysbus.pwm{i}")
             fp = "".join(f"\nfpwm{i}: Timers.SimoraImxrtFlexPwm @ sysbus {0x403DC000 + 0x4000 * (i - 1):#x}\n" for i in range(1, 5))
             (out / "imxrt-pwm.repl").write_text(fp)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-pwm.repl'}")
-            self.cmd(f"include @{IMXRT_WDOG}")   # WDOG1 and the SRC reset status register (reset reason survives the reset)
+            self._include(IMXRT_WDOG)   # WDOG1 and the SRC reset status register (reset reason survives the reset)
             self.cmd("sysbus Unregister sysbus.wdog1")
             (out / "imxrt-wdog.repl").write_text("\nsrc: Timers.SimoraImxrtSrc @ sysbus 0x400F8000\n\nwdog1: Timers.SimoraImxrtWdog @ sysbus 0x400B8000\n")
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-wdog.repl'}")
             self.cmd("sysbus.src Attach")
-            self.cmd(f"include @{IMXRT_FLEXCAN}")   # FlexCAN1 and FlexCAN2 (Renode has only address tags for them)
+            self._include(IMXRT_FLEXCAN)   # FlexCAN1 and FlexCAN2 (Renode has only address tags for them)
             fc = "".join(f"\ncan{i}: CAN.SimoraImxrtFlexCan @ sysbus {0x401D0000 + 0x4000 * (i - 1):#x}\n    IRQ -> nvic@{35 + i}\n" for i in (1, 2))
             (out / "imxrt-can.repl").write_text(fc)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-can.repl'}")
@@ -150,7 +230,7 @@ class Renode:
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
             repl = STM32F4_SYSCFG.read_text().replace("0x40013800", SYSCFG_AT[name])
             if name == "stm32f4.repl":
-                self.cmd(f"include @{STM32F4_ADC}")
+                self._include(STM32F4_ADC)
                 self.adc = True
                 repl += f"adc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n    TimerHz: {int(board.get('timer_hz') or 10000000)}\n"
                 # The RTC wake-up timer reaches the NVIC through EXTI line 22 (RTC_WKUP), as on the chip; the
@@ -212,7 +292,7 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
-            self.cmd(f"include @{CAN_BRIDGE}")
+            self._include(CAN_BRIDGE)
             self.cmd('machine LoadPlatformDescriptionFromString "tzcan: CAN.SimoraCanBridge @ sysbus <0x5F000000, +0x10>"')
             self.cmd(f'sysbus.tzcan Attach "sysbus.{board.get("can", "can1")}" {can.port}')
         for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
@@ -234,11 +314,12 @@ class Renode:
         self.pipe = os.environ.get("SIMORA_RENODE_MONITOR", "pipe") != "socket"
         if self.pipe:
             self.log = open(log_path, "w")
-            self.proc = subprocess.Popen([exe, "--console", "--plain", "--disable-gui", "--hide-log",
-                                          "--config", str(renode_config())],
-                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
-            os.set_blocking(self.proc.stdout.fileno(), False)
-            self.cmd("", timeout=60)   # the first prompt
+            warm = POOL.take(exe) if POOL else None
+            if warm:   # a Renode already started and at its first prompt (live sessions, S3-02)
+                self.proc = warm
+            else:
+                self.proc = spawn_renode(exe, self.log)
+                self.cmd("", timeout=60)   # the first prompt
             self.cmd(f"logFile @{log_path} true")   # log messages to renode.log (stdout is the monitor)
             return
         self.port = free_port()
@@ -265,6 +346,17 @@ class Renode:
                     raise
         else:
             raise EngineError("Renode's monitor never showed a prompt")
+
+    def _include(self, path):
+        """include @path once per Renode process: a warm process from the pool may have it already."""
+        done = getattr(self.proc, "simora_included", None)
+        if done is None:
+            done = self.proc.simora_included = set()
+        if str(path) not in done:
+            self.cmd(f"include @{path}")
+            done.add(str(path))
+        if POOL is not None:
+            POOL.learn(str(path))
 
     def _send(self, data: bytes):
         if self.pipe:

@@ -58,5 +58,6 @@ an `error` "session time limit reached".
 
 ## Not yet
 
-Warm engine pool and session start under a second, hibernating a paused session to disk, WS2812 frames,
+Platform preloading (BlackPill sessions start 1.7 s after connecting with the warm Renode pool), a warm
+QEMU pool, hibernating a paused session to disk, WS2812 frames,
 DAC levels, network services and logic-analyzer captures, authentication (the server is local only).

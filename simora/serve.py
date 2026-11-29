@@ -7,6 +7,7 @@ package (BSD licence): pip install websockets.
 """
 import asyncio
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -105,6 +106,11 @@ def serve(spec: Path, port: int = 8765, watch=(), out_root: Path | None = None, 
     out_root = out_root or spec.parent / ".simora" / f"live-{spec.stem}"
     counter = [0]
     limits = limits or Limits()
+    from .check import check
+    from .engines import renode
+    _, board, _ = check(spec)
+    if board.get("engine", "renode") == "renode" and os.environ.get("SIMORA_POOL", "1") != "0":
+        renode.POOL = renode.RenodePool(renode.default_exe(), size=1)   # warm Renode: no wait for its start
 
     async def main():
         async with websockets.serve(lambda ws: _session(ws, spec, out_root, watch, counter, limits),
