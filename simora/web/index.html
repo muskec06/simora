@@ -103,6 +103,14 @@ canvas.oled { width: 100%; image-rendering: pixelated; display: block; border-ra
 .strip { display: flex; gap: 10px; flex-wrap: wrap; padding: 6px 2px; }
 .led { width: 26px; height: 26px; border-radius: 50%; background: #1a212c; border: 1px solid #2a3443; transition: background .12s, box-shadow .12s; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.gp { display: grid; grid-template-columns: 22px 92px 1fr 84px; gap: 10px; align-items: center; font-family: var(--mono); font-size: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.gp:first-of-type { border-top: 0; }
+.gp .n { color: var(--text); } .gp .k { color: var(--muted); font-size: 11px; } .gp .v { text-align: right; color: var(--text); }
+.gp input[type=range] { width: 100%; accent-color: var(--accent); }
+.gled { width: 16px; height: 16px; border-radius: 50%; background: #1a212c; border: 1px solid #2a3443; transition: background .1s, box-shadow .1s; }
+.gled.relay { border-radius: 3px; } .gled.buzzer { border-radius: 4px; transform: rotate(45deg) scale(.8); }
+.gp svg.servo { width: 22px; height: 22px; }
+.gp .press { height: 26px; }
 .press { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); cursor: pointer; font: 12px var(--mono); user-select: none; }
 .press:active, .press.down { background: var(--accent-dim); border-color: rgba(34,211,238,.6); color: var(--accent); }
 .meter { display: grid; grid-template-columns: 56px 1fr 70px; gap: 10px; align-items: center; font-family: var(--mono); font-size: 12px; margin: 4px 0; }
@@ -289,7 +297,7 @@ const WINDOW_S = 5;
 let S;
 function fresh() {
   return { hello: null, vt: 0, lag: 0, end: null, uart: [], events: [], pins: {}, pinHist: {}, pwm: {}, leds: {}, dac: {}, dacHist: {},
-           displays: {}, inputs: {}, outputs: new Set(), released: new Set(), n: 0 };
+           displays: {}, inputs: {}, gpart: {}, gin: {}, outputs: new Set(), released: new Set(), n: 0 };
 }
 S = fresh();
 
@@ -309,6 +317,8 @@ function apply(m) {
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.events.push(m); break;
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
     case "analog": case "paused": case "resumed": case "error": S.events.push(m); break;
+    case "part": S.gpart[m.name] = m.state; break;
+    case "part_input": S.events.push(m); S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
   }
 }
@@ -318,7 +328,7 @@ function buildParts() {
   const parts = S.hello?.parts || [];
   $("partCount").textContent = parts.length ? `${parts.length}` : "";
   const box = $("parts"); box.innerHTML = "";
-  if (!parts.length) { box.innerHTML = '<div class="empty">This session has no simulated parts.</div>'; return; }
+  if (!parts.length) { box.innerHTML = `<div class="empty">${(S.hello?.gpio_parts || []).length ? "No bus parts. The GPIO parts are next to the board." : "This session has no simulated parts."}</div>`; return; }
   for (const p of parts) {
     const el = document.createElement("div"); el.className = "part";
     el.innerHTML = `<header><b>${esc(p.name)}</b><span class="model">${esc(p.model)}</span><span class="badge">${esc(p.bus || "")}</span></header>`;
@@ -425,10 +435,12 @@ function buildDevices() {
   const keys = [...Object.keys(S.displays).map(k => "d:" + k), ...Object.keys(S.leds).map(k => "l:" + k), ...Object.keys(S.dac).map(k => "a:" + k), ...Object.keys(S.pwm).map(k => "p:" + k)];
   // buttons: watched pins the firmware has not driven (outputs send pin, pwm, ws2812 or dac messages)
   // (decided after 1.5 s of firmware time, so outputs have shown themselves; they are never driven)
-  const inputs = mode === "live" && S.vt >= 1.5 ? (S.hello?.watch || []).filter(p => !S.outputs.has(p)) : [];
-  const key = keys.sort().join(",") + "|" + inputs.join(",");
+  const gparts = S.hello?.gpio_parts || [], gpins = new Set(gparts.map(g => g.pin));
+  const inputs = mode === "live" && S.vt >= 1.5 ? (S.hello?.watch || []).filter(p => !S.outputs.has(p) && !gpins.has(p)) : [];
+  const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",");
   if (key === devKey) return; devKey = key;
   const box = $("devices"); box.innerHTML = "";
+  if (gparts.length) buildGpioParts(box, gparts);
   if (inputs.length) {
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Buttons</b> hold to press (pin low, released high)</div>
       <div class="controls">${inputs.map(p => `<button class="press" data-press="${esc(p)}">${esc(p.replace("GPIO", "IO"))}</button>`).join("")}</div></div>`);
@@ -439,7 +451,7 @@ function buildDevices() {
       b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
     }
   }
-  if (!keys.length) { if (!inputs.length) box.innerHTML = '<div class="empty">Displays, LED strips and DAC outputs appear here.</div>'; return; }
+  if (!keys.filter(k => !gpins.has(k.slice(2))).length) { if (!inputs.length && !gparts.length) box.innerHTML = '<div class="empty">Displays, LED strips and DAC outputs appear here.</div>'; return; }
   for (const name of Object.keys(S.displays)) {
     const d = S.displays[name];
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>${esc(name)}</b> ${d.width}×${d.height} OLED<span class="badge" id="oledst-${esc(name)}">on</span></div>
@@ -449,13 +461,66 @@ function buildDevices() {
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>WS2812</b> strip on ${esc(pin)}<span class="badge">${S.leds[pin].length} LEDs</span></div>
       <div class="strip" id="strip-${esc(pin)}">${S.leds[pin].map(() => '<div class="led"></div>').join("")}</div></div>`);
   }
-  const meters = [...Object.keys(S.dac).map(p => ["dac", p]), ...Object.keys(S.pwm).map(p => ["pwm", p])];
+  const meters = [...Object.keys(S.dac).map(p => ["dac", p]), ...Object.keys(S.pwm).filter(p => !gpins.has(p)).map(p => ["pwm", p])];   // a part's own row shows its PWM
   if (meters.length) {
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Outputs</b> DAC and PWM</div>${meters.map(([k, p]) =>
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR" };
+function buildGpioParts(box, gparts) {
+  const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${esc(g.pin.replace("GPIO", "IO"))}</div></div><div>${ctl}</div><div class="v" id="gpv-${esc(g.name)}">—</div></div>`;
+  const html = gparts.map(g => {
+    if (g.type === "servo") return row(g, `<svg class="servo" viewBox="-11 -11 22 22"><circle r="9" fill="#1a212c" stroke="#2a3443"/><line id="gpa-${esc(g.name)}" x1="0" y1="0" x2="0" y2="-8" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"/></svg>`, "");
+    if (g.dir === "out") return row(g, `<div class="gled ${g.type}" id="gpi-${esc(g.name)}"></div>`, "");
+    if (g.type === "button") return row(g, '<span></span>', `<button class="press" data-gpbtn="${esc(g.name)}">hold</button>`);
+    if (g.type === "pir") return row(g, '<span></span>', `<button class="press" data-gptog="${esc(g.name)}">motion</button>`);
+    if (g.type === "pot") return row(g, '<span></span>', `<input type="range" min="0" max="100" value="50" data-gprange="${esc(g.name)}">`);
+    return row(g, '<span></span>', `<input type="range" min="0" max="400" value="200" data-gplux="${esc(g.name)}">`);   // log10 lux x100: 1..10 000
+  }).join("");
+  box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Parts</b> on GPIO pins<span class="badge">${gparts.length}</span></div>${html}</div>`);
+  const put = (name, value, text) => { send({ t: "part", name, value }); const v = $("gpv-" + name); if (v && text) v.textContent = text; };
+  for (const b of box.querySelectorAll("[data-gpbtn]")) {
+    const n = b.dataset.gpbtn, v = $("gpv-" + n); v.textContent = "released";
+    const down = (e) => { e.preventDefault(); b.classList.add("down"); put(n, 1, "pressed"); };
+    const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); put(n, 0, "released"); };
+    b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
+  }
+  for (const b of box.querySelectorAll("[data-gptog]")) {
+    const n = b.dataset.gptog; $("gpv-" + n).textContent = "still";
+    b.addEventListener("click", () => { const on = !b.classList.contains("down"); b.classList.toggle("down", on); put(n, on ? 1 : 0, on ? "motion" : "still"); });
+  }
+  for (const r of box.querySelectorAll("[data-gprange]")) {
+    const n = r.dataset.gprange; $("gpv-" + n).textContent = "50 %";
+    r.addEventListener("input", () => put(n, r.value / 100, r.value + " %"));
+  }
+  for (const r of box.querySelectorAll("[data-gplux]")) {
+    const n = r.dataset.gplux, lux = () => Math.round(10 ** (r.value / 100)); $("gpv-" + n).textContent = "100 lx";
+    r.addEventListener("input", () => put(n, lux(), lux() + " lx"));
+  }
+}
+const GP_TEXT = { button: v => v ? "pressed" : "released", pir: v => v ? "motion" : "still", pot: v => Math.round(v * 100) + " %", ldr: v => Math.round(v) + " lx" };
+function paintGpioParts() {
+  for (const g of S.hello?.gpio_parts || []) {
+    if (g.dir !== "out" && S.gin[g.name] !== undefined) {   // inputs show the value in effect (replays too)
+      const v = $("gpv-" + g.name), x = S.gin[g.name]; if (v) v.textContent = GP_TEXT[g.type](x);
+      const r = document.querySelector(`[data-gprange="${g.name}"],[data-gplux="${g.name}"]`);
+      if (r && document.activeElement !== r) r.value = g.type === "pot" ? Math.round(x * 100) : Math.round(100 * Math.log10(Math.max(1, x)));
+      const b = document.querySelector(`[data-gptog="${g.name}"]`); if (b) b.classList.toggle("down", !!x);
+      continue;
+    }
+    const st = S.gpart[g.name]; if (!st || g.dir !== "out") continue;
+    const v = $("gpv-" + g.name);
+    if (g.type === "servo") { const a = $("gpa-" + g.name); if (a && st.angle !== undefined) a.setAttribute("transform", `rotate(${st.angle})`); if (v) v.textContent = st.angle !== undefined ? st.angle.toFixed(0) + "°" : "—"; continue; }
+    const i = $("gpi-" + g.name); if (!i) continue;
+    const k = st.on ? (st.brightness_pct ?? 100) / 100 : 0, col = g.type === "led" ? "52,211,153" : g.type === "relay" ? "245,176,65" : "167,139,250";
+    i.style.background = k ? `rgba(${col},${.25 + .75 * k})` : "#1a212c";
+    i.style.boxShadow = k ? `0 0 ${4 + 10 * k}px ${2 * k}px rgba(${col},.6)` : "none";
+    if (v) v.textContent = !st.on ? "off" : g.type === "buzzer" ? `${fmt(st.hz)} Hz` : st.brightness_pct !== undefined && st.brightness_pct < 100 ? st.brightness_pct.toFixed(0) + " %" : "on";
+  }
+}
 function paintDevices() {
+  paintGpioParts();
   for (const [name, d] of Object.entries(S.displays)) {
     const c = $("oled-" + name); if (!c) continue;
     const st = $("oledst-" + name); if (st) st.textContent = d.on ? "on" : "off";
@@ -558,6 +623,7 @@ function renderEvents(reset) {
     if (m.t === "input") txt = `set ${m.part}.${m.input} = ${fmt(m.value)}`;
     else if (m.t === "drive") txt = `drive ${m.pin} = ${m.level}`;
     else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
+    else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : ` → level ${m.drive}`);
     else if (m.t === "paused" || m.t === "resumed") txt = m.t;
     else if (m.t === "error") { txt = m.error; cls = "E"; }
     else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
@@ -720,7 +786,7 @@ addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "
 // ---------- helpers ----------
 function setPlayIcon(on) { const i = $("playIcon"); i.dataset.on = on ? "1" : "0"; i.innerHTML = on ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>' : '<path d="M7 5v14l12-7z"/>'; }
 function setMode(kind, text) { $("scrub").classList.toggle("hidden", kind === "live"); $("speed").classList.toggle("hidden", kind === "live"); const c = $("mode"); c.className = "chip " + (text === "Ended" || text === "Disconnected" ? "ended" : kind); c.querySelector("span").textContent = text; }
-function title() { const h = S.hello; if (!h) return; $("title").textContent = h.board || "Session"; $("subtitle").textContent = `${(h.platform || "").replace(/^stm32:/, "")} · ${h.engine} · slice ${Math.round(h.slice_s * 1000)} ms · ${(h.parts || []).length} parts`; }
+function title() { const h = S.hello; if (!h) return; $("title").textContent = h.board || "Session"; $("subtitle").textContent = `${(h.platform || "").replace(/^stm32:/, "")} · ${h.engine} · slice ${Math.round(h.slice_s * 1000)} ms · ${(h.parts || []).length + (h.gpio_parts || []).length} parts`; }
 function status(s) { $("status").textContent = s; }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function fmt(v) { v = +v; return Math.abs(v) >= 100 ? v.toFixed(0) : String(+v.toFixed(2)); }

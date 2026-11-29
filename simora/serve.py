@@ -24,6 +24,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.drive(m["pin"], m["level"])
         elif t == "analog":
             sess.analog(m["pin"], m["volts"])
+        elif t == "part":
+            sess.part(m["name"], m["value"])
         elif t == "stop":
             sess.stop()
         elif t == "pause":

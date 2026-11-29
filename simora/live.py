@@ -84,8 +84,16 @@ class LiveSession:
         self.run.realtime = True
         if self.run.board.get("engine") == "qemu":
             self.run.board.setdefault("pwm_summary", True)   # duty and period, not every edge
+        from . import gpioparts
+        self.gpio = {g["name"]: g for g in self.run.board.get("gpio_parts", [])}
+        for g in self.gpio.values():
+            why = gpioparts.check(g)
+            if why:
+                raise ValueError(why)
+        self._gpio_out = {g["pin"]: g for g in self.gpio.values() if gpioparts.TYPES[g["type"]]["dir"] == "out"}
+        watch = list(watch) + list(self._gpio_out)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
-        self.run.uses_pins = self.run.uses_pins or bool(self.run.watch)
+        self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
         self.out = out
         self.inputs = queue.Queue()
@@ -94,6 +102,9 @@ class LiveSession:
         self.running = threading.Event()   # cleared: paused (the engine stays stopped between slices, no CPU)
         self.running.set()
         self._rec = None
+        for g in self.gpio.values():   # input parts start at their idle level (a pull-up button reads high)
+            if g["type"] in gpioparts.IDLE:
+                self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
         self._uart_n = self._pin_n = 0
         self._screens = {}
         self._dac_n = 0
@@ -121,7 +132,22 @@ class LiveSession:
                           "fidelity": spec.get("fidelity")})
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
-                "watch": r.watch, "parts": parts}
+                "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()]}
+
+    @staticmethod
+    def _gpio_hello(g: dict) -> dict:
+        from .gpioparts import TYPES, params
+        return {"name": g["name"], "type": g["type"], "pin": g["pin"], "dir": TYPES[g["type"]]["dir"],
+                "input": TYPES[g["type"]].get("input"), "params": params(g)}
+
+    def _part_state(self, pin: str, vt: float, level=None, pwm=None):
+        g = self._gpio_out.get(pin)
+        if not g:
+            return
+        from .gpioparts import from_pin, from_pwm
+        state = from_pwm(g, *pwm) if pwm else from_pin(g, level)
+        if state:
+            self.emit({"t": "part", "vt": vt, "name": g["name"], "state": state})
 
     # --- inputs (any thread) ---
     def set(self, part: str, name: str, value: float):
@@ -132,6 +158,10 @@ class LiveSession:
 
     def analog(self, pin: str, volts: float):
         self.inputs.put(("analog", pin, float(volts)))
+
+    def part(self, name: str, value: float):
+        """A user action on a gpio part: press a button (1/0), turn a pot (0..1), light on an LDR (lux)."""
+        self.inputs.put(("part", name, float(value)))
 
     def stop(self):
         self.stop_event.set()
@@ -170,6 +200,15 @@ class LiveSession:
                 elif kind == "analog":
                     r.engine.analog(a[0], a[1])
                     self.emit({"t": "analog", "vt": round(r.vt, 3), "pin": a[0], "volts": a[1]})
+                elif kind == "part":
+                    from .gpioparts import to_pin
+                    if a[0] not in self.gpio:
+                        raise KeyError(f"no gpio part {a[0]!r}")
+                    g = self.gpio[a[0]]
+                    how, v = to_pin(g, a[1])
+                    getattr(r.engine, how)(g["pin"], v)
+                    self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1],
+                               how: v})
             except Exception as ex:   # a bad input is the client's mistake: report it, keep running
                 self.emit({"t": "error", "vt": round(r.vt, 3), "input": [kind, *a], "error": str(ex)})
 
@@ -182,7 +221,8 @@ class LiveSession:
         self._uart_n = len(r.uart)
         by_pin = {}
         for pin, level, at, prev in r.pin_events[self._pin_n:]:
-            if prev is None or prev != level:
+            # a steady level after a PWM summary ends the PWM even when the traced level did not change
+            if prev is None or prev != level or (pin in self._pwm_sent and pin not in by_pin):
                 by_pin.setdefault(pin, []).append((level, at))
         self._pin_n = len(r.pin_events)
         for pin, edges in by_pin.items():
@@ -198,15 +238,18 @@ class LiveSession:
                 if self._pwm_sent.get(pin) != p:   # only when duty or frequency changed
                     self._pwm_sent[pin] = p
                     self.emit({"t": "pwm", "vt": vt, "pin": pin, "duty_pct": p[0], "hz": p[1], "level": edges[-1][0]})
+                    self._part_state(pin, vt, pwm=p)
             else:
                 self._pwm_sent.pop(pin, None)
                 for level, at in edges:
                     self.emit({"t": "pin", "vt": round(at, 6), "pin": pin, "level": level})
+                self._part_state(pin, round(edges[-1][1], 6), level=edges[-1][0])
         for pin, duty, hz, at in r.pwm_events[self._pwm_n:]:
             if self._pwm_sent.get(pin) == (duty, hz):   # the firmware wrote the same duty again
                 continue
             self._pwm_sent[pin] = (duty, hz)
             self.emit({"t": "pwm", "vt": round(at, 6), "pin": pin, "duty_pct": duty, "hz": hz, "level": 1})
+            self._part_state(pin, round(at, 6), pwm=(duty, hz))
         self._pwm_n = len(r.pwm_events)
         last_mv = {}
         for pin, mv, at in r.dac_events[self._dac_n:]:

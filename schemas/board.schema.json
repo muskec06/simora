@@ -144,6 +144,45 @@
       "type": "string",
       "pattern": "^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$",
       "description": "qemu esp32: the factory MAC in eFuse (default: 24:0a:c4 and three bytes from the board name)"
+    },
+    "gpio_parts": {
+      "type": "array",
+      "description": "parts on one GPIO pin (simora/gpioparts.py): led, relay, buzzer, servo, button, pir, pot, ldr",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "pin"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "type": {
+            "enum": [
+              "led",
+              "relay",
+              "buzzer",
+              "servo",
+              "button",
+              "pir",
+              "pot",
+              "ldr"
+            ]
+          },
+          "pin": {
+            "type": "string",
+            "description": "board pin (GPIO8, PC13)"
+          },
+          "params": {
+            "type": "object",
+            "description": "active (low/high), servo min_us/max_us, pot/ldr vref, ldr r_fixed/r10/gamma/ldr_to"
+          }
+        }
+      }
     }
   },
   "allOf": [

@@ -32,7 +32,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 
 | `t` | Fields | When |
 |---|---|---|
-| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity` | first |
+| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity`; `gpio_parts`: `name`, `type`, `pin`, `dir` (out, in, analog), `input`, `params` | first |
 | `uart` | `vt`, `line` | each line the firmware printed |
 | `pin` | `vt` (to the microsecond), `pin`, `level` | each edge of a watched pin, when a slice has 8 edges or fewer on it |
 | `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | a PWM output changed: from the LEDC model directly (QEMU, `pwm_summary`, on in live sessions), or from the edges when a slice has more than 8 |
@@ -40,6 +40,8 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `dac` | `vt`, `pin`, `mv` | a DAC output changed: its last value in the slice |
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
+| `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
+| `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
 | `paused`, `resumed` | `vt` | the session stopped or started advancing (virtual time stands still while paused) |
 | `error` | `error`, optionally `vt` and `input` | a bad client message or input; the session goes on |
 | `tick` | `vt`, `lag_s` | after every slice |
@@ -52,6 +54,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `set` | `part`, `input`, `value` | a sensor model input (within the model's `range`) |
 | `drive` | `pin`, `level` (0 or 1) | drives a board pin (a button) |
 | `analog` | `pin`, `volts` | puts a voltage on an ADC pin |
+| `part` | `name`, `value` | acts on a gpio part: button or pir 1/0, pot position 0..1, ldr lux |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |

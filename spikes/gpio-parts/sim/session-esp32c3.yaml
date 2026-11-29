@@ -1,0 +1,17 @@
+# Live session (S3-04b step 3): the simple GPIO parts. Build first (see src/app.cpp), then
+# python -m simora live|serve spikes/gpio-parts/sim/session-esp32c3.yaml
+board:
+  name: esp32c3-gpio-parts
+  engine: qemu
+  machine: esp32c3
+  gpio_parts:
+    - {name: status, type: led, pin: GPIO2}
+    - {name: motion, type: pir, pin: GPIO1}
+    - {name: pump, type: relay, pin: GPIO10}
+    - {name: boot, type: button, pin: GPIO9}
+    - {name: beeper, type: buzzer, pin: GPIO6}
+    - {name: arm, type: servo, pin: GPIO7}
+    - {name: knob, type: pot, pin: GPIO0}
+    - {name: light, type: ldr, pin: GPIO3}
+firmware: ../.pio/build/esp32c3/firmware.elf
+live: true
