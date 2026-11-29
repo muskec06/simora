@@ -25,13 +25,36 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.analog(m["pin"], m["volts"])
         elif t == "stop":
             sess.stop()
+        elif t == "pause":
+            sess.pause()
+        elif t == "resume":
+            sess.resume()
         else:
             raise ValueError(f"unknown message type {t!r}")
     except (ValueError, KeyError, TypeError) as ex:
         sess.emit({"t": "error", "error": f"bad message: {ex}"})
 
 
-async def _session(ws, spec: Path, out_root: Path, watch, counter):
+class Limits:
+    """How many sessions run at once and for how long (S3-02); a paused session still holds its engine."""
+    def __init__(self, max_sessions: int = 4, max_wall_s: float = 1800.0, paused_s: float = 300.0):
+        self.max_sessions, self.max_wall_s, self.paused_s = max_sessions, max_wall_s, paused_s
+        self.active = 0
+
+
+async def _session(ws, spec: Path, out_root: Path, watch, counter, limits: Limits):
+    if limits.active >= limits.max_sessions:
+        await ws.send(json.dumps({"t": "end", "reason": "busy", "error":
+                                  f"all {limits.max_sessions} sessions are in use; try again later"}))
+        return
+    limits.active += 1
+    try:
+        await _run_session(ws, spec, out_root, watch, counter, limits)
+    finally:
+        limits.active -= 1
+
+
+async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: Limits):
     counter[0] += 1
     out = out_root / f"session-{counter[0]}"
     loop = asyncio.get_running_loop()
@@ -48,7 +71,19 @@ async def _session(ws, spec: Path, out_root: Path, watch, counter):
             if msg["t"] == "end":
                 return
 
+    async def guard():   # ends a session that ran too long, or stayed paused too long
+        start, paused_since = loop.time(), None
+        while th.is_alive():
+            await asyncio.sleep(1)
+            now = loop.time()
+            paused_since = None if sess.running.is_set() else (paused_since or now)
+            if now - start > limits.max_wall_s or (paused_since and now - paused_since > limits.paused_s):
+                sess.emit({"t": "error", "error": "session time limit reached"})
+                sess.stop()
+                return
+
     sender = asyncio.create_task(pump())
+    watchdog = asyncio.create_task(guard())
     try:
         async for raw in ws:
             _handle_client_message(sess, raw)
@@ -57,20 +92,23 @@ async def _session(ws, spec: Path, out_root: Path, watch, counter):
     finally:
         sess.stop()
         await asyncio.to_thread(th.join, 30)
+        watchdog.cancel()
         try:
             await asyncio.wait_for(sender, 5)
         except Exception:
             sender.cancel()
 
 
-def serve(spec: Path, port: int = 8765, watch=(), out_root: Path | None = None):
+def serve(spec: Path, port: int = 8765, watch=(), out_root: Path | None = None, limits: Limits | None = None):
     import websockets
     spec = spec.resolve()
     out_root = out_root or spec.parent / ".simora" / f"live-{spec.stem}"
     counter = [0]
+    limits = limits or Limits()
 
     async def main():
-        async with websockets.serve(lambda ws: _session(ws, spec, out_root, watch, counter), "127.0.0.1", port):
+        async with websockets.serve(lambda ws: _session(ws, spec, out_root, watch, counter, limits),
+                                    "127.0.0.1", port):
             print(f"live sessions of {spec.name} on ws://127.0.0.1:{port}", flush=True)
             await asyncio.Future()
 

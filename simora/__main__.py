@@ -34,10 +34,14 @@ def main(argv=None) -> int:
     sv.add_argument("session", type=Path)
     sv.add_argument("--port", type=int, default=8765)
     sv.add_argument("--watch", default="")
+    sv.add_argument("--max-sessions", type=int, default=4, help="sessions at once (default 4); more get 'busy'")
+    sv.add_argument("--max-minutes", type=float, default=30.0, help="wall minutes a session may run (default 30)")
+    sv.add_argument("--paused-minutes", type=float, default=5.0, help="minutes a session may stay paused (default 5)")
     a = ap.parse_args(argv)
     if a.cmd == "serve":
-        from .serve import serve
-        serve(a.session, a.port, [w for w in a.watch.split(",") if w])
+        from .serve import Limits, serve
+        serve(a.session, a.port, [w for w in a.watch.split(",") if w],
+              limits=Limits(a.max_sessions, a.max_minutes * 60, a.paused_minutes * 60))
         return 0
     if a.cmd == "live":
         return _live(a)

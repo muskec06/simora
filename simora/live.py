@@ -61,6 +61,8 @@ class LiveSession:
         self.inputs = queue.Queue()
         self.listeners = []          # callables taking one message (dict); called from the session thread
         self.stop_event = threading.Event()
+        self.running = threading.Event()   # cleared: paused (the engine stays stopped between slices, no CPU)
+        self.running.set()
         self._rec = None
         self._uart_n = self._pin_n = 0
         self._screens = {}
@@ -97,6 +99,14 @@ class LiveSession:
 
     def stop(self):
         self.stop_event.set()
+        self.running.set()
+
+    def pause(self):
+        self.inputs.put(("pause",))
+
+    def resume(self):
+        self.inputs.put(("resume",))
+        self.running.set()
 
     def _apply_inputs(self):
         r = self.run
@@ -106,7 +116,13 @@ class LiveSession:
             except queue.Empty:
                 return
             try:
-                if kind == "set":
+                if kind == "pause":
+                    self.running.clear()
+                    self.emit({"t": "paused", "vt": round(r.vt, 3)})
+                elif kind == "resume":
+                    r.rt0 = None   # real-time pacing starts again from here, no catching up
+                    self.emit({"t": "resumed", "vt": round(r.vt, 3)})
+                elif kind == "set":
                     part, name, value = a
                     if part not in r.parts:
                         raise KeyError(f"no part {part!r}")
@@ -163,6 +179,9 @@ class LiveSession:
             self._changes()
             while not self.stop_event.is_set() and (max_s is None or r.vt < max_s - 1e-9):
                 self._apply_inputs()
+                if not self.running.is_set():
+                    self.running.wait()
+                    continue
                 r.advance(self.slice)
                 self._changes()
             reason = "stopped" if self.stop_event.is_set() else "time"

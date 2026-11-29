@@ -34,9 +34,10 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | instead of `pin` when a slice has more edges: the last full period |
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
+| `paused`, `resumed` | `vt` | the session stopped or started advancing (virtual time stands still while paused) |
 | `error` | `error`, optionally `vt` and `input` | a bad client message or input; the session goes on |
 | `tick` | `vt`, `lag_s` | after every slice |
-| `end` | `vt`, `reason` (`stopped`, `time`, `error`), `wall_s`, `engine_cpu_s`, `lag_max_s`, optionally `error` | last |
+| `end` | `vt`, `reason` (`stopped`, `time`, `error`, `busy`: no free session, sent alone), `wall_s`, `engine_cpu_s`, `lag_max_s`, optionally `error` | last |
 
 ## Client to server
 
@@ -45,9 +46,17 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `set` | `part`, `input`, `value` | a sensor model input (within the model's `range`) |
 | `drive` | `pin`, `level` (0 or 1) | drives a board pin (a button) |
 | `analog` | `pin`, `volts` | puts a voltage on an ADC pin |
+| `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
+| `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |
+
+## Limits (server)
+
+`--max-sessions` (default 4) sessions at once, more connections get `end` with reason `busy`;
+`--max-minutes` (30) of wall time per session and `--paused-minutes` (5) paused, then the session ends with
+an `error` "session time limit reached".
 
 ## Not yet
 
-Warm engine pool and session start under a second, several sessions per server with limits, WS2812 frames,
+Warm engine pool and session start under a second, hibernating a paused session to disk, WS2812 frames,
 DAC levels, network services and logic-analyzer captures, authentication (the server is local only).
