@@ -29,3 +29,8 @@ def test_session_file_puts_parts_on_the_board_bus(tmp_path):
                                        tmp_path / "fw.elf", tmp_path).read_text())
     assert spec["live"] is True and spec["board"]["platform"] == "stm32:STM32F411CE"
     assert spec["board"]["parts"][0]["bus"] == "i2c1"
+
+
+def test_renode_boards_set_the_core_clock():
+    # without systick_hz Renode's SysTick runs at 72 MHz: a 100 MHz F411 then keeps time 1.39x slow
+    assert all(b["board"].get("systick_hz") for b in BOARDS.values() if b["board"]["engine"] == "renode")

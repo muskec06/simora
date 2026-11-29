@@ -5,6 +5,7 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
   parts:
     - {name: light, model: bh1750, bus: i2c1, address: 0x23, set: {lux: 300}}
     - {name: shunt, model: ina226, bus: i2c1, address: 0x40, set: {bus_v: 12.0, shunt_mv: 25.0}}

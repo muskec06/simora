@@ -31,7 +31,8 @@ BOARDS = {
     "esp32": {"label": "ESP32 DevKit", "env": "esp32", "board": {"engine": "qemu", "machine": "esp32"},
               "i2c": "i2c0", "watch": ["GPIO0", "GPIO18", "GPIO25"]},
     "blackpill": {"label": "BlackPill F411", "env": "blackpill",
-                  "board": {"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1"},
+                  "board": {"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1",
+                            "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
                   "i2c": "i2c1", "watch": ["PA0", "PC13"]},
 }
 DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"temperature_c": 23.4, "humidity_pct": 48}},
