@@ -589,7 +589,9 @@ addEventListener("DOMContentLoaded", async function start() {
   const embedded = document.getElementById("recording");
   if (embedded && embedded.textContent.trim()) { $("demo").classList.remove("hidden"); $("demo").onclick = () => loadRecording(embedded.textContent, "demo recording"); }
   if (q.get("replay")) { try { const r = await fetch(q.get("replay")); loadRecording(await r.text(), q.get("replay")); return; } catch (e) { status(`Cannot load ${q.get("replay")}`); } }
-  if (q.get("autoplay") !== null && embedded && embedded.textContent.trim()) { loadRecording(embedded.textContent, "demo recording"); return; }
+  if ((q.get("autoplay") !== null || document.body.dataset.autoplay) && embedded && embedded.textContent.trim()) {
+    if (document.body.dataset.autoplay) $("connect").classList.add("hidden");   // a static copy has no server to connect to
+    loadRecording(embedded.textContent, "demo recording"); return; }
   if (document.body.dataset.served || (location.protocol.startsWith("http") && q.get("live") !== null)) connectLive();
 });
 </script>
