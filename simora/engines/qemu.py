@@ -190,6 +190,8 @@ class Qemu:
         args += os.environ.get("SIMORA_QEMU_ARGS", "").split()   # debugging, e.g. "-d unimp"
         self.log = open(out / "qemu.log", "w")
         env = dict(os.environ, SIMORA_CAN_PORT=str(can.port)) if can else None   # TWAI to services/can.py
+        if board.get("pwm_summary"):   # LEDC reports duty and period instead of every edge (live sessions)
+            env = dict(env or os.environ, SIMORA_PWM_SUMMARY="1")
         self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT, env=env)
         try:
             self.sock, _ = ls.accept()
@@ -205,6 +207,7 @@ class Qemu:
         self.sock.settimeout(60)
         self.f = self.sock.makefile("rw")
         self._events, self._dac, self._ack, self._refused = [], [], threading.Event(), False
+        self._pwm = []
         self._elock = threading.Lock()
         if gl:
             try:
@@ -245,6 +248,10 @@ class Qemu:
             elif len(parts) == 4 and parts[0] == "O":
                 with self._elock:
                     self._events.append((f"GPIO{parts[1]}", int(parts[2]), int(parts[3]) / 1e9))
+            elif len(parts) == 5 and parts[0] == "P":   # PWM summary (pwm_summary): pin, duty ppm, period ns, ns
+                with self._elock:
+                    self._pwm.append((f"GPIO{parts[1]}", int(parts[2]) / 1e4, 1e9 / max(1, int(parts[3])),
+                                      int(parts[4]) / 1e9))
             elif len(parts) == 4 and parts[0] == "D":   # DAC output: pin, mV, virtual ns
                 with self._elock:
                     self._dac.append((f"GPIO{parts[1]}", int(parts[2]), int(parts[3]) / 1e9))
@@ -274,6 +281,12 @@ class Qemu:
             raise EngineError(f"QEMU did not take the voltage of {name}")
         if self._refused:
             raise EngineError(f"QEMU refused the voltage of {name}")
+
+    def read_pwm(self) -> list:
+        """(pin, duty %, Hz, at_s) of PWM outputs that changed, when the board sets pwm_summary."""
+        with self._elock:
+            out, self._pwm = self._pwm, []
+        return out
 
     def read_dac(self) -> list:
         with self._elock:

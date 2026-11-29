@@ -35,7 +35,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity` | first |
 | `uart` | `vt`, `line` | each line the firmware printed |
 | `pin` | `vt` (to the microsecond), `pin`, `level` | each edge of a watched pin, when a slice has 8 edges or fewer on it |
-| `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | instead of `pin` when a slice has more edges: the last full period |
+| `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | a PWM output changed: from the LEDC model directly (QEMU, `pwm_summary`, on in live sessions), or from the edges when a slice has more than 8 |
 | `ws2812` | `vt`, `pin`, `leds` (`#rrggbb` per LED, as the strip shows them) | a watched pin carried a WS2812 frame that differs from the last one sent (instead of `pin`/`pwm`) |
 | `dac` | `vt`, `pin`, `mv` | a DAC output changed: its last value in the slice |
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |

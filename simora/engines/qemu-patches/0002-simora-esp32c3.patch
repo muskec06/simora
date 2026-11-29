@@ -1,3 +1,26 @@
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+index 7fd5de3..77b43e4 100644
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -191,6 +191,18 @@ void esp32_gpio_signal_out(int signal, int level, int64_t ns)
+     }
+ }
+ 
++/* Simora: a PWM output summed up instead of its edges (live sessions): "P <pin> <duty ppm> <period ns> <ns>" */
++void esp32_gpio_report_pwm(int signal, uint32_t duty_ppm, int64_t period_ns, int64_t ns)
++{
++    for (int i = 0; tz_gpio && i < NPINS; i++) {
++        if ((tz_gpio->func_out[i] & 0x1ff) == (uint32_t)signal && qemu_chr_fe_backend_connected(&tz_gpio->chr)) {
++            char buf[80];
++            int n = snprintf(buf, sizeof(buf), "P %d %u %" PRId64 " %" PRId64 "\n", i, duty_ppm, period_ns, ns);
++            qemu_chr_fe_write_all(&tz_gpio->chr, (const uint8_t *)buf, n);
++        }
++    }
++}
++
+ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
+ {
+     int n = 0;
 diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
 index 85d6be4..694ccf5 100644
 --- a/hw/i2c/meson.build
@@ -373,7 +396,7 @@ index 0000000..9ce56e8
 +    memory_region_add_subregion_overlap(sys_mem, base, mr, 2);
 +}
 diff --git a/hw/misc/simora_esp32s3_ledc.c b/hw/misc/simora_esp32s3_ledc.c
-index 0e95493..f96cbef 100644
+index 0e95493..aaa1ff4 100644
 --- a/hw/misc/simora_esp32s3_ledc.c
 +++ b/hw/misc/simora_esp32s3_ledc.c
 @@ -29,7 +29,8 @@
@@ -386,6 +409,36 @@ index 0e95493..f96cbef 100644
  #define R_TIMER(t)   (0xa0 + 8 * (t))
  #define R_INT_RAW    0xc0
  #define R_INT_ST     0xc4
+@@ -100,16 +101,29 @@ static bool waveform(TzLedcCh *c, int64_t *period, int64_t *high, int *level)
+     return *period > 0 && *high > 0 && *high < *period;
+ }
+ 
++/* SIMORA_PWM_SUMMARY set (live sessions): a running PWM is reported once per change as duty and period
++ * instead of an edge every half period; a 25 kHz fan otherwise sends 50 000 edges a second (S3-04). */
++static int tz_pwm_summary = -1;
++
+ static void restart(TzLedcCh *c)
+ {
+     int64_t period, high;
+     int level;
+     timer_del(c->timer);
+     int64_t t = now_ps();
++    if (tz_pwm_summary < 0) {
++        tz_pwm_summary = getenv("SIMORA_PWM_SUMMARY") != NULL;
++    }
+     if (!waveform(c, &period, &high, &level)) {
+         out(c, level, t);
+         return;
+     }
++    if (tz_pwm_summary) {
++        c->level = -1;   /* the next constant level is reported again */
++        esp32_gpio_report_pwm(SIG_OUT0 + c->ch, (uint32_t)(1e6 * (double)high / (double)period + 0.5),
++                              period / 1000, t / 1000);
++        return;
++    }
+     out(c, 1, t);                                     /* a period starts with the rising edge */
+     c->t_ps = t + high;
+     timer_mod_ns(c->timer, c->t_ps / 1000);
 diff --git a/hw/misc/simora_esp32s3_rmt.c b/hw/misc/simora_esp32s3_rmt.c
 index 69fc520..8cd654c 100644
 --- a/hw/misc/simora_esp32s3_rmt.c
@@ -831,6 +884,18 @@ index 615f886..3f1656d 100644
      ESPTimgState *s = ESP_TIMG(obj);
      SysBusDevice *sbd = SYS_BUS_DEVICE(obj);
      ESPTimgClass *klass = ESP_TIMG_GET_CLASS(s);
+diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
+index 2e7f1b2..5ede4d4 100644
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -54,6 +54,7 @@ uint64_t esp32_gpio_levels(void);
+ bool esp32_gpio_wake_pending(void);
+ /* Simora: a peripheral output signal (matrix index, e.g. RMT_SIG_OUT0 = 87) changed at virtual time ns:
+  * reported on every pin whose FUNC_OUT_SEL selects it. */
++void esp32_gpio_report_pwm(int signal, uint32_t duty_ppm, int64_t period_ns, int64_t ns);
+ void esp32_gpio_signal_out(int signal, int level, int64_t ns);
+ /* Simora: millivolts a test drives on a pin ("V <pin> <mV>"), -1 when none */
+ int esp32_gpio_analog_mv(int pin);
 diff --git a/include/hw/misc/esp32c3_rtc_cntl.h b/include/hw/misc/esp32c3_rtc_cntl.h
 index d355202..4d8e38d 100644
 --- a/include/hw/misc/esp32c3_rtc_cntl.h

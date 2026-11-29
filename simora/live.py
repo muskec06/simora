@@ -82,6 +82,8 @@ class LiveSession:
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True
+        if self.run.board.get("engine") == "qemu":
+            self.run.board.setdefault("pwm_summary", True)   # duty and period, not every edge
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch)
         self.slice = slice_s
@@ -96,6 +98,7 @@ class LiveSession:
         self._screens = {}
         self._dac_n = 0
         self._pwm_sent = {}
+        self._pwm_n = 0
         self._leds = {}          # pin -> last WS2812 colours sent
         self._slice_t0 = 0.0
         self.error = None
@@ -199,6 +202,12 @@ class LiveSession:
                 self._pwm_sent.pop(pin, None)
                 for level, at in edges:
                     self.emit({"t": "pin", "vt": round(at, 6), "pin": pin, "level": level})
+        for pin, duty, hz, at in r.pwm_events[self._pwm_n:]:
+            if self._pwm_sent.get(pin) == (duty, hz):   # the firmware wrote the same duty again
+                continue
+            self._pwm_sent[pin] = (duty, hz)
+            self.emit({"t": "pwm", "vt": round(at, 6), "pin": pin, "duty_pct": duty, "hz": hz, "level": 1})
+        self._pwm_n = len(r.pwm_events)
         last_mv = {}
         for pin, mv, at in r.dac_events[self._dac_n:]:
             last_mv[pin] = (mv, at)

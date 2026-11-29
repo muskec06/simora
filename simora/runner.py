@@ -80,6 +80,7 @@ class Run:
         self.watch = list(dict.fromkeys(st["expect"][k]["name" if k == "pin" else "pin"] for st in steps
                                         for k in ("pin", "pwm", "ws2812") if k in st.get("expect", {})))
         self.dac_events = []   # (pin, mV, at_s) of the DAC outputs
+        self.pwm_events = []   # (pin, duty %, Hz, at_s) with pwm_summary (QEMU LEDC)
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
         self.uses_pins = bool(self.watch) or any("drive" in st or "analog" in st or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
@@ -145,6 +146,8 @@ class Run:
             self.pin_events.append((pin, level, round(t, 9), prev))   # ns: WS2812 bits are 0.3 / 0.9 us
         if hasattr(self.engine, "read_dac"):
             self.dac_events += [(p, mv, round(t, 9)) for p, mv, t in self.engine.read_dac()]
+        if hasattr(self.engine, "read_pwm"):
+            self.pwm_events += [(p, round(d, 2), round(hz, 2), round(t, 9)) for p, d, hz, t in self.engine.read_pwm()]
 
     # --- setup ---
     def start(self):

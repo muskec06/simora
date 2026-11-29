@@ -35,6 +35,10 @@
       ],
       "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2, LEDC, RMT (2 TX channels), TWAI and the ADC (one-shot and continuous, analog: GPIO0..GPIO5) and RTC sleep (timer and pin wake-up)"
     },
+    "pwm_summary": {
+      "type": "boolean",
+      "description": "qemu (ESP32-S3, ESP32-C3 LEDC): a running PWM output is reported as duty and period when it changes, not as edges; live sessions turn it on. Scenarios that measure duty from edges keep the default (false)"
+    },
     "realtime": {
       "type": "boolean",
       "description": "virtual time follows the wall clock, as in an interactive session: the runner waits after each slice and reports realtime_lag_max_s (how far the engine fell behind); default false (as fast as possible)"

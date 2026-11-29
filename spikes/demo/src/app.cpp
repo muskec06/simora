@@ -13,7 +13,7 @@ vr::I2c i2c{kI2c};
 Bme280 env{i2c, 0x76};
 Ssd1306 oled{i2c, 0x3C};
 Ws2812<8> bar{8};
-vr::Pwm fan{3, 200};   // 200 Hz: every PWM edge crosses the simulator (S3-04 note)
+vr::Pwm fan{3, 25000};   // 25 kHz, as a real fan; live sessions get duty and period, not edges
 vr::Pin button{9, vr::InputPullup};
 volatile bool flip = false;
 unsigned page = 0;
