@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S3-00 (`docs/plan/S3.md`, web product plan; the maintainer decided audience, first MCUs and browser simulation on 2026-11-29); prices and the name still open
+- **Next task:** S3-02 (`docs/plan/S3.md`; S3-00 and S3-01 done 2026-11-29, web product plan; the maintainer decided audience, first MCUs and browser simulation on 2026-11-29); prices and the name still open
 - **Last updated:** 2026-11-21
 
 ## Done
