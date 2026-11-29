@@ -47,7 +47,16 @@ def main(argv=None) -> int:
     b.add_argument("--out", type=Path, help="copy the firmware files here")
     b.add_argument("--prewarm", action="store_true", help="build the project into every empty slot of the env")
     b.add_argument("--base", action="store_true", help="build src/ and include/ in Simora's build base (all drivers)")
+    wb = sub.add_parser("app", help="workbench: edit, build and run firmware live in the browser (127.0.0.1)")
+    wb.add_argument("--port", type=int, default=8765)
+    wb.add_argument("--max-sessions", type=int, default=4)
+    wb.add_argument("--slots", type=int, default=2, help="build slots per board (default 2)")
     a = ap.parse_args(argv)
+    if a.cmd == "app":
+        from .app import run_app
+        from .serve import Limits
+        run_app(a.port, Limits(a.max_sessions), slots=a.slots)
+        return 0
     if a.cmd == "build":
         from .build import main_build
         from .build import BASE

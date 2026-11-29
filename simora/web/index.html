@@ -6,6 +6,7 @@
 <title>Simora — live board</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='5' width='14' height='14' rx='3' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1' fill='%2322d3ee'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -128,6 +129,36 @@ canvas.sig { width: 100%; height: 100%; display: block; }
 footer { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--bg2); color: var(--faint); font: 11px var(--mono); }
 footer .right { margin-left: auto; }
 
+/* code drawer (workbench) */
+.drawer { position: fixed; top: 56px; left: 0; bottom: 26px; width: min(680px, 96vw); background: var(--panel); border-right: 1px solid var(--line2);
+  box-shadow: 24px 0 48px rgba(0,0,0,.45); z-index: 8; display: flex; flex-direction: column; transform: translateX(-102%); transition: transform .22s ease; }
+.drawer.open { transform: none; }
+.drawer .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.drawer .bar h3 { margin: 0; font-size: 11px; letter-spacing: .9px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.drawer select, .drawer input[type=text] { height: 30px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: var(--text); padding: 0 8px; font: 12px var(--mono); outline: none; }
+.drawer select:focus, .drawer input[type=text]:focus { border-color: rgba(34,211,238,.5); }
+.drawer .parts-edit { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.prow { display: grid; grid-template-columns: 1fr 1.2fr 80px 30px; gap: 6px; align-items: center; }
+.prow .x { height: 30px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: var(--muted); cursor: pointer; }
+.editor { flex: 1; min-height: 0; position: relative; }
+.editor .CodeMirror, .editor textarea { position: absolute; inset: 0; height: 100%; width: 100%; }
+.editor textarea { background: #0b0f15; color: var(--text); border: 0; padding: 12px; font: 12.5px/1.55 var(--mono); resize: none; outline: none; }
+.CodeMirror { background: #0b0f15; color: #d6dee8; font: 12.5px/1.55 var(--mono); }
+.CodeMirror-gutters { background: #0b0f15; border-right: 1px solid var(--line); }
+.CodeMirror-linenumber { color: #3f4a5a; }
+.CodeMirror-cursor { border-left: 2px solid var(--accent); }
+.CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background: rgba(34,211,238,.16) !important; }
+.cm-s-default .cm-keyword { color: #c792ea; } .cm-s-default .cm-def, .cm-s-default .cm-variable-3, .cm-s-default .cm-type { color: #82aaff; }
+.cm-s-default .cm-string { color: #c3e88d; } .cm-s-default .cm-number, .cm-s-default .cm-atom { color: #f78c6c; }
+.cm-s-default .cm-comment { color: #5b6778; font-style: italic; } .cm-s-default .cm-meta { color: #89ddff; }
+.cm-s-default .cm-operator { color: #89ddff; } .cm-s-default .cm-variable, .cm-s-default .cm-variable-2 { color: #d6dee8; }
+.cm-s-default .cm-builtin { color: #ffcb6b; } .cm-s-default .cm-bracket, .cm-s-default .cm-punctuation { color: #8b98a9; }
+.buildlog { max-height: 34%; overflow: auto; border-top: 1px solid var(--line); font: 11.5px/1.5 var(--mono); color: var(--muted); padding: 8px 14px; white-space: pre-wrap; }
+.buildlog .ok { color: var(--high); } .buildlog .bad { color: var(--err); }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent-dim); border-top-color: var(--accent); animation: sp 0.8s linear infinite; display: inline-block; }
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } .drawer { transition: none; } }
+
 /* drop + overlay */
 .drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(9,12,17,.82); z-index: 10; border: 2px dashed rgba(34,211,238,.5); margin: 10px; border-radius: 14px; color: var(--accent); font-size: 15px; }
 .drop.on { display: flex; }
@@ -149,6 +180,7 @@ footer .right { margin-left: auto; }
   <div class="sep"></div>
   <div class="session"><b id="title">No session</b><span id="subtitle">Open a recording or connect to a server</span></div>
   <span class="chip" id="mode"><i></i><span>Idle</span></span>
+  <button class="btn hidden" id="codeBtn" title="Code and parts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>Code</button>
   <div class="transport">
     <button class="btn" id="restart" title="Restart" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
     <button class="btn primary" id="play" title="Play / pause" disabled><svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg></button>
@@ -199,6 +231,19 @@ footer .right { margin-left: auto; }
 
 <footer><span id="status">Ready</span><span class="right" id="foot">protocol 1</span></footer>
 
+<aside class="drawer" id="drawer" aria-label="Code and parts">
+  <div class="bar"><h3>Project</h3>
+    <select id="boardSel" title="Board"></select>
+    <button class="btn" id="resetCode" title="Load the board's template">Template</button>
+    <span style="flex:1"></span>
+    <button class="btn primary" id="buildRun"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>Build &amp; run</button>
+    <button class="btn" id="closeDrawer" title="Close">✕</button>
+  </div>
+  <div class="parts-edit" id="partsEdit"></div>
+  <div class="editor" id="editor"><textarea id="code" spellcheck="false"></textarea></div>
+  <div class="buildlog" id="buildlog">Write the app, choose its parts, then Build &amp; run. Only src/app.cpp is sent; drivers for every part model are in the build.</div>
+</aside>
+
 <div class="drop" id="drop">Drop a session.jsonl recording</div>
 <div class="welcome" id="welcome">
   <div class="card">
@@ -213,6 +258,8 @@ footer .right { margin-left: auto; }
   </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -388,12 +435,11 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const oledCache = {};
 function paintDevices() {
   for (const [name, d] of Object.entries(S.displays)) {
     const c = $("oled-" + name); if (!c) continue;
     const st = $("oledst-" + name); if (st) st.textContent = d.on ? "on" : "off";
-    if (oledCache[name] === d) continue; oledCache[name] = d;
+    if (c._drawn === d) continue; c._drawn = d;   // a rebuilt device card has a fresh canvas
     const ctx = c.getContext("2d"), raw = atob(d.rows), stride = Math.ceil(d.width / 8), z = 4;
     ctx.fillStyle = "#04060a"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.shadowColor = "rgba(120, 210, 255, .55)"; ctx.shadowBlur = 6; ctx.fillStyle = "#d7f3ff";
@@ -547,7 +593,12 @@ function connectLive(url) {
   try { ws = new WebSocket(url); } catch (e) { status(`Cannot connect: ${e.message}`); return; }
   ws.onopen = () => { mode = "live"; $("welcome").classList.add("hidden"); setMode("live", "Live"); status(`Connected to ${url}`);
     $("play").disabled = false; $("stop").disabled = false; $("restart").disabled = true; $("scrub").disabled = true; setPlayIcon(true); };
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); apply(m); if (m.t === "hello") title(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data);
+    if (m.t === "catalog") { benchCatalog(m); return; }
+    if (m.t === "build") { benchBuild(m); return; }
+    if (m.t === "hello" && S.hello) { S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true); setMode("live", "Live"); }
+    if (m.t === "error" && !S.hello) { buildLog(`<span class="bad">${esc(m.error)}</span>`); }
+    apply(m); if (m.t === "hello") title(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
   ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); $("play").disabled = true; $("stop").disabled = true; } };
   ws.onerror = () => status(`No Simora server at ${url}`);
 }
@@ -573,6 +624,58 @@ addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.ad
 addEventListener("dragleave", (e) => { if (e.target === $("drop")) $("drop").classList.remove("on"); });
 addEventListener("drop", async (e) => { e.preventDefault(); $("drop").classList.remove("on"); const f = e.dataTransfer.files[0]; if (f) loadRecording(await f.text(), f.name); });
 addEventListener("resize", () => { dirty = true; });
+
+// ---------- workbench (simora app) ----------
+const bench = { catalog: null, board: null, parts: [], cm: null, building: false };
+function benchCatalog(m) {
+  bench.catalog = m; $("codeBtn").classList.remove("hidden");
+  $("boardSel").innerHTML = m.boards.map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join("");
+  bench.parts = (m.parts || []).map(p => ({ ...p }));
+  if (!bench.cm && window.CodeMirror) {
+    bench.cm = CodeMirror.fromTextArea($("code"), { mode: "text/x-c++src", lineNumbers: true, indentUnit: 2, tabSize: 2, matchBrackets: true });
+  }
+  selectBoard(m.boards[0].id, true); renderPartsEdit(); openDrawer(true);
+  $("title").textContent = "Workbench"; $("subtitle").textContent = "Edit the app, choose parts, Build & run (Ctrl+Enter)"; setMode("live", "Ready");
+}
+function code() { return bench.cm ? bench.cm.getValue() : $("code").value; }
+function setCode(t) { if (bench.cm) bench.cm.setValue(t); else $("code").value = t; }
+function selectBoard(id, loadTemplate) {
+  bench.board = bench.catalog.boards.find(b => b.id === id); $("boardSel").value = id;
+  if (loadTemplate) setCode(bench.board.template);
+}
+function renderPartsEdit() {
+  const models = bench.catalog.models.filter(m => m.bus.includes("i2c")).map(m => m.name);
+  const box = $("partsEdit");
+  box.innerHTML = `<div class="dh" style="display:flex;gap:8px;color:var(--muted);font-size:11.5px"><b style="color:var(--text)">Parts</b> on the board's I2C bus<span style="flex:1"></span><button class="btn" id="addPart">Add part</button></div>` +
+    bench.parts.map((p, i) => `<div class="prow"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" aria-label="Name">
+      <select data-i="${i}" data-k="model" aria-label="Model">${models.map(n => `<option ${n === p.model ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <input type="text" data-i="${i}" data-k="address" value="0x${(p.address ?? 0).toString(16).padStart(2, "0")}" aria-label="I2C address">
+      <button class="x" data-del="${i}" title="Remove">✕</button></div>`).join("");
+  for (const el of box.querySelectorAll("[data-k]")) el.onchange = () => {
+    const p = bench.parts[+el.dataset.i], k = el.dataset.k;
+    p[k] = k === "address" ? parseInt(el.value, 16) || 0 : el.value; if (k === "model") delete p.set;
+  };
+  for (const el of box.querySelectorAll("[data-del]")) el.onclick = () => { bench.parts.splice(+el.dataset.del, 1); renderPartsEdit(); };
+  $("addPart").onclick = () => { bench.parts.push({ name: "part" + (bench.parts.length + 1), model: models[0], address: 0x40 }); renderPartsEdit(); };
+}
+function openDrawer(on) { $("drawer").classList.toggle("open", on); if (on && bench.cm) setTimeout(() => bench.cm.refresh(), 230); }
+function buildLog(html) { $("buildlog").innerHTML = html; }
+function benchBuild(m) {
+  if (m.state === "running") { bench.building = true; $("buildRun").disabled = true; buildLog(`<span class="spin"></span>  Building for ${esc(m.board)} …`); return; }
+  bench.building = false; $("buildRun").disabled = false;
+  const head = m.ok ? `<span class="ok">Built in ${m.seconds} s</span> · ${m.compiled} files compiled${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
+  buildLog(head + (m.ok ? "" : "\n\n" + esc((m.log_tail || []).join("\n"))));
+  if (m.ok) setTimeout(() => openDrawer(false), 400);
+}
+$("codeBtn").onclick = () => openDrawer(!$("drawer").classList.contains("open"));
+$("closeDrawer").onclick = () => openDrawer(false);
+$("boardSel").onchange = (e) => selectBoard(e.target.value, true);
+$("resetCode").onclick = () => selectBoard(bench.board.id, true);
+$("buildRun").onclick = () => {
+  if (bench.building) return;
+  send({ t: "build_run", board: bench.board.id, files: { "src/app.cpp": code() }, parts: bench.parts, watch: bench.board.watch });
+};
+addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && bench.catalog) { e.preventDefault(); $("buildRun").click(); } });
 
 // ---------- helpers ----------
 function setPlayIcon(on) { const i = $("playIcon"); i.dataset.on = on ? "1" : "0"; i.innerHTML = on ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>' : '<path d="M7 5v14l12-7z"/>'; }
