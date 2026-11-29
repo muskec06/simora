@@ -1,0 +1,53 @@
+# Live session protocol (version 1)
+
+A live session runs a firmware on a simulated board in real time and streams what changes; the client
+(the web renderer, S3-04) draws it and sends the user's inputs back. Implementation: `simora/live.py`
+(session), `simora/serve.py` (WebSocket server). Status: first slice of S3-02.
+
+## Running
+
+```bash
+python -m simora live <session.yaml> --seconds 5 --set 3:sht.temperature_c=30   # headless, records
+python -m simora serve <session.yaml> --port 8765 --watch GPIO2,PA5              # one session per connection
+```
+
+A session file is a scenario with `live: true` and no `steps` (example:
+`spikes/i2c-env/sim/session-blackpill.yaml`). The server listens on 127.0.0.1 only; the firmware and parts
+come from the file on the server, never from the client. `serve` needs the `websockets` package (BSD).
+
+## Timing
+
+Virtual time advances in slices of `slice_s` (0.05 s), paced to the wall clock: the engine runs a slice as
+fast as it can, then waits (S3-01: cheaper than a free-running engine). After each slice the server sends
+the slice's changes, then a `tick`. An input waits at most one slice. `vt` is virtual seconds since reset.
+`lag_s` in `tick` is how far the engine has fallen behind the wall clock so far (0 when it keeps up).
+
+## Server to client
+
+One JSON object per WebSocket text frame (and per line of `session.jsonl`).
+
+| `t` | Fields | When |
+|---|---|---|
+| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `fidelity` | first |
+| `uart` | `vt`, `line` | each line the firmware printed |
+| `pin` | `vt` (to the microsecond), `pin`, `level` | each edge of a watched pin, when a slice has 8 edges or fewer on it |
+| `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | instead of `pin` when a slice has more edges: the last full period |
+| `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
+| `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
+| `error` | `error`, optionally `vt` and `input` | a bad client message or input; the session goes on |
+| `tick` | `vt`, `lag_s` | after every slice |
+| `end` | `vt`, `reason` (`stopped`, `time`, `error`), `wall_s`, `engine_cpu_s`, `lag_max_s`, optionally `error` | last |
+
+## Client to server
+
+| `t` | Fields | Effect |
+|---|---|---|
+| `set` | `part`, `input`, `value` | a sensor model input (within the model's `range`) |
+| `drive` | `pin`, `level` (0 or 1) | drives a board pin (a button) |
+| `analog` | `pin`, `volts` | puts a voltage on an ADC pin |
+| `stop` | | ends the session |
+
+## Not yet
+
+Warm engine pool and session start under a second, several sessions per server with limits, WS2812 frames,
+DAC levels, network services and logic-analyzer captures, authentication (the server is local only).

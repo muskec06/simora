@@ -1,0 +1,11 @@
+# Live session (S3-02): i2c-env on the BlackPill, no steps. python -m simora live|serve <this file>
+board:
+  name: blackpill-i2c-env
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  parts:
+    - {name: sht, model: sht3x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 45}}
+    - {name: aht, model: aht20, bus: i2c1, address: 0x38, set: {temperature_c: 21.0, humidity_pct: 60}}
+firmware: ../.pio/build/blackpill/firmware.elf
+live: true

@@ -23,7 +23,24 @@ def main(argv=None) -> int:
     m = sub.add_parser("models", help="list the device models and their fidelity")
     m.add_argument("--json", action="store_true")
     m.add_argument("--markdown", action="store_true", help="the table in docs/models.md")
+    lv = sub.add_parser("live", help="run a session file in real time and record its state events (session.jsonl)")
+    lv.add_argument("session", type=Path)
+    lv.add_argument("--seconds", type=float, default=5.0, help="virtual seconds to run (default 5)")
+    lv.add_argument("--watch", default="", help="pins to stream, comma separated (GPIO2,PA5)")
+    lv.add_argument("--set", action="append", default=[], metavar="AT:PART.INPUT=VALUE",
+                    help="change a sensor input at a virtual time, e.g. 2:sht.temperature_c=30")
+    lv.add_argument("--out", type=Path)
+    sv = sub.add_parser("serve", help="WebSocket server: one live session per connection (127.0.0.1)")
+    sv.add_argument("session", type=Path)
+    sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--watch", default="")
     a = ap.parse_args(argv)
+    if a.cmd == "serve":
+        from .serve import serve
+        serve(a.session, a.port, [w for w in a.watch.split(",") if w])
+        return 0
+    if a.cmd == "live":
+        return _live(a)
     if a.cmd == "models":
         from .model import catalog, catalog_markdown
         cat = catalog()
@@ -54,6 +71,31 @@ def main(argv=None) -> int:
             print("error:", p, file=sys.stderr)
     print(f"report: {out / 'report.json'}")
     return {"pass": 0, "fail": 1}.get(report["result"], 2)
+
+
+def _live(a) -> int:
+    import threading
+    from .live import LiveSession
+    out = a.out or a.session.resolve().parent / ".simora" / f"live-{a.session.stem}"
+    sess = LiveSession(a.session.resolve(), out, watch=[w for w in a.watch.split(",") if w])
+    plan = []
+    for item in a.set:
+        at, rest = item.split(":", 1)
+        target, value = rest.split("=", 1)
+        part, name = target.split(".", 1)
+        plan.append((float(at), part, name, float(value)))
+
+    def feed(msg):
+        if msg["t"] == "tick":
+            while plan and plan[0][0] <= msg["vt"] + 1e-9:
+                _, part, name, value = plan.pop(0)
+                sess.set(part, name, value)
+    sess.listeners.append(feed)
+    plan.sort()
+    end = sess.run_forever(max_s=a.seconds)
+    print(json.dumps(end))
+    print(f"recording: {out / 'session.jsonl'}")
+    return 0 if end["reason"] != "error" else 2
 
 
 if __name__ == "__main__":

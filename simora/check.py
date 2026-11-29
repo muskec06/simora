@@ -77,6 +77,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if not isinstance(sc, dict):
         return {}, {}, ["(top level): a scenario is a mapping with board, firmware and steps"]
     problems = schema_problems(sc, "scenario")
+    if sc.get("live") is True:   # a live session has no steps
+        problems = [x for x in problems if not x.startswith("steps:") and "'steps' is a required" not in x]
     board, p = load_board(sc, scenario.parent)
     problems += p
     if isinstance(sc.get("board"), str) and isinstance(board, dict):
@@ -125,7 +127,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     # steps
     last_at = 0.0
     from .runner import seconds
-    for i, st in enumerate(sc["steps"]):
+    for i, st in enumerate(sc.get("steps") or []):
         where = f"steps[{i}]"
         if "at" in st:
             at = seconds(st["at"])
@@ -209,7 +211,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
     from .pins import example, parse
-    for i, st in enumerate(sc["steps"]):
+    for i, st in enumerate(sc.get("steps") or []):
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
             + [st["expect"][k]["pin"] for k in ("pwm", "ws2812", "dac") if k in st.get("expect", {})]
         for n in names:

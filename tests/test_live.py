@@ -1,0 +1,45 @@
+"""Live session helpers (S3-02): PWM summary, display packing, client messages."""
+import json
+
+from simora.live import pack_rows, pwm_of, unpack_rows
+from simora.serve import _handle_client_message
+
+
+def test_pwm_of_square_wave():
+    edges = []
+    for k in range(5):   # 1 kHz, 25 % duty
+        t = k * 1e-3
+        edges += [(1, t), (0, t + 0.25e-3)]
+    assert pwm_of(edges) == (25.0, 1000.0)
+
+
+def test_pwm_of_needs_a_full_period():
+    assert pwm_of([(1, 0.0), (0, 0.001)]) is None
+
+
+def test_pack_rows_round_trip_odd_width():
+    rows = [[(x * y + x) % 3 == 0 for x in range(13)] for y in range(5)]
+    rows = [[1 if v else 0 for v in r] for r in rows]
+    assert unpack_rows(pack_rows(rows), 13, 5) == rows
+
+
+class FakeSession:
+    def __init__(self):
+        self.calls = []
+
+    def set(self, *a): self.calls.append(("set",) + a)
+    def drive(self, *a): self.calls.append(("drive",) + a)
+    def analog(self, *a): self.calls.append(("analog",) + a)
+    def stop(self): self.calls.append(("stop",))
+    def emit(self, m): self.calls.append(("emit", m["t"]))
+
+
+def test_client_messages():
+    s = FakeSession()
+    for m in ({"t": "set", "part": "sht", "input": "temperature_c", "value": 30},
+              {"t": "drive", "pin": "PA0", "level": 1}, {"t": "analog", "pin": "PA1", "volts": 1.2},
+              {"t": "stop"}, {"t": "fly"}, {"t": "set", "part": "sht"}):
+        _handle_client_message(s, json.dumps(m))
+    _handle_client_message(s, "not json")
+    assert s.calls == [("set", "sht", "temperature_c", 30), ("drive", "PA0", 1), ("analog", "PA1", 1.2),
+                       ("stop",), ("emit", "error"), ("emit", "error"), ("emit", "error")]

@@ -15,6 +15,10 @@
       "const": 1,
       "description": "Scenario format version (default 1)."
     },
+    "live": {
+      "type": "boolean",
+      "description": "A live session file (simora live, simora serve): board, firmware and parts with no steps; the user drives it."
+    },
     "board": {
       "oneOf": [
         {

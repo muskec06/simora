@@ -1,0 +1,188 @@
+"""Live sessions (S3-02): firmware on a simulated board in real time, streamed as state events.
+
+A session is a scenario file without steps (board, firmware, parts); its run advances in short slices with
+virtual time paced to the wall clock (S3-01: a paused engine between slices costs no CPU). After every slice
+the session sends what changed, and before the next slice it applies what the user did. The message format
+is in docs/live-protocol.md; every message sent is also written to session.jsonl, so a recorded session can
+be replayed (the visual renderer is built against recordings, S3-04).
+"""
+import base64
+import hashlib
+import json
+import queue
+import threading
+import time
+from pathlib import Path
+
+from .runner import Run
+
+SLICE_S = 0.05        # one slice per message batch: 20 batches a second, an input waits at most this long
+EDGES_AS_PWM = 8      # more edges than this on a pin in one slice: send its duty and frequency, not each edge
+PROTOCOL = 1
+
+
+def pwm_of(edges: list):
+    """(duty %, Hz) from (level, at_s) edges of one pin in time order, from the last full period; or None."""
+    rises = [i for i, (lv, _) in enumerate(edges) if lv == 1]
+    for a, b in zip(reversed(rises[:-1]), reversed(rises[1:])):
+        falls = [at for lv, at in edges[a + 1:b] if lv == 0]
+        period = edges[b][1] - edges[a][1]
+        if falls and period > 0:
+            return round(100.0 * (falls[0] - edges[a][1]) / period, 2), round(1.0 / period, 2)
+        break
+    return None
+
+
+def pack_rows(rows: list) -> str:
+    """Rows of 0/1 pixels packed MSB first per row (each row padded to whole bytes), base64."""
+    out = bytearray()
+    for row in rows:
+        for i in range(0, len(row), 8):
+            b = 0
+            for j, v in enumerate(row[i:i + 8]):
+                b |= (1 if v else 0) << (7 - j)
+            out.append(b)
+    return base64.b64encode(bytes(out)).decode()
+
+
+def unpack_rows(data: str, width: int, height: int) -> list:
+    raw, stride = base64.b64decode(data), (width + 7) // 8
+    return [[raw[y * stride + x // 8] >> (7 - x % 8) & 1 for x in range(width)] for y in range(height)]
+
+
+class LiveSession:
+    def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
+        self.run = Run(spec, out, exe)
+        self.run.realtime = True
+        self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
+        self.run.uses_pins = self.run.uses_pins or bool(self.run.watch)
+        self.slice = slice_s
+        self.out = out
+        self.inputs = queue.Queue()
+        self.listeners = []          # callables taking one message (dict); called from the session thread
+        self.stop_event = threading.Event()
+        self._rec = None
+        self._uart_n = self._pin_n = 0
+        self._screens = {}
+        self.error = None
+
+    # --- messages ---
+    def emit(self, msg: dict):
+        line = json.dumps(msg, separators=(",", ":"))
+        if self._rec:
+            self._rec.write(line + "\n")
+        for f in list(self.listeners):
+            f(msg)
+
+    def hello(self) -> dict:
+        r = self.run
+        parts = []
+        for p in r.board.get("parts", []):
+            spec = r.models[p["name"]].spec
+            parts.append({"name": p["name"], "model": p["model"], "bus": p.get("bus"),
+                          "inputs": spec.get("inputs", {}), "fidelity": spec.get("fidelity")})
+        return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
+                "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
+                "watch": r.watch, "parts": parts}
+
+    # --- inputs (any thread) ---
+    def set(self, part: str, name: str, value: float):
+        self.inputs.put(("set", part, name, float(value)))
+
+    def drive(self, pin: str, level: int):
+        self.inputs.put(("drive", pin, 1 if level else 0))
+
+    def analog(self, pin: str, volts: float):
+        self.inputs.put(("analog", pin, float(volts)))
+
+    def stop(self):
+        self.stop_event.set()
+
+    def _apply_inputs(self):
+        r = self.run
+        while True:
+            try:
+                kind, *a = self.inputs.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                if kind == "set":
+                    part, name, value = a
+                    if part not in r.parts:
+                        raise KeyError(f"no part {part!r}")
+                    r.parts[part].set_input(name, value)
+                    self.emit({"t": "input", "vt": round(r.vt, 3), "part": part, "input": name, "value": value})
+                elif kind == "drive":
+                    r.engine.drive(a[0], a[1])
+                    self.emit({"t": "drive", "vt": round(r.vt, 3), "pin": a[0], "level": a[1]})
+                elif kind == "analog":
+                    r.engine.analog(a[0], a[1])
+                    self.emit({"t": "analog", "vt": round(r.vt, 3), "pin": a[0], "volts": a[1]})
+            except Exception as ex:   # a bad input is the client's mistake: report it, keep running
+                self.emit({"t": "error", "vt": round(r.vt, 3), "input": [kind, *a], "error": str(ex)})
+
+    # --- state after a slice ---
+    def _changes(self):
+        r = self.run
+        vt = round(r.vt, 3)
+        for t, line in r.uart[self._uart_n:]:
+            self.emit({"t": "uart", "vt": t, "line": line})
+        self._uart_n = len(r.uart)
+        by_pin = {}
+        for pin, level, at, prev in r.pin_events[self._pin_n:]:
+            if prev is None or prev != level:
+                by_pin.setdefault(pin, []).append((level, at))
+        self._pin_n = len(r.pin_events)
+        for pin, edges in by_pin.items():
+            p = pwm_of(edges) if len(edges) > EDGES_AS_PWM else None
+            if p:
+                self.emit({"t": "pwm", "vt": vt, "pin": pin, "duty_pct": p[0], "hz": p[1], "level": edges[-1][0]})
+            else:
+                for level, at in edges:
+                    self.emit({"t": "pin", "vt": round(at, 6), "pin": pin, "level": level})
+        for name, m in r.models.items():
+            if hasattr(m, "pixels"):
+                with r.parts[name].lock:
+                    rows = m.pixels()
+                key = hashlib.sha1(repr(rows).encode()).hexdigest()
+                if self._screens.get(name) != key:
+                    self._screens[name] = key
+                    self.emit({"t": "display", "vt": vt, "part": name, "width": m.w, "height": len(rows),
+                               "on": bool(m.on), "rows": pack_rows(rows)})
+        self.emit({"t": "tick", "vt": vt, "lag_s": round(r.rt_lag, 3)})
+
+    # --- the session ---
+    def run_forever(self, max_s: float | None = None, record: bool = True):
+        """Runs until stop() or max_s of virtual time; blocks. Errors end the session with an "end" message."""
+        r = self.run
+        self._rec = open(self.out / "session.jsonl", "w") if record else None
+        wall = time.time()
+        try:
+            r.start()
+            self.emit(self.hello())
+            self._changes()
+            while not self.stop_event.is_set() and (max_s is None or r.vt < max_s - 1e-9):
+                self._apply_inputs()
+                r.advance(self.slice)
+                self._changes()
+            reason = "stopped" if self.stop_event.is_set() else "time"
+        except Exception as ex:
+            self.error = str(ex)
+            reason = "error"
+        finally:
+            from .engines.cpu import tree_cpu_s
+            cpu = tree_cpu_s(r.engine.proc.pid) if hasattr(r, "engine") else None
+            if hasattr(r, "engine"):
+                r.engine.close()
+            for x in list(r.parts.values()) + list(r.spi_buses.values()) + list(r.services.values()):
+                x.close()
+            if getattr(r, "udp_net", None):
+                r.udp_net.close()
+            end = {"t": "end", "vt": round(r.vt, 3), "reason": reason, "wall_s": round(time.time() - wall, 2),
+                   "engine_cpu_s": cpu, "lag_max_s": round(r.rt_lag, 3)}
+            if self.error:
+                end["error"] = self.error
+            self.emit(end)
+            if self._rec:
+                self._rec.close()
+        return end
