@@ -8,6 +8,7 @@ is checked for them.
 """
 import os
 import re
+import select
 import socket
 import subprocess
 import time
@@ -214,6 +215,19 @@ class Renode:
 
     def _start(self, exe: str, log_path: Path):
         self.exe = exe
+        self._buf = b""
+        # The monitor runs over stdin/stdout pipes. Over its socket (-P) Renode's writer thread busy-polls for
+        # 60 ms after every write (SocketServerProvider.MaxReadThreadPoolingTimeMs): measured 0.15 to 0.6 of a
+        # core per session (S3-01). SIMORA_RENODE_MONITOR=socket keeps the old way, for debugging.
+        self.pipe = os.environ.get("SIMORA_RENODE_MONITOR", "pipe") != "socket"
+        if self.pipe:
+            self.log = open(log_path, "w")
+            self.proc = subprocess.Popen([exe, "--console", "--plain", "--disable-gui", "--hide-log"],
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
+            os.set_blocking(self.proc.stdout.fileno(), False)
+            self.cmd("", timeout=60)   # the first prompt
+            self.cmd(f"logFile @{log_path} true")   # log messages to renode.log (stdout is the monitor)
+            return
         self.port = free_port()
         self.log = open(log_path, "w")
         self.proc = subprocess.Popen([exe, "--disable-gui", "-P", str(self.port)],
@@ -228,7 +242,6 @@ class Renode:
                     raise EngineError(f"Renode did not open its monitor port ({exe})")
                 time.sleep(0.2)
         self.sock.settimeout(0.2)
-        self._buf = b""
         self._negotiate()
         for _ in range(15):   # an empty line wakes the monitor; one sent during telnet negotiation is lost
             try:
@@ -239,6 +252,31 @@ class Renode:
                     raise
         else:
             raise EngineError("Renode's monitor never showed a prompt")
+
+    def _send(self, data: bytes):
+        if self.pipe:
+            self.proc.stdin.write(data)
+            self.proc.stdin.flush()
+        else:
+            self.sock.sendall(data)
+
+    def _recv(self):
+        """Bytes from the monitor, b"" when none came within 0.2 s; EngineError when it closed."""
+        if self.pipe:
+            r, _, _ = select.select([self.proc.stdout], [], [], 0.2)
+            if not r:
+                return b""
+            data = self.proc.stdout.read(65536)
+            if data == b"":
+                raise EngineError("Renode closed the monitor connection")
+            return data or b""
+        try:
+            data = self.sock.recv(65536)
+        except socket.timeout:
+            return b""
+        if not data:
+            raise EngineError("Renode closed the monitor connection")
+        return data
 
     def _negotiate(self):
         """Answers the monitor's telnet options: WILL BINARY, DO ECHO, DO SGA, DONT LINEMODE."""
@@ -251,7 +289,8 @@ class Renode:
         self.sock.sendall(b"\xff\xfb\x00\xff\xfd\x01\xff\xfd\x03\xff\xfe\x22")
 
     def cmd(self, line: str, timeout: float = 60.0) -> str:
-        self.sock.sendall((line + "\n").encode())
+        if line or not self.pipe or self._buf:
+            self._send((line + "\n").encode())
         deadline = time.time() + timeout
         while True:
             text = ANSI.sub(b"", self._buf).decode(errors="replace").replace("\r", "")
@@ -267,14 +306,10 @@ class Renode:
                 return out
             if time.time() > deadline:
                 raise EngineError(f"no prompt after {line!r} within {timeout} s")
-            try:
-                data = self.sock.recv(65536)
-                if not data:
-                    raise EngineError("Renode closed the monitor connection")
-                self._buf += data
-            except socket.timeout:
-                if self.proc.poll() is not None:
-                    raise EngineError("Renode exited")
+            data = self._recv()
+            self._buf += data
+            if not data and self.proc.poll() is not None:
+                raise EngineError("Renode exited")
 
     def analog(self, name: str, volts: float):
         if getattr(self, "imxrt", False):
@@ -316,7 +351,7 @@ class Renode:
 
     def close(self):
         try:
-            self.sock.sendall(b"quit\n")
+            self._send(b"quit\n")
         except OSError:
             pass
         try:
