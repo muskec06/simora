@@ -37,7 +37,16 @@ def main(argv=None) -> int:
     sv.add_argument("--max-sessions", type=int, default=4, help="sessions at once (default 4); more get 'busy'")
     sv.add_argument("--max-minutes", type=float, default=30.0, help="wall minutes a session may run (default 30)")
     sv.add_argument("--paused-minutes", type=float, default=5.0, help="minutes a session may stay paused (default 5)")
+    b = sub.add_parser("build", help="build a firmware project in a reusable build slot (fast rebuilds)")
+    b.add_argument("project", type=Path)
+    b.add_argument("-e", "--env", required=True)
+    b.add_argument("--root", type=Path, help="slot directory (default ~/.cache/simora/builds)")
+    b.add_argument("--slots", type=int, default=2, help="slots per env (default 2)")
+    b.add_argument("--out", type=Path, help="copy the firmware files here")
     a = ap.parse_args(argv)
+    if a.cmd == "build":
+        from .build import main_build
+        return main_build(a.project, a.env, a.root, a.slots, a.out)
     if a.cmd == "serve":
         from .serve import Limits, serve
         serve(a.session, a.port, [w for w in a.watch.split(",") if w],
