@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import queue
+import socket
 import threading
 import time
 from pathlib import Path
@@ -174,6 +175,36 @@ class LiveSession:
             raise ValueError(f"ble action {action!r}: connect, disconnect or write")
         self.inputs.put(("ble", action, str(data)))
 
+    def http(self, method: str, path: str, body: str = ""):
+        """An HTTP request from the page to a server on the device (a port in board.serve, forwarded by QEMU or
+        taken by the W5500 model). The answer comes back as an `http` event."""
+        method = str(method).upper()
+        if method not in ("GET", "POST", "PUT", "DELETE") or not str(path).startswith("/"):
+            raise ValueError("http: method GET/POST/PUT/DELETE and a path starting with /")
+        self.inputs.put(("http", method, str(path), str(body)))
+
+    def _http_thread(self, port: int, host_port: int, method: str, path: str, body: str):
+        res = {"port": port, "method": method, "path": path}
+        deadline = time.time() + 10   # wall time: the device may still be starting its server
+        while time.time() < deadline and not self.stop_event.is_set():
+            try:
+                with socket.create_connection(("127.0.0.1", host_port), timeout=5) as c:
+                    c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\nContent-Length: {len(body.encode())}"
+                               f"\r\n\r\n{body}").encode())
+                    data = b""
+                    while chunk := c.recv(4096):
+                        data += chunk
+                if data:
+                    head, _, text = data.decode("utf-8", "replace").partition("\r\n\r\n")
+                    res.update(status=int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0, body=text[:1000])
+                    break
+            except OSError:
+                pass
+            time.sleep(0.2)
+        else:
+            res["error"] = f"no answer from the device on port {port} (is the server listening?)"
+        self.inputs.put(("http_done", res))
+
     def stop(self):
         self.stop_event.set()
         self.running.set()
@@ -217,6 +248,19 @@ class LiveSession:
                     r.services["mqtt"].publish(a[0], a[1])
                     self.emit({"t": "mqtt", "vt": round(r.vt, 3), "client": "user", "topic": a[0], "payload": a[1],
                                "retain": False})
+                elif kind == "http":
+                    served = getattr(r, "served", {}) or {}
+                    if not served:
+                        raise KeyError("no server port in this session (the app has no vr::net::TcpServer)")
+                    port = next(iter(served))
+                    self.emit({"t": "http", "vt": round(r.vt, 3), "kind": "request", "port": port, "method": a[0],
+                               "path": a[1], **({"body": a[2]} if a[2] else {})})
+                    threading.Thread(target=self._http_thread, args=(port, served[port], *a), daemon=True).start()
+                elif kind == "http_done":
+                    res = a[0]
+                    if "error" in res:
+                        raise ConnectionError(res["error"])
+                    self.emit({"t": "http", "vt": round(r.vt, 3), "kind": "reply", **res})
                 elif kind == "ble":
                     if "ble" not in r.services:
                         raise KeyError("no BLE controller in this session (the app does not use vr::ble)")

@@ -126,6 +126,8 @@ class W5500(RegisterDevice):
             ls.listen(4)
             ls.setblocking(False)
             self.listeners[port] = ls
+        if self.ethnet:   # MACRAW (ESP-IDF): lwIP on the device listens; EthNet opens the connections to it
+            self.ethnet.listeners = self.listeners
 
     def take_incoming(self, s: "Socket"):
         """A LISTEN socket: a connection waiting on its port becomes this socket's connection."""

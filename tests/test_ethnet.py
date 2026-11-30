@@ -121,3 +121,61 @@ def test_tcp_to_an_address_without_service_is_reset():
     c.send(0, tcp_frame(5, 0, SYN, dport=8080))
     (rst,) = frames(c)
     assert parse_tcp(rst)[2] & 0x04
+
+
+def from_device(seq, ack, flags, data=b"", sport=80, dport=40000):
+    gw = socket.inet_aton("10.0.2.2")
+    return eth(b"\x52\x55" + gw, b"\x08\x00", ip_packet(DEV_IP, gw, 6, tcp_segment(
+        DEV_IP, gw, sport, dport, seq, ack, flags, data, window=5744)))
+
+
+def served_chip():
+    c = macraw()
+    free = socket.socket()
+    free.bind(("127.0.0.1", 0))
+    port = free.getsockname()[1]
+    free.close()
+    c.m.attach_serve({80: port})
+    return c, port
+
+
+def test_requests_reach_a_server_on_the_device():
+    # board.serve in MACRAW: lwIP on the device listens; EthNet opens the connection from the gateway
+    c, port = served_chip()
+    arp = struct.pack("!HHBBH6s4s6s4s", 1, 0x0800, 6, 4, 1, DEV_MAC, DEV_IP, b"\0" * 6, socket.inet_aton("10.0.2.2"))
+    c.send(0, eth(b"\xff" * 6, b"\x08\x06", arp))   # any frame: EthNet learns the device's MAC
+    frames(c)
+    host = socket.create_connection(("127.0.0.1", port))
+    time.sleep(0.05)
+    (syn,) = frames(c)
+    sseq, _, sflags, _ = parse_tcp(syn)
+    assert sflags == SYN and syn[:6] == DEV_MAC
+    c.send(0, from_device(5000, sseq + 1, SYN | ACK))
+    (ack,) = frames(c)
+    assert parse_tcp(ack)[1] == 5001
+    host.sendall(b"GET /status HTTP/1.0\r\n\r\n")
+    time.sleep(0.05)
+    req = b"".join(parse_tcp(f)[3] for f in frames(c))
+    assert req == b"GET /status HTTP/1.0\r\n\r\n"
+    c.send(0, from_device(5001, sseq + 1 + len(req), ACK | PSH | FIN, b"HTTP/1.0 200 OK\r\n\r\nok"))
+    frames(c)
+    host.settimeout(2)
+    assert host.recv(100) == b"HTTP/1.0 200 OK\r\n\r\nok"
+
+
+def test_a_device_that_does_not_listen_resets_the_request():
+    c, port = served_chip()
+    c.send(0, eth(b"\xff" * 6, b"\x08\x06", struct.pack("!HHBBH6s4s6s4s", 1, 0x0800, 6, 4, 1, DEV_MAC, DEV_IP,
+                                                         b"\0" * 6, socket.inet_aton("10.0.2.2"))))
+    frames(c)
+    host = socket.create_connection(("127.0.0.1", port))
+    time.sleep(0.05)
+    (syn,) = frames(c)
+    from simora.services.ethnet import RST
+    c.send(0, from_device(0, parse_tcp(syn)[0] + 1, RST | ACK))
+    host.settimeout(2)
+    try:
+        assert host.recv(100) == b""
+    except ConnectionResetError:
+        pass
+    assert not c.m.ethnet.conns

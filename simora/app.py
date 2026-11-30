@@ -25,6 +25,12 @@ TEMPLATES = Path(__file__).parent / "web" / "templates"
 EXAMPLES = Path(__file__).parent / "web" / "examples"
 # Example projects: code and parts that run on the listed boards (the pin solver wires them per board).
 EXAMPLE_LIST = [
+    {"id": "web_server_wifi", "label": "Web server (ESP)", "file": "web_server_wifi.cpp",
+     "parts": [{"name": "led", "type": "led"}],
+     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
+    {"id": "web_server_w5500", "label": "Web server (W5500)", "file": "web_server_w5500.cpp",
+     "parts": [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}],
+     "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "bluepill_f103c8", "esp32c3", "esp32"]},
     {"id": "ble_uart", "label": "BLE UART (ESP)", "file": "ble_uart.cpp", "parts": [],
      "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
     {"id": "wifi_mqtt", "label": "Wi-Fi MQTT (ESP)", "file": "wifi_mqtt.cpp",
@@ -254,8 +260,19 @@ def wants_ble(board_id: str, files: dict) -> bool:
     return BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::ble::" in (files or {}).get("src/app.cpp", "")
 
 
+def server_port(files: dict) -> int | None:
+    """The port of the app's vr::net::TcpServer (its begin(N) call), or None: the session forwards it."""
+    import re
+    app = (files or {}).get("src/app.cpp", "")
+    m = re.search(r"vr::net::TcpServer\s+(\w+)", app)
+    if not m:
+        return None
+    b = re.search(rf"\b{m.group(1)}\.begin\(\s*(\d+)", app)
+    return int(b.group(1)) if b else 80
+
+
 def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None,
-                 network: bool = False, ble: bool = False) -> Path:
+                 network: bool = False, ble: bool = False, serve: int | None = None) -> Path:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
     if network:
@@ -270,6 +287,8 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
         spec["services"] = {"mqtt": {}}
     if ble:
         spec.setdefault("services", {})["ble"] = {}
+    if serve and (network or any(p.get("model") in ETHERNET_MODELS for p in parts)):
+        board["serve"] = [serve]
     path = dest / "session.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))
     return path
@@ -311,7 +330,7 @@ class Bench:
             if not r["ok"]:
                 return {"ok": False, "build_log_tail": r["log_tail"][-25:]}
             spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
-                                network=net, ble=ble)
+                                network=net, ble=ble, serve=server_port(files))
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)

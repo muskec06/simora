@@ -81,3 +81,11 @@ def test_ble_messages_and_actions():
     assert s.calls == [("ble", "write", "hi\n"), ("emit", "error")]
     with pytest.raises(ValueError):   # the session takes only connect, disconnect, write
         LiveSession.ble(object.__new__(LiveSession), "pair")
+
+
+def test_http_requests_are_checked():
+    from simora.live import LiveSession
+    s = object.__new__(LiveSession)
+    for bad in (("FETCH", "/x"), ("GET", "status")):
+        with pytest.raises(ValueError):
+            LiveSession.http(s, *bad)

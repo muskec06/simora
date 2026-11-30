@@ -55,3 +55,13 @@ def test_ble_apps_on_esp_boards_get_the_controller(tmp_path):
     assert not wants_ble("esp32s3", {"src/app.cpp": "int x;"}) and not wants_ble("blackpill", {"src/app.cpp": "vr::ble::begin(\"x\");"})
     spec = yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, ble=True).read_text())
     assert spec["services"] == {"ble": {}} and "network" not in spec["board"]
+
+
+def test_server_apps_get_their_port_served(tmp_path):
+    from simora.app import server_port
+    assert server_port({"src/app.cpp": "vr::net::TcpServer web;\n web.begin(8080);"}) == 8080
+    assert server_port({"src/app.cpp": "vr::net::TcpServer web;"}) == 80 and server_port({"src/app.cpp": "x"}) is None
+    spec = yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, network=True, serve=80).read_text())
+    assert spec["board"]["serve"] == [80]
+    # twin: without a network there is nothing to forward to
+    assert "serve" not in yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, serve=80).read_text())["board"]

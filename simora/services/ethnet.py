@@ -8,6 +8,9 @@ frames to deliver. EthNet plays slirp's part (same addresses, so scenarios read 
   - UDP: DHCP (port 67) and the UDP services (sntp, dns) through the runner's handler table;
   - TCP: to a service address (http :80, mqtt :1883) a small proxy: the guest's connection ends here and the
     data goes over a host connection to the service. Other addresses get a reset (closed network).
+  - TCP to the device (board.serve): a host connection taken from the model's listener opens a connection to
+    the device's port from the gateway 10.0.2.2, as QEMU's hostfwd does; after the device's SYN-ACK it is the
+    same proxy in the other direction.
 The proxy needs no retransmission: the path to the guest is the model's RX buffer, and poll() only makes
 frames that fit in it and in the guest's TCP window. The guest's repeated or early segments get the
 current ACK again. Not handled: IP fragments, TCP options beyond MSS, urgent data, ICMP, IPv6.
@@ -56,6 +59,7 @@ class TcpConn:
         self.fin_sent = False
         self.guest_fin = False
         self.ack_due = False
+        self.opening = False                       # we sent the SYN (a connection to the device's server)
 
 
 class EthNet:
@@ -68,12 +72,17 @@ class EthNet:
         self.ident = 0
         self.expect_reply = False      # data went to a service: its answer is on the way
         self.rng = random.Random(0x7E29)   # fixed: the same sequence numbers in every run
+        self.listeners = {}            # device port -> host listening socket (board.serve; the model's)
+        self.guest_mac = None          # learned from the device's frames
+        self.next_port = 40000         # gateway-side ports of connections to the device
 
     # --- from the guest ---
     def handle(self, frame: bytes):
         if len(frame) < 14:
             return
         etype = frame[12:14]
+        if self.guest_mac is None and frame[6] & 1 == 0:
+            self.guest_mac = frame[6:12]
         if etype == b"\x08\x06" and len(frame) >= 42:
             self._arp(frame)
         elif etype == b"\x08\x00" and len(frame) >= 34:
@@ -132,6 +141,12 @@ class EthNet:
         if flags & RST:
             if c:
                 self._drop(c, "reset by the device")
+            return
+        if c and c.opening:            # our SYN to the device's server: its SYN-ACK
+            if flags & SYN and flags & ACK and ack == c.snd_una:
+                c.rcv_nxt, c.wnd, c.opening = (seq + 1) & 0xFFFFFFFF, wnd, False
+                self.log(f"tcp to the device's port {sport} connected")
+                self._send_ack(c)
             return
         if flags & SYN and not flags & ACK:
             if c:                       # the guest repeats its SYN: the SYN-ACK again
@@ -214,11 +229,33 @@ class EthNet:
                                                                           c.rcv_nxt, flags, data)))
         c.ack_due = False
 
+    def _accept(self):
+        """Connections waiting on a served port become connections to the device (needs its address and MAC)."""
+        if not self.guest_mac:
+            return
+        for port, ls in self.listeners.items():
+            try:
+                host, _ = ls.accept()
+            except (BlockingIOError, OSError):
+                continue
+            host.setblocking(False)
+            host.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            eph, self.next_port = self.next_port, self.next_port + 1 if self.next_port < 60999 else 40000
+            isn = self.rng.getrandbits(32)
+            c = TcpConn((GUEST, port, GATEWAY, eph), host, isn, 0, self.guest_mac)
+            c.opening = True
+            self.conns[c.key] = c
+            self.out.append(self._frame(self.guest_mac, GATEWAY, GUEST, 6,
+                                        tcp_segment(GATEWAY, GUEST, eph, port, isn, 0, SYN, mss=True)))
+
     # --- to the guest ---
     def poll(self, room: int) -> list:
         """Frames for the guest that fit in `room` bytes of the model's RX buffer (each frame takes its
         length + 2). Reads what the services sent and turns it into segments within the guest's window."""
+        self._accept()
         for c in list(self.conns.values()):
+            if c.opening:
+                continue
             if not c.host_eof:
                 try:
                     while len(c.pending) < 65536:
