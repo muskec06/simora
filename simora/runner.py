@@ -102,8 +102,8 @@ class Run:
 
     # --- hibernation (S3-02, Renode) ---
     def can_hibernate(self) -> bool:
-        """Renode sessions whose bridges reconnect after Load: not CAN or UART services (their sockets accept once)."""
-        return hasattr(self.engine, "hibernate") and not any(k in self.services for k in ("can", "modbus", "gps"))
+        """Renode sessions: every bridge and service connects again after Load (I2C/SPI/GPIO parts, CAN, UART links)."""
+        return hasattr(self.engine, "hibernate")
 
     def hibernate(self, path: Path):
         """The engine's state to `path` and its process ended; the models and services stay here."""
@@ -699,6 +699,14 @@ class Run:
                 else:
                     self.engine.set_link(st["link"] == "up")
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if st.get("hibernate"):
+                if not self.can_hibernate():
+                    raise EngineError(f"engine {self.engine.name} cannot hibernate a session")
+                t0 = time.time()
+                self.hibernate(self.out / "hibernate.save")
+                self.wake(self.out / "hibernate.save")
+                (self.out / "hibernate.save").unlink(missing_ok=True)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3), wall_s=round(time.time() - t0, 2))
             if "request" in st:
                 r.update(self._request(st["request"]["http"], st))
                 failed = r["result"] == "fail"
@@ -846,6 +854,8 @@ def _describe(st: dict) -> str:
         return "drive " + ", ".join(f"{p}={v}" for p, v in st["drive"].items())
     if "link" in st:
         return f"link {st['link']}"
+    if st.get("hibernate"):
+        return "hibernate and wake"
     if "request" in st:
         h = st["request"]["http"]
         return f"request {h.get('method', 'GET')} :{h['port']}{h['path']}" + (f" /{h['reply']}/" if "reply" in h else "")

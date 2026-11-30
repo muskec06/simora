@@ -347,16 +347,23 @@ class Renode:
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
             self._include(CAN_BRIDGE)
             self.cmd('machine LoadPlatformDescriptionFromString "tzcan: CAN.SimoraCanBridge @ sysbus <0x5F000000, +0x10>"')
-            self.cmd(f'sysbus.tzcan Attach "sysbus.{board.get("can", "can1")}" {can.port}')
+            self._can_attach = f'sysbus.tzcan Attach "sysbus.{board.get("can", "can1")}" {can.port}'
+            self.cmd(self._can_attach)
+        self._serials = []
         for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
             kind = "lpuart" if board["uart"].startswith("lpuart") else "usart"   # i.MX RT: LPUARTn
             if f"{kind}{n}" == board["uart"]:
                 raise EngineError(f"{kind}{n} is the console (board.uart): put the service on another UART")
-            port = free_port()
-            self.cmd(f'emulation CreateServerSocketTerminal {port} "tzuart{n}" false')
-            self.cmd(f"connector Connect sysbus.{kind}{n} tzuart{n}")
-            link.connect(port)
+            self._serials.append((f"{kind}{n}", link))
+            self._serial_terminal(f"{kind}{n}", link)
         self.now = 0.0
+
+    def _serial_terminal(self, uart: str, link):
+        """A server socket terminal on the UART, and the service's link connected to it."""
+        port = free_port()
+        self.cmd(f'emulation CreateServerSocketTerminal {port} "tz{uart}" false')
+        self.cmd(f"connector Connect sysbus.{uart} tz{uart}")
+        link.connect(port)
 
     def _start(self, exe: str, log_path: Path):
         self.exe = exe
@@ -592,6 +599,10 @@ class Renode:
         self.cmd(f"Load @{path}", timeout=300)
         self.cmd('mach set "simora"')
         self.cmd(f"sysbus.{self.uart_name} CreateFileBackend @{uart_path} true")
+        if getattr(self, "_can_attach", None):   # CanBridge.cs keeps its socket out of the snapshot
+            self.cmd(self._can_attach)
+        for uart, link in getattr(self, "_serials", []):   # terminals are not in the snapshot: new ones
+            self._serial_terminal(uart, link)
 
     def close(self):
         try:

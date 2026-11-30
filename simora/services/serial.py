@@ -58,6 +58,9 @@ class SerialLink:
                     self.on_bytes(data)
         except OSError:
             pass
+        with self.lock:   # the engine went away (a hibernated Renode session): its next connection is taken
+            if self.sock is s:
+                self.sock = None
 
     def send(self, data: bytes):
         self.wire.append(("<", data.hex()) if self.sock else ("<!", data.hex()))

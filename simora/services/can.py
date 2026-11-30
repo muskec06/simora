@@ -39,22 +39,33 @@ class CanBus:
         threading.Thread(target=self._serve, daemon=True).start()
 
     def _serve(self):
-        try:
-            self.listener.settimeout(60)
-            s, _ = self.listener.accept()
+        """Takes the engine's bridge; when it goes away (a hibernated Renode session) waits for the next one."""
+        self.listener.settimeout(60)   # the first connection comes with the engine's start
+        while True:
+            try:
+                s, _ = self.listener.accept()
+            except OSError:
+                return
+            self.listener.settimeout(None)
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            self.sock = s
-            while True:
-                data = s.recv(4096)
-                if not data:
-                    break
-                with self.lock:
-                    self.rx += data
-                    while len(self.rx) >= 16:
-                        self._frame(self.rx[:16])
-                        self.rx = self.rx[16:]
-        except OSError:
-            pass
+            with self.lock:
+                self.sock, self.rx = s, b""
+            try:
+                while True:
+                    data = s.recv(4096)
+                    if not data:
+                        break
+                    with self.lock:
+                        self.rx += data
+                        while len(self.rx) >= 16:
+                            self._frame(self.rx[:16])
+                            self.rx = self.rx[16:]
+            except OSError:
+                pass
+            with self.lock:
+                if self.sock is s:
+                    self.sock = None
+            s.close()
 
     def _frame(self, b: bytes):
         cid, dlc = struct.unpack_from("<IB", b)

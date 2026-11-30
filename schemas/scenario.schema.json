@@ -454,6 +454,10 @@
           },
           "description": "request to a server on the device (HTTP, through the board's serve ports); the step passes on the expected reply"
         },
+        "hibernate": {
+          "const": true,
+          "description": "renode: save the emulation to disk, end the engine and load it again in a new one, as a paused live session does; later steps run on the woken engine"
+        },
         "link": {
           "enum": [
             "up",
@@ -580,6 +584,11 @@
         {
           "required": [
             "link"
+          ]
+        },
+        {
+          "required": [
+            "hibernate"
           ]
         },
         {

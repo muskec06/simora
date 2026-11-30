@@ -108,9 +108,9 @@ def test_which_sessions_can_hibernate():
     r = object.__new__(Run)
     r.engine, r.services = type("E", (), {"hibernate": lambda self, p: None})(), {"mqtt": object()}
     assert Run.can_hibernate(r)
-    r.services = {"can": object()}   # twin: the CAN bridge's socket accepts once
-    assert not Run.can_hibernate(r)
-    r.engine, r.services = object(), {}   # QEMU: no snapshot support here
+    r.services = {"can": object(), "modbus": object()}   # the CAN bridge and UART links connect again
+    assert Run.can_hibernate(r)
+    r.engine, r.services = object(), {}   # twin: QEMU, no snapshot support here
     assert not Run.can_hibernate(r)
 
 
@@ -118,10 +118,64 @@ def test_renode_bridges_keep_their_sockets_out_of_snapshots():
     # Renode's Save fails on a socket or a stream; the bridges mark them [Transient] and connect again
     from pathlib import Path
     eng = Path(__file__).resolve().parents[1] / "simora" / "engines"
-    for name in ("SocketI2C.cs", "SocketSPI.cs", "GpioWatch.cs", "PinParts.cs"):
+    for name in ("SocketI2C.cs", "SocketSPI.cs", "GpioWatch.cs", "PinParts.cs", "CanBridge.cs"):
         text = (eng / name).read_text()
-        for field in ("TcpClient", "StreamReader", "StreamWriter"):
+        for field in ("TcpClient", "StreamReader", "StreamWriter", "NetworkStream"):
             for line in text.splitlines():
                 if line.strip().startswith("private") and f" {field} " in line:
                     i = text.splitlines().index(line)
                     assert text.splitlines()[i - 1].strip() == "[Transient]", (name, line)
+
+
+def _reconnects(port, send, expect_rx):
+    import socket
+    import time
+    for n in range(2):   # the engine's first connection, then the one after a wake
+        c = socket.create_connection(("127.0.0.1", port), timeout=5)
+        c.sendall(send)
+        for _ in range(100):
+            if expect_rx(n + 1):
+                break
+            time.sleep(0.02)
+        assert expect_rx(n + 1), n
+        c.close()
+        time.sleep(0.1)
+
+
+def test_can_service_takes_the_bridge_again_after_a_wake():
+    import struct
+    from simora.services.can import CanBus
+    bus = CanBus(lambda: 0.0)
+    frame = struct.pack("<IB3x", 0x123, 1) + bytes([7]).ljust(8, b"\0")
+    _reconnects(bus.port, frame, lambda k: len(bus.frames) == k)
+    assert [f["id"] for f in bus.frames] == [0x123, 0x123]
+    bus.close()
+
+
+def test_serial_link_takes_a_new_terminal_after_a_wake():
+    import socket
+    from simora.services.serial import SerialLink
+
+    class Link(SerialLink):
+        got = b""
+
+        def on_bytes(self, data):
+            self.got += data
+    for n in range(2):   # Renode serves: the link connects, the engine ends, a new terminal after the wake
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        link = Link() if n == 0 else link
+        link.connect(srv.getsockname()[1])
+        c, _ = srv.accept()
+        c.sendall(b"ab")
+        import time
+        for _ in range(100):
+            if len(link.got) == 2 * (n + 1):
+                break
+            time.sleep(0.02)
+        c.close()
+        srv.close()
+        time.sleep(0.1)
+    assert link.got == b"abab"   # twin: a link that kept its dead socket would refuse the second terminal
+    link.close()

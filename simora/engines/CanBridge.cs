@@ -8,6 +8,7 @@
 using System;
 using System.Net.Sockets;
 using System.Threading;
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
@@ -35,11 +36,15 @@ namespace Antmicro.Renode.Peripherals.CAN
                 this.Log(LogLevel.Error, "no CAN controller {0}", controller);
                 return;
             }
+            // Attach runs again after a snapshot Load (S3-02 hibernation): the subscription came back with the
+            // snapshot, the socket did not.
+            can.FrameSent -= OnSent;
             this.can = can;
             client = new TcpClient("127.0.0.1", port) { NoDelay = true };
             stream = client.GetStream();
             can.FrameSent += OnSent;
-            new Thread(Read) { IsBackground = true, Name = "simora-can" }.Start();
+            var st = stream;
+            new Thread(() => Read(st)) { IsBackground = true, Name = "simora-can" }.Start();
         }
 
         private void Deliver(CANMessageFrame f)
@@ -55,13 +60,18 @@ namespace Antmicro.Renode.Peripherals.CAN
             var data = f.Data ?? new byte[0];
             b[4] = (byte)Math.Min(data.Length, 8);
             Array.Copy(data, 0, b, 8, b[4]);
-            lock(stream)
+            var s = stream;
+            if(s == null)
             {
-                stream.Write(b, 0, 16);
+                return;   // between Load and Attach
+            }
+            lock(s)
+            {
+                s.Write(b, 0, 16);
             }
         }
 
-        private void Read()
+        private void Read(NetworkStream stream)
         {
             var b = new byte[16];
             try
@@ -92,7 +102,10 @@ namespace Antmicro.Renode.Peripherals.CAN
 
         private readonly IMachine machine;
         private ICAN can;
+        // Not part of a snapshot (Renode's Save fails on a socket): Attach connects again after Load.
+        [Transient]
         private TcpClient client;
+        [Transient]
         private NetworkStream stream;
     }
 }
