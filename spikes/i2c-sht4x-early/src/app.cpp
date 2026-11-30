@@ -1,0 +1,40 @@
+// Simora firmware: an SHT4x read too early, on purpose. Once a second: measure at high precision (FDh, 8.3 ms at
+// most), read at once ("EARLY nack" when the part refuses the read, or "EARLY <raw T>"), then wait 10 ms and read
+// again ("LATE <t C>"). A strict model NACKs the early read on QEMU, as the chip does.
+#include <verino.h>
+
+namespace {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+constexpr vr::I2cBus kI2c{0, 4, 5};
+#else
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#endif
+vr::I2c i2c{kI2c};
+constexpr uint8_t kAddr = 0x44;
+}  // namespace
+
+VR_APP() {
+  if (i2c.begin() != vr::Err::Ok) vr::log::fatal("I2C");
+  vr::Every tick{1000};
+  for (;;) {
+    if (!tick) continue;
+    const uint8_t cmd = 0xFD;
+    uint8_t b[6];
+    if (i2c.write(kAddr, &cmd, 1) != vr::Err::Ok) {
+      vr::log::info("NO SHT4x");
+      continue;
+    }
+    if (i2c.read(kAddr, b, 6) != vr::Err::Ok) {
+      vr::log::info("EARLY nack");
+    } else {
+      vr::log::info("EARLY %u", unsigned(b[0] << 8 | b[1]));
+    }
+    vr::delay_ms(10);
+    if (i2c.read(kAddr, b, 6) == vr::Err::Ok) {
+      const float t = -45.0f + 175.0f * float(b[0] << 8 | b[1]) / 65535.0f;
+      vr::log::info("LATE %.1f", t);
+    } else {
+      vr::log::info("LATE nack");
+    }
+  }
+}

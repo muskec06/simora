@@ -416,28 +416,6 @@ index 85d6be4..694ccf5 100644
  i2c_ss.add(when: 'CONFIG_PCA954X', if_true: files('i2c_mux_pca954x.c'))
  i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
  i2c_ss.add(when: 'CONFIG_BCM2835_I2C', if_true: files('bcm2835_i2c.c'))
-diff --git a/hw/i2c/simora_i2c_bridge.c b/hw/i2c/simora_i2c_bridge.c
-index 6b912db..8a9d41d 100644
---- a/hw/i2c/simora_i2c_bridge.c
-+++ b/hw/i2c/simora_i2c_bridge.c
-@@ -17,6 +17,7 @@
-  */
- 
- #include "qemu/osdep.h"
-+#include "qemu/timer.h"
- #include "qemu/log.h"
- #include "hw/i2c/i2c.h"
- #include "hw/qdev-properties-system.h"
-@@ -41,7 +42,8 @@ struct SimoraI2CBridge {
- static bool bridge_ask(SimoraI2CBridge *s, const char *line, char *ans, size_t ans_size)
- {
-     char buf[256];
--    int len = snprintf(buf, sizeof(buf), "%s\n", line);   /* one write: a split line waits for an ACK */
-+    /* " @<virtual ns>": the model keeps its datasheet timing (Simora strict models) */
-+    int len = snprintf(buf, sizeof(buf), "%s @%" PRId64 "\n", line, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
-     if (qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, len) != len) {
-         qemu_log_mask(LOG_GUEST_ERROR, "simora-i2c-bridge: model not reachable\n");
-         return false;
 diff --git a/hw/misc/esp32c3_cache.c b/hw/misc/esp32c3_cache.c
 index 1879b5c..668f157 100644
 --- a/hw/misc/esp32c3_cache.c

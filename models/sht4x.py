@@ -5,8 +5,8 @@ soft-resets; the heater commands (0x39, 0x32, 0x2F, 0x1E, 0x24, 0x15) answer lik
 two words, each followed by CRC-8 (polynomial 0x31, init 0xFF): temperature, then humidity.
 T = -45 + 175 * S_T / 65535 and RH = -6 + 125 * S_RH / 65535 (cropped to 0..100 %).
 Strict timing (the default): a measurement takes its maximum duration (high 8.3 ms, medium 4.5 ms, low 1.6 ms;
-heater commands 1.1 s or 0.11 s); the real part NACKs a read before that, the model answers the previous
-result instead (zeros before the first), so a driver that reads too early gets a wrong value. The heater itself
+heater commands 1.1 s or 0.11 s); a read before that is NACKed on QEMU (ESP boards); Renode's bridge cannot NACK, so
+there the read gets the previous result (zeros before the first). The heater itself
 is not modelled (a heater command measures normally).
 """
 import sys
@@ -57,6 +57,9 @@ class Sht4x(RegisterDevice):
             self.frame = word(SERIAL >> 16) + word(SERIAL & 0xFFFF)
         elif cmd == 0x94:
             self.on_reset()
+
+    def i2c_read_nack(self) -> bool:   # measuring: the part does not acknowledge its read address
+        return self.strict and self.now < self.ready_at
 
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the byte index runs on until the next command."""

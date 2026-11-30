@@ -680,10 +680,10 @@ index e72dca0..85d6be4 100644
  i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
 diff --git a/hw/i2c/simora_i2c_bridge.c b/hw/i2c/simora_i2c_bridge.c
 new file mode 100644
-index 0000000..6b912db
+index 0000000..d3919e7
 --- /dev/null
 +++ b/hw/i2c/simora_i2c_bridge.c
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,157 @@
 +/*
 + * Simora I2C bridge: an I2C target whose behaviour lives in another process.
 + *
@@ -692,6 +692,7 @@ index 0000000..6b912db
 + *   "W <hex bytes>" -> "OK"     bytes the controller wrote (sent at a repeated start or stop)
 + *   "R <count>"     -> "<hex>"  bytes the controller reads (one per recv call)
 + *   "F"             -> "OK"     stop condition
++ *   "A"             -> "OK" | "NACK"  a read is addressed (start or repeated start); NACK refuses it
 + * The same protocol as Simora's Renode bridge (simora/engines/SocketI2C.cs).
 + *
 + * The ESP32 machine creates one bridge per chardev named simora-i2c<bus>-<addr>, for example
@@ -703,6 +704,7 @@ index 0000000..6b912db
 + */
 +
 +#include "qemu/osdep.h"
++#include "qemu/timer.h"
 +#include "qemu/log.h"
 +#include "hw/i2c/i2c.h"
 +#include "hw/qdev-properties-system.h"
@@ -727,7 +729,8 @@ index 0000000..6b912db
 +static bool bridge_ask(SimoraI2CBridge *s, const char *line, char *ans, size_t ans_size)
 +{
 +    char buf[256];
-+    int len = snprintf(buf, sizeof(buf), "%s\n", line);   /* one write: a split line waits for an ACK */
++    /* " @<virtual ns>": the model keeps its datasheet timing (Simora strict models) */
++    int len = snprintf(buf, sizeof(buf), "%s @%" PRId64 "\n", line, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
 +    if (qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, len) != len) {
 +        qemu_log_mask(LOG_GUEST_ERROR, "simora-i2c-bridge: model not reachable\n");
 +        return false;
@@ -774,6 +777,10 @@ index 0000000..6b912db
 +        break;
 +    case I2C_START_RECV:          /* repeated start after the register address */
 +        bridge_flush_write(s);
++        /* "A" -> "NACK": the model refuses the read address (e.g. a sensor still measuring) */
++        if (bridge_ask(s, "A", ans, sizeof(ans)) && strcmp(ans, "NACK") == 0) {
++            return 1;
++        }
 +        break;
 +    case I2C_FINISH:
 +        bridge_flush_write(s);

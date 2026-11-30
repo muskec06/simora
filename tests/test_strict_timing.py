@@ -76,3 +76,20 @@ def test_ina219_and_ina226_read_zero_until_the_first_conversion():
         assert d.i2c_read(2) == b"\x00\x00", name
         d.now = 0.001 + t
         assert d.i2c_read(2) != b"\x00\x00", name
+
+
+def test_sht_models_nack_a_read_while_measuring():
+    s = model.load("sht4x")
+    assert not s.i2c_read_nack()
+    s.i2c_write(bytes([0xFD]))
+    assert s.i2c_read_nack()                          # QEMU's bridge NACKs the read address
+    s.now = 0.0083
+    assert not s.i2c_read_nack()
+    s.strict = False
+    s.i2c_write(bytes([0xFD]))
+    assert not s.i2c_read_nack()                      # lenient: no measurement time
+    t = model.load("sht3x")
+    t.i2c_write(bytes([0x2C, 0x06]))                  # clock stretching: the part holds the bus instead
+    assert not t.i2c_read_nack()
+    t.i2c_write(bytes([0x24, 0x00]))
+    assert t.i2c_read_nack()

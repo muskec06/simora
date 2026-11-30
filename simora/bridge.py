@@ -35,7 +35,7 @@ class ModelServer:
                     cmd, _, rest = text.partition(" ")
                     answer = "OK"
                     with outer.lock:
-                        if cmd != "R":
+                        if cmd not in ("R", "A"):
                             flush_write()   # no stop condition from Renode 1.15.3: a write ends at the next command
                         if cmd == "W":
                             pending = bytes(int(h, 16) for h in rest.split())
@@ -46,6 +46,10 @@ class ModelServer:
                             reg = f"{pending[0]:02X} " if pending is not None and len(pending) == 1 else ""
                             outer.log(f"R {outer.address:02X} {reg}> {answer}")
                             pending = None
+                        elif cmd == "A":   # a read is addressed: the model may NACK it (QEMU bridge)
+                            if outer.model.i2c_read_nack():
+                                answer = "NACK"
+                                outer.log(f"N {outer.address:02X} (read refused)")
                         elif cmd == "RESET":
                             outer.model.reset()
                         elif cmd != "F":
@@ -137,6 +141,10 @@ class SpiBusServer:
                             continue
                         if cmd == "X":
                             answer = " ".join(f"{b:02X}" for b in outer.exchange(bytes.fromhex(rest)))
+                        elif cmd == "A":   # a read is addressed: the model may NACK it (QEMU bridge)
+                            if outer.model.i2c_read_nack():
+                                answer = "NACK"
+                                outer.log(f"N {outer.address:02X} (read refused)")
                         elif cmd == "RESET":
                             for p in outer.by_cs.values():
                                 p.model.reset()

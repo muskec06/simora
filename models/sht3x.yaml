@@ -4,7 +4,7 @@ version: 0.1.0
 fidelity:
   modelled: "single-shot commands, status, CRC-8, measurement duration without clock stretching (strict: an early read gets the previous frame; the part would NACK)"
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
-  not_modelled: ["NACK of an early read", "periodic mode and ART", "heater", "alert pins", "clock stretching"]
+  not_modelled: ["NACK of an early read on Renode boards (QEMU NACKs it)", "periodic mode and ART", "heater", "alert pins", "clock stretching"]
 bus:
   i2c: {addresses: [0x44, 0x45]}
 inputs:

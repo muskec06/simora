@@ -56,6 +56,11 @@ class RegisterDevice:
     def on_input(self, name: str, value: float):
         """Called after an input changed."""
 
+    def i2c_read_nack(self) -> bool:
+        """True: the part does not acknowledge a read now (e.g. a sensor still measuring). The QEMU bridge NACKs
+        the address; Renode's bridge cannot, so the read goes on and the model answers what it would then."""
+        return False
+
     # --- state ---
     def reset(self):
         self.regs = bytearray(256)
