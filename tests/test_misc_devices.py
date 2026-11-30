@@ -24,6 +24,7 @@ def test_bh1750_counts_and_power_states():
 
 def test_ina226_ids_and_scaling():
     i = model.load("ina226")
+    i.strict = False
     i.set_input("bus_v", 12)
     i.set_input("shunt_mv", 25)
     i.i2c_write(bytes([0xFF]))

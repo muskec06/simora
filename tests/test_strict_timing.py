@@ -62,3 +62,17 @@ def test_ads1115_os_bit_and_result_after_one_over_dr():
     assert a.i2c_read(2)[0] & 0x80
     a.i2c_write(bytes([0x00]))
     assert int.from_bytes(a.i2c_read(2), "big") == round(1000 / 4096 * 32768)
+
+
+def test_ina219_and_ina226_read_zero_until_the_first_conversion():
+    for name, cfg, t in (("ina219", 0x0007, 0.000168),   # 9-bit bus and shunt: 84 + 84 us
+                         ("ina226", 0x4127, 0.0022)):     # 1 average, 1.1 ms + 1.1 ms
+        d = model.load(name)
+        d.set_input("bus_v", 5.0)
+        d.now = 0.001
+        d.i2c_write(bytes([0x00, cfg >> 8, cfg & 0xFF]))   # configuration: conversions start again
+        d.i2c_write(bytes([0x02]))
+        d.now = 0.001 + t / 2
+        assert d.i2c_read(2) == b"\x00\x00", name
+        d.now = 0.001 + t
+        assert d.i2c_read(2) != b"\x00\x00", name

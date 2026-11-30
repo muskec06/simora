@@ -44,6 +44,7 @@ def test_ads1115_negative_and_clipping():
 
 def test_ina219_registers():
     p = model.load("ina219")
+    p.strict = False
     p.set_input("bus_v", 12.0)
     p.set_input("shunt_mv", 25.0)
     assert read16(p, 0) == 0x399F
@@ -59,6 +60,7 @@ def test_ina219_registers():
 
 def test_ina219_shunt_clips_at_the_pga_range():
     p = model.load("ina219")
+    p.strict = False
     p.set_input("shunt_mv", 300.0)
     p.i2c_write(bytes([0, 0x01, 0x9F]))                 # PGA /1: +-40 mV
     assert read16(p, 1) == 4000

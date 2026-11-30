@@ -2,9 +2,9 @@
 name: ina226
 version: 0.1.0
 fidelity:
-  modelled: "registers, calibration, current and power equations, IDs"
-  timing: "none"
-  not_modelled: ["conversion time", "averaging", "alert pin"]
+  modelled: "registers, calibration, current and power equations, IDs, first conversion time after reset or configuration (strict)"
+  timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
+  not_modelled: ["averaging noise", "later conversions (each read sees the input once the first one ended)", "alert pin"]
 bus:
   i2c: {addresses: [0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F]}
 inputs:

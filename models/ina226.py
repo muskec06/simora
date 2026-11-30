@@ -4,14 +4,19 @@
 voltage (2.5 uV per digit, signed, clipped at +-81.92 mV), 02h bus voltage (1.25 mV per digit), 03h power, 04h
 current, 05h calibration, 06h mask/enable (reset 0), 07h alert limit, FEh manufacturer ID 5449h, FFh die ID 2260h.
 Current = shunt * calibration / 2048 and power = current * bus / 20000 (equations 3 and 4), both 0 until the
-calibration register is written. Conversion times, averaging and the alert pin are NOT modelled: every read sees
-the current inputs. Reads work byte by byte as well as in blocks.
+calibration register is written. Strict timing (the default): after a reset or a configuration write the first
+conversion ends after (VBUSCT + VSHCT) * averages (bits 8:6 and 5:3: 140, 204, 332, 588, 1100, 2116, 4156,
+8244 us; AVG bits 11:9: 1, 4, 16, 64, 128, 256, 512, 1024); until then shunt, bus, current and power read 0.
+Afterwards every read sees the current inputs. The alert pin is NOT modelled. Reads work byte by byte as well as in blocks.
 """
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simora.model import RegisterDevice  # noqa: E402
+
+CT_US = (140, 204, 332, 588, 1100, 2116, 4156, 8244)
+AVG = (1, 4, 16, 64, 128, 256, 512, 1024)
 
 
 def _s16(v: int) -> int:
@@ -21,6 +26,7 @@ def _s16(v: int) -> int:
 class Ina226(RegisterDevice):
     def on_reset(self):
         self.r = {0: 0x4127, 5: 0, 6: 0, 7: 0}
+        self.started = self.now
         self.ptr = 0
         self._ri = 0
         self._cur = 0
@@ -32,7 +38,14 @@ class Ina226(RegisterDevice):
     def _bus(self) -> int:
         return max(0, min(0x7FFF, round(self.inputs.get("bus_v", 0.0) / 0.00125)))
 
+    def _converted(self) -> bool:
+        c = self.r[0]
+        t = (CT_US[c >> 6 & 7] + CT_US[c >> 3 & 7]) * AVG[c >> 9 & 7] / 1e6
+        return not self.strict or self.now >= self.started + t
+
     def _value(self, reg: int) -> int:
+        if reg in (1, 2, 3, 4) and not self._converted():
+            return 0
         if reg == 1:
             return self._shunt()
         if reg == 2:
@@ -59,6 +72,8 @@ class Ina226(RegisterDevice):
                 self.r[0] = 0x4127
             else:
                 self.r[self.ptr] = v
+            if self.ptr == 0:   # a configuration write starts the conversions again
+                self.started = self.now
 
     def i2c_read(self, count: int) -> bytes:
         out = bytearray()

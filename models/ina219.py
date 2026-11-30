@@ -4,14 +4,19 @@ Registers (16 bit, big endian, pointer byte first): 0 configuration (reset 0x399
 1 shunt voltage (10 uV per digit, signed), 2 bus voltage (bits 15:3 in 4 mV steps, bit 1 CNVR conversion ready,
 bit 0 OVF), 3 power, 4 current, 5 calibration. Current = shunt * calibration / 4096 and power = current * bus
 register / 5000 (datasheet equations 3 and 4); both read 0 until the calibration register is written. The
-shunt register clips at the PGA range (config bits 12:11: 40, 80, 160, 320 mV). Conversion time and the
-averaging modes are NOT modelled: every read sees the current input.
+shunt register clips at the PGA range (config bits 12:11: 40, 80, 160, 320 mV). Strict timing (the default):
+after a reset or a configuration write the first conversion ends after the bus plus the shunt ADC time (BADC
+10:7, SADC 6:3: 9..12 bit 84, 148, 276, 532 us; 2..128 samples 1.06 .. 68.10 ms); until then the shunt, bus,
+current and power registers read 0 (CNVR clear). Afterwards every read sees the current input.
 """
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simora.model import RegisterDevice  # noqa: E402
+
+ADC_US = {0: 84, 1: 148, 2: 276, 3: 532, 8: 532, 9: 1060, 10: 2130, 11: 4260, 12: 8510, 13: 17020, 14: 34050,
+          15: 68100}   # 4-bit ADC setting -> conversion time (datasheet table 5)
 
 
 def _s16(v: int) -> int:
@@ -21,6 +26,7 @@ def _s16(v: int) -> int:
 class Ina219(RegisterDevice):
     def on_reset(self):
         self.r = [0x399F, 0, 0, 0, 0, 0]
+        self.started = self.now
         self.ptr = 0
         self._ri = 0
         self._cur = 0
@@ -34,7 +40,14 @@ class Ina219(RegisterDevice):
     def _bus(self) -> int:
         return (round(self.inputs.get("bus_v", 0.0) / 0.004) << 3 & 0xFFF8) | 0x2
 
+    def _converted(self) -> bool:
+        c = self.r[0]
+        t = (ADC_US.get(c >> 7 & 0xF, 532) + ADC_US.get(c >> 3 & 0xF, 532)) / 1e6
+        return not self.strict or self.now >= self.started + t
+
     def _value(self, reg: int) -> int:
+        if reg in (1, 2, 3, 4) and not self._converted():
+            return 0
         if reg == 1:
             return self._shunt()
         if reg == 2:
@@ -58,6 +71,8 @@ class Ina219(RegisterDevice):
                 self.r[0] = 0x399F
             else:
                 self.r[self.ptr] = v
+            if self.ptr == 0:   # a configuration write starts the conversions again
+                self.started = self.now
 
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the byte index runs on until the next write."""
