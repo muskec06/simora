@@ -30,6 +30,18 @@ BOARDS = {
                 "i2c": "i2c0", "watch": ["GPIO3", "GPIO8", "GPIO9"], "verino": "esp32-c3-devkitm-1", "i2c_pins": ("GPIO4", "GPIO5")},
     "esp32": {"label": "ESP32 DevKit", "env": "esp32", "board": {"engine": "qemu", "machine": "esp32"},
               "i2c": "i2c0", "watch": ["GPIO0", "GPIO18", "GPIO25"], "verino": "esp32dev", "i2c_pins": ("GPIO21", "GPIO22")},
+    "esp32s3": {"label": "ESP32-S3 DevKitC-1", "env": "esp32s3", "board": {"engine": "qemu", "machine": "esp32s3"},
+                "i2c": "i2c0", "watch": ["GPIO0", "GPIO38"], "verino": "esp32-s3-devkitc-1", "i2c_pins": ("GPIO8", "GPIO9")},
+    # bare modules on the user's own PCB: the same chip and firmware as the DevKit, only their pads wired
+    "esp32c3-mini1": {"label": "ESP32-C3-MINI-1 module", "env": "esp32c3", "board": {"engine": "qemu", "machine": "esp32c3"},
+                      "i2c": "i2c0", "watch": [], "verino": "esp32-c3-mini-1", "i2c_pins": ("GPIO4", "GPIO5"),
+                      "template": "module"},
+    "esp32c3-wroom02": {"label": "ESP32-C3-WROOM-02 module", "env": "esp32c3", "board": {"engine": "qemu", "machine": "esp32c3"},
+                        "i2c": "i2c0", "watch": [], "verino": "esp32-c3-wroom-02", "i2c_pins": ("GPIO4", "GPIO5"),
+                        "template": "module"},
+    "esp32s3-wroom1": {"label": "ESP32-S3-WROOM-1 module (N8R8)", "env": "esp32s3", "board": {"engine": "qemu", "machine": "esp32s3"},
+                       "i2c": "i2c0", "watch": [], "verino": "esp32-s3-wroom-1-n8r8", "i2c_pins": ("GPIO8", "GPIO9"),
+                       "template": "module"},
     "blackpill": {"label": "BlackPill F411", "env": "blackpill",
                   "board": {"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1",
                             "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
@@ -46,7 +58,7 @@ def catalog() -> dict:
     models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog()]
     from .hwcatalog import board_data, modules
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "watch": b["watch"],
-                                        "template": (TEMPLATES / f"{k}.cpp").read_text(),
+                                        "template": (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
                                         "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
             "modules": modules(), "parts": DEFAULT_PARTS}
 
@@ -304,6 +316,16 @@ BOARD_PINS = {
                 "rgb_led_ws2812": 8, "avoid": "GPIO12-17 flash, GPIO18/19 USB, GPIO20/21 UART0"},
     "esp32": {"i2c": "I2C0 SDA GPIO21, SCL GPIO22", "free_gpio": [2, 4, 5, 13, 14, 15, 16, 17, 18, 19, 23, 25, 26, 27, 32, 33],
               "boot_button": 0, "dac": [25, 26], "adc1": [32, 33, 34, 35, 36, 39], "avoid": "GPIO6-11 flash, GPIO1/3 UART0"},
+    "esp32s3": {"i2c": "I2C0 SDA GPIO8, SCL GPIO9", "rgb_led_ws2812": 38, "boot_button": 0,
+                "free_pins": "leave a part's pin out: wire() picks one",
+                "avoid": "GPIO26-32 flash, GPIO33-37 octal PSRAM, GPIO43/44 UART0, GPIO19/20 USB"},
+    "esp32c3-mini1": {"i2c": "I2C0 SDA GPIO4, SCL GPIO5", "module": "bare module: no LED, no buttons; only its pads",
+                      "free_pins": "leave a part's pin out: wire() picks one", "avoid": "GPIO20/21 UART0, strapping 2/8/9"},
+    "esp32c3-wroom02": {"i2c": "I2C0 SDA GPIO4, SCL GPIO5", "module": "bare module: no LED, no buttons; only its pads",
+                        "free_pins": "leave a part's pin out: wire() picks one", "avoid": "GPIO20/21 UART0, strapping 2/8/9"},
+    "esp32s3-wroom1": {"i2c": "I2C0 SDA GPIO8, SCL GPIO9", "module": "bare module: no LED, no buttons; only its pads",
+                       "free_pins": "leave a part's pin out: wire() picks one",
+                       "avoid": "GPIO35-37 octal PSRAM, GPIO43/44 UART0, strapping 0/3/45/46"},
     "blackpill": {"i2c": "I2C1 SDA PB7 (23), SCL PB6 (22)", "user_led": "PC13 (45), active low",
                   "key_button": "PA0 (0)", "free_pins": "leave a part's pin out: wire() picks one (PA9/PA10 console, PA11/PA12 USB, PC14/PC15 crystal are taken)",
                   "note": "no WS2812 driver on STM32"},
