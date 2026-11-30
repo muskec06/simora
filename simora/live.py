@@ -136,7 +136,8 @@ class LiveSession:
                           "fidelity": spec.get("fidelity")})
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
-                "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()]}
+                "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()],
+                "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {})}
 
     @staticmethod
     def _gpio_hello(g: dict) -> dict:

@@ -32,7 +32,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 
 | `t` | Fields | When |
 |---|---|---|
-| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity`; `gpio_parts`: `name`, `type`, `pin`, `dir` (out, in, analog), `input`, `params` | first |
+| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity`; `gpio_parts`: `name`, `type`, `pin`, `dir` (out, in, analog), `input`, `params`; `services` (names: `mqtt`, `http`, `ble`, ...), `served` (device ports reachable with `http`) | first |
 | `uart` | `vt`, `line` | each line the firmware printed |
 | `pin` | `vt` (to the microsecond), `pin`, `level` | each edge of a watched pin, when a slice has 8 edges or fewer on it |
 | `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | a PWM output changed: from the LEDC model directly (QEMU, `pwm_summary`, on in live sessions), or from the edges when a slice has more than 8 |

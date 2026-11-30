@@ -148,6 +148,11 @@ canvas.sig { width: 100%; height: 100%; display: block; }
 .tools { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .tools input[type=search] { flex: 1; height: 28px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: var(--text); padding: 0 10px; font: 12px var(--mono); outline: none; }
 .tools input[type=search]:focus { border-color: rgba(34,211,238,.5); }
+.tools.net input, .tools.net select { min-width: 0; height: 28px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: var(--text); padding: 0 8px; font: 12px var(--mono); outline: none; }
+.tools.net input:focus, .tools.net select:focus { border-color: rgba(34,211,238,.5); }
+.tools.net select { flex: 0 0 auto; }
+.tools.net .btn { flex: 0 0 auto; white-space: nowrap; }
+.tools.net .lbl { flex: 0 0 44px; align-self: center; color: var(--muted, #8b98a9); font: 10.5px var(--mono); }
 .tools label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
 footer { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--bg2); color: var(--faint); font: 11px var(--mono); }
 footer .right { margin-left: auto; }
@@ -270,18 +275,22 @@ footer .right { margin-left: auto; }
     </section>
     <section class="panel" style="max-height: 30%">
       <h2>Events <span class="count" id="evCount"></span></h2>
-      <div class="tools" id="mqttBox" title="Publish on the session's MQTT broker (boards with a W5500 or a network)">
-        <input id="mqttTopic" placeholder="MQTT topic" style="flex:1"><input id="mqttPayload" placeholder="payload" style="flex:1">
+      <div class="tools net hidden" id="mqttBox" title="Publish on the session's MQTT broker (boards with a W5500 or a network)">
+        <span class="lbl">MQTT</span>
+        <input id="mqttTopic" placeholder="topic" style="flex:1"><input id="mqttPayload" placeholder="payload" style="flex:1">
         <button class="btn" id="mqttSend">Publish</button></div>
-      <div class="tools" id="httpBox" title="HTTP request to the server on the device (an app with vr::net::TcpServer)">
+      <div class="tools net hidden" id="httpBox" title="HTTP request to the server on the device (an app with vr::net::TcpServer)">
+        <span class="lbl">device</span>
         <select id="httpMethod"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
         <input id="httpPath" placeholder="/status" style="flex:1"><input id="httpBody" placeholder="body" style="flex:1">
         <button class="btn" id="httpSend">Request</button></div>
-      <div class="tools" id="stubBox" title="The session's HTTP server at 10.0.2.100: what it answers to the device's requests">
+      <div class="tools net hidden" id="stubBox" title="The session's HTTP server at 10.0.2.100: what it answers to the device's requests">
+        <span class="lbl">stub</span>
         <input id="stubPath" placeholder="/api/led" style="flex:1"><input id="stubStatus" value="200" style="width:4em">
         <input id="stubBody" placeholder="answer" style="flex:1"><button class="btn" id="stubSet">Set answer</button></div>
-      <div class="tools" id="bleBox" title="Be the phone: BLE UART (Nordic UART Service) to an app that uses vr::ble">
-        <button class="btn" id="bleConnect">BLE connect</button><button class="btn" id="bleDisconnect">Disconnect</button>
+      <div class="tools net hidden" id="bleBox" title="Be the phone: BLE UART (Nordic UART Service) to an app that uses vr::ble">
+        <span class="lbl">phone</span>
+        <button class="btn" id="bleConnect">Connect</button><button class="btn" id="bleDisconnect">Disconnect</button>
         <input id="bleLine" placeholder="line to send" style="flex:1"><button class="btn" id="bleSend">Send</button></div>
       <div class="console" id="events" style="padding-top:6px"></div>
     </section>
@@ -343,7 +352,7 @@ function apply(m) {
   S.n++;
   if (m.vt !== undefined && m.t !== "pin" && m.t !== "dac") S.vt = Math.max(S.vt, m.vt);
   switch (m.t) {
-    case "hello": S.hello = m; for (const p of m.parts || []) { S.inputs[p.name] = { ...(p.values || {}) }; } buildParts(); buildBoard(); break;
+    case "hello": S.hello = m; for (const p of m.parts || []) { S.inputs[p.name] = { ...(p.values || {}) }; } buildParts(); buildBoard(); netBoxes(m); break;
     case "tick": S.vt = m.vt; S.lag = m.lag_s || 0; break;
     case "uart": S.uart.push(m); break;
     case "pin": S.outputs.add(m.pin); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); delete S.pwm[m.pin]; break;
@@ -1021,6 +1030,13 @@ $("mqttSend").onclick = () => {
   const topic = $("mqttTopic").value.trim(); if (!topic) return;
   send({ t: "mqtt", topic, payload: $("mqttPayload").value });
 };
+function netBoxes(m) {   // only the boxes this session can use (live: services and served ports from hello)
+  const sv = m.services || [], live = mode === "live";
+  $("mqttBox").classList.toggle("hidden", !(live && sv.includes("mqtt")));
+  $("stubBox").classList.toggle("hidden", !(live && sv.includes("http")));
+  $("httpBox").classList.toggle("hidden", !(live && (m.served || []).length));
+  $("bleBox").classList.toggle("hidden", !(live && sv.includes("ble")));
+}
 $("httpSend").onclick = () => send({ t: "http", method: $("httpMethod").value, path: $("httpPath").value.trim() || "/", body: $("httpBody").value });
 $("stubSet").onclick = () => send({ t: "http_route", method: "GET", path: $("stubPath").value.trim() || "/", status: +$("stubStatus").value || 200, body: $("stubBody").value });
 $("bleConnect").onclick = () => send({ t: "ble", action: "connect" });
