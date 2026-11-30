@@ -258,6 +258,15 @@ class LiveSession:
         for pin, (mv, at) in last_mv.items():
             self.emit({"t": "dac", "vt": round(at, 6), "pin": pin, "mv": mv})
         for name, m in r.models.items():
+            if hasattr(m, "rows") and hasattr(m, "backlight"):   # character LCD: its text, not pixels
+                with r.parts[name].lock:
+                    lcd = {"rows": m.rows(), "on": bool(m.on), "backlight": m.backlight,
+                           "cursor": [m.ac >= 0x40, m.ac & 0x3F] if m.cursor else None}
+                key = repr(lcd)
+                if self._screens.get(name) != key:
+                    self._screens[name] = key
+                    self.emit(dict(lcd, t="lcd", vt=vt, part=name))
+                continue
             if hasattr(m, "pixels"):
                 with r.parts[name].lock:
                     rows = m.pixels()

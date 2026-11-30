@@ -152,8 +152,15 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if dev not in shown:
                 problems.append(f"{where}.expect.display.device: {dev!r} is not a display part "
                                 f"(display parts: {', '.join(shown) or 'none'})")
-            if not any(k in e["display"] for k in ("powered", "lit", "sha256")):
-                problems.append(f"{where}.expect.display: say what to check: powered, lit {{min, max}} or sha256")
+            if not any(k in e["display"] for k in ("powered", "lit", "sha256", "text", "backlight")):
+                problems.append(f"{where}.expect.display: say what to check: powered, lit {{min, max}}, sha256, text or backlight")
+            if "text" in e["display"]:
+                if specs.get(dev, {}).get("display", {}).get("kind") != "text":
+                    problems.append(f"{where}.expect.display.text: {dev!r} is not a character display")
+                try:
+                    re.compile(e["display"]["text"])
+                except re.error as ex:
+                    problems.append(f"{where}.expect.display.text: not a valid regular expression: {ex}")
         for kind in ("i2c", "spi"):
             if kind not in e:
                 continue

@@ -135,7 +135,9 @@ def test_display_expectation_checks(tmp_path):
     assert problems_for(tmp_path, add({"device": "bme280", "powered": True})) == [
         "steps[3].expect.display.device: 'bme280' is not a display part (display parts: oled)"]
     assert problems_for(tmp_path, add({"device": "oled"})) == [
-        "steps[3].expect.display: say what to check: powered, lit {min, max} or sha256"]
+        "steps[3].expect.display: say what to check: powered, lit {min, max}, sha256, text or backlight"]
+    assert problems_for(tmp_path, add({"device": "oled", "text": "x"})) == [
+        "steps[3].expect.display.text: 'oled' is not a character display"]
 
 
 def test_missing_firmware(tmp_path):

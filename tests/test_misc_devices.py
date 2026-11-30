@@ -222,3 +222,32 @@ def test_hcsr04_echo_width_is_the_round_trip_at_340_m_s():
     assert e["width_ns"] == round(2 * 1.5 / 340 * 1e9) and e["min_high_ns"] == 10_000 and e["delay_ns"] == 200_000
     with pytest.raises(ValueError, match="outside 2..400"):   # the datasheet's 2-400 cm range
         m.set_input("distance_cm", 1)
+
+
+def _lcd_send(m, byte, rs, bl=0x08):
+    out = []
+    for n in (byte >> 4, byte & 15):
+        d = n << 4 | bl | (1 if rs else 0)
+        out += [d | 0x04, d]
+    m.i2c_write(bytes(out))
+
+
+def test_lcd1602_init_text_lines_shift_and_backlight():
+    m = model.load("lcd1602")
+    for n in (3, 3, 3, 2):                                  # initialisation by instruction, single nibbles
+        m.i2c_write(bytes([n << 4 | 0x0C, n << 4 | 0x08]))
+    for c in (0x28, 0x0C, 0x06, 0x01):
+        _lcd_send(m, c, False)
+    for ch in b"Hi\\":                                       # 0x5C is the yen sign in ROM A00
+        _lcd_send(m, ch, True)
+    _lcd_send(m, 0xC0 | 3, False)                           # line 2, column 3
+    for ch in b"ok":
+        _lcd_send(m, ch, True)
+    assert m.text() == "Hi¥" + " " * 13 + "\n   ok" + " " * 11
+    _lcd_send(m, 0x1C, False)                               # display shift right
+    assert m.rows()[0].startswith(" Hi")
+    assert m.backlight
+    m.i2c_write(bytes([0x00]))
+    assert not m.backlight
+    _lcd_send(m, 0x08, False, bl=0)                         # display off: no text
+    assert m.text() == "" and m.lit() == 0

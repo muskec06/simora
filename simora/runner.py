@@ -352,7 +352,11 @@ class Run:
             lit = m.lit(want.get("region"))
             lo, hi = want.get("lit", {}).get("min", 0), want.get("lit", {}).get("max", float("inf"))
             ok = (("powered" not in want or m.on == want["powered"]) and lo <= lit <= hi
-                  and ("sha256" not in want or m.bitmap_sha256() == want["sha256"]))
+                  and ("sha256" not in want or m.bitmap_sha256() == want["sha256"])
+                  and ("text" not in want or (hasattr(m, "text") and re.search(want["text"], m.text()) is not None))
+                  and ("backlight" not in want or getattr(m, "backlight", None) == want["backlight"]))
+            if ok and ("text" in want or "backlight" in want):
+                return True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {m.text()!r}"}
             return (True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {lit} lit pixels"}) if ok else (False, None)
         if "spi" in e:
             spec = e["spi"]
@@ -551,6 +555,8 @@ class Run:
         if "display" in e:
             want, m = e["display"], self.models[e["display"]["device"]]
             shown = f"{'on' if m.on else 'off'}, {m.lit(want.get('region'))} lit pixels"
+            if hasattr(m, "text"):
+                shown = f"{'on' if m.on else 'off'}, backlight {'on' if m.backlight else 'off'}, text {m.text()!r}"
             if "sha256" in want and m.bitmap_sha256() != want["sha256"]:
                 shown += f", picture sha256 {m.bitmap_sha256()[:16]}... (wanted {want['sha256'][:16]}...)"
             return f"{want['device']} shows: {shown}; the firmware may not have written it yet, or wrote another picture"
