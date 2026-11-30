@@ -60,10 +60,19 @@ namespace Antmicro.Renode.Peripherals.I2C
             Ask("SET " + name + " " + value.ToString(CultureInfo.InvariantCulture));
         }
 
+        // Each line ends with " @<virtual ns>" so models can hold their datasheet timing (strict models).
         private string Ask(string line)
         {
             lock(client)
             {
+                if(machine == null)
+                {
+                    EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+                }
+                if(machine != null)
+                {
+                    line += " @" + ((long)machine.LocalTimeSource.ElapsedVirtualTime.TotalMicroseconds * 1000).ToString(CultureInfo.InvariantCulture);
+                }
                 writer.WriteLine(line);
                 var answer = reader.ReadLine();
                 if(answer == null)
@@ -75,6 +84,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
+        private IMachine machine;
         private readonly int readAhead;
         private readonly TcpClient client;
         private readonly StreamReader reader;

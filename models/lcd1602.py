@@ -7,6 +7,9 @@ datasheet's initialisation by instruction), and from then on every byte is two n
 DDRAM: line 1 at 0x00-0x27, line 2 at 0x40-0x67 (2-line mode); a 16-column panel shows 16 addresses from the
 display shift on. Character ROM A00: 0x20-0x7D as ASCII except 0x5C (yen), 0x7E (right arrow), 0x7F (left
 arrow); 0x00-0x07 are the CGRAM characters (drawn as a block here). Reads return the busy flag as 0.
+Strict (default): nothing is taken in the first 40 ms after power-up, and E strobes while clear display or
+return home run (1.52 ms) are dropped, as the controller ignores them; `dropped` counts them. Other
+instructions take 37 us, less than one I2C byte at 100 kHz.
 """
 import sys
 from pathlib import Path
@@ -41,12 +44,17 @@ class Lcd1602(RegisterDevice):
         self.on = False
         self.cursor = self.blink = False
         self.cgram_mode = False
+        self.busy_until = 0.040     # HD44780U: more than 40 ms after VCC rises
+        self.dropped = 0
 
     # --- PCF8574 port ---
     def i2c_write(self, data: bytes):
         for b in data:
             if self.port & E and not b & E and not self.port & RW:   # falling edge of E, write cycle
-                self._nibble(self.port >> 4, bool(self.port & RS))
+                if self.strict and self.now < self.busy_until:
+                    self.dropped += 1
+                else:
+                    self._nibble(self.port >> 4, bool(self.port & RS))
             self.port = b
 
     def i2c_read(self, count: int) -> bytes:
@@ -103,9 +111,11 @@ class Lcd1602(RegisterDevice):
             self.inc, self.shift_on_write = bool(b & 0x02), bool(b & 0x01)
         elif b & 0x02:
             self.ac, self.shift = 0, 0
+            self.busy_until = self.now + 1.52e-3
         elif b & 0x01:
             self.ddram = [0x20] * 0x68
             self.ac, self.shift, self.inc = 0, 0, True
+            self.busy_until = self.now + 1.52e-3
 
     # --- what the panel shows ---
     def rows(self) -> list:

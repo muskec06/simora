@@ -1,0 +1,27 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c): real sensors, so ranges.
+# Wiring: DHT22 data on GPIO4, DHT11 data on GPIO5, each with a pull-up (most modules have one), 3.3 V.
+name: gpio-dht
+seconds: 20
+drivers: [dht]
+expect:
+  - name: both sensors start
+    line: 'VR_SELFTEST DHT PASS'
+    min_count: 2
+  - name: DHT22 plausible, every 2 s
+    line: 'DHT22 (?P<t>-?[0-9.]+) (?P<h>[0-9.]+)'
+    ranges: {t: [-10, 50], h: [5, 100]}
+    min_count: 5
+  - name: DHT11 plausible
+    line: 'DHT11 (?P<t>-?[0-9.]+) (?P<h>[0-9.]+)'
+    ranges: {t: [0, 50], h: [20, 90]}
+    min_count: 5
+  - name: breath on the DHT22 raises the humidity
+    line: 'DHT22 -?[0-9.]+ (?P<h>[0-9.]+)'
+    prompt: Breathe on the DHT22 for a few seconds now.
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+  - 'DHT22 none'

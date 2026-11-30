@@ -56,8 +56,16 @@ def _solve(f, target, lo, hi, increasing):
     return lo
 
 
+OSRS = (0, 1, 2, 4, 8, 16, 16, 16)   # osrs_x codes -> oversampling (0: skipped)
+
+
 class Bme280(RegisterDevice):
+    """Strict timing (the default): a conversion takes t_measure,max = 1.25 + 2.3 T + (2.3 P + 0.575) +
+    (2.3 H + 0.575) ms (BST-BME280-DS002 section 9.1; a skipped measurement adds nothing). Until the first
+    conversion ends the data registers hold their reset values (80h 00h 00h ..., section 5.3); while one runs,
+    status bit 3 (measuring) is set and a forced-mode result appears only when it ends."""
     chip_id = None   # set to answer another id (negative tests); None keeps the YAML reset value
+    DATA_LEN = 8
 
     def on_reset(self):
         cal = struct.pack("<HhhHhhhhhhhh", T[0], T[1], T[2], *P) + bytes([0x00, H1])
@@ -72,8 +80,40 @@ class Bme280(RegisterDevice):
         self.adc = dict(REF_ADC)
         self.inputs = {}
         self._latch()
+        self.conv_end, self.forced, self.measured = None, False, False
+        self.shown = bytes([0x80, 0, 0, 0x80, 0, 0, 0x80, 0][:self.DATA_LEN])
+
+    def t_measure_s(self, ctrl_meas: int) -> float:
+        t, p = OSRS[ctrl_meas >> 5 & 7], OSRS[ctrl_meas >> 2 & 7]
+        h = OSRS[self.regs[self.reg_addr["ctrl_hum"]] & 7] if "ctrl_hum" in self.reg_addr else 0
+        return (1.25 + 2.3 * t + (2.3 * p + 0.575 if p else 0) + (2.3 * h + 0.575 if h else 0)) / 1000
+
+    def _settle(self):
+        a = self.reg_addr["data"]
+        live = bytes(self.regs[a:a + self.DATA_LEN])
+        if self.conv_end is not None and self.now >= self.conv_end:
+            self.shown, self.measured = live, True
+            if self.forced:
+                self.conv_end = None
+        elif self.measured and not self.forced:   # normal mode: every standby period brings a new result
+            self.shown = live
+
+    def on_read(self, addr):
+        if not self.strict:
+            return self.regs[addr]
+        a = self.reg_addr["data"]
+        if a <= addr < a + self.DATA_LEN:
+            self._settle()
+            return self.shown[addr - a]
+        if addr == self.reg_addr["status"]:
+            self._settle()
+            return 0x08 if self.conv_end is not None and self.now < self.conv_end else 0x00
+        return self.regs[addr]
 
     def on_write(self, addr, value):
+        if addr == self.reg_addr["ctrl_meas"] and value & 0x03:   # a conversion starts now
+            self.conv_end = self.now + self.t_measure_s(value)
+            self.forced = (value & 0x03) in (0x01, 0x02)
         if addr == self.reg_addr["reset"] and value == 0xB6:
             self.reset()
         elif addr == self.reg_addr["ctrl_meas"] and (value & 0x03) in (0x01, 0x02):   # forced: one conversion
@@ -112,6 +152,7 @@ class Bme280(RegisterDevice):
 
 class Bmp280(Bme280):
     """BMP280: the BME280 without humidity (no calib26, ctrl_hum or humidity bytes; BST-BMP280-DS001)."""
+    DATA_LEN = 6
 
     def on_reset(self):
         cal = struct.pack("<HhhHhhhhhhhh", T[0], T[1], T[2], *P) + bytes([0x00, 0x00])
@@ -122,6 +163,8 @@ class Bmp280(Bme280):
         self.adc = dict(REF_ADC)
         self.inputs = {}
         self._latch()
+        self.conv_end, self.forced, self.measured = None, False, False
+        self.shown = bytes([0x80, 0, 0, 0x80, 0, 0])
 
     def current_inputs(self) -> dict:
         return {k: v for k, v in super().current_inputs().items() if k != "humidity_pct"}

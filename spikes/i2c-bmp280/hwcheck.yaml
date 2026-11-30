@@ -1,0 +1,18 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring: BMP280 module at 0x77 on the board's I2C pins (SDO high), 3.3 V.
+name: i2c-bmp280
+seconds: 10
+drivers: [bme280]
+expect:
+  - name: the BMP280 answers
+    line: 'VR_SELFTEST BME280 PASS'
+  - name: plausible readings after ready()
+    line: 'BMP (?P<t>-?[0-9.]+) (?P<p>[0-9.]+) no'
+    ranges: {t: [-10, 50], p: [850, 1100]}
+    min_count: 5
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'

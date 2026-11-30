@@ -6,6 +6,8 @@ each 50 us low followed by 26-28 us high for a 0 or 70 us high for a 1, and ends
 Frame: humidity high, humidity low, temperature high, temperature low, checksum = the low 8 bits of their sum.
 DHT22: humidity and temperature in tenths, temperature bit 15 is the sign. DHT11: integral then decimal bytes.
 The engine plays the frame in virtual time (hw/gpio/esp32_gpio.c, wave_check); the model only builds it.
+Strict (default): "the data read is always the last measured value" (AM2302 datasheet): the sensor measures
+after it answered, so a read returns what it measured at the previous read (the first read: at power-up).
 """
 import sys
 from pathlib import Path
@@ -36,8 +38,17 @@ class Dht22(RegisterDevice):
         traw = (0x8000 | -t) if t < 0 else t
         return rh.to_bytes(2, "big") + traw.to_bytes(2, "big")
 
+    latched = None   # strict: the measurement the next frame carries
+
     def frame(self) -> dict:
-        return frame_of(self.data(), self.MIN_LOW_NS)
+        if not self.strict:
+            return frame_of(self.data(), self.MIN_LOW_NS)
+        if self.latched is None:   # measured at power-up
+            self.latched = self.data()
+        return frame_of(self.latched, self.MIN_LOW_NS)
+
+    def frame_sent(self, at: float):
+        self.latched = self.data()   # measured right after answering: the next read carries it
 
 
 class Dht11(Dht22):

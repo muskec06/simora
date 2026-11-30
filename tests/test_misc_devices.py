@@ -234,6 +234,7 @@ def _lcd_send(m, byte, rs, bl=0x08):
 
 def test_lcd1602_init_text_lines_shift_and_backlight():
     m = model.load("lcd1602")
+    m.strict = False
     for n in (3, 3, 3, 2):                                  # initialisation by instruction, single nibbles
         m.i2c_write(bytes([n << 4 | 0x0C, n << 4 | 0x08]))
     for c in (0x28, 0x0C, 0x06, 0x01):
@@ -262,3 +263,19 @@ def test_bmp280_is_a_bme280_without_humidity():
     assert abs(t - 21.5) < 0.01 and abs(p - 95000) < 2
     assert "humidity_pct" not in m.current_inputs()
     assert 0xE1 not in m.access and 0xF2 not in m.access   # no humidity calibration or ctrl_hum
+
+
+def test_lcd1602_strict_drops_strobes_while_busy():
+    m = model.load("lcd1602")
+    m.i2c_write(bytes([0x3C, 0x38]))          # 10 ms after power-up: ignored
+    assert m.dropped == 1
+    m.now = 0.05
+    for n in (3, 3, 3, 2):
+        m.i2c_write(bytes([n << 4 | 0x0C, n << 4 | 0x08]))
+    for c in (0x28, 0x0C, 0x06, 0x01):
+        _lcd_send(m, c, False)
+    _lcd_send(m, ord("A"), True)              # still inside the 1.52 ms of clear: both nibbles dropped
+    assert m.dropped == 3 and m.text().strip() == ""
+    m.now += 1.6e-3
+    _lcd_send(m, ord("B"), True)
+    assert m.text().startswith("B")

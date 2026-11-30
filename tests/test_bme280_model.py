@@ -11,6 +11,7 @@ from simora import model  # noqa: E402
 
 def new(**attrs):
     m = model.load("bme280")
+    m.strict = False   # register math only; the conversion timing has its own test
     for k, v in attrs.items():
         setattr(m, k, v)
     m.reset()
@@ -76,3 +77,21 @@ def test_negative_twin_wrong_chip_id():
     m = new(chip_id=0x58)
     m.i2c_write(bytes([0xD0]))
     assert m.i2c_read(1) == bytes([0x58])
+
+
+def test_strict_timing_reset_values_and_conversion_time():
+    m = model.load("bme280")
+    rd = lambda a, n: (m.i2c_write(bytes([a])), m.i2c_read(n))[1]
+    assert rd(0xF7, 8) == bytes([0x80, 0, 0, 0x80, 0, 0, 0x80, 0])     # before the first conversion
+    m.now = 1.0
+    m.i2c_write(bytes([0xF2, 0x01]))
+    m.i2c_write(bytes([0xF4, 0x25]))                                   # forced, T x1, P x1, H x1
+    t_ms = 1.25 + 2.3 + 2.875 + 2.875                                  # t_measure,max (section 9.1)
+    assert abs(m.t_measure_s(0x25) * 1000 - t_ms) < 1e-9
+    m.now = 1.0 + t_ms / 1000 - 1e-6
+    assert rd(0xF3, 1) == b"\x08" and rd(0xF7, 2) == b"\x80\x00"     # still measuring
+    m.now = 1.0 + t_ms / 1000
+    assert rd(0xF3, 1) == b"\x00" and rd(0xF7, 2) != b"\x80\x00"
+    m.set_input("temperature_c", 40)
+    before = rd(0xFA, 3)
+    assert rd(0xFA, 3) == before                                        # forced: held until the next conversion

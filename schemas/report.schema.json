@@ -190,6 +190,13 @@
           }
         }
       }
+    },
+    "timing_violations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "strict models: per part, bus events the part ignored because they came too early (an LCD strobe during clear)"
     }
   }
 }

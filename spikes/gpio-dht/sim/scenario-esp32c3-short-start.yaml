@@ -8,7 +8,7 @@ board:
     - {name: room, model: dht11, bus: pin, pin: GPIO4}
     - {name: shed, model: dht11, bus: pin, pin: GPIO5}
 firmware: ../.pio/build/esp32c3/firmware.elf
-timeout: 4s
+timeout: 6s
 steps:
-  - expect: {uart: 'VR_SELFTEST DHT FAIL', within: 3s}
+  - expect: {uart: 'VR_SELFTEST DHT FAIL', within: 4s}   # one retry 2 s later
   - expect: {uart: 'DHT missing', within: 1s}

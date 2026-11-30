@@ -153,6 +153,13 @@ class Run:
         again, so the firmware sees a rising edge per sample."""
         for m in self.models.values():   # models that follow time (an RTC) read the clock here
             m.now = self.vt
+        if hasattr(self.engine, "read_waves"):   # a frame went out: the sensor measures for the next read
+            for pin, at in self.engine.read_waves():
+                for part, ppin in self.pin_parts:
+                    if ppin == pin and hasattr(self.models[part], "frame_sent"):
+                        with self.parts[part].lock:
+                            self.models[part].frame_sent(at)
+                            self.parts[part].dirty = True
         for part, pin in self.pin_parts:   # an input changed: the next frame carries the new value
             if self.parts[part].dirty:
                 self._arm(part, pin)
@@ -183,6 +190,7 @@ class Run:
         spi = {}
         for p in self.board.get("parts", []):
             m = model.load(p["model"])
+            m.strict = not self.board.get("lenient", False)
             for k, v in (p.get("set") or {}).items():
                 m.set_input(k, v)
             self.models[p["name"]] = m
@@ -858,6 +866,8 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     report.update(engine=getattr(r, "engine_version", None), **({"displays": displays} if displays else {}), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
                   models={k: m.spec.get("version") for k, m in r.models.items()},
+                  **({"timing_violations": tv} if (tv := {k: m.dropped for k, m in r.models.items()
+                                                          if getattr(m, "dropped", 0)}) else {}),
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
                      if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
                   **cpu, **({"realtime_lag_max_s": round(r.rt_lag, 3)} if getattr(r, "realtime", False) else {}),

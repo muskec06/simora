@@ -34,6 +34,7 @@ def measure(d):
 
 def test_same_readings_default():
     a, b = labwired.load("bme280"), mload("bme280")
+    b.strict = False   # compensation only
     b.set_input("temperature_c", 25); b.set_input("humidity_pct", 50); b.set_input("pressure_pa", 101325)
     ra, rb = measure(a), measure(b)
     assert ra == (25.0, 1013, 50)
@@ -43,6 +44,7 @@ def test_same_readings_default():
 @pytest.mark.parametrize("t,h", [(-10, 20), (0, 90), (37.5, 35)])
 def test_same_readings_moved(t, h):
     a, b = labwired.load("bme280"), mload("bme280")
+    b.strict = False   # compensation only
     a.inputs.update(temperature=t, humidity=h); a._derive()
     b.set_input("temperature_c", t); b.set_input("humidity_pct", h)
     ra, rb = measure(a), measure(b)

@@ -1,5 +1,7 @@
 // Simora firmware: Verino's Bme280 driver on a BMP280 (id 58h, no humidity) at 0x77.
-// Once a second: "BMP <t C> <p hPa> <humidity: yes|no>".
+// Once a second, a forced conversion: "EARLY <t C>" read at once (too soon: the conversion takes about 6.4 ms,
+// so a strict model, like the chip, still shows the previous result), then "BMP <t C> <p hPa> <humidity: yes|no>"
+// after ready().
 #include <verino.h>
 #include <bme280.h>
 
@@ -20,6 +22,11 @@ VR_APP() {
   vr::Every tick{1000};
   for (;;) {
     if (!tick) continue;
+    if (!baro.trigger()) continue;
+    auto early = baro.read();
+    while (!baro.ready()) {
+    }
+    if (early) vr::log::info("EARLY %.1f", early->temperature_c);
     if (auto m = baro.read())
       vr::log::info("BMP %.1f %.1f %s", m->temperature_c, m->pressure_pa / 100, baro.has_humidity() ? "yes" : "no");
   }

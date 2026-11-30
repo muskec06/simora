@@ -86,3 +86,11 @@ def test_two_pin_sensor_gets_both_pins():
     assert "SONAR_TRIG = " in w["pins_h"] and "SONAR_ECHO = " in w["pins_h"]
     got = {(x["part"], x["pin"]): x["board"] for x in w["wires"]}
     assert got[("sonar", "TRIG")] == q["pins"]["trig"] and got[("sonar", "VCC")] == "5V"
+
+
+@need_verino
+def test_five_volt_parts_get_a_note():
+    w = resolve_parts("esp32c3", [{"name": "sonar", "module": "generic_hcsr04", "model": "hcsr04"},
+                                  {"name": "lcd", "module": "generic_lcd1602", "model": "lcd1602"}])
+    assert any(n.startswith("sonar: the HC-SR04 runs on 5 V") for n in w["notes"])
+    assert any(n.startswith("lcd: an LCD backpack") for n in w["notes"])

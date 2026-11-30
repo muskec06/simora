@@ -1,0 +1,21 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring: LCD1602 I2C backpack at 0x27 on the board's I2C pins; check that its pull-ups do not go to 5 V
+# (or use a level shifter): ESP32 and STM32 pins are 3.3 V.
+name: i2c-lcd
+seconds: 8
+drivers: [lcd1602]
+expect:
+  - name: the backpack answers
+    line: 'VR_SELFTEST LCD1602 PASS'
+  - name: the counter runs
+    line: 'LCD [0-9]+'
+    min_count: 5
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - Line 1 shows "Hello, Simora!" and line 2 counts up once a second (adjust the contrast pot if blank).
+  - After the count reaches 3 the backlight goes off.

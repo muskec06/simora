@@ -207,7 +207,7 @@ class Qemu:
         self.sock.settimeout(60)
         self.f = self.sock.makefile("rw")
         self._events, self._dac, self._ack, self._refused = [], [], threading.Event(), False
-        self._pwm = []
+        self._pwm, self._waves = [], []
         self._elock = threading.Lock()
         if gl:
             try:
@@ -255,6 +255,9 @@ class Qemu:
             elif len(parts) == 4 and parts[0] == "D":   # DAC output: pin, mV, virtual ns
                 with self._elock:
                     self._dac.append((f"GPIO{parts[1]}", int(parts[2]), int(parts[3]) / 1e9))
+            elif len(parts) == 3 and parts[0] == "w":   # a pin sensor's frame went out: pin, virtual ns
+                with self._elock:
+                    self._waves.append((f"GPIO{parts[1]}", int(parts[2]) / 1e9))
 
     schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time, sent any time before
 
@@ -269,6 +272,12 @@ class Qemu:
             raise EngineError(f"QEMU did not take the level of {name}")
         if self._refused:
             raise EngineError(f"QEMU refused the level of {name} (more than 256 timed inputs in the scenario?)")
+
+    def read_waves(self) -> list:
+        """(pin, at_s) of armed frames that went out since the last call (a DHT answered a start signal)."""
+        with self._elock:
+            out, self._waves = self._waves, []
+        return out
 
     def arm_echo(self, trig: str, echo: str, e: dict):
         """Arms an echo pulse: when the firmware ends a high pulse of e["min_high_ns"] on trig, echo goes high

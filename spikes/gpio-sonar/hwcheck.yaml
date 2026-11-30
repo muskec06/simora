@@ -1,0 +1,23 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring: HC-SR04 at 5 V, TRIG on GPIO4, ECHO on GPIO5 through a divider (for example 1 k / 2 k) to 3.3 V levels.
+name: gpio-sonar
+seconds: 15
+drivers: [hcsr04]
+expect:
+  - name: the module answers
+    line: 'VR_SELFTEST HC-SR04 PASS'
+  - name: plausible distances, 5 per second
+    line: 'SONAR (?P<cm>[0-9.]+)'
+    ranges: {cm: [2, 400]}
+    min_count: 20
+  - name: a hand in front of it
+    line: 'SONAR (?P<cm>[0-9.]+)'
+    prompt: Hold your hand about 10 cm in front of the sensor now.
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - With the hand at about 10 cm the readings are between 8 and 12 cm.

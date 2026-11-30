@@ -27,7 +27,12 @@ class ModelServer:
                     pending = None
 
                 for raw in self.rfile:
-                    cmd, _, rest = raw.decode().strip().partition(" ")
+                    text = raw.decode().strip()
+                    if " @" in text:   # engine's virtual time of this bus event, in ns (strict models)
+                        text, _, ns = text.rpartition(" @")
+                        with outer.lock:
+                            outer.model.now = max(outer.model.now, int(ns) / 1e9)
+                    cmd, _, rest = text.partition(" ")
                     answer = "OK"
                     with outer.lock:
                         if cmd != "R":
@@ -114,7 +119,9 @@ class SpiBusServer:
 
             def handle(self):
                 for raw in self.rfile:
-                    cmd, _, rest = raw.decode().strip().partition(" ")
+                    text = raw.decode().strip()
+                    text = text.rpartition(" @")[0] if " @" in text else text   # no SPI timing yet
+                    cmd, _, rest = text.partition(" ")
                     with outer.lock:
                         if cmd == "C":
                             pin, _, level = rest.partition(" ")

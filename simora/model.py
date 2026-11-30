@@ -34,6 +34,9 @@ class RegisterDevice:
         self.now = 0.0           # virtual seconds, set by the runner before every slice
         self.lines = {}          # output line name -> level (interrupt / data-ready pins), see spec "lines"
         self._line_sent = {}
+        # strict: the model keeps the datasheet timing a real part keeps (conversion times, busy periods,
+        # stale data before the first conversion). The runner turns it off for boards marked lenient.
+        self.strict = True
         self.reset()
 
     # --- hooks for behaviour classes ---

@@ -1,0 +1,18 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring: MPU-6050 module (GY-521 or similar) at 0x69 (AD0 high) on the board's I2C pins, lying flat.
+name: i2c-mpu6050
+seconds: 10
+drivers: [mpu6050]
+expect:
+  - name: the MPU-6050 answers
+    line: 'VR_SELFTEST MPU6050 PASS'
+  - name: lying flat, at rest
+    line: 'MPU (?P<ax>-?[0-9]+) (?P<ay>-?[0-9]+) (?P<az>-?[0-9]+) (?P<gx>-?[0-9]+) (?P<gy>-?[0-9]+) (?P<gz>-?[0-9]+) (?P<t>-?[0-9.]+)'
+    ranges: {ax: [-200, 200], ay: [-200, 200], az: [800, 1200], gx: [-10000, 10000], gy: [-10000, 10000], gz: [-10000, 10000], t: [0, 60]}
+    min_count: 5
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'

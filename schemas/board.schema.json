@@ -204,6 +204,10 @@
           }
         }
       }
+    },
+    "lenient": {
+      "type": "boolean",
+      "description": "models skip their datasheet timing (conversion times, busy periods); default false: strict, as the parts behave on a board"
     }
   },
   "allOf": [

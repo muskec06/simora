@@ -1,5 +1,5 @@
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 7fd5de3..ac16dfd 100644
+index 7fd5de3..678d900 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -191,6 +191,18 @@ void esp32_gpio_signal_out(int signal, int level, int64_t ns)
@@ -21,7 +21,7 @@ index 7fd5de3..ac16dfd 100644
  int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
  {
      int n = 0;
-@@ -202,6 +214,67 @@ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
+@@ -202,6 +214,72 @@ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
      return n;
  }
  
@@ -56,6 +56,11 @@ index 7fd5de3..ac16dfd 100644
 +    TZ_AT(0, w->end_low);
 +    TZ_AT(1, 0);
 +#undef TZ_AT
++    if (qemu_chr_fe_backend_connected(&s->chr)) {   /* "w <pin> <ns>": the frame went out (strict DHT models) */
++        char buf[48];
++        int n = snprintf(buf, sizeof(buf), "w %d %" PRId64 "\n", i, now);
++        qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
++    }
 +    sched_fire(s);   /* re-arms the timer for the earliest entry */
 +}
 +
@@ -89,7 +94,7 @@ index 7fd5de3..ac16dfd 100644
  /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
  static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
  {
-@@ -224,6 +297,8 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
+@@ -224,6 +302,8 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
          }
          bool driven = (s->enable >> i) & 1;
          bool was_driven = (old_en >> i) & 1;
@@ -98,7 +103,7 @@ index 7fd5de3..ac16dfd 100644
          if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1))) {
              report(s, i, now);
          }
-@@ -418,6 +493,46 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
+@@ -418,6 +498,46 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
              qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
              continue;
          }
@@ -157,6 +162,28 @@ index 85d6be4..694ccf5 100644
  i2c_ss.add(when: 'CONFIG_PCA954X', if_true: files('i2c_mux_pca954x.c'))
  i2c_ss.add(when: 'CONFIG_PMBUS', if_true: files('pmbus_device.c'))
  i2c_ss.add(when: 'CONFIG_BCM2835_I2C', if_true: files('bcm2835_i2c.c'))
+diff --git a/hw/i2c/simora_i2c_bridge.c b/hw/i2c/simora_i2c_bridge.c
+index 6b912db..8a9d41d 100644
+--- a/hw/i2c/simora_i2c_bridge.c
++++ b/hw/i2c/simora_i2c_bridge.c
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "qemu/timer.h"
+ #include "qemu/log.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties-system.h"
+@@ -41,7 +42,8 @@ struct SimoraI2CBridge {
+ static bool bridge_ask(SimoraI2CBridge *s, const char *line, char *ans, size_t ans_size)
+ {
+     char buf[256];
+-    int len = snprintf(buf, sizeof(buf), "%s\n", line);   /* one write: a split line waits for an ACK */
++    /* " @<virtual ns>": the model keeps its datasheet timing (Simora strict models) */
++    int len = snprintf(buf, sizeof(buf), "%s @%" PRId64 "\n", line, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+     if (qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, len) != len) {
+         qemu_log_mask(LOG_GUEST_ERROR, "simora-i2c-bridge: model not reachable\n");
+         return false;
 diff --git a/hw/misc/esp32c3_rtc_cntl.c b/hw/misc/esp32c3_rtc_cntl.c
 index 14c045c..f302945 100644
 --- a/hw/misc/esp32c3_rtc_cntl.c
