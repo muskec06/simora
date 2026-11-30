@@ -27,13 +27,13 @@ TEMPLATES = Path(__file__).parent / "web" / "templates"
 # name the parts use, and the pins the page traces and offers as buttons.
 BOARDS = {
     "esp32c3": {"label": "ESP32-C3 DevKitM", "env": "esp32c3", "board": {"engine": "qemu", "machine": "esp32c3"},
-                "i2c": "i2c0", "watch": ["GPIO3", "GPIO8", "GPIO9"], "verino": "esp32-c3-devkitm-1"},
+                "i2c": "i2c0", "watch": ["GPIO3", "GPIO8", "GPIO9"], "verino": "esp32-c3-devkitm-1", "i2c_pins": ("GPIO4", "GPIO5")},
     "esp32": {"label": "ESP32 DevKit", "env": "esp32", "board": {"engine": "qemu", "machine": "esp32"},
-              "i2c": "i2c0", "watch": ["GPIO0", "GPIO18", "GPIO25"], "verino": "esp32dev"},
+              "i2c": "i2c0", "watch": ["GPIO0", "GPIO18", "GPIO25"], "verino": "esp32dev", "i2c_pins": ("GPIO21", "GPIO22")},
     "blackpill": {"label": "BlackPill F411", "env": "blackpill",
                   "board": {"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1",
                             "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
-                  "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce"},
+                  "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce", "i2c_pins": ("PB7", "PB6")},
 }
 DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"temperature_c": 23.4, "humidity_pct": 48}},
                  {"name": "oled", "model": "ssd1306", "address": 0x3C}]
@@ -68,10 +68,89 @@ def write_project(files: dict, dest: Path):
         (dest / rel).write_text(text)
 
 
-def session_file(board_id: str, parts: list, firmware: Path, dest: Path) -> Path:
+def pin_id(pin: str) -> int:
+    """Verino's PinId: the GPIO number on ESP, port * 16 + pin on STM32 (PC13 = 45)."""
+    if pin.startswith("GPIO"):
+        return int(pin[4:])
+    if re.fullmatch(r"P[A-K]\d{1,2}", pin):
+        return (ord(pin[1]) - ord("A")) * 16 + int(pin[2:])
+    raise ValueError(f"pin {pin!r}: GPIO<n> or P<port><n>")
+
+
+def resolve_parts(board_id: str, parts: list) -> dict:
+    """The page's or the assistant's parts -> bus parts, gpio parts with pins, notes and include/pins.h.
+    A part is {name, model, address} (a chip), {name, module[, address]} (a breakout from the catalog) or
+    {name, type[, pin]} (a simple part; Verino's pin solver picks a missing pin on ESP boards).
+    The board's own LEDs and buttons are added as gpio parts."""
+    from . import gpioparts, hwcatalog
+    b = BOARDS[board_id]
+    mods = {m["id"]: m for m in hwcatalog.modules()}
+    bus, gpio, names = [], [], set()
+    for p in parts:
+        name = p.get("name")
+        if not name or not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in names:
+            raise ValueError(f"part name {name!r}: lower case, unique")
+        names.add(name)
+        if "type" in p:
+            gpio.append({k: p[k] for k in ("name", "type", "pin", "params") if p.get(k) is not None})
+            why = gpioparts.check(dict(gpio[-1], pin=gpio[-1].get("pin") or "?"))
+            if why:
+                raise ValueError(why)
+        elif "module" in p:
+            m = mods.get(p["module"])
+            if not m:
+                raise ValueError(f"part {name}: unknown module {p['module']!r}")
+            addr = p.get("address", m["address"])
+            if m["bus"] == "i2c" and addr != m["address"] and addr not in m["address_options"]:
+                raise ValueError(f"part {name}: {m['name']} answers on {m['address']:#04x}"
+                                 + "".join(f" or {a:#04x} ({how})" for a, how in m["address_options"].items()))
+            q = {"name": name, "model": m["model"], "address": addr}
+            if p.get("set"):
+                q["set"] = p["set"]
+            bus.append(q)
+        else:
+            bus.append(p)
+    for o in hwcatalog.onboard_parts(b["verino"]):
+        if o["name"] not in names and all(g.get("pin") != o["pin"] for g in gpio):
+            gpio.append(o)
+    notes = []
+    sda, scl = (hwcatalog.gpio_num(x) for x in b["i2c_pins"])
+    if sda is None and any(not g.get("pin") for g in gpio):
+        missing = ", ".join(g["name"] for g in gpio if not g.get("pin"))
+        raise ValueError(f"pick a pin for {missing}: automatic wiring covers the ESP boards for now")
+    if sda is not None and any(not g.get("onboard") for g in gpio):   # ESP: the solver also checks given pins
+        try:
+            wired, notes = hwcatalog.wire(b["verino"], {"i2c_sda": ("i2c_sda", sda), "i2c_scl": ("i2c_scl", scl)},
+                                          [g for g in gpio if not g.get("onboard")])
+        except SystemExit as e:   # the solver's own message: no free pin, pin not capable, ...
+            raise ValueError(str(e)) from None
+        byname = {w["name"]: w for w in wired}
+        gpio = [byname.get(g["name"], g) for g in gpio]
+    used = {b["i2c_pins"][0]: "I2C SDA", b["i2c_pins"][1]: "I2C SCL"}
+    for g in gpio:
+        if g["pin"] in used:
+            raise ValueError(f"part {g['name']}: {g['pin']} is already {used[g['pin']]}")
+        used[g["pin"]] = g["name"]
+    lines = ["// Generated by Simora from the workbench parts (pins chosen by Verino's pin solver). Do not edit.",
+             "#pragma once", "#include <verino.h>", "", "namespace pins {",
+             f"constexpr vr::PinId I2C_SDA = {pin_id(b['i2c_pins'][0])};   // {b['i2c_pins'][0]}",
+             f"constexpr vr::PinId I2C_SCL = {pin_id(b['i2c_pins'][1])};   // {b['i2c_pins'][1]}"]
+    for g in gpio:
+        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {g['type']} on {g['pin']}"
+                     + (", on the board" if g.get("onboard") else ""))
+    for p in bus:
+        if p.get("address") is not None:
+            lines.append(f"constexpr uint8_t {p['name'].upper()}_ADDR = {p['address']:#04x};   // {p['model']}")
+    lines += ["}  // namespace pins", ""]
+    return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines)}
+
+
+def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None) -> Path:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
     board["parts"] = [dict(p, bus=p.get("bus") or b["i2c"]) for p in parts]
+    if gpio:
+        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "params") if k in g} for g in gpio]
     spec = {"board": board, "firmware": str(firmware), "live": True}
     path = dest / "session.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))
@@ -98,7 +177,11 @@ class Bench:
             await self.stop_session()
             if board_id not in BOARDS:
                 return {"ok": False, "error": f"unknown board {board_id!r}; boards: {', '.join(BOARDS)}"}
-            write_project(files or {}, self.out / "project")   # ValueError for files it does not take
+            wiring = resolve_parts(board_id, DEFAULT_PARTS if parts is None else parts)
+            self.put(dict(wiring, t="wiring", board=board_id))
+            files = dict(files or {})
+            files["include/pins.h"] = wiring["pins_h"]
+            write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
             r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"],
                                         self.out / "firmware", base=BASE)
@@ -106,8 +189,7 @@ class Bench:
                       "compiled": r["compiled"], "log_tail": r["log_tail"][-12:]})
             if not r["ok"]:
                 return {"ok": False, "build_log_tail": r["log_tail"][-25:]}
-            parts = DEFAULT_PARTS if parts is None else parts
-            spec = session_file(board_id, parts, self.out / "firmware" / "firmware.elf", self.out)
+            spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"])
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
@@ -139,6 +221,22 @@ class Bench:
     async def tool_driver_api(self, name: str):
         from .agent import driver_header
         return driver_header(name)
+
+    async def tool_list_modules(self):
+        from .hwcatalog import modules
+        return [{k: m[k] for k in ("id", "name", "model", "bus", "address", "address_options")} for m in modules()]
+
+    async def tool_wire(self, board: str, parts: list):
+        if board not in BOARDS:
+            return f"error: unknown board {board!r}"
+        w = resolve_parts(board, parts)
+        return {"pins_h": w["pins_h"], "notes": w["notes"]}
+
+    async def tool_part_input(self, part: str, value: float):
+        if not self.sess:
+            return "error: no session running"
+        self.sess.part(part, value)
+        return {"serial_next_1s": await self.wait_vt(1.0)}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list):
         self.put({"t": "project", "board": board, "files": {"src/app.cpp": app_cpp}, "parts": parts})
@@ -225,6 +323,11 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                 continue
             if m.get("t") == "build_run":
                 spawn(build_run(m))
+            elif m.get("t") == "wire":
+                try:
+                    put(dict(resolve_parts(m.get("board"), m.get("parts") or []), t="wiring", board=m.get("board")))
+                except (ValueError, KeyError) as ex:
+                    put({"t": "error", "error": f"wiring: {ex}"})
             elif m.get("t") == "chat":
                 put({"t": "chat", "role": "user", "text": str(m.get("text", ""))[:4000]})
                 spawn(agent.ask(str(m.get("text", ""))[:4000]))

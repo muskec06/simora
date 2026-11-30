@@ -73,3 +73,59 @@ def module_problem(m: dict, buses: dict) -> str | None:
             if int(a) not in allowed:
                 return f"address {int(a):#04x} is not one model {m['chip']} answers on {sorted(allowed)}"
     return None
+
+
+# --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
+ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "button": "input",
+        "pir": "input", "pot": "adc", "ldr": "adc"}
+
+
+def _pins_module():
+    import importlib.util
+    import sys
+    if "verino_pins" in sys.modules:
+        return sys.modules["verino_pins"]
+    root = verino_dir()
+    if root is None:
+        raise RuntimeError("auto-wiring needs Verino's tools/pins.py (VERINO_DIR)")
+    spec = importlib.util.spec_from_file_location("verino_pins", root / "tools" / "pins.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["verino_pins"] = mod   # dataclasses look their module up there
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def gpio_num(pin) -> int | None:
+    s = str(pin)
+    return int(s[4:]) if s.startswith("GPIO") and s[4:].isdigit() else None
+
+
+def wire(verino_board: str, locked: dict, parts: list) -> tuple[list, list]:
+    """Pins for gpio parts that have none. locked: name -> GPIO number already in use (the I2C pins);
+    parts with a pin keep it. Returns (parts with pins, notes). ESP boards only: Verino's solver."""
+    pins = _pins_module()
+    board = pins.load_board(verino_board)    # SystemExit for a board the solver does not handle
+    devices = [{"name": n, "role": r, "gpio": g} for n, (r, g) in locked.items()]
+    for p in parts:
+        d = {"name": p["name"], "role": ROLE[p["type"]]}
+        if p["type"] in ("buzzer", "servo"):
+            d["hz"] = 50 if p["type"] == "servo" else 2000
+        if p.get("pin"):
+            d["gpio"] = gpio_num(p["pin"])
+        devices.append(d)
+    res = {a.name: a for a in pins.solve(board, devices, wifi=False)}
+    out = [dict(p, pin=f"GPIO{res[p['name']].gpio}") for p in parts]
+    notes = [f"{a.name}: {n}" for a in res.values() for n in a.notes]
+    return out, notes
+
+
+def onboard_parts(verino_board: str) -> list:
+    """The board's own LEDs and buttons as gpio parts (a WS2812 is drawn from its data stream instead)."""
+    b = board_data(verino_board) or {}
+    out = []
+    for d in b.get("onboard", []):
+        if d["part"] in ("led", "button"):
+            pin = d["pin"] if isinstance(d["pin"], str) else f"GPIO{d['pin']}"
+            out.append({"name": d["name"].lower().replace(" ", "_"), "type": d["part"], "pin": pin,
+                        "params": {"active": d["active"]}, "onboard": True})
+    return out

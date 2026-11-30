@@ -1,0 +1,52 @@
+"""Workbench parts -> pins (S3-04b step 4): modules, simple parts, Verino's pin solver, include/pins.h."""
+import pytest
+
+from simora import hwcatalog
+from simora.agent import TOOLS
+from simora.app import Bench, pin_id, resolve_parts
+
+need_verino = pytest.mark.skipif(hwcatalog.verino_dir() is None, reason="no Verino checkout (VERINO_DIR)")
+
+
+def test_pin_ids():
+    assert (pin_id("GPIO9"), pin_id("PA0"), pin_id("PB7"), pin_id("PC13")) == (9, 0, 23, 45)
+    with pytest.raises(ValueError):
+        pin_id("D4")
+
+
+@need_verino
+def test_solver_wires_esp_parts_and_pins_h_names_them():
+    w = resolve_parts("esp32c3", [{"name": "env", "module": "adafruit_bme280", "address": 0x76},
+                                  {"name": "lamp", "type": "led"}, {"name": "knob", "type": "pot"}])
+    pins = {g["name"]: g["pin"] for g in w["gpio"]}
+    assert pins["boot"] == "GPIO9"                                  # the board's own button
+    assert pins["lamp"] not in ("GPIO4", "GPIO5", "GPIO9") and pins["knob"] in {f"GPIO{n}" for n in range(5)}
+    assert w["bus"] == [{"name": "env", "model": "bme280", "address": 0x76}]
+    assert "constexpr vr::PinId LAMP = " in w["pins_h"] and "ENV_ADDR = 0x76" in w["pins_h"]
+
+
+@need_verino
+def test_stm32_keeps_given_pins_and_adds_board_parts():
+    w = resolve_parts("blackpill", [{"name": "lamp", "type": "led", "pin": "PB0"}])
+    assert {(g["name"], g["pin"]) for g in w["gpio"]} == {("lamp", "PB0"), ("led", "PC13"), ("key", "PA0")}
+    assert "LED = 45;" in w["pins_h"]
+
+
+@need_verino
+@pytest.mark.parametrize("board, parts, error", [
+    ("esp32", [{"name": "x", "module": "adafruit_bme280", "address": 0x40}], "answers on 0x77 or 0x76"),
+    ("esp32", [{"name": "x", "module": "nope"}], "unknown module"),
+    ("blackpill", [{"name": "x", "type": "led"}], "pick a pin"),
+    ("blackpill", [{"name": "x", "type": "led", "pin": "PB7"}], "already I2C SDA"),
+    ("esp32", [{"name": "x", "type": "led"}, {"name": "x", "type": "pot"}], "unique"),
+    ("esp32", [{"name": "x", "type": "lamp"}], "not one of"),
+    ("esp32c3", [{"name": "x", "type": "led", "pin": "GPIO20"}], "UART"),
+])
+def test_wiring_refusals(board, parts, error):
+    with pytest.raises(ValueError, match=error):
+        resolve_parts(board, parts)
+
+
+def test_every_assistant_tool_is_a_bench_method():
+    for t in TOOLS:
+        assert hasattr(Bench, "tool_" + t["name"]), t["name"]

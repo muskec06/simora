@@ -33,9 +33,15 @@ Verino (C++17, namespace vr, no heap, no exceptions). An app is one file, src/ap
 STM32 pins are numbers: port * 16 + n (PA0 = 0, PB7 = 23, PC13 = 45). ESP32 pins are GPIO numbers.
 Use the driver's own API exactly: call driver_api(name) before using a driver you have not read.
 
-Workflow: call board_info for the board (pins, I2C bus, template); write the whole app; call build_and_run
-with the app and the parts (each part: name, model, address); read the serial output it returns. If the
-build fails, fix the code and build again. If the output shows a problem, fix it. Use set_input to show the
+Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
+{name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
+{name, type} with type led, relay, buzzer, servo, button, pir, pot or ldr. Do not choose pins for simple
+parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
+pins::LAMP, pins::I2C_SDA, pins::ENV_ADDR). The board's own LED and button are in pins.h too.
+
+Workflow: call board_info for the board (pins, I2C bus, template); list the parts and call wire; write the
+whole app; call build_and_run with the app and the same parts; read the serial output it returns. If the
+build fails, fix the code and build again. If the output shows a problem, fix it. Use set_input (sensors) or part_input (button 1/0, pir 1/0, pot 0..1, ldr lux) to show the
 device reacting (for example a hotter temperature). Keep replies short: what you built, what it shows, what
 the user can try in the page (sliders, buttons). Never invent pins: take them from board_info."""
 
@@ -52,9 +58,19 @@ TOOLS = [
          "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
-             "name": {"type": "string"}, "model": {"type": "string"}, "address": {"type": "integer"},
-             "set": {"type": "object"}}, "required": ["name", "model", "address"]}}},
+             "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr"]},
+             "address": {"type": "integer"}, "set": {"type": "object"}}, "required": ["name"]}}},
          "required": ["board", "app_cpp", "parts"]}},
+    {"name": "list_modules", "description": "Breakout modules users buy (Adafruit BME280, 128x64 OLED, ...): id, chip model, bus, default address and the jumper options; plus a generic breakout per model.",
+     "input_schema": {"type": "object", "properties": {}}},
+    {"name": "wire", "description": "Chooses pins for the parts with Verino's pin solver and returns include/pins.h (the names to use in the app) and notes. build_and_run writes the same pins.h.",
+     "input_schema": {"type": "object", "properties": {
+         "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
+         "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["board", "parts"]}},
+    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux; returns the serial output after it.",
+     "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"}},
+                      "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},
                                                        "value": {"type": "number"}}, "required": ["part", "input", "value"]}},

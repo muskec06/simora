@@ -146,7 +146,14 @@ footer .right { margin-left: auto; }
 .drawer select, .drawer input[type=text] { height: 30px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: var(--text); padding: 0 8px; font: 12px var(--mono); outline: none; }
 .drawer select:focus, .drawer input[type=text]:focus { border-color: rgba(34,211,238,.5); }
 .drawer .parts-edit { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
-.prow { display: grid; grid-template-columns: 1fr 1.2fr 80px 30px; gap: 6px; align-items: center; }
+.prow { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr) 104px 30px; gap: 6px; align-items: center; }
+.prow .k { color: var(--muted); font-family: var(--mono); font-size: 11px; padding-left: 4px; }
+.wiring .wl { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.wchip { font-family: var(--mono); font-size: 11px; padding: 3px 7px; border-radius: 999px; border: 1px solid #1d4b55; background: rgba(34,211,238,.07); color: var(--muted); }
+.wchip b { color: var(--accent); font-weight: 500; } .wchip.ob { border-color: #3b3360; background: rgba(167,139,250,.07); } .wchip.ob b { color: var(--violet, #a78bfa); }
+.wiring .wn { font-size: 11px; color: var(--warn, #f5b041); margin-top: 4px; }
+.wiring details { margin-top: 6px; } .wiring summary { cursor: pointer; color: var(--muted); font-size: 11.5px; }
+.wiring pre { font-family: var(--mono); font-size: 11px; color: var(--text); background: var(--bg2); border: 1px solid var(--line); border-radius: 7px; padding: 8px; overflow: auto; max-height: 180px; margin: 6px 0 0; }
 .prow .x { height: 30px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: var(--muted); cursor: pointer; }
 .editor { flex: 1; min-height: 0; position: relative; }
 .editor .CodeMirror, .editor textarea { position: absolute; inset: 0; height: 100%; width: 100%; }
@@ -436,7 +443,8 @@ function buildDevices() {
   // buttons: watched pins the firmware has not driven (outputs send pin, pwm, ws2812 or dac messages)
   // (decided after 1.5 s of firmware time, so outputs have shown themselves; they are never driven)
   const gparts = S.hello?.gpio_parts || [], gpins = new Set(gparts.map(g => g.pin));
-  const inputs = mode === "live" && S.vt >= 1.5 ? (S.hello?.watch || []).filter(p => !S.outputs.has(p) && !gpins.has(p)) : [];
+  // traced pins become press buttons only when the session declares no gpio parts (those carry their own controls)
+  const inputs = mode === "live" && S.vt >= 1.5 && !gparts.length ? (S.hello?.watch || []).filter(p => !S.outputs.has(p)) : [];
   const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",");
   if (key === devKey) return; devKey = key;
   const box = $("devices"); box.innerHTML = "";
@@ -684,6 +692,7 @@ function connectLive(url) {
     if (m.t === "build") { benchBuild(m); return; }
     if (m.t === "chat") { chatMsg(m); return; }
     if (m.t === "project") { benchProject(m); return; }
+    if (m.t === "wiring") { benchWiring(m); return; }
     if (m.t === "hello") { if (S.hello) { S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true); } setMode("live", "Live"); }
     if (m.t === "error" && !S.hello) { buildLog(`<span class="bad">${esc(m.error)}</span>`); }
     apply(m); if (m.t === "hello") title(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
@@ -722,7 +731,7 @@ function benchCatalog(m) {
   if (!bench.cm && window.CodeMirror) {
     bench.cm = CodeMirror.fromTextArea($("code"), { mode: "text/x-c++src", lineNumbers: true, indentUnit: 2, tabSize: 2, matchBrackets: true });
   }
-  selectBoard(m.boards[0].id, true); renderPartsEdit(); openDrawer(true);
+  selectBoard(m.boards[0].id, true); openDrawer(true);
   if (!m.assistant) { $("chatMsgs").innerHTML = '<div class="hint">The assistant is off: start <span class="mono">simora app</span> with ANTHROPIC_API_KEY set. You can still write the code under "Code and parts" and press Build &amp; run.</div>'; showTab("code"); }
   $("title").textContent = "Workbench"; $("subtitle").textContent = "Edit the app, choose parts, Build & run (Ctrl+Enter)"; setMode("live", "Ready");
 }
@@ -737,7 +746,7 @@ function chatMsg(m) {
   const d = document.createElement("div"); d.className = "msg " + m.role; d.textContent = m.text; box.appendChild(d); box.scrollTop = box.scrollHeight;
 }
 function benchProject(m) {   // the assistant wrote code and parts: show them
-  selectBoard(m.board, false); setCode(m.files["src/app.cpp"] || ""); bench.parts = (m.parts || []).map(p => ({ ...p })); renderPartsEdit();
+  selectBoard(m.board, false); setCode(m.files["src/app.cpp"] || ""); bench.parts = (m.parts || []).map(p => ({ ...p })); renderPartsEdit(); wireSoon();
 }
 function ask() { const t = $("askText").value.trim(); if (!t) return; $("askText").value = ""; send({ t: "chat", text: t }); }
 $("askBtn").onclick = ask;
@@ -747,22 +756,67 @@ function setCode(t) { if (bench.cm) bench.cm.setValue(t); else $("code").value =
 function selectBoard(id, loadTemplate) {
   bench.board = bench.catalog.boards.find(b => b.id === id); $("boardSel").value = id;
   if (loadTemplate) setCode(bench.board.template);
+  bench.wiring = null;
+  if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)" };
+function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)
+  const hw = bench.board?.hw; if (!hw) return [];
+  const taken = new Set(Object.keys(hw.taken || {})), out = [];
+  for (const row of Object.values(hw.header || {})) for (const e of row) {
+    const s = String(e), m = s.match(/^(?:([^:]+):)?(\d+)$/);
+    if (typeof e === "number" || (m && m[1])) { const n = m[2]; if (!taken.has(n)) out.push(["GPIO" + n, m[1] ? `${m[1]} · GPIO${n}` : "GPIO" + n]); }
+    else if (/^P[A-K]\d+$/.test(s)) out.push([s, s]);
+  }
+  for (const [label, n] of Object.entries(hw.labels || {})) if (!taken.has(String(n))) out.push(["GPIO" + n, `${label} · GPIO${n}`]);
+  return out;
+}
+function partKind(p) { return p.type ? "t:" + p.type : "m:" + (p.module || "generic_" + p.model); }
 function renderPartsEdit() {
-  const models = bench.catalog.models.filter(m => m.bus.includes("i2c")).map(m => m.name);
-  const box = $("partsEdit");
-  box.innerHTML = `<div class="dh" style="display:flex;gap:8px;color:var(--muted);font-size:11.5px"><b style="color:var(--text)">Parts</b> on the board's I2C bus<span style="flex:1"></span><button class="btn" id="addPart">Add part</button></div>` +
-    bench.parts.map((p, i) => `<div class="prow"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" aria-label="Name">
-      <select data-i="${i}" data-k="model" aria-label="Model">${models.map(n => `<option ${n === p.model ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-      <input type="text" data-i="${i}" data-k="address" value="0x${(p.address ?? 0).toString(16).padStart(2, "0")}" aria-label="I2C address">
-      <button class="x" data-del="${i}" title="Remove">✕</button></div>`).join("");
-  for (const el of box.querySelectorAll("[data-k]")) el.onchange = () => {
-    const p = bench.parts[+el.dataset.i], k = el.dataset.k;
-    p[k] = k === "address" ? parseInt(el.value, 16) || 0 : el.value; if (k === "model") delete p.set;
+  const mods = bench.catalog.modules || [], byId = Object.fromEntries(mods.map(m => [m.id, m]));
+  const vendor = mods.filter(m => m.vendor), generic = mods.filter(m => !m.vendor);
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+  const kinds = (cur) => `<optgroup label="Breakout modules">${vendor.map(m => opt("m:" + m.id, m.name, cur)).join("")}</optgroup>` +
+    `<optgroup label="Chips (generic breakout)">${generic.map(m => opt("m:" + m.id, m.name, cur)).join("")}</optgroup>` +
+    `<optgroup label="Simple parts">${Object.entries(SIMPLE).map(([k, t]) => opt("t:" + k, t, cur)).join("")}</optgroup>`;
+  const pins = benchPins();
+  const third = (p, i) => {
+    if (p.type) return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) ? "auto" : "pick a pin", p.pin || "")}${pins.map(([v, t]) => opt(v, t, p.pin || "")).join("")}</select>`;
+    const m = byId[p.module || "generic_" + p.model];
+    if (!m || m.bus !== "i2c") return `<span class="k">${m ? esc(m.bus.toUpperCase()) : ""}</span>`;
+    const addrs = [m.address, ...Object.keys(m.address_options).map(Number)];
+    const cur = p.address ?? m.address;
+    return `<select data-i="${i}" data-k="address" aria-label="I2C address">${addrs.map(a => `<option value="${a}" ${a === cur ? "selected" : ""} title="${esc(a === m.address ? "default" : m.address_options[a])}">0x${a.toString(16).padStart(2, "0")}${a === m.address ? "" : " *"}</option>`).join("")}</select>`;
   };
-  for (const el of box.querySelectorAll("[data-del]")) el.onclick = () => { bench.parts.splice(+el.dataset.del, 1); renderPartsEdit(); };
-  $("addPart").onclick = () => { bench.parts.push({ name: "part" + (bench.parts.length + 1), model: models[0], address: 0x40 }); renderPartsEdit(); };
+  const box = $("partsEdit");
+  box.innerHTML = `<div class="dh" style="display:flex;gap:8px;color:var(--muted);font-size:11.5px"><b style="color:var(--text)">Parts</b> modules on I2C, simple parts on pins<span style="flex:1"></span><button class="btn" id="addPart">Add part</button></div>` +
+    bench.parts.map((p, i) => `<div class="prow"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" aria-label="Name">
+      <select data-i="${i}" data-k="kind" aria-label="Part">${kinds(partKind(p))}</select>${third(p, i)}
+      <button class="x" data-del="${i}" title="Remove">✕</button></div>`).join("") +
+    `<div class="wiring" id="wiring">${bench.wiring ? wiringHtml(bench.wiring) : ""}</div>`;
+  for (const el of box.querySelectorAll("[data-k]")) el.onchange = () => {
+    const i = +el.dataset.i, p = bench.parts[i], k = el.dataset.k;
+    if (k === "kind") {
+      const [t, v] = [el.value.slice(0, 1), el.value.slice(2)];
+      const keep = { name: p.name, ...(p.set && t === "m" && byId[v]?.model === p.model ? { set: p.set } : {}) };
+      bench.parts[i] = t === "t" ? { ...keep, type: v } : { ...keep, module: v, model: byId[v].model, ...(byId[v].address != null ? { address: byId[v].address } : {}) };
+      renderPartsEdit();
+    } else if (k === "address") p.address = +el.value;
+    else if (k === "pin") { if (el.value) p.pin = el.value; else delete p.pin; }
+    else p[k] = el.value.toLowerCase().replace(/[^a-z0-9_]/g, "_");
+    wireSoon();
+  };
+  for (const el of box.querySelectorAll("[data-del]")) el.onclick = () => { bench.parts.splice(+el.dataset.del, 1); renderPartsEdit(); wireSoon(); };
+  $("addPart").onclick = () => { bench.parts.push({ name: "part" + (bench.parts.length + 1), type: "led" }); renderPartsEdit(); wireSoon(); };
 }
+let wireTimer = null;
+function wireSoon() { clearTimeout(wireTimer); wireTimer = setTimeout(() => send({ t: "wire", board: bench.board.id, parts: bench.parts }), 250); }
+function wiringHtml(w) {
+  const chips = w.gpio.map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || g.type)}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin)}</span>`).join("");
+  return `<div class="wl">${chips}</div>${(w.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}` +
+    `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
+}
+function benchWiring(m) { if (!bench.board || m.board !== bench.board.id) return; bench.wiring = m; const el = $("wiring"); if (el) el.innerHTML = wiringHtml(m); }
 function openDrawer(on) { $("drawer").classList.toggle("open", on); if (on && bench.cm) setTimeout(() => bench.cm.refresh(), 230); }
 function buildLog(html) { $("buildlog").innerHTML = html; }
 function benchBuild(m) {
