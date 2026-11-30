@@ -76,3 +76,13 @@ def test_single_wire_sensor_gets_a_pin_and_runs_on_it():
     assert f"ROOM = {q['pin'][4:]};   // dht22" in w["pins_h"]
     assert {(x["pin"], x["board"]) for x in w["wires"] if x["part"] == "room"} == {
         ("VCC", "3V3"), ("DATA", q["pin"]), ("GND", "GND")}
+
+
+@need_verino
+def test_two_pin_sensor_gets_both_pins():
+    w = resolve_parts("esp32c3", [{"name": "sonar", "module": "generic_hcsr04", "model": "hcsr04"}])
+    q = next(p for p in w["bus"] if p["name"] == "sonar")
+    assert q["bus"] == "pin" and set(q["pins"]) == {"trig", "echo"} and q["pins"]["trig"] != q["pins"]["echo"]
+    assert "SONAR_TRIG = " in w["pins_h"] and "SONAR_ECHO = " in w["pins_h"]
+    got = {(x["part"], x["pin"]): x["board"] for x in w["wires"]}
+    assert got[("sonar", "TRIG")] == q["pins"]["trig"] and got[("sonar", "VCC")] == "5V"

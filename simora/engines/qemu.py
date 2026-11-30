@@ -270,6 +270,20 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the level of {name} (more than 256 timed inputs in the scenario?)")
 
+    def arm_echo(self, trig: str, echo: str, e: dict):
+        """Arms an echo pulse: when the firmware ends a high pulse of e["min_high_ns"] on trig, echo goes high
+        e["delay_ns"] later for e["width_ns"] (hw/gpio/esp32_gpio.c, echo_check)."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        self.gsock.sendall(f"E {parse(trig, 'qemu')} {parse(echo, 'qemu')} {int(e['min_high_ns'])} "
+                           f"{int(e['delay_ns'])} {int(e['width_ns'])}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the echo for {trig}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the echo for {trig} (QEMU without the Simora echo patch?)")
+
     def arm_wave(self, name: str, f: dict):
         """Arms the pulse-width frame a single-wire sensor sends when the firmware releases the pin after
         holding it low for f["min_low_ns"] (hw/gpio/esp32_gpio.c, wave_check)."""

@@ -97,7 +97,7 @@ class Run:
         self.pwm_events = []   # (pin, duty %, Hz, at_s) with pwm_summary (QEMU LEDC)
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
-        self.pin_parts = [(p["name"], p["pin"]) for p in self.board.get("parts", []) if p["bus"] == "pin"]
+        self.pin_parts = [(p["name"], p.get("pin") or p.get("pins")) for p in self.board.get("parts", []) if p["bus"] == "pin"]
         self.uses_pins = bool(self.pin_parts) or bool(self.watch) or any("drive" in st or "analog" in st or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
 
     # --- engine time and output ---
@@ -140,8 +140,12 @@ class Run:
     def _arm(self, part, pin):
         with self.parts[part].lock:
             self.parts[part].dirty = False
-            frame = self.models[part].frame()
-        self.engine.arm_wave(pin, frame)
+            m = self.models[part]
+            what = m.echo() if hasattr(m, "echo") else m.frame()
+        if hasattr(m, "echo"):   # trigger pulse on one pin, echo pulse on another (HC-SR04)
+            self.engine.arm_echo(pin["trig"], pin["echo"], what)
+        else:
+            self.engine.arm_wave(pin, what)
 
     def _drive_lines(self):
         """Model lines (data ready, interrupt) reach the board's pins between slices. A line the firmware's
@@ -257,10 +261,13 @@ class Run:
                                       forwards=forwards,
                                       hostfwd=[(h, g) for g, h in self.served.items()], **extra)
         self.engine_version = self.engine.version
-        for part, pin in self.pin_parts:   # pull-up high, then the frame the sensor answers a start with
+        for part, pin in self.pin_parts:   # idle level, then what the sensor answers the firmware's start with
             if not hasattr(self.engine, "arm_wave"):
-                raise EngineError(f"{part}: single-wire sensors need the QEMU engine for now")
-            self.engine.drive(pin, 1)
+                raise EngineError(f"{part}: pin sensors need the QEMU engine for now")
+            if isinstance(pin, str):
+                self.engine.drive(pin, 1)        # single wire: the pull-up holds it high
+            else:
+                self.engine.drive(pin["echo"], 0)   # echo output idles low
             self._arm(part, pin)
         for part, line, pin in self.wired:   # the level the model holds at power-up
             self.models[part].line_changes()

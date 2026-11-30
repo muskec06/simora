@@ -1,0 +1,12 @@
+# HC-SR04 ultrasonic distance sensor. Source: Elecfreaks "Ultrasonic Ranging Module HC-SR04" datasheet.
+name: hcsr04
+version: 0.1.0
+fidelity:
+  modelled: "a trigger high for at least 10 us starts a measurement; after the 8-cycle 40 kHz burst (200 us) echo is high for 2 * distance / 340 m/s; range 2-400 cm"
+  timing: "the echo is played by the engine in virtual time when the trigger pulse ends; a new distance is in the next measurement"
+  not_modelled: ["no echo beyond range or from a soft or angled target", "the 60 ms measurement cycle the datasheet suggests", "speed of sound against temperature", "the 15 degree cone, noise"]
+bus:
+  pin: {pins: [trig, echo]}
+inputs:
+  distance_cm: {unit: cm, range: [2, 400]}
+behaviour: hcsr04.py:Hcsr04

@@ -140,6 +140,23 @@
           "pin": {
             "type": "string",
             "description": "bus pin: the GPIO the sensor's data line is on (GPIO4); a pull-up keeps it high"
+          },
+          "pins": {
+            "type": "object",
+            "properties": {
+              "trig": {
+                "type": "string"
+              },
+              "echo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "trig",
+              "echo"
+            ],
+            "additionalProperties": false,
+            "description": "bus pin, two-pin sensors (HC-SR04): the trigger the firmware drives and the echo it reads"
           }
         }
       }

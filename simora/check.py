@@ -295,13 +295,21 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         out = []
         if "pin" not in spec.get("bus", {}):
             out.append(f"{where}.bus: model {spec['name']} is not a single-wire sensor (it has: {', '.join(spec.get('bus', {}))})")
-        if "pin" not in part:
+        two = spec.get("bus", {}).get("pin", {}).get("pins")   # e.g. [trig, echo]
+        if two:
+            if sorted((part.get("pins") or {})) != sorted(two):
+                out.append(f"{where}: {spec['name']} needs pins {{{', '.join(f'{k}: GPIO..' for k in two)}}}")
+            got = list((part.get("pins") or {}).values())
+        elif "pin" not in part:
             out.append(f"{where}: a pin part needs pin (its data GPIO, e.g. {example(engine).split('..')[0]})")
+            got = []
         else:
+            got = [part["pin"]]
+        for x in got:
             try:
-                parse(part["pin"], engine)
+                parse(x, engine)
             except ValueError as e:
-                out.append(f"{where}.pin: {e}")
+                out.append(f"{where}.pins: {e}")
         if engine != "qemu":
             out.append(f"{where}: single-wire sensors run on the QEMU boards for now")
         if "address" in part or "cs" in part:

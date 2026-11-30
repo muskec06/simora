@@ -1,5 +1,5 @@
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 7fd5de3..00195b0 100644
+index 7fd5de3..ac16dfd 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -191,6 +191,18 @@ void esp32_gpio_signal_out(int signal, int level, int64_t ns)
@@ -21,7 +21,7 @@ index 7fd5de3..00195b0 100644
  int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
  {
      int n = 0;
-@@ -202,6 +214,40 @@ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
+@@ -202,6 +214,67 @@ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
      return n;
  }
  
@@ -59,23 +59,65 @@ index 7fd5de3..00195b0 100644
 +    sched_fire(s);   /* re-arms the timer for the earliest entry */
 +}
 +
++/* Simora: when the MCU ends a high pulse of at least min_high ns on an armed trigger pin, the echo pin goes
++ * high `delay` later for `width` (timed inputs, as the wave above). */
++static void echo_check(Esp32GpioState *s, int i, bool was_high, bool now_high)
++{
++    __typeof__(s->echo[0]) *e = &s->echo[i];
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    if (!e->armed || was_high == now_high) {
++        return;
++    }
++    if (now_high) {
++        e->high_since = now;
++        return;
++    }
++    if (now - e->high_since < e->min_high || s->nsched + 2 > (int)ARRAY_SIZE(s->sched)) {
++        return;
++    }
++    s->sched[s->nsched].pin = e->echo;
++    s->sched[s->nsched].level = 1;
++    s->sched[s->nsched].at = now + e->delay;
++    s->nsched++;
++    s->sched[s->nsched].pin = e->echo;
++    s->sched[s->nsched].level = 0;
++    s->sched[s->nsched].at = now + e->delay + e->width;
++    s->nsched++;
++    sched_fire(s);
++}
++
  /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
  static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
  {
-@@ -224,6 +270,7 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
+@@ -224,6 +297,8 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
          }
          bool driven = (s->enable >> i) & 1;
          bool was_driven = (old_en >> i) & 1;
 +        wave_check(s, i, was_driven && !((old_out >> i) & 1), driven && !((s->out >> i) & 1));
++        echo_check(s, i, was_driven && ((old_out >> i) & 1), driven && ((s->out >> i) & 1));
          if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1))) {
              report(s, i, now);
          }
-@@ -418,6 +465,32 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
+@@ -418,6 +493,46 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
              qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
              continue;
          }
 +        /* "W <pin> <min_low> <wait> <resp_low> <resp_high> <bit_low> <high0> <high1> <end_low> <nbits> <hex>"
 +         * (ns): arms a pulse-width frame, see wave_check; "W <pin> 0" disarms. */
++        /* "E <trig> <echo> <min_high> <delay> <width>" (ns): arms an echo pulse, see echo_check; width 0 disarms. */
++        if (s->line[0] == 'E') {
++            int trig, echo;
++            long long mh, dl, wd;
++            bool eok = sscanf(s->line, "E %d %d %lld %lld %lld", &trig, &echo, &mh, &dl, &wd) == 5 && trig >= 0
++                       && trig < NPINS && echo >= 0 && echo < NPINS && trig != echo && mh >= 0 && dl >= 0 && wd >= 0;
++            if (eok) {
++                __typeof__(s->echo[0]) *e = &s->echo[trig];
++                e->armed = wd > 0;
++                e->echo = echo, e->min_high = mh, e->delay = dl, e->width = wd;
++            }
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(eok ? "A\n" : "E\n"), 2);
++            continue;
++        }
 +        if (s->line[0] == 'W') {
 +            int64_t t[8] = {0};
 +            int nb = 0;
@@ -933,6 +975,31 @@ index 8fa66e9..711ba45 100644
                  pins[n++] = 10;
              }
          }
+diff --git a/hw/timer/esp_systimer.c b/hw/timer/esp_systimer.c
+index 75f9861..4f3307c 100644
+--- a/hw/timer/esp_systimer.c
++++ b/hw/timer/esp_systimer.c
+@@ -33,7 +33,11 @@
+ static void esp_systimer_update_counter(ESPSysTimerCounter *counter) {
+     const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+     const int64_t elapsed_ns = now - counter->base;
+-    const int64_t ticks = (elapsed_ns * (ESP_SYSTIMER_CNT_CLK / 1000000)) / 1000;
++    /* Simora: carry the fraction of a tick to the next update; dropping it at every read made a counter that
++     * firmware polls in a tight loop run slow (an HC-SR04 echo of 8.82 ms measured 8.62 ms on the ESP32-C3). */
++    const int64_t scaled = elapsed_ns * (ESP_SYSTIMER_CNT_CLK / 1000000) + counter->rem;
++    const int64_t ticks = scaled / 1000;
++    counter->rem = scaled % 1000;
+     counter->value = (counter->value + ticks) & ESP_SYSTIMER_52BIT_MASK;
+     counter->base = now;
+ }
+@@ -335,6 +339,7 @@ static void esp_systimer_load_counter(ESPSysTimerState *s, uint32_t index)
+         esp_systimer_update_counter(counter);
+     }
+     counter->value = counter->toload;
++    counter->rem = 0;
+ 
+     /* If one of the comparator is enabled and depends on the current timer, reprogram it */
+     for (int i = 0; i < ESP_SYSTIMER_COMP_COUNT; i++) {
 diff --git a/hw/timer/esp_timg.c b/hw/timer/esp_timg.c
 index 615f886..3f1656d 100644
 --- a/hw/timer/esp_timg.c
@@ -967,10 +1034,10 @@ index 615f886..3f1656d 100644
      SysBusDevice *sbd = SYS_BUS_DEVICE(obj);
      ESPTimgClass *klass = ESP_TIMG_GET_CLASS(s);
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
-index 2e7f1b2..cc13275 100644
+index 2e7f1b2..e05fda9 100644
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
-@@ -31,11 +31,14 @@ typedef struct Esp32GpioState {
+@@ -31,11 +31,16 @@ typedef struct Esp32GpioState {
      uint32_t pin[49];        /* Simora: 40 on the ESP32, 49 on the ESP32-S3 */
      uint32_t func_out[49];   /* GPIO_FUNCn_OUT_SEL_CFG: matrix output signal per pin */
      CharBackend chr;
@@ -983,10 +1050,12 @@ index 2e7f1b2..cc13275 100644
 +    /* Simora: a pulse-width frame a sensor sends when the MCU releases a pin it held low (DHT11/22) */
 +    struct { bool armed; int64_t min_low, low_since; int nbits; uint8_t bits[8];
 +             int64_t wait, resp_low, resp_high, bit_low, high0, high1, end_low; } wave[49];
++    /* Simora: an echo pulse on another pin after a high trigger pulse ends (HC-SR04) */
++    struct { bool armed; int echo; int64_t min_high, high_since, delay, width; } echo[49];
  } Esp32GpioState;
  
  typedef struct Esp32GpioClass {
-@@ -54,6 +57,7 @@ uint64_t esp32_gpio_levels(void);
+@@ -54,6 +59,7 @@ uint64_t esp32_gpio_levels(void);
  bool esp32_gpio_wake_pending(void);
  /* Simora: a peripheral output signal (matrix index, e.g. RMT_SIG_OUT0 = 87) changed at virtual time ns:
   * reported on every pin whose FUNC_OUT_SEL selects it. */
@@ -1054,6 +1123,18 @@ index 4bd5498..cc5ba56 100644
  /* Sends the bus to a device-model process (same line protocol as the ESP32 SPI bridge, esp32_spi.c). */
  void tz_esp32s3_gpspi_connect(DeviceState *dev, Chardev *chr, const int *pins, int npins);
 +extern int tz_gpspi_c3;   /* set by the ESP32-C3 machine before the unit is created */
+diff --git a/include/hw/timer/esp_systimer.h b/include/hw/timer/esp_systimer.h
+index d8e2955..6f63c17 100644
+--- a/include/hw/timer/esp_systimer.h
++++ b/include/hw/timer/esp_systimer.h
+@@ -76,6 +76,7 @@ typedef struct {
+     uint64_t flushed; // Mirror of the internal counter that can be seen by the guest program
+     /* Absolute time, in ns, when value was updated last */
+     int64_t base;
++    int64_t rem;   /* Simora: ns x CNT_PER_US not yet counted (a frequently read counter ran slow) */
+ } ESPSysTimerCounter;
+ 
+ 
 diff --git a/include/hw/timer/esp_timg.h b/include/hw/timer/esp_timg.h
 index da01296..6ce1410 100644
 --- a/include/hw/timer/esp_timg.h

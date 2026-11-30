@@ -1,3 +1,4 @@
+import pytest
 """BH1750, INA226, MCP4725 and PCA9685 models."""
 import sys
 from pathlib import Path
@@ -212,3 +213,12 @@ def test_pin_parts_are_checked():
     assert any("QEMU" in e for e in _wiring({"name": "t", "model": "dht22", "bus": "pin", "pin": "PA1"}, spec, "renode", "p"))
     assert any("not a single-wire" in e for e in _wiring({"name": "t", "model": "bme280", "bus": "pin", "pin": "GPIO4"},
                                                          {"name": "bme280", "bus": {"i2c": {}}}, "qemu", "p"))
+
+
+def test_hcsr04_echo_width_is_the_round_trip_at_340_m_s():
+    m = model.load("hcsr04")
+    m.set_input("distance_cm", 150)
+    e = m.echo()
+    assert e["width_ns"] == round(2 * 1.5 / 340 * 1e9) and e["min_high_ns"] == 10_000 and e["delay_ns"] == 200_000
+    with pytest.raises(ValueError, match="outside 2..400"):   # the datasheet's 2-400 cm range
+        m.set_input("distance_cm", 1)
