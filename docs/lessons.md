@@ -552,3 +552,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Slave modes need the internal clock off: `Enabled = false` after every write of CR1, SMCR or EGR when CEN is set and SMS counts the pins. Without it the timer free-ran (38 000 counts a second in a pulse counter).
 - Trigger select values (RM0383 SMCR.TS): 4 = TI1F_ED, 5 = TI1FP1, 6 = TI2FP2, 7 = ETRF. HAL's `TIM_TS_TI1F_ED` is 0x04 << 4, not 5.
 - To read the shape of a Renode class without its source: run `renode --disable-gui -e 'i @script.py'` with an IronPython script that writes to a file (`print` goes to the monitor, not to stdout), and look at `GetMethods`, `GetFields`, `GetConstructors` of the type.
+
+## LEDC models (Simora, Dec 2026)
+
+- **A duty write restarted the period.** Verino's `analog` example writes the servo duty every 50 ms; the
+  models started a new period at each write, so the ESP32-C3 servo showed pulses every 10 to 20 ms and the
+  scenario measured 100 Hz instead of 50. The chip's counter runs on and takes a new duty at the next period
+  start; the ESP32 and S3/C3 models now do the same.
+- **A clock bit was ignored.** The ESP32 model always counted the 80 MHz APB clock; ESP-IDF puts a 50 Hz
+  timer on REF_TICK (1 MHz, `tick_sel` = 0), so the ESP32 servo ran at 4 kHz. No scenario checked that pin.
+  → Every PWM output an example drives gets an expectation in each board's scenario, not only the first one.

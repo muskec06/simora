@@ -1357,7 +1357,7 @@ new file mode 100644
 index 0000000..ef6c3d7
 --- /dev/null
 +++ b/hw/misc/simora_esp32_ledc.c
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,278 @@
 +/*
 + * Simora: ESP32 LED PWM controller (LEDC at 0x3ff59000; ESP32 TRM chapter "LED PWM Controller"),
 + * enough for ESP-IDF's ledc driver, with the PWM waveform on the pins. Espressif's QEMU only has a stub that keeps
@@ -1369,9 +1369,10 @@ index 0000000..ef6c3d7
 + * stepped: the target duty applies at once). Each enabled channel plays its waveform in virtual time, one
 + * timer step per edge, and every level change goes out to the GPIO model with its exact virtual time on the
 + * pins whose matrix output selects LEDC_LS_SIG_OUT<ch> (73 + ch). Period = divider / 256 * 2^resolution
-+ * ticks of the clock LEDC_CONF.APB_CLK_SEL picks (1: APB 80 MHz, 2: RC_FAST 17.5 MHz, 3: XTAL 40 MHz); high
-+ * time = DUTY / 16 ticks of the counter. 0 % stays low, a full duty stays high, a paused timer or a disabled
-+ * output holds the idle level.
++ * ticks of the timer's clock: REF_TICK (1 MHz) when its TICK_SEL bit is 0, else the slow clock
++ * LEDC_CONF.APB_CLK_SEL picks (0: RTC8M 8 MHz, 1: APB 80 MHz) (ESP-IDF ledc_struct.h, ledc_ll.h; REF_CLK_FREQ
++ * in soc.h). ESP-IDF picks REF_TICK for low frequencies such as a 50 Hz servo. High time = DUTY / 16 ticks of
++ * the counter. 0 % stays low, a full duty stays high, a paused timer or a disabled output holds the idle level.
 + * Low-speed channels and timers only (as Verino's backend uses them); high-speed ones are not modelled. Not modelled: HPOINT phase, timer overflow counting and interrupts, gamma fades.
 + *
 + * Copyright (c) 2026 Simora contributors
@@ -1407,6 +1408,7 @@ index 0000000..ef6c3d7
 +    uint32_t conf0, duty;          /* latched */
 +    int level;
 +    int64_t t_ps;                  /* virtual time of the next edge */
++    int64_t rise_ps;               /* start of the current period */
 +    QEMUTimer *timer;
 +    struct TzEsp32LedcState *s;
 +    int ch;
@@ -1456,7 +1458,8 @@ index 0000000..ef6c3d7
 +        *level = 1;
 +        return false;
 +    }
-+    double tick_ps = 1e12 / clk[s->regs[R_CONF / 4] & 1] * div / 256.0;
++    double hz = ((t >> 25) & 1) ? clk[s->regs[R_CONF / 4] & 1] : 1e6;   /* TICK_SEL 0: REF_TICK */
++    double tick_ps = 1e12 / hz * div / 256.0;
 +    *period = (int64_t)(tick_ps * counts + 0.5);
 +    *high = (int64_t)(tick_ps * duty + 0.5);
 +    return *period > 0 && *high > 0 && *high < *period;
@@ -1473,6 +1476,7 @@ index 0000000..ef6c3d7
 +        return;
 +    }
 +    out(c, 1, t);                                     /* a period starts with the rising edge */
++    c->rise_ps = t;
 +    c->t_ps = t + high;
 +    timer_mod_ns(c->timer, c->t_ps / 1000);
 +}
@@ -1488,12 +1492,25 @@ index 0000000..ef6c3d7
 +    }
 +    if (c->level) {                                   /* falling edge, the next rise ends the period */
 +        out(c, 0, c->t_ps);
-+        c->t_ps += period - high;
++        c->t_ps = c->rise_ps + period;                /* a duty written during the high time waits */
 +    } else {
 +        out(c, 1, c->t_ps);
++        c->rise_ps = c->t_ps;                         /* the duty is taken at the period start */
 +        c->t_ps += high;
 +    }
 +    timer_mod_ns(c->timer, c->t_ps / 1000);
++}
++
++/* A channel's settings or duty were latched (CONF0.LOW_SPEED_UPDATE, CONF1.DUTY_START). A running waveform
++ * keeps its period and takes the new duty at its next period start, as the chip's counter runs on: firmware
++ * that writes the duty every loop must not cut a period short (a servo saw 100 Hz instead of 50). A new timer,
++ * output enable or idle level, or a channel that was not running, starts over. */
++static void apply(TzLedcCh *c, uint32_t old_conf0)
++{
++    if (timer_pending(c->timer) && ((old_conf0 ^ c->conf0) & 0xf) == 0) {
++        return;
++    }
++    restart(c);
 +}
 +
 +static void update_irq(TzEsp32LedcState *s)
@@ -1531,16 +1548,17 @@ index 0000000..ef6c3d7
 +        if (r == 0x00) {
 +            s->regs[addr / 4] = value & ~CH_UPDATE;
 +            if (value & CH_UPDATE) {
++                uint32_t old = c->conf0;
 +                c->conf0 = value;
 +                c->duty = s->regs[(CH0 + n * 0x14 + 0x08) / 4];
-+                restart(c);
++                apply(c, old);
 +            }
 +        } else if (r == 0x0c) {
 +            s->regs[addr / 4] = value & ~DUTY_START;
 +            if (value & DUTY_START) {
 +                c->duty = s->regs[(CH0 + n * 0x14 + 0x08) / 4];
 +                s->regs[R_INT_RAW / 4] |= 1u << (16 + n);   /* DUTY_CHNG_END_LSCHn */
-+                restart(c);
++                apply(c, c->conf0);
 +            }
 +        } else if (r != 0x10) {
 +            s->regs[addr / 4] = value;
@@ -2255,7 +2273,7 @@ new file mode 100644
 index 0000000..0e95493
 --- /dev/null
 +++ b/hw/misc/simora_esp32s3_ledc.c
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,274 @@
 +/*
 + * Simora: ESP32-S3 LED PWM controller (LEDC at 0x60019000; ESP32-S3 TRM chapter "LED PWM Controller"),
 + * enough for ESP-IDF's ledc driver, with the PWM waveform on the pins. Espressif's QEMU has none for the S3
@@ -2303,6 +2321,7 @@ index 0000000..0e95493
 +    uint32_t conf0, duty;          /* latched */
 +    int level;
 +    int64_t t_ps;                  /* virtual time of the next edge */
++    int64_t rise_ps;               /* start of the current period */
 +    QEMUTimer *timer;
 +    struct TzEsp32s3LedcState *s;
 +    int ch;
@@ -2369,6 +2388,7 @@ index 0000000..0e95493
 +        return;
 +    }
 +    out(c, 1, t);                                     /* a period starts with the rising edge */
++    c->rise_ps = t;
 +    c->t_ps = t + high;
 +    timer_mod_ns(c->timer, c->t_ps / 1000);
 +}
@@ -2384,12 +2404,25 @@ index 0000000..0e95493
 +    }
 +    if (c->level) {                                   /* falling edge, the next rise ends the period */
 +        out(c, 0, c->t_ps);
-+        c->t_ps += period - high;
++        c->t_ps = c->rise_ps + period;                /* a duty written during the high time waits */
 +    } else {
 +        out(c, 1, c->t_ps);
++        c->rise_ps = c->t_ps;                         /* the duty is taken at the period start */
 +        c->t_ps += high;
 +    }
 +    timer_mod_ns(c->timer, c->t_ps / 1000);
++}
++
++/* A channel's settings or duty were latched (CONF0.LOW_SPEED_UPDATE, CONF1.DUTY_START). A running waveform
++ * keeps its period and takes the new duty at its next period start, as the chip's counter runs on: firmware
++ * that writes the duty every loop must not cut a period short (a servo saw 100 Hz instead of 50). A new timer,
++ * output enable or idle level, or a channel that was not running, starts over. */
++static void apply(TzLedcCh *c, uint32_t old_conf0)
++{
++    if (timer_pending(c->timer) && ((old_conf0 ^ c->conf0) & 0xf) == 0) {
++        return;
++    }
++    restart(c);
 +}
 +
 +static void update_irq(TzEsp32s3LedcState *s)
@@ -2427,16 +2460,17 @@ index 0000000..0e95493
 +        if (r == 0x00) {
 +            s->regs[addr / 4] = value & ~CH_UPDATE;
 +            if (value & CH_UPDATE) {
++                uint32_t old = c->conf0;
 +                c->conf0 = value;
 +                c->duty = s->regs[(n * 0x14 + 0x08) / 4];
-+                restart(c);
++                apply(c, old);
 +            }
 +        } else if (r == 0x0c) {
 +            s->regs[addr / 4] = value & ~DUTY_START;
 +            if (value & DUTY_START) {
 +                c->duty = s->regs[(n * 0x14 + 0x08) / 4];
 +                s->regs[R_INT_RAW / 4] |= 1u << (4 + n);   /* DUTY_CHNG_END_LSCHn */
-+                restart(c);
++                apply(c, c->conf0);
 +            }
 +        } else if (r != 0x10) {
 +            s->regs[addr / 4] = value;

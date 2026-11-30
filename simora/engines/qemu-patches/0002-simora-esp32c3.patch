@@ -839,7 +839,7 @@ index 0000000..9ce56e8
 +    memory_region_add_subregion_overlap(sys_mem, base, mr, 2);
 +}
 diff --git a/hw/misc/simora_esp32s3_ledc.c b/hw/misc/simora_esp32s3_ledc.c
-index 0e95493..aaa1ff4 100644
+index adf1633..bb37279 100644
 --- a/hw/misc/simora_esp32s3_ledc.c
 +++ b/hw/misc/simora_esp32s3_ledc.c
 @@ -29,7 +29,8 @@
@@ -852,7 +852,7 @@ index 0e95493..aaa1ff4 100644
  #define R_TIMER(t)   (0xa0 + 8 * (t))
  #define R_INT_RAW    0xc0
  #define R_INT_ST     0xc4
-@@ -100,16 +101,29 @@ static bool waveform(TzLedcCh *c, int64_t *period, int64_t *high, int *level)
+@@ -101,16 +102,29 @@ static bool waveform(TzLedcCh *c, int64_t *period, int64_t *high, int *level)
      return *period > 0 && *high > 0 && *high < *period;
  }
  
@@ -880,8 +880,8 @@ index 0e95493..aaa1ff4 100644
 +        return;
 +    }
      out(c, 1, t);                                     /* a period starts with the rising edge */
+     c->rise_ps = t;
      c->t_ps = t + high;
-     timer_mod_ns(c->timer, c->t_ps / 1000);
 diff --git a/hw/misc/simora_esp32s3_rmt.c b/hw/misc/simora_esp32s3_rmt.c
 index 69fc520..8cd654c 100644
 --- a/hw/misc/simora_esp32s3_rmt.c
