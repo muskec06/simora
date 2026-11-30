@@ -12,6 +12,7 @@ expect:
     min_count: 3
 forbid:
   - '\[E\]'
+  - 'task_wdt'
   - 'Guru Meditation'
   - 'abort\(\) was called'
   - 'rst:0x.*(WDT|BROWNOUT)'

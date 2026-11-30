@@ -12,6 +12,7 @@ expect:
     min_count: 5
 forbid:
   - '\[E\]'
+  - 'task_wdt'
   - 'Guru Meditation'
   - 'HardFault'
   - 'abort\(\) was called'

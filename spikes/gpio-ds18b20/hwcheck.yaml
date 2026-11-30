@@ -17,6 +17,7 @@ expect:
     prompt: Hold the sensor in your hand now.
 forbid:
   - '\[E\]'
+  - 'task_wdt'
   - 'Guru Meditation'
   - 'HardFault'
   - 'abort\(\) was called'

@@ -20,6 +20,7 @@ expect:
     prompt: Breathe on the DHT22 for a few seconds now.
 forbid:
   - '\[E\]'
+  - 'task_wdt'
   - 'Guru Meditation'
   - 'HardFault'
   - 'abort\(\) was called'

@@ -9,6 +9,7 @@ expect:
     min_count: 5
 forbid:
   - '\[E\]'
+  - 'task_wdt'
   - 'Guru Meditation'
 manual:
   - The LEDs show red, green, blue and the colours move one LED on every 500 ms.
