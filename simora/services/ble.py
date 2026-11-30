@@ -64,6 +64,7 @@ class BleController:
         self.ops = []               # GATT client work: callables run one at a time
         self.chars = {}             # value handle -> {uuid, props, cccd}
         self.ready = False
+        self.phones = 0             # phones that connected so far; each gets its own address
         self.listener = socket.socket()
         self.listener.bind(("127.0.0.1", 0))
         self.listener.listen(1)
@@ -186,10 +187,14 @@ class BleController:
             self._complete(op)
 
     # --- the phone ---
-    def connect(self, peer: str = "5a:5a:5a:00:00:01"):
+    def connect(self, peer: str | None = None):
+        """A phone connects; each connection is a new phone (its own address) unless `peer` is given."""
         with self.lock:
             if not self.advertising or self.connected:
+                self.log("refused", reason="connected already" if self.connected else "not advertising")
                 return False
+            self.phones += 1
+            peer = peer or f"5a:5a:5a:00:00:{self.phones:02x}"
             self.advertising = False
             self.connected = True
             self.ready = False
@@ -197,7 +202,7 @@ class BleController:
             self.chars, self.ops, self.att_pending, self.acl_in = {}, [], None, b""
             peer_b = bytes(int(x, 16) for x in peer.split(":"))[::-1]
             self._event(EVT_LE_META, struct.pack("<BBHBB6sHHHB", 0x01, 0, CONN, 1, 1, peer_b, 24, 0, 400, 0))
-            self.log("connected")
+            self.log("connected", phone=self.phones)
             self.ops = [self._mtu_exchange, self._discover_services]
             self._next_op()
             return True

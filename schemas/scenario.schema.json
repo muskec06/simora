@@ -485,9 +485,10 @@
         "ble": {
           "enum": [
             "connect",
-            "disconnect"
+            "disconnect",
+            "try_connect"
           ],
-          "description": "the phone connects (then discovers and subscribes) or disconnects"
+          "description": "the phone connects (then discovers and subscribes) or disconnects; try_connect: another phone tries to connect and the step does not fail when the device is not advertising (the ble event is refused; expect it with {ble: {refused: true}})"
         },
         "modbus": {
           "type": "object",
@@ -1113,6 +1114,10 @@
             "ready": {
               "const": true,
               "description": "connected, GATT discovered, notifications on"
+            },
+            "refused": {
+              "const": true,
+              "description": "a phone's try_connect found the device not advertising (one phone at a time)"
             },
             "notify": {
               "type": "string",

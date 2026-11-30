@@ -481,6 +481,7 @@ class Run:
                 k = ev["kind"]
                 if ("advertising" in want and k == "advertising" and re.search(want["advertising"], ev["name"])) \
                         or ("ready" in want and k == "ready") or ("disconnected" in want and k == "disconnected") \
+                        or ("refused" in want and k == "refused") \
                         or ("notify" in want and k == "notify" and re.search(want["notify"], ev["data"])
                             and want.get("char", ev["char"]) == ev["char"]):
                     return True, {"at_s": ev["at_s"], "line": f"{k} " + str({x: y for x, y in ev.items() if x not in ("at_s", "kind")})}
@@ -686,6 +687,8 @@ class Run:
                 b = self.services["ble"]
                 if st["ble"] == "connect" and not b.connect():
                     raise EngineError("ble connect: the device is not advertising (or a phone is connected already)")
+                if st["ble"] == "try_connect":
+                    b.connect()   # refused or connected: the ble events say which
                 if st["ble"] == "disconnect":
                     b.disconnect()
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))

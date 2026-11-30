@@ -85,3 +85,21 @@ def test_advertising_connect_and_remote_version():
     c.disconnect()
     assert c.events[-1]["kind"] == "disconnected"
     c.close()
+
+
+def test_one_phone_at_a_time_each_with_its_own_address():
+    c, s = host()
+    data = bytes([11, 9]) + b"verino-ble"
+    cmd(s, 0x2008, bytes([len(data)]) + data.ljust(31, b"\0"))
+    cmd(s, 0x200A, b"\x01")
+    events(s)
+    assert c.connect()
+    meta = [e for e in events(s) if e[0] == "evt" and e[1] == 0x3E][0][2]
+    assert not c.connect() and c.events[-1] == {"at_s": 0.0, "kind": "refused", "reason": "connected already"}
+    c.disconnect()
+    cmd(s, 0x200A, b"\x01")                    # the device advertises again
+    events(s)
+    assert c.connect() and c.events[-1]["phone"] == 2
+    meta2 = [e for e in events(s) if e[0] == "evt" and e[1] == 0x3E][0][2]
+    assert meta[6:12] != meta2[6:12]           # peer address of the connection complete event
+    c.close()
