@@ -291,6 +291,22 @@ BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}}
 def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
     """Bus fields match the bus kind, the model speaks that bus, the chip select is a pin of the board."""
     from .pins import example, parse
+    if part["bus"] == "pin":   # a single-wire sensor (DHT22): its data pin, a model with a pin bus, QEMU
+        out = []
+        if "pin" not in spec.get("bus", {}):
+            out.append(f"{where}.bus: model {spec['name']} is not a single-wire sensor (it has: {', '.join(spec.get('bus', {}))})")
+        if "pin" not in part:
+            out.append(f"{where}: a pin part needs pin (its data GPIO, e.g. {example(engine).split('..')[0]})")
+        else:
+            try:
+                parse(part["pin"], engine)
+            except ValueError as e:
+                out.append(f"{where}.pin: {e}")
+        if engine != "qemu":
+            out.append(f"{where}: single-wire sensors run on the QEMU boards for now")
+        if "address" in part or "cs" in part:
+            out.append(f"{where}: a pin part has neither address nor cs")
+        return out
     out, kind = [], ("spi" if part["bus"].startswith("lpspi") else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
     if kind not in model_buses:

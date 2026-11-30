@@ -1,0 +1,14 @@
+# DHT11 humidity and temperature sensor on one data wire. Source: Aosong DHT11 datasheet (start signal at least
+# 18 ms; response and bit timing as the DHT22; integral and decimal bytes).
+name: dht11
+version: 0.1.0
+fidelity:
+  modelled: "the start-signal check (low for at least 18 ms), response 80/80 us, 40 bits (integral and decimal bytes), checksum"
+  timing: "the frame is played by the engine in virtual time when the firmware releases the line; a new input is in the next frame"
+  not_modelled: ["the 1 s minimum read interval", "sensor accuracy (+-2 C, +-5 %RH) and response time", "the last-measurement lag", "a bus without the pull-up"]
+bus:
+  pin: {}
+inputs:
+  temperature_c: {unit: C, range: [0, 50]}
+  humidity_pct: {unit: "%RH", range: [20, 90]}
+behaviour: dht.py:Dht11

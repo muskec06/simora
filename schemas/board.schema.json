@@ -110,8 +110,8 @@
           },
           "bus": {
             "type": "string",
-            "pattern": "^(i2c|spi|lpspi|lpi2c)[0-9]$",
-            "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI)"
+            "pattern": "^((i2c|spi|lpspi|lpi2c)[0-9]|pin)$",
+            "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI); pin: a single-wire sensor on one GPIO (DHT22), with `pin`"
           },
           "address": {
             "type": "integer",
@@ -136,6 +136,10 @@
               "type": "number"
             },
             "description": "input values at start"
+          },
+          "pin": {
+            "type": "string",
+            "description": "bus pin: the GPIO the sensor's data line is on (GPIO4); a pull-up keeps it high"
           }
         }
       }

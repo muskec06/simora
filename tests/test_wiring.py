@@ -65,3 +65,14 @@ def test_wires_follow_signals_power_jumpers_and_active_level():
     assert not any(x["part"] == "boot" for x in w["wires"])    # on the board: no wires
     w77 = resolve_parts("esp32c3", [{"name": "env", "module": "adafruit_bme280"}])
     assert ("env", "SDO") not in {(x["part"], x["pin"]) for x in w77["wires"]}   # default 0x77: SDO open
+
+
+@need_verino
+def test_single_wire_sensor_gets_a_pin_and_runs_on_it():
+    w = resolve_parts("esp32", [{"name": "room", "module": "generic_dht22", "model": "dht22",
+                                 "set": {"humidity_pct": 40}}])
+    q = next(p for p in w["bus"] if p["name"] == "room")
+    assert q["bus"] == "pin" and q["pin"].startswith("GPIO") and q["set"] == {"humidity_pct": 40}
+    assert f"ROOM = {q['pin'][4:]};   // dht22" in w["pins_h"]
+    assert {(x["pin"], x["board"]) for x in w["wires"] if x["part"] == "room"} == {
+        ("VCC", "3V3"), ("DATA", q["pin"]), ("GND", "GND")}

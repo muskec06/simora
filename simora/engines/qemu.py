@@ -270,6 +270,23 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the level of {name} (more than 256 timed inputs in the scenario?)")
 
+    def arm_wave(self, name: str, f: dict):
+        """Arms the pulse-width frame a single-wire sensor sends when the firmware releases the pin after
+        holding it low for f["min_low_ns"] (hw/gpio/esp32_gpio.c, wave_check)."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        bits = f["bits"]
+        hexs = f"{bits:0{(f['nbits'] + 3) // 4}x}"
+        t = " ".join(str(int(f[k])) for k in ("wait_ns", "resp_low_ns", "resp_high_ns", "bit_low_ns", "high0_ns",
+                                               "high1_ns", "end_low_ns"))
+        self._ack.clear()
+        self.gsock.sendall(f"W {parse(name, 'qemu')} {int(f['min_low_ns'])} {t} {f['nbits']} {hexs}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the frame for {name}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the frame for {name} (QEMU without the Simora wave patch?)")
+
     def analog(self, name: str, volts: float):
         """Puts a voltage on an ADC pin of the ESP32-S3 (the SENS model turns it into a code, hw/misc/simora_esp32s3_sens.c)."""
         from ..pins import parse

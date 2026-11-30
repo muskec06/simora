@@ -42,6 +42,20 @@ def seconds(v) -> float:
     return float(m.group(1)) / (1000.0 if m.group(2) == "ms" else 1.0)
 
 
+class PinPart:
+    """A single-wire sensor's stand-in for the bus servers: inputs go to the model and mark the frame stale."""
+    def __init__(self, model):
+        self.model, self.lock, self.dirty, self.trace = model, threading.Lock(), False, []   # no bus trace
+
+    def set_input(self, name, value):
+        with self.lock:
+            self.model.set_input(name, value)
+            self.dirty = True
+
+    def close(self):
+        pass
+
+
 class ScenarioError(ValueError):
     def __init__(self, problems: list):
         super().__init__(f"{len(problems)} problem(s) in the scenario: " + "; ".join(problems))
@@ -83,7 +97,8 @@ class Run:
         self.pwm_events = []   # (pin, duty %, Hz, at_s) with pwm_summary (QEMU LEDC)
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
-        self.uses_pins = bool(self.watch) or any("drive" in st or "analog" in st or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
+        self.pin_parts = [(p["name"], p["pin"]) for p in self.board.get("parts", []) if p["bus"] == "pin"]
+        self.uses_pins = bool(self.pin_parts) or bool(self.watch) or any("drive" in st or "analog" in st or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
 
     # --- engine time and output ---
     def _read_uart(self):
@@ -122,12 +137,21 @@ class Run:
             if "gps" in self.services:
                 self.services["gps"].tick(self.vt)
 
+    def _arm(self, part, pin):
+        with self.parts[part].lock:
+            self.parts[part].dirty = False
+            frame = self.models[part].frame()
+        self.engine.arm_wave(pin, frame)
+
     def _drive_lines(self):
         """Model lines (data ready, interrupt) reach the board's pins between slices. A line the firmware's
         read pulled low is driven low first, then time passes for the model (tick): a new sample raises it
         again, so the firmware sees a rising edge per sample."""
         for m in self.models.values():   # models that follow time (an RTC) read the clock here
             m.now = self.vt
+        for part, pin in self.pin_parts:   # an input changed: the next frame carries the new value
+            if self.parts[part].dirty:
+                self._arm(part, pin)
         for tick in (False, True):
             for part, line, pin in self.wired:
                 with self.parts[part].lock:
@@ -158,7 +182,9 @@ class Run:
             for k, v in (p.get("set") or {}).items():
                 m.set_input(k, v)
             self.models[p["name"]] = m
-            if p["bus"].startswith(("spi", "lpspi")):   # one server per SPI bus, devices told apart by chip select
+            if p["bus"] == "pin":   # single-wire sensor: the engine plays its frame (arm_wave), no bus server
+                self.parts[p["name"]] = PinPart(m)
+            elif p["bus"].startswith(("spi", "lpspi")):   # one server per SPI bus, devices told apart by chip select
                 spi.setdefault(p["bus"], []).append((p["name"], p["cs"], m))
             else:
                 self.parts[p["name"]] = ModelServer(m, p["address"], clock)
@@ -231,6 +257,11 @@ class Run:
                                       forwards=forwards,
                                       hostfwd=[(h, g) for g, h in self.served.items()], **extra)
         self.engine_version = self.engine.version
+        for part, pin in self.pin_parts:   # pull-up high, then the frame the sensor answers a start with
+            if not hasattr(self.engine, "arm_wave"):
+                raise EngineError(f"{part}: single-wire sensors need the QEMU engine for now")
+            self.engine.drive(pin, 1)
+            self._arm(part, pin)
         for part, line, pin in self.wired:   # the level the model holds at power-up
             self.models[part].line_changes()
             self.engine.drive(pin, self.models[part].lines.get(line, 0))

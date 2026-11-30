@@ -110,6 +110,11 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             bus.append(q)
         else:
             bus.append(p)
+    wire_bus = {m["model"] for m in mods.values() if m["bus"] == "pin"}   # single-wire sensors (DHT22): a pin each
+    for q in [q for q in bus if q["model"] in wire_bus]:
+        bus.remove(q)
+        gpio.append({"name": q["name"], "type": "_wire", "model": q["model"], **({"pin": q["pin"]} if q.get("pin") else {}),
+                     **({"set": q["set"]} if q.get("set") else {})})
     for o in hwcatalog.onboard_parts(b["verino"]):
         if o["name"] not in names and all(g.get("pin") != o["pin"] for g in gpio):
             gpio.append(o)
@@ -136,14 +141,18 @@ def resolve_parts(board_id: str, parts: list) -> dict:
              f"constexpr vr::PinId I2C_SDA = {pin_id(b['i2c_pins'][0])};   // {b['i2c_pins'][0]}",
              f"constexpr vr::PinId I2C_SCL = {pin_id(b['i2c_pins'][1])};   // {b['i2c_pins'][1]}"]
     for g in gpio:
-        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {g['type']} on {g['pin']}"
+        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {g.get('model', g['type'])} on {g['pin']}"
                      + (", on the board" if g.get("onboard") else ""))
     for p in bus:
         if p.get("address") is not None:
             lines.append(f"constexpr uint8_t {p['name'].upper()}_ADDR = {p['address']:#04x};   // {p['model']}")
     lines += ["}  // namespace pins", ""]
+    for g in gpio:   # a single-wire sensor runs as a bus part on its pin
+        if g["type"] == "_wire":
+            bus.append({"name": g["name"], "model": g["model"], "bus": "pin", "pin": g["pin"],
+                        **({"set": g["set"]} if g.get("set") else {})})
     return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines),
-            "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], bus, gpio)}
+            "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"], gpio)}
 
 
 def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None) -> Path:
@@ -151,7 +160,8 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
     board = dict(b["board"], name=f"workbench-{board_id}")
     board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
     if gpio:
-        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "params") if k in g} for g in gpio]
+        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "params") if k in g} for g in gpio
+                               if g["type"] != "_wire"]
     spec = {"board": board, "firmware": str(firmware), "live": True}
     path = dest / "session.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))

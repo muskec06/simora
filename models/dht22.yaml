@@ -1,0 +1,14 @@
+# DHT22 / AM2302 humidity and temperature sensor on one data wire. Source: Aosong AM2302 datasheet
+# (single-bus timing and the 40-bit frame).
+name: dht22
+version: 0.1.0
+fidelity:
+  modelled: "the start-signal check (low for at least 1 ms), response 80/80 us, 40 bits MSB first (50 us low, 27 or 70 us high), checksum, sign bit, 0.1 resolution"
+  timing: "the frame is played by the engine in virtual time when the firmware releases the line; a new input is in the next frame"
+  not_modelled: ["the 2 s minimum read interval (always answers)", "sensor noise and response time", "the last-measurement lag (the frame carries the current input)", "a bus without the pull-up"]
+bus:
+  pin: {}
+inputs:
+  temperature_c: {unit: C, range: [-40, 80]}
+  humidity_pct: {unit: "%RH", range: [0, 100]}
+behaviour: dht.py:Dht22

@@ -1,5 +1,5 @@
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 7fd5de3..77b43e4 100644
+index 7fd5de3..00195b0 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
 @@ -191,6 +191,18 @@ void esp32_gpio_signal_out(int signal, int level, int64_t ns)
@@ -21,6 +21,88 @@ index 7fd5de3..77b43e4 100644
  int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
  {
      int n = 0;
+@@ -202,6 +214,40 @@ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
+     return n;
+ }
+ 
++static void sched_fire(void *opaque);
++
++/* Simora: when the MCU stops holding an armed pin low after at least min_low ns, the sensor answers: after
++ * `wait` it pulls low for resp_low, releases for resp_high, then per bit (MSB first) low for bit_low and high
++ * for high0 or high1, ends with end_low and releases. The levels go into the timed-input schedule. */
++static void wave_check(Esp32GpioState *s, int i, bool was_low, bool now_low)
++{
++    __typeof__(s->wave[0]) *w = &s->wave[i];
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    if (!w->armed || was_low == now_low) {
++        return;
++    }
++    if (now_low) {
++        w->low_since = now;
++        return;
++    }
++    if (now - w->low_since < w->min_low || s->nsched + 2 * w->nbits + 4 > (int)ARRAY_SIZE(s->sched)) {
++        return;
++    }
++    int64_t t = now + w->wait;
++#define TZ_AT(lv, dt) do { s->sched[s->nsched].pin = i; s->sched[s->nsched].level = (lv); \
++                           s->sched[s->nsched].at = t; s->nsched++; t += (dt); } while (0)
++    TZ_AT(0, w->resp_low);
++    TZ_AT(1, w->resp_high);
++    for (int b = 0; b < w->nbits; b++) {
++        TZ_AT(0, w->bit_low);
++        TZ_AT(1, (w->bits[b / 8] >> (7 - b % 8)) & 1 ? w->high1 : w->high0);
++    }
++    TZ_AT(0, w->end_low);
++    TZ_AT(1, 0);
++#undef TZ_AT
++    sched_fire(s);   /* re-arms the timer for the earliest entry */
++}
++
+ /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
+ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
+ {
+@@ -224,6 +270,7 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
+         }
+         bool driven = (s->enable >> i) & 1;
+         bool was_driven = (old_en >> i) & 1;
++        wave_check(s, i, was_driven && !((old_out >> i) & 1), driven && !((s->out >> i) & 1));
+         if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1))) {
+             report(s, i, now);
+         }
+@@ -418,6 +465,32 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
+             continue;
+         }
++        /* "W <pin> <min_low> <wait> <resp_low> <resp_high> <bit_low> <high0> <high1> <end_low> <nbits> <hex>"
++         * (ns): arms a pulse-width frame, see wave_check; "W <pin> 0" disarms. */
++        if (s->line[0] == 'W') {
++            int64_t t[8] = {0};
++            int nb = 0;
++            char hex[17] = "";
++            long long mn = 0;
++            int nw = sscanf(s->line, "W %d %lld %" SCNd64 " %" SCNd64 " %" SCNd64 " %" SCNd64 " %" SCNd64 " %" SCNd64
++                           " %" SCNd64 " %d %16s", &pin, &mn, &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &nb, hex);
++            bool wok = nw >= 2 && pin >= 0 && pin < NPINS && (nw == 2 ? mn == 0 : (nw == 11 && nb > 0 && nb <= 64
++                                                                                   && (int)strlen(hex) * 4 >= nb));
++            if (wok) {
++                __typeof__(s->wave[0]) *w = &s->wave[pin];
++                w->armed = nw == 11;
++                w->min_low = mn;
++                w->wait = t[0], w->resp_low = t[1], w->resp_high = t[2], w->bit_low = t[3];
++                w->high0 = t[4], w->high1 = t[5], w->end_low = t[6], w->nbits = nb;
++                memset(w->bits, 0, sizeof(w->bits));
++                for (int b = 0; b < (int)strlen(hex) && b < 16; b++) {
++                    int v = g_ascii_xdigit_value(hex[b]);
++                    w->bits[b / 2] |= (v < 0 ? 0 : v) << (b % 2 ? 0 : 4);
++                }
++            }
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(wok ? "A\n" : "E\n"), 2);
++            continue;
++        }
+         int n = sscanf(s->line, "I %d %d %" SCNd64, &pin, &level, &at);
+         bool ok = n >= 2 && pin >= 0 && pin < NPINS;
+         if (ok && n == 3 && at > qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) && s->nsched == ARRAY_SIZE(s->sched)) {
 diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
 index 85d6be4..694ccf5 100644
 --- a/hw/i2c/meson.build
@@ -885,10 +967,26 @@ index 615f886..3f1656d 100644
      SysBusDevice *sbd = SYS_BUS_DEVICE(obj);
      ESPTimgClass *klass = ESP_TIMG_GET_CLASS(s);
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
-index 2e7f1b2..5ede4d4 100644
+index 2e7f1b2..cc13275 100644
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
-@@ -54,6 +54,7 @@ uint64_t esp32_gpio_levels(void);
+@@ -31,11 +31,14 @@ typedef struct Esp32GpioState {
+     uint32_t pin[49];        /* Simora: 40 on the ESP32, 49 on the ESP32-S3 */
+     uint32_t func_out[49];   /* GPIO_FUNCn_OUT_SEL_CFG: matrix output signal per pin */
+     CharBackend chr;
+-    char line[64];
++    char line[160];
+     int line_len;
+     struct { int pin, level; int64_t at; } sched[256];   /* inputs at exact virtual times */
+     int nsched;
+     QEMUTimer *sched_timer;
++    /* Simora: a pulse-width frame a sensor sends when the MCU releases a pin it held low (DHT11/22) */
++    struct { bool armed; int64_t min_low, low_since; int nbits; uint8_t bits[8];
++             int64_t wait, resp_low, resp_high, bit_low, high0, high1, end_low; } wave[49];
+ } Esp32GpioState;
+ 
+ typedef struct Esp32GpioClass {
+@@ -54,6 +57,7 @@ uint64_t esp32_gpio_levels(void);
  bool esp32_gpio_wake_pending(void);
  /* Simora: a peripheral output signal (matrix index, e.g. RMT_SIG_OUT0 = 87) changed at virtual time ns:
   * reported on every pin whose FUNC_OUT_SEL selects it. */

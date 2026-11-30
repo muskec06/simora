@@ -77,7 +77,7 @@ def module_problem(m: dict, buses: dict) -> str | None:
 
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "button": "input",
-        "pir": "input", "pot": "adc", "ldr": "adc"}
+        "pir": "input", "pot": "adc", "ldr": "adc", "_wire": "output"}   # _wire: a single-wire sensor's data pin
 
 
 def _pins_module():
@@ -138,7 +138,7 @@ SIMPLE_PINS = {
     "relay": ("VCC", "GND", "IN"),            # a relay board with a driver transistor
     "servo": ("GND", "V+", "SIG"),            # SG90 lead colours brown, red, orange
     "pir": ("VCC", "OUT", "GND"),
-    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"),   # ldr: the LDR and its fixed resistor as one divider
+    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"),   # ldr: the LDR and its fixed resistor as one divider
 }
 POWER_IN = {"VIN", "VCC", "V+", "VDD", "3V3"}
 
@@ -146,7 +146,8 @@ POWER_IN = {"VIN", "VCC", "V+", "VDD", "3V3"}
 def _simple_nets(g: dict, supply: str) -> dict:
     """Part pin -> net ("SIG", "3V3", "5V", "GND") for a simple part, from its type and active level."""
     from .gpioparts import params
-    p, t = params(g), g["type"]
+    t = g["type"]
+    p = params(g) if t != "_wire" else {}
     low = p.get("active") == "low"
     if t == "led":
         return {"A": "3V3", "K": "SIG"} if low else {"A": "SIG", "K": "GND"}
@@ -162,6 +163,8 @@ def _simple_nets(g: dict, supply: str) -> dict:
         return {"VCC": supply, "OUT": "SIG", "GND": "GND"}
     if t == "pot":
         return {"1": "3V3", "W": "SIG", "3": "GND"}
+    if t == "_wire":
+        return {"VCC": "3V3", "DATA": "SIG", "GND": "GND"}
     return {"+": "3V3" if p["ldr_to"] == "vref" else "GND", "OUT": "SIG", "-": "GND" if p["ldr_to"] == "vref" else "3V3"}
 
 

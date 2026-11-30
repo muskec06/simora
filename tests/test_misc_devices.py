@@ -187,3 +187,28 @@ def test_mpu6050_sleep_ranges_temperature_and_reset():
     assert int.from_bytes(_burst(m, 0x43, 2), "big", signed=True) == 32767
     m.i2c_write(bytes([0x6B, 0x80]))                              # DEVICE_RESET
     assert m.regs[0x6B] == 0x40 and m.regs[0x1B] == 0
+
+
+def test_dht_frames_carry_tenths_sign_and_checksum():
+    m = model.load("dht22")
+    m.set_input("temperature_c", -10.1)
+    m.set_input("humidity_pct", 65.2)
+    f = m.frame()
+    assert f["nbits"] == 40 and f["min_low_ns"] == 1_000_000
+    assert f["bits"].to_bytes(5, "big") == bytes([0x02, 0x8C, 0x80, 0x65, 0x73])   # 652, sign + 101, sum
+    assert (f["high0_ns"], f["high1_ns"], f["bit_low_ns"]) == (27_000, 70_000, 50_000)
+    d = model.load("dht11")
+    d.set_input("temperature_c", 23.4)
+    d.set_input("humidity_pct", 50)
+    f = d.frame()
+    assert f["min_low_ns"] == 18_000_000 and f["bits"].to_bytes(5, "big") == bytes([50, 0, 23, 4, 77])
+
+
+def test_pin_parts_are_checked():
+    from simora.check import _wiring
+    spec = {"name": "dht22", "bus": {"pin": {}}}
+    assert _wiring({"name": "t", "model": "dht22", "bus": "pin", "pin": "GPIO4"}, spec, "qemu", "p") == []
+    assert any("needs pin" in e for e in _wiring({"name": "t", "model": "dht22", "bus": "pin"}, spec, "qemu", "p"))
+    assert any("QEMU" in e for e in _wiring({"name": "t", "model": "dht22", "bus": "pin", "pin": "PA1"}, spec, "renode", "p"))
+    assert any("not a single-wire" in e for e in _wiring({"name": "t", "model": "bme280", "bus": "pin", "pin": "GPIO4"},
+                                                         {"name": "bme280", "bus": {"i2c": {}}}, "qemu", "p"))
