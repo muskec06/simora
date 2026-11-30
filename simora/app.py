@@ -263,7 +263,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             notes.append(f"{m.group(1)} is on the ST morpho connector {place}")
     return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines),
             "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"],
-                                     [g for g in gpio if not g["type"].startswith(("_spi", "_cs"))])}
+                                     gpio)}
 
 
 def wants_network(board_id: str, files: dict, parts: list) -> bool:

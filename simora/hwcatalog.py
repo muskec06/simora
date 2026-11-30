@@ -223,8 +223,19 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
                 net = board = "GND"
             if net:
                 out.append({"part": p["name"], "pin": label, "board": board, "net": net})
+    spi = {g["type"][5:]: g["pin"] for g in gpio if g["type"].startswith("_spi_")}   # clk, mosi, miso
+    for p in bus:   # an SPI part: the bus lines, its chip select and power (signal names, not a breakout's silkscreen)
+        cs = next((g["pin"] for g in gpio if g["type"] == "_cs" and g.get("of") == p["name"]), None)
+        m = mods.get(p.get("module") or f"generic_{p['model']}")
+        if cs is None or not m or m["bus"] != "spi":
+            continue
+        lines = [("VCC", "3V3", "3V3"), ("GND", "GND", "GND"), ("SCK", spi.get("clk"), "SIG"), ("MOSI", spi.get("mosi"), "SIG")]
+        if p["model"] not in ("st7789", "ili9341"):   # the displays here are written to only
+            lines.append(("MISO", spi.get("miso"), "SIG"))
+        lines.append(("CS", cs, "SIG"))
+        out += [{"part": p["name"], "pin": label, "board": board, "net": net} for label, board, net in lines if board]
     for g in gpio:
-        if g.get("onboard"):
+        if g.get("onboard") or g["type"].startswith(("_spi", "_cs")):
             continue
         for label, net in _simple_nets(g, supply5).items():
             out.append({"part": g.get("of", g["name"]), "pin": label, "board": g["pin"] if net == "SIG" else net,

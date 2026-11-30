@@ -139,3 +139,12 @@ def test_morpho_pins_get_a_note():
     assert "PC10 is on the ST morpho connector CN7 pin 1" in w["notes"]
     w = resolve_parts("nucleo_l476rg", [{"name": "x", "type": "led", "pin": "PA6"}])   # twin: an Arduino pin
     assert not any("morpho" in n for n in w["notes"])
+
+
+def test_spi_parts_are_wired():
+    from simora.app import resolve_parts
+    w = resolve_parts("blackpill", [{"name": "eth", "model": "w5500"}])
+    got = {x["pin"]: x["board"] for x in w["wires"] if x["part"] == "eth"}
+    assert got == {"VCC": "3V3", "GND": "GND", "SCK": "PA5", "MOSI": "PA7", "MISO": "PA6", "CS": "PB2"}
+    w = resolve_parts("blackpill", [{"name": "tft", "model": "st7789"}])   # twin: a display is written only
+    assert "MISO" not in {x["pin"] for x in w["wires"] if x["part"] == "tft"}
