@@ -25,6 +25,9 @@ TEMPLATES = Path(__file__).parent / "web" / "templates"
 EXAMPLES = Path(__file__).parent / "web" / "examples"
 # Example projects: code and parts that run on the listed boards (the pin solver wires them per board).
 EXAMPLE_LIST = [
+    {"id": "wifi_mqtt", "label": "Wi-Fi MQTT (ESP)", "file": "wifi_mqtt.cpp",
+     "parts": [{"name": "lamp", "type": "led"}],
+     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
     {"id": "w5500_mqtt", "label": "Ethernet MQTT (W5500)", "file": "w5500_mqtt.cpp",
      "parts": [{"name": "eth", "model": "w5500"}, {"name": "lamp", "type": "led"}],
      "boards": ["blackpill", "esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1",
@@ -234,16 +237,28 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                                      [g for g in gpio if not g["type"].startswith(("_spi", "_cs"))])}
 
 
-def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None) -> Path:
+def wants_network(board_id: str, files: dict, parts: list) -> bool:
+    """An app that uses vr::net on an ESP board without a W5500: QEMU's Ethernet stands in for Wi-Fi, so the
+    build takes the <env>_net variant (sdkconfig.net) and the session gets QEMU's NAT and the broker."""
+    from .check import ETHERNET_MODELS
+    app = (files or {}).get("src/app.cpp", "")
+    return (BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::net::" in app
+            and not any(p.get("model") in ETHERNET_MODELS for p in parts))
+
+
+def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None,
+                 network: bool = False) -> Path:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
+    if network:
+        board["network"] = "user"
     board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
     if gpio:
         board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "params") if k in g} for g in gpio
                                if not g["type"].startswith("_")]
     spec = {"board": board, "firmware": str(firmware), "live": True}
     from .check import ETHERNET_MODELS
-    if any(p.get("model") in ETHERNET_MODELS for p in parts):   # a wired network: the runner's broker at 10.0.2.100
+    if network or any(p.get("model") in ETHERNET_MODELS for p in parts):   # the runner's broker at 10.0.2.100
         spec["services"] = {"mqtt": {}}
     path = dest / "session.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))
@@ -273,16 +288,18 @@ class Bench:
             wiring = resolve_parts(board_id, DEFAULT_PARTS if parts is None else parts)
             self.put(dict(wiring, t="wiring", board=board_id))
             files = dict(files or {})
+            net = wants_network(board_id, files, wiring["bus"])
             files["include/pins.h"] = wiring["pins_h"]
             write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
-            r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"],
+            r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else ""),
                                         self.out / "firmware", base=BASE)
             self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
                       "compiled": r["compiled"], "log_tail": r["log_tail"][-12:]})
             if not r["ok"]:
                 return {"ok": False, "build_log_tail": r["log_tail"][-25:]}
-            spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"])
+            spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
+                                network=net)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)

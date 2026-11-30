@@ -34,3 +34,16 @@ def test_session_file_puts_parts_on_the_board_bus(tmp_path):
 def test_renode_boards_set_the_core_clock():
     # without systick_hz Renode's SysTick runs at 72 MHz: a 100 MHz F411 then keeps time 1.39x slow
     assert all(b["board"].get("systick_hz") for b in BOARDS.values() if b["board"]["engine"] == "renode")
+
+
+def test_network_apps_on_esp_boards_get_qemu_ethernet_and_the_broker(tmp_path):
+    from simora.app import wants_network
+    app = {"src/app.cpp": "vr::net::begin({\"\", \"\"});"}
+    assert wants_network("esp32c3", app, [])
+    # twins: no vr::net, an STM32 board, or a W5500 that carries the network itself
+    assert not wants_network("esp32c3", {"src/app.cpp": "int x;"}, [])
+    assert not wants_network("blackpill", app, [])
+    assert not wants_network("esp32", app, [{"name": "eth", "model": "w5500"}])
+    spec = yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, network=True).read_text())
+    assert spec["board"]["network"] == "user" and "mqtt" in spec["services"]
+    assert "network" not in yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path).read_text())["board"]

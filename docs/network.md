@@ -52,5 +52,9 @@ failures with a real AP), provisioning (SoftAP, BLE, SmartConfig), ESP-NOW, Wi-F
 - STM32 (S2-08): wired Ethernet through a W5500 model on the SPI bridge. The chip's sockets are carried to
   the same services (TCP to http/mqtt, UDP to sntp/dns, plus DHCP that comes with the part), so one scenario
   style covers both families. Verino's `vr::net::Tcp`/`Udp` keep the application code the same.
+- Workbench (S3-04e): an app that uses `vr::net` on an ESP board without a W5500 is built with the board's
+  `<env>_net` variant (`buildbase/sdkconfig.net`, OpenCores Ethernet) and runs with QEMU's NAT and the session
+  broker at 10.0.2.100:1883; the "Wi-Fi MQTT (ESP)" example uses it. Other apps keep the plain build, so they
+  keep QEMU's skipped idle time.
 - Emulating the Wi-Fi radio stays out of scope; revisit only if users ask for it and a partner (Espressif)
   or a shared effort makes it affordable.
