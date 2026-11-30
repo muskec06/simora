@@ -1,0 +1,13 @@
+# BMP280 at 0x77 on i2c0. Build first: python -m simora build spikes/i2c-bmp280 -e esp32 --base --out spikes/i2c-bmp280/.pio/build/esp32
+board:
+  name: esp32-i2c-bmp280
+  engine: qemu
+  machine: esp32
+  parts:
+    - {name: baro, model: bmp280, bus: i2c0, address: 0x77, set: {temperature_c: 18.4, pressure_pa: 101325}}
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'BMP 18.4 1013.2 no', within: 3s}
+  - set: {baro: {temperature_c: 21.5, pressure_pa: 95000}}
+  - expect: {uart: 'BMP 21.5 950.0 no', within: 2s}

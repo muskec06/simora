@@ -1,0 +1,26 @@
+// Simora firmware: Verino's Bme280 driver on a BMP280 (id 58h, no humidity) at 0x77.
+// Once a second: "BMP <t C> <p hPa> <humidity: yes|no>".
+#include <verino.h>
+#include <bme280.h>
+
+namespace {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+constexpr vr::I2cBus kI2c{0, 4, 5};
+#elif defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
+#endif
+vr::I2c i2c{kI2c};
+Bme280 baro{i2c, 0x77};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(baro)) vr::log::fatal("BMP280 missing");
+  vr::Every tick{1000};
+  for (;;) {
+    if (!tick) continue;
+    if (auto m = baro.read())
+      vr::log::info("BMP %.1f %.1f %s", m->temperature_c, m->pressure_pa / 100, baro.has_humidity() ? "yes" : "no");
+  }
+}

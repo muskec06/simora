@@ -1,0 +1,22 @@
+# BMP280 pressure / temperature sensor. Source: Bosch BST-BMP280-DS001, section 4 (memory map): the BME280's
+# temperature and pressure registers and calibration, chip id 58h, no humidity.
+name: bmp280
+version: 0.1.0
+fidelity:
+  modelled: "registers, calibration, inverse compensation of the inputs"
+  timing: "none"
+  not_modelled: ["measurement time", "IIR filter", "oversampling noise"]
+bus:
+  i2c: {addresses: [0x76, 0x77], auto_increment: true}
+registers:
+  - {addr: 0x88, name: calib00, size: 26, access: ro}
+  - {addr: 0xD0, name: id, reset: 0x58, access: ro}
+  - {addr: 0xE0, name: reset, access: wo}
+  - {addr: 0xF3, name: status, access: ro}
+  - {addr: 0xF4, name: ctrl_meas, access: rw}
+  - {addr: 0xF5, name: config, access: rw}
+  - {addr: 0xF7, name: data, size: 6, access: ro}        # press[3] temp[3], raw ADC values
+inputs:
+  temperature_c: {unit: C, range: [-40, 85]}
+  pressure_pa: {unit: Pa, range: [30000, 110000]}
+behaviour: bme280.py:Bmp280

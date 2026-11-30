@@ -108,3 +108,25 @@ class Bme280(RegisterDevice):
         a = self.reg_addr["data"]
         self.regs[a:a + 8] = bytes([p >> 12, (p >> 4) & 0xFF, (p & 0x0F) << 4,
                                     t >> 12, (t >> 4) & 0xFF, (t & 0x0F) << 4, h >> 8, h & 0xFF])
+
+
+class Bmp280(Bme280):
+    """BMP280: the BME280 without humidity (no calib26, ctrl_hum or humidity bytes; BST-BMP280-DS001)."""
+
+    def on_reset(self):
+        cal = struct.pack("<HhhHhhhhhhhh", T[0], T[1], T[2], *P) + bytes([0x00, 0x00])
+        a = self.reg_addr["calib00"]
+        self.regs[a:a + len(cal)] = cal
+        if self.chip_id is not None:
+            self.regs[self.reg_addr["id"]] = self.chip_id
+        self.adc = dict(REF_ADC)
+        self.inputs = {}
+        self._latch()
+
+    def current_inputs(self) -> dict:
+        return {k: v for k, v in super().current_inputs().items() if k != "humidity_pct"}
+
+    def _latch(self):
+        p, t = self.adc["p"], self.adc["t"]
+        a = self.reg_addr["data"]
+        self.regs[a:a + 6] = bytes([p >> 12, (p >> 4) & 0xFF, (p & 0x0F) << 4, t >> 12, (t >> 4) & 0xFF, (t & 0x0F) << 4])

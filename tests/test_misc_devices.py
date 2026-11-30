@@ -251,3 +251,14 @@ def test_lcd1602_init_text_lines_shift_and_backlight():
     assert not m.backlight
     _lcd_send(m, 0x08, False, bl=0)                         # display off: no text
     assert m.text() == "" and m.lit() == 0
+
+
+def test_bmp280_is_a_bme280_without_humidity():
+    m = model.load("bmp280")
+    assert m.regs[0xD0] == 0x58
+    m.set_input("temperature_c", 21.5)
+    m.set_input("pressure_pa", 95000)
+    t, p, _ = m.expected()
+    assert abs(t - 21.5) < 0.01 and abs(p - 95000) < 2
+    assert "humidity_pct" not in m.current_inputs()
+    assert 0xE1 not in m.access and 0xF2 not in m.access   # no humidity calibration or ctrl_hum
