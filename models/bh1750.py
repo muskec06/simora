@@ -4,8 +4,10 @@ Instructions: 00h power down, 01h power on, 03h reset of the data register (only
 continuous and 20h/21h/23h one-time measurement in the high-resolution, high-resolution 2 and low-resolution
 modes, 40h..7Fh change of the measurement time (MTreg, kept and applied). A read returns two bytes, high byte
 first: count = lux * 1.2 * MTreg / 69 (resolution mode 2 doubles it into the 0.5 lx range), clipped to 65535, 0
-while powered down or after a reset. The measurement time (120 ms, 180 ms at most) is NOT modelled: the first read
-after a start already shows the input. A one-time measurement powers the chip down after its read.
+while powered down or after a reset. A one-time measurement powers the chip down after its read.
+Strict timing (the default): a measurement takes its maximum time (high resolution 1 and 2: 180 ms, low
+resolution: 24 ms, scaled by MTreg / 69); until the first one after a start ends a read gives the data
+register's previous content (0 after power-on or reset), and a one-time measurement is not used up by it.
 """
 import sys
 from pathlib import Path
@@ -22,6 +24,8 @@ class Bh1750(RegisterDevice):
         self.cleared = True
         self._ri = 0
         self._cur = 0
+        self.ready_at = 0.0
+        self.last = 0
 
     def i2c_write(self, data: bytes):
         if not data:
@@ -40,9 +44,11 @@ class Bh1750(RegisterDevice):
         elif op & 0xE0 == 0x60:
             self.mtreg = self.mtreg & 0xE0 | op & 0x1F
         elif op in (0x10, 0x11, 0x13, 0x20, 0x21, 0x23):
+            self.last = 0 if self.cleared else self._count()
             self.on = True
             self.cleared = False
             self.mode = (op & 0x30 == 0x10, op & 0x0F == 0x01)
+            self.ready_at = self.now + (0.024 if op & 0x0F == 0x03 else 0.180) * self.mtreg / 69
 
     def _count(self) -> int:
         if not self.on or self.cleared or self.mode is None:
@@ -54,11 +60,12 @@ class Bh1750(RegisterDevice):
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the sample is taken at the first byte."""
         out = bytearray()
+        early = self.strict and self.mode is not None and self.now < self.ready_at
         for _ in range(count):
             if self._ri == 0:
-                self._cur = self._count()
+                self._cur = self.last if early else self._count()
             out.append(self._cur >> (8 if self._ri == 0 else 0) & 0xFF)
             self._ri = (self._ri + 1) % 2
-        if self.mode is not None and not self.mode[0] and self._ri == 0:
+        if self.mode is not None and not self.mode[0] and self._ri == 0 and not early:
             self.on, self.mode = False, None   # one-time measurement: power down after the read
         return bytes(out)

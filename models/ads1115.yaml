@@ -2,9 +2,9 @@
 name: ads1115
 version: 0.1.0
 fidelity:
-  modelled: "registers, single-shot and continuous conversion, MUX and PGA"
-  timing: "none (OS bit polls once)"
-  not_modelled: ["conversion time", "comparator and ALERT pin"]
+  modelled: "registers, single-shot and continuous conversion, MUX and PGA, single-shot conversion time 1/DR (strict)"
+  timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
+  not_modelled: ["continuous-mode conversion time", "comparator and ALERT pin"]
 bus:
   i2c: {addresses: [0x48, 0x49, 0x4A, 0x4B]}
 inputs:                                  # voltages on the pins in millivolts, relative to GND

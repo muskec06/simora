@@ -2,9 +2,9 @@
 name: bh1750
 version: 0.1.0
 fidelity:
-  modelled: "instructions, resolution modes, MTreg, power down"
-  timing: "none"
-  not_modelled: ["120/180 ms measurement time"]
+  modelled: "instructions, resolution modes, MTreg, power down, measurement time (strict: 180 / 24 ms scaled by MTreg)"
+  timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
+  not_modelled: ["the continuous mode's later periods (each read shows the input once the first measurement ended)"]
 bus:
   i2c: {addresses: [0x23, 0x5C]}
 inputs:

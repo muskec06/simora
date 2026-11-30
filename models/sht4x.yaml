@@ -2,9 +2,9 @@
 name: sht4x
 version: 0.1.0
 fidelity:
-  modelled: "measure, serial and reset commands, CRC-8"
-  timing: "none"
-  not_modelled: ["conversion time", "heater effect"]
+  modelled: "measure, serial and reset commands, CRC-8, measurement duration (strict: an early read gets the previous result; the part would NACK)"
+  timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
+  not_modelled: ["NACK of an early read", "heater effect"]
 bus:
   i2c: {addresses: [0x44, 0x45, 0x46]}
 inputs:

@@ -14,6 +14,7 @@ def read16(dev, ptr, bytewise=False):
 
 def test_ads1115_single_shot_and_scaling():
     a = model.load("ads1115")
+    a.strict = False
     a.set_input("ain0_mv", 1650)
     a.set_input("ain3_mv", 100)
     assert read16(a, 1) == 0x8583                       # reset value
@@ -27,6 +28,7 @@ def test_ads1115_single_shot_and_scaling():
 
 def test_ads1115_negative_and_clipping():
     a = model.load("ads1115")
+    a.strict = False
     a.set_input("ain0_mv", 0)
     a.set_input("ain1_mv", 1000)
     a.i2c_write(bytes([1, 0x81, 0x83]))                 # start, mux 0 (AIN0 - AIN1), 6.144 V

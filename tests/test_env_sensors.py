@@ -17,6 +17,7 @@ def crc8(data):
 
 def test_sht3x_single_shot_and_status():
     s = model.load("sht3x")
+    s.strict = False   # timing: test_strict_timing_of_the_older_models
     s.set_input("temperature_c", 23.5)
     s.set_input("humidity_pct", 45)
     s.i2c_write(bytes([0x24, 0x00]))
@@ -31,6 +32,7 @@ def test_sht3x_single_shot_and_status():
 
 def test_aht20_init_trigger_and_frame():
     a = model.load("aht20")
+    a.strict = False
     assert a.i2c_read(1)[0] & 0x08 == 0                  # not calibrated at power-up
     a.i2c_write(bytes([0xBE, 0x08, 0x00]))
     assert a.i2c_read(1)[0] & 0x08

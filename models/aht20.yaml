@@ -2,9 +2,9 @@
 name: aht20
 version: 0.1.0
 fidelity:
-  modelled: "commands, status, 20-bit results, CRC-8"
-  timing: "none"
-  not_modelled: ["80 ms conversion (busy bit never set)"]
+  modelled: "commands, status, 20-bit results, CRC-8, 80 ms measurement (strict: busy bit and the previous data until then)"
+  timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
+  not_modelled: ["the measurement's self-heating", "the 40 ms power-up wait"]
 bus:
   i2c: {addresses: [0x38]}
 inputs:

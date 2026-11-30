@@ -9,6 +9,7 @@ from simora import model  # noqa: E402
 
 def test_bh1750_counts_and_power_states():
     b = model.load("bh1750")
+    b.strict = False
     b.set_input("lux", 300)
     assert b.i2c_read(2) == b"\x00\x00"                  # powered down
     b.i2c_write(bytes([0x01]))
@@ -84,6 +85,7 @@ def test_pcf8574_latch_and_external_pins():
 
 def test_sht4x_measure_and_serial():
     s = model.load("sht4x")
+    s.strict = False
     s.set_input("temperature_c", 23.5)
     s.set_input("humidity_pct", 45)
     s.i2c_write(bytes([0xFD]))

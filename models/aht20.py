@@ -1,11 +1,12 @@
 """AHT20 behaviour (Aosong AHT20 V1.0).
 
-Status byte: bit 7 busy (never set here: the 80 ms conversion is NOT modelled, results are ready at once),
-bit 3 calibration enabled (clear at power-up, set by the initialise command BEh 08h 00h). A trigger (ACh 33h 00h)
+Status byte: bit 7 busy, bit 3 calibration enabled (clear at power-up, set by the initialise command BEh 08h 00h). A trigger (ACh 33h 00h)
 latches the inputs; the next read returns seven bytes: status, humidity (20 bit), humidity low nibble with
 temperature high nibble, temperature (remaining 16 bit), CRC-8 (polynomial 0x31, init FFh) over the first six.
 RH = S_RH / 2^20 * 100 and T = S_T / 2^20 * 200 - 50. Without a pending trigger a read returns the status byte.
 The soft reset (BAh) clears the calibration bit.
+Strict timing (the default): a measurement takes 80 ms (the datasheet's wait after the trigger); a read before
+that shows busy and the previous measurement, and the new one stays pending.
 """
 import sys
 from pathlib import Path
@@ -28,6 +29,8 @@ class Aht20(RegisterDevice):
         self.calibrated = False
         self.pending = False
         self.frame = b""
+        self.old = bytes(7)
+        self.ready_at = 0.0
         self._ri = 0
 
     def _status(self) -> int:
@@ -47,13 +50,20 @@ class Aht20(RegisterDevice):
             sh = min(0xFFFFF, round(h / 100.0 * 1048576))
             body = bytes([self._status(), sh >> 12 & 0xFF, sh >> 4 & 0xFF, (sh & 0x0F) << 4 | st >> 16 & 0x0F,
                           st >> 8 & 0xFF, st & 0xFF])
+            if self.frame:
+                self.old = self.frame
             self.frame = body + bytes([crc8(body)])
+            self.ready_at = self.now + 0.080
             self.pending = True
             self._ri = 0
 
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the byte index runs on through the frame of a trigger."""
         out = bytearray()
+        if self.pending and self.strict and self.now < self.ready_at:   # still measuring: busy, old data
+            for i in range(count):
+                out.append((self._status() | 0x80) if i == 0 else self.old[i % len(self.old)])
+            return bytes(out)
         for _ in range(count):
             if self.pending:
                 out.append(self.frame[self._ri])
