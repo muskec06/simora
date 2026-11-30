@@ -1,0 +1,14 @@
+# ST7789V SPI TFT controller (240 x 320 RAM) on a 240 x 240 module. Source: Sitronix ST7789V datasheet (command
+# list, memory access control, interface pixel formats).
+name: st7789
+version: 0.1.0
+fidelity:
+  modelled: "D/C pin, sleep, display on/off, inversion, column/row window, memory write and continue, MADCTL MY/MX/MV/BGR, RGB565 and 18-bit pixels"
+  timing: "none: reset and sleep-out waits are not checked (SPI carries no time stamps yet)"
+  not_modelled: ["reads (RDDID and status)", "scrolling, partial and idle modes", "gamma and porch settings", "tearing effect output", "module-specific offsets of 240 x 240 panels"]
+bus:
+  spi: {dc: true}
+# The common 240 x 240 modules carry IPS panels that show true colours with inversion on (21h), as the
+# Adafruit ST7789 library's initialisation assumes: panel_inverted.
+display: {width: 240, height: 240, kind: color, panel_inverted: true}
+behaviour: tft.py:St7789

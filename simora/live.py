@@ -107,6 +107,7 @@ class LiveSession:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
         self._uart_n = self._pin_n = 0
         self._screens = {}
+        self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
         self._pwm_sent = {}
         self._pwm_n = 0
@@ -258,6 +259,16 @@ class LiveSession:
         for pin, (mv, at) in last_mv.items():
             self.emit({"t": "dac", "vt": round(at, 6), "pin": pin, "mv": mv})
         for name, m in r.models.items():
+            if hasattr(m, "rgb_rows"):   # colour TFT: a PNG when the picture changed, at most 5 a second
+                if vt - self._tft_at.get(name, -1.0) < 0.2 or self._tft_writes.get(name) == (m.writes, m.on, m.sleep):
+                    continue
+                with r.parts[name].lock:
+                    self._tft_writes[name] = (m.writes, m.on, m.sleep)
+                    png = m.png_bytes()
+                self._tft_at[name] = vt
+                self.emit({"t": "tft", "vt": vt, "part": name, "width": m.w, "height": m.mux, "on": bool(m.on and not m.sleep),
+                           "png": base64.b64encode(png).decode()})
+                continue
             if hasattr(m, "rows") and hasattr(m, "backlight"):   # character LCD: its text, not pixels
                 with r.parts[name].lock:
                     lcd = {"rows": m.rows(), "on": bool(m.on), "backlight": m.backlight,

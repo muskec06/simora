@@ -107,9 +107,11 @@ class SpiBusServer:
     def __init__(self, parts: list, clock):
         self.clock = clock
         self.lock = threading.Lock()
-        self.by_cs = {}
+        self.by_cs, self.by_dc = {}, {}
         for name, cs, m in parts:
             self.by_cs[cs] = SpiPart(name, cs, m, self.lock)
+            if getattr(m, "dc_pin", None):   # display controllers: the D/C pin selects command or data bytes
+                self.by_dc[m.dc_pin] = m
         outer = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -146,6 +148,9 @@ class SpiBusServer:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def chip_select(self, pin: str, high: bool):
+        if pin in self.by_dc:
+            self.by_dc[pin].dc = 1 if high else 0
+            return
         p = self.by_cs.get(pin)
         if p is None:
             return

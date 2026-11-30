@@ -343,6 +343,10 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
             out.append(f"{where}.cs: {part['cs']!r} is not a pin of a {engine} board ({example(engine)})")
         if "address" in part:
             out.append(f"{where}.address: SPI parts are selected by cs, not by an address")
+        if "dc" in spec.get("bus", {}).get("spi", {}) and "dc" not in part:
+            out.append(f"{where}: {spec['name']} needs dc (the data/command pin the firmware drives)")
+        if "dc" in part and parse(part["dc"], engine) is None:
+            out.append(f"{where}.dc: {part['dc']!r} is not a pin of a {engine} board ({example(engine)})")
     return out
 
 

@@ -1,0 +1,14 @@
+# ILI9341 SPI TFT controller (240 x 320). Source: Ilitek ILI9341 datasheet (command
+# list, memory access control, interface pixel formats).
+name: ili9341
+version: 0.1.0
+fidelity:
+  modelled: "D/C pin, sleep, display on/off, inversion, column/row window, memory write and continue, MADCTL MY/MX/MV/BGR, RGB565 and 18-bit pixels"
+  timing: "none: reset and sleep-out waits are not checked (SPI carries no time stamps yet)"
+  not_modelled: ["reads (RDDID and status)", "scrolling, partial and idle modes", "gamma and porch settings", "tearing effect output"]
+bus:
+  spi: {dc: true}
+# The common 2.4-2.8 inch modules have BGR-wired panels: true colours with MADCTL bit 3 (BGR) set, as the
+# Adafruit ILI9341 library's initialisation assumes: panel_bgr.
+display: {width: 240, height: 320, kind: color, panel_bgr: true}
+behaviour: tft.py:Ili9341

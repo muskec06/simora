@@ -175,7 +175,7 @@ class Qemu:
         self.icount = icount
         from ..pins import parse
         for bus, srv in (spi or {}).items():   # SPI host spi2/spi3; chip selects follow the GPIO model
-            pins = "-".join(str(parse(cs, "qemu")) for cs in srv.by_cs)
+            pins = "-".join(str(parse(cs, "qemu")) for cs in list(srv.by_cs) + list(srv.by_dc))   # D/C pins too
             args += ["-chardev", f"socket,id=simora-{bus}-{pins},host=127.0.0.1,port={srv.port},nodelay=on"]
         for p in board.get("parts", []):
             if not p["bus"].startswith("i2c"):

@@ -205,6 +205,8 @@ class Run:
                 self.parts[p["name"]] = PinPart(m)
             elif p["bus"].startswith(("spi", "lpspi")):   # one server per SPI bus, devices told apart by chip select
                 spi.setdefault(p["bus"], []).append((p["name"], p["cs"], m))
+                if p.get("dc"):   # data/command pin of a display controller: its level goes to the model
+                    m.dc_pin = p["dc"]
             else:
                 self.parts[p["name"]] = ModelServer(m, p["address"], clock)
         for bus, devs in spi.items():

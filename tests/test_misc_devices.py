@@ -289,3 +289,42 @@ def test_ds18b20_rom_family_and_crc():
     assert crc8(rom[:7]) == rom[7] and crc8(rom) == 0          # a ROM with its CRC sums to 0
     m.set_input("temperature_c", -10.0625)
     assert m.onewire()["temp16"] == -161 and m.onewire()["cfg"] == 0x7F
+
+
+def _tft_cmd(m, c, *args):
+    m.dc = 0
+    m.spi_exchange(c)
+    m.dc = 1
+    for a in args:
+        m.spi_exchange(a)
+
+
+def _tft_start(m, madctl):
+    for c, a in ((0x01, ()), (0x11, ()), (0x3A, (0x55,)), (0x36, (madctl,)), (0x29, ())):
+        _tft_cmd(m, c, *a)
+
+
+def test_ili9341_bgr_panel_window_and_rotation():
+    m = model.load("ili9341")
+    assert (m.w, m.mux) == (240, 320)
+    _tft_start(m, 0x08)                                     # BGR set: matches the panel, true colours
+    _tft_cmd(m, 0x2A, 0, 0, 0, 1)                           # columns 0..1
+    _tft_cmd(m, 0x2B, 0, 0, 0, 0)                           # row 0
+    _tft_cmd(m, 0x2C, 0xF8, 0x00, 0x00, 0x1F)               # red, then blue
+    assert m.rgb_rows()[0][:6] == bytes([0xF8, 0, 0, 0, 0, 0xF8])
+    _tft_cmd(m, 0x36, 0x28)                                  # MV: x and y exchanged
+    _tft_cmd(m, 0x2A, 0, 5, 0, 5)
+    _tft_cmd(m, 0x2B, 0, 9, 0, 9)
+    _tft_cmd(m, 0x2C, 0xFF, 0xFF)
+    assert m.rgb_rows()[5][9 * 3:9 * 3 + 3] == b"\xf8\xfc\xf8"   # lands at row 5, column 9
+    assert m.lit() == 3
+
+
+def test_st7789_ips_panel_needs_inversion_on():
+    m = model.load("st7789")
+    _tft_start(m, 0x00)
+    assert m.lit() == 240 * 240                              # inversion off on an IPS panel: all white
+    _tft_cmd(m, 0x21)
+    assert m.lit() == 0
+    _tft_cmd(m, 0x28)
+    assert m.lit() == 0 and not m.on

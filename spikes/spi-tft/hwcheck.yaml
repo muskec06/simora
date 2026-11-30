@@ -1,0 +1,20 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring (ESP32-C3): ST7789 240 x 240 module SCL/SCK GPIO6, SDA/MOSI GPIO7, CS GPIO10, DC GPIO2, RES to 3.3 V
+# or EN, BLK to 3.3 V. ESP32: SCK GPIO18, MOSI GPIO23, CS GPIO5, DC GPIO2.
+name: spi-tft
+seconds: 6
+drivers: [tft]
+expect:
+  - name: the driver starts
+    line: 'VR_SELFTEST TFT PASS'
+  - name: the loop runs
+    line: 'TFT [0-9]+'
+    min_count: 3
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - The screen is black with a red square near the top left; after two seconds a green square appears in the middle.
+  - The colours are right (red is red, not cyan): otherwise the panel needs the other inversion or RGB/BGR setting.

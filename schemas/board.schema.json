@@ -157,6 +157,10 @@
             ],
             "additionalProperties": false,
             "description": "bus pin, two-pin sensors (HC-SR04): the trigger the firmware drives and the echo it reads"
+          },
+          "dc": {
+            "type": "string",
+            "description": "display controllers on SPI (st7789, ili9341): the data/command pin the firmware drives (GPIO2); low = command"
           }
         }
       }

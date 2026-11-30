@@ -103,6 +103,8 @@ input[type=range].slider:disabled { opacity: .55; }
 .device { background: rgba(13,17,24,.86); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px 12px; backdrop-filter: blur(2px); }
 .device .dh { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; margin-bottom: 8px; }
 .device .dh b { color: var(--text); font-weight: 600; font-size: 12px; }
+.tft-frame { background: #05070a; border: 1px solid #222a36; border-radius: 10px; padding: 8px; display: inline-block; box-shadow: inset 0 0 0 4px #0b0f15; }
+.tft { display: block; image-rendering: pixelated; background: #000; border-radius: 2px; max-width: 100%; height: auto; }
 .lcd-frame { background: #1b2a1c; border: 1px solid #2c3e2d; border-radius: 8px; padding: 10px; display: inline-block; }
 .lcd { background: #3a6ad6; border-radius: 3px; padding: 7px 9px; box-shadow: inset 0 0 18px rgba(0,0,0,.35), 0 0 22px rgba(80,140,255,.28); transition: background .15s, box-shadow .15s; }
 .lcd.dark { background: #1d2c4f; box-shadow: inset 0 0 18px rgba(0,0,0,.5); }
@@ -318,7 +320,7 @@ const WINDOW_S = 5;
 let S;
 function fresh() {
   return { hello: null, vt: 0, lag: 0, end: null, uart: [], events: [], pins: {}, pinHist: {}, pwm: {}, leds: {}, dac: {}, dacHist: {},
-           displays: {}, lcds: {}, inputs: {}, gpart: {}, gin: {}, outputs: new Set(), released: new Set(), n: 0 };
+           displays: {}, lcds: {}, tfts: {}, inputs: {}, gpart: {}, gin: {}, outputs: new Set(), released: new Set(), n: 0 };
 }
 S = fresh();
 
@@ -336,6 +338,7 @@ function apply(m) {
     case "dac": S.dac[m.pin] = m.mv; (S.dacHist[m.pin] ||= []).push([m.vt, m.mv]); break;
     case "display": S.displays[m.part] = m; break;
     case "lcd": S.lcds[m.part] = m; break;
+    case "tft": S.tfts[m.part] = m; break;
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.events.push(m); break;
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
     case "analog": case "paused": case "resumed": case "error": S.events.push(m); break;
@@ -454,7 +457,7 @@ function paintBoard() {
 // ---------- devices ----------
 let devKey = "";
 function buildDevices() {
-  const keys = [...Object.keys(S.displays).map(k => "d:" + k), ...Object.keys(S.lcds).map(k => "c:" + k), ...Object.keys(S.leds).map(k => "l:" + k), ...Object.keys(S.dac).map(k => "a:" + k), ...Object.keys(S.pwm).map(k => "p:" + k)];
+  const keys = [...Object.keys(S.displays).map(k => "d:" + k), ...Object.keys(S.lcds).map(k => "c:" + k), ...Object.keys(S.tfts).map(k => "t:" + k), ...Object.keys(S.leds).map(k => "l:" + k), ...Object.keys(S.dac).map(k => "a:" + k), ...Object.keys(S.pwm).map(k => "p:" + k)];
   // buttons: watched pins the firmware has not driven (outputs send pin, pwm, ws2812 or dac messages)
   // (decided after 1.5 s of firmware time, so outputs have shown themselves; they are never driven)
   const gparts = S.hello?.gpio_parts || [], gpins = new Set(gparts.map(g => g.pin));
@@ -479,6 +482,11 @@ function buildDevices() {
     const d = S.displays[name];
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>${esc(name)}</b> ${d.width}×${d.height} OLED<span class="badge" id="oledst-${esc(name)}">on</span></div>
       <div class="oled-frame"><canvas class="oled" id="oled-${esc(name)}" width="${d.width * 4}" height="${d.height * 4}"></canvas></div></div>`);
+  }
+  for (const name of Object.keys(S.tfts)) {
+    const d = S.tfts[name];
+    box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>${esc(name)}</b> ${d.width}×${d.height} TFT<span class="badge" id="tftst-${esc(name)}">on</span></div>
+      <div class="tft-frame"><img class="tft" id="tft-${esc(name)}" width="${d.width}" height="${d.height}" alt="${esc(name)} screen"></div></div>`);
   }
   for (const name of Object.keys(S.lcds)) {
     const cells = (r) => Array.from({ length: 16 }, (_, i) => `<span id="lcd-${esc(name)}-${r}-${i}"></span>`).join("");
@@ -560,9 +568,17 @@ function paintLcds() {
     }
   }
 }
+function paintTfts() {
+  for (const [name, d] of Object.entries(S.tfts)) {
+    const img = $("tft-" + name); if (!img || img._png === d.png) continue;
+    img._png = d.png; img.src = "data:image/png;base64," + d.png;
+    const st = $("tftst-" + name); if (st) st.textContent = d.on ? "on" : "off";
+  }
+}
 function paintDevices() {
   paintGpioParts();
   paintLcds();
+  paintTfts();
   for (const [name, d] of Object.entries(S.displays)) {
     const c = $("oled-" + name); if (!c) continue;
     const st = $("oledst-" + name); if (st) st.textContent = d.on ? "on" : "off";
