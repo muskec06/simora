@@ -128,6 +128,6 @@ def test_ethernet_sessions_get_a_broker(tmp_path):
     import yaml
     spec = yaml.safe_load(session_file("blackpill", [{"name": "eth", "model": "w5500", "bus": "spi1", "cs": "PA4"}],
                                        tmp_path / "f.elf", tmp_path).read_text())
-    assert spec["services"] == {"mqtt": {}}
+    assert spec["services"] == {"mqtt": {}, "http": {"routes": []}}
     ex = {e["id"]: e for e in catalog()["examples"]}
     assert "vr::net::W5500" in ex["w5500_mqtt"]["app"] and "blackpill" in ex["w5500_mqtt"]["boards"]
