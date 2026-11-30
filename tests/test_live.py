@@ -1,6 +1,8 @@
 """Live session helpers (S3-02): PWM summary, display packing, client messages."""
 import json
 
+import pytest
+
 from simora.live import pack_rows, pwm_of, unpack_rows
 from simora.serve import _handle_client_message
 
@@ -68,3 +70,14 @@ def test_server_serves_the_page_on_plain_get():
     assert r.status_code == 200 and b'data-served="1"' in r.body and b"Simora" in r.body
     assert _page(None, Request("/", Headers([("Upgrade", "websocket")]))) is None
     assert _page(None, Request("/nope", Headers())).status_code == 404
+
+
+def test_ble_messages_and_actions():
+    from simora.live import LiveSession
+    s = FakeSession()
+    s.ble = lambda *a: s.calls.append(("ble",) + a)
+    _handle_client_message(s, json.dumps({"t": "ble", "action": "write", "data": "hi\n"}))
+    _handle_client_message(s, json.dumps({"t": "ble"}))   # no action: refused
+    assert s.calls == [("ble", "write", "hi\n"), ("emit", "error")]
+    with pytest.raises(ValueError):   # the session takes only connect, disconnect, write
+        LiveSession.ble(object.__new__(LiveSession), "pair")

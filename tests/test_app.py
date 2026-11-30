@@ -47,3 +47,11 @@ def test_network_apps_on_esp_boards_get_qemu_ethernet_and_the_broker(tmp_path):
     spec = yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, network=True).read_text())
     assert spec["board"]["network"] == "user" and "mqtt" in spec["services"]
     assert "network" not in yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path).read_text())["board"]
+
+
+def test_ble_apps_on_esp_boards_get_the_controller(tmp_path):
+    from simora.app import wants_ble
+    assert wants_ble("esp32s3", {"src/app.cpp": "vr::ble::begin(\"x\");"})
+    assert not wants_ble("esp32s3", {"src/app.cpp": "int x;"}) and not wants_ble("blackpill", {"src/app.cpp": "vr::ble::begin(\"x\");"})
+    spec = yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, ble=True).read_text())
+    assert spec["services"] == {"ble": {}} and "network" not in spec["board"]

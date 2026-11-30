@@ -105,7 +105,7 @@ class LiveSession:
         for g in self.gpio.values():   # input parts start at their idle level (a pull-up button reads high)
             if g["type"] in gpioparts.IDLE:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
-        self._uart_n = self._pin_n = self._mqtt_n = 0
+        self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = 0
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
@@ -168,6 +168,12 @@ class LiveSession:
         """Publish on the session's broker as the user (another client): the device gets it if subscribed."""
         self.inputs.put(("mqtt", str(topic), str(payload)))
 
+    def ble(self, action: str, data: str = ""):
+        """The page as the phone: connect, disconnect, or write a line to the Nordic UART Service."""
+        if action not in ("connect", "disconnect", "write"):
+            raise ValueError(f"ble action {action!r}: connect, disconnect or write")
+        self.inputs.put(("ble", action, str(data)))
+
     def stop(self):
         self.stop_event.set()
         self.running.set()
@@ -211,6 +217,18 @@ class LiveSession:
                     r.services["mqtt"].publish(a[0], a[1])
                     self.emit({"t": "mqtt", "vt": round(r.vt, 3), "client": "user", "topic": a[0], "payload": a[1],
                                "retain": False})
+                elif kind == "ble":
+                    if "ble" not in r.services:
+                        raise KeyError("no BLE controller in this session (the app does not use vr::ble)")
+                    c = r.services["ble"]
+                    if a[0] == "connect":
+                        if not c.connect():
+                            raise ValueError("BLE connect: the device is not advertising (or a phone is connected)")
+                    elif a[0] == "disconnect":
+                        c.disconnect()
+                    elif not c.write(a[1].encode()):
+                        raise ValueError("BLE write: no phone connected, or the service is not ready")
+                    self.emit({"t": "ble", "vt": round(r.vt, 3), "kind": "user_" + a[0], **({"data": a[1]} if a[1] else {})})
                 elif kind == "part":
                     from .gpioparts import to_pin
                     if a[0] not in self.gpio:
@@ -238,6 +256,12 @@ class LiveSession:
                            "payload": m["payload"],
                            "retain": bool(m.get("retain"))})
             self._mqtt_n = len(msgs)
+        ble = r.services.get("ble")
+        if ble:   # what the controller model saw: advertising, connected, ready, notify, disconnected
+            evs = ble.events
+            for e in evs[self._ble_n:]:
+                self.emit({"t": "ble", "vt": e["at_s"], **{k: v for k, v in e.items() if k != "at_s"}})
+            self._ble_n = len(evs)
         by_pin = {}
         for pin, level, at, prev in r.pin_events[self._pin_n:]:
             # a steady level after a PWM summary ends the PWM even when the traced level did not change

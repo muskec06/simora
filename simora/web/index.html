@@ -273,6 +273,9 @@ footer .right { margin-left: auto; }
       <div class="tools" id="mqttBox" title="Publish on the session's MQTT broker (boards with a W5500 or a network)">
         <input id="mqttTopic" placeholder="MQTT topic" style="flex:1"><input id="mqttPayload" placeholder="payload" style="flex:1">
         <button class="btn" id="mqttSend">Publish</button></div>
+      <div class="tools" id="bleBox" title="Be the phone: BLE UART (Nordic UART Service) to an app that uses vr::ble">
+        <button class="btn" id="bleConnect">BLE connect</button><button class="btn" id="bleDisconnect">Disconnect</button>
+        <input id="bleLine" placeholder="line to send" style="flex:1"><button class="btn" id="bleSend">Send</button></div>
       <div class="console" id="events" style="padding-top:6px"></div>
     </section>
   </div>
@@ -345,7 +348,7 @@ function apply(m) {
     case "tft": S.tfts[m.part] = m; break;
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.events.push(m); break;
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
-    case "analog": case "paused": case "resumed": case "error": case "mqtt": S.events.push(m); break;
+    case "analog": case "paused": case "resumed": case "error": case "mqtt": case "ble": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
@@ -687,6 +690,7 @@ function renderEvents(reset) {
     else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
     else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : ` → level ${m.drive}`);
     else if (m.t === "paused" || m.t === "resumed") txt = m.t;
+    else if (m.t === "ble") txt = "BLE " + (m.kind.startsWith("user_") ? "you → " + m.kind.slice(5) : m.kind) + (m.data !== undefined ? `: ${m.data.replace(/\n$/, "")}` : m.name ? ` ${m.name}` : "");
     else if (m.t === "mqtt") txt = `MQTT ${m.client === "user" ? "you →" : m.client + " →"} ${m.topic}: ${m.payload}`;
     else if (m.t === "error") { txt = m.error; cls = "E"; }
     else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
@@ -987,6 +991,9 @@ $("mqttSend").onclick = () => {
   const topic = $("mqttTopic").value.trim(); if (!topic) return;
   send({ t: "mqtt", topic, payload: $("mqttPayload").value });
 };
+$("bleConnect").onclick = () => send({ t: "ble", action: "connect" });
+$("bleDisconnect").onclick = () => send({ t: "ble", action: "disconnect" });
+$("bleSend").onclick = () => { send({ t: "ble", action: "write", data: $("bleLine").value + "\n" }); $("bleLine").value = ""; };
 $("buildRun").onclick = () => {
   if (bench.building) return;
   send({ t: "build_run", board: bench.board.id, files: { "src/app.cpp": code() }, parts: bench.parts, watch: bench.board.watch });

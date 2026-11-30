@@ -1,0 +1,8 @@
+# Simora BLE builds (env <board>_ble): QEMU has no radio, so NimBLE runs over UART1 (H4) to Simora's
+# BLE controller model, which also plays the phone (Verino D-055, Simora S2-13).
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_CONTROLLER_DISABLED=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART_PORT=1
+CONFIG_UART_BAUDRATE_921600=y

@@ -25,6 +25,8 @@ TEMPLATES = Path(__file__).parent / "web" / "templates"
 EXAMPLES = Path(__file__).parent / "web" / "examples"
 # Example projects: code and parts that run on the listed boards (the pin solver wires them per board).
 EXAMPLE_LIST = [
+    {"id": "ble_uart", "label": "BLE UART (ESP)", "file": "ble_uart.cpp", "parts": [],
+     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
     {"id": "wifi_mqtt", "label": "Wi-Fi MQTT (ESP)", "file": "wifi_mqtt.cpp",
      "parts": [{"name": "lamp", "type": "led"}],
      "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
@@ -246,8 +248,14 @@ def wants_network(board_id: str, files: dict, parts: list) -> bool:
             and not any(p.get("model") in ETHERNET_MODELS for p in parts))
 
 
+def wants_ble(board_id: str, files: dict) -> bool:
+    """An app that uses vr::ble on an ESP board: the <env>_ble build (NimBLE over UART1 HCI) and the session's
+    BLE controller model, which the page drives as the phone."""
+    return BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::ble::" in (files or {}).get("src/app.cpp", "")
+
+
 def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None,
-                 network: bool = False) -> Path:
+                 network: bool = False, ble: bool = False) -> Path:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
     if network:
@@ -260,6 +268,8 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
     from .check import ETHERNET_MODELS
     if network or any(p.get("model") in ETHERNET_MODELS for p in parts):   # the runner's broker at 10.0.2.100
         spec["services"] = {"mqtt": {}}
+    if ble:
+        spec.setdefault("services", {})["ble"] = {}
     path = dest / "session.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))
     return path
@@ -288,18 +298,20 @@ class Bench:
             wiring = resolve_parts(board_id, DEFAULT_PARTS if parts is None else parts)
             self.put(dict(wiring, t="wiring", board=board_id))
             files = dict(files or {})
-            net = wants_network(board_id, files, wiring["bus"])
+            net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)
+            if net and ble:
+                return {"ok": False, "error": "the workbench runs vr::net or vr::ble in one app, not both yet"}
             files["include/pins.h"] = wiring["pins_h"]
             write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
-            r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else ""),
+            r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else ""),
                                         self.out / "firmware", base=BASE)
             self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
                       "compiled": r["compiled"], "log_tail": r["log_tail"][-12:]})
             if not r["ok"]:
                 return {"ok": False, "build_log_tail": r["log_tail"][-25:]}
             spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
-                                network=net)
+                                network=net, ble=ble)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)

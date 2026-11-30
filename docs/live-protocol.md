@@ -40,6 +40,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `dac` | `vt`, `pin`, `mv` | a DAC output changed: its last value in the slice |
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
 | `mqtt` | `vt`, `client` (the device's client id, or `user`), `topic`, `payload`, `retain` | a message published on the session's broker (sessions with an Ethernet part or `network: user`) |
+| `ble` | `vt`, `kind` (`advertising` with `name`, `connected`, `ready`, `notify` with `char` and `data`, `disconnected`; `user_connect`, `user_write` with `data`, `user_disconnect` for the page's own actions) | what Simora's BLE controller model saw (sessions with `services.ble`) |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
 | `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
@@ -57,6 +58,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `analog` | `pin`, `volts` | puts a voltage on an ADC pin |
 | `part` | `name`, `value` | acts on a gpio part: button or pir 1/0, pot position 0..1, ldr lux |
 | `mqtt` | `topic`, `payload` | publishes on the session's broker as another client (the device gets it if subscribed) |
+| `ble` | `action` (`connect`, `disconnect`, `write`), `data` for write | the page as the phone: connects to the advertising device, writes to the Nordic UART Service RX characteristic |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |
