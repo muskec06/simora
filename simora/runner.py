@@ -141,9 +141,11 @@ class Run:
         with self.parts[part].lock:
             self.parts[part].dirty = False
             m = self.models[part]
-            what = m.echo() if hasattr(m, "echo") else m.frame()
+            what = m.echo() if hasattr(m, "echo") else m.onewire() if hasattr(m, "onewire") else m.frame()
         if hasattr(m, "echo"):   # trigger pulse on one pin, echo pulse on another (HC-SR04)
             self.engine.arm_echo(pin["trig"], pin["echo"], what)
+        elif hasattr(m, "onewire"):   # a 1-Wire device answering slots (DS18B20)
+            self.engine.arm_onewire(pin, what)
         else:
             self.engine.arm_wave(pin, what)
 
@@ -153,6 +155,11 @@ class Run:
         again, so the firmware sees a rising edge per sample."""
         for m in self.models.values():   # models that follow time (an RTC) read the clock here
             m.now = self.vt
+        if hasattr(self.engine, "read_violations"):   # 1-Wire slots that were neither a 1 nor a 0
+            for pin, at in self.engine.read_violations():
+                for part, ppin in self.pin_parts:
+                    if ppin == pin:
+                        self.models[part].dropped = getattr(self.models[part], "dropped", 0) + 1
         if hasattr(self.engine, "read_waves"):   # a frame went out: the sensor measures for the next read
             for pin, at in self.engine.read_waves():
                 for part, ppin in self.pin_parts:

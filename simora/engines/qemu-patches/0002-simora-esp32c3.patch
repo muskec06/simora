@@ -1,8 +1,46 @@
+diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
+index aac7082..774d240 100644
+--- a/accel/tcg/tcg-accel-ops-rr.c
++++ b/accel/tcg/tcg-accel-ops-rr.c
+@@ -72,11 +72,18 @@ static CPUState *rr_current_cpu;
+  * host time.
+  */
+ #define TZ_ICOUNT_KICK_PERIOD (100 * SCALE_US)
++/* Simora: while a device times microsecond slots (1-Wire, hw/gpio/esp32_gpio.c), a core must not stand still
++ * for 100 us while the other runs: a 1-Wire read slot is sampled 15 us after its start. 5 us slices until
++ * tz_rr_fine_until (virtual ns), which the device moves on at every edge of the line. */
++#define TZ_ICOUNT_FINE_KICK_PERIOD (5 * SCALE_US)
++int64_t tz_rr_fine_until;
+ 
+ static inline int64_t rr_next_kick_time(void)
+ {
+     return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+-           (icount_enabled() ? TZ_ICOUNT_KICK_PERIOD : TCG_KICK_PERIOD);
++           (icount_enabled() ? (qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) < tz_rr_fine_until ? TZ_ICOUNT_FINE_KICK_PERIOD
++                                                                                  : TZ_ICOUNT_KICK_PERIOD)
++                             : TCG_KICK_PERIOD);
+ }
+ 
+ /* Kick the currently round-robin scheduled vCPU to next */
 diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
-index 7fd5de3..678d900 100644
+index 7fd5de3..3258d93 100644
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
-@@ -191,6 +191,18 @@ void esp32_gpio_signal_out(int signal, int level, int64_t ns)
+@@ -62,9 +62,12 @@ static uint64_t mask_of(Esp32GpioState *s, uint32_t ena_bit)
+     return m;
+ }
+ 
++/* Simora: an open-drain output (GPIO_PINn_PAD_DRIVER, bit 2) at 1 does not drive the pin: the line is what
++ * the outside (pull-up, a 1-Wire device) holds. */
+ static int level_of(Esp32GpioState *s, int i)
+ {
+-    return (s->enable >> i) & 1 ? (s->out >> i) & 1 : (s->ext >> i) & 1;
++    bool od_released = ((s->pin[i] >> 2) & 1) && ((s->out >> i) & 1);
++    return (s->enable >> i) & 1 && !od_released ? (s->out >> i) & 1 : (s->ext >> i) & 1;
+ }
+ 
+ static void update_irq(Esp32GpioState *s)
+@@ -191,6 +194,18 @@ void esp32_gpio_signal_out(int signal, int level, int64_t ns)
      }
  }
  
@@ -21,11 +59,12 @@ index 7fd5de3..678d900 100644
  int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
  {
      int n = 0;
-@@ -202,6 +214,72 @@ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
+@@ -202,6 +217,247 @@ int esp32_gpio_pins_of_signal(int signal, int *pins, int max)
      return n;
  }
  
 +static void sched_fire(void *opaque);
++extern int64_t tz_rr_fine_until;   /* accel/tcg/tcg-accel-ops-rr.c: fine vCPU slices until then */
 +
 +/* Simora: when the MCU stops holding an armed pin low after at least min_low ns, the sensor answers: after
 + * `wait` it pulls low for resp_low, releases for resp_high, then per bit (MSB first) low for bit_low and high
@@ -56,12 +95,185 @@ index 7fd5de3..678d900 100644
 +    TZ_AT(0, w->end_low);
 +    TZ_AT(1, 0);
 +#undef TZ_AT
++    tz_rr_fine_until = MAX(tz_rr_fine_until, t + SCALE_MS);   /* the MCU times the bits: keep the cores in step */
 +    if (qemu_chr_fe_backend_connected(&s->chr)) {   /* "w <pin> <ns>": the frame went out (strict DHT models) */
 +        char buf[48];
 +        int n = snprintf(buf, sizeof(buf), "w %d %" PRId64 "\n", i, now);
 +        qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
 +    }
 +    sched_fire(s);   /* re-arms the timer for the earliest entry */
++}
++
++/* Simora: DS18B20 on a 1-Wire pin (Maxim DS18B20 datasheet). The MCU holds the line low and releases it:
++ * low >= 480 us is a reset (presence pulse 30..150 us after the release); otherwise a time slot: while the
++ * device listens, a release within 15 us of the fall is a 1 and a longer low a 0 (15..60 us counts a timing
++ * violation in strict mode); while it talks, it holds the line low for 30 us from the fall to send a 0.
++ * ROM commands 33h (read ROM), 55h (match ROM), CCh (skip ROM); function commands 44h (convert T: read slots
++ * give 0 until it ends; 93.75 / 187.5 / 375 / 750 ms for 9..12 bits in strict mode, at once otherwise),
++ * BEh (read scratchpad with its CRC), 4Eh (write TH, TL, configuration), B4h (read power supply: 1),
++ * B8h (recall), 48h (copy). Search ROM is not modelled. */
++enum { OW_IDLE, OW_ROM, OW_MATCH, OW_FUNC, OW_TX, OW_WRITE, OW_BUSY, OW_ONES };
++
++static uint8_t ow_crc8(const uint8_t *d, int n)
++{
++    uint8_t crc = 0;
++    for (int i = 0; i < n; i++) {
++        uint8_t b = d[i];
++        for (int k = 0; k < 8; k++) {
++            uint8_t mix = (crc ^ b) & 1;
++            crc >>= 1;
++            if (mix) {
++                crc ^= 0x8C;
++            }
++            b >>= 1;
++        }
++    }
++    return crc;
++}
++
++static int64_t ow_tconv(__typeof__(((Esp32GpioState *)0)->ow[0]) *o)
++{
++    return o->strict ? (int64_t)93750000 << ((o->scratch[4] >> 5) & 3) : 0;
++}
++
++static void ow_settle(__typeof__(((Esp32GpioState *)0)->ow[0]) *o, int64_t now)
++{
++    if (o->conv_end && now >= o->conv_end) {
++        int res = (o->scratch[4] >> 5) & 3;               /* 9..12 bits: the low 3..0 bits are undefined (0 here) */
++        uint16_t t = (uint16_t)o->temp_next & (uint16_t)~((1u << (3 - res)) - 1);
++        o->scratch[0] = t & 0xff;
++        o->scratch[1] = t >> 8;
++        o->conv_end = 0;
++    }
++}
++
++static void ow_send(__typeof__(((Esp32GpioState *)0)->ow[0]) *o, const uint8_t *d, int n)
++{
++    memcpy(o->tx, d, n);
++    o->txlen = n * 8;
++    o->txbit = 0;
++    o->state = OW_TX;
++}
++
++static void ow_byte(__typeof__(((Esp32GpioState *)0)->ow[0]) *o, uint8_t b, int64_t now)
++{
++    switch (o->state) {
++    case OW_ROM:
++        if (b == 0x33) {
++            ow_send(o, o->rom, 8);
++            o->nbytes = -1;                                   /* then function commands */
++        } else if (b == 0xCC) {
++            o->state = OW_FUNC;
++        } else if (b == 0x55) {
++            o->state = OW_MATCH;
++            o->rxlen = 0;
++        } else {
++            o->state = OW_IDLE;                               /* search ROM and the rest: wait for a reset */
++        }
++        break;
++    case OW_MATCH:
++        o->rx[o->rxlen++] = b;
++        if (o->rxlen == 8) {
++            o->state = memcmp(o->rx, o->rom, 8) ? OW_IDLE : OW_FUNC;
++        }
++        break;
++    case OW_FUNC:
++        if (b == 0x44) {
++            o->conv_end = now + ow_tconv(o);
++            if (!o->conv_end) {
++                o->conv_end = now;
++            }
++            ow_settle(o, now);
++            if (o->conv_end) {
++                o->state = OW_BUSY;
++            } else {
++                o->state = OW_ONES;
++            }
++        } else if (b == 0xBE) {
++            ow_settle(o, now);
++            o->scratch[8] = ow_crc8(o->scratch, 8);
++            ow_send(o, o->scratch, 9);
++        } else if (b == 0x4E) {
++            o->state = OW_WRITE;
++            o->rxlen = 0;
++        } else if (b == 0xB4 || b == 0xB8 || b == 0x48) {
++            o->state = OW_ONES;                               /* external power; recall and copy done at once */
++        } else {
++            o->state = OW_IDLE;
++        }
++        break;
++    case OW_WRITE:
++        o->scratch[2 + o->rxlen++] = b;
++        if (o->rxlen == 3) {
++            o->scratch[4] = (o->scratch[4] & 0x60) | 0x1F;   /* only R1 R0 are writable */
++            o->state = OW_IDLE;
++        }
++        break;
++    default:
++        break;
++    }
++}
++
++static void ow_edge(Esp32GpioState *s, int i, bool was_low, bool now_low)
++{
++    __typeof__(s->ow[0]) *o = &s->ow[i];
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    if (!o->armed || was_low == now_low) {
++        return;
++    }
++    tz_rr_fine_until = MAX(tz_rr_fine_until, now + 2 * SCALE_MS);   /* slots follow: keep the cores in step */
++    if (now_low) {                                            /* a slot or a reset starts */
++        o->fall = now;
++        int bit = 1;
++        if (o->state == OW_TX) {
++            bit = (o->tx[o->txbit / 8] >> (o->txbit % 8)) & 1;   /* LSB first */
++            if (++o->txbit == o->txlen) {
++                o->state = o->nbytes == -1 ? OW_FUNC : OW_IDLE;
++                o->nbytes = 0;
++            }
++        } else if (o->state == OW_BUSY) {
++            ow_settle(o, now);
++            bit = o->conv_end ? 0 : 1;
++        }
++        if (!bit && s->nsched + 2 <= (int)ARRAY_SIZE(s->sched)) {
++            s->sched[s->nsched].pin = i, s->sched[s->nsched].level = 0, s->sched[s->nsched].at = now;
++            s->nsched++;
++            s->sched[s->nsched].pin = i, s->sched[s->nsched].level = 1, s->sched[s->nsched].at = now + 30000;
++            s->nsched++;
++            sched_fire(s);
++        }
++        return;
++    }
++    int64_t low = now - o->fall;                              /* released */
++    if (low >= 480000) {                                      /* reset: presence 30 us later for 120 us */
++        ow_settle(o, now);                                    /* a running conversion carries on */
++        o->state = OW_ROM;
++        o->bits = 0;
++        o->cur = 0;
++        o->nbytes = 0;
++        if (s->nsched + 2 <= (int)ARRAY_SIZE(s->sched)) {
++            s->sched[s->nsched].pin = i, s->sched[s->nsched].level = 0, s->sched[s->nsched].at = now + 30000;
++            s->nsched++;
++            s->sched[s->nsched].pin = i, s->sched[s->nsched].level = 1, s->sched[s->nsched].at = now + 150000;
++            s->nsched++;
++            sched_fire(s);
++        }
++        return;
++    }
++    if (o->state == OW_ROM || o->state == OW_MATCH || o->state == OW_FUNC || o->state == OW_WRITE) {
++        if (o->strict && low >= 15000 && low < 60000 && qemu_chr_fe_backend_connected(&s->chr)) {
++            char buf[48];                                     /* neither a 1 (< 15 us) nor a 0 (>= 60 us) */
++            int n = snprintf(buf, sizeof(buf), "v %d %" PRId64 "\n", i, now);
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
++        }
++        o->cur |= (low < 15000 ? 1 : 0) << o->bits;
++        if (++o->bits == 8) {
++            uint8_t b = o->cur;
++            o->bits = 0;
++            o->cur = 0;
++            ow_byte(o, b, now);
++        }
++    }
 +}
 +
 +/* Simora: when the MCU ends a high pulse of at least min_high ns on an armed trigger pin, the echo pin goes
@@ -88,22 +300,32 @@ index 7fd5de3..678d900 100644
 +    s->sched[s->nsched].level = 0;
 +    s->sched[s->nsched].at = now + e->delay + e->width;
 +    s->nsched++;
++    tz_rr_fine_until = MAX(tz_rr_fine_until, now + e->delay + e->width + SCALE_MS);
 +    sched_fire(s);
 +}
 +
  /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
  static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
  {
-@@ -224,6 +302,8 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
+@@ -224,6 +480,9 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
          }
          bool driven = (s->enable >> i) & 1;
          bool was_driven = (old_en >> i) & 1;
 +        wave_check(s, i, was_driven && !((old_out >> i) & 1), driven && !((s->out >> i) & 1));
 +        echo_check(s, i, was_driven && ((old_out >> i) & 1), driven && ((s->out >> i) & 1));
++        ow_edge(s, i, was_driven && !((old_out >> i) & 1), driven && !((s->out >> i) & 1));
          if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1))) {
              report(s, i, now);
          }
-@@ -418,6 +498,46 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
+@@ -334,6 +593,7 @@ static void esp32_gpio_write(void *opaque, hwaddr addr, uint64_t value, unsigned
+     default:
+         if (addr >= R_PIN0 && addr < R_PIN0 + 4 * NPINS) {
+             s->pin[(addr - R_PIN0) / 4] = (uint32_t)value;
++            set_state(s, s->out, s->enable, s->ext);   /* Simora: the pad driver (open drain) changes the level */
+         } else if (addr >= R_FUNC_OUT0 && addr < R_FUNC_OUT0 + 4 * NPINS) {
+             s->func_out[(addr - R_FUNC_OUT0) / 4] = (uint32_t)value;
+         } else if (addr >= R_FUNC_IN0 && addr < R_FUNC_IN0 + 4 * 256) {
+@@ -418,6 +678,78 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
              qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
              continue;
          }
@@ -121,6 +343,38 @@ index 7fd5de3..678d900 100644
 +                e->echo = echo, e->min_high = mh, e->delay = dl, e->width = wd;
 +            }
 +            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(eok ? "A\n" : "E\n"), 2);
++            continue;
++        }
++        /* "O <pin> <rom hex16> <temp 1/16 C> <th> <tl> <cfg> <strict>": arms or updates a DS18B20 on pin. The
++         * first arm sets the scratchpad to its power-up state (85 C, TH, TL, configuration, FFh 0Ch 10h);
++         * later lines change only what the next conversion measures. "O <pin>" disarms. */
++        if (s->line[0] == 'O') {
++            char romhex[17] = "";
++            int temp = 0, th = 0, tl = 0, cfg = 0, strict = 1;
++            int no = sscanf(s->line, "O %d %16s %d %d %d %d %d", &pin, romhex, &temp, &th, &tl, &cfg, &strict);
++            bool ook = no >= 1 && pin >= 0 && pin < NPINS && (no == 1 || (no == 7 && strlen(romhex) == 16));
++            if (ook) {
++                __typeof__(s->ow[0]) *o = &s->ow[pin];
++                if (no == 1) {
++                    o->armed = false;
++                } else {
++                    if (!o->armed) {
++                        const uint8_t pwr[9] = {0x50, 0x05, (uint8_t)th, (uint8_t)tl, (uint8_t)((cfg & 0x60) | 0x1F),
++                                                0xFF, 0x0C, 0x10, 0};
++                        memcpy(o->scratch, pwr, 9);
++                        o->state = OW_IDLE;
++                        o->conv_end = 0;
++                    }
++                    for (int b = 0; b < 8; b++) {
++                        int hi = g_ascii_xdigit_value(romhex[2 * b]), lo = g_ascii_xdigit_value(romhex[2 * b + 1]);
++                        o->rom[b] = (uint8_t)((hi < 0 ? 0 : hi) << 4 | (lo < 0 ? 0 : lo));
++                    }
++                    o->temp_next = (int16_t)temp;
++                    o->strict = strict != 0;
++                    o->armed = true;
++                }
++            }
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(ook ? "A\n" : "E\n"), 2);
 +            continue;
 +        }
 +        if (s->line[0] == 'W') {
@@ -1061,10 +1315,10 @@ index 615f886..3f1656d 100644
      SysBusDevice *sbd = SYS_BUS_DEVICE(obj);
      ESPTimgClass *klass = ESP_TIMG_GET_CLASS(s);
 diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
-index 2e7f1b2..e05fda9 100644
+index 2e7f1b2..6b2bc34 100644
 --- a/include/hw/gpio/esp32_gpio.h
 +++ b/include/hw/gpio/esp32_gpio.h
-@@ -31,11 +31,16 @@ typedef struct Esp32GpioState {
+@@ -31,11 +31,25 @@ typedef struct Esp32GpioState {
      uint32_t pin[49];        /* Simora: 40 on the ESP32, 49 on the ESP32-S3 */
      uint32_t func_out[49];   /* GPIO_FUNCn_OUT_SEL_CFG: matrix output signal per pin */
      CharBackend chr;
@@ -1079,10 +1333,19 @@ index 2e7f1b2..e05fda9 100644
 +             int64_t wait, resp_low, resp_high, bit_low, high0, high1, end_low; } wave[49];
 +    /* Simora: an echo pulse on another pin after a high trigger pulse ends (HC-SR04) */
 +    struct { bool armed; int echo; int64_t min_high, high_since, delay, width; } echo[49];
++    /* Simora: a DS18B20 on a 1-Wire pin (one device per pin), see ow_edge in esp32_gpio.c */
++    struct {
++        bool armed, strict;
++        uint8_t rom[8], scratch[9];
++        int16_t temp_next;              /* 1/16 C, what the next conversion measures */
++        int state, bits, nbytes, rxlen, txlen, txbit;
++        uint8_t rx[8], tx[9], cur;
++        int64_t fall, conv_end;
++    } ow[49];
  } Esp32GpioState;
  
  typedef struct Esp32GpioClass {
-@@ -54,6 +59,7 @@ uint64_t esp32_gpio_levels(void);
+@@ -54,6 +68,7 @@ uint64_t esp32_gpio_levels(void);
  bool esp32_gpio_wake_pending(void);
  /* Simora: a peripheral output signal (matrix index, e.g. RMT_SIG_OUT0 = 87) changed at virtual time ns:
   * reported on every pin whose FUNC_OUT_SEL selects it. */

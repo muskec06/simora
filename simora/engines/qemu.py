@@ -207,7 +207,7 @@ class Qemu:
         self.sock.settimeout(60)
         self.f = self.sock.makefile("rw")
         self._events, self._dac, self._ack, self._refused = [], [], threading.Event(), False
-        self._pwm, self._waves = [], []
+        self._pwm, self._waves, self._violations = [], [], []
         self._elock = threading.Lock()
         if gl:
             try:
@@ -255,6 +255,9 @@ class Qemu:
             elif len(parts) == 4 and parts[0] == "D":   # DAC output: pin, mV, virtual ns
                 with self._elock:
                     self._dac.append((f"GPIO{parts[1]}", int(parts[2]), int(parts[3]) / 1e9))
+            elif len(parts) == 3 and parts[0] == "v":   # a 1-Wire slot of 15..60 us: pin, virtual ns
+                with self._elock:
+                    self._violations.append((f"GPIO{parts[1]}", int(parts[2]) / 1e9))
             elif len(parts) == 3 and parts[0] == "w":   # a pin sensor's frame went out: pin, virtual ns
                 with self._elock:
                     self._waves.append((f"GPIO{parts[1]}", int(parts[2]) / 1e9))
@@ -272,6 +275,26 @@ class Qemu:
             raise EngineError(f"QEMU did not take the level of {name}")
         if self._refused:
             raise EngineError(f"QEMU refused the level of {name} (more than 256 timed inputs in the scenario?)")
+
+    def arm_onewire(self, name: str, o: dict):
+        """Arms or updates a DS18B20 on a 1-Wire pin (hw/gpio/esp32_gpio.c, ow_edge): its ROM, what the next
+        conversion measures, TH, TL and configuration at power-up, strict timing."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        self.gsock.sendall(f"O {parse(name, 'qemu')} {o['rom'].hex()} {int(o['temp16'])} {o['th']} {o['tl']} "
+                           f"{o['cfg']} {1 if o['strict'] else 0}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the 1-Wire device on {name}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the 1-Wire device on {name} (QEMU without the Simora 1-Wire patch?)")
+
+    def read_violations(self) -> list:
+        """(pin, at_s) of 1-Wire slots of 15..60 us (neither a 1 nor a 0) since the last call (strict)."""
+        with self._elock:
+            out, self._violations = self._violations, []
+        return out
 
     def read_waves(self) -> list:
         """(pin, at_s) of armed frames that went out since the last call (a DHT answered a start signal)."""

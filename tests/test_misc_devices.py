@@ -279,3 +279,13 @@ def test_lcd1602_strict_drops_strobes_while_busy():
     m.now += 1.6e-3
     _lcd_send(m, ord("B"), True)
     assert m.text().startswith("B")
+
+
+def test_ds18b20_rom_family_and_crc():
+    m = model.load("ds18b20")
+    rom = m.rom()
+    assert rom[0] == 0x28 and len(rom) == 8
+    crc8 = type(m).onewire.__globals__["crc8"]   # the model module is loaded from its file
+    assert crc8(rom[:7]) == rom[7] and crc8(rom) == 0          # a ROM with its CRC sums to 0
+    m.set_input("temperature_c", -10.0625)
+    assert m.onewire()["temp16"] == -161 and m.onewire()["cfg"] == 0x7F

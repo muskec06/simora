@@ -1,0 +1,27 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring: DS18B20 data on GPIO4 with a 4.7 k pull-up to 3.3 V, VDD 3.3 V (external power), GND.
+name: gpio-ds18b20
+seconds: 12
+drivers: [ds18b20]
+expect:
+  - name: the sensor answers with a valid ROM
+    line: 'VR_SELFTEST DS18B20 PASS'
+  - name: family code 28h
+    line: 'ROM 28[0-9a-f]{14}'
+  - name: plausible temperatures, once a second
+    line: 'DS18B20 (?P<t>-?[0-9.]+)'
+    ranges: {t: [-10, 50]}
+    min_count: 8
+  - name: a warm hand raises it
+    line: 'DS18B20 (?P<t>-?[0-9.]+)'
+    prompt: Hold the sensor in your hand now.
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+  - 'DS18B20 none'
+  - 'DS18B20 85.00'
+manual:
+  - The temperature rises by a few degrees while you hold the sensor.

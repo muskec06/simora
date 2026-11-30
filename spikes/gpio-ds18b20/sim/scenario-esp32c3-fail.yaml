@@ -1,0 +1,15 @@
+# Twin that must FAIL at step 4 (the reading is -10.06, never -10.25).
+# DS18B20 on GPIO4 (1-Wire). Build first, see src/app.cpp.
+board:
+  name: esp32c3-gpio-ds18b20
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: GPIO4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ROM 285a1c4e00000057', within: 3s}           # the model's ROM, CRC included
+  - expect: {uart: 'DS18B20 23.50', within: 3s}
+  - set: {probe: {temperature_c: -10.0625}}
+  - expect: {uart: 'DS18B20 -10.25', within: 3s}

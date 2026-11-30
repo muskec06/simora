@@ -1,0 +1,12 @@
+# DS18B20 1-Wire temperature sensor (one device per pin, external power). Source: Maxim DS18B20 datasheet.
+name: ds18b20
+version: 0.1.0
+fidelity:
+  modelled: "reset and presence, write and read slots (1 below 15 us, 0 from 60 us), ROM commands 33h 55h CCh, functions 44h BEh 4Eh B4h B8h 48h, scratchpad with CRC, 85 C at power-up, 9..12-bit resolution and its conversion time (strict)"
+  timing: "the QEMU GPIO model answers each slot in virtual time; strict mode keeps the conversion time and counts slots of 15..60 us as timing violations"
+  not_modelled: ["search ROM (more devices on one line)", "parasite power", "alarm search and the TH/TL alarm flags", "EEPROM write time", "accuracy (+-0.5 C) and self-heating"]
+bus:
+  pin: {}
+inputs:
+  temperature_c: {unit: C, range: [-55, 125]}
+behaviour: ds18b20.py:Ds18b20
