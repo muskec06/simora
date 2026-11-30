@@ -422,8 +422,11 @@ function boardPins() {
 }
 let boardKey = "";
 function buildBoard() {
-  const pins = boardPins(); const key = pins.join(",") + "|" + (S.hello?.platform || "");
+  const pins = boardPins(), hw = typeof bench !== "undefined" ? bench.board?.hw : null;
+  const key = pins.join(",") + "|" + (S.hello?.platform || "") + "|" + (hw ? bench.board.id : "");
   if (key === boardKey) return; boardKey = key;
+  if (hw && headerRows(hw).header && S.hello) return buildHeaderBoard(hw, pins);
+  $("board").setAttribute("viewBox", "0 0 420 300");
   const plat = (S.hello?.platform || "").replace(/^stm32:/, "") || "MCU";
   $("platform").textContent = S.hello ? `${S.hello.engine} · ${plat}` : "";
   const parts = S.hello?.parts || [];
@@ -465,6 +468,36 @@ function buildBoard() {
   if (parts.length) g += `<path d="M270 128 H290 V52 H300" stroke="#22d3ee" stroke-width="1.2" fill="none" opacity=".55"/>`;
   svg.innerHTML = g;
 }
+function buildHeaderBoard(hw, watched) {   // the workbench board: its header rows, each pin lit live
+  const { header, schematic } = headerRows(hw), rows = Object.values(header).slice(0, 2);
+  const plat = (S.hello?.platform || "").replace(/^stm32:/, "").replace(/^simora:/, "");
+  $("platform").textContent = `${S.hello.engine} · ${plat}`;
+  const P = 15, top = 46, n = Math.max(...rows.map(r => r.length)), W = 420, H = top + n * P + 24, bx = 120, bw = 180;
+  const used = new Set([...watched, ...(S.hello.gpio_parts || []).map(g => g.pin)]);
+  const label = Object.fromEntries((S.hello.gpio_parts || []).map(g => [g.pin, g.name]));
+  let g = `<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    <rect x="${bx}" y="10" width="${bw}" height="${H - 20}" rx="12" fill="#0d2a22" stroke="#1d5a4e"/>
+    <text x="${bx + bw / 2}" y="28" text-anchor="middle" fill="#cfe9df" font-family="Inter, sans-serif" font-size="11" font-weight="600">${esc(bench.board.label)}</text>
+    <text x="${bx + bw / 2}" y="${H / 2}" text-anchor="middle" fill="#5f8a7d" font-family="JetBrains Mono, monospace" font-size="11">${esc(plat)}</text>`;
+  if (schematic) g += `<text x="${bx + bw / 2}" y="40" text-anchor="middle" fill="#7f9a90" font-family="Inter, sans-serif" font-size="8.5">pins by label, not by position</text>`;
+  rows.forEach((list, side) => list.forEach((e, i) => {
+    const [k, lab] = headerKey(e), x = side ? bx + bw - 12 : bx + 12, y = top + i * P, gpio = /^(GPIO\d+|P[A-K]\d+)$/.test(k);
+    const on = used.has(k), name = label[k] ? ` ${label[k]}` : "";
+    g += gpio ? `<g data-pin="${esc(k)}"><title>${esc(lab)} = ${esc(k)}${esc(name)}</title><circle class="pinled" cx="${x}" cy="${y}" r="${on ? 5.5 : 4}" fill="#1a212c" stroke="${on ? "#3d8f7c" : "#2d4a43"}"/></g>`
+              : `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1.5" fill="#0a1512" stroke="#2d4a43"/>`;
+    g += `<text x="${side ? x - 10 : x + 10}" y="${y + 3.2}" text-anchor="${side ? "end" : "start"}" fill="${on ? "#e6edf3" : "#6f8a81"}" font-family="JetBrains Mono, monospace" font-size="8.5">${esc(lab)}</text>`;
+    if (on && label[k]) g += `<text x="${side ? bx + bw + 8 : bx - 8}" y="${y + 3.2}" text-anchor="${side ? "start" : "end"}" fill="#22d3ee" font-family="JetBrains Mono, monospace" font-size="8.5">${esc(label[k])}</text>`;
+  }));
+  const onHeader = new Set(rows.flat().map(e => headerKey(e)[0]));
+  (hw.onboard || []).filter(o => o.part === "led").forEach((o, i) => {   // on-board LEDs (lit with their pin)
+    const k = typeof o.pin === "number" ? "GPIO" + o.pin : String(o.pin), x = bx + 24 + i * 52, y = H - 22;
+    if (onHeader.has(k)) return;
+    g += `<g data-pin="${esc(k)}" data-active="${esc(o.active)}"><title>${esc(o.name)} on ${esc(k)}, active ${esc(o.active)}</title><rect class="pinled" x="${x - 6}" y="${y - 4}" width="12" height="8" rx="2" fill="#1a212c" stroke="#3d8f7c"/></g>
+      <text x="${x + 10}" y="${y + 3}" fill="#6f8a81" font-family="JetBrains Mono, monospace" font-size="8">${esc(o.name)}</text>`;
+  });
+  $("board").setAttribute("viewBox", `0 0 ${W} ${H}`);
+  $("board").innerHTML = g;
+}
 function paintBoard() {
   for (const el of document.querySelectorAll("#board [data-pin]")) {
     const p = el.dataset.pin, led = el.querySelector(".pinled");
@@ -472,7 +505,7 @@ function paintBoard() {
     if (S.leds[p]) { const c = S.leds[p].find(c => c !== "#000000") || "#1a212c"; fill = c; glow = "url(#glow)"; }
     else if (S.pwm[p]) { const d = S.pwm[p].duty_pct / 100; fill = `rgba(52,211,153,${0.25 + 0.75 * d})`; glow = "url(#glow)"; }
     else if (S.dac[p] !== undefined) { const d = Math.min(1, S.dac[p] / 3300); fill = `rgba(167,139,250,${0.2 + 0.8 * d})`; glow = "url(#glow)"; }
-    else if (S.pins[p] === 1) { fill = "#34d399"; glow = "url(#glow)"; }
+    else if (S.pins[p] === (el.dataset.active === "low" ? 0 : 1)) { fill = "#34d399"; glow = "url(#glow)"; }
     led.setAttribute("fill", fill); led.setAttribute("filter", glow);
   }
 }
@@ -916,13 +949,17 @@ function headerKey(e) {   // a header entry -> [key used by wires, label printed
   if (st) return [st[2], st[1]];
   return [s, s];
 }
+function headerRows(hw) {   // the board's two header rows; a board known by its labels (XIAO) gets two columns
+  if (hw && Object.keys(hw.header || {}).length) return { header: hw.header, schematic: false };
+  if (hw?.labels && Object.keys(hw.labels).length) {
+    const l = Object.entries(hw.labels).map(([k, v]) => `${k}:${v}`), half = Math.ceil(l.length / 2);
+    return { header: { L: l.slice(0, half), R: [...l.slice(half), "3V3", "GND", "5V"] }, schematic: true };
+  }
+  return { header: null, schematic: false };
+}
 function drawWiring() {
   const box = $("wiringView"), w = bench.wiring, hw = bench.board?.hw;
-  let header = hw && Object.keys(hw.header || {}).length ? hw.header : null, schematic = false;
-  if (!header && hw?.labels && Object.keys(hw.labels).length) {   // a board known by its labels (XIAO): no pin order
-    const l = Object.entries(hw.labels).map(([k, v]) => `${k}:${v}`), half = Math.ceil(l.length / 2);
-    header = { L: l.slice(0, half), R: [...l.slice(half), "3V3", "GND", "5V"] }; schematic = true;
-  }
+  const { header, schematic } = headerRows(hw);
   if (!w || !header) { box.innerHTML = '<div class="empty">Add parts to see how they are wired.</div>'; return; }
   const rows = Object.entries(header), P = 17, top = 86, bx0 = 300, bw = 170;
   const sideX = [bx0, bx0 + bw];   // left header row, right header row
