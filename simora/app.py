@@ -104,7 +104,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             if m["bus"] == "i2c" and addr != m["address"] and addr not in m["address_options"]:
                 raise ValueError(f"part {name}: {m['name']} answers on {m['address']:#04x}"
                                  + "".join(f" or {a:#04x} ({how})" for a, how in m["address_options"].items()))
-            q = {"name": name, "model": m["model"], "address": addr}
+            q = {"name": name, "model": m["model"], "address": addr, "module": m["id"]}
             if p.get("set"):
                 q["set"] = p["set"]
             bus.append(q)
@@ -142,13 +142,14 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if p.get("address") is not None:
             lines.append(f"constexpr uint8_t {p['name'].upper()}_ADDR = {p['address']:#04x};   // {p['model']}")
     lines += ["}  // namespace pins", ""]
-    return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines)}
+    return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines),
+            "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], bus, gpio)}
 
 
 def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None) -> Path:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
-    board["parts"] = [dict(p, bus=p.get("bus") or b["i2c"]) for p in parts]
+    board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
     if gpio:
         board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "params") if k in g} for g in gpio]
     spec = {"board": board, "firmware": str(firmware), "live": True}

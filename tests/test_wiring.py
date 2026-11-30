@@ -21,7 +21,7 @@ def test_solver_wires_esp_parts_and_pins_h_names_them():
     pins = {g["name"]: g["pin"] for g in w["gpio"]}
     assert pins["boot"] == "GPIO9"                                  # the board's own button
     assert pins["lamp"] not in ("GPIO4", "GPIO5", "GPIO9") and pins["knob"] in {f"GPIO{n}" for n in range(5)}
-    assert w["bus"] == [{"name": "env", "model": "bme280", "address": 0x76}]
+    assert w["bus"] == [{"name": "env", "model": "bme280", "address": 0x76, "module": "adafruit_bme280"}]
     assert "constexpr vr::PinId LAMP = " in w["pins_h"] and "ENV_ADDR = 0x76" in w["pins_h"]
 
 
@@ -50,3 +50,18 @@ def test_wiring_refusals(board, parts, error):
 def test_every_assistant_tool_is_a_bench_method():
     for t in TOOLS:
         assert hasattr(Bench, "tool_" + t["name"]), t["name"]
+
+
+@need_verino
+def test_wires_follow_signals_power_jumpers_and_active_level():
+    w = resolve_parts("esp32c3", [{"name": "env", "module": "adafruit_bme280", "address": 0x76},
+                                  {"name": "lamp", "type": "led", "params": {"active": "low"}},
+                                  {"name": "arm", "type": "servo"}, {"name": "knob", "type": "pot"}])
+    got = {(x["part"], x["pin"]): x["board"] for x in w["wires"]}
+    assert got[("env", "SDI")] == "GPIO4" and got[("env", "SCK")] == "GPIO5"
+    assert got[("env", "SDO")] == "GND"                        # 0x76: "SDO to GND"
+    assert got[("lamp", "A")] == "3V3" and got[("lamp", "K")] == w["gpio"][0]["pin"]   # active low: sinks
+    assert got[("arm", "V+")] == "5V"                          # the DevKitM-1 header has 5V
+    assert not any(x["part"] == "boot" for x in w["wires"])    # on the board: no wires
+    w77 = resolve_parts("esp32c3", [{"name": "env", "module": "adafruit_bme280"}])
+    assert ("env", "SDO") not in {(x["part"], x["pin"]) for x in w77["wires"]}   # default 0x77: SDO open

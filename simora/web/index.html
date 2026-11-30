@@ -93,6 +93,12 @@ input[type=range].slider:disabled { opacity: .55; }
 .stage > * { position: relative; z-index: 1; }
 .board-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 18px; align-items: start; }
 .board-svg { width: 100%; height: auto; display: block; }
+.wiring-view { padding: 14px 18px; overflow: auto; }
+.wiring-view svg { width: 100%; height: auto; display: block; min-width: 560px; }
+.wiring-view .wfoot { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px; }
+.wiring-view .wfoot i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.wire { fill: none; stroke-width: 2.2; stroke-linecap: round; opacity: .9; }
+.wire:hover { stroke-width: 3.4; opacity: 1; }
 .devices { display: flex; flex-direction: column; gap: 14px; }
 .device { background: rgba(13,17,24,.86); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px 12px; backdrop-filter: blur(2px); }
 .device .dh { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; margin-bottom: 8px; }
@@ -232,9 +238,10 @@ footer .right { margin-left: auto; }
 
   <div class="col">
     <section class="panel">
-      <h2>Board <span class="count" id="platform"></span></h2>
+      <h2>Board <div class="seg hidden" id="viewSeg" style="margin-left:12px"><button data-v="board" class="on">Board</button><button data-v="wiring">Wiring</button></div><span class="count" id="platform"></span></h2>
       <div class="stage">
-        <div class="board-wrap">
+        <div class="wiring-view hidden" id="wiringView"></div>
+        <div class="board-wrap" id="boardWrap">
           <svg class="board-svg" id="board" viewBox="0 0 420 300" aria-label="Board"></svg>
           <div class="devices" id="devices"><div class="empty">Displays, LED strips and DAC outputs appear here.</div></div>
         </div>
@@ -816,7 +823,94 @@ function wiringHtml(w) {
   return `<div class="wl">${chips}</div>${(w.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
 }
-function benchWiring(m) { if (!bench.board || m.board !== bench.board.id) return; bench.wiring = m; const el = $("wiring"); if (el) el.innerHTML = wiringHtml(m); }
+function benchWiring(m) {
+  if (!bench.board || m.board !== bench.board.id) return; bench.wiring = m; const el = $("wiring"); if (el) el.innerHTML = wiringHtml(m);
+  $("viewSeg").classList.toggle("hidden", !bench.board.hw?.header || !Object.keys(bench.board.hw.header).length);
+  if (view === "wiring") drawWiring();
+}
+let view = "board";
+for (const b of document.querySelectorAll("#viewSeg button")) b.onclick = () => {
+  view = b.dataset.v; document.querySelectorAll("#viewSeg button").forEach(x => x.classList.toggle("on", x === b));
+  $("wiringView").classList.toggle("hidden", view !== "wiring"); $("boardWrap").classList.toggle("hidden", view === "wiring");
+  if (view === "wiring") drawWiring();
+};
+const NET_COLOR = { SDA: "#22d3ee", SCL: "#a78bfa", "3V3": "#f87171", "5V": "#fb923c", GND: "#64748b", SIG: "#34d399" };
+function headerKey(e) {   // a header entry -> [key used by wires, label printed]
+  const s = String(e), m = s.match(/^(?:([^:]+):)?(\d+)$/);
+  if (typeof e === "number") return ["GPIO" + e, "IO" + e];
+  if (m && m[1]) return ["GPIO" + m[2], m[1]];
+  return [s, s];
+}
+function drawWiring() {
+  const box = $("wiringView"), w = bench.wiring, hw = bench.board?.hw;
+  if (!w || !hw?.header) { box.innerHTML = '<div class="empty">Add parts to see how they are wired.</div>'; return; }
+  const rows = Object.entries(hw.header), P = 17, top = 86, bx0 = 300, bw = 170;
+  const sideX = [bx0, bx0 + bw];   // left header row, right header row
+  const pins = [];   // {key, label, side, y}
+  rows.slice(0, 2).forEach(([, list], side) => list.forEach((e, i) => { const [key, label] = headerKey(e); pins.push({ key, label, side, y: top + 24 + i * P }); }));
+  const H = top + 24 + Math.max(...rows.slice(0, 2).map(([, l]) => l.length)) * P + 10;
+  const gpioPin = (key) => pins.find(p => p.key === key);
+  // group wires by part, pick a side: where its signal pins are
+  const parts = [];
+  for (const x of w.wires) { let p = parts.find(q => q.name === x.part); if (!p) parts.push(p = { name: x.part, wires: [] }); p.wires.push(x); }
+  for (const p of parts) {
+    const sig = p.wires.map(x => gpioPin(x.board)).filter(Boolean).filter(q => !["3V3", "5V", "GND"].includes(q.key));
+    p.side = sig.length ? Math.round(sig.reduce((a, q) => a + q.side, 0) / sig.length) : 1;
+    p.ty = sig.length ? sig.reduce((a, q) => a + q.y, 0) / sig.length : top + 60;
+    for (const x of p.wires) {   // power: the nearest pin with that label, same side first
+      const cand = pins.filter(q => q.key === x.board);
+      cand.sort((a, b) => (a.side !== p.side) - (b.side !== p.side) || Math.abs(a.y - p.ty) - Math.abs(b.y - p.ty));
+      x.to = cand[0];
+    }
+  }
+  const info = Object.fromEntries([...w.bus.map(b => [b.name, (bench.catalog.modules.find(m => m.id === (b.module || "generic_" + b.model)) || {}).name || b.model]),
+                                   ...w.gpio.map(g => [g.name, SIMPLE[g.type] || g.type])]);
+  // stack the parts on each side in order of their wires' height
+  let g = "", maxY = H;
+  for (const side of [0, 1]) {
+    let y = top; const list = parts.filter(p => p.side === side).sort((a, b) => a.ty - b.ty);
+    for (const p of list) {
+      const h = 42 + p.wires.length * 16, x0 = side ? bx0 + bw + 150 : 20, pw = 128;
+      y = Math.max(y, Math.min(p.ty - h / 2, H)); p.box = { x: x0, y, w: pw, h };
+      g += `<g><rect x="${x0}" y="${y}" width="${pw}" height="${h}" rx="7" fill="#161c27" stroke="#2a3443"/>
+        <text x="${x0 + 10}" y="${y + 17}" fill="#e6edf3" font-family="JetBrains Mono, monospace" font-size="11.5">${esc(p.name)}</text>
+        <text x="${x0 + 10}" y="${y + 30}" fill="#8b98a9" font-family="Inter, sans-serif" font-size="9.5">${esc(String(info[p.name] || "").slice(0, 24))}</text>`;
+      p.wires.forEach((x, i) => {
+        const py = y + 48 + i * 16, px = side ? x0 : x0 + pw;
+        x.from = { x: px, y: py };
+        g += `<circle cx="${px}" cy="${py - 3}" r="3" fill="${NET_COLOR[x.net]}"/><text x="${side ? px + 8 : px - 8}" y="${py}" text-anchor="${side ? "start" : "end"}" fill="#aab6c5" font-family="JetBrains Mono, monospace" font-size="10">${esc(x.pin)}</text>`;
+      });
+      g += "</g>"; y += h + 12; maxY = Math.max(maxY, y);
+    }
+  }
+  // wires behind the boxes and the board
+  let wires = "", over = "", cross = 0;
+  for (const p of parts) for (const x of p.wires) {
+    if (!x.to || !x.from) continue;
+    const bxp = x.to.side ? sideX[1] + 8 : sideX[0] - 8, fy = x.from.y - 3, tip = `<title>${esc(p.name)}.${esc(x.pin)} → ${esc(x.to.label)} (${x.net})</title>`;
+    if (x.to.side !== p.side) {   // the pin is on the far header: go over the top of the board, not behind it
+      const k = ++cross, ty = top - 8 - k * 5, near = p.side ? sideX[1] + 24 + k * 5 : sideX[0] - 24 - k * 5, far = x.to.side ? sideX[1] + 18 + k * 4 : sideX[0] - 18 - k * 4;
+      over += `<path class="wire" stroke="${NET_COLOR[x.net]}" stroke-dasharray="5 3" d="M${x.from.x},${fy} C${(x.from.x + near) / 2},${fy} ${near},${fy} ${near},${fy - 10} L${near},${ty + 6} Q${near},${ty} ${near + (p.side ? -6 : 6)},${ty} L${far + (x.to.side ? 6 : -6)},${ty} Q${far},${ty} ${far},${ty + 6} L${far},${x.to.y - 6} Q${far},${x.to.y} ${bxp},${x.to.y}">${tip}</path>`;
+      continue;
+    }
+    const mid = (x.from.x + bxp) / 2;
+    wires += `<path class="wire" stroke="${NET_COLOR[x.net]}" d="M${x.from.x},${fy} C${mid},${fy} ${mid},${x.to.y} ${bxp},${x.to.y}">${tip}</path>`;
+  }
+  wires += over;
+  // the board and its two header rows
+  const used = new Map(); for (const p of parts) for (const x of p.wires) if (x.to) used.set(x.to, x.net);
+  let b = `<rect x="${bx0}" y="${top}" width="${bw}" height="${H - top}" rx="10" fill="#0d2a22" stroke="#1d5a4e"/>
+    <text x="${bx0 + bw / 2}" y="${top + 16}" text-anchor="middle" fill="#cfe9df" font-family="Inter, sans-serif" font-size="11" font-weight="600">${esc(bench.board.label)}</text>`;
+  for (const q of pins) {
+    const x = sideX[q.side], net = used.get(q);
+    b += `<rect x="${x - 6}" y="${q.y - 6}" width="12" height="12" rx="2" fill="${net ? NET_COLOR[net] : "#0a1512"}" stroke="${net ? NET_COLOR[net] : "#3d5c52"}"/>
+      <text x="${q.side ? x - 11 : x + 11}" y="${q.y + 3.5}" text-anchor="${q.side ? "end" : "start"}" fill="${net ? "#e6edf3" : "#7f9a90"}" font-family="JetBrains Mono, monospace" font-size="9.5">${esc(q.label)}</text>`;
+  }
+  const onb = w.gpio.filter(q => q.onboard).map(q => `${q.name} ${q.pin}`).join(" · ");
+  const W = bx0 + bw + 150 + 148;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${maxY + 10}" aria-label="Wiring">${wires}${b}${g}</svg>
+    <div class="wfoot">${Object.entries(NET_COLOR).map(([n, c]) => `<span><i style="background:${c}"></i>${n === "SIG" ? "signal" : n}</span>`).join("")}${onb ? `<span style="margin-left:auto">on the board: ${esc(onb)}</span>` : ""}</div>`;
+}
 function openDrawer(on) { $("drawer").classList.toggle("open", on); if (on && bench.cm) setTimeout(() => bench.cm.refresh(), 230); }
 function buildLog(html) { $("buildlog").innerHTML = html; }
 function benchBuild(m) {
