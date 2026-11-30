@@ -100,6 +100,24 @@ class Run:
         self.pin_parts = [(p["name"], p.get("pin") or p.get("pins")) for p in self.board.get("parts", []) if p["bus"] == "pin"]
         self.uses_pins = bool(self.pin_parts) or bool(self.watch) or any("drive" in st or "analog" in st or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
 
+    # --- hibernation (S3-02, Renode) ---
+    def can_hibernate(self) -> bool:
+        """Renode sessions whose bridges reconnect after Load: not CAN or UART services (their sockets accept once)."""
+        return hasattr(self.engine, "hibernate") and not any(k in self.services for k in ("can", "modbus", "gps"))
+
+    def hibernate(self, path: Path):
+        """The engine's state to `path` and its process ended; the models and services stay here."""
+        self._read_uart()
+        with open(self.uart_path, "rb") as f:   # a line the firmware had not finished goes on in the next file
+            f.seek(self._uart_off)
+            self._uart_carry = getattr(self, "_uart_carry", b"") + f.read()
+        self.engine.hibernate(path)
+
+    def wake(self, path: Path):
+        self._wakes = getattr(self, "_wakes", 0) + 1
+        self.uart_path, self._uart_off = self.out / f"uart.{self._wakes}.log", 0
+        self.engine.wake(path, self.uart_path)
+
     # --- engine time and output ---
     def _read_uart(self):
         if not self.uart_path.exists():
@@ -111,6 +129,7 @@ class Run:
         if nl < 0:
             return
         self._uart_off += nl + 1
+        data, self._uart_carry = getattr(self, "_uart_carry", b"") + data, b""
         for line in data[: nl + 1].decode(errors="replace").splitlines():
             self.uart.append((round(self.vt, 3), line.rstrip("\r")))
 

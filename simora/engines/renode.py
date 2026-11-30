@@ -341,6 +341,7 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         elif getattr(self, "family", None) in ("l4", "g0"):   # RM0351, RM0444: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
+        self.uart_name = board["uart"]
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
             self._include(CAN_BRIDGE)
@@ -569,6 +570,27 @@ class Renode:
     def run_for(self, seconds: float):
         self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)
         self.now += seconds
+
+    def hibernate(self, path: Path):
+        """S3-02: the emulation to a snapshot file (Renode Save) and the Renode process ended, so a paused
+        session holds no engine. The device models keep running in Simora's process (their servers still listen)."""
+        self.cmd(f"Save @{path}", timeout=300)
+        self._hibernated_includes = sorted(getattr(self.proc, "simora_included", set()))
+        self.close()
+
+    def wake(self, path: Path, uart_path: Path):
+        """A new Renode with the same C# models, the snapshot loaded; the bridges connect to the models again.
+        The UART's file backend is not part of the snapshot: it goes to a new file (uart_path)."""
+        self._start(self.exe, Path(self.log.name))
+        done = self.proc.simora_included = getattr(self.proc, "simora_included", set())
+        for inc in self._hibernated_includes:
+            if inc not in done:
+                self.cmd(f"include @{inc}")
+                done.add(inc)
+        self.proc.simora_platform = None
+        self.cmd(f"Load @{path}", timeout=300)
+        self.cmd('mach set "simora"')
+        self.cmd(f"sysbus.{self.uart_name} CreateFileBackend @{uart_path} true")
 
     def close(self):
         try:

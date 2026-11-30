@@ -101,3 +101,27 @@ def test_http_stub_answers_are_checked():
     f.http_route = lambda *a: f.calls.append(("http_route",) + a)
     _handle_client_message(f, json.dumps({"t": "http_route", "path": "/api/led", "body": "on"}))
     assert f.calls == [("http_route", "GET", "/api/led", 200, "on")]
+
+
+def test_which_sessions_can_hibernate():
+    from simora.runner import Run
+    r = object.__new__(Run)
+    r.engine, r.services = type("E", (), {"hibernate": lambda self, p: None})(), {"mqtt": object()}
+    assert Run.can_hibernate(r)
+    r.services = {"can": object()}   # twin: the CAN bridge's socket accepts once
+    assert not Run.can_hibernate(r)
+    r.engine, r.services = object(), {}   # QEMU: no snapshot support here
+    assert not Run.can_hibernate(r)
+
+
+def test_renode_bridges_keep_their_sockets_out_of_snapshots():
+    # Renode's Save fails on a socket or a stream; the bridges mark them [Transient] and connect again
+    from pathlib import Path
+    eng = Path(__file__).resolve().parents[1] / "simora" / "engines"
+    for name in ("SocketI2C.cs", "SocketSPI.cs", "GpioWatch.cs", "PinParts.cs"):
+        text = (eng / name).read_text()
+        for field in ("TcpClient", "StreamReader", "StreamWriter"):
+            for line in text.splitlines():
+                if line.strip().startswith("private") and f" {field} " in line:
+                    i = text.splitlines().index(line)
+                    assert text.splitlines()[i - 1].strip() == "[Transient]", (name, line)

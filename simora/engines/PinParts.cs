@@ -17,6 +17,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.Bus;
@@ -30,6 +31,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public SimoraPinParts(IMachine machine, string path, int inputs = 8)
         {
             this.machine = machine;
+            this.path = path;
             log = new StreamWriter(path, false) { AutoFlush = true };
             var c = new Dictionary<int, IGPIO>();
             for(var i = 0; i < inputs; i++)
@@ -489,6 +491,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Event(string kind, int i, long ns)
         {
+            if(log == null)   // after Load (S3-02 hibernation): the same file, appended to
+            {
+                log = new StreamWriter(path, true) { AutoFlush = true };
+            }
             log.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0} {1} {2:F9}", kind, i, ns / 1e9));
         }
 
@@ -517,7 +523,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly IMachine machine;
-        private readonly StreamWriter log;
+        private readonly string path;
+        [Transient]
+        private StreamWriter log;
         private readonly Pin[] pins;
         private readonly LimitTimer timer, clock;
         private readonly List<Tuple<long, int, bool>> schedule = new List<Tuple<long, int, bool>>();

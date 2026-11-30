@@ -39,6 +39,8 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `ws2812` | `vt`, `pin`, `leds` (`#rrggbb` per LED, as the strip shows them) | a watched pin carried a WS2812 frame that differs from the last one sent (instead of `pin`/`pwm`) |
 | `dac` | `vt`, `pin`, `mv` | a DAC output changed: its last value in the slice |
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
+| `hibernated` | `vt`, `save_s` | the session was paused for the server's `hibernate_s`: its Renode engine went to disk (Save) and ended; nothing runs until `resume` |
+| `woken` | `vt`, `load_s` | `resume` after `hibernated`: a new engine loaded the snapshot; the session goes on from the same virtual time |
 | `mqtt` | `vt`, `client` (the device's client id, or `user`), `topic`, `payload`, `retain` | a message published on the session's broker (sessions with an Ethernet part or `network: user`) |
 | `ble` | `vt`, `kind` (`advertising` with `name`, `connected` with `phone`, `refused` with `reason`, `ready`, `notify` with `char` and `data`, `disconnected`; `user_connect`, `user_write` with `data`, `user_disconnect` for the page's own actions) | what Simora's BLE controller model saw (sessions with `services.ble`) |
 | `http` | `vt`, `kind` (`route`: an answer the page set; `served`: a request the device made to the stub, with `method`, `path`, `status`, `body`; `request`: `method`, `path`, `body`; `reply`: also `status` and the reply `body`), `port` | a request from the page to the server on the device and its answer (sessions with `board.serve`) |
@@ -74,6 +76,6 @@ an `error` "session time limit reached".
 
 ## Not yet
 
-A warm QEMU pool, hibernating a paused session to disk, logic-analyzer captures, authentication (the server is
+A warm QEMU pool, hibernating QEMU sessions and Renode sessions with CAN or UART services, logic-analyzer captures, authentication (the server is
 local only). The warm Renode process also holds the last board's machine (BlackPill i2c-env: first output 3.8 s
 without the pool, 2.0 s with a warm process, 0.9 to 1.1 s with its platform preloaded).

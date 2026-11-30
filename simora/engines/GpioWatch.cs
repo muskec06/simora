@@ -9,6 +9,7 @@
 // the pin); the runner reads the file after each time slice, as it does the UART log.
 using System.Globalization;
 using System.IO;
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals;
 
@@ -19,14 +20,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public SimoraGpioWatch(IMachine machine, string path)
         {
             this.machine = machine;
+            this.path = path;
             writer = new StreamWriter(path, false) { AutoFlush = true };
         }
 
         public void OnGPIO(int number, bool value)
         {
             var t = machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds;
-            lock(writer)
+            lock(this)
             {
+                if(writer == null)   // after Load (S3-02 hibernation): the same file, appended to
+                {
+                    writer = new StreamWriter(path, true) { AutoFlush = true };
+                }
                 writer.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0} {1} {2:F6}", number, value ? 1 : 0, t));
             }
         }
@@ -36,6 +42,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly IMachine machine;
-        private readonly StreamWriter writer;
+        private readonly string path;
+        [Transient]
+        private StreamWriter writer;
     }
 }

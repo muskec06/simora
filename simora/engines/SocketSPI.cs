@@ -16,6 +16,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Net.Sockets;
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 
@@ -26,6 +27,13 @@ namespace Antmicro.Renode.Peripherals.SPI
         public SimoraSocketSPI(int port, string pins)
         {
             this.pins = pins.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            this.port = port;
+            Connect();
+        }
+
+        // Not part of a snapshot (S3-02 hibernation): after Load the bridge connects to the model again.
+        private void Connect()
+        {
             client = new TcpClient("127.0.0.1", port);
             client.NoDelay = true;
             var stream = client.GetStream();
@@ -78,8 +86,12 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         private string Ask(string line)
         {
-            lock(client)
+            lock(this)
             {
+                if(client == null)
+                {
+                    Connect();
+                }
                 writer.WriteLine(Stamp(line));
                 var answer = reader.ReadLine();
                 if(answer == null)
@@ -105,11 +117,16 @@ namespace Antmicro.Renode.Peripherals.SPI
             return line + " @" + ((long)machine.LocalTimeSource.ElapsedVirtualTime.TotalMicroseconds * 1000).ToString(CultureInfo.InvariantCulture);
         }
 
+        [Transient]
         private IMachine machine;
         private readonly string[] pins;
+        private readonly int port;
         private readonly int[] last = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
-        private readonly TcpClient client;
-        private readonly StreamReader reader;
-        private readonly StreamWriter writer;
+        [Transient]
+        private TcpClient client;
+        [Transient]
+        private StreamReader reader;
+        [Transient]
+        private StreamWriter writer;
     }
 }

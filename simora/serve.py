@@ -47,9 +47,13 @@ def _handle_client_message(sess: LiveSession, raw: str):
 
 
 class Limits:
-    """How many sessions run at once and for how long (S3-02); a paused session still holds its engine."""
-    def __init__(self, max_sessions: int = 4, max_wall_s: float = 1800.0, paused_s: float = 300.0):
+    """How many sessions run at once and for how long (S3-02). A paused session holds its engine until
+    hibernate_s; then (Renode boards) its engine goes to disk, it no longer counts as active, and it may stay
+    hibernated for hibernated_s. max_wall_s counts the time a session holds an engine."""
+    def __init__(self, max_sessions: int = 4, max_wall_s: float = 1800.0, paused_s: float = 300.0,
+                 hibernate_s: float | None = 30.0, hibernated_s: float = 86400.0):
         self.max_sessions, self.max_wall_s, self.paused_s = max_sessions, max_wall_s, paused_s
+        self.hibernate_s, self.hibernated_s = hibernate_s, hibernated_s
         self.active = 0
 
 
@@ -71,6 +75,7 @@ async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: L
     loop = asyncio.get_running_loop()
     outbox: asyncio.Queue = asyncio.Queue()
     sess = LiveSession(spec, out, watch=watch)
+    sess.hibernate_s = limits.hibernate_s
     sess.listeners.append(lambda msg: loop.call_soon_threadsafe(outbox.put_nowait, msg))
     th = threading.Thread(target=sess.run_forever, daemon=True)
     th.start()
@@ -82,13 +87,26 @@ async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: L
             if msg["t"] == "end":
                 return
 
-    async def guard():   # ends a session that ran too long, or stayed paused too long
-        start, paused_since = loop.time(), None
+    state = {"asleep": False}   # hibernated and not counted in limits.active
+
+    async def guard():   # ends a session that ran too long, or stayed paused (or hibernated) too long
+        held, paused_since, asleep_since, last = 0.0, None, None, loop.time()
         while th.is_alive():
             await asyncio.sleep(1)
             now = loop.time()
-            paused_since = None if sess.running.is_set() else (paused_since or now)
-            if now - start > limits.max_wall_s or (paused_since and now - paused_since > limits.paused_s):
+            if sess.hibernated:   # no engine: not active, not on the wall clock
+                if asleep_since is None:
+                    asleep_since, state["asleep"] = now, True
+                    limits.active -= 1
+            elif asleep_since is not None:
+                asleep_since, state["asleep"] = None, False
+                limits.active += 1
+            else:
+                held += now - last
+            last = now
+            paused_since = None if sess.running.is_set() or sess.hibernated else (paused_since or now)
+            if held > limits.max_wall_s or (paused_since and now - paused_since > limits.paused_s) \
+                    or (asleep_since and now - asleep_since > limits.hibernated_s):
                 sess.emit({"t": "error", "error": "session time limit reached"})
                 sess.stop()
                 return
@@ -104,6 +122,8 @@ async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: L
         sess.stop()
         await asyncio.to_thread(th.join, 30)
         watchdog.cancel()
+        if state["asleep"]:   # _session gives back one slot; a hibernated session had given it already
+            limits.active += 1
         try:
             await asyncio.wait_for(sender, 5)
         except Exception:

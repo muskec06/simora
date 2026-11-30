@@ -10,6 +10,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 
@@ -25,6 +26,14 @@ namespace Antmicro.Renode.Peripherals.I2C
         public SimoraSocketI2C(int port, int readAhead = 1)
         {
             this.readAhead = Math.Max(1, readAhead);
+            this.port = port;
+            Connect();
+        }
+
+        // The connection is not part of a snapshot (Save/Load, S3-02 hibernation): after Load the bridge
+        // connects again to the same port, where the model's server still listens.
+        private void Connect()
+        {
             client = new TcpClient("127.0.0.1", port);
             client.NoDelay = true;
             var stream = client.GetStream();
@@ -63,8 +72,12 @@ namespace Antmicro.Renode.Peripherals.I2C
         // Each line ends with " @<virtual ns>" so models can hold their datasheet timing (strict models).
         private string Ask(string line)
         {
-            lock(client)
+            lock(this)
             {
+                if(client == null)
+                {
+                    Connect();
+                }
                 if(machine == null)
                 {
                     EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
@@ -84,10 +97,15 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
+        [Transient]
         private IMachine machine;
         private readonly int readAhead;
-        private readonly TcpClient client;
-        private readonly StreamReader reader;
-        private readonly StreamWriter writer;
+        private readonly int port;
+        [Transient]
+        private TcpClient client;
+        [Transient]
+        private StreamReader reader;
+        [Transient]
+        private StreamWriter writer;
     }
 }

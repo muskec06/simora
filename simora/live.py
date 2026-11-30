@@ -83,6 +83,8 @@ class LiveSession:
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True
+        self.hibernate_s = None   # paused this long (s): the engine goes to disk (Renode), the server sets it
+        self.hibernated = False
         if self.run.board.get("engine") == "qemu":
             self.run.board.setdefault("pwm_summary", True)   # duty and period, not every edge
         from . import gpioparts
@@ -413,8 +415,20 @@ class LiveSession:
             while not self.stop_event.is_set() and (max_s is None or r.vt < max_s - 1e-9):
                 self._apply_inputs()
                 if not self.running.is_set():
+                    if self.hibernate_s is not None and not self.hibernated and r.can_hibernate():
+                        if not self.running.wait(self.hibernate_s):   # paused that long: the engine to disk
+                            t = time.time()
+                            r.hibernate(self.out / "hibernate.save")
+                            self.hibernated = True
+                            self.emit({"t": "hibernated", "vt": round(r.vt, 3), "save_s": round(time.time() - t, 2)})
+                        continue
                     self.running.wait()
                     continue
+                if self.hibernated:   # resumed: a new engine from the snapshot
+                    t = time.time()
+                    r.wake(self.out / "hibernate.save")
+                    self.hibernated = False
+                    self.emit({"t": "woken", "vt": round(r.vt, 3), "load_s": round(time.time() - t, 2)})
                 self._slice_t0 = r.vt
                 r.advance(self.slice)
                 self._changes()
@@ -424,8 +438,9 @@ class LiveSession:
             reason = "error"
         finally:
             from .engines.cpu import tree_cpu_s
-            cpu = tree_cpu_s(r.engine.proc.pid) if hasattr(r, "engine") else None
-            if hasattr(r, "engine"):
+            alive = hasattr(r, "engine") and not self.hibernated
+            cpu = tree_cpu_s(r.engine.proc.pid) if alive else None
+            if alive:
                 r.engine.close()
             for x in list(r.parts.values()) + list(r.spi_buses.values()) + list(r.services.values()):
                 x.close()
