@@ -4,7 +4,7 @@ name: st7789
 version: 0.2.0
 fidelity:
   modelled: "D/C pin, sleep, display on/off, inversion, column/row window, memory write and continue, MADCTL MY/MX/MV/BGR, RGB565 and 18-bit pixels"
-  timing: "strict: after software reset 5 ms without commands and 120 ms before sleep out; 5 ms after sleep out; sleep in/out 120 ms apart; early commands are dropped and counted (QEMU SPI time stamps; Renode sends none)"
+  timing: "strict: after software reset 5 ms without commands and 120 ms before sleep out; 5 ms after sleep out; sleep in/out 120 ms apart; early commands are dropped and counted (QEMU and Renode SPI lines carry virtual time)"
   not_modelled: ["the RST pin", "reads (RDDID and status)", "scrolling, partial and idle modes", "gamma and porch settings", "tearing effect output", "module-specific offsets of 240 x 240 panels"]
 bus:
   spi: {dc: true}

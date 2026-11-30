@@ -45,6 +45,7 @@ STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
 STM32_TIMER = Path(__file__).with_name("Stm32Timer.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
+PIN_PARTS = Path(__file__).with_name("PinParts.cs")
 
 
 def gpio_ref(port: str) -> str:
@@ -171,6 +172,14 @@ class Renode:
             self._include(GPIO_WATCH)
         if spi:
             self._include(SOCKET_SPI)
+        self.pin_index = {}   # pins of single-wire sensors (PinParts.cs input order)
+        for p in board.get("parts", []):
+            if p["bus"] == "pin":
+                for name in ([p["pin"]] if p.get("pin") else [p["pins"]["trig"], p["pins"]["echo"]]):
+                    self.pin_index.setdefault(name, len(self.pin_index))
+        self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
+        if self.pin_index:
+            self._include(PIN_PARTS)
         self.cmd('mach create "simora"')
         platform = board["platform"]
         name = Path(platform).name
@@ -257,8 +266,24 @@ class Renode:
                         repl += f"\nfpwm{m}:\n    {ch}{sm} -> tzgpio@{i}\n"
             (out / "gpio.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
+        if self.pin_index:   # sensor and wiring in one description, both directions per pin
+            repl = (f'tzpins: Miscellaneous.SimoraPinParts @ sysbus 0xDFFF0000\n    path: "{self._pins_path}"\n'
+                    f'    inputs: {max(8, len(self.pin_index))}\n')
+            ports = {}
+            for name, i in self.pin_index.items():
+                port, n = parse(name, "renode")
+                repl += f"    {i} -> {gpio_ref(port)}@{n}\n"
+                ports.setdefault(port, []).append(f"    {n} -> tzpins@{i}")
+            for port, lines in ports.items():
+                repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
+            (out / "pins.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'pins.repl'}")
+            if not getattr(self, "imxrt", False) and family != "f1":   # MODER ports: releasing = switching to input
+                for name, i in self.pin_index.items():
+                    port, n = parse(name, "renode")
+                    self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
         for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
-            names = list(srv.by_cs)
+            names = list(srv.by_cs) + [d for d in srv.by_dc if d not in srv.by_cs]   # D/C pins of displays too
             at = f"{bus} 0" if bus.startswith("lpspi") else bus   # LPSPI registers children by address (chip select number)
             repl = f'tz{bus}: SPI.SimoraSocketSPI @ {at}\n    port: {srv.port}\n    pins: "{" ".join(names)}"\n'
             ports = {}
@@ -428,8 +453,53 @@ class Renode:
             raise EngineError(f"{name}: no ADC input on this board")
         self.cmd(f"sysbus.adc1 SetChannelVoltage {ch} {float(volts):.6f}")
 
+    def arm_wave(self, name: str, f: dict):
+        """A DHT-style frame on a pin sensor's pin (PinParts.cs, ArmWave); as QemuEngine.arm_wave."""
+        t = " ".join(str(int(f[k])) for k in ("wait_ns", "resp_low_ns", "resp_high_ns", "bit_low_ns", "high0_ns",
+                                               "high1_ns", "end_low_ns"))
+        self.cmd(f'sysbus.tzpins ArmWave {self.pin_index[name]} {int(f["min_low_ns"])} {t} {f["nbits"]} '
+                 f'"{f["bits"]:0{(f["nbits"] + 3) // 4}x}"')
+
+    def arm_echo(self, trig: str, echo: str, e: dict):
+        self.cmd(f"sysbus.tzpins ArmEcho {self.pin_index[trig]} {self.pin_index[echo]} {int(e['min_high_ns'])} "
+                 f"{int(e['delay_ns'])} {int(e['width_ns'])}")
+
+    def arm_onewire(self, name: str, o: dict):
+        self.cmd(f'sysbus.tzpins ArmOneWire {self.pin_index[name]} "{o["rom"].hex()}" {int(o["temp16"])} {o["th"]} '
+                 f'{o["tl"]} {o["cfg"]} {"true" if o["strict"] else "false"}')
+
+    def _pin_events(self):
+        if not self._pins_path.exists():
+            return
+        with open(self._pins_path) as f:
+            f.seek(self._pins_off)
+            data = f.read()
+        nl = data.rfind("\n")
+        if nl < 0:
+            return
+        self._pins_off += nl + 1
+        names = {i: n for n, i in self.pin_index.items()}
+        for line in data[: nl + 1].splitlines():
+            kind, i, t = line.split()
+            (self._waves if kind == "w" else self._violations).append((names[int(i)], float(t)))
+
+    def read_waves(self) -> list:
+        """(pin, at_s) of frames that went out since the last call (a DHT answered a start signal)."""
+        self._pin_events()
+        out, self._waves = self._waves, []
+        return out
+
+    def read_violations(self) -> list:
+        """(pin, at_s) of strict 1-Wire slots of 15..60 us since the last call."""
+        self._pin_events()
+        out, self._violations = self._violations, []
+        return out
+
     def drive(self, name: str, level: int):
         from ..pins import parse
+        if name in self.pin_index:   # a pin sensor's pin: its level comes from PinParts.cs
+            self.cmd(f"sysbus.tzpins Drive {self.pin_index[name]} {'true' if level else 'false'}")
+            return
         port, n = parse(name, "renode")
         self.cmd(f"sysbus.{gpio_ref(port)} OnGPIO {n} {'true' if level else 'false'}")
 

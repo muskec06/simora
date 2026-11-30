@@ -210,7 +210,7 @@ def test_pin_parts_are_checked():
     spec = {"name": "dht22", "bus": {"pin": {}}}
     assert _wiring({"name": "t", "model": "dht22", "bus": "pin", "pin": "GPIO4"}, spec, "qemu", "p") == []
     assert any("needs pin" in e for e in _wiring({"name": "t", "model": "dht22", "bus": "pin"}, spec, "qemu", "p"))
-    assert any("QEMU" in e for e in _wiring({"name": "t", "model": "dht22", "bus": "pin", "pin": "PA1"}, spec, "renode", "p"))
+    assert not _wiring({"name": "t", "model": "dht22", "bus": "pin", "pin": "PA1"}, spec, "renode", "p")   # Renode: PinParts.cs
     assert any("not a single-wire" in e for e in _wiring({"name": "t", "model": "bme280", "bus": "pin", "pin": "GPIO4"},
                                                          {"name": "bme280", "bus": {"i2c": {}}}, "qemu", "p"))
 

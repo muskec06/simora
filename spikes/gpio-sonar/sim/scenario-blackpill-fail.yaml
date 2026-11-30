@@ -1,0 +1,16 @@
+# Twin that must FAIL at step 3 (12.5 cm never reads 13.5).
+# HC-SR04: trigger PA4, echo PA5. Build first: pio run -e blackpill
+board:
+  name: blackpill-gpio-sonar
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: sonar, model: hcsr04, bus: pin, pins: {trig: PA4, echo: PA5}, set: {distance_cm: 150}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'SONAR 150.0', within: 2s}
+  - set: {sonar: {distance_cm: 12.5}}
+  - expect: {uart: 'SONAR 13.5', within: 1s}

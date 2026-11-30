@@ -1,0 +1,16 @@
+# The same early commands with lenient models (no reset or sleep-out waits) PASS: what strict timing catches.
+# Build first: python -m simora build spikes/spi-tft/early -e blackpill --base --out spikes/spi-tft/.pio/build/blackpill-early
+board:
+  name: blackpill-spi-tft-lenient
+  lenient: true
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: tft, model: st7789, bus: spi1, cs: PA4, dc: PB0}
+firmware: ../.pio/build/blackpill-early/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}

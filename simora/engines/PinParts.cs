@@ -1,0 +1,534 @@
+// Simora: single-wire sensors on Renode GPIO pins, the counterpart of the QEMU GPIO patch (hw/gpio/esp32_gpio.c:
+// wave_check, echo_check, ow_edge). Loaded with `include @PinParts.cs`; created and wired in one platform
+// description. It sits at an unused bus address only so the monitor can name it (`sysbus.tzpins ArmWave ...`):
+//   tzpins: Miscellaneous.SimoraPinParts @ sysbus 0xDFFF0000
+//       path: "/tmp/run/pins.log"
+//       [0-1] -> gpioPortB@[0-1]
+//   gpioPortB:
+//       [0-1] -> tzpins@[0-1]
+// Input i is the i-th pin the runner listed: the firmware's output level of that pin comes in (OnGPIO), and the
+// level the sensor puts on it goes out (Connections[i] -> the port's input i). Sensor levels follow a schedule in
+// virtual time (a one-shot LimitTimer, so they land on the instruction, not on the next sync point).
+// Events for the runner are appended to `path`: "w <input> <seconds>" (a frame went out), "v <input> <seconds>"
+// (a strict 1-Wire slot of 15..60 us).
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Antmicro.Renode.Core;
+using Antmicro.Renode.Peripherals.CPU;
+using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Timers;
+using Antmicro.Renode.Time;
+
+namespace Antmicro.Renode.Peripherals.Miscellaneous
+{
+    public class SimoraPinParts : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver, INumberedGPIOOutput
+    {
+        public SimoraPinParts(IMachine machine, string path, int inputs = 8)
+        {
+            this.machine = machine;
+            log = new StreamWriter(path, false) { AutoFlush = true };
+            var c = new Dictionary<int, IGPIO>();
+            for(var i = 0; i < inputs; i++)
+            {
+                c[i] = new GPIO();
+            }
+            Connections = new ReadOnlyDictionary<int, IGPIO>(c);
+            pins = Enumerable.Range(0, inputs).Select(_ => new Pin()).ToArray();
+            timer = new LimitTimer(machine.ClockSource, Hz, this, "simora-pins", 1, Direction.Ascending,
+                                   false, WorkMode.OneShot, true, true);
+            timer.LimitReached += Fire;
+            clock = new LimitTimer(machine.ClockSource, Hz, this, "simora-pins-clock", ulong.MaxValue >> 8, Direction.Ascending,
+                                   true, WorkMode.Periodic, false);
+        }
+
+        public IReadOnlyDictionary<int, IGPIO> Connections { get; }
+        public long Size => 4;
+        public uint ReadDoubleWord(long offset) => 0;
+        public void WriteDoubleWord(long offset, uint value) { }
+        public void Reset() { }
+
+        // DHT-style frame: when the firmware stops holding input i low after at least minLow ns, after `wait` the
+        // sensor pulls low for respLow, releases for respHigh, then per bit (MSB first) low bitLow and high high0
+        // or high1, ends with endLow and releases. ArmWave(i, 0, ...) disarms.
+        public void ArmWave(int i, long minLow, long wait, long respLow, long respHigh, long bitLow, long high0,
+                            long high1, long endLow, int nbits, string hex)
+        {
+            lock(sync)
+            {
+                var w = pins[i];
+                w.WaveArmed = minLow > 0 && nbits > 0;
+                w.MinLow = minLow;
+                w.Wave = new[] { wait, respLow, respHigh, bitLow, high0, high1, endLow };
+                w.NBits = nbits;
+                w.Bits = HexBytes(hex.PadLeft((nbits + 7) / 8 * 2, '0'));
+            }
+        }
+
+        // HC-SR04: when the firmware ends a high pulse of at least minHigh ns on input trig, input echo goes high
+        // `delay` later for `width`. width 0 disarms.
+        public void ArmEcho(int trig, int echo, long minHigh, long delay, long width)
+        {
+            lock(sync)
+            {
+                var e = pins[trig];
+                e.EchoArmed = width > 0;
+                e.EchoPin = echo;
+                e.MinHigh = minHigh;
+                e.EchoDelay = delay;
+                e.EchoWidth = width;
+            }
+        }
+
+        // DS18B20 (Maxim datasheet), as ow_edge in the QEMU patch: reset and presence, read/skip/match ROM,
+        // convert T (93.75..750 ms when strict), read and write scratchpad; temp in 1/16 C.
+        public void ArmOneWire(int i, string rom, int temp, int th, int tl, int cfg, bool strict)
+        {
+            lock(sync)
+            {
+                var o = pins[i];
+                if(!o.OwArmed)
+                {
+                    o.Scratch = new byte[] { 0x50, 0x05, (byte)th, (byte)tl, (byte)((cfg & 0x60) | 0x1F), 0xFF, 0x0C, 0x10, 0 };
+                    o.State = OwIdle;
+                    o.ConvEnd = 0;
+                }
+                o.Rom = HexBytes(rom);
+                o.TempNext = (short)temp;
+                o.Strict = strict;
+                o.OwArmed = true;
+            }
+        }
+
+        // Puts a level on input i now (idle levels, pull-ups).
+        public void Drive(int i, bool level)
+        {
+            lock(sync)
+            {
+                Set(i, level);
+            }
+        }
+
+        // The firmware's output level (ODR) of input i, as the port passes it on.
+        public void OnGPIO(int number, bool value)
+        {
+            if(number < 0 || number >= pins.Length)
+            {
+                return;
+            }
+            lock(sync)
+            {
+                if(driving)
+                {
+                    return;   // the port passing on our own level
+                }
+                pins[number].Odr = value ? 1 : 0;
+                Update(number);
+            }
+        }
+
+        // Renode's STM32 GPIO port knows neither a release by switching to input (single-wire drivers) nor open
+        // drain: watch the port's MODER (offset 0) and OTYPER (4) for input i's pin, and give IDR (0x10) the line
+        // level: push-pull output = ODR, open drain = ODR and the sensor, input = the sensor (pull-up idle).
+        public void WatchMode(int i, string port, int pin)
+        {
+            IPeripheral per;
+            if(!machine.TryGetByName("sysbus." + port, out per))
+            {
+                throw new ArgumentException("no peripheral " + port);
+            }
+            var bus = (IBusPeripheral)per;
+            var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
+            pins[i].PortPin = pin;
+            machine.SystemBus.AddWatchpointHook(b, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+            {
+                lock(sync)
+                {
+                    pins[i].Output = ((value >> (2 * pin)) & 3) == 1 ? 1 : 0;
+                    Update(i);
+                }
+            });
+            Port port_;
+            if(!ports.TryGetValue(bus, out port_))
+            {
+                ports[bus] = port_ = new Port();
+                // Renode's port does not keep OTYPER (reads give 0, so a read-modify-write for another pin would
+                // clear ours): keep it here and answer its reads too.
+                machine.SystemBus.AddWatchpointHook(b + 4, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+                {
+                    lock(sync)
+                    {
+                        port_.Otyper = (uint)value;
+                    }
+                });
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(bus, (value, offset) =>
+                    offset == 0x10 ? Idr(port_, value) : offset == 4 ? port_.Otyper : value);
+            }
+            port_.Inputs.Add(i);
+        }
+
+        private uint Idr(Port port, uint value)
+        {
+            lock(sync)
+            {
+                foreach(var i in port.Inputs)
+                {
+                    var p = pins[i];
+                    var openDrain = ((port.Otyper >> p.PortPin) & 1) != 0;
+                    var line = p.Output == 1 ? (openDrain ? p.Odr & p.Line : p.Odr) : p.Line;
+                    value = line == 1 ? value | (1u << p.PortPin) : value & ~(1u << p.PortPin);
+                }
+            }
+            return value;
+        }
+
+        // Called with the lock held: the line level the firmware leaves (an input pin is released: high).
+        private void Update(int number)
+        {
+            var p = pins[number];
+            var level = p.Output == 0 ? 1 : p.Odr;
+            if(level < 0 || level == p.Out)
+            {
+                return;
+            }
+            var was = p.Out;
+            p.Out = level;
+            if(was < 0)
+            {
+                return;
+            }
+            var now = Now();
+            var high = level == 1;
+            WaveEdge(number, p, high, now);
+            EchoEdge(p, high, now);
+            OwEdge(number, p, high, now);
+        }
+
+        private void WaveEdge(int i, Pin w, bool high, long now)
+        {
+            if(!w.WaveArmed)
+            {
+                return;
+            }
+            if(!high)
+            {
+                w.LowSince = now;
+                return;
+            }
+            if(now - w.LowSince < w.MinLow)
+            {
+                return;
+            }
+            var t = now + w.Wave[0];
+            Action<bool, long> at = (lv, dt) => { schedule.Add(Tuple.Create(t, i, lv)); t += dt; };
+            at(false, w.Wave[1]);
+            at(true, w.Wave[2]);
+            for(var b = 0; b < w.NBits; b++)
+            {
+                at(false, w.Wave[3]);
+                at(true, ((w.Bits[b / 8] >> (7 - b % 8)) & 1) != 0 ? w.Wave[5] : w.Wave[4]);
+            }
+            at(false, w.Wave[6]);
+            at(true, 0);
+            Event("w", i, now);
+            Rearm(now);
+        }
+
+        private void EchoEdge(Pin e, bool high, long now)
+        {
+            if(!e.EchoArmed)
+            {
+                return;
+            }
+            if(high)
+            {
+                e.HighSince = now;
+                return;
+            }
+            if(now - e.HighSince < e.MinHigh)
+            {
+                return;
+            }
+            schedule.Add(Tuple.Create(now + e.EchoDelay, e.EchoPin, true));
+            schedule.Add(Tuple.Create(now + e.EchoDelay + e.EchoWidth, e.EchoPin, false));
+            Rearm(now);
+        }
+
+        private void OwEdge(int i, Pin o, bool high, long now)
+        {
+            if(!o.OwArmed)
+            {
+                return;
+            }
+            if(!high)   // a slot or a reset starts
+            {
+                o.Fall = now;
+                var bit = 1;
+                if(o.State == OwTx)
+                {
+                    bit = (o.Tx[o.TxBit / 8] >> (o.TxBit % 8)) & 1;   // LSB first
+                    if(++o.TxBit == o.TxLen)
+                    {
+                        o.State = o.NBytes == -1 ? OwFunc : OwIdle;
+                        o.NBytes = 0;
+                    }
+                }
+                else if(o.State == OwBusy)
+                {
+                    Settle(o, now);
+                    bit = o.ConvEnd != 0 ? 0 : 1;
+                }
+                if(bit == 0)
+                {
+                    schedule.Add(Tuple.Create(now, i, false));
+                    schedule.Add(Tuple.Create(now + 30000, i, true));
+                    Rearm(now);
+                }
+                return;
+            }
+            var low = now - o.Fall;   // released
+            if(low >= 480000)         // reset: presence 30 us later for 120 us
+            {
+                Settle(o, now);
+                o.State = OwRom;
+                o.BitCount = 0;
+                o.Cur = 0;
+                o.NBytes = 0;
+                schedule.Add(Tuple.Create(now + 30000, i, false));
+                schedule.Add(Tuple.Create(now + 150000, i, true));
+                Rearm(now);
+                return;
+            }
+            if(o.State == OwRom || o.State == OwMatch || o.State == OwFunc || o.State == OwWrite)
+            {
+                if(o.Strict && low >= 15000 && low < 60000)
+                {
+                    Event("v", i, now);   // neither a 1 (< 15 us) nor a 0 (>= 60 us)
+                }
+                o.Cur |= (low < 15000 ? 1 : 0) << o.BitCount;
+                if(++o.BitCount == 8)
+                {
+                    var b = (byte)o.Cur;
+                    o.BitCount = 0;
+                    o.Cur = 0;
+                    OwByte(o, b, now);
+                }
+            }
+        }
+
+        private void OwByte(Pin o, byte b, long now)
+        {
+            switch(o.State)
+            {
+            case OwRom:
+                if(b == 0x33)
+                {
+                    Send(o, o.Rom, 8);
+                    o.NBytes = -1;   // then function commands
+                }
+                else if(b == 0xCC)
+                {
+                    o.State = OwFunc;
+                }
+                else if(b == 0x55)
+                {
+                    o.State = OwMatch;
+                    o.RxLen = 0;
+                }
+                else
+                {
+                    o.State = OwIdle;   // search ROM and the rest: wait for a reset
+                }
+                break;
+            case OwMatch:
+                o.Rx[o.RxLen++] = b;
+                if(o.RxLen == 8)
+                {
+                    o.State = o.Rx.SequenceEqual(o.Rom) ? OwFunc : OwIdle;
+                }
+                break;
+            case OwFunc:
+                if(b == 0x44)
+                {
+                    o.ConvEnd = now + (o.Strict ? 93750000L << ((o.Scratch[4] >> 5) & 3) : 0);
+                    if(o.ConvEnd == 0)
+                    {
+                        o.ConvEnd = now;
+                    }
+                    Settle(o, now);
+                    o.State = o.ConvEnd != 0 ? OwBusy : OwOnes;
+                }
+                else if(b == 0xBE)
+                {
+                    Settle(o, now);
+                    o.Scratch[8] = Crc8(o.Scratch, 8);
+                    Send(o, o.Scratch, 9);
+                }
+                else if(b == 0x4E)
+                {
+                    o.State = OwWrite;
+                    o.RxLen = 0;
+                }
+                else if(b == 0xB4 || b == 0xB8 || b == 0x48)
+                {
+                    o.State = OwOnes;   // external power; recall and copy done at once
+                }
+                else
+                {
+                    o.State = OwIdle;
+                }
+                break;
+            case OwWrite:
+                o.Scratch[2 + o.RxLen++] = b;
+                if(o.RxLen == 3)
+                {
+                    o.Scratch[4] = (byte)((o.Scratch[4] & 0x60) | 0x1F);   // only R1 R0 are writable
+                    o.State = OwIdle;
+                }
+                break;
+            }
+        }
+
+        private static void Settle(Pin o, long now)
+        {
+            if(o.ConvEnd != 0 && now >= o.ConvEnd)
+            {
+                var res = (o.Scratch[4] >> 5) & 3;   // 9..12 bits: the low 3..0 bits are undefined (0 here)
+                var t = (ushort)((ushort)o.TempNext & (ushort)~((1 << (3 - res)) - 1));
+                o.Scratch[0] = (byte)(t & 0xFF);
+                o.Scratch[1] = (byte)(t >> 8);
+                o.ConvEnd = 0;
+            }
+        }
+
+        private static void Send(Pin o, byte[] d, int n)
+        {
+            Array.Copy(d, o.Tx, n);
+            o.TxLen = n * 8;
+            o.TxBit = 0;
+            o.State = OwTx;
+        }
+
+        private static byte Crc8(byte[] d, int n)
+        {
+            byte crc = 0;
+            for(var i = 0; i < n; i++)
+            {
+                var b = d[i];
+                for(var k = 0; k < 8; k++)
+                {
+                    var mix = (crc ^ b) & 1;
+                    crc >>= 1;
+                    if(mix != 0)
+                    {
+                        crc ^= 0x8C;
+                    }
+                    b >>= 1;
+                }
+            }
+            return crc;
+        }
+
+        private void Fire()
+        {
+            lock(sync)
+            {
+                var now = Now();
+                var due = schedule.Where(s => s.Item1 <= now).OrderBy(s => s.Item1).ToList();
+                schedule.RemoveAll(s => s.Item1 <= now);
+                foreach(var s in due)
+                {
+                    Set(s.Item2, s.Item3);
+                }
+                Rearm(now);
+            }
+        }
+
+        // Called with the lock held: the timer fires at the earliest scheduled level.
+        private void Rearm(long now)
+        {
+            timer.Enabled = false;
+            if(schedule.Count == 0)
+            {
+                return;
+            }
+            var next = schedule.Min(s => s.Item1);
+            if(next <= now)
+            {
+                Fire();
+                return;
+            }
+            timer.Value = 0;
+            timer.Limit = (ulong)Math.Max(1, (next - now) * (long)Hz / 1000000000L);
+            timer.Enabled = true;
+        }
+
+        private void Set(int i, bool level)
+        {
+            pins[i].Line = level ? 1 : 0;
+            driving = true;
+            try
+            {
+                Connections[i].Set(level);
+            }
+            finally
+            {
+                driving = false;
+            }
+        }
+
+        private long Now()
+        {
+            // A clock-source counter is current to the instruction inside a bus access; the machine's elapsed
+            // time only moves at sync points.
+            return (long)clock.Value * (long)(1000000000UL / Hz);
+        }
+
+        private void Event(string kind, int i, long ns)
+        {
+            log.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0} {1} {2:F9}", kind, i, ns / 1e9));
+        }
+
+        private static byte[] HexBytes(string hex)
+        {
+            var b = new byte[Math.Max(8, hex.Length / 2)];
+            for(var k = 0; k + 1 < hex.Length; k += 2)
+            {
+                b[k / 2] = byte.Parse(hex.Substring(k, 2), NumberStyles.HexNumber);
+            }
+            return b;
+        }
+
+        private const ulong Hz = 10000000;   // 100 ns steps
+        private const int OwIdle = 0, OwRom = 1, OwMatch = 2, OwFunc = 3, OwTx = 4, OwWrite = 5, OwBusy = 6, OwOnes = 7;
+
+        private class Pin
+        {
+            public int Out = -1, Odr = -1, Output = -1, Line = 1, PortPin;
+            public bool WaveArmed, EchoArmed, OwArmed, Strict;
+            public long MinLow, LowSince, MinHigh, HighSince, EchoDelay, EchoWidth, Fall, ConvEnd;
+            public long[] Wave;
+            public int NBits, EchoPin, State, BitCount, Cur, NBytes, RxLen, TxLen, TxBit;
+            public byte[] Bits, Rom = new byte[8], Scratch = new byte[9], Tx = new byte[9], Rx = new byte[8];
+            public short TempNext;
+        }
+
+        private readonly IMachine machine;
+        private readonly StreamWriter log;
+        private readonly Pin[] pins;
+        private readonly LimitTimer timer, clock;
+        private readonly List<Tuple<long, int, bool>> schedule = new List<Tuple<long, int, bool>>();
+        private readonly object sync = new object();
+        private bool driving;
+        private readonly Dictionary<IBusPeripheral, Port> ports = new Dictionary<IBusPeripheral, Port>();
+
+        private class Port
+        {
+            public uint Otyper;
+            public readonly List<int> Inputs = new List<int>();
+        }
+    }
+}

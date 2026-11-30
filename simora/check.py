@@ -317,8 +317,8 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
                 parse(x, engine)
             except ValueError as e:
                 out.append(f"{where}.pins: {e}")
-        if engine != "qemu":
-            out.append(f"{where}: single-wire sensors run on the QEMU boards for now")
+        if engine not in ("qemu", "renode"):
+            out.append(f"{where}: single-wire sensors run on the QEMU and Renode boards")
         if "address" in part or "cs" in part:
             out.append(f"{where}: a pin part has neither address nor cs")
         return out

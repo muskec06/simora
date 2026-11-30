@@ -11,8 +11,9 @@
 //   gpioPortB:
 //       0 -> tzspi1@1
 // Protocol (simora/bridge.py, SpiBusServer): "C <pin> <level>" (no answer), "X <hex byte>" -> "<hex byte>",
-// "RESET" -> "OK".
+// "RESET" -> "OK". Every line ends with " @<virtual ns>" so strict models can hold their datasheet timing.
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net.Sockets;
 using Antmicro.Renode.Core;
@@ -47,7 +48,7 @@ namespace Antmicro.Renode.Peripherals.SPI
                     return;
                 }
                 last[number] = value ? 1 : 0;
-                writer.WriteLine("C " + pins[number] + " " + last[number]);
+                writer.WriteLine(Stamp("C " + pins[number] + " " + last[number]));
             }
         }
 
@@ -79,7 +80,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
             lock(client)
             {
-                writer.WriteLine(line);
+                writer.WriteLine(Stamp(line));
                 var answer = reader.ReadLine();
                 if(answer == null)
                 {
@@ -90,6 +91,21 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
         }
 
+        // Called with the client lock held.
+        private string Stamp(string line)
+        {
+            if(machine == null)
+            {
+                EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+            }
+            if(machine == null)
+            {
+                return line;
+            }
+            return line + " @" + ((long)machine.LocalTimeSource.ElapsedVirtualTime.TotalMicroseconds * 1000).ToString(CultureInfo.InvariantCulture);
+        }
+
+        private IMachine machine;
         private readonly string[] pins;
         private readonly int[] last = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
         private readonly TcpClient client;

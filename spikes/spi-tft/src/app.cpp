@@ -1,5 +1,6 @@
 // Simora firmware: Verino's Tft driver on an ST7789 240 x 240 module. ESP32-C3: SPI2 SCK GPIO6, MOSI GPIO7,
-// CS GPIO10, D/C GPIO2. ESP32: VSPI (SPI3) SCK GPIO18, MOSI GPIO23, CS GPIO5, D/C GPIO2.
+// CS GPIO10, D/C GPIO2. ESP32: VSPI (SPI3) SCK GPIO18, MOSI GPIO23, CS GPIO5, D/C GPIO2. BlackPill: SPI1 SCK PA5,
+// MOSI PA7, CS PA4, D/C PB0.
 // After begin() the screen is black; a red 40 x 40 square at (20, 20); each second "TFT <n>" and, at n = 2,
 // a second square (green) at (100, 100).
 // SPIKE_TFT_EARLY (spikes/spi-tft/early): after begin(), a software reset followed at once (no waits) by sleep out
@@ -13,15 +14,18 @@
 namespace {
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 constexpr vr::SpiBus kSpi{2, 6, 7, vr::kNoPin};
-constexpr vr::PinId kCs = 10;
-#else
+constexpr vr::PinId kCs = 10, kDc = 2;
+#elif defined(ESP_PLATFORM)
 constexpr vr::SpiBus kSpi{3, 18, 23, vr::kNoPin};
-constexpr vr::PinId kCs = 5;
+constexpr vr::PinId kCs = 5, kDc = 2;
+#else
+constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, vr::kNoPin};   // SPI1: SCK PA5, MOSI PA7
+constexpr vr::PinId kCs = 0 * 16 + 4, kDc = 1 * 16 + 0;               // PA4, PB0
 #endif
 vr::Spi spi{kSpi};
-Tft tft{spi, kCs, 2, Tft::Model::st7789_240x240};
+Tft tft{spi, kCs, kDc, Tft::Model::st7789_240x240};
 #if defined(SPIKE_TFT_EARLY)
-vr::Pin raw_cs{kCs, vr::Output}, raw_dc{2, vr::Output};
+vr::Pin raw_cs{kCs, vr::Output}, raw_dc{kDc, vr::Output};
 vr::SpiDevice raw{spi, vr::kNoPin, 20000000, vr::SpiMode0};
 
 void raw_command(uint8_t c) {

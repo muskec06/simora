@@ -280,7 +280,7 @@ class Run:
         self.engine_version = self.engine.version
         for part, pin in self.pin_parts:   # idle level, then what the sensor answers the firmware's start with
             if not hasattr(self.engine, "arm_wave"):
-                raise EngineError(f"{part}: pin sensors need the QEMU engine for now")
+                raise EngineError(f"{part}: pin sensors need the QEMU or Renode engine")
             if isinstance(pin, str):
                 self.engine.drive(pin, 1)        # single wire: the pull-up holds it high
             else:

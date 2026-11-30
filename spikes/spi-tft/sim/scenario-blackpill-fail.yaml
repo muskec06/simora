@@ -1,0 +1,17 @@
+# Twin that must FAIL at step 4 (two 40 x 40 squares light 3200 pixels, never 3201).
+# ST7789 240 x 240 on spi1, CS PA4, D/C PB0. Build first: pio run -e blackpill
+board:
+  name: blackpill-spi-tft
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: tft, model: st7789, bus: spi1, cs: PA4, dc: PB0}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 3201, max: 3201}}, within: 0.5s}
