@@ -62,7 +62,8 @@ def add(a) -> int:
         f.write(head + "\n".join(lines) + "\n\n")
     if not a.until:
         STATE.write_text(json.dumps({"at": now.isoformat(timespec="seconds")}) + "\n")
-    print(f"report: {out.relative_to(ROOT)} ({len(found)} commits)")
+    shown = out.relative_to(ROOT) if out.is_relative_to(ROOT) else out
+    print(f"report: {shown} ({len(found)} commits)")
     return 0
 
 
