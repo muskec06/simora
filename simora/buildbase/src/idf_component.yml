@@ -1,0 +1,4 @@
+## ESP-IDF components for the ESP32 builds of the build base. espressif/w5500: ESP-IDF's driver for a WIZnet
+## W5500 Ethernet module; with it, vr::net::begin(vr::net::W5500{...}) exists on ESP32 (the W5500 example).
+dependencies:
+  espressif/w5500: "^2.0.1"

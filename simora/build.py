@@ -21,7 +21,7 @@ import subprocess
 import time
 from pathlib import Path
 
-SKIP = {".pio", ".git", ".simora", "__pycache__", ".vscode"}
+SKIP = {".pio", ".git", ".simora", "__pycache__", ".vscode", "managed_components"}   # ESP-IDF fetches the last once
 SIZE = re.compile(r"^(RAM|Flash):.*$", re.M)
 
 
@@ -48,11 +48,12 @@ USER_DIRS = ("src/", "include/")
 
 def overlay(project: Path, base: Path | None) -> dict:
     """The files a slot should hold: the project's own, or with a base, the base's files with the project's
-    src/ and include/ in place of the base's (the base keeps its src/CMakeLists.txt)."""
+    src/ and include/ in place of the base's (the base keeps its src/CMakeLists.txt and src/idf_component.yml)."""
     if base is None:
         return project_files(project)
-    files = {r: p for r, p in project_files(base).items() if not r.startswith(USER_DIRS) or r == "src/CMakeLists.txt"}
-    files.update({r: p for r, p in project_files(project).items() if r.startswith(USER_DIRS) and r != "src/CMakeLists.txt"})
+    keep = ("src/CMakeLists.txt", "src/idf_component.yml")   # the base's ESP-IDF component files
+    files = {r: p for r, p in project_files(base).items() if not r.startswith(USER_DIRS) or r in keep}
+    files.update({r: p for r, p in project_files(project).items() if r.startswith(USER_DIRS) and r not in keep})
     return files
 
 
@@ -60,7 +61,8 @@ def sync(project: Path, slot: Path, base: Path | None = None) -> dict:
     """Makes slot hold exactly those files (outside .pio; the build's own sdkconfig.<env> stays); returns
     counts of written and removed."""
     src = overlay(project, base)
-    have = {r: p for r, p in project_files(slot).items() if not (base is not None and r.startswith("sdkconfig."))}
+    have = {r: p for r, p in project_files(slot).items()
+            if not (base is not None and (r.startswith("sdkconfig.") or r == "dependencies.lock"))}
     written = removed = 0
     for rel, p in src.items():
         dst = slot / rel

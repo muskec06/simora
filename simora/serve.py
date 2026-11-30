@@ -26,6 +26,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.analog(m["pin"], m["volts"])
         elif t == "part":
             sess.part(m["name"], m["value"])
+        elif t == "mqtt":
+            sess.mqtt(m["topic"], m["payload"])
         elif t == "stop":
             sess.stop()
         elif t == "pause":

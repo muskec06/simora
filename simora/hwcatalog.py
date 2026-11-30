@@ -78,7 +78,8 @@ def module_problem(m: dict, buses: dict) -> str | None:
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "button": "input",
         "pir": "input", "pot": "adc", "ldr": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
-        "_trig": "output", "_echo": "input"}
+        "_trig": "output", "_echo": "input",
+        "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
 
 
 def _pins_module():
@@ -121,7 +122,8 @@ def wire(verino_board: str, locked: dict, parts: list) -> tuple[list, list]:
             d["gpio"] = given(p["pin"])
         devices.append(d)
     res = {a.name: a for a in pins.solve(board, devices, wifi=False)}
-    out = [dict(p, pin=pins.pin_name(board, res[p["name"]].gpio) if stm32 else f"GPIO{res[p['name']].gpio}")
+    out = [dict(p, pin=pins.pin_name(board, res[p["name"]].gpio) if stm32 else f"GPIO{res[p['name']].gpio}",
+                **({"port": res[p["name"]].port} if res[p["name"]].port is not None else {}))
            for p in parts]
     notes = [f"{a.name}: {n}" for a in res.values() for n in a.notes]
     return out, notes

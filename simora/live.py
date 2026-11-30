@@ -105,7 +105,7 @@ class LiveSession:
         for g in self.gpio.values():   # input parts start at their idle level (a pull-up button reads high)
             if g["type"] in gpioparts.IDLE:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
-        self._uart_n = self._pin_n = 0
+        self._uart_n = self._pin_n = self._mqtt_n = 0
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
@@ -164,6 +164,10 @@ class LiveSession:
         """A user action on a gpio part: press a button (1/0), turn a pot (0..1), light on an LDR (lux)."""
         self.inputs.put(("part", name, float(value)))
 
+    def mqtt(self, topic: str, payload: str):
+        """Publish on the session's broker as the user (another client): the device gets it if subscribed."""
+        self.inputs.put(("mqtt", str(topic), str(payload)))
+
     def stop(self):
         self.stop_event.set()
         self.running.set()
@@ -201,6 +205,12 @@ class LiveSession:
                 elif kind == "analog":
                     r.engine.analog(a[0], a[1])
                     self.emit({"t": "analog", "vt": round(r.vt, 3), "pin": a[0], "volts": a[1]})
+                elif kind == "mqtt":
+                    if "mqtt" not in r.services:
+                        raise KeyError("no MQTT broker in this session (add an Ethernet part or network)")
+                    r.services["mqtt"].publish(a[0], a[1])
+                    self.emit({"t": "mqtt", "vt": round(r.vt, 3), "client": "user", "topic": a[0], "payload": a[1],
+                               "retain": False})
                 elif kind == "part":
                     from .gpioparts import to_pin
                     if a[0] not in self.gpio:
@@ -220,6 +230,14 @@ class LiveSession:
         for t, line in r.uart[self._uart_n:]:
             self.emit({"t": "uart", "vt": t, "line": line})
         self._uart_n = len(r.uart)
+        broker = r.services.get("mqtt")
+        if broker:   # every message a client published (the user's own are sent when they are applied)
+            msgs = broker.messages
+            for m in msgs[self._mqtt_n:]:
+                self.emit({"t": "mqtt", "vt": round(m["at_s"], 3), "client": m["client"], "topic": m["topic"],
+                           "payload": m["payload"],
+                           "retain": bool(m.get("retain"))})
+            self._mqtt_n = len(msgs)
         by_pin = {}
         for pin, level, at, prev in r.pin_events[self._pin_n:]:
             # a steady level after a PWM summary ends the PWM even when the traced level did not change

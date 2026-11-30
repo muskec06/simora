@@ -270,6 +270,9 @@ footer .right { margin-left: auto; }
     </section>
     <section class="panel" style="max-height: 30%">
       <h2>Events <span class="count" id="evCount"></span></h2>
+      <div class="tools" id="mqttBox" title="Publish on the session's MQTT broker (boards with a W5500 or a network)">
+        <input id="mqttTopic" placeholder="MQTT topic" style="flex:1"><input id="mqttPayload" placeholder="payload" style="flex:1">
+        <button class="btn" id="mqttSend">Publish</button></div>
       <div class="console" id="events" style="padding-top:6px"></div>
     </section>
   </div>
@@ -281,6 +284,7 @@ footer .right { margin-left: auto; }
   <div class="bar"><h3>Project</h3>
     <select id="boardSel" title="Board"></select>
     <button class="btn" id="resetCode" title="Load the board's template">Template</button>
+    <select id="exampleSel" title="Load an example project (code and parts)"><option value="">Examples…</option></select>
     <span style="flex:1"></span>
     <button class="btn primary" id="buildRun"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>Build &amp; run</button>
     <button class="btn" id="closeDrawer" title="Close">✕</button>
@@ -341,7 +345,7 @@ function apply(m) {
     case "tft": S.tfts[m.part] = m; break;
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.events.push(m); break;
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
-    case "analog": case "paused": case "resumed": case "error": S.events.push(m); break;
+    case "analog": case "paused": case "resumed": case "error": case "mqtt": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
@@ -683,6 +687,7 @@ function renderEvents(reset) {
     else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
     else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : ` → level ${m.drive}`);
     else if (m.t === "paused" || m.t === "resumed") txt = m.t;
+    else if (m.t === "mqtt") txt = `MQTT ${m.client === "user" ? "you →" : m.client + " →"} ${m.topic}: ${m.payload}`;
     else if (m.t === "error") { txt = m.error; cls = "E"; }
     else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
     box.insertAdjacentHTML("beforeend", `<div class="ln"><span class="t">${m.vt !== undefined ? m.vt.toFixed(2) : ""}</span><span class="${cls}">${esc(txt)}</span></div>`);
@@ -777,6 +782,7 @@ const bench = { catalog: null, board: null, parts: [], cm: null, building: false
 function benchCatalog(m) {
   bench.catalog = m; $("codeBtn").classList.remove("hidden");
   $("boardSel").innerHTML = m.boards.map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join("");
+  $("exampleSel").innerHTML = '<option value="">Examples…</option>' + (m.examples || []).map(e => `<option value="${esc(e.id)}">${esc(e.label)}</option>`).join("");
   bench.parts = (m.parts || []).map(p => ({ ...p }));
   if (!bench.cm && window.CodeMirror) {
     bench.cm = CodeMirror.fromTextArea($("code"), { mode: "text/x-c++src", lineNumbers: true, indentUnit: 2, tabSize: 2, matchBrackets: true });
@@ -968,6 +974,16 @@ $("codeBtn").onclick = () => openDrawer(!$("drawer").classList.contains("open"))
 $("closeDrawer").onclick = () => openDrawer(false);
 $("boardSel").onchange = (e) => selectBoard(e.target.value, true);
 $("resetCode").onclick = () => selectBoard(bench.board.id, true);
+$("exampleSel").onchange = () => {   // an example: its code and parts on the current board (pins from the solver)
+  const ex = (bench.catalog.examples || []).find(e => e.id === $("exampleSel").value); $("exampleSel").value = "";
+  if (!ex) return;
+  const board = ex.boards.includes(bench.board.id) ? bench.board.id : ex.boards[0];
+  benchProject({ board, files: { "src/app.cpp": ex.app }, parts: ex.parts });
+};
+$("mqttSend").onclick = () => {
+  const topic = $("mqttTopic").value.trim(); if (!topic) return;
+  send({ t: "mqtt", topic, payload: $("mqttPayload").value });
+};
 $("buildRun").onclick = () => {
   if (bench.building) return;
   send({ t: "build_run", board: bench.board.id, files: { "src/app.cpp": code() }, parts: bench.parts, watch: bench.board.watch });

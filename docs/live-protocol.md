@@ -39,6 +39,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `ws2812` | `vt`, `pin`, `leds` (`#rrggbb` per LED, as the strip shows them) | a watched pin carried a WS2812 frame that differs from the last one sent (instead of `pin`/`pwm`) |
 | `dac` | `vt`, `pin`, `mv` | a DAC output changed: its last value in the slice |
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
+| `mqtt` | `vt`, `client` (the device's client id, or `user`), `topic`, `payload`, `retain` | a message published on the session's broker (sessions with an Ethernet part or `network: user`) |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
 | `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
@@ -55,6 +56,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `drive` | `pin`, `level` (0 or 1) | drives a board pin (a button) |
 | `analog` | `pin`, `volts` | puts a voltage on an ADC pin |
 | `part` | `name`, `value` | acts on a gpio part: button or pir 1/0, pot position 0..1, ldr lux |
+| `mqtt` | `topic`, `payload` | publishes on the session's broker as another client (the device gets it if subscribed) |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |

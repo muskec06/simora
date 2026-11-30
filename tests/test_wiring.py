@@ -108,3 +108,26 @@ def test_five_volt_parts_get_a_note():
                                   {"name": "lcd", "module": "generic_lcd1602", "model": "lcd1602"}])
     assert any(n.startswith("sonar: the HC-SR04 runs on 5 V") for n in w["notes"])
     assert any(n.startswith("lcd: an LCD backpack") for n in w["notes"])
+
+
+@need_verino
+@pytest.mark.parametrize("board, bus, clk", [("blackpill", "spi1", "PA5"), ("esp32c3", "spi2", "GPIO6"), ("esp32", "spi3", "GPIO18")])
+def test_spi_parts_get_a_bus_and_a_chip_select(board, bus, clk):
+    w = resolve_parts(board, [{"name": "eth", "model": "w5500"}])
+    eth = next(q for q in w["bus"] if q["name"] == "eth")
+    pins = {g["name"]: g["pin"] for g in w["gpio"]}
+    assert eth["bus"] == bus and eth["cs"] == pins["eth_cs"] and pins["spi_clk"] == clk
+    assert "SPI_PORT = " in w["pins_h"] and "ETH_CS = " in w["pins_h"]
+    from simora.app import BOARDS
+    with pytest.raises(ValueError, match="i2c_sda|I2C SDA|used"):   # the chip select may not take the I2C data pin
+        resolve_parts(board, [{"name": "eth", "model": "w5500", "cs": BOARDS[board]["i2c_pins"][0]}])
+
+
+def test_ethernet_sessions_get_a_broker(tmp_path):
+    from simora.app import session_file, catalog
+    import yaml
+    spec = yaml.safe_load(session_file("blackpill", [{"name": "eth", "model": "w5500", "bus": "spi1", "cs": "PA4"}],
+                                       tmp_path / "f.elf", tmp_path).read_text())
+    assert spec["services"] == {"mqtt": {}}
+    ex = {e["id"]: e for e in catalog()["examples"]}
+    assert "vr::net::W5500" in ex["w5500_mqtt"]["app"] and "blackpill" in ex["w5500_mqtt"]["boards"]

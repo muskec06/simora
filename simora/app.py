@@ -22,6 +22,13 @@ from .live import LiveSession
 from .serve import WEB, Limits, _handle_client_message
 
 TEMPLATES = Path(__file__).parent / "web" / "templates"
+EXAMPLES = Path(__file__).parent / "web" / "examples"
+# Example projects: code and parts that run on the listed boards (the pin solver wires them per board).
+EXAMPLE_LIST = [
+    {"id": "w5500_mqtt", "label": "Ethernet MQTT (W5500)", "file": "w5500_mqtt.cpp",
+     "parts": [{"name": "eth", "model": "w5500"}, {"name": "lamp", "type": "led"}],
+     "boards": ["blackpill", "esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
+]
 
 # The boards of the first release (docs/plan/S3.md): build env of simora/buildbase, simulated board, I2C bus
 # name the parts use, and the pins the page traces and offers as buttons.
@@ -60,7 +67,9 @@ def catalog() -> dict:
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "watch": b["watch"],
                                         "template": (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
                                         "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
-            "modules": modules(), "parts": DEFAULT_PARTS}
+            "modules": modules(), "parts": DEFAULT_PARTS,
+            "examples": [{"id": e["id"], "label": e["label"], "boards": e["boards"], "parts": e["parts"],
+                          "app": (EXAMPLES / e["file"]).read_text()} for e in EXAMPLE_LIST]}
 
 
 def write_project(files: dict, dest: Path):
@@ -136,6 +145,13 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         else:
             gpio.append({"name": q["name"], "type": "_wire", "model": q["model"], **({"pin": q["pin"]} if q.get("pin") else {}),
                          **extra})
+    spi_parts = [q for q in bus if next(iter(mbus.get(q["model"], {})), None) == "spi"]
+    if spi_parts:   # one SPI bus for all of them, a chip select each (the solver picks what is not given)
+        for role in ("clk", "mosi", "miso"):
+            gpio.append({"name": f"spi_{role}", "type": f"_spi_{role}"})
+        for q in spi_parts:
+            gpio.append({"name": f"{q['name']}_cs", "type": "_cs", "of": q["name"], "model": q["model"], "role": "cs",
+                         **({"pin": q["cs"]} if q.get("cs") else {})})
     for o in hwcatalog.onboard_parts(b["verino"]):
         if o["name"] not in names and all(g.get("pin") != o["pin"] for g in gpio):
             gpio.append(o)
@@ -167,8 +183,11 @@ def resolve_parts(board_id: str, parts: list) -> dict:
              f"constexpr vr::PinId I2C_SDA = {pin_id(b['i2c_pins'][0])};   // {b['i2c_pins'][0]}",
              f"constexpr vr::PinId I2C_SCL = {pin_id(b['i2c_pins'][1])};   // {b['i2c_pins'][1]}"]
     for g in gpio:
-        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {g.get('model', g['type'])} on {g['pin']}"
+        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {'SPI ' + g['type'][5:].upper() if g['type'].startswith('_spi') else g.get('model', g['type'])} on {g['pin']}"
                      + (", on the board" if g.get("onboard") else ""))
+    spi_port = next((g["port"] for g in gpio if g["type"] == "_spi_clk" and "port" in g), None)
+    if spi_port is not None:
+        lines.append(f"constexpr uint8_t SPI_PORT = {spi_port};   // the SPI peripheral the solver chose")
     for p in bus:
         if p.get("address") is not None:
             lines.append(f"constexpr uint8_t {p['name'].upper()}_ADDR = {p['address']:#04x};   // {p['model']}")
@@ -177,6 +196,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if g["type"] == "_wire":
             bus.append({"name": g["name"], "model": g["model"], "bus": "pin", "pin": g["pin"],
                         **({"set": g["set"]} if g.get("set") else {})})
+        elif g["type"] == "_cs":   # an SPI part: its bus and chip select
+            q = next(x for x in bus if x["name"] == g["of"])
+            q["bus"], q["cs"] = f"spi{spi_port}", g["pin"]
         elif g.get("of"):
             q = next((x for x in bus if x["name"] == g["of"]), None)
             if q is None:
@@ -184,7 +206,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                 bus.append(q)
             q["pins"][g["role"]] = g["pin"]
     return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines),
-            "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"], gpio)}
+            "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"],
+                                     [g for g in gpio if not g["type"].startswith(("_spi", "_cs"))])}
 
 
 def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None) -> Path:
@@ -195,6 +218,9 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
         board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "params") if k in g} for g in gpio
                                if not g["type"].startswith("_")]
     spec = {"board": board, "firmware": str(firmware), "live": True}
+    from .check import ETHERNET_MODELS
+    if any(p.get("model") in ETHERNET_MODELS for p in parts):   # a wired network: the runner's broker at 10.0.2.100
+        spec["services"] = {"mqtt": {}}
     path = dest / "session.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))
     return path
