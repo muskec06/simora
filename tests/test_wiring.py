@@ -33,11 +33,25 @@ def test_stm32_keeps_given_pins_and_adds_board_parts():
 
 
 @need_verino
+def test_stm32_auto_pins_come_from_the_solver():   # Verino tools/pins_stm32.py
+    w = resolve_parts("blackpill", [{"name": "lamp", "type": "led"}, {"name": "servo", "type": "servo"},
+                                    {"name": "pot", "type": "pot"}, {"name": "room", "model": "dht22", "bus": "pin"}])
+    pins = {g["name"]: g["pin"] for g in w["gpio"]}
+    assert len(set(pins.values())) == len(pins) and not set(pins.values()) & {"PB7", "PB6", "PA9", "PA10", "PA11", "PA12"}
+    assert "POT = " in w["pins_h"] and "ROOM = " in w["pins_h"]
+    assert resolve_parts("blackpill", [{"name": "lamp", "type": "led"}])["pins_h"] == \
+        resolve_parts("blackpill", [{"name": "lamp", "type": "led"}])["pins_h"]
+
+
+@need_verino
 @pytest.mark.parametrize("board, parts, error", [
     ("esp32", [{"name": "x", "module": "adafruit_bme280", "address": 0x40}], "answers on 0x77 or 0x76"),
     ("esp32", [{"name": "x", "module": "nope"}], "unknown module"),
-    ("blackpill", [{"name": "x", "type": "led"}], "pick a pin"),
-    ("blackpill", [{"name": "x", "type": "led", "pin": "PB7"}], "already I2C SDA"),
+    ("blackpill", [{"name": "x", "type": "led", "pin": "PB7"}], "already i2c_sda"),
+    ("blackpill", [{"name": "x", "type": "pot", "pin": "PB12"}], "no ADC input"),
+    ("blackpill", [{"name": "x", "type": "led", "pin": "PA12"}], "USB"),
+    ("blackpill", [{"name": "a", "type": "servo", "pin": "PA5"}, {"name": "b", "type": "buzzer", "pin": "PA15"}],
+     "no free timer channel"),
     ("esp32", [{"name": "x", "type": "led"}, {"name": "x", "type": "pot"}], "unique"),
     ("esp32", [{"name": "x", "type": "lamp"}], "not one of"),
     ("esp32c3", [{"name": "x", "type": "led", "pin": "GPIO20"}], "UART"),

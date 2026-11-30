@@ -102,20 +102,27 @@ def gpio_num(pin) -> int | None:
 
 
 def wire(verino_board: str, locked: dict, parts: list) -> tuple[list, list]:
-    """Pins for gpio parts that have none. locked: name -> GPIO number already in use (the I2C pins);
-    parts with a pin keep it. Returns (parts with pins, notes). ESP boards only: Verino's solver."""
+    """Pins for gpio parts that have none. locked: name -> (role, pin) already in use (the I2C pins);
+    parts with a pin keep it (the solver checks it). Returns (parts with pins, notes). Verino's solver:
+    ESP boards (esp-gpio-tool data) and STM32 stand-alone boards (AF table)."""
     pins = _pins_module()
     board = pins.load_board(verino_board)    # SystemExit for a board the solver does not handle
-    devices = [{"name": n, "role": r, "gpio": g} for n, (r, g) in locked.items()]
+    stm32 = pins.is_stm32(board) if hasattr(pins, "is_stm32") else False
+
+    def given(pin):   # ESP: the GPIO number; STM32: the pin name (PB7)
+        return str(pin) if stm32 else gpio_num(pin)
+
+    devices = [{"name": n, "role": r, "gpio": given(g) if isinstance(g, str) else g} for n, (r, g) in locked.items()]
     for p in parts:
         d = {"name": p["name"], "role": ROLE[p["type"]]}
         if p["type"] in ("buzzer", "servo"):
             d["hz"] = 50 if p["type"] == "servo" else 2000
         if p.get("pin"):
-            d["gpio"] = gpio_num(p["pin"])
+            d["gpio"] = given(p["pin"])
         devices.append(d)
     res = {a.name: a for a in pins.solve(board, devices, wifi=False)}
-    out = [dict(p, pin=f"GPIO{res[p['name']].gpio}") for p in parts]
+    out = [dict(p, pin=pins.pin_name(board, res[p["name"]].gpio) if stm32 else f"GPIO{res[p['name']].gpio}")
+           for p in parts]
     notes = [f"{a.name}: {n}" for a in res.values() for n in a.notes]
     return out, notes
 

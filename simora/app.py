@@ -80,7 +80,7 @@ def pin_id(pin: str) -> int:
 def resolve_parts(board_id: str, parts: list) -> dict:
     """The page's or the assistant's parts -> bus parts, gpio parts with pins, notes and include/pins.h.
     A part is {name, model, address} (a chip), {name, module[, address]} (a breakout from the catalog) or
-    {name, type[, pin]} (a simple part; Verino's pin solver picks a missing pin on ESP boards).
+    {name, type[, pin]} (a simple part; Verino's pin solver picks a missing pin, ESP and STM32 boards).
     The board's own LEDs and buttons are added as gpio parts."""
     from . import gpioparts, hwcatalog
     b = BOARDS[board_id]
@@ -128,11 +128,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if o["name"] not in names and all(g.get("pin") != o["pin"] for g in gpio):
             gpio.append(o)
     notes = []
-    sda, scl = (hwcatalog.gpio_num(x) for x in b["i2c_pins"])
-    if sda is None and any(not g.get("pin") for g in gpio):
-        missing = ", ".join(g["name"] for g in gpio if not g.get("pin"))
-        raise ValueError(f"pick a pin for {missing}: automatic wiring covers the ESP boards for now")
-    if sda is not None and any(not g.get("onboard") for g in gpio):   # ESP: the solver also checks given pins
+    sda, scl = b["i2c_pins"]
+    if any(not g.get("onboard") for g in gpio):   # the solver picks missing pins and checks given ones
         try:
             wired, notes = hwcatalog.wire(b["verino"], {"i2c_sda": ("i2c_sda", sda), "i2c_scl": ("i2c_scl", scl)},
                                           [g for g in gpio if not g.get("onboard")])
@@ -308,7 +305,7 @@ BOARD_PINS = {
     "esp32": {"i2c": "I2C0 SDA GPIO21, SCL GPIO22", "free_gpio": [2, 4, 5, 13, 14, 15, 16, 17, 18, 19, 23, 25, 26, 27, 32, 33],
               "boot_button": 0, "dac": [25, 26], "adc1": [32, 33, 34, 35, 36, 39], "avoid": "GPIO6-11 flash, GPIO1/3 UART0"},
     "blackpill": {"i2c": "I2C1 SDA PB7 (23), SCL PB6 (22)", "user_led": "PC13 (45), active low",
-                  "key_button": "PA0 (0)", "free_pins": "PA1-PA7 (1-7), PB0-PB1 (16-17), PB12-PB15 (28-31)",
+                  "key_button": "PA0 (0)", "free_pins": "leave a part's pin out: wire() picks one (PA9/PA10 console, PA11/PA12 USB, PC14/PC15 crystal are taken)",
                   "note": "no WS2812 driver on STM32"},
 }
 
