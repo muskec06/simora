@@ -25,6 +25,9 @@ TEMPLATES = Path(__file__).parent / "web" / "templates"
 EXAMPLES = Path(__file__).parent / "web" / "examples"
 # Example projects: code and parts that run on the listed boards (the pin solver wires them per board).
 EXAMPLE_LIST = [
+    {"id": "http_client", "label": "HTTP client (ESP)", "file": "http_client.cpp",
+     "parts": [{"name": "lamp", "type": "led"}],
+     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
     {"id": "web_server_wifi", "label": "Web server (ESP)", "file": "web_server_wifi.cpp",
      "parts": [{"name": "led", "type": "led"}],
      "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1"]},
@@ -283,8 +286,8 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
                                if not g["type"].startswith("_")]
     spec = {"board": board, "firmware": str(firmware), "live": True}
     from .check import ETHERNET_MODELS
-    if network or any(p.get("model") in ETHERNET_MODELS for p in parts):   # the runner's broker at 10.0.2.100
-        spec["services"] = {"mqtt": {}}
+    if network or any(p.get("model") in ETHERNET_MODELS for p in parts):   # broker and HTTP stub at 10.0.2.100
+        spec["services"] = {"mqtt": {}, "http": {"routes": []}}   # the page sets the stub's answers
     if ble:
         spec.setdefault("services", {})["ble"] = {}
     if serve and (network or any(p.get("model") in ETHERNET_MODELS for p in parts)):

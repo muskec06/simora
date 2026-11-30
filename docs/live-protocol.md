@@ -41,7 +41,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `display` | `vt`, `part`, `width`, `height`, `on`, `rows` | a display's pixels changed: rows of bits, MSB first, each row padded to whole bytes, base64 |
 | `mqtt` | `vt`, `client` (the device's client id, or `user`), `topic`, `payload`, `retain` | a message published on the session's broker (sessions with an Ethernet part or `network: user`) |
 | `ble` | `vt`, `kind` (`advertising` with `name`, `connected`, `ready`, `notify` with `char` and `data`, `disconnected`; `user_connect`, `user_write` with `data`, `user_disconnect` for the page's own actions) | what Simora's BLE controller model saw (sessions with `services.ble`) |
-| `http` | `vt`, `kind` (`request`: `method`, `path`, `body`; `reply`: also `status` and the reply `body`), `port` | a request from the page to the server on the device and its answer (sessions with `board.serve`) |
+| `http` | `vt`, `kind` (`route`: an answer the page set; `served`: a request the device made to the stub, with `method`, `path`, `status`, `body`; `request`: `method`, `path`, `body`; `reply`: also `status` and the reply `body`), `port` | a request from the page to the server on the device and its answer (sessions with `board.serve`) |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
 | `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
@@ -61,6 +61,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `mqtt` | `topic`, `payload` | publishes on the session's broker as another client (the device gets it if subscribed) |
 | `ble` | `action` (`connect`, `disconnect`, `write`), `data` for write | the page as the phone: connects to the advertising device, writes to the Nordic UART Service RX characteristic |
 | `http` | `method` (GET, POST, PUT, DELETE), `path`, `body` | sends an HTTP/1.0 request to the device's server port (QEMU hostfwd or the W5500 model); no answer within 10 s wall time is an `error` |
+| `http_route` | `method`, `path`, `status`, `body` | sets what the session's HTTP stub (10.0.2.100:80) answers; it replaces an earlier answer for the same method and path |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |

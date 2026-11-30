@@ -277,6 +277,9 @@ footer .right { margin-left: auto; }
         <select id="httpMethod"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
         <input id="httpPath" placeholder="/status" style="flex:1"><input id="httpBody" placeholder="body" style="flex:1">
         <button class="btn" id="httpSend">Request</button></div>
+      <div class="tools" id="stubBox" title="The session's HTTP server at 10.0.2.100: what it answers to the device's requests">
+        <input id="stubPath" placeholder="/api/led" style="flex:1"><input id="stubStatus" value="200" style="width:4em">
+        <input id="stubBody" placeholder="answer" style="flex:1"><button class="btn" id="stubSet">Set answer</button></div>
       <div class="tools" id="bleBox" title="Be the phone: BLE UART (Nordic UART Service) to an app that uses vr::ble">
         <button class="btn" id="bleConnect">BLE connect</button><button class="btn" id="bleDisconnect">Disconnect</button>
         <input id="bleLine" placeholder="line to send" style="flex:1"><button class="btn" id="bleSend">Send</button></div>
@@ -694,6 +697,8 @@ function renderEvents(reset) {
     else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
     else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : ` → level ${m.drive}`);
     else if (m.t === "paused" || m.t === "resumed") txt = m.t;
+    else if (m.t === "http" && m.kind === "route") txt = `HTTP stub: ${m.method} ${m.path} → ${m.status} ${m.body}`;
+    else if (m.t === "http" && m.kind === "served") txt = `HTTP device → ${m.method} ${m.path} (${m.status})` + (m.body ? `: ${m.body}` : "");
     else if (m.t === "http") txt = m.kind === "request" ? `HTTP you → ${m.method} ${m.path}` + (m.body ? ` (${m.body})` : "") : `HTTP ${m.status} ← ${m.path}: ${m.body}`;
     else if (m.t === "ble") txt = "BLE " + (m.kind.startsWith("user_") ? "you → " + m.kind.slice(5) : m.kind) + (m.data !== undefined ? `: ${m.data.replace(/\n$/, "")}` : m.name ? ` ${m.name}` : "");
     else if (m.t === "mqtt") txt = `MQTT ${m.client === "user" ? "you →" : m.client + " →"} ${m.topic}: ${m.payload}`;
@@ -997,6 +1002,7 @@ $("mqttSend").onclick = () => {
   send({ t: "mqtt", topic, payload: $("mqttPayload").value });
 };
 $("httpSend").onclick = () => send({ t: "http", method: $("httpMethod").value, path: $("httpPath").value.trim() || "/", body: $("httpBody").value });
+$("stubSet").onclick = () => send({ t: "http_route", method: "GET", path: $("stubPath").value.trim() || "/", status: +$("stubStatus").value || 200, body: $("stubBody").value });
 $("bleConnect").onclick = () => send({ t: "ble", action: "connect" });
 $("bleDisconnect").onclick = () => send({ t: "ble", action: "disconnect" });
 $("bleSend").onclick = () => { send({ t: "ble", action: "write", data: $("bleLine").value + "\n" }); $("bleLine").value = ""; };

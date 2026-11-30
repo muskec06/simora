@@ -45,7 +45,7 @@ def test_network_apps_on_esp_boards_get_qemu_ethernet_and_the_broker(tmp_path):
     assert not wants_network("blackpill", app, [])
     assert not wants_network("esp32", app, [{"name": "eth", "model": "w5500"}])
     spec = yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, network=True).read_text())
-    assert spec["board"]["network"] == "user" and "mqtt" in spec["services"]
+    assert spec["board"]["network"] == "user" and spec["services"] == {"mqtt": {}, "http": {"routes": []}}
     assert "network" not in yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path).read_text())["board"]
 
 

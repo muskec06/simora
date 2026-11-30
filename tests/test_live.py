@@ -89,3 +89,15 @@ def test_http_requests_are_checked():
     for bad in (("FETCH", "/x"), ("GET", "status")):
         with pytest.raises(ValueError):
             LiveSession.http(s, *bad)
+
+
+def test_http_stub_answers_are_checked():
+    from simora.live import LiveSession
+    s = object.__new__(LiveSession)
+    for bad in (("FETCH", "/x", 200), ("GET", "x", 200), ("GET", "/x", 99)):
+        with pytest.raises(ValueError):
+            LiveSession.http_route(s, *bad)
+    f = FakeSession()
+    f.http_route = lambda *a: f.calls.append(("http_route",) + a)
+    _handle_client_message(f, json.dumps({"t": "http_route", "path": "/api/led", "body": "on"}))
+    assert f.calls == [("http_route", "GET", "/api/led", 200, "on")]

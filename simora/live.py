@@ -106,7 +106,7 @@ class LiveSession:
         for g in self.gpio.values():   # input parts start at their idle level (a pull-up button reads high)
             if g["type"] in gpioparts.IDLE:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
-        self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = 0
+        self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = self._stub_n = 0
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
@@ -183,6 +183,15 @@ class LiveSession:
             raise ValueError("http: method GET/POST/PUT/DELETE and a path starting with /")
         self.inputs.put(("http", method, str(path), str(body)))
 
+    def http_route(self, method: str, path: str, status: int = 200, body: str = ""):
+        """Sets what the session's HTTP stub answers to `method path` (the device as an HTTP client)."""
+        method = str(method).upper()
+        if method not in ("GET", "POST", "PUT", "DELETE") or not str(path).startswith("/"):
+            raise ValueError("http_route: method GET/POST/PUT/DELETE and a path starting with /")
+        if not 100 <= int(status) <= 599:
+            raise ValueError("http_route: status 100..599")
+        self.inputs.put(("http_route", method, str(path), int(status), str(body)))
+
     def _http_thread(self, port: int, host_port: int, method: str, path: str, body: str):
         res = {"port": port, "method": method, "path": path}
         deadline = time.time() + 10   # wall time: the device may still be starting its server
@@ -256,6 +265,15 @@ class LiveSession:
                     self.emit({"t": "http", "vt": round(r.vt, 3), "kind": "request", "port": port, "method": a[0],
                                "path": a[1], **({"body": a[2]} if a[2] else {})})
                     threading.Thread(target=self._http_thread, args=(port, served[port], *a), daemon=True).start()
+                elif kind == "http_route":
+                    stub = r.services.get("http")
+                    if not stub:
+                        raise KeyError("no HTTP stub in this session (add a network or an Ethernet part)")
+                    route = {"method": a[0], "path": a[1], "status": a[2], "body": a[3]}
+                    with stub.lock:
+                        stub.routes = [q for q in stub.routes if (q.get("method", "GET"), q["path"]) != (a[0], a[1])]
+                        stub.routes.append(route)
+                    self.emit({"t": "http", "vt": round(r.vt, 3), "kind": "route", **route})
                 elif kind == "http_done":
                     res = a[0]
                     if "error" in res:
@@ -300,6 +318,14 @@ class LiveSession:
                            "payload": m["payload"],
                            "retain": bool(m.get("retain"))})
             self._mqtt_n = len(msgs)
+        stub = r.services.get("http")
+        if stub:   # requests the device made to the stub
+            with stub.lock:
+                reqs = stub.requests[self._stub_n:]
+                self._stub_n = len(stub.requests)
+            for q in reqs:
+                self.emit({"t": "http", "vt": round(q["at_s"], 3), "kind": "served", "method": q["method"],
+                           "path": q["path"], "status": q["status"], **({"body": q["body"]} if q["body"] else {})})
         ble = r.services.get("ble")
         if ble:   # what the controller model saw: advertising, connected, ready, notify, disconnected
             evs = ble.events

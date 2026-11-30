@@ -30,6 +30,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.mqtt(m["topic"], m["payload"])
         elif t == "http":
             sess.http(m.get("method", "GET"), m["path"], m.get("body", ""))
+        elif t == "http_route":
+            sess.http_route(m.get("method", "GET"), m["path"], m.get("status", 200), m.get("body", ""))
         elif t == "ble":
             sess.ble(m["action"], m.get("data", ""))
         elif t == "stop":
