@@ -53,3 +53,27 @@ def test_f4_iwdg_with_reset_flags():
     text = platform_copy(src, "stm32f4.repl", {})
     assert text.startswith("iwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n\nrtc:")
     assert "AlarmIRQ -> nvic@41" in text and "windowOption" not in text
+
+
+def test_a_warm_machine_is_used_only_for_the_same_platform(tmp_path):
+    from simora.engines import renode
+    eng = object.__new__(renode.Renode)
+    sent = []
+    eng.cmd = lambda line, timeout=60.0: sent.append(line) or ""
+    f = tmp_path / "board.repl"
+    f.write_text("cpu: CPU.CortexM @ sysbus\n")
+    old, renode.POOL = renode.POOL, None
+    try:
+        eng.proc = type("P", (), {})()
+        eng._machine(f, "/x/renode")                       # a fresh process: create and load
+        assert sent == ['mach create "simora"', f"machine LoadPlatformDescription @{f}"] and not eng.preloaded_platform
+        import hashlib
+        eng.proc.simora_platform = hashlib.sha1(f.read_text().encode()).hexdigest()[:16]
+        sent.clear()
+        eng._machine(f, "/x/renode")                       # the pool made this machine: nothing to do
+        assert sent == [] and eng.preloaded_platform
+        eng.proc.simora_platform = "another board"
+        eng._machine(f, "/x/renode")                       # twin: another board's machine goes first
+        assert sent[0] == 'mach rem "simora"' and not eng.preloaded_platform
+    finally:
+        renode.POOL = old

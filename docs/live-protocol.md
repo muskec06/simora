@@ -74,5 +74,6 @@ an `error` "session time limit reached".
 
 ## Not yet
 
-Platform preloading (BlackPill sessions start 1.7 s after connecting with the warm Renode pool), a warm
-QEMU pool, hibernating a paused session to disk, network services and logic-analyzer captures, authentication (the server is local only).
+A warm QEMU pool, hibernating a paused session to disk, logic-analyzer captures, authentication (the server is
+local only). The warm Renode process also holds the last board's machine (BlackPill i2c-env: first output 3.8 s
+without the pool, 2.0 s with a warm process, 0.9 to 1.1 s with its platform preloaded).

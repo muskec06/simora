@@ -67,6 +67,7 @@ class RenodePool:
         self.exe, self.size = exe, size
         self.ready, self.lock = [], threading.Lock()
         self.includes = []   # C# models the sessions used: a new warm process loads them before it is taken
+        self.platform = None   # (key, path) of the last session's platform: a warm process loads it too
         for _ in range(size):
             self._refill()
 
@@ -93,26 +94,46 @@ class RenodePool:
             if path not in self.includes:
                 self.includes.append(path)
 
-    def _preload(self, proc) -> bool:
-        proc.simora_included = set()
+    def learn_platform(self, key: str, text: str | None, path: str):
+        """The platform a session loaded: its text (a generated or copied file, kept in the pool's cache) or,
+        for a file of Renode's own, its path. The next warm process creates the machine with it."""
+        if text is not None:
+            cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "platforms"
+            cache.mkdir(parents=True, exist_ok=True)
+            f = cache / f"{key}.repl"
+            if not f.exists():
+                f.write_text(text)
+            path = str(f)
         with self.lock:
-            todo = list(self.includes)
+            self.platform = (key, path)
+
+    @staticmethod
+    def _ask(proc, line: str) -> bool:
+        proc.stdin.write(f"{line}\n".encode())
+        proc.stdin.flush()
+        buf, deadline = b"", time.time() + 60
+        while True:
+            if time.time() > deadline or proc.poll() is not None:
+                return False
+            r, _, _ = select.select([proc.stdout], [], [], 0.2)
+            if r:
+                buf += proc.stdout.read(65536) or b""
+                text = ANSI.sub(b"", buf).decode(errors="replace").replace("\r", "")
+                if PROMPT.search(text):
+                    return not any(e in text for e in ERRORS)
+
+    def _preload(self, proc) -> bool:
+        proc.simora_included, proc.simora_platform = set(), None
+        with self.lock:
+            todo, platform = list(self.includes), self.platform
         for path in todo:
-            proc.stdin.write(f"include @{path}\n".encode())
-            proc.stdin.flush()
-            buf, deadline = b"", time.time() + 60
-            while True:
-                if time.time() > deadline or proc.poll() is not None:
-                    return False
-                r, _, _ = select.select([proc.stdout], [], [], 0.2)
-                if r:
-                    buf += proc.stdout.read(65536) or b""
-                    text = ANSI.sub(b"", buf).decode(errors="replace").replace("\r", "")
-                    if PROMPT.search(text):
-                        if any(e in text for e in ERRORS):
-                            return False
-                        proc.simora_included.add(path)
-                        break
+            if not self._ask(proc, f"include @{path}"):
+                return False
+            proc.simora_included.add(path)
+        if platform:   # the machine of the last session's board, made ahead (1 s on an STM32F4, S3-02)
+            if not (self._ask(proc, 'mach create "simora"') and self._ask(proc, f"machine LoadPlatformDescription @{platform[1]}")):
+                return False
+            proc.simora_platform = platform[0]
         return True
 
     def take(self, exe: str):
@@ -180,7 +201,6 @@ class Renode:
         self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
         if self.pin_index:
             self._include(PIN_PARTS)
-        self.cmd('mach create "simora"')
         platform = board["platform"]
         if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
             platform = str(Path(__file__).with_name(platform[7:]))
@@ -213,7 +233,7 @@ class Renode:
             text = uart_clock(platform_copy(text, name, board), board)
             platform = out / name
             platform.write_text(text)
-        self.cmd(f"machine LoadPlatformDescription @{platform}")
+        self._machine(platform, exe)
         self.imxrt = "imxrt" in name
         if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5
             repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
@@ -377,6 +397,26 @@ class Renode:
                     raise
         else:
             raise EngineError("Renode's monitor never showed a prompt")
+
+    def _machine(self, platform, exe: str):
+        """mach create + the platform, unless the warm process from the pool made this very machine already."""
+        import hashlib
+        p = Path(platform)
+        if not p.is_absolute() and not p.exists():
+            p = Path(exe).resolve().parent / p
+        text = p.read_text() if p.exists() else None
+        key = hashlib.sha1((text if text is not None else str(platform)).encode()).hexdigest()[:16]
+        ready = getattr(self.proc, "simora_platform", None)
+        if ready == key:
+            self.preloaded_platform = True
+        else:
+            if ready is not None:   # the warm machine is another board's
+                self.cmd('mach rem "simora"')
+            self.cmd('mach create "simora"')
+            self.cmd(f"machine LoadPlatformDescription @{platform}")
+            self.preloaded_platform = False
+        if POOL is not None:
+            POOL.learn_platform(key, text, str(platform))
 
     def _include(self, path):
         """include @path once per Renode process: a warm process from the pool may have it already."""
