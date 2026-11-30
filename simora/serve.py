@@ -40,6 +40,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.modbus(m["device"], m["table"], m["start"], m["values"])
         elif t == "gps":
             sess.gps(**{k: m[k] for k in ("lat", "lon", "alt", "sats") if k in m})
+        elif t == "capture":
+            sess.capture(m["seconds"], m.get("pins"))
         elif t == "stop":
             sess.stop()
         elif t == "pause":

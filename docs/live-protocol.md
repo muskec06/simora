@@ -47,6 +47,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `can` | `vt`, `dir` (`rx`: the device sent it, `tx`: to the device, from a scenario reply or the page), `id`, `ext`, `rtr`, `data` | each frame on the bus (sessions with `services.can`) |
 | `modbus` | `vt`, `device`, `kind` (`read` with `table`, `addr`, `count`; `write` also with `values`; `exception` with `fc`, `code`, `addr`; `crc` with `frame`; `user_set` with `table`, `addr`, `values` for the page's own changes) | each request the device's Modbus master made to a simulated slave (sessions with `services.modbus`) |
 | `gps` | `vt`, `kind` (`tx`: an NMEA sentence to the device, `rx`: a line the device sent, `text`; `user_move` with `lat`, `lon`, ...) | the GPS receiver's traffic (sessions with `services.gps`) |
+| `capture` | `vt`, `t0`, `t1` (the window), `pins`, `start` (each pin's level at `t0`, `null` if never seen), `edges` (pin: `[[t, level], ...]` to the nanosecond), `truncated` (more than 50 000 edges on a pin), optionally `summarized` (pins whose PWM a model reports as duty and period, so without edges: QEMU LEDC) | a `capture` request's window has passed: every edge of those pins in it, not coalesced |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
 | `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
@@ -70,6 +71,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `can` | `frame`: `id`, `data` (0..8 bytes), `ext` (29-bit id), `rtr` | the page as another CAN node: one frame onto the bus; an id out of range or a controller not yet on the bus is an `error` |
 | `modbus` | `device`, `table` (`coils`, `discrete`, `holding`, `input`), `start`, `values` | changes a simulated slave's registers or bits (what a meter measures) |
 | `gps` | `lat`, `lon`, `alt`, `sats` (any of them) | moves the simulated GPS receiver; the next fix carries it |
+| `capture` | `seconds` (0.001 to 2), optionally `pins` (default: every watched pin) | logic analyzer: collects every edge of the pins for that much virtual time, then sends one `capture`; one at a time; only watched pins (`--watch`) |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |
@@ -82,7 +84,7 @@ an `error` "session time limit reached".
 
 ## Not yet
 
-Logic-analyzer captures, authentication (the server is
+Authentication (the server is
 local only). The warm Renode process also holds the last board's machine (BlackPill i2c-env: first output 3.8 s
 without the pool, 2.0 s with a warm process, 0.9 to 1.1 s with its platform preloaded). QEMU sessions need no pool and no hibernation: an ESP32-C3
 session holds 40 MB and shows its first app line 0.24 s after the start.

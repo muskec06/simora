@@ -218,3 +218,51 @@ def test_industrial_bus_messages_reach_the_session():
     _message(sess, {"t": "modbus", "device": "meter"})   # twin: missing fields answer an error
     assert calls[:3] == [("can", {"id": 1}), ("modbus", "meter", "coils", 0, [1]), ("gps", {"lat": 1, "lon": 2})]
     assert calls[3][0] == "emit" and "bad message" in calls[3][1]["error"]
+
+
+def _capture_session(watch=("PB10", "PB6")):
+    import queue
+    from simora.live import LiveSession
+    s = object.__new__(LiveSession)
+    s.inputs, s._capture, sent = queue.Queue(), None, []
+    s.emit = sent.append
+    s.run = type("R", (), {"vt": 1.0, "watch": list(watch), "pin_level": {"PB6": 0}, "pin_events": [],
+                           "pwm_events": []})()
+    return s, sent
+
+
+def test_capture_sends_every_edge_of_its_window():
+    from simora.live import LiveSession
+    s, sent = _capture_session()
+    s.run.pin_events += [("PB6", 1, 0.9, 0)]   # before the request: not in the capture
+    LiveSession.capture(s, 0.1)
+    s._apply_inputs()
+    assert s._capture["start"] == {"PB10": None, "PB6": 0}
+    for k in range(5):   # 50 Hz, 1 ms pulses
+        t0 = 1.0 + 0.02 * k
+        s.run.pin_events += [("PB6", 1, t0, 0), ("PB6", 0, t0 + 0.001, 1)]
+    s.run.pin_events += [("PB6", 1, 1.2, 0)]   # after the window
+    s.run.vt = 1.1
+    s._send_capture() if s.run.vt >= s._capture["t1"] - 1e-9 else None
+    m = sent[-1]
+    assert m["t"] == "capture" and m["pins"] == ["PB10", "PB6"] and m["edges"]["PB10"] == []
+    assert len(m["edges"]["PB6"]) == 10 and m["edges"]["PB6"][0] == [1.0, 1] and not m["truncated"]
+    assert s._capture is None
+
+
+def test_capture_requests_are_checked():
+    from simora.live import LiveSession
+    s, sent = _capture_session()
+    for seconds in (0, 2.5):   # twins: outside the allowed window
+        with pytest.raises(ValueError):
+            LiveSession.capture(s, seconds)
+    LiveSession.capture(s, 0.1, ["PA9"])   # not a watched pin
+    LiveSession.capture(s, 0.1)
+    LiveSession.capture(s, 0.1)            # a second one while the first runs
+    s._apply_inputs()
+    errors = [m["error"] for m in sent if m["t"] == "error"]
+    assert len(errors) == 2 and "PA9" in errors[0] and "running" in errors[1]
+    s2, sent2 = _capture_session(watch=())
+    LiveSession.capture(s2, 0.1)           # no watched pins at all
+    s2._apply_inputs()
+    assert "--watch" in sent2[-1]["error"]

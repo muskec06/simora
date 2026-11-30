@@ -79,6 +79,10 @@ def unpack_rows(data: str, width: int, height: int) -> list:
     return [[raw[y * stride + x // 8] >> (7 - x % 8) & 1 for x in range(width)] for y in range(height)]
 
 
+CAPTURE_MIN_S, CAPTURE_MAX_S = 0.001, 2.0   # a capture window (virtual seconds)
+CAPTURE_MAX_EDGES = 50000                  # per pin: a 25 kHz signal for a whole 2 s window
+
+
 class LiveSession:
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
@@ -110,6 +114,7 @@ class LiveSession:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
         self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = self._stub_n = 0
         self._bus_n = {"can": 0, "modbus": 0, "gps": 0}   # industrial services' log positions
+        self._capture = None   # a running logic-analyzer capture (capture())
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
@@ -252,6 +257,14 @@ class LiveSession:
             raise ValueError(f"gps: unknown field {sorted(bad)[0]!r} (lat, lon, alt, sats)")
         self.inputs.put(("gps", {k: float(v) for k, v in fix.items()}))
 
+    def capture(self, seconds: float, pins=None):
+        """Logic analyzer: every edge of the watched pins (or `pins` of them) for the next `seconds` of
+        virtual time, sent at once as a `capture` message; the slice stream still coalesces as usual."""
+        seconds = float(seconds)
+        if not CAPTURE_MIN_S <= seconds <= CAPTURE_MAX_S:
+            raise ValueError(f"capture: {seconds} s, allowed {CAPTURE_MIN_S} to {CAPTURE_MAX_S} s")
+        self.inputs.put(("capture", seconds, list(pins) if pins else None))
+
     def _apply_inputs(self):
         r = self.run
         while True:
@@ -333,6 +346,15 @@ class LiveSession:
                 elif kind == "gps":
                     r.services["gps"].set(**a[0])
                     self.emit({"t": "gps", "vt": round(r.vt, 3), "kind": "user_move", **a[0]})
+                elif kind == "capture":
+                    if self._capture:
+                        raise ValueError("capture: one is running already")
+                    pins = a[1] or list(r.watch)
+                    bad = [p for p in pins if p not in r.watch]
+                    if not pins or bad:
+                        raise KeyError(f"capture: {bad[0] if bad else 'no'} watched pin" + (" (simora serve --watch ...)" if not pins else ""))
+                    self._capture = {"t0": r.vt, "t1": r.vt + a[0], "pins": pins, "n0": len(r.pin_events),
+                                     "start": {p: r.pin_level.get(p) for p in pins}}
                 elif kind == "part":
                     from .gpioparts import to_pin
                     if a[0] not in self.gpio:
@@ -344,6 +366,21 @@ class LiveSession:
                                how: v})
             except Exception as ex:   # a bad input is the client's mistake: report it, keep running
                 self.emit({"t": "error", "vt": round(r.vt, 3), "input": [kind, *a], "error": str(ex)})
+
+    def _send_capture(self):
+        c, r = self._capture, self.run
+        self._capture = None
+        edges, cut = {p: [] for p in c["pins"]}, False
+        for pin, level, at, prev in r.pin_events[c["n0"]:]:
+            if pin in edges and c["t0"] <= at <= c["t1"] and prev != level:
+                if len(edges[pin]) >= CAPTURE_MAX_EDGES:
+                    cut = True
+                    continue
+                edges[pin].append([round(at, 9), level])
+        summarized = [p for p in c["pins"] if any(pe[0] == p for pe in r.pwm_events)]
+        self.emit({"t": "capture", "vt": round(r.vt, 3), "t0": round(c["t0"], 9), "t1": round(c["t1"], 9),
+                   "pins": c["pins"], "start": c["start"], "edges": edges, "truncated": cut,
+                   **({"summarized": summarized} if summarized else {})})
 
     # --- state after a slice ---
     def _changes(self):
@@ -382,6 +419,8 @@ class LiveSession:
                     self._bus_n[name] += len(log)
                 for e in log:
                     self.emit({"t": name, "vt": e["at_s"], **{k: v for k, v in e.items() if k != "at_s"}})
+        if self._capture and r.vt >= self._capture["t1"] - 1e-9:
+            self._send_capture()
         by_pin = {}
         for pin, level, at, prev in r.pin_events[self._pin_n:]:
             # a steady level after a PWM summary ends the PWM even when the traced level did not change
