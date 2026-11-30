@@ -179,3 +179,42 @@ def test_serial_link_takes_a_new_terminal_after_a_wake():
         time.sleep(0.1)
     assert link.got == b"abab"   # twin: a link that kept its dead socket would refuse the second terminal
     link.close()
+
+
+def test_industrial_bus_inputs_are_checked():
+    import queue
+    from simora.live import LiveSession
+    s = object.__new__(LiveSession)
+    s.inputs = queue.Queue()
+    LiveSession.can(s, {"id": 0x200, "data": [42, 300]})
+    LiveSession.can(s, {"id": 0x1FFFFFFF, "ext": True})
+    LiveSession.modbus(s, "meter", "input", 0, [2455])
+    LiveSession.gps(s, lat=39.9, lon=32.85)
+    assert [s.inputs.get_nowait() for _ in range(4)] == [
+        ("can", {"id": 0x200, "data": [42, 44], "ext": False, "rtr": False}),
+        ("can", {"id": 0x1FFFFFFF, "data": [], "ext": True, "rtr": False}),
+        ("modbus", "meter", "input", 0, [2455]), ("gps", {"lat": 39.9, "lon": 32.85})]
+    for call in (lambda: LiveSession.can(s, {"id": 0x800}),            # twins: an 11-bit id too large,
+                 lambda: LiveSession.modbus(s, "meter", "eeprom", 0, [1]),   # no such table,
+                 lambda: LiveSession.gps(s, speed=3)):                 # no such fix field
+        with pytest.raises(ValueError):
+            call()
+    assert s.inputs.empty()
+
+
+def test_industrial_bus_messages_reach_the_session():
+    from simora.serve import _handle_client_message
+
+    def _message(s, m):
+        _handle_client_message(s, json.dumps(m))
+    calls = []
+    sess = type("S", (), {"can": lambda self, f: calls.append(("can", f)),
+                          "modbus": lambda self, *a: calls.append(("modbus", *a)),
+                          "gps": lambda self, **k: calls.append(("gps", k)),
+                          "emit": lambda self, m: calls.append(("emit", m))})()
+    _message(sess, {"t": "can", "frame": {"id": 1}})
+    _message(sess, {"t": "modbus", "device": "meter", "table": "coils", "start": 0, "values": [1]})
+    _message(sess, {"t": "gps", "lat": 1, "lon": 2, "speed": 9})
+    _message(sess, {"t": "modbus", "device": "meter"})   # twin: missing fields answer an error
+    assert calls[:3] == [("can", {"id": 1}), ("modbus", "meter", "coils", 0, [1]), ("gps", {"lat": 1, "lon": 2})]
+    assert calls[3][0] == "emit" and "bad message" in calls[3][1]["error"]

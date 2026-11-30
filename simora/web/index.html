@@ -292,6 +292,19 @@ footer .right { margin-left: auto; }
         <span class="lbl">phone</span>
         <button class="btn" id="bleConnect">Connect</button><button class="btn" id="bleDisconnect">Disconnect</button>
         <input id="bleLine" placeholder="line to send" style="flex:1"><button class="btn" id="bleSend">Send</button></div>
+      <div class="tools net hidden" id="canBox" title="Be another node on the CAN bus: one frame to the device (an app with vr::Can)">
+        <span class="lbl">CAN</span>
+        <input id="canId" placeholder="id (hex)" style="width:6em"><input id="canData" placeholder="data bytes (hex, e.g. 01 2a)" style="flex:1">
+        <label><input type="checkbox" id="canExt"> 29-bit</label><button class="btn" id="canSend">Send</button></div>
+      <div class="tools net hidden" id="modbusBox" title="Change a Modbus slave's registers or bits (what the meter measures)">
+        <span class="lbl">Modbus</span>
+        <select id="mbDevice"></select><select id="mbTable"><option>input</option><option>holding</option><option>coils</option><option>discrete</option></select>
+        <input id="mbStart" placeholder="addr" value="0" style="width:4em"><input id="mbValues" placeholder="values (e.g. 2455 500)" style="flex:1">
+        <button class="btn" id="mbSet">Set</button></div>
+      <div class="tools net hidden" id="gpsBox" title="Move the simulated GPS receiver: the next fix carries the new position">
+        <span class="lbl">GPS</span>
+        <input id="gpsLat" placeholder="lat" style="flex:1"><input id="gpsLon" placeholder="lon" style="flex:1">
+        <button class="btn" id="gpsMove">Move</button></div>
       <div class="console" id="events" style="padding-top:6px"></div>
     </section>
   </div>
@@ -364,7 +377,7 @@ function apply(m) {
     case "tft": S.tfts[m.part] = m; break;
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.events.push(m); break;
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
-    case "analog": case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": S.events.push(m); break;
+    case "analog": case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
@@ -744,6 +757,13 @@ function renderEvents(reset) {
     else if (m.t === "http") txt = m.kind === "request" ? `HTTP you → ${m.method} ${m.path}` + (m.body ? ` (${m.body})` : "") : `HTTP ${m.status} ← ${m.path}: ${m.body}`;
     else if (m.t === "ble") txt = "BLE " + (m.kind.startsWith("user_") ? "you → " + m.kind.slice(5) : m.kind) + (m.data !== undefined ? `: ${m.data.replace(/\n$/, "")}` : m.name ? ` ${m.name}` : "");
     else if (m.t === "mqtt") txt = `MQTT ${m.client === "user" ? "you →" : m.client + " →"} ${m.topic}: ${m.payload}`;
+    else if (m.t === "can") txt = `CAN ${m.dir === "rx" ? "device →" : "→ device"} ${m.id.toString(16).padStart(m.ext ? 8 : 3, "0")}` + (m.rtr ? " RTR" : " [" + m.data.map(b => b.toString(16).padStart(2, "0")).join(" ") + "]");
+    else if (m.t === "modbus") { txt = m.kind === "user_set" ? `Modbus you → ${m.device} ${m.table}[${m.addr}..] = ${m.values.join(" ")}`
+        : m.kind === "crc" ? `Modbus bad CRC: ${m.frame}`
+        : m.kind === "exception" ? `Modbus ${m.device} exception ${m.code} (function ${m.fc}` + (m.addr !== undefined ? `, addr ${m.addr})` : ")")
+        : `Modbus ${m.device} ${m.kind} ${m.table}[${m.addr}]` + (m.values ? ` = ${m.values.join(" ")}` : ` × ${m.count}`);
+        if (m.kind === "exception" || m.kind === "crc") cls = "W"; }
+    else if (m.t === "gps") txt = m.kind === "user_move" ? `GPS you → ${m.lat ?? ""} ${m.lon ?? ""}` : `GPS ${m.kind === "rx" ? "device →" : "→ device"} ${m.text ?? ""}`;
     else if (m.t === "error") { txt = m.error; cls = "E"; }
     else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
     box.insertAdjacentHTML("beforeend", `<div class="ln"><span class="t">${m.vt !== undefined ? m.vt.toFixed(2) : ""}</span><span class="${cls}">${esc(txt)}</span></div>`);
@@ -1073,7 +1093,24 @@ function netBoxes(m) {   // only the boxes this session can use (live: services 
   $("stubBox").classList.toggle("hidden", !(live && sv.includes("http")));
   $("httpBox").classList.toggle("hidden", !(live && (m.served || []).length));
   $("bleBox").classList.toggle("hidden", !(live && sv.includes("ble")));
+  for (const k of ["can", "modbus", "gps"]) $(k + "Box").classList.toggle("hidden", !(live && sv.includes(k)));
+  $("mbDevice").innerHTML = (m.modbus_devices || []).map(d => `<option>${esc(d)}</option>`).join("");
 }
+$("canSend").onclick = () => {
+  const id = parseInt($("canId").value.trim() || "0", 16), data = $("canData").value.trim().split(/[\s,]+/).filter(Boolean).map(h => parseInt(h, 16) & 255);
+  if (Number.isNaN(id) || data.some(Number.isNaN)) return;
+  send({ t: "can", frame: { id, data, ext: $("canExt").checked } });
+};
+$("mbSet").onclick = () => {
+  const values = $("mbValues").value.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+  if (!values.length || values.some(Number.isNaN)) return;
+  send({ t: "modbus", device: $("mbDevice").value, table: $("mbTable").value, start: +$("mbStart").value || 0, values });
+};
+$("gpsMove").onclick = () => {
+  const lat = parseFloat($("gpsLat").value), lon = parseFloat($("gpsLon").value);
+  if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+  send({ t: "gps", lat, lon });
+};
 $("httpSend").onclick = () => send({ t: "http", method: $("httpMethod").value, path: $("httpPath").value.trim() || "/", body: $("httpBody").value });
 $("stubSet").onclick = () => send({ t: "http_route", method: "GET", path: $("stubPath").value.trim() || "/", status: +$("stubStatus").value || 200, body: $("stubBody").value });
 $("bleConnect").onclick = () => send({ t: "ble", action: "connect" });

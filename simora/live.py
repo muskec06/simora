@@ -109,6 +109,7 @@ class LiveSession:
             if g["type"] in gpioparts.IDLE:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
         self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = self._stub_n = 0
+        self._bus_n = {"can": 0, "modbus": 0, "gps": 0}   # industrial services' log positions
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
@@ -137,7 +138,8 @@ class LiveSession:
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
                 "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()],
-                "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {})}
+                "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {}),
+                **({"modbus_devices": sorted(r.services["modbus"].devices)} if "modbus" in r.services else {})}
 
     @staticmethod
     def _gpio_hello(g: dict) -> dict:
@@ -228,6 +230,28 @@ class LiveSession:
         self.inputs.put(("resume",))
         self.running.set()
 
+    def can(self, frame: dict):
+        """The page as another CAN node: one frame {id, data (0..8 bytes), ext, rtr} onto the bus."""
+        f = {"id": int(frame["id"]), "data": [int(b) & 0xFF for b in frame.get("data", [])][:8],
+             "ext": bool(frame.get("ext")), "rtr": bool(frame.get("rtr"))}
+        if not 0 <= f["id"] <= (0x1FFFFFFF if f["ext"] else 0x7FF):
+            raise ValueError(f"CAN id {f['id']:#x} out of range")
+        self.inputs.put(("can", f))
+
+    def modbus(self, device: str, table: str, start: int, values: list):
+        """Change a Modbus slave's registers or bits (what the meter measures, a coil a technician sets)."""
+        from .services.modbus import TABLES
+        if table not in TABLES:
+            raise ValueError(f"modbus table {table!r}: one of {', '.join(TABLES)}")
+        self.inputs.put(("modbus", str(device), table, int(start), [int(v) for v in values]))
+
+    def gps(self, **fix):
+        """Move the simulated GPS receiver (lat, lon, alt, sats; the next fix carries it)."""
+        bad = set(fix) - {"lat", "lon", "alt", "sats"}
+        if bad:
+            raise ValueError(f"gps: unknown field {sorted(bad)[0]!r} (lat, lon, alt, sats)")
+        self.inputs.put(("gps", {k: float(v) for k, v in fix.items()}))
+
     def _apply_inputs(self):
         r = self.run
         while True:
@@ -294,6 +318,21 @@ class LiveSession:
                     elif not c.write(a[1].encode()):
                         raise ValueError("BLE write: no phone connected, or the service is not ready")
                     self.emit({"t": "ble", "vt": round(r.vt, 3), "kind": "user_" + a[0], **({"data": a[1]} if a[1] else {})})
+                elif kind in ("can", "modbus", "gps") and kind not in r.services:
+                    raise KeyError(f"no {kind} service in this session (add services.{kind} to the session file)")
+                elif kind == "can":
+                    if not r.services["can"].send(a[0]):   # logged by the service: streamed with the bus traffic
+                        raise ConnectionError("CAN: the device's controller is not on the bus yet")
+                elif kind == "modbus":
+                    dev, table, start, values = a
+                    if dev not in r.services["modbus"].devices:
+                        raise KeyError(f"no modbus device {dev!r}")
+                    r.services["modbus"].set(dev, {table: {"start": start, "values": values}})
+                    self.emit({"t": "modbus", "vt": round(r.vt, 3), "kind": "user_set", "device": dev, "table": table,
+                               "addr": start, "values": values})
+                elif kind == "gps":
+                    r.services["gps"].set(**a[0])
+                    self.emit({"t": "gps", "vt": round(r.vt, 3), "kind": "user_move", **a[0]})
                 elif kind == "part":
                     from .gpioparts import to_pin
                     if a[0] not in self.gpio:
@@ -335,6 +374,14 @@ class LiveSession:
             for e in evs[self._ble_n:]:
                 self.emit({"t": "ble", "vt": e["at_s"], **{k: v for k, v in e.items() if k != "at_s"}})
             self._ble_n = len(evs)
+        for name in ("can", "modbus", "gps"):   # bus traffic: CAN frames, Modbus requests, NMEA lines both ways
+            svc = r.services.get(name)
+            if svc:
+                with svc.lock:
+                    log = (svc.frames if name == "can" else svc.events)[self._bus_n[name]:]
+                    self._bus_n[name] += len(log)
+                for e in log:
+                    self.emit({"t": name, "vt": e["at_s"], **{k: v for k, v in e.items() if k != "at_s"}})
         by_pin = {}
         for pin, level, at, prev in r.pin_events[self._pin_n:]:
             # a steady level after a PWM summary ends the PWM even when the traced level did not change

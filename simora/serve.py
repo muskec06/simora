@@ -34,6 +34,12 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.http_route(m.get("method", "GET"), m["path"], m.get("status", 200), m.get("body", ""))
         elif t == "ble":
             sess.ble(m["action"], m.get("data", ""))
+        elif t == "can":
+            sess.can(m["frame"])
+        elif t == "modbus":
+            sess.modbus(m["device"], m["table"], m["start"], m["values"])
+        elif t == "gps":
+            sess.gps(**{k: m[k] for k in ("lat", "lon", "alt", "sats") if k in m})
         elif t == "stop":
             sess.stop()
         elif t == "pause":
