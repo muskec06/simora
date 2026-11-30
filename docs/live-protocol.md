@@ -76,6 +76,7 @@ an `error` "session time limit reached".
 
 ## Not yet
 
-A warm QEMU pool, hibernating QEMU sessions and Renode sessions with CAN or UART services, logic-analyzer captures, authentication (the server is
+Hibernating Renode sessions with CAN or UART services, logic-analyzer captures, authentication (the server is
 local only). The warm Renode process also holds the last board's machine (BlackPill i2c-env: first output 3.8 s
-without the pool, 2.0 s with a warm process, 0.9 to 1.1 s with its platform preloaded).
+without the pool, 2.0 s with a warm process, 0.9 to 1.1 s with its platform preloaded). QEMU sessions need no pool and no hibernation: an ESP32-C3
+session holds 40 MB and shows its first app line 0.24 s after the start.
