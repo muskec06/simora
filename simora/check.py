@@ -192,8 +192,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                                 f"(supported: {', '.join(sorted(FAMILIES))})")
         except ValueError as ex:
             problems.append(f"board.platform: {ex}")
-    if board.get("serve") and not (board.get("engine") == "qemu" and board.get("network") == "user"):
-        problems.append("board.serve: needs a qemu board with network: user")
+    has_eth = any(p.get("model") in ETHERNET_MODELS for p in board.get("parts", []))
+    if board.get("serve") and not ((board.get("engine") == "qemu" and board.get("network") == "user") or has_eth):
+        problems.append("board.serve: needs a qemu board with network: user or an Ethernet part (w5500)")
     services = sc.get("services", {})
     eth = [p["name"] for p in board.get("parts", []) if p.get("model") in ETHERNET_MODELS]
     has_net = (board.get("engine") == "qemu" and board.get("network") == "user") or bool(eth)

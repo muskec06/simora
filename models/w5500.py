@@ -17,7 +17,10 @@ Sockets are carried to the scenario, not to a real network (the simulation stays
     firmware sends goes to EthNet (simora/services/ethnet.py: ARP, DHCP, the UDP services, a TCP proxy to
     the TCP services); frames for the device land in the RX buffer with the part's 2-byte length header
     when the firmware polls Sn_IR, Sn_SR or Sn_RX_RSR, as many as fit.
-Not modelled: LISTEN (no host connects in), PPPoE, interrupts on the INTn pin (firmware polls; ESP-IDF's
+  - TCP LISTEN on a port in the board's `serve` list: the runner's requests come in through a host listener
+    (attach_serve); a pending one is taken when the firmware polls the listening socket (Sn_SR, Sn_IR,
+    Sn_RX_RSR), which then reads ESTABLISHED with the CON interrupt bit, as on the part.
+Not modelled: PPPoE, interrupts on the INTn pin (firmware polls; ESP-IDF's
 driver has a polling mode), timing (every command completes at once), wake-on-LAN, the IP conflict and
 unreachable registers.
 """
@@ -111,6 +114,35 @@ class W5500(RegisterDevice):
 
     ethnet = None             # frame path for MACRAW, made by attach_network
 
+    listeners: dict = {}      # device port -> host listening socket (the board's serve list)
+
+    def attach_serve(self, served: dict):
+        """served: device port -> host port; the runner's requests to the device connect there."""
+        self.listeners = {}
+        for port, host_port in served.items():
+            ls = socket.socket()
+            ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            ls.bind(("127.0.0.1", host_port))
+            ls.listen(4)
+            ls.setblocking(False)
+            self.listeners[port] = ls
+
+    def take_incoming(self, s: "Socket"):
+        """A LISTEN socket: a connection waiting on its port becomes this socket's connection."""
+        ls = self.listeners.get(s.u16(S_PORT))
+        if not ls or not self.inputs.get("link", 1):
+            return
+        try:
+            conn, _ = ls.accept()
+        except (BlockingIOError, OSError):
+            return
+        conn.setblocking(False)
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        s.conn, s.peer_closed, s.awaiting = conn, False, True
+        s.regs[S_SR] = ESTABLISHED
+        s.regs[S_IR] |= IR_CON
+        self.log(f"tcp {s.n} accepted on port {s.u16(S_PORT)}")
+
     def attach_network(self, tcp_targets: dict, udp_handlers: dict, clock):
         self.tcp_targets, self.udp_handlers, self.clock = tcp_targets, udp_handlers, clock
         from simora.services.ethnet import EthNet
@@ -175,6 +207,8 @@ class W5500(RegisterDevice):
             if a >= len(s.regs):
                 return 0
             if a in (S_SR, S_IR, S_RX_RSR):
+                if s.regs[S_SR] == LISTEN:
+                    self.take_incoming(s)
                 self.pump(s, wait=a == S_RX_RSR)
             if a in (S_TX_FSR, S_TX_FSR + 1):
                 free = s.tx_size() - ((s.u16(S_TX_WR) - s.u16(S_TX_RD)) & 0xFFFF)

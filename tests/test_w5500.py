@@ -157,3 +157,30 @@ def test_udp_to_nobody_is_dropped():
     c.send(2, b"x")
     assert c.r(0x02, c.sock(2))[0] & 0x10 and c.r16(0x26, c.sock(2)) == 0
     assert c.m.events[-1][1].endswith("(nobody)")
+
+
+def test_listen_takes_a_request_from_the_serve_port():
+    c = Chip()
+    with socket.socket() as t:   # a free host port, as the runner picks for board.serve
+        t.bind(("127.0.0.1", 0))
+        host_port = t.getsockname()[1]
+    c.m.attach_serve({80: host_port})
+    c.open(2, 0x01, 80, "0.0.0.0", 0)
+    c.w(0x01, c.sock(2), [0x02])                 # LISTEN
+    assert c.r(0x03, c.sock(2)) == b"\x14"
+    c.open(3, 0x01, 81, "0.0.0.0", 0)            # another port: no listener behind it
+    c.w(0x01, c.sock(3), [0x02])
+    peer = socket.create_connection(("127.0.0.1", host_port), timeout=2)
+    peer.sendall(b"GET / HTTP/1.0\r\n\r\n")
+    time.sleep(0.05)
+    assert c.r(0x03, c.sock(3)) == b"\x14"       # still listening: the request is for port 80
+    assert c.r(0x03, c.sock(2)) == b"\x17"       # ESTABLISHED
+    assert c.r(0x02, c.sock(2))[0] & 0x01        # CON
+    assert c.recv(2) == b"GET / HTTP/1.0\r\n\r\n"
+    c.send(2, b"HTTP/1.0 200 OK\r\n\r\nhi")
+    c.w(0x01, c.sock(2), [0x08])                 # DISCON
+    got = b""
+    while chunk := peer.recv(100):
+        got += chunk
+    assert got == b"HTTP/1.0 200 OK\r\n\r\nhi"
+    peer.close()

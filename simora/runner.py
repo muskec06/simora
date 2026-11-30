@@ -253,6 +253,9 @@ class Run:
             with socket.socket() as t:
                 t.bind(("127.0.0.1", 0))
                 self.served[port] = t.getsockname()[1]
+        for m in netparts:   # an Ethernet part takes the requests to the device itself (no QEMU hostfwd)
+            if hasattr(m, "attach_serve"):
+                m.attach_serve(self.served)
         firmware = (self.base / self.sc["firmware"]).resolve()
         if not firmware.exists():
             raise EngineError(f"firmware not found: {firmware} (build it first)")
