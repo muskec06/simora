@@ -200,8 +200,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if "espnow" in services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("services.espnow: needs a qemu board with network: user (Verino's simulation build carries "
                         "ESP-NOW over QEMU's Ethernet)")
-    if "ble" in services and not (board.get("engine") == "qemu" and board.get("machine", "esp32") == "esp32"):
-        problems.append("services.ble: needs a qemu esp32 board (NimBLE's UART HCI on UART1)")
+    if "ble" in services and not (board.get("engine") == "qemu" and board.get("machine", "esp32") in ("esp32", "esp32c3", "esp32s3")):
+        problems.append("services.ble: needs a qemu esp32, esp32c3 or esp32s3 board (NimBLE's UART HCI on UART1)")
     mbus = services.get("modbus")
     if mbus and board.get("engine") == "renode" and board.get("uart") in (f"usart{mbus['uart']}", f"lpuart{mbus['uart']}"):
         problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
