@@ -94,6 +94,7 @@ class SpiBusServer:
 
     Protocol (engines/SocketSPI.cs, QEMU hw/ssi/simora_spi_bridge.c), one line each:
       "C <pin> <level>"  no answer   a chip-select pin of a part changed (0 selects)
+    Each line may end in " @<ns>", the engine's virtual time (QEMU), which strict models read as `now`.
       "X <hex bytes>"    -> "<hex>"  bytes clocked out on MOSI; the answer has as many bytes from MISO
       "RESET"            -> "OK"
     Chip-select lines carry no answer: the engine sends them in order with the bytes, so the next X
@@ -122,9 +123,14 @@ class SpiBusServer:
             def handle(self):
                 for raw in self.rfile:
                     text = raw.decode().strip()
-                    text = text.rpartition(" @")[0] if " @" in text else text   # no SPI timing yet
+                    ns = None
+                    if " @" in text:   # engine's virtual time of this bus event, in ns (strict models)
+                        text, _, ns = text.rpartition(" @")
                     cmd, _, rest = text.partition(" ")
                     with outer.lock:
+                        if ns is not None:
+                            for p in outer.by_cs.values():
+                                p.model.now = max(p.model.now, int(ns) / 1e9)
                         if cmd == "C":
                             pin, _, level = rest.partition(" ")
                             outer.chip_select(pin, level.strip() == "1")

@@ -7,8 +7,11 @@ off/on, 2Ah column address set and 2Bh row address set (start, end; 2 bytes each
 bit 3 BGR), 3Ah pixel format (55h 16-bit RGB565, 66h 18-bit, 3 bytes a pixel). Pixels fill the column/row
 window column first and wrap to its start. After reset the display is off and asleep with RAM content undefined
 (black here). The visible panel is the top-left `width` x `height` of the RAM in the panel's own orientation.
-Not modelled: the reset and sleep-out waiting times (SPI carries no time stamps yet), gamma, tearing effect,
-partial and idle modes, scrolling, reads.
+Timing (both datasheets, SWRESET 01h, SLPOUT 11h and SLPIN 10h restrictions), when strict: after 01h no command
+for 5 ms and no 11h for 120 ms; after 11h no command for 5 ms; 10h and 11h at least 120 ms apart. The real
+controller ignores such commands (or does not complete them); the model drops them with their parameters and
+counts them in `dropped` (the report's timing_violations). Times come from the engine's SPI time stamps (QEMU).
+Not modelled: the RST pin, gamma, tearing effect, partial and idle modes, scrolling, reads.
 """
 import hashlib
 import struct
@@ -53,14 +56,34 @@ class DcsTft(RegisterDevice):
             self._data(b)
         return 0xFF
 
+    def _too_early(self, c: int) -> bool:
+        if not self.strict:
+            return False
+        t = self.now
+        if t < getattr(self, "quiet_until", -1.0):
+            return True
+        if c == 0x11 and t < getattr(self, "slpout_after", -1.0):
+            return True
+        return c in (0x10, 0x11) and t < getattr(self, "sleep_change_after", -1.0)
+
     def _command(self, c: int):
+        if self._too_early(c):
+            self.dropped = getattr(self, "dropped", 0) + 1
+            self.cmd, self.args, self.pix = None, bytearray(), bytearray()   # its parameters go with it
+            return
         self.cmd, self.args, self.pix = c, bytearray(), bytearray()
         if c == 0x01:
-            dc_pin = self.dc_pin
+            dc_pin, dropped = self.dc_pin, getattr(self, "dropped", 0)
             self.reset()
-            self.dc_pin, self.dc = dc_pin, 0
+            self.dc_pin, self.dc, self.dropped = dc_pin, 0, dropped
+            self.quiet_until, self.slpout_after = self.now + 0.005, self.now + 0.120
+            self.sleep_change_after = -1.0
         elif c in (0x10, 0x11):
+            if self.sleep != (c == 0x10):
+                self.sleep_change_after = self.now + 0.120
             self.sleep = c == 0x10
+            if c == 0x11:
+                self.quiet_until = self.now + 0.005
         elif c in (0x20, 0x21):
             self.inverted = c == 0x21
             self.writes += 1

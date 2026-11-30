@@ -302,6 +302,31 @@ def _tft_cmd(m, c, *args):
 def _tft_start(m, madctl):
     for c, a in ((0x01, ()), (0x11, ()), (0x3A, (0x55,)), (0x36, (madctl,)), (0x29, ())):
         _tft_cmd(m, c, *a)
+        m.now += 0.150 if c in (0x01, 0x11) else 0.0          # the waits the datasheets ask for
+
+
+def test_tft_strict_drops_commands_inside_reset_and_sleep_out_waits():
+    m = model.load("st7789")
+    m.now = 1.0
+    _tft_cmd(m, 0x01)
+    m.now = 1.004
+    _tft_cmd(m, 0x3A, 0x66)                                  # inside the 5 ms after software reset
+    m.now = 1.010
+    _tft_cmd(m, 0x11)                                        # before 120 ms: sleep out ignored
+    assert m.sleep and m.bpp == 2 and m.dropped == 2
+    m.now = 1.121
+    _tft_cmd(m, 0x11)
+    m.now = 1.123
+    _tft_cmd(m, 0x29)                                        # inside the 5 ms after sleep out
+    assert not m.sleep and not m.on and m.dropped == 3
+    m.now = 1.2
+    _tft_cmd(m, 0x10)                                        # sleep in 79 ms after sleep out: ignored
+    assert not m.sleep and m.dropped == 4
+    m.strict = False
+    _tft_cmd(m, 0x01)
+    _tft_cmd(m, 0x11)
+    _tft_cmd(m, 0x29)
+    assert not m.sleep and m.on and m.dropped == 4           # lenient: nothing is checked
 
 
 def test_ili9341_bgr_panel_window_and_rotation():

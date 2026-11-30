@@ -1,11 +1,11 @@
 # ST7789V SPI TFT controller (240 x 320 RAM) on a 240 x 240 module. Source: Sitronix ST7789V datasheet (command
 # list, memory access control, interface pixel formats).
 name: st7789
-version: 0.1.0
+version: 0.2.0
 fidelity:
   modelled: "D/C pin, sleep, display on/off, inversion, column/row window, memory write and continue, MADCTL MY/MX/MV/BGR, RGB565 and 18-bit pixels"
-  timing: "none: reset and sleep-out waits are not checked (SPI carries no time stamps yet)"
-  not_modelled: ["reads (RDDID and status)", "scrolling, partial and idle modes", "gamma and porch settings", "tearing effect output", "module-specific offsets of 240 x 240 panels"]
+  timing: "strict: after software reset 5 ms without commands and 120 ms before sleep out; 5 ms after sleep out; sleep in/out 120 ms apart; early commands are dropped and counted (QEMU SPI time stamps; Renode sends none)"
+  not_modelled: ["the RST pin", "reads (RDDID and status)", "scrolling, partial and idle modes", "gamma and porch settings", "tearing effect output", "module-specific offsets of 240 x 240 panels"]
 bus:
   spi: {dc: true}
 # The common 240 x 240 modules carry IPS panels that show true colours with inversion on (21h), as the
