@@ -63,7 +63,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             Ask("RESET");
         }
 
-        // From the monitor: sysbus.i2c1.bme SetInput "temperature_c" 31.5
+        // From the monitor: sysbus.i2c1.tzp_bme SetInput "temperature_c" 31.5
         public void SetInput(string name, double value)
         {
             Ask("SET " + name + " " + value.ToString(CultureInfo.InvariantCulture));

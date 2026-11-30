@@ -327,7 +327,8 @@ class Renode:
         for p in board.get("parts", []):
             if not p["bus"].startswith(("i2c", "lpi2c")):
                 continue
-            self.cmd(f'machine LoadPlatformDescriptionFromString "{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
+            # "tzp_" keeps a part's name off the platform's own peripherals (a part called "rtc" next to the STM32 RTC)
+            self.cmd(f'machine LoadPlatformDescriptionFromString "tzp_{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
         self.cmd(f"sysbus LoadELF @{firmware}")
         for periph in os.environ.get("SIMORA_RENODE_NOISY", "").split():   # debugging: every access of these in renode.log
