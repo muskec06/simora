@@ -1,0 +1,17 @@
+# VL53L0X at 0x29 on i2c1 (behavioural model: tests the driver flow and the range path). Build first: pio run -e blackpill
+board:
+  name: blackpill-i2c-vl53l0x
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: tof, model: vl53l0x, bus: i2c1, address: 0x29, set: {distance_mm: 412}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TOF 412', within: 4s}
+  - at: 5s
+    set: {tof: {distance_mm: 1234}}
+  - expect: {uart: 'TOF 1234', within: 2s}
+  - expect: {uart: 'TOF 1234', within: 1s, new: false}

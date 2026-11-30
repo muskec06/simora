@@ -328,3 +328,25 @@ def test_st7789_ips_panel_needs_inversion_on():
     assert m.lit() == 0
     _tft_cmd(m, 0x28)
     assert m.lit() == 0 and not m.on
+
+
+def test_vl53l0x_pages_spad_handshake_and_single_shot_timing():
+    m = model.load("vl53l0x")
+    w = lambda a, v: m.i2c_write(bytes([a, v]))                   # noqa: E731
+    assert _burst(m, 0xC0, 1) == b"\xEE"
+    w(0xFF, 0x07); w(0x83, 0x00)
+    assert _burst(m, 0x83, 1) != b"\x00" and _burst(m, 0x92, 1) == bytes([0x85])
+    w(0xFF, 0x00)
+    assert _burst(m, 0x83, 1) == b"\x00"                          # page 0 is its own register file
+    m.set_input("distance_mm", 412)
+    m.now = 1.0
+    w(0x00, 0x01)
+    assert _burst(m, 0x00, 1) == b"\x00"                          # start bit reads back clear
+    assert _burst(m, 0x13, 1)[0] & 7 == 0                         # strict: not ready before 30 ms
+    m.now = 1.031
+    assert _burst(m, 0x13, 1)[0] & 7 and _burst(m, 0x1E, 2) == (412).to_bytes(2, "big")
+    w(0x0B, 0x01)
+    assert _burst(m, 0x13, 1)[0] & 7 == 0
+    m.strict = False
+    w(0x00, 0x01)
+    assert _burst(m, 0x13, 1)[0] & 7                              # lenient: ready at once

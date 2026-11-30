@@ -1,0 +1,30 @@
+// Simora firmware: ST VL53L0X through Verino's Vl53l0x facade (Pololu driver, unchanged).
+// Every half second: "TOF <mm>".
+#include <verino.h>
+#include <vl53l0x.h>
+
+namespace {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+constexpr vr::I2cBus kI2c{0, 4, 5};   // I2C0: SDA GPIO4, SCL GPIO5
+#elif defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
+#endif
+vr::I2c i2c{kI2c};
+}  // namespace
+
+VR_ARDUINO_WIRE(i2c);
+
+namespace {
+Vl53l0x tof{Wire};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(tof)) vr::log::fatal("VL53L0X missing");
+  for (;;) {
+    vr::delay_ms(500);   // blocks, so the ESP-IDF idle task runs (a busy Every loop trips the task watchdog)
+    if (auto m = tof.read()) vr::log::info("TOF %u", unsigned(m->distance_mm));
+    else vr::log::error("VL53L0X: no range");
+  }
+}

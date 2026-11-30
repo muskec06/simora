@@ -1,0 +1,24 @@
+# VL53L0X time-of-flight distance sensor. BEHAVIOURAL model: ST publishes no register map for this part, so the
+# registers and sequences below are the ones Pololu vl53l0x-arduino (9f3773c, derived from the ST API) uses.
+# Sources: ST DS11555 (I2C address 0x29) and the model id 0xEE at 0xC0 that the Pololu driver checks.
+name: vl53l0x
+version: 0.1.0
+fidelity:
+  modelled: "model id; the 0xFF page select; the SPAD-info handshake (page 7, 0x83); start (SYSRANGE_START), result-ready (RESULT_INTERRUPT_STATUS) and clear (SYSTEM_INTERRUPT_CLEAR) for single-shot, back-to-back and reference calibration; range at RESULT_RANGE_STATUS + 10"
+  timing: "a result is ready 30 ms after start (a model choice near the driver's default 33 ms budget); immediately on lenient boards"
+  not_modelled: ["this is a behavioural model of the driver's register use, not of the chip: it tests the driver flow and the range path, not the correctness of ST's tuning, calibration or timing-budget arithmetic", "signal rate, sigma and range status", "SPAD selection and calibration results", "the timing budget the driver programs", "the GPIO1 interrupt pin", "address change", "noise and target reflectance"]
+bus:
+  i2c: {addresses: [0x29], auto_increment: true}
+registers:
+  - {addr: 0x00, name: sysrange_start, access: rw}            # bit 0 start/busy, bit 1 back-to-back
+  - {addr: 0x0B, name: system_interrupt_clear, access: rw}
+  - {addr: 0x13, name: result_interrupt_status, access: ro}   # 2:0 nonzero: a new result
+  - {addr: 0x1E, name: result_range_mm, size: 2, access: ro}  # RESULT_RANGE_STATUS + 10, big-endian mm
+  - {addr: 0x51, name: ref_51, size: 2, reset: [0x00, 0x99], access: rw}
+  - {addr: 0xC0, name: identification_model_id, reset: 0xEE, access: ro}
+  - {addr: 0xC1, name: ref_c1, reset: 0xAA, access: ro}
+  - {addr: 0xC2, name: identification_revision_id, reset: 0x10, access: ro}
+  - {addr: 0xFF, name: page_select, access: rw}               # other pages: 1 (stop variable), 6, 7 (SPAD info)
+inputs:
+  distance_mm: {unit: mm, range: [0, 2000]}
+behaviour: vl53l0x.py:Vl53l0x

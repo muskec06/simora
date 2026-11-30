@@ -1,0 +1,20 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring: VL53L0X module (GY-VL53L0XV2, Pololu or similar, with its own regulator) at 0x29 on the board's I2C pins,
+# a flat target 100-500 mm in front of it.
+name: i2c-vl53l0x
+seconds: 10
+drivers: [vl53l0x]
+expect:
+  - name: the VL53L0X answers (model id) and calibrates
+    line: 'VR_SELFTEST VL53L0X PASS'
+  - name: a range to the target
+    line: 'TOF (?P<mm>[0-9]+)'
+    ranges: {mm: [30, 1200]}
+    min_count: 10
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
