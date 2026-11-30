@@ -7,7 +7,7 @@
 #include "pins.h"
 
 namespace {
-vr::I2c i2c{vr::I2cBus{0, pins::I2C_SDA, pins::I2C_SCL}};
+vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
 Bme280 env{i2c, pins::ENV_ADDR};
 Ssd1306 oled{i2c, pins::OLED_ADDR};
 }  // namespace

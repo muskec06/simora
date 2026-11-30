@@ -182,6 +182,8 @@ class Renode:
             self._include(PIN_PARTS)
         self.cmd('mach create "simora"')
         platform = board["platform"]
+        if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
+            platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
         from ..stm32gen import HAND_FILES, family_of, generate
         family = family_of(platform)   # "f4", "g0", "f1" or None
@@ -190,7 +192,8 @@ class Renode:
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC),
                        "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC),
-                       "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC)}[family]:
+                       "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC),
+                       "f7": (STM32F4_DMA,)}[family]:
                 if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
@@ -204,7 +207,10 @@ class Renode:
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
-            text = uart_clock(platform_copy(src.read_text(), name, board), board)
+            text = src.read_text()
+            for inc in re.findall(r'^using "(platforms/[^"]+)"\s*$', text, re.M):   # Renode's own file, read here
+                text = text.replace(f'using "{inc}"', (Path(exe).resolve().parent / inc).read_text())
+            text = uart_clock(platform_copy(text, name, board), board)
             platform = out / name
             platform.write_text(text)
         self.cmd(f"machine LoadPlatformDescription @{platform}")
@@ -233,7 +239,7 @@ class Renode:
                          for i in range(1, 5))
             (out / "imxrt-lpi2c.repl").write_text(lp)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-lpi2c.repl'}")
-        if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
+        if family and family != "f7":   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs); not on F7 yet
             self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
@@ -558,6 +564,8 @@ def uart_clock(text: str, board: dict) -> str:
 
 def platform_copy(text: str, name: str, board: dict) -> str:
     """The board's platform file with Simora's models and clocks put in."""
+    if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
+        text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
     if name == "stm32f4.repl":
         text = text.replace("DMA.STM32DMA", "DMA.SimoraStm32F4Dma")
         text = text.replace("Miscellaneous.STM32_PWR @", "Miscellaneous.SimoraStm32F4Pwr @")

@@ -24,7 +24,7 @@ DATA = Path(__file__).resolve().parent / "chipdata" / "stm32"
 FAMILIES = {"STM32F1": "f1", "STM32F4": "f4", "STM32G0": "g0", "STM32L4": "l4"}
 CPU = {"cm0": "cortex-m0", "cm0p": "cortex-m0", "cm3": "cortex-m3", "cm4": "cortex-m4", "cm7": "cortex-m7"}
 # Renode's hand-written platform files and the family each one serves (the older path, renode.platform_copy).
-HAND_FILES = {"stm32f4.repl": "f4", "stm32g0.repl": "g0", "stm32f103.repl": "f1"}
+HAND_FILES = {"stm32f4.repl": "f4", "stm32g0.repl": "g0", "stm32f103.repl": "f1", "stm32f767.repl": "f7"}
 # System memory (UID, flash size, calibration values) read back as zeros instead of bus errors, below the option
 # bytes: F4 0x1FFF0000-0x1FFFC000 (option bytes at 0x1FFFC000 belong to the flash controller), F1 up to
 # 0x1FFFF800, G0 up to 0x1FFF7800.
