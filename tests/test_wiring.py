@@ -131,3 +131,11 @@ def test_ethernet_sessions_get_a_broker(tmp_path):
     assert spec["services"] == {"mqtt": {}, "http": {"routes": []}}
     ex = {e["id"]: e for e in catalog()["examples"]}
     assert "vr::net::W5500" in ex["w5500_mqtt"]["app"] and "blackpill" in ex["w5500_mqtt"]["boards"]
+
+
+def test_morpho_pins_get_a_note():
+    from simora.app import resolve_parts
+    w = resolve_parts("nucleo_l476rg", [{"name": "x", "type": "led", "pin": "PC10"}])
+    assert "PC10 is on the ST morpho connector CN7 pin 1" in w["notes"]
+    w = resolve_parts("nucleo_l476rg", [{"name": "x", "type": "led", "pin": "PA6"}])   # twin: an Arduino pin
+    assert not any("morpho" in n for n in w["notes"])

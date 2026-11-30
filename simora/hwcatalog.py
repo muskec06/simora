@@ -33,7 +33,19 @@ def board_data(verino_board: str) -> dict | None:
         return None
     b = yaml.safe_load(f.read_text())
     return {"verino": verino_board, "header": b.get("header") or {}, "labels": b.get("labels") or {},
-            "onboard": b.get("onboard") or [], "taken": {str(k): v for k, v in (b.get("taken") or {}).items()}}
+            "onboard": b.get("onboard") or [], "taken": {str(k): v for k, v in (b.get("taken") or {}).items()},
+            "morpho": b.get("morpho") or {}}
+
+
+def morpho_place(hw: dict, pin: str) -> str | None:
+    """'CN7 pin 1' for a pin that is on the ST morpho connectors and not on the board's header, else None."""
+    if not hw or any(str(e).split(":")[-1] == pin for row in hw.get("header", {}).values() for e in row):
+        return None
+    for conn, row in (hw.get("morpho") or {}).items():
+        for i, e in enumerate(row):
+            if str(e) == pin:
+                return f"{conn} pin {i + 1}"
+    return None
 
 
 def modules() -> list:

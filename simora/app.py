@@ -148,6 +148,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     {name, type[, pin]} (a simple part; Verino's pin solver picks a missing pin, ESP and STM32 boards).
     The board's own LEDs and buttons are added as gpio parts."""
     from . import gpioparts, hwcatalog
+    from .hwcatalog import morpho_place
     b = BOARDS[board_id]
     mods = {m["id"]: m for m in hwcatalog.modules()}
     bus, gpio, names = [], [], set()
@@ -250,6 +251,12 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                 q = {"name": g["of"], "model": g["model"], "bus": "pin", "pins": {}, **({"set": g["set"]} if g.get("set") else {})}
                 bus.append(q)
             q["pins"][g["role"]] = g["pin"]
+    hw = hwcatalog.board_data(b["verino"]) if b["board"]["engine"] == "renode" else None
+    for line in lines:   # pins only on the ST morpho connectors: say where they are (the drawing shows the header)
+        m = re.search(r"// .*\b(P[A-K]\d{1,2})\b", line)
+        place = m and "on the board" not in line and morpho_place(hw, m.group(1))
+        if place:
+            notes.append(f"{m.group(1)} is on the ST morpho connector {place}")
     return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines),
             "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"],
                                      [g for g in gpio if not g["type"].startswith(("_spi", "_cs"))])}
