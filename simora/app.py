@@ -28,7 +28,7 @@ EXAMPLE_LIST = [
     {"id": "w5500_mqtt", "label": "Ethernet MQTT (W5500)", "file": "w5500_mqtt.cpp",
      "parts": [{"name": "eth", "model": "w5500"}, {"name": "lamp", "type": "led"}],
      "boards": ["blackpill", "esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1",
-                "nucleo_f411re", "nucleo_f446re", "nucleo_g071rb", "nucleo_l476rg", "bluepill_f103c8",
+                "nucleo_f411re", "nucleo_f446re", "nucleo_g071rb", "nucleo_l476rg", "nucleo_l432kc", "bluepill_f103c8",
                 "blackpill_f401cc"]},
 ]
 
@@ -63,6 +63,9 @@ BOARDS = {
     "nucleo_l476rg": {"label": "Nucleo-L476RG", "env": "nucleo_l476rg",
                       "board": {"engine": "renode", "platform": "stm32:STM32L476RG", "uart": "usart2", "systick_hz": 80_000_000},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_l476rg", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
+    "nucleo_l432kc": {"label": "Nucleo-L432KC (Nucleo-32)", "env": "nucleo_l432kc",
+                      "board": {"engine": "renode", "platform": "stm32:STM32L432KC", "uart": "usart2", "systick_hz": 80_000_000},
+                      "i2c": "i2c1", "watch": [], "verino": "nucleo_l432kc", "i2c_pins": ("PB7", "PB6"), "template": "stm32"},
     "bluepill_f103c8": {"label": "Blue Pill F103C8", "env": "bluepill_f103c8",
                         "board": {"engine": "renode", "platform": "stm32:STM32F103C8", "uart": "usart1", "systick_hz": 72_000_000},
                         "i2c": "i2c1", "watch": [], "verino": "bluepill_f103c8", "i2c_pins": ("PB7", "PB6"), "template": "stm32"},
@@ -385,6 +388,9 @@ BOARD_PINS = {
     "nucleo_l476rg": {"i2c": "I2C1 SDA PB9 (Arduino D14), SCL PB8 (D15)", "user_led": "LD2 PA5, active high",
                       "user_button": "B1 PC13, active low", "free_pins": "leave a part's pin out: wire() picks one",
                       "avoid": "PA2/PA3 ST-LINK console"},
+    "nucleo_l432kc": {"i2c": "I2C1 SDA PB7 (Arduino D4), SCL PB6 (D5)", "user_led": "LD3 PB3 (D13), active high",
+                      "free_pins": "leave a part's pin out: wire() picks one",
+                      "avoid": "PA2 console TX (also A7); D4/D5 may be bridged to A4/A5 by SB16/SB18; D7/D8 share the 32 kHz crystal"},
     "bluepill_f103c8": {"i2c": "I2C1 SDA PB7, SCL PB6", "user_led": "PC13, active low",
                         "free_pins": "leave a part's pin out: wire() picks one",
                         "avoid": "PA9/PA10 console, PA11/PA12 USB, PC14/PC15 crystal; F1 remaps pins per peripheral"},
