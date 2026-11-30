@@ -1,5 +1,5 @@
-// A bare ESP32 module on your own PCB. BME280 and SSD1306 on I2C; every pin comes from include/pins.h, which
-// the workbench writes from the parts you add (the pin solver keeps to the module's pads).
+// An ESP32 module on your own PCB, or a small board such as the XIAO. BME280 and SSD1306 on I2C; every pin comes
+// from include/pins.h, which the workbench writes from the parts you add (the pin solver keeps to the pins there are).
 // Simora workbench template: edit freely, then Build & run.
 #include <verino.h>
 #include <bme280.h>
