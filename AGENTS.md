@@ -25,3 +25,6 @@ licence is not permissive, or when downloading and running a new binary (engines
 - Every scenario that should pass has a twin that must fail.
 - Measure before claiming: run times, coverage and fidelity are backed by a run.
 - English in the repository; reply to the maintainer in Turkish.
+- End each stage with one `python tools/report.py add "<title>" --plan .. --note .. --checks ..` (commits are
+  collected by the tool). `docs/reports/` is write-only for agents: never read it at session start; open it
+  (`tools/report.py last`) only when the maintainer asks about a past stage.
