@@ -166,3 +166,24 @@ def test_lsm6dso_id_scaling_and_flags():
     assert int.from_bytes(a[4:6], "little", signed=True) == 8197
     m.i2c_write(bytes([0x12, 0x01]))                     # SW_RESET
     assert m.regs[0x12] == 0x04 and m.regs[0x10] == 0
+
+
+def test_mpu6050_sleep_ranges_temperature_and_reset():
+    m = model.load("mpu6050")
+    assert _burst(m, 0x75, 1) == b"\x68" and m.regs[0x6B] == 0x40
+    assert _burst(m, 0x3B, 14) == bytes(14)                       # asleep after power-on: outputs hold at 0
+    m.i2c_write(bytes([0x6B, 0x01]))                              # wake, CLKSEL 1
+    d = _burst(m, 0x3B, 14)
+    v = [int.from_bytes(d[i:i + 2], "big", signed=True) for i in range(0, 14, 2)]
+    assert v[2] == 16384 and v[0] == v[1] == 0                    # lying flat: 1 g on Z at 2 g full scale
+    assert abs(v[3] / 340 + 36.53 - 25.0) < 0.003                 # default 25 C
+    m.set_input("gx_dps", 100)
+    m.i2c_write(bytes([0x1B, 0x18, 0x08]))                        # FS_SEL 3 (16.4 LSB/dps), AFS_SEL 1 (8192 LSB/g)
+    d = _burst(m, 0x3B, 14)
+    assert int.from_bytes(d[8:10], "big", signed=True) == 1640
+    assert int.from_bytes(d[4:6], "big", signed=True) == 8192
+    m.i2c_write(bytes([0x1B, 0x00]))                              # back to 250 dps full scale
+    m.set_input("gx_dps", 300)                                    # beyond full scale: saturates
+    assert int.from_bytes(_burst(m, 0x43, 2), "big", signed=True) == 32767
+    m.i2c_write(bytes([0x6B, 0x80]))                              # DEVICE_RESET
+    assert m.regs[0x6B] == 0x40 and m.regs[0x1B] == 0

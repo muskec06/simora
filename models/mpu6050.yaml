@@ -1,0 +1,32 @@
+# MPU-6050 6-axis IMU. Source: InvenSense RM-MPU-6000A-00 (MPU-6000/MPU-6050 Register Map and Descriptions).
+name: mpu6050
+version: 0.1.0
+fidelity:
+  modelled: "WHO_AM_I, sleep after reset, accelerometer and gyroscope full-scale ranges, temperature formula, saturation"
+  timing: "a new sample at every burst that starts at ACCEL_XOUT_H, or every time slice"
+  not_modelled: ["sample rate divider and DLPF", "interrupts", "FIFO", "auxiliary I2C master", "motion detection", "self-test", "offsets and noise"]
+bus:
+  i2c: {addresses: [0x68, 0x69], auto_increment: true}
+registers:
+  - {addr: 0x19, name: smplrt_div, access: rw}
+  - {addr: 0x1A, name: config, access: rw}
+  - {addr: 0x1B, name: gyro_config, access: rw}       # FS_SEL 4:3 (250 / 500 / 1000 / 2000 dps)
+  - {addr: 0x1C, name: accel_config, access: rw}      # AFS_SEL 4:3 (2 / 4 / 8 / 16 g)
+  - {addr: 0x38, name: int_enable, access: rw}
+  - {addr: 0x3A, name: int_status, access: ro}
+  - {addr: 0x3B, name: accel_xout_h, size: 6, access: ro}   # X, Y, Z big-endian int16
+  - {addr: 0x41, name: temp_out_h, size: 2, access: ro}     # C = TEMP_OUT / 340 + 36.53
+  - {addr: 0x43, name: gyro_xout_h, size: 6, access: ro}
+  - {addr: 0x6A, name: user_ctrl, access: rw}
+  - {addr: 0x6B, name: pwr_mgmt_1, reset: 0x40, access: rw}  # DEVICE_RESET 7, SLEEP 6, CLKSEL 2:0
+  - {addr: 0x6C, name: pwr_mgmt_2, access: rw}
+  - {addr: 0x75, name: who_am_i, reset: 0x68, access: ro}
+inputs:
+  ax_mg: {unit: mg, range: [-16000, 16000]}
+  ay_mg: {unit: mg, range: [-16000, 16000]}
+  az_mg: {unit: mg, range: [-16000, 16000]}
+  gx_dps: {unit: dps, range: [-2000, 2000]}
+  gy_dps: {unit: dps, range: [-2000, 2000]}
+  gz_dps: {unit: dps, range: [-2000, 2000]}
+  temperature_c: {unit: C, range: [-40, 85]}
+behaviour: mpu6050.py:Mpu6050

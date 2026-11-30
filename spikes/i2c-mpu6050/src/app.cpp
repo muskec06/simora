@@ -1,0 +1,27 @@
+// Simora firmware: Verino's MPU-6050 driver at 0x69 (AD0 high), 4 g and 500 dps.
+// Once a second: "MPU <ax> <ay> <az> <gx> <gy> <gz> <t>" in mg, milli-degrees per second and degrees C.
+#include <verino.h>
+#include <mpu6050.h>
+
+namespace {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+constexpr vr::I2cBus kI2c{0, 4, 5};   // I2C0: SDA GPIO4, SCL GPIO5
+#elif defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
+#endif
+vr::I2c i2c{kI2c};
+Mpu6050 imu{i2c, 0x69, Mpu6050::AccelRange::g4, Mpu6050::GyroRange::dps500};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(imu)) vr::log::fatal("MPU-6050 missing");
+  vr::Every sample{1000};
+  for (;;) {
+    if (!sample) continue;
+    if (auto m = imu.read())
+      vr::log::info("MPU %.0f %.0f %.0f %.0f %.0f %.0f %.1f", m->ax_mg, m->ay_mg, m->az_mg, m->gx_mdps, m->gy_mdps,
+                    m->gz_mdps, m->temperature_c);
+  }
+}
