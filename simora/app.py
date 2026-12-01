@@ -555,9 +555,48 @@ class Bench:
         if not self.sess:
             return "error: no session running"
         self.sess.drive(pin, 0)
-        await self.wait_vt(0.3)
+        held = await self.wait_vt(0.3)   # a falling-edge handler prints while the button is still held
         self.sess.drive(pin, 1)
-        return {"serial_next_1s": await self.wait_vt(1.0)}
+        return {"serial_next_1s": held + await self.wait_vt(1.0)}
+
+    async def device_http(self, path: str, method: str = "GET", body: str = "", port: int = 80) -> dict:
+        """A browser's request to the server on the running device (gzip asked and undone); the firmware keeps
+        running while it is answered. {"status", "body", "encoding"} or {"error"}."""
+        import socket
+        from .runner import _http_parts
+        served = getattr(self.sess.run, "served", {}) or {}
+        if port not in served:
+            return {"error": f"the device serves no port {port} (the app starts no web server, or this board has no network)"}
+        box = {}
+
+        def go():
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and "raw" not in box:
+                try:
+                    with socket.create_connection(("127.0.0.1", served[port]), timeout=5) as s:
+                        s.sendall(f"{method} {path} HTTP/1.0\r\nHost: device\r\nAccept-Encoding: gzip\r\n"
+                                  f"Content-Length: {len(body.encode())}\r\n\r\n{body}".encode())
+                        data = b""
+                        while chunk := s.recv(4096):
+                            data += chunk
+                    if data:
+                        box["raw"] = data
+                except OSError:
+                    time.sleep(0.3)
+        th = threading.Thread(target=go, daemon=True)
+        th.start()
+        while th.is_alive():
+            await self.wait_vt(0.1)
+        if "raw" not in box:
+            return {"error": f"no answer to {method} {path} on port {port}"}
+        head, text, enc = _http_parts(box["raw"])
+        return {"status": int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0, "body": text[:4000],
+                **({"encoding": enc} if enc else {})}
+
+    async def tool_http(self, path: str, method: str = "GET", body: str = ""):
+        if not self.sess:
+            return "error: no session running"
+        return await self.device_http(path, method.upper(), body)
 
     async def tool_read_serial(self, lines: int = 30):
         if not self.sess:

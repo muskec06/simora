@@ -30,7 +30,11 @@ Verino (C++17, namespace vr, no heap, no exceptions). An app is one file, src/ap
   p.on_falling([] { flag = true; });  (keep interrupt handlers tiny: set a volatile flag)
   vr::Pwm pwm{pin, hz};  pwm.set_duty_permille(0..1000)
   vr::Every tick{ms};  if (tick) { ... }   (periodic work without blocking)
+  vr::AnalogIn a{pins::POT};  a.read_mv() / a.read_raw() -> std::optional<uint16_t> (mV of 3.3 V, 12-bit raw);
+    a pot reads 0..3300 mV over its turn; an LDR (wired to 3.3 V) reads a higher voltage in brighter light.
   vr::log::info/warn/error(fmt, ...)  printf-like: %d %u %x %s %c %.Nf only.  vr::millis()
+Declare every Verino object (buses, pins, AnalogIn, Pwm, drivers, servers) at file scope in namespace { }:
+  Verino begins them before VR_APP. An object made inside VR_APP needs its own begin() (vr::begin(x) for drivers).
   Ws2812<N> strip{pin}; strip.set(i, Rgb{r, g, b}); strip.show();   (ESP32 boards only)
 STM32 pins are numbers: port * 16 + n (PA0 = 0, PB7 = 23, PC13 = 45). ESP32 pins are GPIO numbers.
 Use the driver's own API exactly: call driver_api(name) before using a driver you have not read.
@@ -41,8 +45,9 @@ Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the
 A web page on the device (network boards): #include <verino_net.h>, <verino_web.h> and "web_assets.h";
   vr::net::WebServer web; web.asset("/", web_assets::index_html_type, web_assets::index_html,
   sizeof(web_assets::index_html)); web.on("GET", "/api/x", handler); web.websocket("/ws", on_msg); web.begin(80);
-  web.poll() in the loop, web.broadcast(json) for live values. Put the page in build_and_run's web
-  ({"web/index.html": ...}), never in a C string.
+  web.poll() in the loop, web.broadcast(json) for live values. A handler is
+  void h(const vr::net::Request& q, vr::net::Response& r) { r.send(200, "application/json", text); }.
+  Put the page in build_and_run's web ({"web/index.html": ...}), never in a C string; check it with http("/").
 
 Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
 {name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
@@ -89,6 +94,9 @@ TOOLS = [
                                                        "value": {"type": "number"}}, "required": ["part", "input", "value"]}},
     {"name": "press", "description": "Presses a button on a pin (low for 0.3 s, then high) in the running session; returns the serial output after it.",
      "input_schema": {"type": "object", "properties": {"pin": {"type": "string"}}, "required": ["pin"]}},
+    {"name": "http", "description": "A browser's request to the web server on the running device (port 80): status and body. Use it to check pages and APIs the app serves.",
+     "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "method": {"type": "string", "default": "GET"},
+                                                       "body": {"type": "string"}}, "required": ["path"]}},
     {"name": "read_serial", "description": "The last lines the firmware printed.",
      "input_schema": {"type": "object", "properties": {"lines": {"type": "integer"}}}},
 ]

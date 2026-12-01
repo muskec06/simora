@@ -1,0 +1,98 @@
+"""The workbench assistant's tools as a command (S3-06): `simora tool <name> <args.json>`.
+
+An agent that is not running inside the workbench (another coding agent, a model under test through its
+own harness) gets the same tools the workbench's assistant has, with the same answers: board_info,
+list_models, driver_api, list_modules, wire, and build_and_run. A command has no session that outlives it,
+so build_and_run also takes `actions` that run on the device before it is stopped:
+
+  {"set": {"part": "env", "input": "temperature_c", "value": 31}}   a sensor input
+  {"part_input": {"part": "pot", "value": 0.25}}                    a button, PIR, pot or LDR
+  {"press": "PA0"}                                                   a button on a pin
+  {"http": {"path": "/api/temp"}}                                    a browser's request to the device's server
+  {"wait": 2}                                                        let the firmware run
+
+and returns the serial lines after each one. The answer is JSON on stdout; every call is appended to
+<work>/calls.jsonl so a run can be counted afterwards.
+"""
+import asyncio
+import json
+import sys
+import time
+from pathlib import Path
+
+
+def load_args(spec: str) -> dict:
+    """Args as JSON text or @file; "app_file" and "web_dir" are read into app_cpp and web."""
+    a = json.loads(Path(spec[1:]).read_text() if spec.startswith("@") else (spec or "{}"))
+    if "app_file" in a:
+        a["app_cpp"] = Path(a.pop("app_file")).read_text()
+    if "web_dir" in a:
+        d = Path(a.pop("web_dir"))
+        a["web"] = {"web/" + p.relative_to(d).as_posix(): p.read_text() for p in sorted(d.rglob("*")) if p.is_file()}
+    return a
+
+
+async def call(name: str, args: dict, work: Path) -> object:
+    from .app import Bench
+    from .build import BuildPool
+    msgs = []
+    bench = Bench(work, BuildPool(slots=1), msgs.append)
+    if name != "build_and_run":
+        fn = getattr(bench, "tool_" + name, None)
+        if fn is None:
+            return {"error": f"no tool {name!r}"}
+        return await fn(**args)
+    actions = args.pop("actions", [])
+    try:
+        res = await bench.tool_build_and_run(**args)
+        if res.get("ok") and bench.sess:
+            done = []
+            for act in actions:
+                if "wait" in act:
+                    lines = await bench.wait_vt(float(act["wait"]))
+                elif "set" in act:
+                    s = act["set"]
+                    bench.sess.set(s["part"], s["input"], s["value"])
+                    lines = await bench.wait_vt(2.0)
+                elif "part_input" in act:
+                    s = act["part_input"]
+                    bench.sess.part(s["part"], s["value"])
+                    lines = await bench.wait_vt(1.0)
+                elif "http" in act:
+                    h = act["http"] if isinstance(act["http"], dict) else {"path": act["http"]}
+                    done.append({"action": act, "answer": await bench.tool_http(**h)})
+                    continue
+                elif "press" in act:
+                    lines = (await bench.tool_press(act["press"]))["serial_next_1s"]
+                else:
+                    lines = [f"error: unknown action {act}"]
+                done.append({"action": act, "serial": lines})
+            if done:
+                res["after_actions"] = done
+            if bench.sess.error:
+                res["session_error"] = bench.sess.error
+        return res
+    finally:
+        await bench.stop_session()
+
+
+def main(argv) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="simora tool", description=__doc__.splitlines()[0])
+    ap.add_argument("name", help="board_info, list_models, driver_api, list_modules, wire, build_and_run")
+    ap.add_argument("args", nargs="?", default="{}", help="JSON arguments, or @file.json")
+    ap.add_argument("--work", default=".simora-tool", help="working folder (builds, sessions, calls.jsonl)")
+    a = ap.parse_args(argv)
+    work = Path(a.work).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    args = load_args(a.args)
+    t0 = time.monotonic()
+    try:
+        out = asyncio.run(call(a.name, dict(args), work))
+    except Exception as ex:   # bad arguments, a board that does not exist: the agent reads the reason
+        out = {"error": f"{type(ex).__name__}: {ex}"}
+    with (work / "calls.jsonl").open("a") as f:
+        f.write(json.dumps({"tool": a.name, "seconds": round(time.monotonic() - t0, 1),
+                            "ok": not (isinstance(out, dict) and (out.get("error") or out.get("ok") is False))}) + "\n")
+    print(out if isinstance(out, str) else json.dumps(out, indent=1))
+    return 0

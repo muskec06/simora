@@ -11,6 +11,10 @@ from .runner import run
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "tool":   # the assistant's tools for agents outside the workbench (simora/toolcli.py)
+        from .toolcli import main as tool_main
+        return tool_main(argv[1:])
     ap = argparse.ArgumentParser(prog="simora")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run a scenario and write report.json")

@@ -165,3 +165,16 @@ def test_dashboard_page_is_verinos():
     if not v.is_file():
         pytest.skip("VERINO_DIR not set")
     assert (Path(__file__).parents[1] / "simora/web/examples/dashboard.html").read_text() == v.read_text()
+
+
+def test_press_returns_what_the_firmware_printed_while_held():
+    import asyncio
+    from simora.app import Bench
+    b = Bench.__new__(Bench)
+    b.sess = type("S", (), {"drive": lambda self, p, v: None})()
+    outs = iter([["led on"], ["released"]])   # a falling-edge handler prints while the button is down
+
+    async def wait_vt(s):
+        return next(outs)
+    b.wait_vt = wait_vt
+    assert asyncio.run(b.tool_press("PA0")) == {"serial_next_1s": ["led on", "released"]}
