@@ -8,6 +8,9 @@ WebSocket the client sends {"t": "build_run", "board": "esp32c3", "files": {"src
 fast rebuilds in fixed slots), then starts a live session of the firmware with those parts and streams it
 (docs/live-protocol.md). A new build_run stops the running session first. Only the files under src/ and
 include/ are taken; the parts are checked as a scenario's are before anything runs.
+The source decides the services: vr::net (broker and HTTP stub), vr::ble (the phone), vr::Can (the page is
+the other CAN node; ESP32 boards, Nucleo-F446RE/L476RG, Blue Pill), vr::modbus::Master (an energy meter on
+the UART of its vr::UartBus{N, ...}).
 """
 import asyncio
 import json
@@ -281,6 +284,38 @@ def wants_ble(board_id: str, files: dict) -> bool:
     return BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::ble::" in (files or {}).get("src/app.cpp", "")
 
 
+# Boards whose CAN controller Simora has run a scenario on (Verino's can example): QEMU's TWAI on the ESP32,
+# S3 and C3; Renode's STMCAN on these STM32 platforms. Others have no CAN controller (F411, F401, G071) or no
+# checked one yet.
+CAN_PLATFORMS = {"stm32:STM32F446RE", "stm32:STM32F103C8", "stm32:STM32L476RG"}
+
+# The Modbus slave the workbench puts on the app's RS-485 UART: Verino's modbus example's energy meter
+# (input 0 voltage in 0.1 V, input 1 frequency in 0.1 Hz, holding 16 sample period, coil 0 alarm relay).
+WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "holding": {"start": 16, "values": [0]},
+                   "coils": {"start": 0, "values": [0]}}
+
+
+def wants_buses(board_id: str, files: dict) -> dict:
+    """Industrial services the app's source asks for: `can` for a vr::Can, `modbus` (the workbench meter on the
+    UART of its first vr::UartBus{N, ...}) for a vr::modbus::Master. Raises ValueError on a board without CAN."""
+    import re
+    app = (files or {}).get("src/app.cpp", "")
+    b = BOARDS[board_id]["board"]
+    out = {}
+    if re.search(r"\bvr::Can\s+\w+", app):
+        if b["engine"] != "qemu" and b.get("platform") not in CAN_PLATFORMS:
+            raise ValueError(f"{BOARDS[board_id]['label']} has no CAN controller in Simora; CAN runs on the ESP32 "
+                             "boards and the Nucleo-F446RE, Nucleo-L476RG and Blue Pill")
+        out["can"] = {}
+    if "vr::modbus::Master" in app:
+        m = re.search(r"UartBus\s*\{\s*(\d+)", app)
+        if not m:
+            raise ValueError("vr::modbus::Master: give its vr::Uart a vr::UartBus{N, tx, rx} in app.cpp, so the "
+                             "workbench knows where to put the meter")
+        out["modbus"] = {"uart": int(m.group(1)), "devices": {"meter": dict(WORKBENCH_METER)}}
+    return out
+
+
 def server_port(files: dict) -> int | None:
     """The port of the app's vr::net::TcpServer (its begin(N) call), or None: the session forwards it."""
     import re
@@ -293,7 +328,7 @@ def server_port(files: dict) -> int | None:
 
 
 def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None,
-                 network: bool = False, ble: bool = False, serve: int | None = None) -> Path:
+                 network: bool = False, ble: bool = False, serve: int | None = None, buses: dict | None = None) -> Path:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
     if network:
@@ -308,6 +343,8 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
         spec["services"] = {"mqtt": {}, "http": {"routes": []}}   # the page sets the stub's answers
     if ble:
         spec.setdefault("services", {})["ble"] = {}
+    for name, svc in (buses or {}).items():   # can, modbus: the page plays the other nodes
+        spec.setdefault("services", {})[name] = svc
     if serve and (network or any(p.get("model") in ETHERNET_MODELS for p in parts)):
         board["serve"] = [serve]
     path = dest / "session.yaml"
@@ -341,6 +378,10 @@ class Bench:
             net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)
             if net and ble:
                 return {"ok": False, "error": "the workbench runs vr::net or vr::ble in one app, not both yet"}
+            try:
+                buses = wants_buses(board_id, files)
+            except ValueError as e:
+                return {"ok": False, "error": str(e)}
             files["include/pins.h"] = wiring["pins_h"]
             write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
@@ -351,7 +392,7 @@ class Bench:
             if not r["ok"]:
                 return {"ok": False, "build_log_tail": r["log_tail"][-25:]}
             spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
-                                network=net, ble=ble, serve=server_port(files))
+                                network=net, ble=ble, serve=server_port(files), buses=buses)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
@@ -374,7 +415,13 @@ class Bench:
     async def tool_board_info(self, board: str):
         b = BOARDS[board]
         return {"board": board, "label": b["label"], "i2c_bus": b["i2c"], "traced_pins": b["watch"],
-                "pins": BOARD_PINS[board], "starter_app": (TEMPLATES / f"{board}.cpp").read_text()}
+                "pins": BOARD_PINS[board], "starter_app": (TEMPLATES / f"{b.get('template', board)}.cpp").read_text(),
+                "industrial": {
+                    "can": (b["board"]["engine"] == "qemu" or b["board"].get("platform") in CAN_PLATFORMS) and
+                           "vr::Can on a vr::CanBus{N, tx, rx} in app.cpp: the user's page is the other node",
+                    "modbus": "vr::modbus::Master over vr::Rs485 on a vr::Uart with a vr::UartBus{N, tx, rx} in app.cpp: "
+                              "an energy meter answers as unit 1 (input 0 voltage 0.1 V, input 1 frequency 0.1 Hz, "
+                              "holding 16 sample period ms, coil 0 alarm); the user changes its registers"}}
 
     async def tool_list_models(self):
         from .model import catalog as model_catalog

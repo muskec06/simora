@@ -65,3 +65,35 @@ def test_server_apps_get_their_port_served(tmp_path):
     assert spec["board"]["serve"] == [80]
     # twin: without a network there is nothing to forward to
     assert "serve" not in yaml.safe_load(session_file("esp32", [], tmp_path / "fw.elf", tmp_path, serve=80).read_text())["board"]
+
+
+def test_industrial_buses_come_from_the_source():
+    from simora.app import wants_buses, session_file
+    can = {"src/app.cpp": "vr::Can can{vr::CanBus{0, 4, 5}, 500000};"}
+    mb = {"src/app.cpp": "vr::Uart uart{vr::UartBus{1, 7, 8}, 9600};\nvr::Rs485 bus{uart, 10};\nvr::modbus::Master mb{bus};"}
+    assert wants_buses("esp32c3", can) == {"can": {}}
+    assert wants_buses("nucleo_f446re", can) == {"can": {}}
+    got = wants_buses("esp32c3", mb)
+    assert got["modbus"]["uart"] == 1 and got["modbus"]["devices"]["meter"]["unit"] == 1
+    assert wants_buses("esp32c3", {"src/app.cpp": "vr::Uart gps{vr::UartBus{1, 7, 8}, 9600};"}) == {}   # twin: no bus asked for
+    with pytest.raises(ValueError, match="no CAN controller"):   # twin: the F411 has none
+        wants_buses("blackpill", can)
+    with pytest.raises(ValueError, match="UartBus"):             # twin: the meter's UART cannot be found
+        wants_buses("esp32c3", {"src/app.cpp": "vr::modbus::Master mb{bus};"})
+
+
+def test_session_file_carries_the_buses(tmp_path):
+    import yaml
+    from simora.app import session_file
+    p = session_file("esp32c3", [], tmp_path / "fw.elf", tmp_path, buses={"can": {}})
+    assert yaml.safe_load(p.read_text())["services"] == {"can": {}}
+    p = session_file("esp32c3", [], tmp_path / "fw.elf", tmp_path)
+    assert "services" not in yaml.safe_load(p.read_text())
+
+
+def test_board_info_works_for_module_boards():
+    import asyncio
+    from simora.app import Bench
+    info = asyncio.run(Bench.tool_board_info(object.__new__(Bench), "esp32c3-mini1"))   # template module.cpp
+    assert "VR_APP" in info["starter_app"] and info["industrial"]["can"]
+    assert not asyncio.run(Bench.tool_board_info(object.__new__(Bench), "nucleo_f411re"))["industrial"]["can"]
