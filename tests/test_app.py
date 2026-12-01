@@ -24,6 +24,23 @@ def test_write_project_replaces_old_files(tmp_path):
     assert (tmp_path / "p/src/app.cpp").read_text() == "c" and not (tmp_path / "p/include/x.h").exists()
 
 
+def test_web_files_become_a_gzip_asset_header(tmp_path):
+    import gzip, re
+    page = "<!doctype html><title>Verino live</title>" + "<p>row</p>" * 50
+    write_project({"src/app.cpp": "a", "web/index.html": page}, tmp_path / "p")
+    h = (tmp_path / "p/include/web_assets.h").read_text()
+    gz = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", h.split("index_html[] =")[1].split("};")[0]))
+    assert gzip.decompress(gz).decode() == page and 'index_html_type[] = "text/html; charset=utf-8"' in h
+    write_project({"src/app.cpp": "a"}, tmp_path / "p")   # twin: no web/, no header
+    assert not (tmp_path / "p/include/web_assets.h").exists()
+
+
+def test_dashboard_examples_carry_their_page():
+    ex = {e["id"]: e for e in catalog()["examples"]}
+    for k in ("dashboard_esp", "dashboard_w5500"):
+        assert "<title>Verino live</title>" in ex[k]["web"]["web/index.html"] and "web.asset(" in ex[k]["app"]
+
+
 def test_session_file_puts_parts_on_the_board_bus(tmp_path):
     spec = yaml.safe_load(session_file("blackpill", [{"name": "env", "model": "bme280", "address": 0x76}],
                                        tmp_path / "fw.elf", tmp_path).read_text())
@@ -139,3 +156,12 @@ def test_resolve_parts_leaves_the_callers_parts_alone():
     resolve_parts("nucleo_f767zi", parts)
     assert parts == [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}]
     resolve_parts("bluepill_f103c8", parts)   # twin before the fix: "eth_cs is locked to PF13"
+
+
+def test_dashboard_page_is_verinos():
+    import os
+    from pathlib import Path
+    v = Path(os.environ.get("VERINO_DIR", "")) / "examples/web_dashboard/web/index.html"
+    if not v.is_file():
+        pytest.skip("VERINO_DIR not set")
+    assert (Path(__file__).parents[1] / "simora/web/examples/dashboard.html").read_text() == v.read_text()

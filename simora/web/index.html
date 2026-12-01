@@ -100,6 +100,11 @@ body:not(.has-bench) .rail, body:not(.has-bench) .side { visibility: hidden; }
 .wiring details { margin-top: 6px; } .wiring summary { cursor: pointer; color: var(--muted); font-size: 11.5px; }
 .wiring pre { font-family: var(--mono); font-size: 11px; color: var(--text); background: var(--well); border: 1px solid var(--line); border-radius: 5px; padding: 8px; overflow: auto; max-height: 180px; margin: 6px 0 0; }
 .editor { flex: 1; min-height: 0; position: relative; }
+.filetabs { display: flex; align-items: stretch; gap: 0; height: 32px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+.filetabs button { border: 0; background: none; color: var(--muted); font: 12px var(--mono); padding: 0 12px; cursor: pointer; border-bottom: 2px solid transparent; }
+.filetabs button.on { color: var(--text); border-bottom-color: var(--accent); background: var(--well); }
+.filetabs .add { margin-left: auto; color: var(--faint); font-family: var(--sans); }
+.filetabs .add:hover { color: var(--text); }
 .editor .CodeMirror, .editor textarea { position: absolute; inset: 0; height: 100%; width: 100%; }
 .editor textarea { background: var(--well); color: var(--text); border: 0; padding: 12px; font: 12.5px/1.6 var(--mono); resize: none; outline: none; }
 .CodeMirror { background: var(--well); color: #d7dce3; font: 12.5px/1.6 var(--mono); }
@@ -111,6 +116,8 @@ body:not(.has-bench) .rail, body:not(.has-bench) .side { visibility: hidden; }
 .cm-s-default .cm-string { color: #b5d68c; } .cm-s-default .cm-number, .cm-s-default .cm-atom { color: #f0a46e; }
 .cm-s-default .cm-comment { color: #66707d; font-style: italic; } .cm-s-default .cm-meta { color: #79c6d6; }
 .cm-s-default .cm-operator { color: #79c6d6; } .cm-s-default .cm-variable, .cm-s-default .cm-variable-2 { color: #d7dce3; }
+.cm-s-default .cm-tag { color: #d99be0; } .cm-s-default .cm-attribute { color: #8fb8f0; } .cm-s-default .cm-property { color: #79c6d6; }
+.cm-s-default .cm-qualifier, .cm-s-default .cm-header { color: #f2c76b; } .cm-s-default .cm-error { color: var(--err); background: none; }
 .cm-s-default .cm-builtin { color: #f2c76b; } .cm-s-default .cm-bracket, .cm-s-default .cm-punctuation { color: #949daa; }
 .buildlog { max-height: 30%; overflow: auto; border-top: 1px solid var(--line); font: 11.5px/1.5 var(--mono); color: var(--muted); padding: 8px 12px; white-space: pre-wrap; flex: none; }
 .buildlog .ok { color: var(--ok); } .buildlog .bad { color: var(--err); }
@@ -364,8 +371,9 @@ footer .right { margin-left: auto; }
       <div class="ask"><textarea id="askText" placeholder="Describe what to build or change…"></textarea><button class="btn primary" id="askBtn">Send</button></div>
     </div>
     <div class="parts-edit hidden" id="partsEdit"></div>
+    <div class="filetabs hidden" id="fileTabs" role="tablist" aria-label="Project files"></div>
     <div class="editor hidden" id="editor"><textarea id="code" spellcheck="false"></textarea></div>
-    <div class="buildlog" id="buildlog">Write the app, choose its parts, then Build &amp; run. Only src/app.cpp is sent; drivers for every part model are in the build.</div>
+    <div class="buildlog" id="buildlog">Write the app, choose its parts, then Build &amp; run. The app and its web/ files are sent; drivers for every part model are in the build.</div>
   </aside>
 
   <main class="bench">
@@ -485,6 +493,10 @@ footer .right { margin-left: auto; }
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -1105,7 +1117,7 @@ function showTab(t) {
   for (const b of document.querySelectorAll(".tabs button[data-tab]")) b.classList.toggle("on", b.dataset.tab === t);
   showEval(false); openDrawer(true);
   $("codeBtn").classList.toggle("on", t === "code"); $("railChat").classList.toggle("on", t === "chat");
-  $("tabChat").classList.toggle("hidden", t !== "chat"); $("partsEdit").classList.toggle("hidden", t !== "code"); $("editor").classList.toggle("hidden", t !== "code");
+  $("tabChat").classList.toggle("hidden", t !== "chat"); $("partsEdit").classList.toggle("hidden", t !== "code"); $("editor").classList.toggle("hidden", t !== "code"); $("fileTabs").classList.toggle("hidden", t !== "code");
   if (t === "code" && bench.cm) setTimeout(() => bench.cm.refresh(), 0);
 }
 for (const b of document.querySelectorAll(".tabs button[data-tab]")) b.onclick = () => showTab(b.dataset.tab);
@@ -1116,13 +1128,42 @@ function chatMsg(m) {
   const d = document.createElement("div"); d.className = "msg " + m.role; d.textContent = m.text; box.appendChild(d); box.scrollTop = box.scrollHeight;
 }
 function benchProject(m) {   // the assistant wrote code and parts: show them
-  selectBoard(m.board, false); setCode(m.files["src/app.cpp"] || ""); bench.parts = (m.parts || []).map(p => ({ ...p })); renderPartsEdit(); wireSoon();
+  selectBoard(m.board, false); setFiles(m.files || {}); bench.parts = (m.parts || []).map(p => ({ ...p })); renderPartsEdit(); wireSoon();
 }
 function ask() { const t = $("askText").value.trim(); if (!t) return; $("askText").value = ""; send({ t: "chat", text: t }); }
 $("askBtn").onclick = ask;
 $("askText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
-function code() { return bench.cm ? bench.cm.getValue() : $("code").value; }
-function setCode(t) { if (bench.cm) bench.cm.setValue(t); else $("code").value = t; }
+// Project files: src/app.cpp and, when the app serves a page, web/ files (gzip-compressed at build time
+// into include/web_assets.h, for WebServer::asset()). One editor; each file keeps its own text and history.
+bench.files = { "src/app.cpp": "" }; bench.active = "src/app.cpp"; bench.docs = {};
+const MODE = (f) => /\.html?$/.test(f) ? "htmlmixed" : /\.css$/.test(f) ? "css" : /\.js$/.test(f) ? "javascript" : "text/x-c++src";
+function editorText() { return bench.cm ? bench.cm.getValue() : $("code").value; }
+function code() { bench.files[bench.active] = editorText(); return bench.files["src/app.cpp"]; }
+function projectFiles() { code(); return { ...bench.files }; }
+function openFile(f) {
+  bench.files[bench.active] = editorText(); bench.active = f;
+  if (bench.cm) { bench.docs[f] ||= CodeMirror.Doc(bench.files[f], MODE(f)); bench.cm.swapDoc(bench.docs[f]); }
+  else $("code").value = bench.files[f];
+  renderFileTabs();
+}
+function setFiles(files) {
+  bench.files = { "src/app.cpp": "", ...files }; bench.docs = {}; bench.active = "src/app.cpp";
+  if (bench.cm) { bench.docs["src/app.cpp"] = CodeMirror.Doc(bench.files["src/app.cpp"], MODE("src/app.cpp")); bench.cm.swapDoc(bench.docs["src/app.cpp"]); }
+  else $("code").value = bench.files["src/app.cpp"];
+  renderFileTabs();
+}
+function setCode(t) { setFiles({ "src/app.cpp": t }); }
+function renderFileTabs() {
+  const box = $("fileTabs"), names = Object.keys(bench.files);
+  box.innerHTML = names.map(f => `<button role="tab" data-file="${esc(f)}" class="${f === bench.active ? "on" : ""}">${esc(f.replace(/^src\//, ""))}</button>`).join("")
+    + (names.some(f => f.startsWith("web/")) ? "" : `<button class="add" id="addPage" title="Serve a web page from the device: web/index.html, gzip-compressed at build time">Add a web page</button>`);
+  for (const b of box.querySelectorAll("[data-file]")) b.onclick = () => openFile(b.dataset.file);
+  if ($("addPage")) $("addPage").onclick = () => {
+    bench.files["web/index.html"] = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Device</title></head><body>\n<h1>Hello from the device</h1>\n</body></html>\n';
+    openFile("web/index.html");
+    buildLog('Serve it from the app: <span class="mono">#include &lt;verino_web.h&gt;</span>, <span class="mono">#include "web_assets.h"</span>, then <span class="mono">web.asset("/", web_assets::index_html_type, web_assets::index_html, sizeof(web_assets::index_html));</span>');
+  };
+}
 function selectBoard(id, loadTemplate) {
   bench.board = bench.catalog.boards.find(b => b.id === id); $("boardSel").value = id;
   if (loadTemplate) setCode(bench.board.template);
@@ -1325,7 +1366,7 @@ $("exampleSel").onchange = () => {   // an example: its code and parts on the cu
   const ex = (bench.catalog.examples || []).find(e => e.id === $("exampleSel").value); $("exampleSel").value = "";
   if (!ex) return;
   const board = ex.boards.includes(bench.board.id) ? bench.board.id : ex.boards[0];
-  benchProject({ board, files: { "src/app.cpp": ex.app }, parts: ex.parts });
+  benchProject({ board, files: { "src/app.cpp": ex.app, ...(ex.web || {}) }, parts: ex.parts });
 };
 $("mqttSend").onclick = () => {
   const topic = $("mqttTopic").value.trim(); if (!topic) return;
@@ -1390,7 +1431,7 @@ $("bleDisconnect").onclick = () => send({ t: "ble", action: "disconnect" });
 $("bleSend").onclick = () => { send({ t: "ble", action: "write", data: $("bleLine").value + "\n" }); $("bleLine").value = ""; };
 $("buildRun").onclick = () => {
   if (bench.building) return;
-  send({ t: "build_run", board: bench.board.id, files: { "src/app.cpp": code() }, parts: bench.parts, watch: bench.board.watch });
+  send({ t: "build_run", board: bench.board.id, files: projectFiles(), parts: bench.parts, watch: bench.board.watch });
 };
 addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && bench.catalog) { e.preventDefault(); $("buildRun").click(); } });
 

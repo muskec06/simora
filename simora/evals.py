@@ -160,8 +160,8 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
     built = {}
     orig = bench.tool_build_and_run
 
-    async def tracked(board, app_cpp, parts):   # the checks need the parts of the last good build
-        res = await orig(board, app_cpp, parts)
+    async def tracked(board, app_cpp, parts, web=None):   # the checks need the parts of the last good build
+        res = await orig(board, app_cpp, parts, web)
         if res.get("ok"):
             built.update(board=board, app=app_cpp, parts=parts)
         return res

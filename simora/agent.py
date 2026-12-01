@@ -34,6 +34,11 @@ Verino (C++17, namespace vr, no heap, no exceptions). An app is one file, src/ap
   Ws2812<N> strip{pin}; strip.set(i, Rgb{r, g, b}); strip.show();   (ESP32 boards only)
 STM32 pins are numbers: port * 16 + n (PA0 = 0, PB7 = 23, PC13 = 45). ESP32 pins are GPIO numbers.
 Use the driver's own API exactly: call driver_api(name) before using a driver you have not read.
+A web page on the device (network boards): #include <verino_net.h>, <verino_web.h> and "web_assets.h";
+  vr::net::WebServer web; web.asset("/", web_assets::index_html_type, web_assets::index_html,
+  sizeof(web_assets::index_html)); web.on("GET", "/api/x", handler); web.websocket("/ws", on_msg); web.begin(80);
+  web.poll() in the loop, web.broadcast(json) for live values. Put the page in build_and_run's web
+  ({"web/index.html": ...}), never in a C string.
 
 Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
 {name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
@@ -62,7 +67,9 @@ TOOLS = [
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
              "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr"]},
-             "address": {"type": "integer"}, "set": {"type": "object"}}, "required": ["name"]}}},
+             "address": {"type": "integer"}, "set": {"type": "object"}}, "required": ["name"]}},
+         "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
+                 "additionalProperties": {"type": "string"}}},
          "required": ["board", "app_cpp", "parts"]}},
     {"name": "list_modules", "description": "Breakout modules users buy (Adafruit BME280, 128x64 OLED, ...): id, chip model, bus, default address and the jumper options; plus a generic breakout per model.",
      "input_schema": {"type": "object", "properties": {}}},

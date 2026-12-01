@@ -37,10 +37,10 @@ EXAMPLE_LIST = [
     {"id": "web_server_wifi", "label": "Web server (ESP)", "file": "web_server_wifi.cpp",
      "parts": [{"name": "led", "type": "led"}],
      "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
-    {"id": "dashboard_esp", "label": "Live dashboard, WebSocket (ESP)", "file": "dashboard_esp.cpp",
+    {"id": "dashboard_esp", "label": "Live dashboard, WebSocket (ESP)", "file": "dashboard_esp.cpp", "web": {"web/index.html": "dashboard.html"},
      "parts": [{"name": "led", "type": "led"}, {"name": "pot", "type": "pot"}],
      "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
-    {"id": "dashboard_w5500", "label": "Live dashboard, WebSocket (W5500)", "file": "dashboard_w5500.cpp",
+    {"id": "dashboard_w5500", "label": "Live dashboard, WebSocket (W5500)", "file": "dashboard_w5500.cpp", "web": {"web/index.html": "dashboard.html"},
      "parts": [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}, {"name": "pot", "type": "pot"}],
      "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "nucleo_f767zi", "bluepill_f103c8"]},
     {"id": "web_server_w5500", "label": "Web server (W5500)", "file": "web_server_w5500.cpp",
@@ -120,7 +120,7 @@ BOARDS = {
 }
 DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"temperature_c": 23.4, "humidity_pct": 48}},
                  {"name": "oled", "model": "ssd1306", "address": 0x3C}]
-SAFE_PATH = re.compile(r"^(src|include)/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$")
+SAFE_PATH = re.compile(r"^(src|include|web)/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$")
 
 
 def catalog() -> dict:
@@ -133,16 +133,20 @@ def catalog() -> dict:
                                         "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
             "modules": modules(), "parts": DEFAULT_PARTS,
             "examples": [{"id": e["id"], "label": e["label"], "boards": e["boards"], "parts": e["parts"],
-                          "app": (EXAMPLES / e["file"]).read_text()} for e in EXAMPLE_LIST]}
+                          "app": (EXAMPLES / e["file"]).read_text(),
+                          "web": {k: (EXAMPLES / v).read_text() for k, v in e.get("web", {}).items()}} for e in EXAMPLE_LIST]}
 
 
 def write_project(files: dict, dest: Path):
-    """The client's src/ and include/ files into dest (anything else, or a path with "..", is refused)."""
+    """The client's src/, include/ and web/ files into dest (anything else, or a path with "..", is refused).
+    web/ files are gzip-compressed into include/web_assets.h here with Verino's tools/web_assets.py (the build's
+    pre-script would do the same; doing it here keeps the header in the project, so an unchanged page does not
+    rebuild the app)."""
     if not files or "src/app.cpp" not in files:
         raise ValueError("a project needs src/app.cpp")
     for rel, text in files.items():
         if not SAFE_PATH.match(rel) or ".." in rel.split("/"):
-            raise ValueError(f"file {rel!r}: only src/... and include/... names are taken")
+            raise ValueError(f"file {rel!r}: only src/..., include/... and web/... names are taken")
         if not isinstance(text, str) or len(text) > 512_000:
             raise ValueError(f"file {rel!r}: text up to 500 KB")
     if dest.exists():
@@ -151,6 +155,24 @@ def write_project(files: dict, dest: Path):
     for rel, text in files.items():
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         (dest / rel).write_text(text)
+    if any(rel.startswith("web/") for rel in files):
+        web_assets(dest)
+
+
+def web_assets(project: Path):
+    import importlib.util
+    import os
+    tool = Path(os.environ.get("VERINO_DIR", "")) / "tools" / "web_assets.py"
+    if not tool.is_file():
+        raise ValueError("web/ files need VERINO_DIR with tools/web_assets.py")
+    spec = importlib.util.spec_from_file_location("verino_web_assets", tool)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    try:
+        (project / "include").mkdir(exist_ok=True)
+        (project / "include" / "web_assets.h").write_text(mod.header(project / "web"))
+    except ValueError as ex:
+        raise ValueError(f"web/: {ex}")
 
 
 def pin_id(pin: str) -> int:
@@ -512,9 +534,11 @@ class Bench:
         self.sess.part(part, value)
         return {"serial_next_1s": await self.wait_vt(1.0)}
 
-    async def tool_build_and_run(self, board: str, app_cpp: str, parts: list):
-        self.put({"t": "project", "board": board, "files": {"src/app.cpp": app_cpp}, "parts": parts})
-        res = await self.build_run(board, {"src/app.cpp": app_cpp}, parts)
+    async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
+        files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v
+                                           for k, v in (web or {}).items()}}
+        self.put({"t": "project", "board": board, "files": files, "parts": parts})
+        res = await self.build_run(board, files, parts)
         if res.get("ok"):
             res["serial_first_3s"] = await self.wait_vt(3.0)
             if self.sess and self.sess.error:
