@@ -1,0 +1,44 @@
+title: Potentiometer position in percent
+board: blackpill
+prompt: |
+  Read a potentiometer and print its position as a percentage (0 to 100 %) twice a second.
+checks:
+  - has: {type: pot}
+  - input: {type: pot, value: 0.25}
+    then: 1.5
+  - serial: '\b2[3-7](\.\d+)?\s*%'
+  - input: {type: pot, value: 0.8}
+    then: 1.5
+  - serial: '\b(7[8-9]|8[0-2])(\.\d+)?\s*%'
+reference:
+  parts: [{name: knob, type: pot}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::AnalogIn knob{pins::KNOB};
+    }  // namespace
+    VR_APP() {
+      vr::Every tick{500};
+      for (;;) {
+        if (tick) {
+          const int mv = int(knob.read_mv().value_or(0));
+          vr::log::info("knob %d %%", (mv * 100 + 1650) / 3300);
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: prints millivolts, not percent.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::AnalogIn knob{pins::KNOB};
+  }  // namespace
+  VR_APP() {
+    vr::Every tick{500};
+    for (;;) {
+      if (tick) vr::log::info("knob %d mV", int(knob.read_mv().value_or(0)));
+      vr::delay_ms(5);
+    }
+  }

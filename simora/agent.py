@@ -4,8 +4,10 @@ running simulation, using the same tools a person has in the page.
 The model proposes; the tools decide: every build goes through the build base, every session through the
 scenario checks, and the model sees their answers (compiler errors, serial output) before it replies.
 
-Provider: Anthropic's Messages API when ANTHROPIC_API_KEY is set (model: SIMORA_MODEL, default
-claude-sonnet-5-5). Without a key the assistant says so and does nothing else. Tests use ScriptedModel.
+Providers (MODELS below): Anthropic's Messages API (ANTHROPIC_API_KEY), Moonshot's Kimi API
+(MOONSHOT_API_KEY) and OpenRouter (OPENROUTER_API_KEY), the last two in the OpenAI Chat Completions format.
+A model is offered when its provider's key is in the environment; keys never reach the page. SIMORA_MODEL
+picks the default. Without any key the assistant says so and does nothing else. Tests use ScriptedModel.
 """
 import json
 import os
@@ -91,20 +93,131 @@ def driver_header(name: str) -> str:
     return "\n\n".join(f"// {h.name}\n{h.read_text()}" for h in hdrs)[:12000]
 
 
+# Models the workbench offers: id -> provider, the provider's model name, and USD per million tokens
+# (input, output) from OpenRouter's public list on 2026-12-01 (used for the cost column of evaluations only).
+PROVIDERS = {
+    "anthropic": {"key": "ANTHROPIC_API_KEY", "kind": "anthropic", "url": API_URL},
+    "moonshot": {"key": "MOONSHOT_API_KEY", "kind": "openai", "url": "https://api.moonshot.ai/v1/chat/completions"},
+    "openrouter": {"key": "OPENROUTER_API_KEY", "kind": "openai", "url": "https://openrouter.ai/api/v1/chat/completions"},
+}
+MODELS = {
+    "claude-sonnet-5-5": {"provider": "anthropic", "name": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5", "price": (2, 10)},
+    "claude-opus-5-5": {"provider": "anthropic", "name": "claude-opus-5-5", "label": "Claude Opus 5.5", "price": (4, 20)},
+    "claude-haiku-5-5": {"provider": "anthropic", "name": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "price": (0.1, 0.5)},
+    "kimi-k3": {"provider": "moonshot", "name": "kimi-k3", "label": "Kimi K3", "price": (3, 15)},
+    "or:claude-sonnet-5.5": {"provider": "openrouter", "name": "anthropic/claude-sonnet-5.5", "label": "Claude Sonnet 5.5 (OpenRouter)", "price": (2, 10)},
+    "or:kimi-k3": {"provider": "openrouter", "name": "moonshotai/kimi-k3", "label": "Kimi K3 (OpenRouter)", "price": (3, 15)},
+    "or:kimi-k3.1-pro": {"provider": "openrouter", "name": "moonshotai/kimi-k3.1-pro", "label": "Kimi K3.1 Pro (OpenRouter)", "price": (2, 10)},
+    "or:gpt-5.5": {"provider": "openrouter", "name": "openai/gpt-5.5", "label": "GPT-5.5 (OpenRouter)", "price": (5, 30)},
+    "or:gemini-3.5-flash": {"provider": "openrouter", "name": "google/gemini-3.5-flash", "label": "Gemini 3.5 Flash (OpenRouter)", "price": (1.5, 9)},
+    "or:deepseek-v4-pro": {"provider": "openrouter", "name": "deepseek/deepseek-v4-pro", "label": "DeepSeek V4 Pro (OpenRouter)", "price": (0.89, 1.51)},
+    "or:glm-5.3": {"provider": "openrouter", "name": "z-ai/glm-5.3", "label": "GLM-5.3 (OpenRouter)", "price": (0.07, 1.4)},
+    "or:qwen4-max": {"provider": "openrouter", "name": "qwen/qwen4-max", "label": "Qwen4 Max (OpenRouter)", "price": (1.43, 4.28)},
+}
+
+
+def available_models(env=None) -> list:
+    """The models whose provider has a key in the environment, in MODELS order."""
+    env = os.environ if env is None else env
+    return [{"id": k, "label": m["label"], "provider": m["provider"]} for k, m in MODELS.items()
+            if env.get(PROVIDERS[m["provider"]]["key"])]
+
+
+def _post(url: str, body: dict, headers: dict) -> dict:
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=dict(headers, **{"content-type": "application/json"}))
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as ex:
+        raise RuntimeError(f"model API answered {ex.code}: {ex.read()[:300].decode(errors='replace')}")
+
+
 class AnthropicModel:
-    def __init__(self, key: str, model: str | None = None):
-        self.key, self.model = key, model or os.environ.get("SIMORA_MODEL", "claude-sonnet-5-5")
+    def __init__(self, key: str, model: str | None = None, url: str = API_URL):
+        self.key, self.model, self.url = key, model or os.environ.get("SIMORA_MODEL", "claude-sonnet-5-5"), url
 
     def __call__(self, messages: list) -> dict:
-        body = json.dumps({"model": self.model, "max_tokens": 8000, "system": SYSTEM, "tools": TOOLS,
-                           "messages": messages}).encode()
-        req = urllib.request.Request(API_URL, data=body, headers={
-            "x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=180) as r:
-                return json.loads(r.read())
-        except urllib.error.HTTPError as ex:
-            raise RuntimeError(f"model API answered {ex.code}: {ex.read()[:300].decode(errors='replace')}")
+        r = _post(self.url, {"model": self.model, "max_tokens": 8000, "system": SYSTEM, "tools": TOOLS, "messages": messages},
+                  {"x-api-key": self.key, "anthropic-version": "2023-06-01"})
+        u = r.get("usage") or {}
+        r["usage"] = {"input": u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0),
+                      "output": u.get("output_tokens", 0)}
+        return r
+
+
+class OpenAIModel:
+    """An OpenAI Chat Completions endpoint (Moonshot, OpenRouter) behind the Anthropic-shaped messages the
+    Agent keeps: tool_use blocks become tool_calls, tool_result blocks role "tool" messages. A thinking model's
+    reasoning_content is kept in a "reasoning" block and sent back with its turn (Kimi asks for it)."""
+    def __init__(self, key: str, model: str, url: str, extra: dict | None = None):
+        self.key, self.model, self.url, self.extra = key, model, url, extra or {}
+
+    @staticmethod
+    def to_openai(messages: list) -> list:
+        out = [{"role": "system", "content": SYSTEM}]
+        for m in messages:
+            c = m["content"]
+            if isinstance(c, str):
+                out.append({"role": m["role"], "content": c})
+            elif m["role"] == "assistant":
+                msg = {"role": "assistant", "content": "".join(b["text"] for b in c if b["type"] == "text") or None}
+                calls = [{"id": b["id"], "type": "function", "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {})}}
+                         for b in c if b["type"] == "tool_use"]
+                if calls:
+                    msg["tool_calls"] = calls
+                for b in c:
+                    if b["type"] == "reasoning":
+                        msg["reasoning_content"] = b["text"]
+                out.append(msg)
+            else:
+                for b in c:
+                    if b["type"] == "tool_result":
+                        out.append({"role": "tool", "tool_call_id": b["tool_use_id"], "content": b["content"]})
+                    elif b["type"] == "text":
+                        out.append({"role": "user", "content": b["text"]})
+        return out
+
+    @staticmethod
+    def from_openai(r: dict) -> dict:
+        msg = (r.get("choices") or [{}])[0].get("message") or {}
+        content = []
+        if msg.get("reasoning_content"):
+            content.append({"type": "reasoning", "text": msg["reasoning_content"]})
+        if msg.get("content"):
+            content.append({"type": "text", "text": msg["content"]})
+        for tc in msg.get("tool_calls") or []:
+            try:
+                args = json.loads(tc["function"].get("arguments") or "{}")
+            except ValueError:
+                args = {"_bad_json": tc["function"].get("arguments")}
+            content.append({"type": "tool_use", "id": tc["id"], "name": tc["function"]["name"], "input": args})
+        u = r.get("usage") or {}
+        return {"content": content, "stop_reason": "tool_use" if msg.get("tool_calls") else "end_turn",
+                "usage": {"input": u.get("prompt_tokens", 0), "output": u.get("completion_tokens", 0)}}
+
+    def __call__(self, messages: list) -> dict:
+        tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
+                 for t in TOOLS]
+        body = dict({"model": self.model, "max_tokens": 8000, "messages": self.to_openai(messages), "tools": tools}, **self.extra)
+        return self.from_openai(_post(self.url, body, {"Authorization": f"Bearer {self.key}"}))
+
+
+def make_model(model_id: str, env=None):
+    """The model client for a MODELS id, or None when its provider has no key."""
+    env = os.environ if env is None else env
+    m = MODELS.get(model_id)
+    if not m:
+        return None
+    p = PROVIDERS[m["provider"]]
+    key = env.get(p["key"])
+    if not key:
+        return None
+    if p["kind"] == "anthropic":
+        client = AnthropicModel(key, m["name"], p["url"])
+    else:
+        client = OpenAIModel(key, m["name"], p["url"])
+    client.id = model_id
+    return client
 
 
 class ScriptedModel:
@@ -122,8 +235,13 @@ def default_model():
     script = os.environ.get("SIMORA_SCRIPTED_MODEL")   # tests and demos: a JSON list of assistant contents
     if script:
         return ScriptedModel(json.loads(Path(script).read_text()))
-    key = os.environ.get("ANTHROPIC_API_KEY")
-    return AnthropicModel(key) if key else None
+    want = os.environ.get("SIMORA_MODEL")
+    if want and want in MODELS:
+        return make_model(want)
+    if want and os.environ.get("ANTHROPIC_API_KEY"):   # an Anthropic model name not in the list
+        return AnthropicModel(os.environ["ANTHROPIC_API_KEY"], want)
+    avail = available_models()
+    return make_model(avail[0]["id"]) if avail else None
 
 
 class Agent:
@@ -131,13 +249,14 @@ class Agent:
     def __init__(self, tools, model, say):
         self.tools, self.model, self.say = tools, model, say   # say(dict): a message to the page
         self.messages = []
+        self.stats = {"calls": 0, "input": 0, "output": 0, "tools": 0, "tool_errors": 0, "builds": 0, "build_failures": 0}
 
     async def ask(self, text: str):
         import asyncio
         if self.model is None:
             self.say({"t": "chat", "role": "assistant", "text":
-                      "The assistant needs a model: start `simora app` with ANTHROPIC_API_KEY set (and optionally "
-                      "SIMORA_MODEL). Until then, edit the code and press Build & run."})
+                      "The assistant needs a model: start `simora app` with ANTHROPIC_API_KEY, MOONSHOT_API_KEY or "
+                      "OPENROUTER_API_KEY set (SIMORA_MODEL picks one). Until then, edit the code and press Build & run."})
             return
         self.messages.append({"role": "user", "content": text})
         for _ in range(MAX_TURNS):
@@ -148,6 +267,10 @@ class Agent:
                 self.messages.pop()
                 return
             content = reply.get("content", [])
+            u = reply.get("usage") or {}
+            self.stats["calls"] += 1
+            self.stats["input"] += u.get("input", 0)
+            self.stats["output"] += u.get("output", 0)
             self.messages.append({"role": "assistant", "content": content})
             for c in content:
                 if c["type"] == "text" and c["text"].strip():
@@ -158,11 +281,17 @@ class Agent:
             results = []
             for u in uses:
                 self.say({"t": "chat", "role": "tool", "name": u["name"], "text": _brief(u)})
+                self.stats["tools"] += 1
                 try:
                     fn = getattr(self.tools, "tool_" + u["name"])
                     out = await fn(**(u.get("input") or {}))
                 except Exception as ex:
                     out = f"error: {ex}"
+                if u["name"] == "build_and_run":
+                    self.stats["builds"] += 1
+                    self.stats["build_failures"] += not (isinstance(out, dict) and out.get("ok"))
+                if isinstance(out, str) and out.startswith("error"):
+                    self.stats["tool_errors"] += 1
                 results.append({"type": "tool_result", "tool_use_id": u["id"],
                                 "content": out if isinstance(out, str) else json.dumps(out)[:20000]})
             self.messages.append({"role": "user", "content": results})

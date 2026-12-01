@@ -1,0 +1,94 @@
+"""Evaluation checks (S3-06) on a fake session: parts by type, the model's own parts first, levels, serial;
+plus the per-model summary. The selftest (`simora eval --selftest`) runs the real tasks on the engines."""
+import asyncio
+
+from simora import evals
+
+
+class FakeRun:
+    def __init__(self):
+        self.uart, self.pin_level = [], {}
+
+
+class FakeSess:
+    def __init__(self, react):
+        self.run, self.react = FakeRun(), react
+        self.gpio = {"lamp": {"name": "lamp", "type": "led", "pin": "PB2"},
+                     "led": {"name": "led", "type": "led", "pin": "PC13", "params": {"active": "low"}},
+                     "key": {"name": "key", "type": "button", "pin": "PA4"}}
+
+    def hello(self):
+        return {"parts": [{"name": "env", "model": "bme280"}]}
+
+    def part(self, name, value):
+        self.react(self, name, value)
+
+    def set(self, part, name, value):
+        self.run.uart.append((0, f"T {value:.1f} C"))
+
+
+class FakeBench:
+    def __init__(self, sess):
+        self.sess = sess
+        self.thread = type("T", (), {"is_alive": lambda self: True})()
+
+    async def wait_vt(self, s):
+        return []
+
+
+def toggling(sess, name, value):   # a press flips the lamp
+    if name == "key" and value == 1:
+        sess.run.pin_level["PB2"] = 1 - sess.run.pin_level.get("PB2", 0)
+
+
+def following(sess, name, value):  # the lamp follows the key: no toggle
+    if name == "key":
+        sess.run.pin_level["PB2"] = int(value)
+
+
+CHECKS = [{"has": {"type": "led"}}, {"toggles": {"type": "led"}, "by": {"type": "button"}},
+          {"set": {"model": "bme280", "input": "temperature_c", "value": 31}}, {"serial": r"31\.0 C"}]
+
+
+def run(react, parts):
+    sess = FakeSess(react)
+    sess.run.pin_level["PB2"], sess.run.pin_level["PC13"] = 0, 0   # PC13 low: the board LED reads "on"
+    return asyncio.run(evals.Check(FakeBench(sess), parts).run(CHECKS))
+
+
+def test_checks_pass_on_a_toggling_lamp():
+    res = run(toggling, [{"name": "lamp", "type": "led"}, {"name": "key", "type": "button"}])
+    assert [r["ok"] for r in res] == [True, True, True, True], res
+
+
+def test_twin_a_lamp_that_follows_the_key_fails_the_toggle():
+    res = run(following, [{"name": "lamp", "type": "led"}, {"name": "key", "type": "button"}])
+    assert [r["ok"] for r in res] == [True, False, True, True], res
+
+
+def test_the_board_led_counts_only_when_the_model_added_none():
+    sess = FakeSess(toggling)
+    sess.run.pin_level.update(PB2=0, PC13=0)
+    own = asyncio.run(evals.Check(FakeBench(sess), [{"name": "lamp", "type": "led"}]).run([{"is_on": {"type": "led"}}]))
+    assert not own[0]["ok"]        # lamp is off; the board LED (active low, on) is not the model's
+    board = asyncio.run(evals.Check(FakeBench(sess), []).run([{"is_on": {"type": "led"}}]))
+    assert board[0]["ok"]
+
+
+def test_summary_ranks_by_passes_then_score_then_cost():
+    st = {"calls": 3, "build_failures": 1}
+    rs = [{"model": "a", "pass": True, "score": 1.0, "seconds": 10, "cost_usd": 0.5, "stats": st},
+          {"model": "a", "pass": False, "score": 0.5, "seconds": 5, "cost_usd": 0.5, "stats": st},
+          {"model": "b", "pass": True, "score": 1.0, "seconds": 9, "cost_usd": 0.1, "stats": st},
+          {"model": "b", "pass": True, "score": 1.0, "seconds": 9, "cost_usd": 0.1, "stats": st}]
+    s = evals.summary(rs)
+    assert [x["model"] for x in s] == ["b", "a"]
+    assert s[1] == {"model": "a", "tasks": 2, "passed": 1, "score": 0.75, "seconds": 15, "cost_usd": 1.0, "calls": 6,
+                    "build_failures": 2}
+
+
+def test_every_task_has_checks_a_reference_and_a_broken_app():
+    tasks = evals.load_tasks()
+    assert len(tasks) >= 5
+    for t in tasks:
+        assert t["checks"] and t["reference"]["app"] and t["reference"]["parts"] and t["broken"] and t["prompt"], t["id"]

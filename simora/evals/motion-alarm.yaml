@@ -1,0 +1,57 @@
+title: Motion alarm with a PIR and a buzzer
+board: esp32c3
+prompt: |
+  A motion alarm: a PIR motion sensor and a buzzer. When the PIR sees motion, sound the buzzer and log
+  "motion"; stop the buzzer 2 seconds after the motion ends.
+timeout_s: 1200
+checks:
+  - has: {type: pir}
+  - has: {type: buzzer}
+  - input: {type: pir, value: 1}
+    then: 0.6
+  - is_on: {type: buzzer}
+  - serial: 'motion'
+  - input: {type: pir, value: 0}
+    then: 4
+  - is_off: {type: buzzer}
+reference:
+  parts: [{name: pir, type: pir}, {name: siren, type: buzzer}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin pir{pins::PIR, vr::Input};
+    vr::Pin siren{pins::SIREN, vr::Output};
+    }  // namespace
+    VR_APP() {
+      uint32_t last = 0;
+      bool sounding = false;
+      for (;;) {
+        if (pir.read()) {
+          if (!sounding) vr::log::info("motion");
+          last = vr::millis();
+          sounding = true;
+        } else if (sounding && vr::millis() - last > 2000) {
+          sounding = false;
+          vr::log::info("quiet");
+        }
+        siren.write(sounding);
+        vr::delay_ms(10);
+      }
+    }
+# Broken: the buzzer latches on and never stops.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin pir{pins::PIR, vr::Input};
+  vr::Pin siren{pins::SIREN, vr::Output};
+  }  // namespace
+  VR_APP() {
+    bool sounding = false;
+    for (;;) {
+      if (pir.read() && !sounding) { sounding = true; vr::log::info("motion"); }
+      siren.write(sounding);
+      vr::delay_ms(10);
+    }
+  }

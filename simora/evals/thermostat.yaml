@@ -1,0 +1,74 @@
+title: Heater thermostat with hysteresis
+board: blackpill
+prompt: |
+  Build a thermostat: a BME280 temperature sensor and a relay for a heater. Switch the heater on below
+  20 C and off above 22 C (keep the state in between), and log the temperature every second.
+checks:
+  - has: {model: bme280}
+  - has: {type: relay}
+  - wait: 2
+  - serial: '\d+(\.\d+)?\s*°?\s*C'
+    anywhere: true
+  - set: {model: bme280, input: temperature_c, value: 15}
+    then: 3
+  - is_on: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 21}
+    then: 3
+  - is_on: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 25}
+    then: 3
+  - is_off: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 21}
+    then: 3
+  - is_off: {type: relay}
+reference:
+  parts: [{name: env, model: bme280, address: 118}, {name: heater, type: relay}]
+  app: |
+    #include <verino.h>
+    #include <bme280.h>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Bme280 env{i2c, pins::ENV_ADDR};
+    vr::Pin heater{pins::HEATER, vr::Output};
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+      vr::Every tick{1000};
+      bool on = false;
+      for (;;) {
+        if (tick) {
+          auto m = env.read();
+          if (m) {
+            const float t = m->temperature_c;
+            if (t < 20.0f) on = true; else if (t > 22.0f) on = false;
+            heater.write(on);
+            vr::log::info("T %.1f C heater %s", t, on ? "on" : "off");
+          }
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: one threshold at 21 C, no hysteresis.
+broken: |
+  #include <verino.h>
+  #include <bme280.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  vr::Pin heater{pins::HEATER, vr::Output};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    vr::Every tick{1000};
+    for (;;) {
+      if (tick) {
+        auto m = env.read();
+        if (m) { heater.write(m->temperature_c <= 21.0f); vr::log::info("T %.1f C", m->temperature_c); }
+      }
+      vr::delay_ms(5);
+    }
+  }

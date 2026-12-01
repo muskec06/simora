@@ -15,6 +15,7 @@ An app that names pins::CAN, pins::UART_RS485 or pins::RS485_DE gets them in inc
 and modbus examples for the board (DevKit and Nucleo boards; module boards write their own).
 """
 import asyncio
+import time
 import json
 import re
 import threading
@@ -627,7 +628,9 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
         t.add_done_callback(tasks.discard)
 
     try:
-        put(dict(catalog(), assistant=agent.model is not None))
+        from .agent import available_models, make_model
+        put(dict(catalog(), assistant=agent.model is not None, assistant_models=available_models(),
+                 assistant_model=getattr(agent.model, "id", None)))
         async for raw in ws:
             try:
                 m = json.loads(raw)
@@ -641,6 +644,17 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                     put(dict(resolve_parts(m.get("board"), m.get("parts") or []), t="wiring", board=m.get("board")))
                 except (ValueError, KeyError) as ex:
                     put({"t": "error", "error": f"wiring: {ex}"})
+            elif m.get("t") == "model":   # the page's model picker: only ids with a key on this server
+                chosen = make_model(str(m.get("id", "")))
+                if chosen:
+                    agent.model = chosen
+                    put({"t": "model", "id": chosen.id})
+                else:
+                    put({"t": "error", "error": f"model {m.get('id')!r} is not available on this server"})
+            elif m.get("t") == "evals_get":
+                put(_evals_state(root))
+            elif m.get("t") == "eval_run":
+                spawn(_eval_run(m, root, pool, put))
             elif m.get("t") == "chat":
                 put({"t": "chat", "role": "user", "text": str(m.get("text", ""))[:4000]})
                 spawn(agent.ask(str(m.get("text", ""))[:4000]))
@@ -658,6 +672,46 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
         await asyncio.sleep(0.2)
         sender.cancel()
         limits.active -= 1
+
+
+def _eval_root(root: Path) -> Path:
+    import os
+    return Path(os.environ.get("SIMORA_EVAL_DIR") or root.parent / "evals")
+
+
+def _evals_state(root: Path) -> dict:
+    """The page's Evaluations view: the newest results, the tasks, and the models this server can run."""
+    from .agent import available_models
+    from .evals import load_tasks
+    runs = sorted(_eval_root(root).glob("*/results.json"), key=lambda p: p.stat().st_mtime)
+    doc = json.loads(runs[-1].read_text()) if runs else None
+    return {"t": "evals", "doc": doc, "runs": [p.parent.name for p in runs][-20:], "models": available_models(),
+            "tasks": [{"id": x["id"], "title": x["title"], "board": x["board"]} for x in load_tasks()]}
+
+
+EVAL_LOCK = asyncio.Lock()   # one evaluation at a time on a server: each run builds and simulates
+
+
+async def _eval_run(m: dict, root: Path, pool, put):
+    """Runs the chosen models on the chosen tasks (the user's keys are on this server; the page sends ids)."""
+    from .agent import make_model
+    from .evals import load_tasks, run_all
+    if EVAL_LOCK.locked():
+        put({"t": "eval_progress", "text": "an evaluation is already running on this server", "done": True})
+        return
+    async with EVAL_LOCK:
+        models = [x for x in (make_model(str(i)) for i in (m.get("models") or [])) if x]
+        tasks = load_tasks([str(i) for i in (m.get("tasks") or [])] or None)
+        if not models or not tasks:
+            put({"t": "eval_progress", "text": "choose at least one available model and one task", "done": True})
+            return
+        out = _eval_root(root) / time.strftime("%Y%m%d-%H%M%S")
+        try:
+            await run_all(models, tasks, out, pool, say=lambda s: put({"t": "eval_progress", "text": s}))
+        except Exception as ex:
+            put({"t": "eval_progress", "text": f"evaluation stopped: {ex}", "done": True})
+        put(dict(_evals_state(root)))
+        put({"t": "eval_progress", "text": f"results in {out}", "done": True})
 
 
 def _page(connection, request):

@@ -1,0 +1,48 @@
+title: Night light with a light sensor
+board: blackpill
+prompt: |
+  Make a night light: a light-dependent resistor (LDR) and a LED. The LED should turn on when it is dark
+  (a few lux) and off in daylight (hundreds of lux or more). Log the light reading now and then.
+checks:
+  - has: {type: ldr}
+  - has: {type: led}
+  - input: {type: ldr, value: 3}
+    then: 2
+  - is_on: {type: led}
+  - input: {type: ldr, value: 2000}
+    then: 2
+  - is_off: {type: led}
+  - input: {type: ldr, value: 3}
+    then: 2
+  - is_on: {type: led}
+reference:
+  parts: [{name: light, type: ldr}, {name: lamp, type: led}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::AnalogIn light{pins::LIGHT};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    }  // namespace
+    VR_APP() {
+      vr::Every tick{250};
+      for (;;) {
+        if (tick) {
+          const int mv = int(light.read_mv().value_or(0));   // brighter: higher voltage (LDR to 3.3 V)
+          lamp.write(mv < 2000);
+          vr::log::info("light %d mV", mv);
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: on in daylight, off in the dark.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::AnalogIn light{pins::LIGHT};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  }  // namespace
+  VR_APP() {
+    for (;;) { lamp.write(int(light.read_mv().value_or(0)) > 2000); vr::delay_ms(50); }
+  }

@@ -1,0 +1,40 @@
+title: LED toggled by a push button
+board: blackpill
+prompt: |
+  Add a LED and a push button. Each press of the button should switch the LED on or off (toggle),
+  and the firmware should log the new state.
+checks:
+  - has: {type: led}
+  - has: {type: button}
+  - toggles: {type: led}
+    by: {type: button}
+reference:
+  parts: [{name: lamp, type: led}, {name: button, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    vr::Pin button{pins::BUTTON, vr::InputPullup};
+    volatile bool pressed = false;
+    }  // namespace
+    VR_APP() {
+      button.on_falling([] { pressed = true; });
+      bool on = false;
+      lamp.write(on);
+      for (;;) {
+        if (pressed) { pressed = false; on = !on; lamp.write(on); vr::log::info("lamp %s", on ? "on" : "off"); }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: the LED follows the button (on while held) instead of toggling.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    for (;;) { lamp.write(!button.read()); vr::delay_ms(5); }
+  }

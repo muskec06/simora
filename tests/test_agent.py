@@ -44,3 +44,54 @@ def test_agent_without_a_model_says_how_to_enable_it():
 def test_tool_schemas_name_bench_methods():
     from simora.app import Bench
     assert all(hasattr(Bench, "tool_" + t["name"]) for t in TOOLS)
+
+
+def test_models_are_offered_only_with_their_key():
+    from simora.agent import available_models, make_model
+    assert available_models({}) == []
+    ids = [m["id"] for m in available_models({"MOONSHOT_API_KEY": "x"})]
+    assert ids == ["kimi-k3"]
+    assert make_model("kimi-k3", {}) is None                       # twin: no key, no model
+    assert make_model("kimi-k3", {"MOONSHOT_API_KEY": "x"}).model == "kimi-k3"
+    assert make_model("no-such", {"MOONSHOT_API_KEY": "x"}) is None
+
+
+def test_openai_format_round_trip_keeps_tools_and_reasoning():
+    from simora.agent import OpenAIModel
+    msgs = [{"role": "user", "content": "a thermometer"},
+            {"role": "assistant", "content": [{"type": "reasoning", "text": "think"}, {"type": "text", "text": "Building."},
+                                              {"type": "tool_use", "id": "c1", "name": "board_info", "input": {"board": "esp32c3"}}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c1", "content": "{}"}]}]
+    o = OpenAIModel.to_openai(msgs)
+    assert [m["role"] for m in o] == ["system", "user", "assistant", "tool"]
+    assert o[2]["reasoning_content"] == "think" and o[2]["content"] == "Building."
+    assert o[2]["tool_calls"][0]["function"] == {"name": "board_info", "arguments": '{"board": "esp32c3"}'}
+    assert o[3] == {"role": "tool", "tool_call_id": "c1", "content": "{}"}
+    back = OpenAIModel.from_openai({"choices": [{"message": {"content": None, "reasoning_content": "r",
+                                    "tool_calls": [{"id": "c2", "type": "function", "function": {"name": "wire", "arguments": '{"board": "esp32"}'}}]}}],
+                                    "usage": {"prompt_tokens": 10, "completion_tokens": 3}})
+    assert back["stop_reason"] == "tool_use" and back["usage"] == {"input": 10, "output": 3}
+    assert back["content"] == [{"type": "reasoning", "text": "r"},
+                               {"type": "tool_use", "id": "c2", "name": "wire", "input": {"board": "esp32"}}]
+
+
+def test_openai_model_posts_with_bearer_key_and_tools():
+    import http.server, json as js, threading
+    from simora.agent import OpenAIModel, TOOLS
+    seen = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen["auth"] = self.headers["Authorization"]
+            seen["body"] = js.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            out = js.dumps({"choices": [{"message": {"content": "hi"}}], "usage": {}}).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.handle_request, daemon=True).start()
+    r = OpenAIModel("k", "kimi-k3", f"http://127.0.0.1:{srv.server_port}/v1/chat/completions")([{"role": "user", "content": "x"}])
+    srv.server_close()
+    assert seen["auth"] == "Bearer k" and seen["body"]["model"] == "kimi-k3"
+    assert len(seen["body"]["tools"]) == len(TOOLS) and r["content"] == [{"type": "text", "text": "hi"}]
