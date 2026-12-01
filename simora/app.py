@@ -11,6 +11,8 @@ include/ are taken; the parts are checked as a scenario's are before anything ru
 The source decides the services: vr::net (broker and HTTP stub), vr::ble (the phone), vr::Can (the page is
 the other CAN node; ESP32 boards, Nucleo-F446RE/L476RG, Blue Pill), vr::modbus::Master (an energy meter on
 the UART of its vr::UartBus{N, ...}).
+An app that names pins::CAN, pins::UART_RS485 or pins::RS485_DE gets them in include/pins.h from Verino's can
+and modbus examples for the board (DevKit and Nucleo boards; module boards write their own).
 """
 import asyncio
 import json
@@ -47,6 +49,10 @@ EXAMPLE_LIST = [
      "boards": ["blackpill", "esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3",
                 "nucleo_f411re", "nucleo_f446re", "nucleo_g071rb", "nucleo_l476rg", "nucleo_l432kc", "nucleo_f767zi", "bluepill_f103c8",
                 "blackpill_f401cc"]},
+    {"id": "can_node", "label": "CAN node", "file": "can_node.cpp", "parts": [],
+     "boards": ["esp32c3", "esp32", "esp32s3", "nucleo_f446re", "nucleo_l476rg", "bluepill_f103c8"]},
+    {"id": "modbus_meter", "label": "Modbus RTU energy meter (RS-485)", "file": "modbus_meter.cpp", "parts": [],
+     "boards": ["esp32c3", "esp32", "blackpill", "nucleo_l476rg", "nucleo_g071rb", "bluepill_f103c8"]},
 ]
 
 # The boards of the first release (docs/plan/S3.md): build env of simora/buildbase, simulated board, I2C bus
@@ -295,6 +301,54 @@ WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "hol
                    "coils": {"start": 0, "values": [0]}}
 
 
+# Workbench board -> the board folder of Verino's can and modbus examples, whose pins.h name the CAN and RS-485
+# pins with their source. Module boards are not listed: their pinouts differ from the DevKit's.
+BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
+                  "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
+                  "nucleo_g071rb": "nucleo_g071rb"}
+BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus"}
+
+
+def bus_pins(board_id: str, files: dict, taken: dict) -> list:
+    """pins.h lines for the bus pins the app names (pins::CAN, pins::UART_RS485, pins::RS485_DE), copied from
+    Verino's example for this board. `taken` maps PinId -> part name; a clash or a board without data raises."""
+    from .hwcatalog import verino_dir
+    app = (files or {}).get("src/app.cpp", "")
+    wanted = [n for n in BUS_PIN_NAMES if re.search(rf"\bpins::{n}\b", app)]
+    if not wanted:
+        return []
+    root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
+    out = []
+    for name in wanted:
+        src = root and folder and root / "examples" / BUS_PIN_NAMES[name] / "boards" / folder / "pins.h"
+        m = src and src.is_file() and re.search(rf"^constexpr vr::\w+ {name}\s*(?:=\s*([^;]+)|\{{([^}}]*)\}});.*$",
+                                                 src.read_text(), re.M)
+        if not m:
+            raise ValueError(f"pins::{name}: the workbench has no {BUS_PIN_NAMES[name].upper() if name == 'CAN' else 'RS-485'} "
+                             f"pins for {BOARDS[board_id]['label']}; write them in app.cpp (vr::CanBus / vr::UartBus{{N, tx, rx}})")
+        nums = [m.group(1)] if m.group(1) else m.group(2).split(",")[1:]   # a PinId, or a bus's tx and rx
+        for e in nums:
+            if not re.fullmatch(r"[\d\s*+]+", e):
+                raise ValueError(f"pins::{name}: cannot read {e!r} in {src}")
+            pid = eval(e)   # digits, * and + only (checked above)
+            if pid in taken:
+                raise ValueError(f"pins::{name} needs pin {pid}, which {taken[pid]} uses; move that part")
+            taken[pid] = f"pins::{name}"
+        out.append(m.group(0) + "   // from Verino's " + BUS_PIN_NAMES[name] + " example")
+    return out
+
+
+def bus_taken(board_id: str, wiring: dict, files: dict) -> dict:
+    """PinId -> user of the pins a bus pin must not take: the user's parts, and the I2C pins when an I2C part
+    or the app uses I2C. The board's own LEDs and buttons are left out: Verino's examples share them, as a
+    real board does."""
+    taken = {pin_id(g["pin"]): g["name"] for g in wiring["gpio"] if not g.get("onboard")}
+    if any(q.get("bus") is None or str(q["bus"]).startswith("i2c") for q in wiring["bus"]) \
+            or re.search(r"\bpins::I2C_|\bvr::I2c\b", (files or {}).get("src/app.cpp", "")):
+        taken.update({pin_id(p): "the I2C bus" for p in BOARDS[board_id]["i2c_pins"]})
+    return taken
+
+
 def wants_buses(board_id: str, files: dict) -> dict:
     """Industrial services the app's source asks for: `can` for a vr::Can, `modbus` (the workbench meter on the
     UART of its first vr::UartBus{N, ...}) for a vr::modbus::Master. Raises ValueError on a board without CAN."""
@@ -308,7 +362,7 @@ def wants_buses(board_id: str, files: dict) -> dict:
                              "boards and the Nucleo-F446RE, Nucleo-L476RG and Blue Pill")
         out["can"] = {}
     if "vr::modbus::Master" in app:
-        m = re.search(r"UartBus\s*\{\s*(\d+)", app)
+        m = re.search(r"UartBus\s*\{\s*(\d+)", app) or re.search(r"UartBus UART_RS485\{\s*(\d+)", (files or {}).get("include/pins.h", ""))
         if not m:
             raise ValueError("vr::modbus::Master: give its vr::Uart a vr::UartBus{N, tx, rx} in app.cpp, so the "
                              "workbench knows where to put the meter")
@@ -379,10 +433,13 @@ class Bench:
             if net and ble:
                 return {"ok": False, "error": "the workbench runs vr::net or vr::ble in one app, not both yet"}
             try:
+                taken = bus_taken(board_id, wiring, files)
+                extra = bus_pins(board_id, files, taken)
+                files["include/pins.h"] = wiring["pins_h"].replace("}  // namespace pins", "\n".join(extra + ["}  // namespace pins"]), 1) \
+                    if extra else wiring["pins_h"]
                 buses = wants_buses(board_id, files)
             except ValueError as e:
                 return {"ok": False, "error": str(e)}
-            files["include/pins.h"] = wiring["pins_h"]
             write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
             r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else ""),

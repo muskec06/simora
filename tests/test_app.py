@@ -97,3 +97,35 @@ def test_board_info_works_for_module_boards():
     info = asyncio.run(Bench.tool_board_info(object.__new__(Bench), "esp32c3-mini1"))   # template module.cpp
     assert "VR_APP" in info["starter_app"] and info["industrial"]["can"]
     assert not asyncio.run(Bench.tool_board_info(object.__new__(Bench), "nucleo_f411re"))["industrial"]["can"]
+
+
+def test_bus_examples_get_their_pins_on_every_listed_board():
+    from simora.app import EXAMPLE_LIST, EXAMPLES, bus_pins, wants_buses, resolve_parts, pin_id
+    for ex in [e for e in EXAMPLE_LIST if e["id"] in ("can_node", "modbus_meter")]:
+        app = (EXAMPLES / ex["file"]).read_text()
+        for b in ex["boards"]:
+            w = resolve_parts(b, ex["parts"])
+            lines = bus_pins(b, {"src/app.cpp": app}, {pin_id(g["pin"]): g["name"] for g in w["gpio"] if not g.get("onboard")})
+            assert lines and all("from Verino's" in ln for ln in lines), (ex["id"], b)
+            pins_h = w["pins_h"].replace("}  // namespace pins", "\n".join(lines + ["}  // namespace pins"]))
+            assert set(wants_buses(b, {"src/app.cpp": app, "include/pins.h": pins_h})) == \
+                {"can" if ex["id"] == "can_node" else "modbus"}, (ex["id"], b)
+
+
+def test_bus_pins_refuse_clashes_and_unknown_boards():
+    from simora.app import bus_pins
+    app = {"src/app.cpp": "vr::Can can{pins::CAN, 500000};"}
+    assert bus_pins("esp32c3", {"src/app.cpp": "int x;"}, {}) == []       # nothing named
+    assert "CanBus CAN{0, 4, 5}" in bus_pins("esp32c3", app, {})[0]
+    with pytest.raises(ValueError, match="relay uses"):                   # twin: a part on GPIO4
+        bus_pins("esp32c3", app, {4: "relay"})
+    with pytest.raises(ValueError, match="no CAN pins"):                  # twin: a module board, no data
+        bus_pins("esp32c3-mini1", app, {})
+
+
+def test_i2c_pins_block_a_bus_only_when_i2c_is_used():
+    from simora.app import bus_taken, resolve_parts, DEFAULT_PARTS
+    app = {"src/app.cpp": "vr::Can can{pins::CAN, 500000};"}
+    assert 4 not in bus_taken("esp32c3", resolve_parts("esp32c3", []), app)            # no I2C: GPIO4 free for CAN
+    assert bus_taken("esp32c3", resolve_parts("esp32c3", DEFAULT_PARTS), app)[4] == "the I2C bus"   # twin: I2C parts
+    assert 4 in bus_taken("esp32c3", resolve_parts("esp32c3", []), {"src/app.cpp": "vr::I2c bus{pins::I2C_SDA};"})
