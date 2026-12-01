@@ -731,7 +731,9 @@ async def _eval_run(m: dict, root: Path, pool, put):
             return
         out = _eval_root(root) / time.strftime("%Y%m%d-%H%M%S")
         try:
-            await run_all(models, tasks, out, pool, say=lambda s: put({"t": "eval_progress", "text": s}))
+            limit = m.get("max_cost")
+            limit = min(float(limit), 50.0) if isinstance(limit, (int, float)) and limit > 0 else 3.0
+            await run_all(models, tasks, out, pool, say=lambda s: put({"t": "eval_progress", "text": s}), max_cost=limit)
         except Exception as ex:
             put({"t": "eval_progress", "text": f"evaluation stopped: {ex}", "done": True})
         put(dict(_evals_state(root)))

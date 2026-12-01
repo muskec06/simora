@@ -92,3 +92,17 @@ def test_every_task_has_checks_a_reference_and_a_broken_app():
     assert len(tasks) >= 5
     for t in tasks:
         assert t["checks"] and t["reference"]["app"] and t["reference"]["parts"] and t["broken"] and t["prompt"], t["id"]
+
+
+def test_a_cost_limit_stops_before_the_next_run(tmp_path, monkeypatch):
+    calls = []
+
+    async def fake_run(task, model, work, pool):
+        calls.append(task["id"])
+        return {"task": task["id"], "model": "m", "pass": True, "score": 1.0, "seconds": 1, "cost_usd": 0.6,
+                "stats": {"calls": 1, "build_failures": 0}, "checks": [], "transcript": []}
+    monkeypatch.setattr(evals, "run_task", fake_run)
+    tasks = [{"id": f"t{i}", "title": "t", "board": "b", "prompt": "p"} for i in range(4)]
+    m = type("M", (), {"id": "m"})()
+    doc = asyncio.run(evals.run_all([m], tasks, tmp_path, None, say=lambda s: None, max_cost=1.0))
+    assert calls == ["t0", "t1"] and len(doc["results"]) == 2   # 0.6 + 0.6 >= 1.0: no third run

@@ -124,14 +124,27 @@ MODELS = {
     "or:deepseek-v4-pro": {"provider": "openrouter", "name": "deepseek/deepseek-v4-pro", "label": "DeepSeek V4 Pro (OpenRouter)", "price": (0.89, 1.51)},
     "or:glm-5.3": {"provider": "openrouter", "name": "z-ai/glm-5.3", "label": "GLM-5.3 (OpenRouter)", "price": (0.07, 1.4)},
     "or:qwen4-max": {"provider": "openrouter", "name": "qwen/qwen4-max", "label": "Qwen4 Max (OpenRouter)", "price": (1.43, 4.28)},
+    # affordable tool-calling models (OpenRouter list prices on 2026-12-01, USD per million tokens in/out)
+    "or:claude-haiku-5.5": {"provider": "openrouter", "name": "anthropic/claude-haiku-5.5", "label": "Claude Haiku 5.5 (OpenRouter)", "price": (0.1, 0.5), "set": "affordable"},
+    "or:gpt-6-luna": {"provider": "openrouter", "name": "openai/gpt-6-luna", "label": "GPT-6 Luna (OpenRouter)", "price": (0.1, 0.5), "set": "affordable"},
+    "or:deepseek-v4-flash": {"provider": "openrouter", "name": "deepseek/deepseek-v4-flash", "label": "DeepSeek V4 Flash (OpenRouter)", "price": (0.09, 0.18), "set": "affordable"},
+    "or:deepseek-v4.1-flash": {"provider": "openrouter", "name": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (OpenRouter)", "price": (0.051, 0.567), "set": "affordable"},
+    "or:glm-5.3-flash": {"provider": "openrouter", "name": "z-ai/glm-5.3-flash", "label": "GLM-5.3 Flash (OpenRouter)", "price": (0.036, 0.081), "set": "affordable"},
+    "or:qwen3-coder-next": {"provider": "openrouter", "name": "qwen/qwen3-coder-next", "label": "Qwen3 Coder Next (OpenRouter)", "price": (0.12, 0.8), "set": "affordable"},
+    "or:qwen3.8-flash": {"provider": "openrouter", "name": "qwen/qwen3.8-flash", "label": "Qwen3.8 Flash (OpenRouter)", "price": (0.15, 0.47), "set": "affordable"},
+    "or:minimax-m3": {"provider": "openrouter", "name": "minimax/minimax-m3", "label": "MiniMax M3 (OpenRouter)", "price": (0.3, 1.2), "set": "affordable"},
+    "or:mimo-v2.6-flash": {"provider": "openrouter", "name": "xiaomi/mimo-v2.6-flash", "label": "MiMo V2.6 Flash (OpenRouter)", "price": (0.14, 0.28), "set": "affordable"},
 }
+# The affordable set also takes these two mid-priced models as yardsticks.
+for _k in ("or:glm-5.3", "or:deepseek-v4-pro"):
+    MODELS[_k]["set"] = "affordable"
 
 
 def available_models(env=None) -> list:
     """The models whose provider has a key in the environment, in MODELS order."""
     env = os.environ if env is None else env
-    return [{"id": k, "label": m["label"], "provider": m["provider"]} for k, m in MODELS.items()
-            if env.get(PROVIDERS[m["provider"]]["key"])]
+    return [{"id": k, "label": m["label"], "provider": m["provider"], "price": list(m["price"]), "set": m.get("set")}
+            for k, m in MODELS.items() if env.get(PROVIDERS[m["provider"]]["key"])]
 
 
 def _post(url: str, body: dict, headers: dict) -> dict:
@@ -179,6 +192,8 @@ class OpenAIModel:
                 for b in c:
                     if b["type"] == "reasoning":
                         msg["reasoning_content"] = b["text"]
+                        if b.get("details"):
+                            msg["reasoning_details"] = b["details"]   # OpenRouter: continue the same reasoning
                 out.append(msg)
             else:
                 for b in c:
@@ -192,8 +207,9 @@ class OpenAIModel:
     def from_openai(r: dict) -> dict:
         msg = (r.get("choices") or [{}])[0].get("message") or {}
         content = []
-        if msg.get("reasoning_content"):
-            content.append({"type": "reasoning", "text": msg["reasoning_content"]})
+        reasoning = msg.get("reasoning_content") or msg.get("reasoning")
+        if reasoning or msg.get("reasoning_details"):
+            content.append({"type": "reasoning", "text": reasoning or "", **({"details": msg["reasoning_details"]} if msg.get("reasoning_details") else {})})
         if msg.get("content"):
             content.append({"type": "text", "text": msg["content"]})
         for tc in msg.get("tool_calls") or []:
@@ -203,8 +219,10 @@ class OpenAIModel:
                 args = {"_bad_json": tc["function"].get("arguments")}
             content.append({"type": "tool_use", "id": tc["id"], "name": tc["function"]["name"], "input": args})
         u = r.get("usage") or {}
-        return {"content": content, "stop_reason": "tool_use" if msg.get("tool_calls") else "end_turn",
-                "usage": {"input": u.get("prompt_tokens", 0), "output": u.get("completion_tokens", 0)}}
+        usage = {"input": u.get("prompt_tokens", 0), "output": u.get("completion_tokens", 0)}
+        if isinstance(u.get("cost"), (int, float)):   # OpenRouter's own charge for this call (USD)
+            usage["cost"] = u["cost"]
+        return {"content": content, "stop_reason": "tool_use" if msg.get("tool_calls") else "end_turn", "usage": usage}
 
     def __call__(self, messages: list) -> dict:
         tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
@@ -226,7 +244,7 @@ def make_model(model_id: str, env=None):
     if p["kind"] == "anthropic":
         client = AnthropicModel(key, m["name"], p["url"])
     else:
-        client = OpenAIModel(key, m["name"], p["url"])
+        client = OpenAIModel(key, m["name"], p["url"], {"usage": {"include": True}} if m["provider"] == "openrouter" else None)
     client.id = model_id
     return client
 
@@ -282,6 +300,8 @@ class Agent:
             self.stats["calls"] += 1
             self.stats["input"] += u.get("input", 0)
             self.stats["output"] += u.get("output", 0)
+            if "cost" in u:
+                self.stats["cost"] = round(self.stats.get("cost", 0) + u["cost"], 6)
             self.messages.append({"role": "assistant", "content": content})
             for c in content:
                 if c["type"] == "text" and c["text"].strip():

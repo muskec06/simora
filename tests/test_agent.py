@@ -95,3 +95,16 @@ def test_openai_model_posts_with_bearer_key_and_tools():
     srv.server_close()
     assert seen["auth"] == "Bearer k" and seen["body"]["model"] == "kimi-k3"
     assert len(seen["body"]["tools"]) == len(TOOLS) and r["content"] == [{"type": "text", "text": "hi"}]
+
+
+def test_openrouter_reasoning_details_and_cost_are_kept():
+    from simora.agent import OpenAIModel, make_model
+    r = OpenAIModel.from_openai({"choices": [{"message": {"reasoning": "plan", "reasoning_details": [{"type": "reasoning.text", "text": "plan"}],
+                                                          "tool_calls": [{"id": "c", "type": "function", "function": {"name": "wire", "arguments": "{}"}}]}}],
+                                 "usage": {"prompt_tokens": 5, "completion_tokens": 2, "cost": 0.0012}})
+    assert r["usage"] == {"input": 5, "output": 2, "cost": 0.0012}
+    back = OpenAIModel.to_openai([{"role": "assistant", "content": r["content"]}])[1]
+    assert back["reasoning_details"] == [{"type": "reasoning.text", "text": "plan"}] and back["reasoning_content"] == "plan"
+    m = make_model("or:deepseek-v4-flash", {"OPENROUTER_API_KEY": "k"})
+    assert m.extra == {"usage": {"include": True}} and m.model == "deepseek/deepseek-v4-flash"
+    assert make_model("kimi-k3", {"MOONSHOT_API_KEY": "k"}).extra == {}   # twin: only OpenRouter reports cost

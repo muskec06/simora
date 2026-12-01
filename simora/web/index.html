@@ -277,6 +277,9 @@ canvas.sig { width: 100%; height: 100%; display: block; }
 .evcfg label.off { color: var(--faint); cursor: default; }
 .evcfg .note { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 0 0 12px; }
 .evcfg code { font: 11.5px var(--mono); color: var(--text); background: var(--well); padding: 1px 5px; border-radius: 3px; }
+.evcfg .budget { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; margin: 0 0 12px; padding: 0; cursor: default; }
+.evcfg .budget:hover { background: none; }
+.evcfg .budget input { width: 5em; height: 28px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); padding: 0 6px; font: 12px var(--mono); }
 .evlog { font: 11.5px/1.55 var(--mono); color: var(--muted); white-space: pre-wrap; max-height: 220px; overflow: auto; background: var(--well); border: 1px solid var(--line); border-radius: 5px; padding: 8px; margin-top: 10px; }
 .evmain { overflow: auto; }
 .board-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -459,6 +462,7 @@ footer .right { margin-left: auto; }
         <p class="note">Each model gets the same requests in the assistant. The simulator grades the result: it drives the parts the model chose and reads the pins and the serial output.</p>
         <h3>Models</h3><div class="opts" id="evModels"></div>
         <h3>Tasks</h3><div class="opts" id="evTasks"></div>
+        <label class="budget">Stop after <input type="number" id="evMax" min="0.1" max="50" step="0.5" value="3"> USD spent</label>
         <button class="btn primary" id="evRun">Run evaluation</button>
         <div class="evlog hidden" id="evLog"></div>
       </div></section>
@@ -1466,7 +1470,8 @@ $("railEval").onclick = () => showEval($("evalView").classList.contains("hidden"
 function evalState(m) {
   ev.state = m;
   const models = m.models || [];
-  $("evModels").innerHTML = models.length ? models.map(x => `<label><input type="checkbox" value="${esc(x.id)}" checked> ${esc(x.label)}<small>${esc(x.provider)}</small></label>`).join("")
+  const pick = models.some(x => x.set === "affordable") ? (x) => x.set === "affordable" : () => true;   // the low-priced set first
+  $("evModels").innerHTML = models.length ? models.map(x => `<label title="USD per million tokens, in / out"><input type="checkbox" value="${esc(x.id)}"${pick(x) ? " checked" : ""}> ${esc(x.label.replace(" (OpenRouter)", ""))}<small>$${x.price[0]} / $${x.price[1]}</small></label>`).join("")
     : '<p class="note">No model key on this server. Start <code>simora app</code> with ANTHROPIC_API_KEY, MOONSHOT_API_KEY or OPENROUTER_API_KEY set (any of them); the page never sees the keys.</p>';
   $("evTasks").innerHTML = (m.tasks || []).map(x => `<label><input type="checkbox" value="${esc(x.id)}" checked> ${esc(x.title)}<small>${esc(x.board)}</small></label>`).join("");
   $("evRun").disabled = !models.length || ev.running;
@@ -1478,7 +1483,7 @@ $("evRun").onclick = () => {
   if (!models.length || !tasks.length) return;
   ev.running = true; $("evRun").disabled = true; $("evLog").classList.remove("hidden");
   $("evLog").textContent = `${models.length} model(s) × ${tasks.length} task(s): each run builds and simulates, so this takes minutes.\n`;
-  send({ t: "eval_run", models, tasks });
+  send({ t: "eval_run", models, tasks, max_cost: +$("evMax").value || 3 });
 };
 function evalProgress(m) {
   const log = $("evLog"); log.classList.remove("hidden"); log.textContent += m.text + "\n"; log.scrollTop = log.scrollHeight;
@@ -1489,7 +1494,7 @@ function renderEval(doc) {
   const box = $("evResults");
   if (!doc || !(doc.results || []).length) {
     $("evWhen").textContent = "";
-    box.innerHTML = `<div class="evempty">No evaluation has run on this server yet. Choose models and tasks on the left and press Run evaluation, or run <code>simora eval --models claude-sonnet-5-5,kimi-k3</code> in a terminal with the keys set; results appear here either way.</div>`;
+    box.innerHTML = `<div class="evempty">No evaluation has run on this server yet. Choose models and tasks on the left and press Run evaluation, or run <code>simora eval --set affordable --max-cost 3</code> (or <code>--models or:claude-sonnet-5.5,or:kimi-k3</code>) in a terminal with the key set; results appear here either way.</div>`;
     return;
   }
   $("evWhen").textContent = doc.when ? doc.when.replace("T", " ").slice(0, 16) : "";

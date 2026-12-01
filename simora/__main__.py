@@ -57,6 +57,8 @@ def main(argv=None) -> int:
     ev.add_argument("--out", default="eval-results", help="folder for results.json and transcripts")
     ev.add_argument("--selftest", action="store_true", help="no model: each task's reference app must pass, its broken app fail")
     ev.add_argument("--list", action="store_true", help="list models and tasks")
+    ev.add_argument("--set", help="a named model set instead of --models (affordable: low-priced tool-calling models on OpenRouter)")
+    ev.add_argument("--max-cost", type=float, default=3.0, help="stop starting runs once this many USD are spent (default 3)")
     a = ap.parse_args(argv)
     if a.cmd == "eval":
         from . import evals
@@ -64,7 +66,8 @@ def main(argv=None) -> int:
             from .agent import MODELS, PROVIDERS
             import os
             for k, m in MODELS.items():
-                print(f"{k:<24} {m['label']:<34} {PROVIDERS[m['provider']]['key']}{'' if os.environ.get(PROVIDERS[m['provider']]['key']) else '  (no key)'}")
+                print(f"{k:<24} {m['label']:<34} ${m['price'][0]:g}/${m['price'][1]:g} {PROVIDERS[m['provider']]['key']}"
+                      f"{'' if os.environ.get(PROVIDERS[m['provider']]['key']) else '  (no key)'}{'  [' + m['set'] + ']' if m.get('set') else ''}")
             print()
             for t in evals.load_tasks():
                 print(f"{t['id']:<16} {t['board']:<10} {t['title']}")

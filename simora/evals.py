@@ -223,7 +223,10 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
     passed = bool(checks) and all(c["ok"] for c in checks)
     price = MODELS.get(getattr(model, "id", ""), {}).get("price")
     st = agent.stats
-    cost = round((st["input"] * price[0] + st["output"] * price[1]) / 1e6, 4) if price else None
+    if "cost" in st:   # what the provider charged (OpenRouter reports it per call)
+        cost = round(st["cost"], 4)
+    else:
+        cost = round((st["input"] * price[0] + st["output"] * price[1]) / 1e6, 4) if price else None
     return {"task": task["id"], "model": getattr(model, "id", "scripted"), "pass": passed,
             "score": round(sum(c["ok"] for c in checks) / len(task["checks"]), 2) if checks else 0.0,
             "built": bool(built), "board": built.get("board"), "timed_out": timed_out, "seconds": seconds,
@@ -244,11 +247,16 @@ def scripted_build(task: dict, which: str):
     return m
 
 
-async def run_all(models: list, tasks: list, out: Path, pool, say=print) -> dict:
+async def run_all(models: list, tasks: list, out: Path, pool, say=print, max_cost: float | None = None) -> dict:
+    """Every model on every task; stops before the next run once the runs so far cost max_cost (USD)."""
     out.mkdir(parents=True, exist_ok=True)
     results = []
     for model in models:
         for task in tasks:
+            spent = sum(r["cost_usd"] or 0 for r in results)
+            if max_cost is not None and spent >= max_cost:
+                say(f"stopped: ${spent:.2f} spent, the limit is ${max_cost:.2f} (--max-cost)")
+                return _write(out, results, tasks)
             mid = getattr(model, "id", "model")
             say(f"{mid} / {task['id']} ...")
             r = await run_task(task, model,
@@ -311,7 +319,10 @@ def main(args) -> int:
         asyncio.run(go())
         print(f"selftest: {sum(results)}/{len(results)} as expected")
         return 0 if all(results) else 1
-    want = args.models.split(",") if args.models else [m["id"] for m in available_models()]
+    if args.set:
+        want = [k for k, m in MODELS.items() if m.get("set") == args.set]
+    else:
+        want = args.models.split(",") if args.models else [m["id"] for m in available_models()]
     models = []
     for mid in want:
         m = make_model(mid)
@@ -323,7 +334,7 @@ def main(args) -> int:
     if not models:
         print("no model to run: set ANTHROPIC_API_KEY, MOONSHOT_API_KEY or OPENROUTER_API_KEY (see simora eval --list)")
         return 2
-    doc = asyncio.run(run_all(models, tasks, out, pool))
+    doc = asyncio.run(run_all(models, tasks, out, pool, max_cost=args.max_cost))
     print("\nmodel                         pass  score   time s   cost $  calls  failed builds")
     for s in doc["summary"]:
         print(f"{s['model']:<28} {s['passed']:>2}/{s['tasks']:<2} {s['score']:>5} {s['seconds']:>8} {s['cost_usd']:>8} {s['calls']:>6} {s['build_failures']:>6}")
