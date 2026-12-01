@@ -382,13 +382,26 @@ function fresh() {
 S = fresh();
 
 // ---------- message application (shared by replay and live) ----------
+const speedWin = [];   // [wall ms, vt] of the last ticks (live): how fast the device runs against the wall clock
+function trackSpeed(vt) {
+  const now = performance.now();
+  if (speedWin.length && vt < speedWin[speedWin.length - 1][1]) speedWin.length = 0;   // a restart
+  speedWin.push([now, vt]);
+  while (speedWin.length > 2 && now - speedWin[0][0] > 5000) speedWin.shift();
+}
+function speedNow() {   // device seconds per wall second over the last 5 s; null until 2 s of ticks
+  if (speedWin.length < 2) return null;
+  const [w0, v0] = speedWin[0], [w1, v1] = speedWin[speedWin.length - 1];
+  return w1 - w0 < 2000 || performance.now() - w1 > 2000 ? null : (v1 - v0) * 1000 / (w1 - w0);
+}
 function apply(m) {
   S.n++;
+  if (m.t === "paused" || m.t === "resumed" || m.t === "woken" || m.t === "hello") speedWin.length = 0;   // a stop is not slowness
   if (m.vt !== undefined && m.t !== "pin" && m.t !== "dac") S.vt = Math.max(S.vt, m.vt);
   switch (m.t) {
     case "capture": showCapture(m); break;
     case "hello": S.hello = m; for (const p of m.parts || []) { S.inputs[p.name] = { ...(p.values || {}) }; } buildParts(); buildBoard(); netBoxes(m); break;
-    case "tick": S.vt = m.vt; S.lag = m.lag_s || 0; break;
+    case "tick": S.vt = m.vt; S.lag = m.lag_s || 0; trackSpeed(m.vt); break;
     case "uart": S.uart.push(m); break;
     case "pin": S.outputs.add(m.pin); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); delete S.pwm[m.pin]; break;
     case "pwm": S.outputs.add(m.pin); S.pwm[m.pin] = m; S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, "pwm", m.duty_pct, m.hz]); break;
@@ -800,7 +813,13 @@ function frame() {
   if (player) player.step();
   if (dirty || player?.playing || mode === "live") {
     $("clock").textContent = S.vt.toFixed(3);
-    const lag = $("lag"); lag.textContent = `lag ${S.lag.toFixed(2)} s`; lag.style.color = S.lag > 0.5 ? "var(--warn)" : "";
+    const lag = $("lag"), sp = mode === "live" ? speedNow() : null;
+    if (sp === null) { lag.textContent = mode === "live" ? "speed —" : `lag ${S.lag.toFixed(2)} s`; lag.style.color = ""; }
+    else {   // live: the speed now, not the total delay since the start (a slow start would show for ever)
+      lag.textContent = `speed ${sp >= 0.995 ? "1.00" : sp.toFixed(2)}×`;
+      lag.style.color = sp < 0.9 ? "var(--warn)" : "";
+      lag.title = `Device time per wall second over the last 5 s. Under 1×: this computer cannot run the board in real time; the page and inputs still work, only slower. Behind the wall clock since the start: ${S.lag.toFixed(1)} s.`;
+    }
     $("msgs").textContent = `${S.n} msgs`;
     buildBoard(); paintBoard(); buildDevices(); paintDevices(); paintSignals(); renderConsole(false); renderEvents(false); syncSliders();
     if (player) $("scrub").value = Math.round(1000 * S.vt / Math.max(0.001, player.duration));
