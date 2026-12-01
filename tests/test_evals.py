@@ -91,7 +91,7 @@ def test_every_task_has_checks_a_reference_and_a_broken_app():
     tasks = evals.load_tasks()
     assert len(tasks) >= 5
     for t in tasks:
-        assert t["checks"] and t["reference"]["app"] and t["reference"]["parts"] and t["broken"] and t["prompt"], t["id"]
+        assert t["checks"] and t["reference"]["app"] and "parts" in t["reference"] and t["broken"] and t["prompt"], t["id"]
 
 
 def test_a_cost_limit_stops_before_the_next_run(tmp_path, monkeypatch):
@@ -106,3 +106,24 @@ def test_a_cost_limit_stops_before_the_next_run(tmp_path, monkeypatch):
     m = type("M", (), {"id": "m"})()
     doc = asyncio.run(evals.run_all([m], tasks, tmp_path, None, say=lambda s: None, max_cost=1.0))
     assert calls == ["t0", "t1"] and len(doc["results"]) == 2   # 0.6 + 0.6 >= 1.0: no third run
+
+
+def test_mqtt_checks_see_the_device_and_not_the_user():
+    sess = FakeSess(toggling)
+    broker = type("B", (), {})()
+    broker.messages = [{"client": "node", "topic": "greenhouse/temp", "payload": "27.5"},
+                       {"client": "user", "topic": "greenhouse/heater", "payload": "on"}]
+    sess.run.services = {"mqtt": broker}
+    ck = evals.Check(FakeBench(sess), [])
+    res = asyncio.run(ck.run([{"mqtt_seen": {"topic": "greenhouse/temp", "payload": r"^27\.5"}},
+                              {"mqtt_seen": {"topic": "greenhouse/heater", "payload": "on"}, "within": 0}]))
+    assert [r["ok"] for r in res] == [True, False]   # twin: the user's own publish does not count
+
+
+def test_modbus_coil_check_reads_what_the_device_wrote():
+    sess = FakeSess(toggling)
+    dev = type("D", (), {"tables": {"coils": {0: 1}}})()
+    sess.run.services = {"modbus": type("M", (), {"devices": {"meter": dev}})()}
+    res = asyncio.run(evals.Check(FakeBench(sess), []).run([{"modbus_coil": {"address": 0, "is": 1}},
+                                                             {"modbus_coil": {"address": 0, "is": 0}}]))
+    assert [r["ok"] for r in res] == [True, False]

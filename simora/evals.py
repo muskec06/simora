@@ -118,6 +118,47 @@ class Check:
             return ok, f"{self.what(c['toggles'])} after 0, 1, 2 presses of {keys[0]}: {trail}"
         if "http" in c:   # {http: {path, reply, status}}: a browser's request to the device's server
             return await self.http(c["http"])
+        if "mqtt_publish" in c:   # {mqtt_publish: {topic, payload}, then: s}: another client on the broker
+            broker = self.sess.run.services.get("mqtt")
+            if not broker:
+                return False, "no MQTT broker in this session (the app starts no network)"
+            self.mark = len(self.sess.run.uart)
+            self.mqtt_mark = len(broker.messages)
+            self.sess.mqtt(c["mqtt_publish"]["topic"], str(c["mqtt_publish"]["payload"]))
+            await self.wait(c.get("then", 1.0))
+            return True, f"published {c['mqtt_publish']['payload']!r} on {c['mqtt_publish']['topic']}"
+        if "mqtt_seen" in c:   # {mqtt_seen: {topic, payload}, within: s}: the device published it (since the last input)
+            broker = self.sess.run.services.get("mqtt")
+            if not broker:
+                return False, "no MQTT broker in this session (the app starts no network)"
+            q, waited = c["mqtt_seen"], 0.0
+            while True:
+                hit = next((m for m in broker.messages[getattr(self, "mqtt_mark", 0):]
+                            if m["client"] != "user" and re.fullmatch(q["topic"], m["topic"])
+                            and re.search(q.get("payload", ""), str(m["payload"]))), None)
+                if hit or waited >= c.get("within", 5):
+                    break
+                await self.wait(0.5)
+                waited += 0.5
+            if hit:
+                return True, f"device published {hit['payload']!r} on {hit['topic']}"
+            seen = sorted({m["topic"] for m in broker.messages if m["client"] != "user"})
+            return False, f"no publish on {q['topic']} matching /{q.get('payload', '')}/ (device topics: {', '.join(seen) or 'none'})"
+        if "modbus_set" in c:   # {modbus_set: {table, start, values}}: what the meter measures now
+            if "modbus" not in self.sess.run.services:
+                return False, "no Modbus bus in this session"
+            dev = sorted(self.sess.run.services["modbus"].devices)[0]
+            s = c["modbus_set"]
+            self.mark = len(self.sess.run.uart)
+            self.sess.modbus(dev, s["table"], s["start"], s["values"])
+            await self.wait(c.get("then", 2.0))
+            return True, f"meter {s['table']} {s['start']} = {s['values']}"
+        if "modbus_coil" in c:   # {modbus_coil: {address, is: 0/1}}: what the device wrote to the meter
+            if "modbus" not in self.sess.run.services:
+                return False, "no Modbus bus in this session"
+            dev = self.sess.run.services["modbus"].devices[sorted(self.sess.run.services["modbus"].devices)[0]]
+            got = dev.tables["coils"].get(int(c["modbus_coil"]["address"]))
+            return got == int(c["modbus_coil"]["is"]), f"meter coil {c['modbus_coil']['address']} is {got}"
         if "serial" in c:
             rx = re.compile(c["serial"], re.I)
             lines = self._serial(since_mark=not c.get("anywhere"))
@@ -230,19 +271,21 @@ def scripted_build(task: dict, which: str):
 async def run_all(models: list, tasks: list, out: Path, pool, say=print, max_cost: float | None = None) -> dict:
     """Every model on every task; stops before the next run once the runs so far cost max_cost (USD)."""
     out.mkdir(parents=True, exist_ok=True)
-    results = []
+    results, runs = [], {}
     for model in models:
         for task in tasks:
+            mid = getattr(model, "id", "model")
+            n = runs[(mid, task["id"])] = runs.get((mid, task["id"]), 0) + 1   # --repeat: the run's number
             spent = sum(r["cost_usd"] or 0 for r in results)
             if max_cost is not None and spent >= max_cost:
                 say(f"stopped: ${spent:.2f} spent, the limit is ${max_cost:.2f} (--max-cost)")
                 return _write(out, results, tasks)
-            mid = getattr(model, "id", "model")
-            say(f"{mid} / {task['id']} ...")
+            say(f"{mid} / {task['id']}{f' (run {n})' if n > 1 else ''} ...")
             r = await run_task(task, model,
                                out / "work" / f"{mid.replace('/', '_').replace(':', '_')}-{task['id']}", pool)
+            r["run"] = n
             (out / "transcripts").mkdir(exist_ok=True)
-            (out / "transcripts" / f"{r['model'].replace('/', '_').replace(':', '_')}-{task['id']}.json").write_text(json.dumps(r, indent=1))
+            (out / "transcripts" / f"{r['model'].replace('/', '_').replace(':', '_')}-{task['id']}{f'-{n}' if n > 1 else ''}.json").write_text(json.dumps(r, indent=1))
             results.append({k: v for k, v in r.items() if k != "transcript"})
             say(f"  {'PASS' if r['pass'] else 'FAIL'} score {r['score']} in {r['seconds']} s, "
                 f"{r['stats']['calls']} calls, {r['stats']['build_failures']} failed builds, cost {r['cost_usd']}")
@@ -271,7 +314,8 @@ def summary(results: list) -> list:
 
 def _write(out: Path, results: list, tasks: list) -> dict:
     doc = {"format": 1, "when": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "summary": summary(results),
-           "tasks": [{"id": t["id"], "title": t["title"], "board": t["board"], "prompt": t["prompt"].strip()} for t in tasks],
+           "tasks": list({t["id"]: {"id": t["id"], "title": t["title"], "board": t["board"], "prompt": t["prompt"].strip()}
+                          for t in tasks}.values()),
            "results": results}
     (out / "results.json").write_text(json.dumps(doc, indent=1))
     return doc
@@ -314,7 +358,7 @@ def main(args) -> int:
     if not models:
         print("no model to run: set ANTHROPIC_API_KEY, MOONSHOT_API_KEY or OPENROUTER_API_KEY (see simora eval --list)")
         return 2
-    doc = asyncio.run(run_all(models, tasks, out, pool, max_cost=args.max_cost))
+    doc = asyncio.run(run_all(models, tasks * max(1, args.repeat), out, pool, max_cost=args.max_cost))
     print("\nmodel                         pass  score   time s   cost $  calls  failed builds")
     for s in doc["summary"]:
         print(f"{s['model']:<28} {s['passed']:>2}/{s['tasks']:<2} {s['score']:>5} {s['seconds']:>8} {s['cost_usd']:>8} {s['calls']:>6} {s['build_failures']:>6}")

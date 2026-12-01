@@ -63,6 +63,7 @@ def main(argv=None) -> int:
     ev.add_argument("--list", action="store_true", help="list models and tasks")
     ev.add_argument("--set", help="a named model set instead of --models (affordable: low-priced tool-calling models on OpenRouter)")
     ev.add_argument("--max-cost", type=float, default=3.0, help="stop starting runs once this many USD are spent (default 3)")
+    ev.add_argument("--repeat", type=int, default=1, help="run every task this many times per model (models vary run to run)")
     a = ap.parse_args(argv)
     if a.cmd == "eval":
         from . import evals

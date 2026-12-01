@@ -506,7 +506,8 @@ class Bench:
                 "industrial": {
                     "can": (b["board"]["engine"] == "qemu" or b["board"].get("platform") in CAN_PLATFORMS) and
                            "vr::Can on a vr::CanBus{N, tx, rx} in app.cpp: the user's page is the other node",
-                    "modbus": "vr::modbus::Master over vr::Rs485 on a vr::Uart with a vr::UartBus{N, tx, rx} in app.cpp: "
+                    "modbus": "vr::modbus::Master over vr::Rs485{uart, pins::RS485_DE} on vr::Uart uart{pins::UART_RS485, 9600} "
+                              "(pins.h has both when the app includes verino_modbus.h): "
                               "an energy meter answers as unit 1 (input 0 voltage 0.1 V, input 1 frequency 0.1 Hz, "
                               "holding 16 sample period ms, coil 0 alarm); the user changes its registers"}}
 
@@ -597,6 +598,45 @@ class Bench:
         if not self.sess:
             return "error: no session running"
         return await self.device_http(path, method.upper(), body)
+
+    async def tool_mqtt_publish(self, topic: str, payload: str):
+        if not self.sess:
+            return "error: no session running"
+        broker = self.sess.run.services.get("mqtt")
+        if not broker:
+            return "error: no MQTT broker in this session (the app starts no network)"
+        mark = len(broker.messages)
+        self.sess.mqtt(topic, str(payload))
+        lines = await self.wait_vt(1.5)
+        return {"serial_next_1.5s": lines, "device_published": [
+            {"topic": m["topic"], "payload": str(m["payload"])[:200]} for m in broker.messages[mark:] if m["client"] != "user"][-20:]}
+
+    async def tool_mqtt_messages(self, last: int = 20):
+        if not self.sess:
+            return "error: no session running"
+        broker = self.sess.run.services.get("mqtt")
+        if not broker:
+            return "error: no MQTT broker in this session (the app starts no network)"
+        return [{"at_s": round(m["at_s"], 2), "client": m["client"], "topic": m["topic"], "payload": str(m["payload"])[:200]}
+                for m in broker.messages[-int(last):]]
+
+    async def tool_modbus_set(self, table: str, start: int, values: list):
+        if not self.sess:
+            return "error: no session running"
+        mb = self.sess.run.services.get("modbus")
+        if not mb:
+            return "error: no Modbus bus in this session"
+        self.sess.modbus(sorted(mb.devices)[0], table, int(start), values)
+        return {"serial_next_2s": await self.wait_vt(2.0)}
+
+    async def tool_modbus_read(self, table: str, start: int = 0, count: int = 8):
+        if not self.sess:
+            return "error: no session running"
+        mb = self.sess.run.services.get("modbus")
+        if not mb:
+            return "error: no Modbus bus in this session"
+        dev = mb.devices[sorted(mb.devices)[0]]
+        return {str(a): dev.tables[table].get(a) for a in range(int(start), int(start) + int(count))}
 
     async def tool_read_serial(self, lines: int = 30):
         if not self.sess:

@@ -1512,15 +1512,16 @@ function renderEval(doc) {
   for (const s of sum) {
     h += `<div class="hd">${esc(label(s.model))}</div>`;
     for (const t of tasks) {
-      const r = res.find(x => x.model === s.model && x.task === t.id);
-      h += !r ? `<div class="cell">—</div>` : `<div class="cell ${r.pass ? "pass" : "fail"}" data-r="${esc(s.model)}|${esc(t.id)}" title="${r.pass ? "passed" : "failed"}, ${pct(r.score)} of the checks">${r.pass ? "pass" : "fail"} · ${pct(r.score)}</div>`;
+      const rs = res.filter(x => x.model === s.model && x.task === t.id), r = rs.find(x => !x.pass) || rs[0];
+      const ok = rs.filter(x => x.pass).length, txt = rs.length > 1 ? `${ok} / ${rs.length} runs` : `${r?.pass ? "pass" : "fail"} · ${pct(r?.score || 0)}`;
+      h += !r ? `<div class="cell">—</div>` : `<div class="cell ${ok === rs.length ? "pass" : "fail"}" data-r="${esc(s.model)}|${esc(t.id)}" title="${ok} of ${rs.length} run(s) passed; the details show ${rs.length > 1 && ok < rs.length ? "a failed run" : "the run"}">${txt}</div>`;
     }
   }
   h += `</div><div class="evdetail hidden" id="evDetail"></div>`;
   box.innerHTML = h;
   for (const c of box.querySelectorAll(".cell[data-r]")) c.onclick = () => {
     for (const o of box.querySelectorAll(".cell.sel")) o.classList.remove("sel"); c.classList.add("sel");
-    const [mid, tid] = c.dataset.r.split("|"), r = res.find(x => x.model === mid && x.task === tid), t = tasks.find(x => x.id === tid);
+    const [mid, tid] = c.dataset.r.split("|"), rs = res.filter(x => x.model === mid && x.task === tid), r = rs.find(x => !x.pass) || rs[0], t = tasks.find(x => x.id === tid);
     const d = $("evDetail"); d.classList.remove("hidden");
     d.innerHTML = `<h4>${esc(label(mid))} on “${esc(t.title)}”</h4>
       <p class="hint" style="margin:0 0 10px">${esc(t.prompt)}</p>

@@ -9,6 +9,7 @@ so build_and_run also takes `actions` that run on the device before it is stoppe
   {"part_input": {"part": "pot", "value": 0.25}}                    a button, PIR, pot or LDR
   {"press": "PA0"}                                                   a button on a pin
   {"http": {"path": "/api/temp"}}                                    a browser's request to the device's server
+  {"mqtt_publish": {...}}, {"modbus_set": {...}}, ...                any other tool, with its arguments
   {"wait": 2}                                                        let the firmware run
 
 and returns the serial lines after each one. The answer is JSON on stdout; every call is appended to
@@ -64,6 +65,10 @@ async def call(name: str, args: dict, work: Path) -> object:
                     continue
                 elif "press" in act:
                     lines = (await bench.tool_press(act["press"]))["serial_next_1s"]
+                elif len(act) == 1 and hasattr(bench, "tool_" + next(iter(act))):   # any assistant tool
+                    k = next(iter(act))
+                    done.append({"action": act, "answer": await getattr(bench, "tool_" + k)(**(act[k] or {}))})
+                    continue
                 else:
                     lines = [f"error: unknown action {act}"]
                 done.append({"action": act, "serial": lines})

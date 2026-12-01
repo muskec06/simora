@@ -1,0 +1,70 @@
+title: Modbus energy meter with an alarm coil
+board: blackpill
+prompt: |
+  Read the energy meter on the RS-485 bus (Modbus RTU, unit 1: input register 0 is the voltage in 0.1 V,
+  input register 1 the frequency in 0.1 Hz) once a second and print both, like "230.5 V 50.0 Hz". Switch the
+  meter's alarm (coil 0) on when the voltage goes above 250.0 V and off again only when it drops below 245.0 V.
+checks:
+  - wait: 3
+  - modbus_set: {table: input, start: 0, values: [2305, 500]}
+    then: 2.5
+  - serial: '230\.5\s*V'
+  - modbus_coil: {address: 0, is: 0}
+  - modbus_set: {table: input, start: 0, values: [2555, 500]}
+    then: 2.5
+  - modbus_coil: {address: 0, is: 1}
+  - modbus_set: {table: input, start: 0, values: [2480, 500]}
+    then: 2.5
+  - modbus_coil: {address: 0, is: 1}
+  - modbus_set: {table: input, start: 0, values: [2400, 500]}
+    then: 2.5
+  - modbus_coil: {address: 0, is: 0}
+reference:
+  parts: []
+  app: |
+    #include <verino.h>
+    #include <verino_modbus.h>
+    #include "pins.h"
+    namespace {
+    vr::Uart uart{pins::UART_RS485, 9600};
+    vr::Rs485 bus{uart, pins::RS485_DE};
+    vr::modbus::Master mb{bus};
+    }  // namespace
+    VR_APP() {
+      bool alarm = false;
+      vr::Every every{1000};
+      for (;;) {
+        if (every) {
+          uint16_t v[2];
+          if (mb.read_input(1, 0, 2, v) == vr::Err::Ok) {
+            vr::log::info("%u.%u V %u.%u Hz", v[0] / 10, v[0] % 10, v[1] / 10, v[1] % 10);
+            const bool want = alarm ? v[0] >= 2450 : v[0] > 2500;
+            if (want != alarm && mb.write_coil(1, 0, want) == vr::Err::Ok) alarm = want;
+          }
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: one threshold at 250 V, no hysteresis.
+broken: |
+  #include <verino.h>
+  #include <verino_modbus.h>
+  #include "pins.h"
+  namespace {
+  vr::Uart uart{pins::UART_RS485, 9600};
+  vr::Rs485 bus{uart, pins::RS485_DE};
+  vr::modbus::Master mb{bus};
+  }  // namespace
+  VR_APP() {
+    vr::Every every{1000};
+    for (;;) {
+      if (every) {
+        uint16_t v[2];
+        if (mb.read_input(1, 0, 2, v) == vr::Err::Ok) {
+          vr::log::info("%u.%u V %u.%u Hz", v[0] / 10, v[0] % 10, v[1] / 10, v[1] % 10);
+          mb.write_coil(1, 0, v[0] > 2500);
+        }
+      }
+      vr::delay_ms(5);
+    }
+  }

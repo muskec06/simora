@@ -38,6 +38,14 @@ Declare every Verino object (buses, pins, AnalogIn, Pwm, drivers, servers) at fi
   Ws2812<N> strip{pin}; strip.set(i, Rgb{r, g, b}); strip.show();   (ESP32 boards only)
 STM32 pins are numbers: port * 16 + n (PA0 = 0, PB7 = 23, PC13 = 45). ESP32 pins are GPIO numbers.
 Use the driver's own API exactly: call driver_api(name) before using a driver you have not read.
+MQTT (network boards): #include <verino_mqtt.h>; vr::net::Mqtt mqtt; vr::net::Mqtt::Options opt; opt.client_id = "x";
+  mqtt.connect("10.0.2.100", 1883, opt) (the session's broker) -> vr::Err; mqtt.subscribe(topic, 1);
+  mqtt.on_message(fn) with void fn(const char* topic, const uint8_t* data, size_t n) (data is not NUL-terminated);
+  mqtt.publish(topic, text, qos = 0, retain = false); mqtt.poll() in the loop while mqtt.connected(), connect again if not.
+Modbus RTU master (boards with an RS-485 bus, see board_info): #include <verino_modbus.h>;
+  vr::Uart uart{pins::UART_RS485, 9600}; vr::Rs485 bus{uart, pins::RS485_DE}; vr::modbus::Master mb{bus};
+  mb.read_input(unit, addr, count, uint16_t* out), read_holding(...), write_register(unit, addr, v), write_coil(unit, addr, on)
+  -> vr::Err (Ok, Timeout, Nack). pins.h gets UART_RS485 and RS485_DE when the app includes verino_modbus.h.
 Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the simulator gives Ethernet; define
   both as "" with #ifndef); on an STM32 board add the part {name: eth, model: w5500}, then
   vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
@@ -97,6 +105,16 @@ TOOLS = [
     {"name": "http", "description": "A browser's request to the web server on the running device (port 80): status and body. Use it to check pages and APIs the app serves.",
      "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "method": {"type": "string", "default": "GET"},
                                                        "body": {"type": "string"}}, "required": ["path"]}},
+    {"name": "mqtt_publish", "description": "Publish on the session's MQTT broker as another client; returns what the device printed and published in the next 1.5 s.",
+     "input_schema": {"type": "object", "properties": {"topic": {"type": "string"}, "payload": {"type": "string"}}, "required": ["topic", "payload"]}},
+    {"name": "mqtt_messages", "description": "The broker's last messages (who published what on which topic).",
+     "input_schema": {"type": "object", "properties": {"last": {"type": "integer", "default": 20}}}},
+    {"name": "modbus_set", "description": "Change the Modbus meter's registers or bits (table input, holding, coils or discrete); returns the next 2 s of serial.",
+     "input_schema": {"type": "object", "properties": {"table": {"type": "string"}, "start": {"type": "integer"},
+                                                       "values": {"type": "array", "items": {"type": "integer"}}}, "required": ["table", "start", "values"]}},
+    {"name": "modbus_read", "description": "Read the Modbus meter's table (e.g. the coils the device wrote).",
+     "input_schema": {"type": "object", "properties": {"table": {"type": "string"}, "start": {"type": "integer"}, "count": {"type": "integer"}},
+                      "required": ["table"]}},
     {"name": "read_serial", "description": "The last lines the firmware printed.",
      "input_schema": {"type": "object", "properties": {"lines": {"type": "integer"}}}},
 ]
