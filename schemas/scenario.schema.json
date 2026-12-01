@@ -407,11 +407,49 @@
         },
         "request": {
           "type": "object",
-          "required": [
-            "http"
-          ],
+          "minProperties": 1,
+          "maxProperties": 1,
           "additionalProperties": false,
           "properties": {
+            "ws": {
+              "type": "object",
+              "required": [
+                "port",
+                "path"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "port": {
+                  "type": "integer",
+                  "description": "a port the board lists under serve"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "send": {
+                  "oneOf": [
+                    {"type": "string"},
+                    {"type": "array", "items": {"type": "string"}}
+                  ],
+                  "description": "text message(s) the host sends after the handshake, in order"
+                },
+                "reply": {
+                  "type": "string",
+                  "description": "regular expression a text message from the device must match (the step reads messages until one does)"
+                },
+                "status": {
+                  "type": "integer",
+                  "description": "expected HTTP status of the upgrade instead of 101 (e.g. 503 when the device's WebSocket slots are full); the step then passes on that status"
+                },
+                "within": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "description": "give up after this much virtual time (default 5s)"
+                }
+              }
+            },
             "http": {
               "type": "object",
               "required": [
@@ -452,7 +490,7 @@
               }
             }
           },
-          "description": "request to a server on the device (HTTP, through the board's serve ports); the step passes on the expected reply"
+          "description": "request to a server on the device through the board's serve ports: http (one request) or ws (a WebSocket: handshake checked, messages sent, one reply matched, then closed); the step passes on the expected reply"
         },
         "hibernate": {
           "const": true,

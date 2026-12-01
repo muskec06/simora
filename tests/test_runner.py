@@ -1,4 +1,5 @@
 """Runner logic without an engine: durations, step names, expectations and hints."""
+import re
 import sys
 from pathlib import Path
 
@@ -66,3 +67,55 @@ def test_http_response_ends_at_content_length():
     assert not _http_complete(head + b'{"led":')             # twin: body not all there yet
     assert not _http_complete(b"HTTP/1.0 200 OK\r\n\r\nno length")   # no Content-Length: read to the close
     assert not _http_complete(b"HTTP/1.1 200 OK\r\nContent-Le")
+
+
+def _ws_test_server(behaviour):
+    """One connection: answers the upgrade as `behaviour` says, echoes one text message upper-cased."""
+    import base64
+    import hashlib
+    import socket as so
+    import threading
+    srv = so.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def run():
+        c, _ = srv.accept()
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += c.recv(1)
+        key = re.search(rb"Sec-WebSocket-Key: (\S+)", head).group(1)
+        if behaviour == "busy":
+            c.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n")
+            return c.close()
+        acc = base64.b64encode(hashlib.sha1(key + (b"x" if behaviour == "bad-key" else b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11")).digest())
+        c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acc + b"\r\n\r\n")
+        h = c.recv(2)
+        n = h[1] & 0x7F
+        mask = c.recv(4)
+        data = bytes(b ^ mask[i & 3] for i, b in enumerate(c.recv(n)))
+        c.sendall(bytes([0x81, 5]) + b"hello")                 # a message that does not match first
+        reply = data.upper()
+        c.sendall(bytes([0x81, len(reply)]) + reply)
+        c.recv(16)                                             # the client's close
+        c.close()
+    threading.Thread(target=run, daemon=True).start()
+    return srv
+
+
+def test_ws_session_handshake_send_and_match():
+    import socket as so
+    import threading
+    from simora.runner import _ws_session
+    for behaviour in ("ok", "bad-key", "busy"):
+        srv = _ws_test_server(behaviour)
+        msgs = []
+        with so.create_connection(srv.getsockname(), timeout=3) as c:
+            out = _ws_session(c, "/ws", ["led:1"], re.compile("LED:1"), msgs, threading.Event())
+        srv.close()
+        if behaviour == "ok":
+            assert out["status"] == 101 and out["accept_ok"] and out["matched"] == "LED:1" and msgs == ["hello", "LED:1"]
+        elif behaviour == "bad-key":   # twin: the accept key does not belong to the request's key
+            assert out["status"] == 101 and not out["accept_ok"]
+        else:                          # twin: the device's slots are full
+            assert out["status"] == 503 and "accept_ok" not in out

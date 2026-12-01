@@ -227,9 +227,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 problems.append(f"steps[{i}]: pin {n!r} is not a pin of a {board.get('engine')} board "
                                 f"({example(board.get('engine'))})")
         if "request" in st:
-            h = st["request"]["http"]
+            h = st["request"].get("http") or st["request"].get("ws")
             if h["port"] not in board.get("serve", []):
-                problems.append(f"steps[{i}].request.http.port: {h['port']} is not in board.serve "
+                problems.append(f"steps[{i}].request.{next(iter(st['request']))}.port: {h['port']} is not in board.serve "
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
         if "analog" in st:
             from .engines.renode import adc_channel
