@@ -176,7 +176,7 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
     async def tracked(board, app_cpp, parts, web=None):   # the checks need the parts of the last good build
         res = await orig(board, app_cpp, parts, web)
         if res.get("ok"):
-            built.update(board=board, app=app_cpp, parts=parts)
+            built.update(board=board, app=app_cpp, parts=parts, web=web or {})
         return res
     bench.tool_build_and_run = tracked
     agent = Agent(bench, model, rec)
@@ -189,8 +189,15 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
         timed_out = True
     seconds = round(time.monotonic() - t0, 1)
     checks = []
-    if bench.sess and built:
-        checks = await Check(bench, built["parts"]).run(task["checks"])
+    if built:   # grade a fresh start of the last good build, not the session the model left (inputs it set)
+        files = {"src/app.cpp": built["app"], **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v
+                                                 for k, v in built["web"].items()}}
+        fresh = await bench.build_run(built["board"], files, built["parts"])
+        if fresh.get("ok") and bench.sess:
+            await bench.wait_vt(1.5)   # past boot, as the model's own session was
+            checks = await Check(bench, built["parts"]).run(task["checks"])
+        else:
+            checks = [{"check": "fresh start", "ok": False, "detail": f"the last good build did not start again: {fresh.get('error') or fresh}"}]
     await bench.stop_session()
     passed = bool(checks) and all(c["ok"] for c in checks)
     price = MODELS.get(getattr(model, "id", ""), {}).get("price")
@@ -203,6 +210,7 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
             "score": round(sum(c["ok"] for c in checks) / len(task["checks"]), 2) if checks else 0.0,
             "built": bool(built), "board": built.get("board"), "timed_out": timed_out, "seconds": seconds,
             "stats": st, "cost_usd": cost, "checks": checks, "app": built.get("app"), "parts": built.get("parts"),
+            "web": built.get("web") or None,
             "transcript": rec.msgs}
 
 
