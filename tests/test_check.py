@@ -352,3 +352,9 @@ def test_imxrt_adc_pads():
     assert imxrt_adc("GPIO1_IO31") == (2, 4)      # GPIO_AD_B1_15, ADC2 channel 4
     assert imxrt_adc("GPIO1_IO00") is None
     assert imxrt_adc("GPIO2_IO27") is None
+
+
+def test_psram_board_fields():
+    assert schema_problems({"engine": "qemu", "machine": "esp32s3", "psram_mb": 8, "psram_octal": True}, "board") == []
+    assert schema_problems({"engine": "qemu", "machine": "esp32", "psram_mb": 4}, "board") == []
+    assert schema_problems({"engine": "qemu", "machine": "esp32", "psram_mb": 3}, "board")   # twin: not a PSRAM size

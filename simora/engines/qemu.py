@@ -147,6 +147,14 @@ class Qemu:
         for n in range(1, max(links, default=0) + 1):
             args += (["-chardev", f"socket,id=tzuart{n},host=127.0.0.1,port={links[n].port},nodelay=on",
                       "-serial", f"chardev:tzuart{n}"] if n in links else ["-serial", "null"])
+        if board.get("psram_mb"):   # Espressif's SSI PSRAM on SPI1 CS1 (hw/misc/ssi_psram.c)
+            if board.get("machine", "esp32") == "esp32c3":
+                raise EngineError("psram_mb: the ESP32-C3 has no PSRAM interface")
+            args += ["-m", f"{int(board['psram_mb'])}M"]
+            if board.get("psram_octal"):
+                if board.get("machine") != "esp32s3":
+                    raise EngineError("psram_octal: octal PSRAM is an ESP32-S3 option")
+                args += ["-global", "ssi_psram.is_octal=true"]
         if board.get("machine", "esp32") == "esp32":   # the factory MAC in eFuse (Wi-Fi, Ethernet, ESP-NOW)
             efuse = out / "efuse.bin"
             efuse.write_bytes(esp32_efuse_image(board_mac(board)))
