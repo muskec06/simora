@@ -628,8 +628,9 @@ class Run:
                         c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\nContent-Length: {len(body)}\r\n\r\n"
                                    + body).encode())
                         data = b""
-                        while chunk := c.recv(4096):
-                            data += chunk
+                        while not _http_complete(data) and (chunk := c.recv(4096)):
+                            data += chunk   # a server that keeps the connection open (esp_http_server) ends at
+                                            # Content-Length, one that closes it at the close
                     if data:
                         box["raw"] = data
                         return
@@ -795,6 +796,16 @@ class Run:
                     self.advance(QUANTUM)
             results.append(r)
         return results
+
+
+def _http_complete(data: bytes) -> bool:
+    """A whole HTTP response: the head and Content-Length bytes of body (without Content-Length: never, the
+    server ends it by closing)."""
+    head, sep, body = data.partition(b"\r\n\r\n")
+    if not sep:
+        return False
+    m = re.search(rb"(?im)^content-length:\s*(\d+)\s*$", head)
+    return bool(m) and len(body) >= int(m.group(1))
 
 
 def _describe(st: dict) -> str:

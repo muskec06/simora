@@ -57,3 +57,12 @@ def test_monitor_prompt_after_ansi_and_telnet_bytes():
     text = ANSI.sub(b"", raw).decode().replace("\r", "")
     assert PROMPT.search(text) and text.startswith("Renode")
     assert PROMPT.search("x\n(simora) ")
+
+
+def test_http_response_ends_at_content_length():
+    from simora.runner import _http_complete
+    head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n"
+    assert _http_complete(head + b'{"led":true}')            # esp_http_server keeps the socket open: stop here
+    assert not _http_complete(head + b'{"led":')             # twin: body not all there yet
+    assert not _http_complete(b"HTTP/1.0 200 OK\r\n\r\nno length")   # no Content-Length: read to the close
+    assert not _http_complete(b"HTTP/1.1 200 OK\r\nContent-Le")
