@@ -486,6 +486,11 @@
                     "number"
                   ],
                   "description": "give up after this much virtual time (default 5s)"
+                },
+                "gzip": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "send Accept-Encoding: gzip as a browser does (a gzip body is decompressed before reply is matched); false acts as a plain client"
                 }
               }
             }

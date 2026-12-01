@@ -620,12 +620,13 @@ class Run:
         box = {}
         stop = threading.Event()
         method, path, body = q.get("method", "GET"), q["path"], q.get("body", "")
+        accept = "Accept-Encoding: gzip\r\n" if q.get("gzip", True) else ""   # as a browser asks
 
         def go():
             while not stop.is_set():
                 try:
                     with socket.create_connection(("127.0.0.1", host_port), timeout=3) as c:
-                        c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\nContent-Length: {len(body)}\r\n\r\n"
+                        c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\n{accept}Content-Length: {len(body)}\r\n\r\n"
                                    + body).encode())
                         data = b""
                         while not _http_complete(data) and (chunk := c.recv(4096)):
@@ -650,9 +651,10 @@ class Run:
         if raw is None:
             return {**out, "result": "fail", "hint": f"no answer from the device on port {q['port']} within "
                     f"{within:g} s (is the server listening, and the port in board.serve?)"}
-        head, _, text = raw.decode("utf-8", "replace").partition("\r\n\r\n")
+        head, text, encoding = _http_parts(raw)
         status = int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0
-        self.replies = getattr(self, "replies", []) + [{"port": q["port"], "path": path, "status": status, "body": text[:200]}]
+        self.replies = getattr(self, "replies", []) + [{"port": q["port"], "path": path, "status": status, "body": text[:200],
+                                                         **({"encoding": encoding} if encoding else {})}]
         want = q.get("status")
         if (status != want) if want else not 200 <= status < 300:
             return {**out, "result": "fail", "hint": f"status {status}, expected {want or '2xx'}; body: {text[:80]!r}"}
@@ -938,6 +940,21 @@ def _ws_session(c, path: str, sends: list, want, messages: list, stop) -> dict:
     except OSError:
         pass
     return out
+
+
+def _http_parts(raw: bytes) -> tuple:
+    """Head, body text and Content-Encoding of a response; a gzip body is decompressed, as a browser does."""
+    import gzip
+    head, _, body = raw.partition(b"\r\n\r\n")
+    head = head.decode("latin-1")
+    m = re.search(r"(?im)^content-encoding:\s*(\S+)\s*$", head)
+    encoding = m.group(1).lower() if m else ""
+    if encoding == "gzip":
+        try:
+            body = gzip.decompress(body)
+        except (OSError, EOFError) as ex:
+            return head, f"<gzip body that does not decompress: {ex}>", encoding
+    return head, body.decode("utf-8", "replace"), encoding
 
 
 def _http_complete(data: bytes) -> bool:

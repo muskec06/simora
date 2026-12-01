@@ -209,13 +209,14 @@ class LiveSession:
         while time.time() < deadline and not self.stop_event.is_set():
             try:
                 with socket.create_connection(("127.0.0.1", host_port), timeout=5) as c:
-                    c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\nContent-Length: {len(body.encode())}"
-                               f"\r\n\r\n{body}").encode())
+                    c.sendall((f"{method} {path} HTTP/1.0\r\nHost: device\r\nAccept-Encoding: gzip\r\n"
+                               f"Content-Length: {len(body.encode())}\r\n\r\n{body}").encode())
                     data = b""
                     while chunk := c.recv(4096):
                         data += chunk
                 if data:
-                    head, _, text = data.decode("utf-8", "replace").partition("\r\n\r\n")
+                    from .runner import _http_parts
+                    head, text, _ = _http_parts(data)
                     res.update(status=int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0, body=text[:1000])
                     break
             except OSError:

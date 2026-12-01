@@ -119,3 +119,17 @@ def test_ws_session_handshake_send_and_match():
             assert out["status"] == 101 and not out["accept_ok"]
         else:                          # twin: the device's slots are full
             assert out["status"] == 503 and "accept_ok" not in out
+
+
+def test_http_parts_decompress_gzip_as_a_browser_does():
+    import gzip
+    from simora.runner import _http_parts
+    page = "<title>Verino live</title>".encode()
+    gz = gzip.compress(page, mtime=0)
+    raw = b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n" % len(gz) + gz
+    head, text, enc = _http_parts(raw)
+    assert head.startswith("HTTP/1.1 200") and text == page.decode() and enc == "gzip"
+    plain = _http_parts(b"HTTP/1.1 406 Not Acceptable\r\nContent-Length: 2\r\n\r\nno")   # twin: no encoding
+    assert plain[1:] == ("no", "")
+    bad = _http_parts(b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\nnot gzip")
+    assert bad[1].startswith("<gzip body that does not decompress")
