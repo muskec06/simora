@@ -1,0 +1,89 @@
+title: Web thermometer with a JSON API
+board: blackpill
+prompt: |
+  A web thermometer: a BME280 temperature sensor and a W5500 Ethernet module. The device serves a page at /
+  that shows the temperature, and GET /api/temp answers JSON like {"temp_c": 23.5} with the current reading.
+checks:
+  - has: {model: bme280}
+  - has: {model: w5500}
+  - wait: 3
+  - set: {model: bme280, input: temperature_c, value: 31.5}
+    then: 3
+  - http: {path: /api/temp, reply: '"temp_c"\s*:\s*31\.[3-7]'}
+  - http: {path: /, reply: '<html'}
+  - set: {model: bme280, input: temperature_c, value: 18}
+    then: 3
+  - http: {path: /api/temp, reply: '"temp_c"\s*:\s*1[78]\.\d'}
+reference:
+  parts: [{name: eth, model: w5500}, {name: env, model: bme280, address: 118}]
+  web:
+    web/index.html: |
+      <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>Thermometer</title></head><body><h1 id="t">-</h1>
+      <script>setInterval(async()=>{const s=await(await fetch('/api/temp')).json();t.textContent=s.temp_c.toFixed(1)+' °C'},2000)</script>
+      </body></html>
+  app: |
+    #include <verino.h>
+    #include <bme280.h>
+    #include <verino_net.h>
+    #include <verino_web.h>
+    #include "pins.h"
+    #include "web_assets.h"
+    namespace {
+    vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Bme280 env{i2c, pins::ENV_ADDR};
+    vr::net::WebServer web;
+    float temp_c = 0;
+    void temp(const vr::net::Request&, vr::net::Response& r) {
+      char j[40];
+      vr::format(j, sizeof(j), "{\"temp_c\": %.1f}", temp_c);
+      r.send(200, "application/json", j);
+    }
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+      if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("no network");
+      web.asset("/", web_assets::index_html_type, web_assets::index_html, sizeof(web_assets::index_html));
+      web.on("GET", "/api/temp", temp);
+      if (web.begin(80) != vr::Err::Ok) vr::log::fatal("cannot listen");
+      vr::log::info("open http://%s/", vr::net::ip());
+      vr::Every tick{500};
+      for (;;) {
+        web.poll();
+        if (tick) { if (auto m = env.read()) temp_c = m->temperature_c; }
+        vr::net::up();
+        vr::delay_ms(1);
+      }
+    }
+# Broken: reads the sensor once at start, so the API never follows the temperature.
+broken: |
+  #include <verino.h>
+  #include <bme280.h>
+  #include <verino_net.h>
+  #include <verino_web.h>
+  #include "pins.h"
+  #include "web_assets.h"
+  namespace {
+  vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  vr::net::WebServer web;
+  float temp_c = 0;
+  void temp(const vr::net::Request&, vr::net::Response& r) {
+    char j[40];
+    vr::format(j, sizeof(j), "{\"temp_c\": %.1f}", temp_c);
+    r.send(200, "application/json", j);
+  }
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    if (auto m = env.read()) temp_c = m->temperature_c;
+    if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("no network");
+    web.asset("/", web_assets::index_html_type, web_assets::index_html, sizeof(web_assets::index_html));
+    web.on("GET", "/api/temp", temp);
+    if (web.begin(80) != vr::Err::Ok) vr::log::fatal("cannot listen");
+    for (;;) { web.poll(); vr::net::up(); vr::delay_ms(1); }
+  }

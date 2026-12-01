@@ -116,6 +116,8 @@ class Check:
             ok = any(seen[0][n] is not None and seen[0][n] != seen[1][n] and seen[1][n] != seen[2][n] for n in leds)
             trail = "; ".join(f"{n}: " + " → ".join(self.word(s[n]) for s in seen) for n in leds)
             return ok, f"{self.what(c['toggles'])} after 0, 1, 2 presses of {keys[0]}: {trail}"
+        if "http" in c:   # {http: {path, reply, status}}: a browser's request to the device's server
+            return await self.http(c["http"])
         if "serial" in c:
             rx = re.compile(c["serial"], re.I)
             lines = self._serial(since_mark=not c.get("anywhere"))
@@ -127,6 +129,45 @@ class Check:
             hit = next((x for x in self._serial() if rx.search(x)), None)
             return hit is None, f"serial should not show {hit.strip()!r}" if hit else f"no serial line matches /{c['no_serial']}/"
         return False, f"unknown check {c}"
+
+    async def http(self, q: dict) -> tuple:
+        import socket
+        import threading
+        from .runner import _http_parts
+        served = getattr(self.sess.run, "served", {}) or {}
+        port = q.get("port", 80)
+        if port not in served:
+            return False, f"the device serves no port {port} (the app starts no web server)"
+        box = {}
+
+        def go():
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and "raw" not in box:
+                try:
+                    with socket.create_connection(("127.0.0.1", served[port]), timeout=5) as s:
+                        s.sendall(f"{q.get('method', 'GET')} {q['path']} HTTP/1.0\r\nHost: device\r\n"
+                                  "Accept-Encoding: gzip\r\n\r\n".encode())
+                        data = b""
+                        while chunk := s.recv(4096):
+                            data += chunk
+                    if data:
+                        box["raw"] = data
+                except OSError:
+                    time.sleep(0.3)
+        th = threading.Thread(target=go, daemon=True)
+        th.start()
+        while th.is_alive():   # the device runs while the request is answered
+            await self.wait(0.1)
+        if "raw" not in box:
+            return False, f"no answer to GET {q['path']} on port {port}"
+        head, text, enc = _http_parts(box["raw"])
+        status = int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0
+        want = q.get("status", 200)
+        if status != want:
+            return False, f"GET {q['path']}: status {status}, expected {want}"
+        if "reply" in q and not re.search(q["reply"], text, re.I | re.S):
+            return False, f"GET {q['path']}: no /{q['reply']}/ in {text[:120]!r}"
+        return True, f"GET {q['path']}: {status}{', gzip' if enc == 'gzip' else ''}, {text.strip()[:80]!r}"
 
     async def run(self, checks: list) -> list:
         out = []
@@ -194,8 +235,10 @@ def scripted_build(task: dict, which: str):
     """A ScriptedModel that builds the task's reference (or broken) app and stops: the selftest."""
     from .agent import ScriptedModel
     app = task["reference"]["app"] if which == "reference" else task["broken"]
+    web = task["reference"].get("web") or {}
     m = ScriptedModel([[{"type": "tool_use", "id": "b1", "name": "build_and_run",
-                         "input": {"board": task["board"], "app_cpp": app, "parts": task["reference"]["parts"]}}],
+                         "input": {"board": task["board"], "app_cpp": app, "parts": task["reference"]["parts"],
+                                   **({"web": web} if web else {})}}],
                        [{"type": "text", "text": "done"}]])
     m.id = which
     return m
