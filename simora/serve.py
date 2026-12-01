@@ -77,6 +77,21 @@ async def _session(ws, spec: Path, out_root: Path, watch, counter, limits: Limit
         limits.active -= 1
 
 
+SNAPSHOTS = {"tick", "display", "tft", "lcd"}   # whole pictures: a later one makes an earlier one useless
+BACKLOG = 64   # messages waiting for a slow browser before superseded snapshots are dropped
+
+
+def squash(msgs: list) -> list:
+    """Keep every message but the snapshots a later one of the same kind (and part) replaces, in order.
+    A browser that reads slowly (a busy or background tab) then catches up on the newest screen
+    instead of replaying a queue of old ones and lagging further behind."""
+    last = {}
+    for i, m in enumerate(msgs):
+        if m.get("t") in SNAPSHOTS:
+            last[(m["t"], m.get("part"))] = i
+    return [m for i, m in enumerate(msgs) if m.get("t") not in SNAPSHOTS or last[(m["t"], m.get("part"))] == i]
+
+
 async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: Limits):
     counter[0] += 1
     out = out_root / f"session-{counter[0]}"
@@ -89,8 +104,15 @@ async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: L
     th.start()
 
     async def pump():
+        batch: list = []
         while True:
-            msg = await outbox.get()
+            if not batch:
+                batch.append(await outbox.get())
+            if outbox.qsize() > BACKLOG:   # the browser fell behind: drop what it no longer needs
+                while not outbox.empty():
+                    batch.append(outbox.get_nowait())
+                batch = squash(batch)
+            msg = batch.pop(0)
             await ws.send(json.dumps(msg, separators=(",", ":")))
             if msg["t"] == "end":
                 return

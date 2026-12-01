@@ -266,3 +266,18 @@ def test_capture_requests_are_checked():
     LiveSession.capture(s2, 0.1)           # no watched pins at all
     s2._apply_inputs()
     assert "--watch" in sent2[-1]["error"]
+
+
+def test_a_slow_browser_gets_the_newest_screen_not_a_queue_of_old_ones():
+    from simora.serve import squash
+    msgs = [{"t": "tick", "vt": 1}, {"t": "uart", "text": "a"}, {"t": "display", "part": "oled", "vt": 1},
+            {"t": "pin", "pin": 2, "level": 1}, {"t": "tick", "vt": 2}, {"t": "display", "part": "lcd2", "vt": 2},
+            {"t": "display", "part": "oled", "vt": 3}, {"t": "pin", "pin": 2, "level": 0}, {"t": "tick", "vt": 3}]
+    out = squash(msgs)
+    # every event (uart text, pin edges) stays, in order; only superseded pictures and ticks go
+    assert [m for m in out if m["t"] in ("uart", "pin")] == [msgs[1], msgs[3], msgs[7]]
+    assert [m for m in out if m["t"] == "tick"] == [{"t": "tick", "vt": 3}]
+    assert [m["part"] for m in out if m["t"] == "display"] == ["lcd2", "oled"]
+    assert [m["vt"] for m in out if m["t"] == "display" and m["part"] == "oled"] == [3]
+    assert out == [msgs[1], msgs[3], msgs[5], msgs[6], msgs[7], msgs[8]]
+    assert squash([msgs[1], msgs[3]]) == [msgs[1], msgs[3]]   # twin: nothing to drop, nothing dropped

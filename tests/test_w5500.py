@@ -184,3 +184,27 @@ def test_listen_takes_a_request_from_the_serve_port():
         got += chunk
     assert got == b"HTTP/1.0 200 OK\r\n\r\nhi"
     peer.close()
+
+
+def test_a_server_push_does_not_wait_for_an_answer():
+    """A device serving a page (or WebSocket pushes) sends without being asked: polling after its
+    SEND must not hold the host for wait_s each time, or the simulation and the live page fall behind.
+    Twin: a client socket (CONNECT) still waits once after its SEND for the service's answer."""
+    c = Chip()
+    with socket.socket() as t:
+        t.bind(("127.0.0.1", 0))
+        host_port = t.getsockname()[1]
+    c.m.attach_serve({80: host_port})
+    c.open(2, 0x01, 80, "0.0.0.0", 0)
+    c.w(0x01, c.sock(2), [0x02])                 # LISTEN
+    peer = socket.create_connection(("127.0.0.1", host_port), timeout=2)
+    peer.sendall(b"GET /ws HTTP/1.1\r\n\r\n")
+    time.sleep(0.05)
+    assert c.r(0x03, c.sock(2)) == b"\x17"
+    assert c.recv(2) == b"GET /ws HTTP/1.1\r\n\r\n"
+    t0 = time.monotonic()
+    for _ in range(5):                           # five pushes, each followed by a poll with nothing to read
+        c.send(2, b"\x81\x02hi")
+        assert c.r(0x26, c.sock(2), 2) == b"\x00\x00"   # RX_RSR
+    assert time.monotonic() - t0 < c.m.wait_s     # no wait_s per push
+    peer.close()

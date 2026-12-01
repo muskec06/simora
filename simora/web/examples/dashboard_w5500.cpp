@@ -4,6 +4,7 @@
 // turn the pot in the Parts panel and watch the page follow. Pins come from include/pins.h.
 #include <verino.h>
 #include <verino_net.h>
+#define VR_WEB_SOCKETS 3   // pages open at once (a phone and a computer, and a reload); +2 for HTTP, +1 listener: 6 of a W5500's 8 sockets
 #include <verino_web.h>
 
 #include "pins.h"
@@ -23,10 +24,11 @@ const char kPage[] = R"html(<!doctype html><html><head><meta charset="utf-8">
 <style>body{font:16px system-ui;margin:2em;max-width:30em}.v{font-size:2.4em;font-weight:600}
 button{font-size:1em;padding:.5em 1.4em;margin-right:.4em}#st{color:#888}</style></head><body>
 <h1>Verino live</h1><p>Pot <span class="v" id="mv">-</span> mV</p>
-<p>LED <b id="led">-</b> <button onclick="ws.send('led:1')">On</button><button onclick="ws.send('led:0')">Off</button></p>
+<p>LED <b id="led">-</b> <button onclick="cmd('led:1')">On</button><button onclick="cmd('led:0')">Off</button></p>
 <p id="st">connecting</p>
 <script>
-let ws;function open(){ws=new WebSocket('ws://'+location.host+'/ws');
+let ws;function cmd(c){if(ws&&ws.readyState===1)ws.send(c)}
+function open(){ws=new WebSocket('ws://'+location.host+'/ws');
 ws.onopen=()=>st.textContent='live';ws.onclose=()=>{st.textContent='reconnecting';setTimeout(open,1000)};
 ws.onmessage=e=>{const s=JSON.parse(e.data);mv.textContent=s.mv;led.textContent=s.led?'on':'off';
 st.textContent='live, up '+(s.up/1000).toFixed(0)+' s'}}

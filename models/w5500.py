@@ -63,6 +63,7 @@ class Socket:
         self.conn = None          # host socket of a TCP connection
         self.peer_closed = False
         self.awaiting = False     # a TCP SEND went out and no answer came yet (see W5500.pump)
+        self.served = False       # the connection came in on a served port: the device is the server
 
     def u16(self, off: int) -> int:
         return (self.regs[off] << 8) | self.regs[off + 1]
@@ -102,7 +103,7 @@ class Socket:
                 self.conn.close()
             except OSError:
                 pass
-        self.conn, self.peer_closed, self.awaiting = None, False, False
+        self.conn, self.peer_closed, self.awaiting, self.served = None, False, False, False
 
 
 class W5500(RegisterDevice):
@@ -140,7 +141,7 @@ class W5500(RegisterDevice):
             return
         conn.setblocking(False)
         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        s.conn, s.peer_closed, s.awaiting = conn, False, True
+        s.conn, s.peer_closed, s.awaiting, s.served = conn, False, True, True   # wait once for the request
         s.regs[S_SR] = ESTABLISHED
         s.regs[S_IR] |= IR_CON
         self.log(f"tcp {s.n} accepted on port {s.u16(S_PORT)}")
@@ -328,7 +329,9 @@ class W5500(RegisterDevice):
                 s.conn.setblocking(True)
                 s.conn.sendall(data)
                 s.conn.setblocking(False)
-                s.awaiting = True
+                # the device as a client waits for the service's answer; as a server its replies and pushes
+                # (WebSocket) get none, so waiting would stall the simulation 0.5 s per SEND
+                s.awaiting = not s.served
             except OSError:
                 s.close_conn()
                 s.regs[S_SR] = CLOSED
@@ -364,7 +367,8 @@ class W5500(RegisterDevice):
         """Move what a TCP service sent into the RX buffer. Right after a SEND the first poll of Sn_RX_RSR
         waits up to wait_s (host time) for the answer, so a reply arrives on the same poll in every run
         instead of after some number of polls that depends on host load. Only that first poll: data that
-        comes later (MQTT messages, a FIN) is taken when it is there."""
+        comes later (MQTT messages, a FIN) is taken when it is there. On a served port (the device is the
+        server) the wait is for the request right after the connection came in, never after a SEND."""
         if s.regs[S_SR] == MACRAW:
             if self.ethnet and self.inputs.get("link", 1):
                 self.deliver(s, wait)

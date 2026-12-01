@@ -60,6 +60,7 @@ class TcpConn:
         self.guest_fin = False
         self.ack_due = False
         self.opening = False                       # we sent the SYN (a connection to the device's server)
+        self.served = False                        # a connection to the device's server (board.serve)
 
 
 class EthNet:
@@ -198,7 +199,8 @@ class EthNet:
                         self._drop(c, "service went away", reset=True)
                         return
                     c.rcv_nxt = (c.rcv_nxt + len(data)) & 0xFFFFFFFF
-                    self.expect_reply = True
+                    if not c.served:   # the device's server replying or pushing (WebSocket): no answer comes
+                        self.expect_reply = True
                 if flags & FIN and not c.guest_fin:
                     c.guest_fin = True
                     c.rcv_nxt = (c.rcv_nxt + 1) & 0xFFFFFFFF
@@ -243,7 +245,7 @@ class EthNet:
             eph, self.next_port = self.next_port, self.next_port + 1 if self.next_port < 60999 else 40000
             isn = self.rng.getrandbits(32)
             c = TcpConn((GUEST, port, GATEWAY, eph), host, isn, 0, self.guest_mac)
-            c.opening = True
+            c.opening = c.served = True
             self.conns[c.key] = c
             self.out.append(self._frame(self.guest_mac, GATEWAY, GUEST, 6,
                                         tcp_segment(GATEWAY, GUEST, eph, port, isn, 0, SYN, mss=True)))
