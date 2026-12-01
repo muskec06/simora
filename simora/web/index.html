@@ -44,6 +44,7 @@ header { display: flex; align-items: center; gap: 18px; padding: 0 16px; backgro
 .btn:hover { background: var(--panel2); border-color: #3a4657; }
 .btn:disabled { opacity: .4; cursor: default; }
 .capctl { float: right; display: inline-flex; gap: 6px; text-transform: none; letter-spacing: 0; }
+a.btn { text-decoration: none; }
 .capctl select { height: 26px; } .capctl .btn { height: 26px; }
 .capmodal { position: fixed; inset: 0; background: rgba(5,8,12,.72); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .capbox { width: min(1200px, 94vw); height: min(640px, 86vh); background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); display: flex; flex-direction: column; padding: 12px 14px; gap: 10px; }
@@ -294,7 +295,8 @@ footer .right { margin-left: auto; }
         <span class="lbl">device</span>
         <select id="httpMethod"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
         <input id="httpPath" placeholder="/status" style="flex:1"><input id="httpBody" placeholder="body" style="flex:1">
-        <button class="btn" id="httpSend">Request</button></div>
+        <button class="btn" id="httpSend">Request</button>
+        <a class="btn hidden" id="httpOpen" target="_blank" rel="noopener" title="The device's own page in a new tab (its server through the host port Simora forwards; on this computer only)">Open page &#8599;</a></div>
       <div class="tools net hidden" id="stubBox" title="The session's HTTP server at 10.0.2.100: what it answers to the device's requests">
         <span class="lbl">stub</span>
         <input id="stubPath" placeholder="/api/led" style="flex:1"><input id="stubStatus" value="200" style="width:4em">
@@ -1173,6 +1175,10 @@ function netBoxes(m) {   // only the boxes this session can use (live: services 
   $("mqttBox").classList.toggle("hidden", !(live && sv.includes("mqtt")));
   $("stubBox").classList.toggle("hidden", !(live && sv.includes("http")));
   $("httpBox").classList.toggle("hidden", !(live && (m.served || []).length));
+  const on = m.served_on || {}, port = on["80"] || Object.values(on)[0];   // the device's web page, if it serves one
+  const local = ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
+  $("httpOpen").classList.toggle("hidden", !(live && port && local));
+  if (port) $("httpOpen").href = `http://127.0.0.1:${port}/`;
   $("bleBox").classList.toggle("hidden", !(live && sv.includes("ble")));
   $("capCtl").classList.toggle("hidden", !(live && (m.watch || []).length));
   for (const k of ["can", "modbus", "gps"]) $(k + "Box").classList.toggle("hidden", !(live && sv.includes(k)));

@@ -144,6 +144,7 @@ class LiveSession:
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
                 "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()],
                 "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {}),
+                "served_on": {str(k): v for k, v in (getattr(r, "served", {}) or {}).items()},   # device -> host port
                 **({"modbus_devices": sorted(r.services["modbus"].devices)} if "modbus" in r.services else {})}
 
     @staticmethod

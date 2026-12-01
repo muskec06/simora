@@ -36,6 +36,12 @@ EXAMPLE_LIST = [
     {"id": "web_server_wifi", "label": "Web server (ESP)", "file": "web_server_wifi.cpp",
      "parts": [{"name": "led", "type": "led"}],
      "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
+    {"id": "dashboard_esp", "label": "Live dashboard, WebSocket (ESP)", "file": "dashboard_esp.cpp",
+     "parts": [{"name": "led", "type": "led"}, {"name": "pot", "type": "pot"}],
+     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
+    {"id": "dashboard_w5500", "label": "Live dashboard, WebSocket (W5500)", "file": "dashboard_w5500.cpp",
+     "parts": [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}, {"name": "pot", "type": "pot"}],
+     "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "nucleo_f767zi", "bluepill_f103c8"]},
     {"id": "web_server_w5500", "label": "Web server (W5500)", "file": "web_server_w5500.cpp",
      "parts": [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}],
      "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "nucleo_f767zi", "bluepill_f103c8", "esp32c3", "esp32"]},
@@ -188,7 +194,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                 q["set"] = p["set"]
             bus.append(q)
         else:
-            bus.append(p)
+            bus.append(dict(p))   # a copy: the chosen bus and chip select are written into it below
     wire_bus = {m["model"] for m in mods.values() if m["bus"] == "pin"}   # single-wire sensors (DHT22): a pin each
     mbus = hwcatalog.model_buses()
     for q in [q for q in bus if q["model"] in wire_bus]:
@@ -371,10 +377,11 @@ def wants_buses(board_id: str, files: dict) -> dict:
 
 
 def server_port(files: dict) -> int | None:
-    """The port of the app's vr::net::TcpServer (its begin(N) call), or None: the session forwards it."""
+    """The port of the app's vr::net::TcpServer or vr::net::WebServer (its begin(N) call), or None: the session
+    forwards it."""
     import re
     app = (files or {}).get("src/app.cpp", "")
-    m = re.search(r"vr::net::TcpServer\s+(\w+)", app)
+    m = re.search(r"vr::net::(?:TcpServer|WebServer)\s+(\w+)", app)
     if not m:
         return None
     b = re.search(rf"\b{m.group(1)}\.begin\(\s*(\d+)", app)

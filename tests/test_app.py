@@ -129,3 +129,13 @@ def test_i2c_pins_block_a_bus_only_when_i2c_is_used():
     assert 4 not in bus_taken("esp32c3", resolve_parts("esp32c3", []), app)            # no I2C: GPIO4 free for CAN
     assert bus_taken("esp32c3", resolve_parts("esp32c3", DEFAULT_PARTS), app)[4] == "the I2C bus"   # twin: I2C parts
     assert 4 in bus_taken("esp32c3", resolve_parts("esp32c3", []), {"src/app.cpp": "vr::I2c bus{pins::I2C_SDA};"})
+
+
+def test_resolve_parts_leaves_the_callers_parts_alone():
+    # the example list's parts are module constants: a W5500's chip select chosen for one board must not
+    # stick to the next board (the F767's PF13 reached the Blue Pill, which has no PF13)
+    from simora.app import resolve_parts
+    parts = [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}]
+    resolve_parts("nucleo_f767zi", parts)
+    assert parts == [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}]
+    resolve_parts("bluepill_f103c8", parts)   # twin before the fix: "eth_cs is locked to PF13"
