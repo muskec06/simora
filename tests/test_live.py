@@ -281,3 +281,17 @@ def test_a_slow_browser_gets_the_newest_screen_not_a_queue_of_old_ones():
     assert [m["vt"] for m in out if m["t"] == "display" and m["part"] == "oled"] == [3]
     assert out == [msgs[1], msgs[3], msgs[5], msgs[6], msgs[7], msgs[8]]
     assert squash([msgs[1], msgs[3]]) == [msgs[1], msgs[3]]   # twin: nothing to drop, nothing dropped
+
+
+def test_a_session_stops_after_many_unmapped_accesses(monkeypatch):
+    import pytest
+    from simora import live
+    monkeypatch.setattr(live, "FAULT_STOP", 3)
+    s = live.LiveSession.__new__(live.LiveSession)
+    counts = iter([None, {"count": 2, "first": {"access": "ReadByte", "address": "0x20F00000", "pc": "0x8001762"}},
+                   {"count": 3, "first": {"access": "ReadByte", "address": "0x20F00000", "pc": "0x8001762"}}])
+    s.run = type("R", (), {"engine": type("E", (), {"bus_faults": lambda self: next(counts)})()})()
+    s._check_faults()
+    s._check_faults()
+    with pytest.raises(RuntimeError, match="HardFault"):
+        s._check_faults()

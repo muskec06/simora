@@ -584,8 +584,8 @@ class Bench:
             f["hint"] = (f"the firmware accessed memory where the board has nothing {f['count']} times (first: "
                          f"{f['first']['access']} at {f['first']['address']}, pc {f['first']['pc']}"
                          f"{', ' + where if where else ''}): a bad pointer, "
-                         "an index past the end of an array, or a buffer overrun. The board runs far slower while this "
-                         "goes on.")
+                         "an index past the end of an array, or a buffer overrun. On the chip this is a bus fault "
+                         "(HardFault) that stops the program.")
         return f
 
     async def tool_set_input(self, part: str, input: str, value: float):

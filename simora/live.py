@@ -9,6 +9,7 @@ be replayed (the visual renderer is built against recordings, S3-04).
 import base64
 import hashlib
 import json
+import os
 import queue
 import socket
 import threading
@@ -17,6 +18,7 @@ from pathlib import Path
 
 from .runner import Run
 
+FAULT_STOP = int(os.environ.get("SIMORA_FAULT_STOP", "1000"))   # unmapped accesses before the session stops
 SLICE_S = 0.05        # one slice per message batch: 20 batches a second, an input waits at most this long
 EDGES_AS_PWM = 8      # more edges than this on a pin in one slice: send its duty and frequency, not each edge
 PROTOCOL = 1
@@ -258,6 +260,19 @@ class LiveSession:
         if bad:
             raise ValueError(f"gps: unknown field {sorted(bad)[0]!r} (lat, lon, alt, sats)")
         self.inputs.put(("gps", {k: float(v) for k, v in fix.items()}))
+
+    def _check_faults(self):
+        """Stops the session once the firmware has accessed unmapped memory FAULT_STOP times. On the chip the
+        first such access is a bus fault (HardFault on Cortex-M) and the program stops; the simulator only logs
+        a warning per access, and a firmware stuck in that loop ran about 100 times slower than real time,
+        stalling eval runs for their whole timeout."""
+        f = getattr(self.run.engine, "bus_faults", None)
+        f = f() if f else None
+        if f and f["count"] >= FAULT_STOP:
+            a = f["first"]
+            raise RuntimeError(f"the firmware accessed memory where the board has nothing {f['count']} times "
+                               f"({a['access']} at {a['address']}, pc {a['pc']}): on the chip this is a bus fault "
+                               "(HardFault) and the program stops. Look for a bad pointer or an index past an array.")
 
     def capture(self, seconds: float, pins=None):
         """Logic analyzer: every edge of the watched pins (or `pins` of them) for the next `seconds` of
@@ -521,6 +536,7 @@ class LiveSession:
                 self._slice_t0 = r.vt
                 r.advance(self.slice)
                 self._changes()
+                self._check_faults()
             reason = "stopped" if self.stop_event.is_set() else "time"
         except Exception as ex:
             self.error = str(ex)
