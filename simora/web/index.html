@@ -1103,7 +1103,7 @@ function benchCatalog(m) {
   bench.catalog = m; document.body.classList.add("has-bench");
   for (const id of ["codeBtn", "railChat", "railEval", "projectBar", "buildRun"]) $(id).classList.remove("hidden");
   const ms = m.assistant_models || [];
-  $("modelSel").innerHTML = ms.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("");
+  $("modelSel").innerHTML = ms.map(x => `<option value="${esc(x.id)}">${esc(x.label)}${x.recommended ? " (recommended)" : ""}</option>`).join("");
   if (m.assistant_model) $("modelSel").value = m.assistant_model;
   $("modelBar").classList.toggle("hidden", ms.length < 2);
   send({ t: "evals_get" });

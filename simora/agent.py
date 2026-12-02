@@ -179,10 +179,16 @@ for _k in ("or:glm-5.3", "or:deepseek-v4-pro"):
     MODELS[_k]["set"] = "affordable"
 
 
+# The default when SIMORA_MODEL is not set, from the evaluations (docs/evals/README.md): Haiku 5.5 passed every
+# OpenRouter run (66 of 66, 2026-12-02) at about a cent per passed run, Sonnet 5.5 as many at about 13 times the cost.
+RECOMMENDED = ["claude-haiku-5-5", "or:claude-haiku-5.5", "claude-sonnet-5-5", "or:claude-sonnet-5.5", "or:glm-5.3"]
+
+
 def available_models(env=None) -> list:
     """The models whose provider has a key in the environment, in MODELS order."""
     env = os.environ if env is None else env
-    return [{"id": k, "label": m["label"], "provider": m["provider"], "price": list(m["price"]), "set": m.get("set")}
+    return [{"id": k, "label": m["label"], "provider": m["provider"], "price": list(m["price"]), "set": m.get("set"),
+             **({"recommended": True} if k == RECOMMENDED[0] or k == RECOMMENDED[1] else {})}
             for k, m in MODELS.items() if env.get(PROVIDERS[m["provider"]]["key"])]
 
 
@@ -310,8 +316,9 @@ def default_model():
         return make_model(want)
     if want and os.environ.get("ANTHROPIC_API_KEY"):   # an Anthropic model name not in the list
         return AnthropicModel(os.environ["ANTHROPIC_API_KEY"], want)
-    avail = available_models()
-    return make_model(avail[0]["id"]) if avail else None
+    avail = {m["id"] for m in available_models()}
+    first = next((i for i in RECOMMENDED if i in avail), None) or next(iter(m["id"] for m in available_models()), None)
+    return make_model(first) if first else None
 
 
 class Agent:

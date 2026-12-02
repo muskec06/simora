@@ -552,6 +552,7 @@ class Bench:
             faults = self.bus_faults()
             if faults:
                 res["memory_faults"] = faults
+                self.put({"t": "error", "error": faults["hint"]})   # the user sees what the assistant sees
         return res
 
     def _source_line(self, pc: str) -> str | None:

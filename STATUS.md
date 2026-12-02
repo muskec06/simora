@@ -2,7 +2,7 @@
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
 - **Next task:** S3-02 (`docs/plan/S3.md`; S3-00 and S3-01 done 2026-11-29, web product plan; the maintainer decided audience, first MCUs and browser simulation on 2026-11-29); prices and the name still open
-- **Last updated:** 2026-11-21
+- **Last updated:** 2026-12-02
 
 ## Done
 
@@ -92,6 +92,17 @@
   `examples/analog` passes on Blue Pill and Nucleo-L476RG with twins; F4 unchanged. Open: AnalogStream outside F4.
 - S2-30: G0 ADC: layout "g0" in `Stm32Adc.cs` (Renode's own G0 ADC does not keep the sampling-time bits, so HAL_ADC_Init failed on the read-back; the new
   model has CCRDY, EOCAL, CHSELRMOD sequencer mode, factory VREFINT_CAL at 3.0 V). `examples/analog` passes on Nucleo-G071RB with a twin; the other three unchanged.
+
+- S3-06 evaluations of the workbench assistant (2026-12-01..02, `docs/evals/`): 21 tasks in three levels (basic, hard,
+  debug: bug hunts, a register map, a vague request, features added to working apps, a timing task), each with a
+  broken twin (`simora eval --selftest`); 13 rounds, OpenRouter $8.02. Combined report (Turkish, kept current):
+  https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Haiku 5.5 passed 66/66 OpenRouter runs at about a cent per pass and
+  is now the default model (`agent.RECOMMENDED`); Sonnet 5.5 runs locally as a subagent (48/48). Most failed builds were
+  Verino-specific: the failed-build answer now lists every compiler error and the pins.h names, prompt v4.2 names the
+  pitfalls, Verino change note 0020 added vr::High/Low, I2cDevice::write_read and a message for `!err`. Found and
+  fixed on the way: grading on the model's leftover session, instant LED checks (now lit/dark), renode.log filling the
+  disk and a firmware stuck on unmapped memory (stopped after 1000 accesses, reported with pc and function), press on a
+  button part, output-limit stops, grading before the engine started.
 
 ## Open questions
 

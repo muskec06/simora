@@ -125,3 +125,14 @@ def test_a_reply_cut_off_at_the_output_limit_is_continued_not_ended():
     a = agent.Agent(object(), model, lambda m: None)
     asyncio.run(a.ask("make a thermostat"))
     assert a.stats["calls"] == 2 and "cut off" in calls[1]
+
+
+def test_the_default_model_is_the_evaluations_pick(monkeypatch):
+    from simora import agent
+    for k in ("SIMORA_MODEL", "SIMORA_SCRIPTED_MODEL", "MOONSHOT_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    assert agent.default_model().id == "or:claude-haiku-5.5"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    assert agent.default_model().id == "claude-haiku-5-5"
+    assert [m["id"] for m in agent.available_models() if m.get("recommended")] == ["claude-haiku-5-5", "or:claude-haiku-5.5"]
