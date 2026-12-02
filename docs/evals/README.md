@@ -7,3 +7,21 @@ https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF
 
 After a new round: add its note here, then in the report add the round at the top of "Turlar", a row to
 "Tur kaydı", and update "Özet" and the "Genel karşılaştırma" chart.
+
+## Notes
+
+| Date | Note | What |
+|---|---|---|
+| 2026-12-02 | 2026-12-02-r14.md | RAM budget (ram-logger) |
+| 2026-12-02 | 2026-12-02-r13.md | Timing tasks (responsive-probe, smart-button) |
+| 2026-12-02 | 2026-12-02-r12.md | Longer feature tasks (extend-dashboard, extend-alarm-mqtt) |
+| 2026-12-02 | 2026-12-02-v41-mixed.md | After Verino change note 0020 and prompt v4.1 |
+| 2026-12-02 | 2026-12-02-prompt-v4.md | Failed builds by cause; prompt v4 |
+| 2026-12-02 | 2026-12-02-extend-2.md, 2026-12-02-extend-task.md | Features added to working apps |
+| 2026-12-02 | 2026-12-02-debug-tasks.md | Bug hunt, register map, vague request; Sonnet as a local subagent |
+| 2026-12-02 | 2026-12-02-hard-tasks.md | Four hard tasks |
+| 2026-12-01 | 2026-12-01-harder-tasks.md | MQTT and Modbus tasks |
+| 2026-12-01 | 2026-12-01-openrouter.md | OpenRouter, six basic tasks |
+| 2026-12-01 | 2026-12-01-claude-subagents.md | Claude subagents, prompt v1 and v2 |
+
+Pricing inputs from these rounds: `docs/pricing-inputs.md`.
