@@ -1,0 +1,86 @@
+title: Fan speed follows the temperature
+board: esp32c3
+level: hard
+prompt: |
+  A PWM fan (part type fan, 25 kHz) cools a box measured by a 10 k NTC thermistor (beta 3950, from 3.3 V to an
+  ADC pin, 10 k from the pin to GND). Fan curve: off below 30 C, full speed above 40 C, in proportion in
+  between (35 C is half speed). Print the temperature and the fan duty in percent once a second.
+timeout_s: 1200
+checks:
+  - has: {type: fan}
+  - has: {type: ntc}
+  - input: {type: ntc, value: 25}
+    then: 1.5
+  - stopped: {type: fan}
+    within: 2
+  - input: {type: ntc, value: 35}
+    then: 0.5
+  - spins: {type: fan}
+    dir: forward
+    rpm: [1350, 1650]
+    within: 6
+  - input: {type: ntc, value: 45}
+    then: 0.5
+  - spins: {type: fan}
+    dir: forward
+    rpm: [2850, 3000]
+    within: 6
+  - input: {type: ntc, value: 20}
+    then: 0.5
+  - spins: {type: fan}
+    dir: forward
+    rpm: [0, 300]
+    within: 10
+reference:
+  parts: [{name: cooler, type: fan}, {name: probe, type: ntc}]
+  app: |
+    #include <verino.h>
+    #include <cmath>
+    #include "pins.h"
+    namespace {
+    vr::Pwm fan{pins::COOLER, 25000};
+    vr::AnalogIn probe{pins::PROBE};
+    }  // namespace
+    VR_APP() {
+      vr::Every tick{1000};
+      for (;;) {
+        if (tick) {
+          const float mv = float(probe.read_mv().value_or(0));
+          if (mv > 0 && mv < 3300) {
+            const float r = 10000.0f * (3300.0f - mv) / mv;
+            const float t = 1.0f / (1.0f / 298.15f + std::log(r / 10000.0f) / 3950.0f) - 273.15f;
+            float share = (t - 30.0f) / 10.0f;
+            share = share < 0 ? 0 : share > 1 ? 1 : share;
+            fan.set_duty_permille(uint16_t(share * 1000));
+            vr::log::info("%.1f C fan %d %%", t, int(share * 100));
+          }
+        }
+        vr::delay_ms(10);
+      }
+    }
+# Broken: the curve runs the wrong way, full speed when cold and off when hot.
+broken: |
+  #include <verino.h>
+  #include <cmath>
+  #include "pins.h"
+  namespace {
+  vr::Pwm fan{pins::COOLER, 25000};
+  vr::AnalogIn probe{pins::PROBE};
+  }  // namespace
+  VR_APP() {
+    vr::Every tick{1000};
+    for (;;) {
+      if (tick) {
+        const float mv = float(probe.read_mv().value_or(0));
+        if (mv > 0 && mv < 3300) {
+          const float r = 10000.0f * (3300.0f - mv) / mv;
+          const float t = 1.0f / (1.0f / 298.15f + std::log(r / 10000.0f) / 3950.0f) - 273.15f;
+          float share = (40.0f - t) / 10.0f;
+          share = share < 0 ? 0 : share > 1 ? 1 : share;
+          fan.set_duty_permille(uint16_t(share * 1000));
+          vr::log::info("%.1f C fan %d %%", t, int(share * 100));
+        }
+      }
+      vr::delay_ms(10);
+    }
+  }

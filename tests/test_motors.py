@@ -248,3 +248,15 @@ def test_joystick_and_ntc_voltages():
     assert gpioparts.to_pin(ntc, 25) == ("analog", 1.65)   # R = r25: half way
     how, v = gpioparts.to_pin(ntc, 50)   # R(50 C) = 10k exp(3950 (1/323.15 - 1/298.15)) = 3.588 k
     assert v == pytest.approx(3.3 * 10 / 13.588, abs=1e-3)
+
+
+def test_fan_speed_is_its_pwm_share_and_it_coasts_when_off():
+    assert drive("fan", {"pwm": 0.4}) == (0.4, "forward") and drive("fan", {}) == (0.0, "coast")
+    m = Motor({"driver": "fan", "rpm_max": 3000, "tau_ms": 1000, "coast_tau_ms": 3000})
+    m.set_drive({"pwm": 0.5})
+    m.step(10)
+    assert m.rpm == pytest.approx(1500, abs=0.1)
+    m.set_drive({"pwm": 0})
+    m.step(3)    # one coasting time constant
+    assert m.rpm == pytest.approx(1500 * math.exp(-1), abs=0.1)
+    assert gpioparts.check({"name": "cooler", "type": "fan", "pin": "GPIO2", "params": {"tau_ms": 0}})

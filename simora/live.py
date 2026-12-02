@@ -105,6 +105,11 @@ class LiveSession:
         self._motors = {g["name"]: Motor(gpioparts.params(g)) for g in self.gpio.values() if g["type"] == "motor"}
         self._motor_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "motor"
                            for role, pin in g["pins"].items()}
+        for g in self.gpio.values():   # a fan: a one-pin motor (motors.drive "fan")
+            if g["type"] == "fan":
+                self._motors[g["name"]] = Motor(dict(gpioparts.params(g), driver="fan"))
+                self._motor_pin[g["pin"]] = (g["name"], "pwm")
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] != "fan"}
         self._motor_high = {n: {} for n in self._motors}   # role -> fraction of time high (level or duty)
         self._motor_t = {n: 0.0 for n in self._motors}      # virtual time each motor's model has reached
         self._motor_sent = {}

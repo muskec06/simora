@@ -12,6 +12,9 @@ Driver truth tables (each from its datasheet):
   drv8833 TI DRV8833, "H-Bridge Logic": xIN1 0 xIN2 0 = coast, 1 0 = forward, 0 1 = reverse, 1 1 = brake;
           PWM on one input with the other low (fast decay) or high (slow decay) averages to IN1 - IN2.
 With PWM the drive is the average: enable duty x (IN1 - IN2), with each input's level or duty as 0..1.
+  fan     A fan on one pin (gpioparts "fan"): the drive is the PWM duty (or the level), one direction, coasting
+          when off. A 4-pin PC fan takes 25 kHz PWM on its control line (Intel 4-wire fan specification); its
+          tachometer is left out (two pulses a turn are faster than the session drives pins).
 
 Motor model: rpm moves toward the target with time constant tau (driven or short brake: the windings are
 loaded) or coast_tau (outputs off: only friction stops it). target = (drive - load) x rpm_max, never past
@@ -44,6 +47,9 @@ def check(p: dict) -> str | None:
 def drive(driver: str, high: dict) -> tuple[float, str]:
     """high: role -> fraction of time the pin is high (a level is 0 or 1, PWM its duty / 100); a missing
     role reads 0. Returns (drive -1..+1, mode: forward, reverse, brake, coast)."""
+    if driver == "fan":   # one pin through a MOSFET (or a 4-pin fan's PWM line): speed is the share of time high
+        d = max(0.0, min(1.0, high.get("pwm", 0.0)))
+        return (d, "forward") if d > 1e-6 else (0.0, "coast")
     a, b = high.get("in1", 0.0), high.get("in2", 0.0)
     en = high.get("pwm", 1.0) if driver == "tb6612" else high.get("en", 0.0) if driver == "l298n" else 1.0
     d = max(-1.0, min(1.0, en * (a - b)))

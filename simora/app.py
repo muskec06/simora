@@ -272,6 +272,10 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         "hcsr04": "{n}: the HC-SR04 runs on 5 V and its ECHO is 5 V; put a divider (1 k / 2 k) or a level shifter on ECHO",
         "lcd1602": "{n}: an LCD backpack powered from 5 V may pull SDA/SCL up to 5 V; check its pull-ups or use a level shifter",
     }
+    for g in gpio:
+        if g["type"] == "fan":
+            notes.append(f"{g['name']}: a 4-pin fan takes the pin on its PWM line (25 kHz) and its own 12 V; a 2-pin "
+                         "fan needs a logic-level MOSFET and a flyback diode")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "sevenseg"):
         notes.append(f"{n}: a resistor (about 330 ohm) in series with every segment; COM to GND for a common "
                      "cathode digit, to 3V3 for a common anode one")

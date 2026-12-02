@@ -88,7 +88,7 @@ def module_problem(m: dict, buses: dict) -> str | None:
 
 
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
-ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "button": "input",
+ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "fan": "pwm", "button": "input",
         "pir": "input", "pot": "adc", "ldr": "adc", "ntc": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
         "_trig": "output", "_echo": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input",   # a motor driver's or a scene's pins
         "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
@@ -128,8 +128,8 @@ def wire(verino_board: str, locked: dict, parts: list) -> tuple[list, list]:
     devices = [{"name": n, "role": r, "gpio": given(g) if isinstance(g, str) else g} for n, (r, g) in locked.items()]
     for p in parts:
         d = {"name": p["name"], "role": ROLE[p["type"]]}
-        if p["type"] in ("buzzer", "servo", "_mpwm"):
-            d["hz"] = {"servo": 50, "buzzer": 2000}.get(p["type"], 1000)
+        if p["type"] in ("buzzer", "servo", "fan", "_mpwm"):
+            d["hz"] = {"servo": 50, "buzzer": 2000, "fan": 25000}.get(p["type"], 1000)
         if p.get("pin"):
             d["gpio"] = given(p["pin"])
         devices.append(d)
@@ -159,6 +159,7 @@ SIMPLE_PINS = {
     "led": ("A", "K"), "buzzer": ("+", "-"), "button": ("1", "2"),
     "relay": ("VCC", "GND", "IN"),            # a relay board with a driver transistor
     "servo": ("GND", "V+", "SIG"),            # SG90 lead colours brown, red, orange
+    "fan": ("GND", "PWM"),                    # a 4-pin fan's control line (or a MOSFET's gate); its + is the fan supply
     "pir": ("VCC", "OUT", "GND"),
     "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "ntc": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"), "_trig": ("VCC", "TRIG"), "_echo": ("ECHO", "GND"),   # ldr: the LDR and its fixed resistor as one divider
 }
@@ -181,6 +182,8 @@ def _simple_nets(g: dict, supply: str) -> dict:
         return {"VCC": supply, "GND": "GND", "IN": "SIG"}
     if t == "servo":
         return {"GND": "GND", "V+": supply, "SIG": "SIG"}   # SG90: 4.8-6 V supply (TowerPro datasheet)
+    if t == "fan":
+        return {"GND": "GND", "PWM": "SIG"}
     if t == "pir":
         return {"VCC": supply, "OUT": "SIG", "GND": "GND"}
     if t == "pot":

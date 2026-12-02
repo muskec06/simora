@@ -1,6 +1,6 @@
 """Simple parts on one GPIO pin (Simora plan S3-04b step 3): no bus, no registers.
 
-Outputs (the firmware drives them): led, relay, buzzer, servo, motor and stepper (several pins:
+Outputs (the firmware drives them): led, relay, buzzer, servo, fan, motor and stepper (several pins:
 simora/motors.py, simora/steppers.py); tank and room, scenes on pins (simora/scenes.py). Inputs (the user drives them): button,
 pir, pot, ldr, ntc. Each turns pin activity into a state the page draws, or a user action into a pin level or
 an ADC voltage. The arithmetic lives here, not in the browser ("the tool decides").
@@ -19,6 +19,7 @@ TYPES = {
     "relay":  {"dir": "out", "params": {"active": "high"}},     # many relay boards are active low: user sets it
     "buzzer": {"dir": "out", "params": {"active": "high"}},
     "servo":  {"dir": "out", "params": {"min_us": 1000, "max_us": 2000}},
+    "fan":    {"dir": "out", "params": {"rpm_max": 3000.0, "tau_ms": 1000.0, "coast_tau_ms": 3000.0}},   # motors.py
     "motor":  {"dir": "out", "input": "load", "params": {"driver": "tb6612", "rpm_max": 200.0, "tau_ms": 100.0,
                                                           "coast_tau_ms": 500.0}},   # a DC motor and its H-bridge
     "stepper": {"dir": "out", "params": {"driver": "a4988"}},
@@ -100,6 +101,8 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(scenes.KINDS[t]):
             return f"gpio part {part['name']!r}: a {t} needs pins {sorted(scenes.KINDS[t])}"
+    if t == "fan" and not (p["rpm_max"] > 0 and p["tau_ms"] > 0 and p["coast_tau_ms"] > 0):
+        return f"gpio part {part['name']!r}: rpm_max, tau_ms and coast_tau_ms must be above 0"
     if t == "servo" and not 0 < p["min_us"] < p["max_us"]:
         return f"gpio part {part['name']!r}: need 0 < min_us < max_us"
     if t == "ntc" and (p["ntc_to"] not in ("vref", "gnd") or p["r25"] <= 0 or p["beta"] <= 0):

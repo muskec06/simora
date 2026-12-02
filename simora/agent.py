@@ -61,7 +61,8 @@ A web page on the device (network boards): #include <verino_net.h>, <verino_web.
 
 Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
 {name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
-{name, type} with type led, relay, buzzer, servo, button, pir, pot, ldr or ntc (a 10 k, beta 3950 thermistor to 3.3 V
+{name, type} with type led, relay, buzzer, servo, fan (PWM on one pin, 25 kHz for a 4-pin fan; duty sets the
+speed, 3000 rpm at full), button, pir, pot, ldr or ntc (a 10 k, beta 3950 thermistor to 3.3 V
 over a 10 k resistor to GND: an ADC pin); a DC motor {name, type: "motor",
 params: {driver: tb6612|l298n|drv8833}} (pins.h: <NAME>_IN1, _IN2 and _PWM (tb6612) or _EN (l298n); drv8833 has
 PWM on IN1/IN2; IN1 high IN2 low is forward); a stepper {name, type: "stepper", params: {driver: a4988|uln2003}}
@@ -109,7 +110,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},
@@ -120,7 +121,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
          "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["board", "parts"]}},
-    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, ntc temperature in C, motor load 0..1 (of its stall load), tank drain 0..1, room outside temperature in C; a joystick's input x or y -1..1 or press 1/0; an encoder's input turn (detents, negative counter-clockwise) or press 1/0. Returns the serial output after it and the state of motors, steppers, tanks and rooms.",
+    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, ntc temperature in C, motor load 0..1 (of its stall load), tank drain 0..1, room outside temperature in C; a joystick's input x or y -1..1 or press 1/0; an encoder's input turn (detents, negative counter-clockwise) or press 1/0. Returns the serial output after it and the state of motors and fans, steppers, tanks and rooms.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"},
                                                        "input": {"type": "string", "description": "joystick x, y, press; encoder turn, press"}},
                       "required": ["part", "value"]}},

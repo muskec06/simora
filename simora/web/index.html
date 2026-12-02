@@ -749,7 +749,7 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", ntc: "NTC", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room", joystick: "joystick", encoder: "encoder", sevenseg: "7-segment" };
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", fan: "fan", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", ntc: "NTC", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room", joystick: "joystick", encoder: "encoder", sevenseg: "7-segment" };
 const MOTOR = {};   // name -> {angle, rpm, at}: the wheel turns between the session's states (they come at most 10 a second)
 function motorFrame(now) {
   for (const [n, m] of Object.entries(MOTOR)) {
@@ -764,6 +764,10 @@ function buildGpioParts(box, gparts) {
   const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}" style="--ch:${chan(g.pin)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${where(g)}</div></div><div>${ctl}</div><div class="v" id="gpv-${esc(g.name)}">—</div></div>`;
   for (const k of Object.keys(MOTOR)) delete MOTOR[k];
   const html = gparts.map(g => {
+    if (g.type === "fan") {   // four blades turning at the model's speed
+      MOTOR[g.name] = { angle: 0, rpm: 0 };
+      return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><rect x="-10" y="-10" width="20" height="20" rx="3" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(g.name)}" fill="var(--accent)">${[0, 90, 180, 270].map(a => `<ellipse cx="0" cy="-4.6" rx="2.6" ry="4.4" transform="rotate(${a}) rotate(18)"/>`).join("")}</g><circle r="1.8" fill="#38414d"/></svg>`, "");
+    }
     if (g.type === "motor") {   // a wheel with three spokes; the slider is the load on the shaft
       MOTOR[g.name] = { angle: 0, rpm: 0 };
       return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(g.name)}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="-7.5"/><line x1="0" y1="0" x2="6.5" y2="3.75"/><line x1="0" y1="0" x2="-6.5" y2="3.75"/></g><circle r="1.6" fill="var(--accent)"/></svg>`,
@@ -850,6 +854,11 @@ function paintGpioParts() {
     }
     const st = S.gpart[g.name]; if (!st || g.dir !== "out") continue;
     const v = $("gpv-" + g.name);
+    if (g.type === "fan") {
+      if (MOTOR[g.name]) MOTOR[g.name].rpm = (st.rpm || 0) / 10;   // drawn at a tenth: 3000 rpm would strobe
+      if (v) v.textContent = Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm · ${st.drive_pct.toFixed(0)} %` : "stopped";
+      continue;
+    }
     if (g.type === "motor") {
       if (MOTOR[g.name]) MOTOR[g.name].rpm = st.rpm || 0;
       if (v) v.textContent = st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
@@ -1264,7 +1273,7 @@ function selectBoard(id, loadTemplate) {
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
-const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", ntc: "NTC thermistor (10k)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan", joystick: "Joystick (X, Y, switch)", encoder: "Rotary encoder", sevenseg: "7-segment digit" };
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", fan: "Fan (PWM)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", ntc: "NTC thermistor (10k)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan", joystick: "Joystick (X, Y, switch)", encoder: "Rotary encoder", sevenseg: "7-segment digit" };
 const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" },   // simora/motors.py
   stepper: { a4988: "A4988 (STEP/DIR)", uln2003: "ULN2003 + 28BYJ-48" } };              // simora/steppers.py
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)

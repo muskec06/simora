@@ -200,6 +200,7 @@
               "relay",
               "buzzer",
               "servo",
+              "fan",
               "button",
               "pir",
               "pot",
@@ -225,7 +226,7 @@
           },
           "params": {
             "type": "object",
-            "description": "active (low/high), servo min_us/max_us, pot/ldr/ntc vref, ldr r_fixed/r10/gamma/ldr_to, ntc r_fixed/r25/beta/ntc_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps, tank capacity_l/pump_lpm/drain_lpm/initial_pct/vref/active, room ambient_c/rise_c/tau_s/fan_gain/sensor/active, joystick vref, sevenseg common (cathode/anode)"
+            "description": "active (low/high), servo min_us/max_us, fan rpm_max/tau_ms/coast_tau_ms, pot/ldr/ntc vref, ldr r_fixed/r10/gamma/ldr_to, ntc r_fixed/r25/beta/ntc_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps, tank capacity_l/pump_lpm/drain_lpm/initial_pct/vref/active, room ambient_c/rise_c/tau_s/fan_gain/sensor/active, joystick vref, sevenseg common (cathode/anode)"
           }
         }
       }
