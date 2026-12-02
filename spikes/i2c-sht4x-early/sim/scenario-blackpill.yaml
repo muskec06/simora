@@ -1,0 +1,15 @@
+# Strict: the read right after the measure command is NACKed at its address (Simora's STM32 I2C controller,
+# Stm32I2c.cs), the one 10 ms later gets 23.5 C. Build first: pio run -e blackpill
+board:
+  name: blackpill-sht4x-early
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: rh, model: sht4x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'EARLY nack', within: 2s}
+  - expect: {uart: 'LATE 23.5', within: 1s}

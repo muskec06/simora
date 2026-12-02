@@ -4,7 +4,7 @@
 // and attached with
 //   bme: I2C.SimoraSocketI2C @ i2c1 0x76 { port: 5555; readAhead: 32 }
 // Protocol: "W <hex bytes>" -> "OK", "R <count>" -> "<hex bytes>", "F" (stop) -> "OK",
-// "RESET" -> "OK", "SET <input> <value>" -> "OK".
+// "RESET" -> "OK", "SET <input> <value>" -> "OK", "A" (a read is addressed) -> "OK" | "NACK".
 using System;
 using System.Globalization;
 using System.IO;
@@ -51,6 +51,13 @@ namespace Antmicro.Renode.Peripherals.I2C
             var answer = Ask("R " + Math.Max(count, readAhead).ToString(CultureInfo.InvariantCulture));
             return answer.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
                          .Select(h => Convert.ToByte(h, 16)).ToArray();
+        }
+
+        // Called by Simora's STM32 I2C controller (Stm32I2c.cs, through reflection: each included .cs is its own
+        // assembly) at the address phase of a read: a model that is still measuring refuses it (SHT4x).
+        public bool AcceptsRead()
+        {
+            return Ask("A") != "NACK";
         }
 
         public void FinishTransmission()

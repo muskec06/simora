@@ -46,6 +46,7 @@ def test_f103():
     assert "2 -> gpioPortA#02@2 | gpioPortB#10@2" in block(text, "timer2")
     assert "initialLimit: 0xffff" in block(text, "timer2")   # TIM2 is 16 bits on F1
     assert "STMCAN" in block(text, "can1")   # the bxCAN Renode's own F103 file leaves out
+    assert "I2C.SimoraStm32I2c @" in block(text, "i2c1") and "STM32F1_I2C" not in text   # I2C v1: Stm32I2c.cs
 
 
 def test_sleep_models():   # PWR with STANDBY and the RTC wake-up on every stand-alone family but F4's own (C-40b/c)

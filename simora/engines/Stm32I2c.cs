@@ -1,0 +1,320 @@
+// Simora: the STM32 I2C master of the F1/F4/L1 family (RM0383 chapter 18, RM0008 chapter 26) for Renode, in place
+// of Renode's STM32F1_I2C. Loaded with `include @Stm32I2c.cs`; renode.py puts it in the platform description:
+//   i2c1: I2C.SimoraStm32I2c @ sysbus 0x40005400
+//       EventInterrupt -> nvic@31
+//       ErrorInterrupt -> nvic@32
+// Why: Renode's model serves a multi-byte read from one slave Read (the bridge had to read ahead 32 bytes) and has
+// no way for a device to refuse a read. This one receives byte by byte as the chip does (DR plus the shift register,
+// ACK and POS decide which byte is the last one) and asks a child that has `AcceptsRead()` (SimoraSocketI2C)
+// whether it acknowledges a read address: a sensor still measuring (SHT4x) NACKs, and the firmware sees AF.
+// Reception is lazy: a byte arrives when the firmware next reads SR1 or DR and there is room, so the order of
+// ACK/POS/STOP writes the reference manual asks for (and the HAL follows) decides the byte count, as on the chip.
+// Not modelled: timing (CCR, TRISE: a transfer takes no virtual time), clock stretching, arbitration, 10-bit
+// addresses, the slave mode, SMBus, PEC, DMA requests, data-byte NACKs from a device (only the address phase).
+using System;
+using System.Collections.Generic;
+using Antmicro.Renode.Core;
+using Antmicro.Renode.Core.Structure;
+using Antmicro.Renode.Logging;
+using Antmicro.Renode.Peripherals.Bus;
+
+namespace Antmicro.Renode.Peripherals.I2C
+{
+    public class SimoraStm32I2c : SimpleContainer<II2CPeripheral>, IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraStm32I2c(IMachine machine) : base(machine)
+        {
+            EventInterrupt = new GPIO();
+            ErrorInterrupt = new GPIO();
+            Reset();
+        }
+
+        public long Size { get { return 0x400; } }
+        public GPIO EventInterrupt { get; private set; }
+        public GPIO ErrorInterrupt { get; private set; }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            uint value;
+            switch(offset)
+            {
+            case 0x00: value = cr1; break;
+            case 0x04: value = cr2; break;
+            case 0x08: value = oar1; break;
+            case 0x0C: value = oar2; break;
+            case 0x10: value = ReadData(); break;
+            case 0x14:
+                Pump();
+                value = Sr1();
+                break;
+            case 0x18:
+                value = Sr2();
+                if(addr)                                  // ADDR: cleared by reading SR1 then SR2
+                {
+                    addr = false;
+                    addressed = true;
+                }
+                break;
+            case 0x1C: value = ccr; break;
+            case 0x20: value = trise; break;
+            case 0x24: value = fltr; break;
+            default: value = 0; break;
+            }
+            UpdateIrq();
+            return value;
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            switch(offset)
+            {
+            case 0x00: WriteCr1(value & 0xFFFF); break;
+            case 0x04: cr2 = value & 0x1F3F; break;
+            case 0x08: oar1 = value & 0xC3FF; break;
+            case 0x0C: oar2 = value & 0xFF; break;
+            case 0x10: WriteData((byte)value); break;
+            case 0x14: errors &= value & 0xDF00; break;   // the error flags are rc_w0
+            case 0x1C: ccr = value & 0xCFFF; break;
+            case 0x20: trise = value & 0x3F; break;
+            case 0x24: fltr = value & 0x1F; break;
+            }
+            UpdateIrq();
+        }
+
+        public override void Reset()
+        {
+            cr1 = cr2 = oar1 = oar2 = ccr = fltr = 0;
+            trise = 2;
+            errors = 0;
+            ResetTransfer();
+            UpdateIrq();
+        }
+
+        private void WriteCr1(uint value)
+        {
+            if((value & Swrst) != 0)
+            {
+                Reset();
+                cr1 = Swrst;
+                return;
+            }
+            var start = (value & Start) != 0;
+            var stop = (value & Stop) != 0;
+            cr1 = value & ~(Start | Stop);
+            if((cr1 & Pe) == 0)
+            {
+                Finish();                                 // PE off: the peripheral lets go of the bus
+                return;
+            }
+            if(start)
+            {
+                GenerateStart();
+            }
+            else if(stop)
+            {
+                stopPending = true;
+                cr1 |= Stop;                              // reads back set until the STOP is on the bus
+                Pump();
+            }
+        }
+
+        private void GenerateStart()
+        {
+            Flush();                                      // a repeated START ends the write before it
+            stopPending = false;
+            sb = true;
+            master = true;
+            addressed = false;
+            addr = false;
+            reading = false;
+            target = null;
+            dr = null;
+            shift = null;
+            last = false;
+            posNack = false;
+            written = false;
+        }
+
+        private void WriteData(byte value)
+        {
+            if(sb)                                        // the address byte (SB: read SR1, then write DR)
+            {
+                sb = false;
+                reading = (value & 1) != 0;
+                var address = value >> 1;
+                if(!TryGetByAddress(address, out target))
+                {
+                    target = null;
+                    errors |= Af;
+                    return;
+                }
+                if(reading && !AcceptsRead(target))
+                {
+                    this.Log(LogLevel.Debug, "0x{0:X2} refused the read address", address);
+                    errors |= Af;
+                    return;
+                }
+                addr = true;
+                return;
+            }
+            if(master && addressed && !reading && target != null)
+            {
+                pending.Add(value);
+                written = true;                           // the byte left the shift register: BTF, TXE
+            }
+        }
+
+        private uint ReadData()
+        {
+            Pump();
+            uint value = dr ?? 0;
+            dr = null;
+            Pump();
+            return value;
+        }
+
+        // Move bytes the way the receiver does: shift register to DR when DR is free, a new byte into the shift
+        // register while the transfer goes on. A byte received with ACK clear (or, with POS, after ACK was clear at
+        // the byte before) is NACKed and is the last one; a STOP set while the receiver waits for room ends it too.
+        private void Pump()
+        {
+            if(dr == null && shift != null)               // after the STOP too: the last bytes stay readable
+            {
+                dr = shift;
+                shift = null;
+            }
+            if(master && addressed && reading && target != null)
+            {
+                while(true)
+                {
+                    if(dr == null && shift != null)
+                    {
+                        dr = shift;
+                        shift = null;
+                        continue;
+                    }
+                    if(shift == null && !last && !(stopPending && dr != null))
+                    {
+                        var bytes = target.Read(1);
+                        shift = bytes.Length > 0 ? bytes[0] : (byte)0xFF;
+                        var ack = (cr1 & Ack) != 0;
+                        bool nack;
+                        if((cr1 & Pos) != 0)
+                        {
+                            nack = posNack;
+                            posNack = !ack;
+                        }
+                        else
+                        {
+                            nack = !ack;
+                        }
+                        last = nack || stopPending;
+                        continue;
+                    }
+                    break;
+                }
+            }
+            if(stopPending && (!reading || !addressed || target == null || last || shift != null))
+            {
+                Flush();
+                if(target != null)
+                {
+                    target.FinishTransmission();
+                }
+                var keep = dr;
+                var keepShift = shift;
+                ResetTransfer();
+                dr = keep;                                // bytes already received stay readable after STOP
+                shift = keepShift;
+                if(dr == null && shift != null)
+                {
+                    dr = shift;
+                    shift = null;
+                }
+            }
+        }
+
+        private static bool AcceptsRead(II2CPeripheral device)
+        {
+            var method = device.GetType().GetMethod("AcceptsRead", Type.EmptyTypes);
+            return method == null || (bool)method.Invoke(device, null);
+        }
+
+        private uint Sr1()
+        {
+            uint s = errors;
+            if(sb) s |= 1u << 0;
+            if(addr) s |= 1u << 1;
+            if(master && addressed && target != null)
+            {
+                if(reading)
+                {
+                    if(dr != null && shift != null) s |= 1u << 2;   // BTF
+                }
+                else
+                {
+                    s |= 1u << 7;                                    // TXE: the data register is never full here
+                    if(written) s |= 1u << 2;                        // BTF
+                }
+            }
+            if(dr != null) s |= 1u << 6;                             // RXNE
+            return s;
+        }
+
+        private uint Sr2()
+        {
+            uint s = 0;
+            if(master) s |= 1u << 0 | 1u << 1;                       // MSL, BUSY
+            if(master && target != null && !reading && (addr || addressed)) s |= 1u << 2;   // TRA
+            return s;
+        }
+
+        private void Flush()
+        {
+            if(target != null && !reading && pending.Count > 0)
+            {
+                target.Write(pending.ToArray());
+            }
+            pending.Clear();
+        }
+
+        private void Finish()
+        {
+            Flush();
+            if(target != null && master)
+            {
+                target.FinishTransmission();
+            }
+            ResetTransfer();
+        }
+
+        private void ResetTransfer()
+        {
+            pending.Clear();
+            target = null;
+            master = sb = addr = addressed = reading = last = posNack = written = stopPending = false;
+            dr = null;
+            shift = null;
+            cr1 &= ~(Start | Stop);
+        }
+
+        private void UpdateIrq()
+        {
+            var s = Sr1();
+            var evt = (cr2 & ItEvtEn) != 0 && ((s & 0x1F) != 0 || ((cr2 & ItBufEn) != 0 && (s & 0xC0) != 0));
+            var err = (cr2 & ItErrEn) != 0 && (errors & 0xDF00) != 0;
+            EventInterrupt.Set(evt);
+            ErrorInterrupt.Set(err);
+        }
+
+        private const uint Pe = 1u << 0, Start = 1u << 8, Stop = 1u << 9, Ack = 1u << 10, Pos = 1u << 11, Swrst = 1u << 15;
+        private const uint ItErrEn = 1u << 8, ItEvtEn = 1u << 9, ItBufEn = 1u << 10;
+        private const uint Af = 1u << 10;
+
+        private uint cr1, cr2, oar1, oar2, ccr, trise, fltr, errors;
+        private bool master, sb, addr, addressed, reading, last, posNack, written, stopPending;
+        private byte? dr, shift;
+        private II2CPeripheral target;
+        private readonly List<byte> pending = new List<byte>();
+    }
+}

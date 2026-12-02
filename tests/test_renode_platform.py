@@ -47,6 +47,13 @@ def test_f4_pwr_for_standby():
     assert "STM32_PWR" in platform_copy("pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000\n", "stm32g0.repl", {})
 
 
+def test_i2c_v1_is_simoras():   # byte-wise reads and read-address NACK (Stm32I2c.cs); I2C v2 stays Renode's
+    i2c = "i2c1: I2C.STM32F1_I2C @ sysbus 0x40005400\n"
+    for name in ("stm32f4.repl", "stm32f103.repl"):
+        assert platform_copy(i2c, name, {}).startswith("i2c1: I2C.SimoraStm32I2c @ sysbus 0x40005400\n")
+    assert "STM32F7_I2C" in platform_copy("i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400\n", "stm32g0.repl", {})
+
+
 def test_f4_iwdg_with_reset_flags():
     src = ("iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000\n    frequency: 32000\n    windowOption: false\n"
            "    defaultPrescaler: 0x4\n\nrtc: Timers.STM32F4_RTC @ sysbus 0x40002800\n    AlarmIRQ -> nvic@41\n")
