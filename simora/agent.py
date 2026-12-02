@@ -66,7 +66,9 @@ params: {driver: tb6612|l298n|drv8833}} (pins.h: <NAME>_IN1, _IN2 and _PWM (tb66
 PWM on IN1/IN2; IN1 high IN2 low is forward); a stepper {name, type: "stepper", params: {driver: a4988|uln2003}}
 (a4988: pins.h <NAME>_STEP and _DIR, one rising STEP edge per step, DIR high forward, 200 steps a turn;
 uln2003 + 28BYJ-48: <NAME>_IN1.._IN4, half-step coil sequence IN1, IN1+IN2, IN2, ..., 4096 half steps a turn).
-Steps faster than the motor's max_pps (default 1000 a second) are lost. Do not choose pins for simple
+Steps faster than the motor's max_pps (default 1000 a second) are lost; a water tank {name, type: "tank"}
+(pins.h <NAME>_PUMP: a pump through a relay, high runs it; <NAME>_LEVEL: an ADC input, 0 V empty, 3.3 V full;
+the user opens its drain). Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
 pins::LAMP, pins::I2C_SDA, pins::ENV_ADDR). The board's own LED and button are in pins.h too.
 
@@ -101,7 +103,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "motor", "stepper"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "motor", "stepper", "tank"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},
@@ -112,7 +114,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
          "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["board", "parts"]}},
-    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, motor load 0..1 (of its stall load); returns the serial output after it and the motors' speed and mode.",
+    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, motor load 0..1 (of its stall load), tank drain 0..1; returns the serial output after it and the motors' speed and mode.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"}},
                       "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",

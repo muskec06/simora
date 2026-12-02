@@ -113,8 +113,13 @@ class LiveSession:
         self._step_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "stepper"
                           for role, pin in g["pins"].items()}
         self._stepper_sent = {}
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] != "stepper"}
-        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin)
+        from .scenes import Tank
+        self._tanks = {g["name"]: Tank(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "tank"}
+        self._tank_pin = {g["pins"]["pump"]: g["name"] for g in self.gpio.values() if g["type"] == "tank"}
+        self._tank_t = {n: 0.0 for n in self._tanks}
+        self._tank_v, self._tank_sent = {}, {}
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank")}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -125,6 +130,9 @@ class LiveSession:
         self.running = threading.Event()   # cleared: paused (the engine stays stopped between slices, no CPU)
         self.running.set()
         self._rec = None
+        for name, tank in self._tanks.items():   # the level transmitter's voltage before the firmware starts
+            self.inputs.put(("analog", self.gpio[name]["pins"]["level"], tank.volts()))
+            self._tank_v[name] = tank.volts()
         for g in self.gpio.values():   # input parts start at their idle level (a pull-up button reads high)
             if g["type"] in gpioparts.IDLE:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
@@ -195,6 +203,13 @@ class LiveSession:
                 self.emit({"t": "part", "vt": vt, "name": name, "state": s})
 
     def _part_state(self, pin: str, vt: float, level=None, pwm=None):
+        if pin in self._tank_pin:   # the pump: run the tank up to the change, then the new flow
+            name = self._tank_pin[pin]
+            if vt > self._tank_t[name]:
+                self._tanks[name].step(vt - self._tank_t[name])
+                self._tank_t[name] = vt
+            self._tanks[name].set_pump(pwm[0] / 100 if pwm else float(level or 0))
+            return
         if pin in self._motor_pin:
             self._motor_input(pin, vt, level=level, pwm=pwm)
             return
@@ -419,9 +434,13 @@ class LiveSession:
                     if a[0] not in self.gpio:
                         raise KeyError(f"no gpio part {a[0]!r}")
                     g = self.gpio[a[0]]
+                    if g["type"] == "tank":    # the user's drain valve, 0..1 of drain_lpm
+                        self._tanks[g["name"]].drain = max(0.0, min(1.0, a[1]))
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": "drain"})
+                        continue
                     if g["type"] == "motor":   # the user's load slider, 0..1 of the stall load
                         self._motors[g["name"]].load = max(0.0, min(1.0, a[1]))
-                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1]})
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": "load"})
                         continue
                     how, v = to_pin(g, a[1])
                     getattr(r.engine, how)(g["pin"], v)
@@ -527,6 +546,19 @@ class LiveSession:
         self._dac_n = len(r.dac_events)
         if self._motors:
             self._motor_states(vt)
+        for name, tank in self._tanks.items():   # level: the transmitter's voltage to the ADC pin, the state to the page
+            if r.vt > self._tank_t[name]:
+                tank.step(r.vt - self._tank_t[name])
+                self._tank_t[name] = r.vt
+            v = tank.volts()
+            if abs(v - self._tank_v.get(name, -1)) >= 0.005:
+                self._tank_v[name] = v
+                r.engine.analog(self.gpio[name]["pins"]["level"], v)
+            st = tank.state()
+            last = self._tank_sent.get(name)
+            if last is None or (st != last[1] and vt - last[0] >= 0.1):
+                self._tank_sent[name] = (vt, st)
+                self.emit({"t": "part", "vt": vt, "name": name, "state": st})
         for name, s in self._steppers.items():   # position when it moved (at most 10 a second) or lost a step
             s.run_to(r.vt)
             st = s.state(r.vt)

@@ -90,7 +90,7 @@ def module_problem(m: dict, buses: dict) -> str | None:
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "button": "input",
         "pir": "input", "pot": "adc", "ldr": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
-        "_trig": "output", "_echo": "input", "_mout": "output", "_mpwm": "pwm",   # a motor driver's inputs
+        "_trig": "output", "_echo": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc",   # a motor driver's or a scene's pins
         "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
 
 
@@ -235,9 +235,13 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         lines.append(("CS", cs, "SIG"))
         out += [{"part": p["name"], "pin": label, "board": board, "net": net} for label, board, net in lines if board]
     for g in gpio:   # a motor driver board: its inputs, logic supply and ground (VM, the motor supply, is not
-        if g["type"] not in ("_mout", "_mpwm"):   # the board's: the page says so)
+        if g["type"] not in ("_mout", "_mpwm", "_madc"):   # the board's: the page says so)
             continue
         out.append({"part": g["of"], "pin": g["role"].upper(), "board": g["pin"], "net": "SIG"})
+        if g.get("kind") == "tank":   # the relay or MOSFET on PUMP, the transmitter on LEVEL: ground shared
+            if g["role"] == "level":
+                out.append({"part": g["of"], "pin": "GND", "board": "GND", "net": "GND"})
+            continue
         if g["role"] in ("in1", "step"):   # the first input: the logic supply once per driver
             if g["driver"] != "uln2003":   # a ULN2003 board's + is the motor supply, not logic
                 out.append({"part": g["of"], "pin": "VDD" if g["driver"] == "a4988" else "VCC", "board": "3V3",

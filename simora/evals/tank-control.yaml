@@ -1,0 +1,68 @@
+title: Keep a water tank level in band
+board: esp32c3
+level: hard
+prompt: |
+  A water tank (part type tank) with a pump on a relay and a level transmitter (0 V empty, 3.3 V full) on an
+  ADC pin. Keep the level between 40 and 60 percent whatever the drain does: switch the pump on below 45 %
+  and off above 55 % (hysteresis, no chattering). Print the level in percent and the pump state once a second.
+timeout_s: 1200
+checks:
+  - has: {type: tank}
+  - input: {type: tank, value: 0.5}
+    then: 1.0
+  - holds: {type: tank}
+    pct: [40, 60]
+    for: 20
+  - input: {type: tank, value: 0.0}
+    then: 0.5
+  - holds: {type: tank}
+    pct: [40, 60]
+    for: 10
+  - input: {type: tank, value: 1.0}
+    then: 0.5
+  - holds: {type: tank}
+    pct: [40, 60]
+    for: 15
+reference:
+  parts: [{name: tank, type: tank}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin pump{pins::TANK_PUMP, vr::Output};
+    vr::AnalogIn level{pins::TANK_LEVEL};
+    }  // namespace
+    VR_APP() {
+      bool on = false;
+      vr::Every report{1000};
+      pump.write(false);
+      for (;;) {
+        const uint32_t pct = level.read_mv().value_or(0) * 100 / 3300;
+        if (pct < 45) on = true;
+        if (pct > 55) on = false;
+        pump.write(on);
+        if (report) vr::log::info("level %u %% pump %s", unsigned(pct), on ? "on" : "off");
+        vr::delay_ms(50);
+      }
+    }
+# Broken: compares millivolts with the percent thresholds, so the pump never stops and the tank overflows.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin pump{pins::TANK_PUMP, vr::Output};
+  vr::AnalogIn level{pins::TANK_LEVEL};
+  }  // namespace
+  VR_APP() {
+    bool on = false;
+    vr::Every report{1000};
+    pump.write(false);
+    for (;;) {
+      const uint32_t mv = level.read_mv().value_or(0);
+      if (mv < 4500) on = true;
+      if (mv > 5500) on = false;
+      pump.write(on);
+      if (report) vr::log::info("level %u mV pump %s", unsigned(mv), on ? "on" : "off");
+      vr::delay_ms(50);
+    }
+  }

@@ -1,7 +1,7 @@
 """Simple parts on one GPIO pin (Simora plan S3-04b step 3): no bus, no registers.
 
 Outputs (the firmware drives them): led, relay, buzzer, servo, motor and stepper (several pins:
-simora/motors.py, simora/steppers.py). Inputs (the user drives them): button,
+simora/motors.py, simora/steppers.py); tank, a scene with a pump pin and a level pin (simora/scenes.py). Inputs (the user drives them): button,
 pir, pot, ldr. Each turns pin activity into a state the page draws, or a user action into a pin level or
 an ADC voltage. The arithmetic lives here, not in the browser ("the tool decides").
 
@@ -19,7 +19,8 @@ TYPES = {
     "servo":  {"dir": "out", "params": {"min_us": 1000, "max_us": 2000}},
     "motor":  {"dir": "out", "input": "load", "params": {"driver": "tb6612", "rpm_max": 200.0, "tau_ms": 100.0,
                                                           "coast_tau_ms": 500.0}},   # a DC motor and its H-bridge
-    "stepper": {"dir": "out", "params": {"driver": "a4988"}},   # simora/steppers.py fills the motor's defaults
+    "stepper": {"dir": "out", "params": {"driver": "a4988"}},
+    "tank":   {"dir": "out", "input": "drain", "params": {}},   # a scene: pump pin out, level pin in (scenes.py)   # simora/steppers.py fills the motor's defaults
     "button": {"dir": "in", "input": "pressed", "params": {"active": "low"}},   # to GND, pull-up in firmware
     "pir":    {"dir": "in", "input": "motion", "params": {"active": "high"}},
     "pot":    {"dir": "analog", "input": "position", "params": {"vref": 3.3}},
@@ -61,6 +62,14 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(steppers.DRIVERS[sp["driver"]]):
             return f"gpio part {part['name']!r}: a {sp['driver']} needs pins {sorted(steppers.DRIVERS[sp['driver']])}"
+    if t == "tank":
+        from . import scenes
+        why = scenes.check("tank", scenes.params("tank", p))
+        if why:
+            return f"gpio part {part['name']!r}: {why}"
+        pins = part.get("pins")
+        if pins is not None and set(pins) != set(scenes.KINDS["tank"]):
+            return f"gpio part {part['name']!r}: a tank needs pins {sorted(scenes.KINDS['tank'])}"
     if t == "servo" and not 0 < p["min_us"] < p["max_us"]:
         return f"gpio part {part['name']!r}: need 0 < min_us < max_us"
     if t == "ldr" and p["ldr_to"] not in ("vref", "gnd"):

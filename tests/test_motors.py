@@ -93,7 +93,7 @@ def test_live_session_runs_the_motor_from_its_pins():
          "params": {"rpm_max": 200, "tau_ms": 100}}
     s._motors = {"wheel": Motor(gpioparts.params(g))}
     s._motor_pin = {pin: ("wheel", role) for role, pin in g["pins"].items()}
-    s._motor_high, s._motor_t, s._motor_sent, s._gpio_out = {"wheel": {}}, {"wheel": 0.0}, {}, {}
+    s._motor_high, s._motor_t, s._motor_sent, s._gpio_out, s._tank_pin = {"wheel": {}}, {"wheel": 0.0}, {}, {}, {}
     s._part_state("GPIO6", 1.0, level=1)
     s._part_state("GPIO2", 1.0, pwm=(60.0, 1000.0))
     s._motor_states(1.1)   # 0.1 s at 60 %: one time constant toward 120 rpm
@@ -168,3 +168,31 @@ def test_uln2003_ignores_patterns_shorter_than_the_settle_time():
     s.edge(0.01 + 2e-6, "in1", 0)
     s.run_to(0.02)
     assert s.pos == 2 and s.lost == 0
+
+
+# --- scenes (simora/scenes.py) ---
+from simora.scenes import Tank   # noqa: E402
+
+
+def test_tank_fills_and_drains_at_the_net_flow_and_reports_overflow():
+    t = Tank({"capacity_l": 10, "pump_lpm": 6, "drain_lpm": 6, "initial_pct": 50})
+    t.set_pump(1)
+    t.drain = 0.5
+    t.step(10)   # (6 - 3) / 60 l/s for 10 s: +0.5 l
+    assert t.pct == pytest.approx(55) and t.volts() == pytest.approx(3.3 * 0.55)
+    t.drain = 0
+    t.step(60)   # 4.5 l of room at 0.1 l/s: full after 45 s, 15 s overflowing
+    assert t.pct == 100 and t.overflow_s == pytest.approx(15)
+    t.set_pump(0)
+    t.drain = 1
+    t.step(120)  # 10 l at 0.1 l/s: empty after 100 s
+    assert t.pct == 0 and t.dry_s == pytest.approx(20)
+
+
+def test_tank_pump_on_an_active_low_relay_and_pwm():
+    t = Tank({"active": "low"})
+    t.set_pump(0)
+    assert t.pump == 1
+    t = Tank({})
+    t.set_pump(0.25)   # PWM: a quarter of the pump's flow
+    assert t.pump == 0.25

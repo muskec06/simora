@@ -747,7 +747,7 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor", stepper: "stepper" };
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor", stepper: "stepper", tank: "tank" };
 const MOTOR = {};   // name -> {angle, rpm, at}: the wheel turns between the session's states (they come at most 10 a second)
 function motorFrame(now) {
   for (const [n, m] of Object.entries(MOTOR)) {
@@ -758,7 +758,7 @@ function motorFrame(now) {
   if (Object.keys(MOTOR).length) requestAnimationFrame(motorFrame);
 }
 function buildGpioParts(box, gparts) {
-  const where = g => g.pins ? `${esc(g.params?.driver?.toUpperCase() || "")} · ${Object.values(g.pins).map(p => esc(p.replace("GPIO", "IO"))).join(" ")}` : esc(g.pin.replace("GPIO", "IO"));
+  const where = g => g.pins ? `${g.params?.driver ? esc(g.params.driver.toUpperCase()) + " · " : ""}${Object.values(g.pins).map(p => esc(p.replace("GPIO", "IO"))).join(" ")}` : esc(g.pin.replace("GPIO", "IO"));
   const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}" style="--ch:${chan(g.pin)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${where(g)}</div></div><div>${ctl}</div><div class="v" id="gpv-${esc(g.name)}">—</div></div>`;
   for (const k of Object.keys(MOTOR)) delete MOTOR[k];
   const html = gparts.map(g => {
@@ -767,6 +767,8 @@ function buildGpioParts(box, gparts) {
       return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(g.name)}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="-7.5"/><line x1="0" y1="0" x2="6.5" y2="3.75"/><line x1="0" y1="0" x2="-6.5" y2="3.75"/></g><circle r="1.6" fill="var(--accent)"/></svg>`,
         `<input type="range" min="0" max="100" value="0" title="load on the shaft" data-gpload="${esc(g.name)}">`);
     }
+    if (g.type === "tank") return row(g, `<svg class="motor" viewBox="0 0 22 22"><rect x="4" y="2" width="14" height="18" rx="2" fill="#20262e" stroke="#38414d"/><rect id="gpt-${esc(g.name)}" x="5" y="19" width="12" height="0" fill="#3b82f6" opacity=".8"/><circle id="gpp-${esc(g.name)}" cx="19.5" cy="3.5" r="2" fill="#20262e" stroke="#38414d"/></svg>`,
+      `<input type="range" min="0" max="100" value="0" title="drain valve" data-gpload="${esc(g.name)}">`);
     if (g.type === "stepper") return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/>${[0, 90, 180, 270].map(a => `<line x1="0" y1="-9" x2="0" y2="-7.5" stroke="#38414d" transform="rotate(${a})"/>`).join("")}<line id="gpa-${esc(g.name)}" x1="0" y1="0" x2="0" y2="-7.5" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle r="1.6" fill="var(--accent)"/></svg>`, "");
     if (g.type === "servo") return row(g, `<svg class="servo" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><line id="gpa-${esc(g.name)}" x1="0" y1="0" x2="0" y2="-8" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"/></svg>`, "");
     if (g.dir === "out") return row(g, `<div class="gled ${g.type}" id="gpi-${esc(g.name)}"></div>`, "");
@@ -816,6 +818,12 @@ function paintGpioParts() {
     if (g.type === "motor") {
       if (MOTOR[g.name]) MOTOR[g.name].rpm = st.rpm || 0;
       if (v) v.textContent = st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
+      continue;
+    }
+    if (g.type === "tank") {   // water up to the level; the dot is the pump
+      const w = $("gpt-" + g.name), h = 16 * st.level_pct / 100; if (w) { w.setAttribute("y", 19 - h); w.setAttribute("height", h); }
+      const pp = $("gpp-" + g.name); if (pp) pp.setAttribute("fill", st.pump > 0 ? "#34d399" : "#20262e");
+      if (v) { v.textContent = `${st.level_pct.toFixed(1)} % · pump ${st.pump > 0 ? (st.pump < 1 ? Math.round(st.pump * 100) + " %" : "on") : "off"}${st.overflow_s ? " · overflow" : ""}`; v.style.color = st.overflow_s || st.dry_s ? "var(--warn, #f59e0b)" : ""; }
       continue;
     }
     if (g.type === "stepper") {   // the shaft where the counted steps put it; lost steps in warning colour
@@ -957,7 +965,7 @@ function renderEvents(reset) {
     if (m.t === "input") txt = `set ${m.part}.${m.input} = ${fmt(m.value)}`;
     else if (m.t === "drive") txt = `drive ${m.pin} = ${m.level}`;
     else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
-    else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : ` → level ${m.drive}`);
+    else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : m.drive !== undefined ? ` → level ${m.drive}` : ` (${m.what || "set"})`);
     else if (m.t === "paused" || m.t === "resumed") txt = m.t;
     else if (m.t === "http" && m.kind === "route") txt = `HTTP stub: ${m.method} ${m.path} → ${m.status} ${m.body}`;
     else if (m.t === "http" && m.kind === "served") txt = `HTTP device → ${m.method} ${m.path} (${m.status})` + (m.body ? `: ${m.body}` : "");
@@ -1207,7 +1215,7 @@ function selectBoard(id, loadTemplate) {
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
-const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver", stepper: "Stepper + driver" };
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump" };
 const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" },   // simora/motors.py
   stepper: { a4988: "A4988 (STEP/DIR)", uln2003: "ULN2003 + 28BYJ-48" } };              // simora/steppers.py
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)
