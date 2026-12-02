@@ -1358,7 +1358,7 @@ function benchBuild(m) {
   if (m.state === "running") { bench.building = true; $("buildRun").disabled = true; buildLog(`<span class="spin"></span>  Building for ${esc(m.board)} …`); return; }
   bench.building = false; $("buildRun").disabled = false;
   const head = m.ok ? `<span class="ok">Built in ${m.seconds} s</span> · ${m.compiled} files compiled${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
-  buildLog(head + (m.ok ? "" : "\n\n" + esc((m.log_tail || []).join("\n"))));
+  buildLog(head + (m.ok ? "" : "\n\n" + esc(((m.errors && m.errors.length ? m.errors : m.log_tail) || []).join("\n"))));
   if (m.ok && !$("tabChat").classList.contains("hidden")) return;   // chatting: keep the drawer open
   if (m.ok && sideFloats()) setTimeout(() => openDrawer(false), 400);   // docked: the code stays in view
 }

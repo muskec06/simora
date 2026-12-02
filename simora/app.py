@@ -475,7 +475,7 @@ class Bench:
             r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else ""),
                                         self.out / "firmware", base=BASE)
             self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
-                      "compiled": r["compiled"], "log_tail": r["log_tail"][-12:]})
+                      "compiled": r["compiled"], "log_tail": r["log_tail"][-12:], "errors": r.get("errors") or []})
             if not r["ok"]:
                 res = {"ok": False, "errors": r.get("errors") or [], "build_log_tail": r["log_tail"][-10:]}
                 if any("is not a member of 'pins'" in e for e in res["errors"]):   # names come from the parts

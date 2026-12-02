@@ -1,0 +1,204 @@
+title: Add MQTT remote control to a working alarm panel
+board: esp32c3
+level: debug
+prompt: |
+  This alarm panel on the ESP32-C3 works and must keep working: a PIR named pir, a buzzer named siren, an LED
+  named lamp and a button named button (to GND); a press arms it (5 s exit delay), motion while armed starts a
+  3 s entry delay, a press disarms. Connect it to the MQTT broker (the board's network):
+  1. Publish the state on home/alarm/state whenever it changes: "disarmed", "arming", "armed", "entry" or "alarm"
+     (retained).
+  2. "arm" on home/alarm/set acts like a press while disarmed (starts the exit delay); "disarm" disarms from any
+     other state, the entry delay and the alarm included. Ignore any other payload.
+
+  ```cpp
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin pir{pins::PIR, vr::Input};
+  vr::Pin siren{pins::SIREN, vr::Output};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  volatile bool pressed = false;
+  enum State { Disarmed, Arming, Armed, Entry, Alarm };
+  }  // namespace
+  VR_APP() {
+    button.on_falling([] { pressed = true; });
+    State s = Disarmed;
+    uint32_t since = 0;
+    for (;;) {
+      const uint32_t now = vr::millis();
+      const bool press = pressed;
+      pressed = false;
+      if (press && s != Disarmed) { s = Disarmed; vr::log::info("disarmed"); }
+      else if (press) { s = Arming; since = now; vr::log::info("arming"); }
+      else if (s == Arming && now - since >= 5000) { s = Armed; vr::log::info("armed"); }
+      else if (s == Armed && pir.read()) { s = Entry; since = now; vr::log::info("entry"); }
+      else if (s == Entry && now - since >= 3000) { s = Alarm; vr::log::info("alarm"); }
+      lamp.write(s == Armed || s == Entry || s == Alarm || (s == Arming && (now / 250) % 2));
+      siren.write(s == Alarm);
+      vr::delay_ms(10);
+    }
+  }
+  ```
+timeout_s: 1800
+checks:
+  - has: {type: pir}
+  - has: {type: buzzer}
+  - has: {type: led}
+  - has: {type: button}
+  - wait: 6
+  - mqtt_publish: {topic: home/alarm/set, payload: "arm"}
+    then: 1
+  - serial: '\barming\b'
+  - mqtt_seen: {topic: home/alarm/state, payload: '(?i)^\W*arming\W*$'}
+  - wait: 5
+  - mqtt_seen: {topic: home/alarm/state, payload: '(?i)^\W*armed\W*$'}
+  - is_on: {type: led}
+  - input: {type: pir, value: 1}
+    then: 1
+  - input: {type: pir, value: 0}
+    then: 0.5
+  - mqtt_seen: {topic: home/alarm/state, payload: '(?i)^\W*entry\W*$'}
+  - mqtt_publish: {topic: home/alarm/set, payload: "disarm"}
+    then: 3
+  - is_off: {type: buzzer}
+  - dark: {type: led}
+    for: 1
+  - mqtt_seen: {topic: home/alarm/state, payload: '(?i)^\W*disarmed\W*$'}
+  - mqtt_publish: {topic: home/alarm/set, payload: "maybe"}
+    then: 1.5
+  - dark: {type: led}
+    for: 1
+  - press: {type: button}
+    then: 5.6
+  - serial: '\barmed\b'
+  - input: {type: pir, value: 1}
+    then: 0.6
+  - input: {type: pir, value: 0}
+    then: 3.4
+  - is_on: {type: buzzer}
+  - mqtt_seen: {topic: home/alarm/state, payload: '(?i)^\W*alarm\W*$'}
+  - mqtt_publish: {topic: home/alarm/set, payload: "disarm"}
+    then: 1
+  - is_off: {type: buzzer}
+reference:
+  parts: [{name: pir, type: pir}, {name: siren, type: buzzer}, {name: lamp, type: led}, {name: button, type: button}]
+  app: |
+    #include <verino.h>
+    #include <verino_mqtt.h>
+    #include <verino_net.h>
+    #include <cstring>
+    #include "pins.h"
+    #ifndef VR_WIFI_SSID
+    #define VR_WIFI_SSID ""
+    #define VR_WIFI_PASSWORD ""
+    #endif
+    namespace {
+    vr::Pin pir{pins::PIR, vr::Input};
+    vr::Pin siren{pins::SIREN, vr::Output};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    vr::Pin button{pins::BUTTON, vr::InputPullup};
+    vr::net::Mqtt mqtt;
+    volatile bool pressed = false;
+    enum State { Disarmed, Arming, Armed, Entry, Alarm };
+    const char* const kNames[] = {"disarmed", "arming", "armed", "entry", "alarm"};
+    int remote = 0;   // 1 arm, 2 disarm (from MQTT, handled in the loop)
+    void on_message(const char*, const uint8_t* data, size_t n) {
+      if (n == 3 && memcmp(data, "arm", 3) == 0) remote = 1;
+      else if (n == 6 && memcmp(data, "disarm", 6) == 0) remote = 2;
+    }
+    bool connect() {
+      vr::net::Mqtt::Options opt;
+      opt.client_id = "alarm-panel";
+      if (mqtt.connect("10.0.2.100", 1883, opt) != vr::Err::Ok) return false;
+      mqtt.subscribe("home/alarm/set", 1);
+      return true;
+    }
+    }  // namespace
+    VR_APP() {
+      if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("no network");
+      mqtt.on_message(on_message);
+      connect();
+      button.on_falling([] { pressed = true; });
+      State s = Disarmed, shown = Alarm;
+      uint32_t since = 0;
+      vr::Every retry{3000};
+      for (;;) {
+        if (mqtt.connected()) mqtt.poll();
+        else if (retry && vr::net::up()) connect();
+        const uint32_t now = vr::millis();
+        const bool press = pressed;
+        pressed = false;
+        const int cmd = remote;
+        remote = 0;
+        if ((press || cmd == 2) && s != Disarmed) { s = Disarmed; vr::log::info("disarmed"); }
+        else if ((press || cmd == 1) && s == Disarmed) { s = Arming; since = now; vr::log::info("arming"); }
+        else if (s == Arming && now - since >= 5000) { s = Armed; vr::log::info("armed"); }
+        else if (s == Armed && pir.read()) { s = Entry; since = now; vr::log::info("entry"); }
+        else if (s == Entry && now - since >= 3000) { s = Alarm; vr::log::info("alarm"); }
+        if (s != shown && mqtt.connected()) { mqtt.publish("home/alarm/state", kNames[s], 1, true); shown = s; }
+        lamp.write(s == Armed || s == Entry || s == Alarm || (s == Arming && (now / 250) % 2));
+        siren.write(s == Alarm);
+        vr::delay_ms(10);
+      }
+    }
+# Broken: "disarm" only works while armed or arming, not in the entry delay or the alarm.
+broken: |
+  #include <verino.h>
+  #include <verino_mqtt.h>
+  #include <verino_net.h>
+  #include <cstring>
+  #include "pins.h"
+  #ifndef VR_WIFI_SSID
+  #define VR_WIFI_SSID ""
+  #define VR_WIFI_PASSWORD ""
+  #endif
+  namespace {
+  vr::Pin pir{pins::PIR, vr::Input};
+  vr::Pin siren{pins::SIREN, vr::Output};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  vr::net::Mqtt mqtt;
+  volatile bool pressed = false;
+  enum State { Disarmed, Arming, Armed, Entry, Alarm };
+  const char* const kNames[] = {"disarmed", "arming", "armed", "entry", "alarm"};
+  int remote = 0;   // 1 arm, 2 disarm (from MQTT, handled in the loop)
+  void on_message(const char*, const uint8_t* data, size_t n) {
+    if (n == 3 && memcmp(data, "arm", 3) == 0) remote = 1;
+    else if (n == 6 && memcmp(data, "disarm", 6) == 0) remote = 2;
+  }
+  bool connect() {
+    vr::net::Mqtt::Options opt;
+    opt.client_id = "alarm-panel";
+    if (mqtt.connect("10.0.2.100", 1883, opt) != vr::Err::Ok) return false;
+    mqtt.subscribe("home/alarm/set", 1);
+    return true;
+  }
+  }  // namespace
+  VR_APP() {
+    if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("no network");
+    mqtt.on_message(on_message);
+    connect();
+    button.on_falling([] { pressed = true; });
+    State s = Disarmed, shown = Alarm;
+    uint32_t since = 0;
+    vr::Every retry{3000};
+    for (;;) {
+      if (mqtt.connected()) mqtt.poll();
+      else if (retry && vr::net::up()) connect();
+      const uint32_t now = vr::millis();
+      const bool press = pressed;
+      pressed = false;
+      const int cmd = remote;
+      remote = 0;
+      if ((press && s != Disarmed) || (cmd == 2 && (s == Armed || s == Arming))) { s = Disarmed; vr::log::info("disarmed"); }
+      else if ((press || cmd == 1) && s == Disarmed) { s = Arming; since = now; vr::log::info("arming"); }
+      else if (s == Arming && now - since >= 5000) { s = Armed; vr::log::info("armed"); }
+      else if (s == Armed && pir.read()) { s = Entry; since = now; vr::log::info("entry"); }
+      else if (s == Entry && now - since >= 3000) { s = Alarm; vr::log::info("alarm"); }
+      if (s != shown && mqtt.connected()) { mqtt.publish("home/alarm/state", kNames[s], 1, true); shown = s; }
+      lamp.write(s == Armed || s == Entry || s == Alarm || (s == Arming && (now / 250) % 2));
+      siren.write(s == Alarm);
+      vr::delay_ms(10);
+    }
+  }
