@@ -178,3 +178,22 @@ def test_press_returns_what_the_firmware_printed_while_held():
         return next(outs)
     b.wait_vt = wait_vt
     assert asyncio.run(b.tool_press("PA0")) == {"serial_next_1s": ["led on", "released"]}
+
+
+def test_press_on_a_button_part_goes_through_the_part_not_a_bare_drive():
+    import asyncio
+    from simora.app import Bench
+    did = []
+    b = Bench.__new__(Bench)
+    b.sess = type("S", (), {"gpio": {"away": {"name": "away", "type": "button", "pin": "PA4"}},
+                            "drive": lambda self, p, v: did.append(("drive", p, v)),
+                            "part": lambda self, n, v: did.append(("part", n, v))})()
+
+    async def wait_vt(s):
+        return []
+    b.wait_vt = wait_vt
+    asyncio.run(b.tool_press("PA4"))
+    asyncio.run(b.tool_press(part="away"))
+    asyncio.run(b.tool_press("PA0"))   # no part there: the pin itself
+    assert did == [("part", "away", 1), ("part", "away", 0)] * 2 + [("drive", "PA0", 0), ("drive", "PA0", 1)]
+    assert "no button part" in asyncio.run(b.tool_press(part="nope"))

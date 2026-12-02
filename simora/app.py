@@ -594,12 +594,26 @@ class Bench:
         self.sess.set(part, input, value)
         return {"serial_next_2s": await self.wait_vt(2.0)}
 
-    async def tool_press(self, pin: str):
+    async def tool_press(self, pin: str = "", part: str = ""):
+        """Presses a button part by name (its active level, as the user's click does) or, for a pin with no
+        part on it, drives the pin low for 0.3 s. A pin that belongs to a button part goes through the part: a
+        bare drive would fight the part's own level, and the press was lost (found by a Sonnet eval agent)."""
         if not self.sess:
             return "error: no session running"
-        self.sess.drive(pin, 0)
-        held = await self.wait_vt(0.3)   # a falling-edge handler prints while the button is still held
-        self.sess.drive(pin, 1)
+        key = part or pin
+        gpio = getattr(self.sess, "gpio", {}) or {}
+        btn = next((g["name"] for g in gpio.values() if g.get("type") == "button"
+                    and key in (g.get("name"), g.get("pin"))), None)
+        if btn:
+            self.sess.part(btn, 1)
+            held = await self.wait_vt(0.3)   # a falling-edge handler prints while the button is still held
+            self.sess.part(btn, 0)
+        else:
+            if part:
+                return f"error: no button part named {part!r} (parts: {', '.join(gpio) or 'none'})"
+            self.sess.drive(pin, 0)
+            held = await self.wait_vt(0.3)
+            self.sess.drive(pin, 1)
         return {"serial_next_1s": held + await self.wait_vt(1.0)}
 
     async def device_http(self, path: str, method: str = "GET", body: str = "", port: int = 80) -> dict:
