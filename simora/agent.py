@@ -63,7 +63,10 @@ Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafrui
 {name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
 {name, type} with type led, relay, buzzer, servo, button, pir, pot or ldr; a DC motor {name, type: "motor",
 params: {driver: tb6612|l298n|drv8833}} (pins.h: <NAME>_IN1, _IN2 and _PWM (tb6612) or _EN (l298n); drv8833 has
-PWM on IN1/IN2; IN1 high IN2 low is forward). Do not choose pins for simple
+PWM on IN1/IN2; IN1 high IN2 low is forward); a stepper {name, type: "stepper", params: {driver: a4988|uln2003}}
+(a4988: pins.h <NAME>_STEP and _DIR, one rising STEP edge per step, DIR high forward, 200 steps a turn;
+uln2003 + 28BYJ-48: <NAME>_IN1.._IN4, half-step coil sequence IN1, IN1+IN2, IN2, ..., 4096 half steps a turn).
+Steps faster than the motor's max_pps (default 1000 a second) are lost. Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
 pins::LAMP, pins::I2C_SDA, pins::ENV_ADDR). The board's own LED and button are in pins.h too.
 
@@ -98,7 +101,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "motor"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "motor", "stepper"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},

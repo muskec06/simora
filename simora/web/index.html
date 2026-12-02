@@ -747,7 +747,7 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor" };
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor", stepper: "stepper" };
 const MOTOR = {};   // name -> {angle, rpm, at}: the wheel turns between the session's states (they come at most 10 a second)
 function motorFrame(now) {
   for (const [n, m] of Object.entries(MOTOR)) {
@@ -767,6 +767,7 @@ function buildGpioParts(box, gparts) {
       return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(g.name)}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="-7.5"/><line x1="0" y1="0" x2="6.5" y2="3.75"/><line x1="0" y1="0" x2="-6.5" y2="3.75"/></g><circle r="1.6" fill="var(--accent)"/></svg>`,
         `<input type="range" min="0" max="100" value="0" title="load on the shaft" data-gpload="${esc(g.name)}">`);
     }
+    if (g.type === "stepper") return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/>${[0, 90, 180, 270].map(a => `<line x1="0" y1="-9" x2="0" y2="-7.5" stroke="#38414d" transform="rotate(${a})"/>`).join("")}<line id="gpa-${esc(g.name)}" x1="0" y1="0" x2="0" y2="-7.5" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle r="1.6" fill="var(--accent)"/></svg>`, "");
     if (g.type === "servo") return row(g, `<svg class="servo" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><line id="gpa-${esc(g.name)}" x1="0" y1="0" x2="0" y2="-8" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"/></svg>`, "");
     if (g.dir === "out") return row(g, `<div class="gled ${g.type}" id="gpi-${esc(g.name)}"></div>`, "");
     if (g.type === "button") return row(g, '<span></span>', `<button class="press" data-gpbtn="${esc(g.name)}">hold</button>`);
@@ -815,6 +816,11 @@ function paintGpioParts() {
     if (g.type === "motor") {
       if (MOTOR[g.name]) MOTOR[g.name].rpm = st.rpm || 0;
       if (v) v.textContent = st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
+      continue;
+    }
+    if (g.type === "stepper") {   // the shaft where the counted steps put it; lost steps in warning colour
+      const a = $("gpa-" + g.name); if (a) a.setAttribute("transform", `rotate(${st.angle})`);
+      if (v) { v.textContent = `${st.angle.toFixed(1)}° · ${st.turns} turns${st.rpm ? ` · ${Math.abs(st.rpm).toFixed(1)} rpm` : ""}${st.lost ? ` · ${st.lost} lost` : ""}`; v.style.color = st.lost ? "var(--warn, #f59e0b)" : ""; }
       continue;
     }
     if (g.type === "servo") { const a = $("gpa-" + g.name); if (a && st.angle !== undefined) a.setAttribute("transform", `rotate(${st.angle})`); if (v) v.textContent = st.angle !== undefined ? st.angle.toFixed(0) + "°" : "—"; continue; }
@@ -1201,8 +1207,9 @@ function selectBoard(id, loadTemplate) {
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
-const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver" };
-const DRIVERS = { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" };   // simora/motors.py
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver", stepper: "Stepper + driver" };
+const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" },   // simora/motors.py
+  stepper: { a4988: "A4988 (STEP/DIR)", uln2003: "ULN2003 + 28BYJ-48" } };              // simora/steppers.py
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)
   const hw = bench.board?.hw; if (!hw) return [];
   const taken = new Set(Object.keys(hw.taken || {})), out = [];
@@ -1225,7 +1232,7 @@ function renderPartsEdit() {
     `<optgroup label="Simple parts">${Object.entries(SIMPLE).map(([k, t]) => opt("t:" + k, t, cur)).join("")}</optgroup>`;
   const pins = benchPins();
   const third = (p, i) => {
-    if (p.type === "motor") return `<select data-i="${i}" data-k="driver" aria-label="Motor driver" title="Pins: Verino's pin solver picks one per driver input">${Object.entries(DRIVERS).map(([k, n]) => opt(k, n, p.params?.driver || "tb6612")).join("")}</select>`;
+    if (DRIVERS[p.type]) return `<select data-i="${i}" data-k="driver" aria-label="Motor driver" title="Pins: Verino's pin solver picks one per driver input">${Object.entries(DRIVERS[p.type]).map(([k, n]) => opt(k, n, p.params?.driver || Object.keys(DRIVERS[p.type])[0])).join("")}</select>`;
     if (p.type) return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) ? "auto" : "pick a pin", p.pin || "")}${pins.map(([v, t]) => opt(v, t, p.pin || "")).join("")}</select>`;
     const m = byId[p.module || "generic_" + p.model];
     if (!m || m.bus !== "i2c") return `<span class="k">${m ? esc(m.bus.toUpperCase()) : ""}</span>`;
@@ -1244,7 +1251,7 @@ function renderPartsEdit() {
     if (k === "kind") {
       const [t, v] = [el.value.slice(0, 1), el.value.slice(2)];
       const keep = { name: p.name, ...(p.set && t === "m" && byId[v]?.model === p.model ? { set: p.set } : {}) };
-      bench.parts[i] = t === "t" ? { ...keep, type: v, ...(v === "motor" ? { params: { driver: "tb6612" } } : {}) } : { ...keep, module: v, model: byId[v].model, ...(byId[v].address != null ? { address: byId[v].address } : {}) };
+      bench.parts[i] = t === "t" ? { ...keep, type: v, ...(DRIVERS[v] ? { params: { driver: Object.keys(DRIVERS[v])[0] } } : {}) } : { ...keep, module: v, model: byId[v].model, ...(byId[v].address != null ? { address: byId[v].address } : {}) };
       renderPartsEdit();
     } else if (k === "address") p.address = +el.value;
     else if (k === "driver") p.params = { ...(p.params || {}), driver: el.value };

@@ -238,9 +238,11 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         if g["type"] not in ("_mout", "_mpwm"):   # the board's: the page says so)
             continue
         out.append({"part": g["of"], "pin": g["role"].upper(), "board": g["pin"], "net": "SIG"})
-        if g["role"] == "in1":
-            out += [{"part": g["of"], "pin": "VCC", "board": "3V3", "net": "3V3"},
-                    {"part": g["of"], "pin": "GND", "board": "GND", "net": "GND"}]
+        if g["role"] in ("in1", "step"):   # the first input: the logic supply once per driver
+            if g["driver"] != "uln2003":   # a ULN2003 board's + is the motor supply, not logic
+                out.append({"part": g["of"], "pin": "VDD" if g["driver"] == "a4988" else "VCC", "board": "3V3",
+                            "net": "3V3"})
+            out.append({"part": g["of"], "pin": "GND", "board": "GND", "net": "GND"})
             if g["driver"] == "tb6612":   # STBY high: the bridge is on (TB6612FNG datasheet)
                 out.append({"part": g["of"], "pin": "STBY", "board": "3V3", "net": "3V3"})
     for g in gpio:

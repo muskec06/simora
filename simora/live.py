@@ -108,7 +108,13 @@ class LiveSession:
         self._motor_high = {n: {} for n in self._motors}   # role -> fraction of time high (level or duty)
         self._motor_t = {n: 0.0 for n in self._motors}      # virtual time each motor's model has reached
         self._motor_sent = {}
-        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin)
+        from .steppers import Stepper
+        self._steppers = {g["name"]: Stepper(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "stepper"}
+        self._step_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "stepper"
+                          for role, pin in g["pins"].items()}
+        self._stepper_sent = {}
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] != "stepper"}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -484,7 +490,12 @@ class LiveSession:
             if prev is None or prev != level or (pin in self._pwm_sent and pin not in by_pin):
                 by_pin.setdefault(pin, []).append((level, at))
         self._pin_n = len(r.pin_events)
-        for pin, edges in by_pin.items():
+        steps = sorted((at, pin, level) for pin, edges in by_pin.items() if pin in self._step_pin
+                       for level, at in edges)   # stepper inputs: every edge, in time order across its pins
+        for at, pin, level in steps:
+            name, role = self._step_pin[pin]
+            self._steppers[name].edge(at, role, level)
+        for pin, edges in by_pin.items():   # stepper pins too: the page traces them (a STEP train reads as PWM)
             if len(edges) > EDGES_AS_PWM and is_ws2812(edges):
                 frame = ws2812_frame(edges)
                 leds = r._ws2812_leds(frame) if frame else None
@@ -516,6 +527,13 @@ class LiveSession:
         self._dac_n = len(r.dac_events)
         if self._motors:
             self._motor_states(vt)
+        for name, s in self._steppers.items():   # position when it moved (at most 10 a second) or lost a step
+            s.run_to(r.vt)
+            st = s.state(r.vt)
+            last = self._stepper_sent.get(name)
+            if last is None or (st != last[1] and (vt - last[0] >= 0.1 or st["rpm"] == 0 or st["lost"] != last[1]["lost"])):
+                self._stepper_sent[name] = (vt, st)
+                self.emit({"t": "part", "vt": vt, "name": name, "state": st})
         for pin, (mv, at) in last_mv.items():
             self.emit({"t": "dac", "vt": round(at, 6), "pin": pin, "mv": mv})
         for name, m in r.models.items():

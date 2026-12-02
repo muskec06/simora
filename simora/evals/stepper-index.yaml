@@ -1,0 +1,89 @@
+title: Stepper moves a quarter turn per press
+board: esp32c3
+level: hard
+prompt: |
+  A 200-step stepper motor on an A4988 driver (part type stepper, driver a4988, keep the motor's default
+  parameters). Each press of a push button turns the shaft exactly a quarter turn forward, one press at a
+  time, and prints the shaft angle in degrees after the move. The motor misses steps above 1000 steps per
+  second, so move at 400 steps per second.
+timeout_s: 1200
+checks:
+  - has: {type: stepper}
+  - has: {type: button}
+  - press: {type: button}
+    hold: 0.2
+    then: 0.3
+  - turned: {type: stepper}
+    turns: [0.25, 0.25]
+    within: 2
+  - serial: '\b90(\.0+)?\b'
+  - press: {type: button}
+    hold: 0.2
+    then: 0.3
+  - turned: {type: stepper}
+    turns: [0.5, 0.5]
+    within: 2
+  - serial: '\b180(\.0+)?\b'
+  - wait: 1.0
+  - turned: {type: stepper}
+    turns: [0.5, 0.5]
+    within: 0.2
+reference:
+  parts: [{name: axis, type: stepper, params: {driver: a4988}}, {name: go, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin step{pins::AXIS_STEP, vr::Output};
+    vr::Pin dir{pins::AXIS_DIR, vr::Output};
+    vr::Pin go{pins::GO, vr::InputPullup};
+    }  // namespace
+    VR_APP() {
+      int position = 0;
+      bool was_down = false;
+      dir.write(true);
+      for (;;) {
+        const bool down = !go.read();
+        if (down && !was_down) {
+          for (int i = 0; i < 50; ++i) {
+            step.write(true);
+            vr::delay_us(5);
+            step.write(false);
+            vr::delay_us(2495);   // 400 steps a second
+          }
+          position += 50;
+          vr::log::info("angle %d", (position % 200) * 360 / 200);
+        }
+        was_down = down;
+        vr::delay_ms(10);
+      }
+    }
+# Broken: steps at 2000 a second, faster than the motor can follow, so it falls short of each quarter turn.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin step{pins::AXIS_STEP, vr::Output};
+  vr::Pin dir{pins::AXIS_DIR, vr::Output};
+  vr::Pin go{pins::GO, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    int position = 0;
+    bool was_down = false;
+    dir.write(true);
+    for (;;) {
+      const bool down = !go.read();
+      if (down && !was_down) {
+        for (int i = 0; i < 50; ++i) {
+          step.write(true);
+          vr::delay_us(5);
+          step.write(false);
+          vr::delay_us(495);
+        }
+        position += 50;
+        vr::log::info("angle %d", (position % 200) * 360 / 200);
+      }
+      was_down = down;
+      vr::delay_ms(10);
+    }
+  }

@@ -103,3 +103,68 @@ def test_live_session_runs_the_motor_from_its_pins():
     s._part_state("GPIO7", 1.2, level=1)   # IN1 = IN2 = H: short brake from 1.2 s
     s._motor_states(1.2)
     assert sent[-1]["state"]["mode"] == "brake"
+
+
+# --- steppers (simora/steppers.py) ---
+from simora.steppers import HALF, Stepper   # noqa: E402
+
+COILS = {"a": "in1", "b": "in2", "c": "in3", "d": "in4"}
+
+
+def _pulses(s, n, pps, t0=0.0, forward=True):
+    s.edge(t0, "dir", int(forward))
+    for k in range(n):
+        t = t0 + 0.001 + k / pps
+        s.edge(t, "step", 1)
+        s.edge(t + 5e-6, "step", 0)
+    return t0 + 0.001 + n / pps
+
+
+def test_a4988_counts_rising_edges_in_the_dir_sense():
+    s = Stepper({"driver": "a4988"})
+    t = _pulses(s, 100, 400)
+    _pulses(s, 50, 400, t0=t, forward=False)
+    assert s.pos == 50 and s.lost == 0 and s.state(t)["angle"] == 90.0
+
+
+def test_a4988_loses_steps_above_its_pull_in_rate():
+    s = Stepper({"driver": "a4988", "max_pps": 500})
+    _pulses(s, 100, 1000)   # twice too fast: every other step is lost
+    assert s.pos == 50 and s.lost == 50
+
+
+def _coils(s, t, pattern):
+    for coil, role in COILS.items():   # written one pin after another, 1 us apart
+        s.edge(t, role, int(coil in pattern))
+        t += 1e-6
+    s.run_to(t + 1e-3)
+
+
+def test_uln2003_half_steps_both_ways_and_full_steps():
+    s = Stepper({"driver": "uln2003"})
+    t = 0.0
+    for i in range(16):   # two rounds of the half-step sequence: 16 half steps forward
+        _coils(s, t, HALF[i % 8])
+        t += 0.002
+    assert s.pos == 15 and s.lost == 0   # the first pattern only sets the phase
+    for i in (5, 3, 1):   # two coils at a time, backwards: full steps of two half steps
+        _coils(s, t, HALF[i])
+        t += 0.004
+    assert s.pos == 9 and s.lost == 0
+
+
+def test_uln2003_opposite_coils_and_a_half_turn_jump_are_lost():
+    s = Stepper({"driver": "uln2003"})
+    _coils(s, 0.0, "a")
+    _coils(s, 0.01, "ac")    # A and C pull against each other
+    _coils(s, 0.02, "c")     # four half steps from A: no direction
+    assert s.pos == 0 and s.lost == 5
+
+
+def test_uln2003_ignores_patterns_shorter_than_the_settle_time():
+    s = Stepper({"driver": "uln2003"})
+    _coils(s, 0.0, "ab")
+    s.edge(0.01, "in3", 1)   # A B C for 2 us on the way from AB to BC
+    s.edge(0.01 + 2e-6, "in1", 0)
+    s.run_to(0.02)
+    assert s.pos == 2 and s.lost == 0

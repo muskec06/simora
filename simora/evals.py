@@ -148,6 +148,24 @@ class Check:
             now = ", ".join(f"{n} {self.sess._motors[n].rpm:.0f} rpm ({self.sess._motors[n].mode})" for n in names)
             want = (f"{c.get('dir', 'either way')} at {lo}..{hi} rpm" if want_spin else "stopped")
             return hit is not None, f"{self.what(sel)} should be {want}: {now}"
+        if "turned" in c:   # {turned: {type: stepper}, turns: [lo, hi], within: s, lost_max: n}: the shaft position
+            names = [n for n in self.find(c["turned"]) if n in getattr(self.sess, "_steppers", {})]
+            if not names:
+                return False, f"no {self.what(c['turned'])} part"
+            lo, hi = c["turns"]
+            lost_max = int(c.get("lost_max", 0))
+
+            def good(s):
+                return lo - 1e-9 <= s.pos / s.p["steps_per_rev"] <= hi + 1e-9 and s.lost <= lost_max
+            t0 = self.sess.run.vt
+            while True:
+                hit = next((n for n in names if good(self.sess._steppers[n])), None)
+                if hit or self.sess.run.vt - t0 >= float(c.get("within", 3)) or not self.bench.thread.is_alive():
+                    break
+                await self.wait(0.05)
+            now = ", ".join(f"{n} at {s.pos / s.p['steps_per_rev']:.3f} turns ({s.pos} steps, {s.lost} lost)"
+                            for n, s in ((n, self.sess._steppers[n]) for n in names))
+            return hit is not None, f"{self.what(c['turned'])} should be at {lo}..{hi} turns, {lost_max} lost at most: {now}"
         if "toggles" in c:   # {toggles: {type: led}, by: {type: button}}: two presses, two changes
             leds, keys = self.find(c["toggles"]), self.find(c["by"])
             if not leds or not keys:

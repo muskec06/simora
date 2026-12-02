@@ -180,7 +180,7 @@
     },
     "gpio_parts": {
       "type": "array",
-      "description": "parts on GPIO pins (simora/gpioparts.py): led, relay, buzzer, servo, button, pir, pot, ldr; motor (a DC motor behind an H-bridge, several pins: simora/motors.py)",
+      "description": "parts on GPIO pins (simora/gpioparts.py): led, relay, buzzer, servo, button, pir, pot, ldr; motor (a DC motor behind an H-bridge) and stepper (A4988 or ULN2003 + 28BYJ-48), several pins: simora/motors.py, simora/steppers.py",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -204,7 +204,8 @@
               "pir",
               "pot",
               "ldr",
-              "motor"
+              "motor",
+              "stepper"
             ]
           },
           "pin": {
@@ -213,12 +214,12 @@
           },
           "pins": {
             "type": "object",
-            "description": "motor: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2)",
+            "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4)",
             "additionalProperties": {"type": "string"}
           },
           "params": {
             "type": "object",
-            "description": "active (low/high), servo min_us/max_us, pot/ldr vref, ldr r_fixed/r10/gamma/ldr_to, motor driver/rpm_max/tau_ms/coast_tau_ms"
+            "description": "active (low/high), servo min_us/max_us, pot/ldr vref, ldr r_fixed/r10/gamma/ldr_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps"
           }
         }
       }
