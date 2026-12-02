@@ -57,7 +57,7 @@ def main(argv=None) -> int:
     wb.add_argument("--slots", type=int, default=2, help="build slots per board (default 2)")
     ev = sub.add_parser("eval", help="the workbench assistant on a task set, per model, graded by the simulator")
     ev.add_argument("--models", help="comma-separated model ids (default: every model with a key); see --list")
-    ev.add_argument("--tasks", help="comma-separated task ids (default: all)")
+    ev.add_argument("--tasks", help="comma-separated task ids or levels (basic, hard; default: all)")
     ev.add_argument("--out", default="eval-results", help="folder for results.json and transcripts")
     ev.add_argument("--selftest", action="store_true", help="no model: each task's reference app must pass, its broken app fail")
     ev.add_argument("--list", action="store_true", help="list models and tasks")

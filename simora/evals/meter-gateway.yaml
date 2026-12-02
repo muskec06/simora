@@ -1,0 +1,126 @@
+title: Modbus meter to MQTT gateway
+board: blackpill
+level: hard
+prompt: |
+  A gateway: the energy meter on the RS-485 bus (Modbus RTU, unit 1; input register 0 is the voltage in
+  0.1 V, input register 1 the frequency in 0.1 Hz) and a W5500 Ethernet module. Connect to the MQTT broker.
+  Every 2 seconds read the meter and publish JSON on meter/state, like {"v":230.5,"hz":50.0}. When "on" or
+  "off" arrives on meter/alarm/set, write the meter's alarm coil 0 to match and then publish the new state
+  ("on" or "off") on meter/alarm. Ignore any other payload on meter/alarm/set.
+timeout_s: 1500
+checks:
+  - has: {model: w5500}
+  - wait: 4
+  - modbus_set: {table: input, start: 0, values: [2417, 499]}
+    then: 3
+  - mqtt_seen: {topic: meter/state, payload: '"v"\s*:\s*241\.7\b'}
+  - mqtt_seen: {topic: meter/state, payload: '"hz"\s*:\s*49\.9\b'}
+  - mqtt_publish: {topic: meter/alarm/set, payload: "on"}
+    then: 1.5
+  - modbus_coil: {address: 0, is: 1}
+  - mqtt_seen: {topic: meter/alarm, payload: '(?i)^\W*on\W*$'}
+  - mqtt_publish: {topic: meter/alarm/set, payload: "maybe"}
+    then: 1.5
+  - modbus_coil: {address: 0, is: 1}
+  - mqtt_publish: {topic: meter/alarm/set, payload: "off"}
+    then: 1.5
+  - modbus_coil: {address: 0, is: 0}
+  - mqtt_seen: {topic: meter/alarm, payload: '(?i)^\W*off\W*$'}
+  - modbus_set: {table: input, start: 0, values: [2288, 501]}
+    then: 3
+  - mqtt_seen: {topic: meter/state, payload: '"v"\s*:\s*228\.8\b'}
+  - mqtt_seen: {topic: meter/state, payload: '"hz"\s*:\s*50\.1\b'}
+reference:
+  parts: [{name: eth, model: w5500}]
+  app: |
+    #include <verino.h>
+    #include <verino_modbus.h>
+    #include <verino_mqtt.h>
+    #include <verino_net.h>
+    #include <cstring>
+    #include "pins.h"
+    namespace {
+    vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
+    vr::Uart uart{pins::UART_RS485, 9600};
+    vr::Rs485 bus{uart, pins::RS485_DE};
+    vr::modbus::Master mb{bus};
+    vr::net::Mqtt mqtt;
+    int pending = -1;   // the coil write asked for; done in the loop, not in the MQTT callback
+    void on_message(const char*, const uint8_t* data, size_t n) {
+      if (n == 2 && memcmp(data, "on", 2) == 0) pending = 1;
+      else if (n == 3 && memcmp(data, "off", 3) == 0) pending = 0;
+    }
+    bool connect() {
+      vr::net::Mqtt::Options opt;
+      opt.client_id = "meter-gw";
+      if (mqtt.connect("10.0.2.100", 1883, opt) != vr::Err::Ok) return false;
+      mqtt.subscribe("meter/alarm/set", 1);
+      return true;
+    }
+    }  // namespace
+    VR_APP() {
+      if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("no network");
+      mqtt.on_message(on_message);
+      connect();
+      vr::Every every{2000}, retry{3000};
+      for (;;) {
+        if (mqtt.connected()) mqtt.poll();
+        else if (retry && vr::net::up()) connect();
+        if (pending >= 0) {
+          const bool on = pending == 1;
+          pending = -1;
+          if (mb.write_coil(1, 0, on) == vr::Err::Ok) mqtt.publish("meter/alarm", on ? "on" : "off", 1, true);
+        }
+        if (every) {
+          uint16_t v[2];
+          if (mb.read_input(1, 0, 2, v) == vr::Err::Ok && mqtt.connected()) {
+            char j[48];
+            vr::format(j, sizeof(j), "{\"v\":%u.%u,\"hz\":%u.%u}", v[0] / 10, v[0] % 10, v[1] / 10, v[1] % 10);
+            mqtt.publish("meter/state", j);
+          }
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: any payload other than "on" switches the alarm off ("maybe" clears it).
+broken: |
+  #include <verino.h>
+  #include <verino_modbus.h>
+  #include <verino_mqtt.h>
+  #include <verino_net.h>
+  #include <cstring>
+  #include "pins.h"
+  namespace {
+  vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
+  vr::Uart uart{pins::UART_RS485, 9600};
+  vr::Rs485 bus{uart, pins::RS485_DE};
+  vr::modbus::Master mb{bus};
+  vr::net::Mqtt mqtt;
+  int pending = -1;
+  void on_message(const char*, const uint8_t* data, size_t n) { pending = (n == 2 && memcmp(data, "on", 2) == 0) ? 1 : 0; }
+  }  // namespace
+  VR_APP() {
+    if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("no network");
+    mqtt.on_message(on_message);
+    vr::net::Mqtt::Options opt;
+    opt.client_id = "meter-gw";
+    if (mqtt.connect("10.0.2.100", 1883, opt) == vr::Err::Ok) mqtt.subscribe("meter/alarm/set", 1);
+    vr::Every every{2000};
+    for (;;) {
+      if (mqtt.connected()) mqtt.poll();
+      if (pending >= 0) {
+        const bool on = pending == 1;
+        pending = -1;
+        if (mb.write_coil(1, 0, on) == vr::Err::Ok) mqtt.publish("meter/alarm", on ? "on" : "off", 1, true);
+      }
+      if (every) {
+        uint16_t v[2];
+        if (mb.read_input(1, 0, 2, v) == vr::Err::Ok && mqtt.connected()) {
+          char j[48];
+          vr::format(j, sizeof(j), "{\"v\":%u.%u,\"hz\":%u.%u}", v[0] / 10, v[0] % 10, v[1] / 10, v[1] % 10);
+          mqtt.publish("meter/state", j);
+        }
+      }
+      vr::delay_ms(5);
+    }
+  }

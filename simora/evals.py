@@ -22,7 +22,8 @@ TASKS = Path(__file__).parent / "evals"
 
 def load_tasks(ids=None) -> list:
     tasks = [yaml.safe_load(p.read_text()) | {"id": p.stem} for p in sorted(TASKS.glob("*.yaml"))]
-    return [t for t in tasks if not ids or t["id"] in ids]
+    ids = set(ids or ())
+    return [t for t in tasks if not ids or t["id"] in ids or t.get("level", "basic") in ids]
 
 
 class Check:
@@ -116,6 +117,19 @@ class Check:
             ok = any(seen[0][n] is not None and seen[0][n] != seen[1][n] and seen[1][n] != seen[2][n] for n in leds)
             trail = "; ".join(f"{n}: " + " → ".join(self.word(s[n]) for s in seen) for n in leds)
             return ok, f"{self.what(c['toggles'])} after 0, 1, 2 presses of {keys[0]}: {trail}"
+        if "press" in c:   # {press: {type: button}, hold: s, then: s}: press, hold it, release
+            keys = self.find(c["press"])
+            if not keys:
+                return False, f"no {self.what(c['press'])} to press"
+            self.mark = len(self.sess.run.uart)
+            hold = float(c.get("hold", 0.2))
+            self.sess.part(keys[0], 1)
+            await self.wait(hold)
+            self.sess.part(keys[0], 0)
+            await self.wait(c.get("then", 0.5))
+            return True, f"pressed {keys[0]} for {hold} s"
+        if "blinks" in c:   # {blinks: {type: led}, hz: [lo, hi], for: s}: hz [0, 0] means steady
+            return await self.blinks(c)
         if "http" in c:   # {http: {path, reply, status}}: a browser's request to the device's server
             return await self.http(c["http"])
         if "mqtt_publish" in c:   # {mqtt_publish: {topic, payload}, then: s}: another client on the broker
@@ -171,13 +185,36 @@ class Check:
             return hit is None, f"serial should not show {hit.strip()!r}" if hit else f"no serial line matches /{c['no_serial']}/"
         return False, f"unknown check {c}"
 
+    async def blinks(self, c: dict) -> tuple:
+        """Samples the output every slice for `for` seconds; the rate is changes / 2 / seconds."""
+        names = self.find(c["blinks"])
+        if not names:
+            return False, f"no {self.what(c['blinks'])} part"
+        span, step = float(c.get("for", 2.0)), 0.05
+        changes = {n: 0 for n in names}
+        last = {n: self.on(n) for n in names}
+        t0 = self.sess.run.vt
+        while self.sess.run.vt - t0 < span and self.bench.thread.is_alive():
+            await self.wait(step)
+            for n in names:
+                now = self.on(n)
+                if now != last[n]:
+                    changes[n] += 1
+                    last[n] = now
+        took = max(self.sess.run.vt - t0, step)
+        lo, hi = c.get("hz", [0, 0])
+        rates = {n: changes[n] / 2 / took for n in names}
+        ok = any(lo <= r <= hi for r in rates.values())
+        want = "steady" if hi == 0 else f"{lo} to {hi} Hz"
+        return ok, f"{self.what(c['blinks'])} should be {want}: " + ", ".join(f"{n} {r:.1f} Hz" for n, r in rates.items())
+
     async def http(self, q: dict) -> tuple:
         r = await self.bench.device_http(q["path"], q.get("method", "GET"), q.get("body", ""), q.get("port", 80))
         if "error" in r:
             return False, r["error"]
         want = q.get("status", 200)
         if r["status"] != want:
-            return False, f"GET {q['path']}: status {r['status']}, expected {want}"
+            return False, f"{q.get('method', 'GET')} {q['path']}: status {r['status']}, expected {want}"
         if "reply" in q and not re.search(q["reply"], r["body"], re.I | re.S):
             return False, f"GET {q['path']}: no /{q['reply']}/ in {r['body'][:120]!r}"
         return True, f"GET {q['path']}: {r['status']}{', gzip' if r.get('encoding') == 'gzip' else ''}, {r['body'].strip()[:80]!r}"
@@ -339,7 +376,9 @@ def main(args) -> int:
                     results.append(ok)
                     print(f"{'ok ' if ok else 'BAD'} {t['id']} {which}: pass={r['pass']} score={r['score']}"
                           + ("" if ok else "\n    " + "\n    ".join(f"{'+' if c['ok'] else '-'} {c['detail']}" for c in r["checks"])
-                             + ("" if r["built"] else f"\n    not built: {[m for m in r['transcript'] if m.get('t') == 'build'][-1:]}")), flush=True)
+                             + ("" if r["built"] else f"\n    not built: {[m for m in r['transcript'] if m.get('t') == 'build'][-1:]}"))
+                          + ("".join(f"\n    - {c['detail']}" for c in r["checks"] if not c["ok"]) if ok and not want else ""),
+                          flush=True)
         asyncio.run(go())
         print(f"selftest: {sum(results)}/{len(results)} as expected")
         return 0 if all(results) else 1

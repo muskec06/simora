@@ -127,3 +127,42 @@ def test_modbus_coil_check_reads_what_the_device_wrote():
     res = asyncio.run(evals.Check(FakeBench(sess), []).run([{"modbus_coil": {"address": 0, "is": 1}},
                                                              {"modbus_coil": {"address": 0, "is": 0}}]))
     assert [r["ok"] for r in res] == [True, False]
+
+
+class ClockBench(FakeBench):
+    """Virtual time moves on each wait; a lamp with period_s blinks (0: steady)."""
+    def __init__(self, sess, period_s=0.0):
+        super().__init__(sess)
+        sess.run.vt, self.period = 0.0, period_s
+
+    async def wait_vt(self, s):
+        r = self.sess.run
+        r.vt += s
+        if self.period:
+            r.pin_level["PB2"] = int(r.vt / (self.period / 2)) % 2
+        return []
+
+
+def test_blinks_measures_the_rate_and_tells_steady_from_blinking():
+    parts = [{"name": "lamp", "type": "led"}]
+    check = [{"blinks": {"type": "led"}, "hz": [1.5, 2.5], "for": 2}, {"blinks": {"type": "led"}, "hz": [0, 0], "for": 1}]
+    sess = FakeSess(toggling)
+    blinking = asyncio.run(evals.Check(ClockBench(sess, 0.5), parts).run(check))
+    assert [r["ok"] for r in blinking] == [True, False], blinking
+    sess = FakeSess(toggling)
+    sess.run.pin_level["PB2"] = 1
+    steady = asyncio.run(evals.Check(ClockBench(sess), parts).run(check))
+    assert [r["ok"] for r in steady] == [False, True], steady
+
+
+def test_press_holds_the_button_for_the_given_time():
+    seen = []
+    sess = FakeSess(lambda s, name, value: seen.append((round(s.run.vt, 2), name, value)))
+    res = asyncio.run(evals.Check(ClockBench(sess), []).run([{"press": {"type": "button"}, "hold": 2.5, "then": 0.3}]))
+    assert res[0]["ok"] and seen == [(0.0, "key", 1.0), (2.5, "key", 0.0)], (res, seen)
+
+
+def test_hard_selects_the_hard_tasks():
+    hard = evals.load_tasks(["hard"])
+    assert {"smart-button", "web-setpoint", "meter-gateway", "alarm-panel"} <= {t["id"] for t in hard}
+    assert all(t.get("level") == "hard" for t in hard)

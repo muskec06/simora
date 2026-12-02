@@ -1,5 +1,6 @@
 title: MQTT thermostat with remote heater control
 board: blackpill
+level: hard
 prompt: |
   A greenhouse node: a BME280 temperature sensor, a relay for a heater and a W5500 Ethernet module. Connect to
   the MQTT broker, publish the temperature (just the number, like 23.5) on greenhouse/temp every 2 seconds,

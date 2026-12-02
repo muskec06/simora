@@ -1,0 +1,92 @@
+title: Short and long press on one button
+board: blackpill
+level: hard
+prompt: |
+  One push button and one LED. A short press (under 1 second) toggles the LED and prints "short". Holding the
+  button for 2 seconds or more prints "long" and makes the LED blink at 2 Hz (250 ms on, 250 ms off) until the
+  next short press, which stops the blinking and leaves the LED off. A long press must not also count as a
+  short press.
+timeout_s: 1200
+checks:
+  - has: {type: led}
+  - has: {type: button}
+  - press: {type: button}
+    hold: 0.2
+    then: 0.5
+  - is_on: {type: led}
+  - serial: '\bshort\b'
+  - press: {type: button}
+    hold: 0.2
+    then: 0.5
+  - is_off: {type: led}
+  - press: {type: button}
+    hold: 2.6
+    then: 0.3
+  - serial: '\blong\b'
+  - no_serial: '\bshort\b'
+  - blinks: {type: led}
+    hz: [1.4, 2.8]
+    for: 2.5
+  - press: {type: button}
+    hold: 0.2
+    then: 0.6
+  - serial: '\bshort\b'
+  - blinks: {type: led}
+    hz: [0, 0]
+    for: 1.5
+  - is_off: {type: led}
+reference:
+  parts: [{name: lamp, type: led}, {name: button, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    vr::Pin button{pins::BUTTON, vr::InputPullup};
+    }  // namespace
+    VR_APP() {
+      bool on = false, blinking = false, held = false, long_done = false;
+      uint32_t down_at = 0, blink_at = 0;
+      lamp.write(false);
+      for (;;) {
+        const uint32_t now = vr::millis();
+        const bool down = !button.read();
+        if (down && !held) { held = true; long_done = false; down_at = now; }
+        if (down && held && !long_done && now - down_at >= 2000) {
+          long_done = true;
+          blinking = true;
+          blink_at = now;
+          on = true;
+          vr::log::info("long");
+        }
+        if (!down && held) {
+          held = false;
+          if (!long_done && now - down_at >= 30 && now - down_at < 1000) {
+            if (blinking) { blinking = false; on = false; }
+            else on = !on;
+            vr::log::info("short");
+          }
+        }
+        if (blinking && now - blink_at >= 250) { blink_at = now; on = !on; }
+        lamp.write(on);
+        vr::delay_ms(5);
+      }
+    }
+# Broken: every press toggles, so a long press is a toggle and the LED never blinks.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  volatile bool pressed = false;
+  }  // namespace
+  VR_APP() {
+    button.on_falling([] { pressed = true; });
+    bool on = false;
+    lamp.write(on);
+    for (;;) {
+      if (pressed) { pressed = false; on = !on; lamp.write(on); vr::log::info("short"); }
+      vr::delay_ms(5);
+    }
+  }

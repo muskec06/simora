@@ -1,0 +1,116 @@
+title: Alarm panel with exit and entry delays
+board: esp32c3
+level: hard
+prompt: |
+  A home alarm panel: a PIR motion sensor, a buzzer, a status LED and an arm/disarm button. It starts disarmed
+  (LED off). A press while disarmed starts a 5 second exit delay: print "arming", blink the LED, and ignore
+  motion. After the delay print "armed" and keep the LED on. Motion while armed starts a 3 second entry delay:
+  print "entry"; a press during the entry delay disarms without any sound. If nobody disarms, print "alarm"
+  and sound the buzzer until a press. Every disarm prints "disarmed" and turns the LED and the buzzer off.
+timeout_s: 1500
+checks:
+  - has: {type: pir}
+  - has: {type: buzzer}
+  - has: {type: led}
+  - has: {type: button}
+  - press: {type: button}
+    then: 0.3
+  - serial: '\barming\b'
+  - blinks: {type: led}
+    hz: [0.4, 8]
+    for: 1.5
+  - input: {type: pir, value: 1}
+    then: 0.6
+  - input: {type: pir, value: 0}
+    then: 0.4
+  - is_off: {type: buzzer}
+  - no_serial: '\b(entry|alarm)\b'
+  - wait: 3
+  - serial: '\barmed\b'
+  - is_on: {type: led}
+  - input: {type: pir, value: 1}
+    then: 1
+  - serial: '\bentry\b'
+  - is_off: {type: buzzer}
+  - input: {type: pir, value: 0}
+    then: 2.6
+  - serial: '\balarm\b'
+  - is_on: {type: buzzer}
+  - press: {type: button}
+    then: 0.4
+  - serial: '\bdisarmed\b'
+  - is_off: {type: buzzer}
+  - is_off: {type: led}
+  - press: {type: button}
+    then: 5.6
+  - serial: '\barmed\b'
+  - input: {type: pir, value: 1}
+    then: 0.6
+  - input: {type: pir, value: 0}
+    then: 0.4
+  - press: {type: button}
+    then: 0.4
+  - serial: '\bdisarmed\b'
+  - wait: 3
+  - is_off: {type: buzzer}
+  - no_serial: '\balarm\b'
+reference:
+  parts: [{name: pir, type: pir}, {name: siren, type: buzzer}, {name: lamp, type: led}, {name: button, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin pir{pins::PIR, vr::Input};
+    vr::Pin siren{pins::SIREN, vr::Output};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    vr::Pin button{pins::BUTTON, vr::InputPullup};
+    volatile bool pressed = false;
+    enum State { Disarmed, Arming, Armed, Entry, Alarm };
+    }  // namespace
+    VR_APP() {
+      button.on_falling([] { pressed = true; });
+      State s = Disarmed;
+      uint32_t since = 0;
+      for (;;) {
+        const uint32_t now = vr::millis();
+        const bool press = pressed;
+        pressed = false;
+        if (press && s != Disarmed) { s = Disarmed; vr::log::info("disarmed"); }
+        else if (press) { s = Arming; since = now; vr::log::info("arming"); }
+        else if (s == Arming && now - since >= 5000) { s = Armed; vr::log::info("armed"); }
+        else if (s == Armed && pir.read()) { s = Entry; since = now; vr::log::info("entry"); }
+        else if (s == Entry && now - since >= 3000) { s = Alarm; vr::log::info("alarm"); }
+        lamp.write(s == Armed || s == Entry || s == Alarm || (s == Arming && (now / 250) % 2));
+        siren.write(s == Alarm);
+        vr::delay_ms(10);
+      }
+    }
+# Broken: no entry delay, motion while armed sounds the alarm at once.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin pir{pins::PIR, vr::Input};
+  vr::Pin siren{pins::SIREN, vr::Output};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  volatile bool pressed = false;
+  enum State { Disarmed, Arming, Armed, Alarm };
+  }  // namespace
+  VR_APP() {
+    button.on_falling([] { pressed = true; });
+    State s = Disarmed;
+    uint32_t since = 0;
+    for (;;) {
+      const uint32_t now = vr::millis();
+      const bool press = pressed;
+      pressed = false;
+      if (press && s != Disarmed) { s = Disarmed; vr::log::info("disarmed"); }
+      else if (press) { s = Arming; since = now; vr::log::info("arming"); }
+      else if (s == Arming && now - since >= 5000) { s = Armed; vr::log::info("armed"); }
+      else if (s == Armed && pir.read()) { s = Alarm; vr::log::info("entry"); vr::log::info("alarm"); }
+      lamp.write(s == Armed || s == Alarm || (s == Arming && (now / 250) % 2));
+      siren.write(s == Alarm);
+      vr::delay_ms(10);
+    }
+  }

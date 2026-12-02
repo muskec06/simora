@@ -1,0 +1,141 @@
+title: Heater controller with a web setpoint and input checks
+board: blackpill
+level: hard
+prompt: |
+  A heater controller: a BME280 temperature sensor, a relay for the heater and a W5500 Ethernet module. Serve
+  HTTP on port 80. GET /api returns JSON with the temperature, the setpoint and the heater state, like
+  {"temp":21.5,"setpoint":20.0,"heater":false}. POST /setpoint with a plain number as the body (like 24.5)
+  sets a new setpoint: accept 10 to 35 °C and answer 200; anything else (out of range or not a number) answers
+  400 and keeps the old setpoint. The setpoint starts at 20.0. Control the heater with 0.5 °C hysteresis: on
+  below setpoint - 0.5, off above setpoint + 0.5, unchanged in between.
+timeout_s: 1500
+checks:
+  - has: {model: bme280}
+  - has: {model: w5500}
+  - has: {type: relay}
+  - wait: 3
+  - set: {model: bme280, input: temperature_c, value: 22.0}
+    then: 2
+  - http: {path: /api, reply: '"setpoint"\s*:\s*20(\.0+)?\s*[,}]'}
+  - http: {path: /api, reply: '"heater"\s*:\s*(false|0)\b'}
+  - is_off: {type: relay}
+  - http: {path: /setpoint, method: POST, body: "25", status: 200}
+  - wait: 1.5
+  - is_on: {type: relay}
+  - http: {path: /api, reply: '"heater"\s*:\s*(true|1)\b'}
+  - http: {path: /setpoint, method: POST, body: "abc", status: 400}
+  - http: {path: /setpoint, method: POST, body: "99", status: 400}
+  - http: {path: /setpoint, method: POST, body: "", status: 400}
+  - http: {path: /api, reply: '"setpoint"\s*:\s*25(\.0+)?\s*[,}]'}
+  - set: {model: bme280, input: temperature_c, value: 25.3}
+    then: 2
+  - is_on: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 25.8}
+    then: 2
+  - is_off: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 24.8}
+    then: 2
+  - is_off: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 24.2}
+    then: 2
+  - is_on: {type: relay}
+  - http: {path: /api, reply: '"temp"\s*:\s*24\.[0-4]'}
+reference:
+  parts: [{name: eth, model: w5500}, {name: env, model: bme280, address: 118}, {name: heater, type: relay}]
+  app: |
+    #include <verino.h>
+    #include <bme280.h>
+    #include <verino_net.h>
+    #include <verino_web.h>
+    #include <cstdlib>
+    #include "pins.h"
+    namespace {
+    vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Bme280 env{i2c, pins::ENV_ADDR};
+    vr::Pin heater{pins::HEATER, vr::Output};
+    vr::net::WebServer web;
+    float temp_c = 0, setpoint = 20.0f;
+    bool on = false;
+    void api(const vr::net::Request&, vr::net::Response& r) {
+      char j[80];
+      vr::format(j, sizeof(j), "{\"temp\":%.1f,\"setpoint\":%.1f,\"heater\":%s}", temp_c, setpoint, on ? "true" : "false");
+      r.send(200, "application/json", j);
+    }
+    void set(const vr::net::Request& q, vr::net::Response& r) {
+      char* end = nullptr;
+      const float v = q.body_len ? strtof(q.body, &end) : 0;
+      while (end && (*end == ' ' || *end == '\r' || *end == '\n')) ++end;
+      if (!q.body_len || !end || end == q.body || *end || v < 10 || v > 35) {
+        r.send(400, "text/plain", "setpoint must be a number from 10 to 35\n");
+        return;
+      }
+      setpoint = v;
+      r.send(200, "text/plain", "ok\n");
+    }
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+      if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("no network");
+      web.on("GET", "/api", api);
+      web.on("POST", "/setpoint", set);
+      if (web.begin(80) != vr::Err::Ok) vr::log::fatal("cannot listen");
+      vr::Every tick{500};
+      for (;;) {
+        web.poll();
+        if (tick) {
+          if (auto m = env.read()) temp_c = m->temperature_c;
+          if (temp_c < setpoint - 0.5f) on = true;
+          else if (temp_c > setpoint + 0.5f) on = false;
+          heater.write(on);
+        }
+        vr::net::up();
+        vr::delay_ms(1);
+      }
+    }
+# Broken: takes any number (no range or format check) and has no hysteresis.
+broken: |
+  #include <verino.h>
+  #include <bme280.h>
+  #include <verino_net.h>
+  #include <verino_web.h>
+  #include <cstdlib>
+  #include "pins.h"
+  namespace {
+  vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  vr::Pin heater{pins::HEATER, vr::Output};
+  vr::net::WebServer web;
+  float temp_c = 0, setpoint = 20.0f;
+  bool on = false;
+  void api(const vr::net::Request&, vr::net::Response& r) {
+    char j[80];
+    vr::format(j, sizeof(j), "{\"temp\":%.1f,\"setpoint\":%.1f,\"heater\":%s}", temp_c, setpoint, on ? "true" : "false");
+    r.send(200, "application/json", j);
+  }
+  void set(const vr::net::Request& q, vr::net::Response& r) {
+    setpoint = strtof(q.body, nullptr);
+    r.send(200, "text/plain", "ok\n");
+  }
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("no network");
+    web.on("GET", "/api", api);
+    web.on("POST", "/setpoint", set);
+    if (web.begin(80) != vr::Err::Ok) vr::log::fatal("cannot listen");
+    vr::Every tick{500};
+    for (;;) {
+      web.poll();
+      if (tick) {
+        if (auto m = env.read()) temp_c = m->temperature_c;
+        on = temp_c < setpoint;
+        heater.write(on);
+      }
+      vr::net::up();
+      vr::delay_ms(1);
+    }
+  }

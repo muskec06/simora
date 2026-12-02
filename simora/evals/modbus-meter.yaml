@@ -1,5 +1,6 @@
 title: Modbus energy meter with an alarm coil
 board: blackpill
+level: hard
 prompt: |
   Read the energy meter on the RS-485 bus (Modbus RTU, unit 1: input register 0 is the voltage in 0.1 V,
   input register 1 the frequency in 0.1 Hz) once a second and print both, like "230.5 V 50.0 Hz". Switch the
