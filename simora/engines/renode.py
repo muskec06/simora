@@ -60,6 +60,9 @@ def spawn_renode(exe: str, stderr):
     return proc
 
 
+
+LOG_CAP = int(float(os.environ.get("SIMORA_ENGINE_LOG_MB", "20")) * (1 << 20))   # renode.log size before only errors are kept
+
 class RenodePool:
     """Renode processes started ahead and waiting at their first prompt, so a live session does not wait for
     Renode itself (1.6 s, S3-01). Only the server uses it: set POOL = RenodePool(exe, n)."""
@@ -366,6 +369,7 @@ class Renode:
         link.connect(port)
 
     def _start(self, exe: str, log_path: Path):
+        self._log_path, self._log_muted = log_path, False
         self.exe = exe
         self._buf = b""
         # The monitor runs over stdin/stdout pipes. Over its socket (-P) Renode's writer thread busy-polls for
@@ -578,6 +582,22 @@ class Renode:
     def run_for(self, seconds: float):
         self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)
         self.now += seconds
+        self._cap_log()
+
+    def _cap_log(self):
+        """Firmware stuck reading unmapped memory makes Renode log a warning per access: measured 1.6 GB in a
+        few minutes of one eval run, which filled the disk. Past the cap, keep only errors in renode.log."""
+        if self._log_muted or not self._log_path:
+            return
+        try:
+            size = os.path.getsize(self._log_path)
+        except OSError:
+            return
+        if size > LOG_CAP:
+            self._log_muted = True
+            self.cmd("logLevel 3")
+            with open(self._log_path, "a") as f:
+                f.write(f"\n[simora] renode.log passed {LOG_CAP >> 20} MB: only errors are logged from here on\n")
 
     def hibernate(self, path: Path):
         """S3-02: the emulation to a snapshot file (Renode Save) and the Renode process ended, so a paused
