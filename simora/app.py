@@ -544,7 +544,49 @@ class Bench:
             res["serial_first_3s"] = await self.wait_vt(3.0)
             if self.sess and self.sess.error:
                 res["session_error"] = self.sess.error
+            faults = self.bus_faults()
+            if faults:
+                res["memory_faults"] = faults
         return res
+
+    def _source_line(self, pc: str) -> str | None:
+        """The function (and file:line when the build has debug info) of a program counter, via PlatformIO's
+        arm-none-eabi-addr2line; None when it cannot tell."""
+        import glob
+        import subprocess
+        elf = self.out / "firmware" / "firmware.elf"
+        tools = sorted(glob.glob(str(Path.home() / ".platformio/packages/toolchain-gccarmnoneeabi*/bin/arm-none-eabi-addr2line")))
+        if not elf.exists() or not tools:
+            return None
+        try:
+            out = subprocess.run([tools[-1], "-f", "-C", "-e", str(elf), pc], capture_output=True, text=True,
+                                 timeout=10).stdout.splitlines()
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        func = out[0].strip() if out else ""
+        where = out[1].strip() if len(out) > 1 else ""
+        if func in ("", "??"):
+            return None
+        if func == "vr_app_main()":
+            func = "VR_APP()"
+        path, _, line = where.partition(":")
+        line = line.split()[0] if line else "?"
+        return f"in {func}" + (f" ({Path(path).name}:{line})" if path and line != "?" else "")
+
+    def bus_faults(self) -> dict | None:
+        """Accesses to unmapped memory so far in the running session, with a hint the assistant can act on."""
+        eng = getattr(getattr(self.sess, "run", None), "engine", None)
+        f = eng.bus_faults() if eng and hasattr(eng, "bus_faults") else None
+        if f:
+            where = self._source_line(f["first"]["pc"])
+            if where:
+                f["first"]["source"] = where
+            f["hint"] = (f"the firmware accessed memory where the board has nothing {f['count']} times (first: "
+                         f"{f['first']['access']} at {f['first']['address']}, pc {f['first']['pc']}"
+                         f"{', ' + where if where else ''}): a bad pointer, "
+                         "an index past the end of an array, or a buffer overrun. The board runs far slower while this "
+                         "goes on.")
+        return f
 
     async def tool_set_input(self, part: str, input: str, value: float):
         if not self.sess:

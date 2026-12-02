@@ -15,3 +15,19 @@ def test_log_over_the_cap_switches_renode_to_errors_once(tmp_path, monkeypatch):
     e._cap_log()
     e._cap_log()
     assert sent == ["logLevel 3"] and "only errors" in e._log_path.read_text()
+
+
+def test_bus_faults_counts_unmapped_accesses_across_calls(tmp_path):
+    e = renode.Renode.__new__(renode.Renode)
+    e._log_path = tmp_path / "renode.log"
+    line = "[07:53:49.5850]  [WARNING] sysbus: [cpu: 0x80073E0] ReadByte from non existing peripheral at 0x2005439{}.\n"
+    e._log_path.write_text("[INFO] simora: Machine started.\n")
+    assert e.bus_faults() is None
+    with open(e._log_path, "a") as f:
+        f.write(line.format("E") + line.format("F"))
+    first = e.bus_faults()
+    with open(e._log_path, "a") as f:
+        f.write("[WARNING] sysbus: [cpu: 0x8000100] WriteDoubleWord to non existing peripheral at 0x60000000.\n")
+    both = e.bus_faults()
+    assert first["count"] == 2 and first["first"] == {"pc": "0x80073E0", "access": "ReadByte", "address": "0x2005439E"}
+    assert both["count"] == 3 and both["last"]["access"] == "WriteDoubleWord" and both["first"] == first["first"]

@@ -61,6 +61,7 @@ def spawn_renode(exe: str, stderr):
 
 
 
+FAULT_RX = re.compile(r"\[cpu: (0x[0-9A-Fa-f]+)\] (\w+) (?:from|to) non existing peripheral at (0x[0-9A-Fa-f]+)")
 LOG_CAP = int(float(os.environ.get("SIMORA_ENGINE_LOG_MB", "20")) * (1 << 20))   # renode.log size before only errors are kept
 
 class RenodePool:
@@ -583,6 +584,32 @@ class Renode:
         self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)
         self.now += seconds
         self._cap_log()
+
+    def bus_faults(self) -> dict | None:
+        """Firmware accesses to addresses where the board has nothing (a bad pointer, an index past an array):
+        Renode logs a warning per access. Reads renode.log from where the last call stopped (at most 1 MB);
+        returns {"count", "first": {pc, access, address}, "last": ...} over the whole session, or None."""
+        path = getattr(self, "_log_path", None)
+        if not path:
+            return None
+        st = getattr(self, "_faults", None)
+        if st is None:
+            st = self._faults = {"off": 0, "count": 0, "first": None, "last": None}
+        try:
+            with open(path, "rb") as f:
+                f.seek(st["off"])
+                data = f.read(1 << 20)
+                st["off"] += len(data)
+        except OSError:
+            return None
+        for m in FAULT_RX.finditer(data.decode("utf-8", "replace")):
+            hit = {"pc": m.group(1), "access": m.group(2), "address": m.group(3)}
+            st["count"] += 1
+            st["first"] = st["first"] or hit
+            st["last"] = hit
+        if not st["count"]:
+            return None
+        return {"count": st["count"], "first": st["first"], "last": st["last"]}
 
     def _cap_log(self):
         """Firmware stuck reading unmapped memory makes Renode log a warning per access: measured 1.6 GB in a
