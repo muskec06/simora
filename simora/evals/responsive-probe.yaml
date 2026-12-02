@@ -1,0 +1,106 @@
+title: A button that stays responsive while a slow sensor measures
+board: blackpill
+level: debug
+prompt: |
+  A DS18B20 temperature probe (1-Wire) named probe, an LED named lamp and a push button named button (to GND).
+  Print the temperature every 2 seconds like "T 23.4 C". Each press of the button toggles the lamp, and the lamp
+  must react within 100 ms of the press at any moment, also while the probe is measuring (a DS18B20 conversion
+  takes 750 ms).
+timeout_s: 1200
+checks:
+  - has: {model: ds18b20}
+  - has: {type: led}
+  - has: {type: button}
+  - set: {model: ds18b20, input: temperature_c, value: 23.4}
+    then: 4.5
+  - serial: '\bT\s*23\.4\s*C'
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_on: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_off: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_on: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_off: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_on: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_off: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_on: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_off: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_on: {type: led}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.15
+  - is_off: {type: led}
+  - set: {model: ds18b20, input: temperature_c, value: 26.1}
+    then: 4.5
+  - serial: '\bT\s*26\.1\s*C'
+reference:
+  parts: [{name: probe, model: ds18b20}, {name: lamp, type: led}, {name: button, type: button}]
+  app: |
+    #include <verino.h>
+    #include <ds18b20.h>
+    #include "pins.h"
+    namespace {
+    Ds18b20 probe{pins::PROBE};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    vr::Pin button{pins::BUTTON, vr::InputPullup};
+    volatile bool pressed = false;
+    }  // namespace
+    VR_APP() {
+      button.on_falling([] { pressed = true; });
+      bool on = false, converting = false;
+      vr::Every every{2000};
+      for (;;) {
+        if (pressed) { pressed = false; on = !on; lamp.write(on); }
+        if (every && !converting) converting = probe.trigger();   // the conversion takes 750 ms: never wait for it
+        if (converting && probe.ready()) {
+          converting = false;
+          if (auto m = probe.fetch()) vr::log::info("T %.1f C", m->temperature_c);
+        }
+        vr::delay_ms(2);
+      }
+    }
+# Broken: the blocking read() stops the loop for 750 ms every 2 s, so presses then are missed or late.
+broken: |
+  #include <verino.h>
+  #include <ds18b20.h>
+  #include "pins.h"
+  namespace {
+  Ds18b20 probe{pins::PROBE};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    bool on = false, was = false;
+    vr::Every every{2000};
+    for (;;) {
+      const bool down = !button.read();
+      if (down && !was) { on = !on; lamp.write(on); }
+      was = down;
+      if (every) { if (auto m = probe.read()) vr::log::info("T %.1f C", m->temperature_c); }   // blocks 750 ms
+      vr::delay_ms(2);
+    }
+  }

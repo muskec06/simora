@@ -55,7 +55,8 @@ A web page on the device (network boards): #include <verino_net.h>, <verino_web.
   vr::net::WebServer web; web.asset("/", web_assets::index_html_type, web_assets::index_html,
   sizeof(web_assets::index_html)); web.on("GET", "/api/x", handler); web.websocket("/ws", on_msg); web.begin(80);
   web.poll() in the loop, web.broadcast(json) for live values. A handler is
-  void h(const vr::net::Request& q, vr::net::Response& r) { r.send(200, "application/json", text); }.
+  void h(const vr::net::Request& q, vr::net::Response& r) { r.send(200, "application/json", text); };
+  q.body is a const char* (NUL-terminated, not a string object) with q.body_len; vr::net::ip() is the address.
   Put the page in build_and_run's web ({"web/index.html": ...}), never in a C string; check it with http("/").
 
 Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
