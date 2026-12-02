@@ -199,7 +199,18 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if not name or not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in names:
             raise ValueError(f"part name {name!r}: lower case, unique")
         names.add(name)
-        if "type" in p:
+        if p.get("type") == "motor":   # a DC motor behind an H-bridge: one pin per driver input (simora/motors.py)
+            from .motors import roles
+            q = {k: p[k] for k in ("name", "type", "params") if p.get(k) is not None}
+            why = gpioparts.check(dict(q, pin="?"))
+            if why:
+                raise ValueError(why)
+            driver = gpioparts.params(q)["driver"]
+            for role, kind in roles(driver).items():
+                pin = (p.get("pins") or {}).get(role)
+                gpio.append({"name": f"{name}_{role}", "type": "_mpwm" if kind == "pwm" else "_mout", "of": name,
+                             "role": role, "driver": driver, "params": q.get("params"), **({"pin": pin} if pin else {})})
+        elif "type" in p:
             gpio.append({k: p[k] for k in ("name", "type", "pin", "params") if p.get(k) is not None})
             why = gpioparts.check(dict(gpio[-1], pin=gpio[-1].get("pin") or "?"))
             if why:
@@ -261,6 +272,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         "hcsr04": "{n}: the HC-SR04 runs on 5 V and its ECHO is 5 V; put a divider (1 k / 2 k) or a level shifter on ECHO",
         "lcd1602": "{n}: an LCD backpack powered from 5 V may pull SDA/SCL up to 5 V; check its pull-ups or use a level shifter",
     }
+    for n in dict.fromkeys(g["of"] for g in gpio if g["type"] in ("_mout", "_mpwm")):
+        notes.append(f"{n}: the motor runs from the driver's VM supply, not from the board; join the grounds")
     for n, mdl in dict.fromkeys([(q["name"], q.get("model")) for q in bus]
                                 + [(g.get("of", g["name"]), g.get("model")) for g in gpio if g.get("model")]):
         if mdl in five_volt:
@@ -271,7 +284,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
              f"constexpr vr::PinId I2C_SCL = {pin_id(b['i2c_pins'][1])};   // {b['i2c_pins'][1]}",
              f"constexpr uint8_t I2C_PORT = {int(b['i2c'][3:])};   // {b['i2c'].upper()}"]
     for g in gpio:
-        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {'SPI ' + g['type'][5:].upper() if g['type'].startswith('_spi') else g.get('model', g['type'])} on {g['pin']}"
+        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {'SPI ' + g['type'][5:].upper() if g['type'].startswith('_spi') else g.get('model') or (g['driver'].upper() + ' ' + g['role'].upper() if g.get('driver') else g['type'])} on {g['pin']}"
                      + (", on the board" if g.get("onboard") else ""))
     spi_port = next((g["port"] for g in gpio if g["type"] == "_spi_clk" and "port" in g), None)
     if spi_port is not None:
@@ -280,6 +293,13 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if p.get("address") is not None:
             lines.append(f"constexpr uint8_t {p['name'].upper()}_ADDR = {p['address']:#04x};   // {p['model']}")
     lines += ["}  // namespace pins", ""]
+    for g in [g for g in gpio if g["type"] in ("_mout", "_mpwm")]:   # the session's motor: all its pins at once
+        m = next((x for x in gpio if x["type"] == "motor" and x["name"] == g["of"]), None)
+        if m is None:
+            m = {"name": g["of"], "type": "motor", "pin": g["pin"], "pins": {},
+                 "params": dict(g.get("params") or {}, driver=g["driver"])}
+            gpio.append(m)
+        m["pins"][g["role"]] = g["pin"]
     for g in gpio:   # a pin sensor runs as a bus part on its pin(s)
         if g["type"] == "_wire":
             bus.append({"name": g["name"], "model": g["model"], "bus": "pin", "pin": g["pin"],
@@ -287,7 +307,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
             q["bus"], q["cs"] = f"spi{spi_port}", g["pin"]
-        elif g.get("of"):
+        elif g.get("of") and g["type"] not in ("_mout", "_mpwm"):   # an HC-SR04 pin (motors: above)
             q = next((x for x in bus if x["name"] == g["of"]), None)
             if q is None:
                 q = {"name": g["of"], "model": g["model"], "bus": "pin", "pins": {}, **({"set": g["set"]} if g.get("set") else {})}
@@ -301,7 +321,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             notes.append(f"{m.group(1)} is on the ST morpho connector {place}")
     return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines),
             "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"],
-                                     gpio)}
+                                     [g for g in gpio if g["type"] != "motor"])}
 
 
 def wants_network(board_id: str, files: dict, parts: list) -> bool:
@@ -419,7 +439,7 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
         board["network"] = "user"
     board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
     if gpio:
-        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "params") if k in g} for g in gpio
+        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "pins", "params") if k in g} for g in gpio
                                if not g["type"].startswith("_")]
     spec = {"board": board, "firmware": str(firmware), "live": True}
     from .check import ETHERNET_MODELS
@@ -538,7 +558,12 @@ class Bench:
         if not self.sess:
             return "error: no session running"
         self.sess.part(part, value)
-        return {"serial_next_1s": await self.wait_vt(1.0)}
+        return {"serial_next_1s": await self.wait_vt(1.0), **self.motor_states()}
+
+    def motor_states(self) -> dict:
+        """The running motors as the page shows them (speed, mode, drive), for the assistant's tool results."""
+        ms = getattr(self.sess, "_motors", None) or {}
+        return {"motors": {n: m.state() for n, m in ms.items()}} if ms else {}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v
@@ -547,6 +572,7 @@ class Bench:
         res = await self.build_run(board, files, parts)
         if res.get("ok"):
             res["serial_first_3s"] = await self.wait_vt(3.0)
+            res.update(self.motor_states())
             if self.sess and self.sess.error:
                 res["session_error"] = self.sess.error
             faults = self.bus_faults()

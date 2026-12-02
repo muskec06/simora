@@ -99,8 +99,16 @@ class LiveSession:
             why = gpioparts.check(g)
             if why:
                 raise ValueError(why)
-        self._gpio_out = {g["pin"]: g for g in self.gpio.values() if gpioparts.TYPES[g["type"]]["dir"] == "out"}
-        watch = list(watch) + list(self._gpio_out)
+        self._gpio_out = {g["pin"]: g for g in self.gpio.values()
+                          if gpioparts.TYPES[g["type"]]["dir"] == "out" and g["type"] != "motor"}
+        from .motors import Motor
+        self._motors = {g["name"]: Motor(gpioparts.params(g)) for g in self.gpio.values() if g["type"] == "motor"}
+        self._motor_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "motor"
+                           for role, pin in g["pins"].items()}
+        self._motor_high = {n: {} for n in self._motors}   # role -> fraction of time high (level or duty)
+        self._motor_t = {n: 0.0 for n in self._motors}      # virtual time each motor's model has reached
+        self._motor_sent = {}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -152,10 +160,38 @@ class LiveSession:
     @staticmethod
     def _gpio_hello(g: dict) -> dict:
         from .gpioparts import TYPES, params
-        return {"name": g["name"], "type": g["type"], "pin": g["pin"], "dir": TYPES[g["type"]]["dir"],
+        return {"name": g["name"], "type": g["type"], "pin": g["pin"], **({"pins": g["pins"]} if g.get("pins") else {}),
+                "dir": TYPES[g["type"]]["dir"],
                 "input": TYPES[g["type"]].get("input"), "params": params(g)}
 
+    def _motor_input(self, pin: str, at: float, level=None, pwm=None):
+        """A motor driver input changed at virtual time `at`: run the motor up to then, then the new drive."""
+        name, role = self._motor_pin[pin]
+        m = self._motors[name]
+        if at > self._motor_t[name]:
+            m.step(at - self._motor_t[name])
+            self._motor_t[name] = at
+        self._motor_high[name][role] = pwm[0] / 100 if pwm else float(level or 0)
+        m.set_drive(self._motor_high[name])
+
+    def _motor_states(self, vt: float):
+        """Run every motor to vt; send its state when the mode changed, the speed moved by a whole rpm, or it
+        turns (the angle, at most every 0.1 s of virtual time)."""
+        for name, m in self._motors.items():
+            if vt > self._motor_t[name]:
+                m.step(vt - self._motor_t[name])
+                self._motor_t[name] = vt
+            s = m.state()
+            last = self._motor_sent.get(name)
+            if (last is None or last[1]["mode"] != s["mode"] or abs(last[1]["rpm"] - s["rpm"]) >= 1
+                    or (s["rpm"] and vt - last[0] >= 0.1) or last[1]["load"] != s["load"]):
+                self._motor_sent[name] = (vt, s)
+                self.emit({"t": "part", "vt": vt, "name": name, "state": s})
+
     def _part_state(self, pin: str, vt: float, level=None, pwm=None):
+        if pin in self._motor_pin:
+            self._motor_input(pin, vt, level=level, pwm=pwm)
+            return
         g = self._gpio_out.get(pin)
         if not g:
             return
@@ -377,6 +413,10 @@ class LiveSession:
                     if a[0] not in self.gpio:
                         raise KeyError(f"no gpio part {a[0]!r}")
                     g = self.gpio[a[0]]
+                    if g["type"] == "motor":   # the user's load slider, 0..1 of the stall load
+                        self._motors[g["name"]].load = max(0.0, min(1.0, a[1]))
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1]})
+                        continue
                     how, v = to_pin(g, a[1])
                     getattr(r.engine, how)(g["pin"], v)
                     self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1],
@@ -474,6 +514,8 @@ class LiveSession:
         for pin, mv, at in r.dac_events[self._dac_n:]:
             last_mv[pin] = (mv, at)
         self._dac_n = len(r.dac_events)
+        if self._motors:
+            self._motor_states(vt)
         for pin, (mv, at) in last_mv.items():
             self.emit({"t": "dac", "vt": round(at, 6), "pin": pin, "mv": mv})
         for name, m in r.models.items():

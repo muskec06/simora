@@ -1,0 +1,11 @@
+# Live session (S3-04 motor parts): a DC motor on a TB6612FNG. Build first (see src/app.cpp), then
+# python -m simora live|serve spikes/motor/sim/session-esp32c3.yaml
+board:
+  name: esp32c3-motor
+  engine: qemu
+  machine: esp32c3
+  gpio_parts:
+    - {name: wheel, type: motor, pin: GPIO6, pins: {in1: GPIO6, in2: GPIO7, pwm: GPIO2},
+       params: {driver: tb6612, rpm_max: 200, tau_ms: 100, coast_tau_ms: 500}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+live: true

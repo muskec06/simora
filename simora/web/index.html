@@ -191,6 +191,7 @@ canvas.oled { width: 100%; image-rendering: pixelated; display: block; border-ra
 .gled { width: 16px; height: 16px; border-radius: 50%; background: #20262e; border: 1px solid var(--line2); transition: background .1s, box-shadow .1s; }
 .gled.relay { border-radius: 3px; } .gled.buzzer { border-radius: 4px; transform: rotate(45deg) scale(.8); }
 .gp svg.servo { width: 22px; height: 22px; }
+.gp svg.motor { width: 30px; height: 30px; }
 .press { height: 28px; padding: 0 12px; border-radius: 5px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); cursor: pointer; font: 12px var(--mono); user-select: none; }
 .press:active, .press.down { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 .meter { display: grid; grid-template-columns: 56px 1fr 70px; gap: 10px; align-items: center; font-family: var(--mono); font-size: 12px; margin: 4px 0; }
@@ -746,10 +747,26 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR" };
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor" };
+const MOTOR = {};   // name -> {angle, rpm, at}: the wheel turns between the session's states (they come at most 10 a second)
+function motorFrame(now) {
+  for (const [n, m] of Object.entries(MOTOR)) {
+    if (m.at !== undefined) m.angle += m.rpm * 6 * (now - m.at) / 1000;   // rpm -> degrees per second
+    m.at = now;
+    const w = $("gpw-" + n); if (w) w.setAttribute("transform", `rotate(${m.angle % 360})`);
+  }
+  if (Object.keys(MOTOR).length) requestAnimationFrame(motorFrame);
+}
 function buildGpioParts(box, gparts) {
-  const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}" style="--ch:${chan(g.pin)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${esc(g.pin.replace("GPIO", "IO"))}</div></div><div>${ctl}</div><div class="v" id="gpv-${esc(g.name)}">—</div></div>`;
+  const where = g => g.pins ? `${esc(g.params?.driver?.toUpperCase() || "")} · ${Object.values(g.pins).map(p => esc(p.replace("GPIO", "IO"))).join(" ")}` : esc(g.pin.replace("GPIO", "IO"));
+  const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}" style="--ch:${chan(g.pin)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${where(g)}</div></div><div>${ctl}</div><div class="v" id="gpv-${esc(g.name)}">—</div></div>`;
+  for (const k of Object.keys(MOTOR)) delete MOTOR[k];
   const html = gparts.map(g => {
+    if (g.type === "motor") {   // a wheel with three spokes; the slider is the load on the shaft
+      MOTOR[g.name] = { angle: 0, rpm: 0 };
+      return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(g.name)}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="-7.5"/><line x1="0" y1="0" x2="6.5" y2="3.75"/><line x1="0" y1="0" x2="-6.5" y2="3.75"/></g><circle r="1.6" fill="var(--accent)"/></svg>`,
+        `<input type="range" min="0" max="100" value="0" title="load on the shaft" data-gpload="${esc(g.name)}">`);
+    }
     if (g.type === "servo") return row(g, `<svg class="servo" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><line id="gpa-${esc(g.name)}" x1="0" y1="0" x2="0" y2="-8" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"/></svg>`, "");
     if (g.dir === "out") return row(g, `<div class="gled ${g.type}" id="gpi-${esc(g.name)}"></div>`, "");
     if (g.type === "button") return row(g, '<span></span>', `<button class="press" data-gpbtn="${esc(g.name)}">hold</button>`);
@@ -773,6 +790,11 @@ function buildGpioParts(box, gparts) {
     const n = r.dataset.gprange; $("gpv-" + n).textContent = "50 %";
     r.addEventListener("input", () => put(n, r.value / 100, r.value + " %"));
   }
+  for (const r of box.querySelectorAll("[data-gpload]")) {
+    const n = r.dataset.gpload;
+    r.addEventListener("input", () => send({ t: "part", name: n, value: r.value / 100 }));
+  }
+  if (Object.keys(MOTOR).length) requestAnimationFrame(motorFrame);
   for (const r of box.querySelectorAll("[data-gplux]")) {
     const n = r.dataset.gplux, lux = () => Math.round(10 ** (r.value / 100)); $("gpv-" + n).textContent = "100 lx";
     r.addEventListener("input", () => put(n, lux(), lux() + " lx"));
@@ -790,6 +812,11 @@ function paintGpioParts() {
     }
     const st = S.gpart[g.name]; if (!st || g.dir !== "out") continue;
     const v = $("gpv-" + g.name);
+    if (g.type === "motor") {
+      if (MOTOR[g.name]) MOTOR[g.name].rpm = st.rpm || 0;
+      if (v) v.textContent = st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
+      continue;
+    }
     if (g.type === "servo") { const a = $("gpa-" + g.name); if (a && st.angle !== undefined) a.setAttribute("transform", `rotate(${st.angle})`); if (v) v.textContent = st.angle !== undefined ? st.angle.toFixed(0) + "°" : "—"; continue; }
     const i = $("gpi-" + g.name); if (!i) continue;
     const k = st.on ? (st.brightness_pct ?? 100) / 100 : 0, cc = chan(g.pin);   // lit in its channel colour
@@ -1174,7 +1201,8 @@ function selectBoard(id, loadTemplate) {
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
-const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)" };
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver" };
+const DRIVERS = { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" };   // simora/motors.py
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)
   const hw = bench.board?.hw; if (!hw) return [];
   const taken = new Set(Object.keys(hw.taken || {})), out = [];
@@ -1197,6 +1225,7 @@ function renderPartsEdit() {
     `<optgroup label="Simple parts">${Object.entries(SIMPLE).map(([k, t]) => opt("t:" + k, t, cur)).join("")}</optgroup>`;
   const pins = benchPins();
   const third = (p, i) => {
+    if (p.type === "motor") return `<select data-i="${i}" data-k="driver" aria-label="Motor driver" title="Pins: Verino's pin solver picks one per driver input">${Object.entries(DRIVERS).map(([k, n]) => opt(k, n, p.params?.driver || "tb6612")).join("")}</select>`;
     if (p.type) return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) ? "auto" : "pick a pin", p.pin || "")}${pins.map(([v, t]) => opt(v, t, p.pin || "")).join("")}</select>`;
     const m = byId[p.module || "generic_" + p.model];
     if (!m || m.bus !== "i2c") return `<span class="k">${m ? esc(m.bus.toUpperCase()) : ""}</span>`;
@@ -1215,9 +1244,10 @@ function renderPartsEdit() {
     if (k === "kind") {
       const [t, v] = [el.value.slice(0, 1), el.value.slice(2)];
       const keep = { name: p.name, ...(p.set && t === "m" && byId[v]?.model === p.model ? { set: p.set } : {}) };
-      bench.parts[i] = t === "t" ? { ...keep, type: v } : { ...keep, module: v, model: byId[v].model, ...(byId[v].address != null ? { address: byId[v].address } : {}) };
+      bench.parts[i] = t === "t" ? { ...keep, type: v, ...(v === "motor" ? { params: { driver: "tb6612" } } : {}) } : { ...keep, module: v, model: byId[v].model, ...(byId[v].address != null ? { address: byId[v].address } : {}) };
       renderPartsEdit();
     } else if (k === "address") p.address = +el.value;
+    else if (k === "driver") p.params = { ...(p.params || {}), driver: el.value };
     else if (k === "pin") { if (el.value) p.pin = el.value; else delete p.pin; }
     else p[k] = el.value.toLowerCase().replace(/[^a-z0-9_]/g, "_");
     wireSoon();
@@ -1228,7 +1258,7 @@ function renderPartsEdit() {
 let wireTimer = null;
 function wireSoon() { clearTimeout(wireTimer); wireTimer = setTimeout(() => send({ t: "wire", board: bench.board.id, parts: bench.parts }), 250); }
 function wiringHtml(w) {
-  const chips = w.gpio.map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || g.type)}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin)}</span>`).join("");
+  const chips = w.gpio.filter(g => g.type !== "motor").map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? "motor driver input" : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin)}</span>`).join("");
   return `<div class="wl">${chips}</div>${(w.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
 }

@@ -197,3 +197,21 @@ def test_press_on_a_button_part_goes_through_the_part_not_a_bare_drive():
     asyncio.run(b.tool_press("PA0"))   # no part there: the pin itself
     assert did == [("part", "away", 1), ("part", "away", 0)] * 2 + [("drive", "PA0", 0), ("drive", "PA0", 1)]
     assert "no button part" in asyncio.run(b.tool_press(part="nope"))
+
+
+def test_a_motor_gets_a_pin_per_driver_input_and_one_session_part():
+    from simora.app import resolve_parts, session_file
+    import yaml
+    w = resolve_parts("esp32c3", [{"name": "fan", "type": "motor", "params": {"driver": "l298n"}}])
+    assert "FAN_IN1" in w["pins_h"] and "FAN_EN" in w["pins_h"] and "L298N EN" in w["pins_h"]
+    m = [g for g in w["gpio"] if g["type"] == "motor"]
+    assert len(m) == 1 and set(m[0]["pins"]) == {"in1", "in2", "en"} and m[0]["params"]["driver"] == "l298n"
+    assert any("VM supply" in n for n in w["notes"])
+    labels = {x["pin"] for x in w["wires"] if x["part"] == "fan"}
+    assert labels == {"IN1", "IN2", "EN", "VCC", "GND"}
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as d:
+        spec = yaml.safe_load(session_file("esp32c3", [], Path("fw.elf"), Path(d), gpio=w["gpio"]).read_text())
+    gp = [g for g in spec["board"]["gpio_parts"] if g["type"] == "motor"]
+    assert gp and gp[0]["pins"] == m[0]["pins"]

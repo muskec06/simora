@@ -1,0 +1,88 @@
+title: DC motor speed and direction
+board: esp32c3
+level: hard
+prompt: |
+  A DC motor on a TB6612FNG driver (part type motor, keep the motor's default parameters: 200 rpm at full
+  drive). A potentiometer sets the speed in proportion to its voltage: 0 V is stopped, 3.3 V would be full
+  speed (the drive duty is the knob's millivolts / 3300). A push button reverses the direction on each press. Print the speed in percent and the
+  direction ("fwd" or "rev") once a second.
+timeout_s: 1200
+checks:
+  - has: {type: motor}
+  - has: {type: pot}
+  - has: {type: button}
+  - input: {type: pot, value: 0.75}
+    then: 0.5
+  - spins: {type: motor}
+    dir: forward
+    rpm: [135, 165]
+    within: 2
+  - input: {type: pot, value: 0.5}
+    then: 0.2
+  - spins: {type: motor}
+    dir: forward
+    rpm: [75, 125]
+    within: 2
+  - press: {type: button}
+    hold: 0.2
+    then: 0.2
+  - spins: {type: motor}
+    dir: reverse
+    rpm: [75, 125]
+    within: 2
+  - input: {type: pot, value: 0.0}
+    then: 0.2
+  - stopped: {type: motor}
+    within: 3
+reference:
+  parts: [{name: motor, type: motor, params: {driver: tb6612}}, {name: knob, type: pot}, {name: dir_button, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin in1{pins::MOTOR_IN1, vr::Output};
+    vr::Pin in2{pins::MOTOR_IN2, vr::Output};
+    vr::Pwm speed{pins::MOTOR_PWM, 1000};
+    vr::AnalogIn knob{pins::KNOB};
+    vr::Pin button{pins::DIR_BUTTON, vr::InputPullup};
+    }  // namespace
+    VR_APP() {
+      bool reverse = false, was_down = false;
+      vr::Every report{1000};
+      for (;;) {
+        const bool down = !button.read();
+        if (down && !was_down) reverse = !reverse;
+        was_down = down;
+        const uint32_t mv = knob.read_mv().value_or(0);
+        const uint32_t permille = mv >= 3300 ? 1000 : mv * 1000 / 3300;
+        in1.write(!reverse);
+        in2.write(reverse);
+        speed.set_duty_permille(uint16_t(permille));
+        if (report) vr::log::info("speed %u %% %s", unsigned(permille / 10), reverse ? "rev" : "fwd");
+        vr::delay_ms(20);
+      }
+    }
+# Broken: the button is read but never reverses the motor.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin in1{pins::MOTOR_IN1, vr::Output};
+  vr::Pin in2{pins::MOTOR_IN2, vr::Output};
+  vr::Pwm speed{pins::MOTOR_PWM, 1000};
+  vr::AnalogIn knob{pins::KNOB};
+  vr::Pin button{pins::DIR_BUTTON, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    vr::Every report{1000};
+    for (;;) {
+      const bool down = !button.read();
+      const uint32_t mv = knob.read_mv().value_or(0);
+      const uint32_t permille = mv >= 3300 ? 1000 : mv * 1000 / 3300;
+      in1.write(true);
+      in2.write(false);
+      speed.set_duty_permille(uint16_t(permille));
+      if (report) vr::log::info("speed %u %% fwd %d", unsigned(permille / 10), int(down));
+      vr::delay_ms(20);
+    }
+  }

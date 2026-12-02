@@ -61,7 +61,9 @@ A web page on the device (network boards): #include <verino_net.h>, <verino_web.
 
 Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
 {name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
-{name, type} with type led, relay, buzzer, servo, button, pir, pot or ldr. Do not choose pins for simple
+{name, type} with type led, relay, buzzer, servo, button, pir, pot or ldr; a DC motor {name, type: "motor",
+params: {driver: tb6612|l298n|drv8833}} (pins.h: <NAME>_IN1, _IN2 and _PWM (tb6612) or _EN (l298n); drv8833 has
+PWM on IN1/IN2; IN1 high IN2 low is forward). Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
 pins::LAMP, pins::I2C_SDA, pins::ENV_ADDR). The board's own LED and button are in pins.h too.
 
@@ -96,8 +98,8 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr"]},
-             "address": {"type": "integer"}, "set": {"type": "object"}}, "required": ["name"]}},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "motor"]},
+             "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},
          "required": ["board", "app_cpp", "parts"]}},
@@ -107,7 +109,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
          "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["board", "parts"]}},
-    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux; returns the serial output after it.",
+    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, motor load 0..1 (of its stall load); returns the serial output after it and the motors' speed and mode.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"}},
                       "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",

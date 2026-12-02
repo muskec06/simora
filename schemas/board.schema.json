@@ -180,7 +180,7 @@
     },
     "gpio_parts": {
       "type": "array",
-      "description": "parts on one GPIO pin (simora/gpioparts.py): led, relay, buzzer, servo, button, pir, pot, ldr",
+      "description": "parts on GPIO pins (simora/gpioparts.py): led, relay, buzzer, servo, button, pir, pot, ldr; motor (a DC motor behind an H-bridge, several pins: simora/motors.py)",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -203,16 +203,22 @@
               "button",
               "pir",
               "pot",
-              "ldr"
+              "ldr",
+              "motor"
             ]
           },
           "pin": {
             "type": "string",
-            "description": "board pin (GPIO8, PC13)"
+            "description": "board pin (GPIO8, PC13); a motor: its first driver input"
+          },
+          "pins": {
+            "type": "object",
+            "description": "motor: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2)",
+            "additionalProperties": {"type": "string"}
           },
           "params": {
             "type": "object",
-            "description": "active (low/high), servo min_us/max_us, pot/ldr vref, ldr r_fixed/r10/gamma/ldr_to"
+            "description": "active (low/high), servo min_us/max_us, pot/ldr vref, ldr r_fixed/r10/gamma/ldr_to, motor driver/rpm_max/tau_ms/coast_tau_ms"
           }
         }
       }

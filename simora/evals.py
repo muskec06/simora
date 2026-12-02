@@ -125,6 +125,29 @@ class Check:
             ok = any(seen.values()) if want_lit else bool(names) and not any(seen.values())
             return ok, f"{self.what(sel)} should be {'lit or blinking' if want_lit else 'dark the whole time'}: " + \
                 (", ".join(f"{n} {'lit' if v else 'dark'}" for n, v in seen.items()) or "none")
+        if "spins" in c or "stopped" in c:   # {spins: {type: motor}, dir: forward|reverse, rpm: [lo, hi], within: s}
+            want_spin = "spins" in c           # {stopped: {type: motor}, within: s}: below 1 rpm
+            sel = c["spins"] if want_spin else c["stopped"]
+            names = [n for n in self.find(sel) if n in getattr(self.sess, "_motors", {})]
+            if not names:
+                return False, f"no {self.what(sel)} part"
+            lo, hi = c.get("rpm", [1, float("inf")])
+            sign = {"forward": 1, "reverse": -1}.get(c.get("dir"))
+
+            def good(m):
+                if not want_spin:
+                    return abs(m.rpm) < 1
+                r = m.rpm if sign is None else m.rpm * sign
+                return lo <= (abs(r) if sign is None else r) <= hi
+            t0 = self.sess.run.vt
+            while True:
+                hit = next((n for n in names if good(self.sess._motors[n])), None)
+                if hit or self.sess.run.vt - t0 >= float(c.get("within", 3)) or not self.bench.thread.is_alive():
+                    break
+                await self.wait(0.05)
+            now = ", ".join(f"{n} {self.sess._motors[n].rpm:.0f} rpm ({self.sess._motors[n].mode})" for n in names)
+            want = (f"{c.get('dir', 'either way')} at {lo}..{hi} rpm" if want_spin else "stopped")
+            return hit is not None, f"{self.what(sel)} should be {want}: {now}"
         if "toggles" in c:   # {toggles: {type: led}, by: {type: button}}: two presses, two changes
             leds, keys = self.find(c["toggles"]), self.find(c["by"])
             if not leds or not keys:
