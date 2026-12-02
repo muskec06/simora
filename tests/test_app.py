@@ -187,7 +187,7 @@ def test_press_on_a_button_part_goes_through_the_part_not_a_bare_drive():
     b = Bench.__new__(Bench)
     b.sess = type("S", (), {"gpio": {"away": {"name": "away", "type": "button", "pin": "PA4"}},
                             "drive": lambda self, p, v: did.append(("drive", p, v)),
-                            "part": lambda self, n, v: did.append(("part", n, v))})()
+                            "part": lambda self, n, v, what=None: did.append(("part", n, v))})()
 
     async def wait_vt(s):
         return []
@@ -197,6 +197,13 @@ def test_press_on_a_button_part_goes_through_the_part_not_a_bare_drive():
     asyncio.run(b.tool_press("PA0"))   # no part there: the pin itself
     assert did == [("part", "away", 1), ("part", "away", 0)] * 2 + [("drive", "PA0", 0), ("drive", "PA0", 1)]
     assert "no button part" in asyncio.run(b.tool_press(part="nope"))
+    did.clear()   # an encoder's or joystick's switch: the part's press input (found by a Sonnet eval agent)
+    b.sess = type("S", (), {"gpio": {"knob": {"name": "knob", "type": "encoder", "pin": "PB2",
+                                              "pins": {"a": "PB2", "b": "PA4", "sw": "PB12"}}},
+                            "part": lambda self, n, v, what=None: did.append((n, v, what))})()
+    asyncio.run(b.tool_press(part="knob"))
+    asyncio.run(b.tool_press("PB12"))
+    assert did == [("knob", 1, "press"), ("knob", 0, "press")] * 2
 
 
 def test_a_motor_gets_a_pin_per_driver_input_and_one_session_part():

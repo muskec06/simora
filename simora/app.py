@@ -660,10 +660,12 @@ class Bench:
         gpio = getattr(self.sess, "gpio", {}) or {}
         btn = next((g["name"] for g in gpio.values() if g.get("type") == "button"
                     and key in (g.get("name"), g.get("pin"))), None)
-        if btn:
-            self.sess.part(btn, 1)
+        sw = next((g["name"] for g in gpio.values() if g.get("type") in ("joystick", "encoder")   # their switch
+                   and key in (g.get("name"), (g.get("pins") or {}).get("sw"))), None)
+        if btn or sw:
+            self.sess.part(btn or sw, 1, None if btn else "press")
             held = await self.wait_vt(0.3)   # a falling-edge handler prints while the button is still held
-            self.sess.part(btn, 0)
+            self.sess.part(btn or sw, 0, None if btn else "press")
         else:
             if part:
                 return f"error: no button part named {part!r} (parts: {', '.join(gpio) or 'none'})"
