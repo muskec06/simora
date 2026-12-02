@@ -266,7 +266,7 @@ class LiveSession:
         first such access is a bus fault (HardFault on Cortex-M) and the program stops; the simulator only logs
         a warning per access, and a firmware stuck in that loop ran about 100 times slower than real time,
         stalling eval runs for their whole timeout."""
-        f = getattr(self.run.engine, "bus_faults", None)
+        f = getattr(getattr(self.run, "engine", None), "bus_faults", None)
         f = f() if f else None
         if f and f["count"] >= FAULT_STOP:
             a = f["first"]

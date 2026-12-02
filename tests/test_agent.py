@@ -108,3 +108,20 @@ def test_openrouter_reasoning_details_and_cost_are_kept():
     m = make_model("or:deepseek-v4-flash", {"OPENROUTER_API_KEY": "k"})
     assert m.extra == {"usage": {"include": True}} and m.model == "deepseek/deepseek-v4-flash"
     assert make_model("kimi-k3", {"MOONSHOT_API_KEY": "k"}).extra == {}   # twin: only OpenRouter reports cost
+
+
+def test_a_reply_cut_off_at_the_output_limit_is_continued_not_ended():
+    import asyncio
+    from simora import agent
+    r = agent.OpenAIModel.from_openai({"choices": [{"finish_reason": "length", "message": {"reasoning": "long thought"}}]})
+    assert r["stop_reason"] == "max_tokens"
+    script = [{"content": [{"type": "reasoning", "text": "..."}], "stop_reason": "max_tokens"},
+              {"content": [{"type": "text", "text": "done"}], "stop_reason": "end_turn"}]
+    calls = []
+
+    def model(messages):
+        calls.append(messages[-1]["content"])
+        return script.pop(0)
+    a = agent.Agent(object(), model, lambda m: None)
+    asyncio.run(a.ask("make a thermostat"))
+    assert a.stats["calls"] == 2 and "cut off" in calls[1]

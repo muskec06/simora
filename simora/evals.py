@@ -290,6 +290,10 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
                                                  for k, v in built["web"].items()}}
         fresh = await bench.build_run(built["board"], files, built["parts"])
         if fresh.get("ok") and bench.sess:
+            for _ in range(240):   # the engine may take a while to start when the machine is busy
+                if hasattr(bench.sess.run, "engine") or not bench.thread.is_alive():
+                    break
+                await asyncio.sleep(0.5)
             await bench.wait_vt(1.5)   # past boot, as the model's own session was
             checks = await Check(bench, built["parts"], built["app"]).run(task["checks"])
         else:

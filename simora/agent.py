@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+MAX_OUTPUT = 16000   # output tokens per call: 8000 left reasoning models no room for a tool call
 MAX_TURNS = 10          # model calls per user message
 API_URL = "https://api.anthropic.com/v1/messages"
 
@@ -198,7 +199,7 @@ class AnthropicModel:
         self.key, self.model, self.url = key, model or os.environ.get("SIMORA_MODEL", "claude-sonnet-5-5"), url
 
     def __call__(self, messages: list) -> dict:
-        r = _post(self.url, {"model": self.model, "max_tokens": 8000, "system": SYSTEM, "tools": TOOLS, "messages": messages},
+        r = _post(self.url, {"model": self.model, "max_tokens": MAX_OUTPUT, "system": SYSTEM, "tools": TOOLS, "messages": messages},
                   {"x-api-key": self.key, "anthropic-version": "2023-06-01"})
         u = r.get("usage") or {}
         r["usage"] = {"input": u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0),
@@ -259,12 +260,14 @@ class OpenAIModel:
         usage = {"input": u.get("prompt_tokens", 0), "output": u.get("completion_tokens", 0)}
         if isinstance(u.get("cost"), (int, float)):   # OpenRouter's own charge for this call (USD)
             usage["cost"] = u["cost"]
-        return {"content": content, "stop_reason": "tool_use" if msg.get("tool_calls") else "end_turn", "usage": usage}
+        finish = (r.get("choices") or [{}])[0].get("finish_reason")
+        stop = "tool_use" if msg.get("tool_calls") else "max_tokens" if finish == "length" else "end_turn"
+        return {"content": content, "stop_reason": stop, "usage": usage}
 
     def __call__(self, messages: list) -> dict:
         tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
                  for t in TOOLS]
-        body = dict({"model": self.model, "max_tokens": 8000, "messages": self.to_openai(messages), "tools": tools}, **self.extra)
+        body = dict({"model": self.model, "max_tokens": MAX_OUTPUT, "messages": self.to_openai(messages), "tools": tools}, **self.extra)
         return self.from_openai(_post(self.url, body, {"Authorization": f"Bearer {self.key}"}))
 
 
@@ -325,6 +328,7 @@ class Agent:
                       "OPENROUTER_API_KEY set (SIMORA_MODEL picks one). Until then, edit the code and press Build & run."})
             return
         self.messages.append({"role": "user", "content": text})
+        cut = 0
         for _ in range(MAX_TURNS):
             try:
                 reply = await asyncio.to_thread(self.model, self.messages)
@@ -344,6 +348,13 @@ class Agent:
                 if c["type"] == "text" and c["text"].strip():
                     self.say({"t": "chat", "role": "assistant", "text": c["text"]})
             uses = [c for c in content if c["type"] == "tool_use"]
+            if not uses and reply.get("stop_reason") == "max_tokens" and cut < 2:
+                # the reply hit the output limit before any tool call (a reasoning model thinking at length):
+                # ask it to go on instead of ending the turn. 3 GLM-5.3 eval runs ended this way after one call.
+                cut += 1
+                self.messages.append({"role": "user", "content": "Your reply was cut off at the output limit. "
+                                      "Continue with the next tool call; keep your reasoning shorter."})
+                continue
             if not uses:
                 return
             results = []
