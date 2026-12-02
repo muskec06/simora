@@ -79,6 +79,26 @@ def sync(project: Path, slot: Path, base: Path | None = None) -> dict:
     return {"written": written, "removed": removed}
 
 
+
+ERROR_RX = re.compile(r"(error:|fatal error:|undefined reference to|multiple definition of)")
+
+
+def compiler_errors(log: str, limit: int = 12) -> list:
+    """The compiler's and linker's error lines with the line after each (the source line or a note), first
+    ones first. The log's tail is mostly PlatformIO's summary and linker warnings: in 16 of 52 failed builds
+    of the eval rounds the tail held no error line at all, so the assistant could not see what failed."""
+    lines, out, seen = log.splitlines(), [], set()
+    for i, line in enumerate(lines):
+        if ERROR_RX.search(line) and line.strip() not in seen:
+            seen.add(line.strip())
+            out.append(line.strip())
+            nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+            if nxt and not ERROR_RX.search(nxt) and not nxt.startswith(("Compiling", "*", "=")):
+                out.append("    " + nxt)
+            if len(seen) >= limit:
+                break
+    return out
+
 class BuildPool:
     def __init__(self, root: Path | None = None, slots: int = 2):
         self.root, self.slots = (root or default_root()), slots
@@ -133,7 +153,8 @@ class BuildPool:
             build_dir = slot / ".pio" / "build" / env
             result = {"ok": p.returncode == 0, "env": env, "slot": str(slot), "seconds": round(time.time() - t0, 1),
                       "synced": synced, "size": [m.group(0) for m in SIZE.finditer(log)],
-                      "compiled": log.count("Compiling "), "log_tail": log.strip().splitlines()[-15:]}
+                      "compiled": log.count("Compiling "), "log_tail": log.strip().splitlines()[-15:],
+                      "errors": compiler_errors(log)}
             if result["ok"] and out is not None:   # the files an engine needs: ELF, and for ESP32 the images
                 out.mkdir(parents=True, exist_ok=True)
                 for name in ("firmware.elf", "firmware.bin", "bootloader.bin", "partitions.bin", "ota_data_initial.bin"):

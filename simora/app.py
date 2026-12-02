@@ -477,7 +477,12 @@ class Bench:
             self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
                       "compiled": r["compiled"], "log_tail": r["log_tail"][-12:]})
             if not r["ok"]:
-                return {"ok": False, "build_log_tail": r["log_tail"][-25:]}
+                res = {"ok": False, "errors": r.get("errors") or [], "build_log_tail": r["log_tail"][-10:]}
+                if any("is not a member of 'pins'" in e for e in res["errors"]):   # names come from the parts
+                    res["pins_h_names"] = re.findall(r"constexpr\s+[\w:]+\s+(\w+)\s*=", files["include/pins.h"])
+                    res["hint"] = ("pins.h names come from the part names: a part named eth gives ETH_CS, env gives "
+                                   "ENV_ADDR. Use one of pins_h_names, or rename the part.")
+                return res
             spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
                                 network=net, ble=ble, serve=server_port(files), buses=buses)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])

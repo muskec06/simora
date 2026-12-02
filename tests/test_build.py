@@ -35,3 +35,15 @@ def test_overlay_takes_only_user_sources_into_the_base(tmp_path):
     got = {r: p.read_text() for r, p in overlay(proj, base).items()}
     assert got == {"platformio.ini": "base", "CMakeLists.txt": "b", "src/CMakeLists.txt": "glob",
                    "src/app.cpp": "user app", "include/pins.h": "pins"}
+
+
+def test_compiler_errors_are_found_above_the_summary_and_deduplicated():
+    from simora.build import compiler_errors
+    log = "\n".join(["Compiling .pio/build/x/src/app.cpp.o",
+                     "src/app.cpp:50:44: error: 'ETH_CS' is not a member of 'pins'",
+                     "   50 |   vr::net::W5500{spi, pins::ETH_CS}",
+                     "src/app.cpp:50:44: error: 'ETH_CS' is not a member of 'pins'",
+                     "*** [.pio/build/x/src/app.cpp.o] Error 1"] + ["ld: warning: _close is not implemented"] * 20
+                    + ["========== 1 failed, 0 succeeded in 00:00:02.0 =========="])
+    assert compiler_errors(log) == ["src/app.cpp:50:44: error: 'ETH_CS' is not a member of 'pins'",
+                                    "    50 |   vr::net::W5500{spi, pins::ETH_CS}"]

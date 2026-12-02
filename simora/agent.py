@@ -67,7 +67,18 @@ Workflow: call board_info for the board (pins, I2C bus, template); list the part
 whole app; call build_and_run with the app and the same parts; read the serial output it returns. If the
 build fails, fix the code and build again. If the output shows a problem, fix it. Use set_input (sensors) or part_input (button 1/0, pir 1/0, pot 0..1, ldr lux) to show the
 device reacting (for example a hotter temperature). Keep replies short: what you built, what it shows, what
-the user can try in the page (sliders, buttons). Never invent pins: take them from board_info."""
+the user can try in the page (sliders, buttons). Never invent pins: take them from board_info.
+
+Verino is not Arduino; these mistakes cost the most builds in tests:
+- vr::Err is an enum class: compare with vr::Err::Ok (never !err or if (err)); begin() of a driver returns bool.
+- No vr::High/vr::Low or digitalWrite: pin.write(true/false), pin.read() -> bool.
+- No printf/snprintf: vr::format(buf, sizeof buf, "%.1f", x) and vr::log::info("...", ...). strtof needs
+  #include <cstdlib> (::strtof).
+- vr::I2cDevice has write, write_reg, read_reg(reg, buf, n) and read only.
+- pins.h names come from the part names (part eth -> ETH_CS, env -> ENV_ADDR, lamp -> LAMP); a failed build
+  lists them in pins_h_names. Read the errors list of a failed build, it has every compiler error.
+- The last successful build_and_run is what the user keeps: before you finish, build the complete app with every
+  part the request needs, not a smaller test."""
 
 TOOLS = [
     {"name": "board_info", "description": "Pins, I2C bus, pins the page traces, and the starter app of a board.",
