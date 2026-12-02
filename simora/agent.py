@@ -72,10 +72,10 @@ the user can try in the page (sliders, buttons). Never invent pins: take them fr
 
 Verino is not Arduino; these mistakes cost the most builds in tests:
 - vr::Err is an enum class: compare with vr::Err::Ok (never !err or if (err)); begin() of a driver returns bool.
-- No vr::High/vr::Low or digitalWrite: pin.write(true/false), pin.read() -> bool.
+- pin.write(true/false) (vr::High/vr::Low work too), pin.read() -> bool; there is no digitalWrite.
 - No printf/snprintf: vr::format(buf, sizeof buf, "%.1f", x) and vr::log::info("...", ...). strtof needs
   #include <cstdlib> (::strtof).
-- vr::I2cDevice has write, write_reg, read_reg(reg, buf, n) and read only.
+- vr::I2cDevice has write, write_reg, read_reg(reg, buf, n), write_read(w, wn, r, rn) and read.
 - pins.h names come from the part names (part eth -> ETH_CS, env -> ENV_ADDR, lamp -> LAMP); a failed build
   lists them in pins_h_names. Read the errors list of a failed build, it has every compiler error.
 - The last successful build_and_run is what the user keeps: before you finish, build the complete app with every
