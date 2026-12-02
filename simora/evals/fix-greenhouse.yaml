@@ -1,0 +1,162 @@
+title: Fix three bugs in a greenhouse controller
+board: blackpill
+level: debug
+prompt: |
+  My greenhouse controller misbehaves. Parts: a BME280 named env (I2C, address 0x76), a relay named heater,
+  an LED named fan and a push button named button (to GND). What it should do: the button toggles the fan
+  LED; the heater is on below 20.0 °C and off above 22.0 °C (unchanged in between); once a second it prints
+  the temperature like "T 21.4 C".
+
+  What I see:
+  1. Holding the button makes the fan LED flicker, and after a press it is on or off at random.
+  2. The printed temperature always ends in .0.
+  3. Once the heater has come on it never turns off again.
+
+  Find and fix the bugs; keep the parts and their names. Here is the app:
+
+  ```cpp
+  #include <verino.h>
+  #include <bme280.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  vr::Pin heater{pins::HEATER, vr::Output};
+  vr::Pin fan{pins::FAN, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    bool fan_on = false, heating = false;
+    vr::Every every{1000};
+    for (;;) {
+      if (!button.read()) {   // pressed (to GND)
+        fan_on = !fan_on;
+        fan.write(fan_on);
+      }
+      if (every) {
+        if (auto m = env.read()) {
+          const int tenths = int(m->temperature_c) * 10;
+          vr::log::info("T %d.%d C", tenths / 10, tenths % 10);
+          if (m->temperature_c < 20.0f) {
+            heating = true;
+            heater.write(heating);
+          } else if (m->temperature_c > 22.0f) {
+            heating = false;
+          }
+        }
+      }
+      vr::delay_ms(20);
+    }
+  }
+  ```
+timeout_s: 1200
+checks:
+  - has: {model: bme280}
+  - has: {type: relay}
+  - has: {type: led}
+  - has: {type: button}
+  - set: {model: bme280, input: temperature_c, value: 21.36}
+    then: 2.2
+  - serial: '\bT\s*21\.[34]\s*C'
+  - input: {type: button, value: 1}
+    then: 0.2
+  - blinks: {type: led}
+    hz: [0, 0]
+    for: 1.0
+  - input: {type: button, value: 0}
+    then: 0.4
+  - is_on: {type: led}
+  - press: {type: button}
+    hold: 0.6
+    then: 0.4
+  - is_off: {type: led}
+  - set: {model: bme280, input: temperature_c, value: 19.0}
+    then: 2.2
+  - is_on: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 21.0}
+    then: 2.2
+  - is_on: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 22.6}
+    then: 2.2
+  - is_off: {type: relay}
+  - set: {model: bme280, input: temperature_c, value: 21.0}
+    then: 2.2
+  - is_off: {type: relay}
+reference:
+  parts: [{name: env, model: bme280, address: 118}, {name: heater, type: relay}, {name: fan, type: led}, {name: button, type: button}]
+  app: |
+    #include <verino.h>
+    #include <bme280.h>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Bme280 env{i2c, pins::ENV_ADDR};
+    vr::Pin heater{pins::HEATER, vr::Output};
+    vr::Pin fan{pins::FAN, vr::Output};
+    vr::Pin button{pins::BUTTON, vr::InputPullup};
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+      bool fan_on = false, heating = false, was_down = false;
+      vr::Every every{1000};
+      for (;;) {
+        const bool down = !button.read();
+        if (down && !was_down) {   // the press, once
+          fan_on = !fan_on;
+          fan.write(fan_on);
+        }
+        was_down = down;
+        if (every) {
+          if (auto m = env.read()) {
+            const float t = m->temperature_c;
+            const int tenths = int(t * 10.0f + (t < 0 ? -0.5f : 0.5f));
+            const int a = tenths < 0 ? -tenths : tenths;
+            vr::log::info("T %s%d.%d C", tenths < 0 ? "-" : "", a / 10, a % 10);
+            if (t < 20.0f) heating = true;
+            else if (t > 22.0f) heating = false;
+            heater.write(heating);
+          }
+        }
+        vr::delay_ms(20);
+      }
+    }
+# Broken: the app exactly as given in the prompt.
+broken: |
+  #include <verino.h>
+  #include <bme280.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  vr::Pin heater{pins::HEATER, vr::Output};
+  vr::Pin fan{pins::FAN, vr::Output};
+  vr::Pin button{pins::BUTTON, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    bool fan_on = false, heating = false;
+    vr::Every every{1000};
+    for (;;) {
+      if (!button.read()) {   // pressed (to GND)
+        fan_on = !fan_on;
+        fan.write(fan_on);
+      }
+      if (every) {
+        if (auto m = env.read()) {
+          const int tenths = int(m->temperature_c) * 10;
+          vr::log::info("T %d.%d C", tenths / 10, tenths % 10);
+          if (m->temperature_c < 20.0f) {
+            heating = true;
+            heater.write(heating);
+          } else if (m->temperature_c > 22.0f) {
+            heating = false;
+          }
+        }
+      }
+      vr::delay_ms(20);
+    }
+  }

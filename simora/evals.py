@@ -29,8 +29,8 @@ def load_tasks(ids=None) -> list:
 class Check:
     """Runs a task's checks on a bench whose session the model left running."""
 
-    def __init__(self, bench, parts: list):
-        self.bench, self.parts, self.log = bench, parts, []
+    def __init__(self, bench, parts: list, app: str = ""):
+        self.bench, self.parts, self.app, self.log = bench, parts, app, []
         self.mark = 0
 
     @property
@@ -48,7 +48,8 @@ class Check:
             mine = {p.get("name") for p in self.parts}   # the session drops the wiring's "onboard" flag
             own = [g["name"] for g in gs if g["name"] in mine]
             return own or [g["name"] for g in gs]
-        return [p["name"] for p in self.sess.hello()["parts"] if p["model"] == sel["model"]]
+        models = sel["model"] if isinstance(sel["model"], list) else [sel["model"]]   # a list: any of them
+        return [p["name"] for p in self.sess.hello()["parts"] if p["model"] in models]
 
     def on(self, name: str):
         from .gpioparts import from_pin
@@ -61,7 +62,8 @@ class Check:
 
     @staticmethod
     def what(sel: dict) -> str:
-        return sel.get("type") or sel.get("model")
+        m = sel.get("type") or sel.get("model")
+        return " or ".join(m) if isinstance(m, list) else m
 
     @staticmethod
     def word(state) -> str:
@@ -73,6 +75,9 @@ class Check:
         if "wait" in c:
             await self.wait(c["wait"])
             return True, f"ran {c['wait']} s"
+        if "app_lacks" in c:   # {app_lacks: regex}: the app's source must not use it (a library the task rules out)
+            hit = re.search(c["app_lacks"], self.app or "")
+            return hit is None, f"the app uses {hit.group(0)!r}" if hit else f"the app does not use /{c['app_lacks']}/"
         if "has" in c:
             names = self.find(c["has"])
             return bool(names), f"has a {self.what(c['has'])}: {', '.join(names)}" if names else f"no {self.what(c['has'])} part"
@@ -273,7 +278,7 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
         fresh = await bench.build_run(built["board"], files, built["parts"])
         if fresh.get("ok") and bench.sess:
             await bench.wait_vt(1.5)   # past boot, as the model's own session was
-            checks = await Check(bench, built["parts"]).run(task["checks"])
+            checks = await Check(bench, built["parts"], built["app"]).run(task["checks"])
         else:
             checks = [{"check": "fresh start", "ok": False, "detail": f"the last good build did not start again: {fresh.get('error') or fresh}"}]
     await bench.stop_session()

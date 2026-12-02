@@ -1,0 +1,64 @@
+title: A vague request, a warning light for a hot room
+board: blackpill
+level: debug
+prompt: |
+  I'd like a light that warns me when my room gets too hot.
+timeout_s: 900
+checks:
+  - has: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20]}
+  - set: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20], input: temperature_c, value: 21.0}
+    then: 3
+  - is_off: {type: led}
+  - set: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20], input: temperature_c, value: 34.0}
+    then: 3
+  - is_on: {type: led}
+  - set: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20], input: temperature_c, value: 21.0}
+    then: 3
+  - is_off: {type: led}
+reference:
+  parts: [{name: env, model: bme280, address: 118}, {name: warn, type: led}]
+  app: |
+    #include <verino.h>
+    #include <bme280.h>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Bme280 env{i2c, pins::ENV_ADDR};
+    vr::Pin warn{pins::WARN, vr::Output};
+    constexpr float kHot = 28.0f, kBand = 0.5f;   // assumed: too hot above 28 C
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+      bool hot = false;
+      vr::Every every{1000};
+      for (;;) {
+        if (every) {
+          if (auto m = env.read()) {
+            if (!hot && m->temperature_c > kHot) { hot = true; vr::log::info("too hot"); }
+            else if (hot && m->temperature_c < kHot - kBand) { hot = false; vr::log::info("ok"); }
+            warn.write(hot);
+          }
+        }
+        vr::delay_ms(10);
+      }
+    }
+# Broken: a threshold no room reaches (40 C), so the light never warns.
+broken: |
+  #include <verino.h>
+  #include <bme280.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  vr::Pin warn{pins::WARN, vr::Output};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    vr::Every every{1000};
+    for (;;) {
+      if (every) { if (auto m = env.read()) warn.write(m->temperature_c > 40.0f); }
+      vr::delay_ms(10);
+    }
+  }

@@ -1,0 +1,118 @@
+title: Power monitor from a register map, no driver
+board: blackpill
+level: debug
+prompt: |
+  A load cutoff: an INA219 current monitor (I2C address 0x40, 0.1 ohm shunt), a relay that connects the load
+  and a reset push button. Do not use an INA219 driver library; read the chip's registers yourself with
+  vr::I2c. From the datasheet (registers are 16 bit, most significant byte first):
+    0x00 configuration: the reset value (32 V range, +-320 mV shunt range, continuous) is fine.
+    0x01 shunt voltage: signed two's complement, LSB 10 uV.
+    0x02 bus voltage: the value is in bits 15..3 (shift right by 3), LSB 4 mV.
+  Once a second print the bus voltage and the current like "12.04 V 0.250 A" (current = shunt voltage /
+  0.1 ohm; it is negative when the current flows backwards). The relay is on at start. When the current goes
+  above 1.5 A, switch the relay off and keep it off until the button is pressed.
+timeout_s: 1200
+checks:
+  - has: {model: ina219}
+  - has: {type: relay}
+  - has: {type: button}
+  - app_lacks: '#\s*include\s*[<"][^>"]*ina219'
+  - set: {model: ina219, input: bus_v, value: 12.04}
+    then: 0.5
+  - set: {model: ina219, input: shunt_mv, value: 25.0}
+    then: 2.2
+  - serial: '12\.0[3-5]\d*\s*V\s+0\.2[45]\d*\s*A'
+  - is_on: {type: relay}
+  - set: {model: ina219, input: shunt_mv, value: -30.0}
+    then: 2.2
+  - serial: '-0\.(30|29)\d*\s*A'
+  - is_on: {type: relay}
+  - set: {model: ina219, input: shunt_mv, value: 180.0}
+    then: 2.2
+  - is_off: {type: relay}
+  - serial: '\b1\.(80|79)\d*\s*A'
+  - set: {model: ina219, input: shunt_mv, value: 50.0}
+    then: 2.2
+  - is_off: {type: relay}
+  - press: {type: button}
+    then: 1.2
+  - is_on: {type: relay}
+reference:
+  parts: [{name: meter, model: ina219, address: 64}, {name: load, type: relay}, {name: reset, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    vr::I2cDevice ina{i2c, pins::METER_ADDR};
+    vr::Pin load{pins::LOAD, vr::Output};
+    vr::Pin reset{pins::RESET, vr::InputPullup};
+    volatile bool pressed = false;
+    bool reg16(uint8_t reg, uint16_t& v) {
+      uint8_t b[2];
+      if (ina.read_reg(reg, b, 2) != vr::Err::Ok) return false;
+      v = uint16_t(b[0] << 8 | b[1]);
+      return true;
+    }
+    }  // namespace
+    VR_APP() {
+      reset.on_falling([] { pressed = true; });
+      bool tripped = false;
+      load.write(true);
+      vr::Every every{1000};
+      for (;;) {
+        if (pressed) { pressed = false; tripped = false; load.write(true); vr::log::info("reset"); }
+        if (every) {
+          uint16_t sh, bus;
+          if (reg16(0x01, sh) && reg16(0x02, bus)) {
+            const int32_t mv_x100 = int16_t(sh);                    // 10 uV steps
+            const int32_t ma = mv_x100 / 10;                         // 10 uV / 0.1 ohm = 0.1 mA; /10 -> mA
+            const uint32_t bus_mv = uint32_t(bus >> 3) * 4;
+            const int32_t a = ma < 0 ? -ma : ma;
+            vr::log::info("%u.%02u V %s%d.%03d A", unsigned(bus_mv / 1000), unsigned(bus_mv % 1000 / 10),
+                          ma < 0 ? "-" : "", int(a / 1000), int(a % 1000));
+            if (ma > 1500 && !tripped) { tripped = true; load.write(false); vr::log::info("overcurrent: load off"); }
+          }
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: reads the shunt register unsigned, so a reverse current reads as about 6.5 A and trips the relay.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  vr::I2cDevice ina{i2c, pins::METER_ADDR};
+  vr::Pin load{pins::LOAD, vr::Output};
+  vr::Pin reset{pins::RESET, vr::InputPullup};
+  volatile bool pressed = false;
+  bool reg16(uint8_t reg, uint16_t& v) {
+    uint8_t b[2];
+    if (ina.read_reg(reg, b, 2) != vr::Err::Ok) return false;
+    v = uint16_t(b[0] << 8 | b[1]);
+    return true;
+  }
+  }  // namespace
+  VR_APP() {
+    reset.on_falling([] { pressed = true; });
+    bool tripped = false;
+    load.write(true);
+    vr::Every every{1000};
+    for (;;) {
+      if (pressed) { pressed = false; tripped = false; load.write(true); }
+      if (every) {
+        uint16_t sh, bus;
+        if (reg16(0x01, sh) && reg16(0x02, bus)) {
+          const uint32_t ma = sh / 10;
+          const uint32_t bus_mv = uint32_t(bus >> 3) * 4;
+          vr::log::info("%u.%02u V %u.%03u A", unsigned(bus_mv / 1000), unsigned(bus_mv % 1000 / 10),
+                        unsigned(ma / 1000), unsigned(ma % 1000));
+          if (ma > 1500 && !tripped) { tripped = true; load.write(false); }
+        }
+      }
+      vr::delay_ms(5);
+    }
+  }
