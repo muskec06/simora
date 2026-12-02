@@ -29,8 +29,8 @@ def load_tasks(ids=None) -> list:
 class Check:
     """Runs a task's checks on a bench whose session the model left running."""
 
-    def __init__(self, bench, parts: list, app: str = ""):
-        self.bench, self.parts, self.app, self.log = bench, parts, app, []
+    def __init__(self, bench, parts: list, app: str = "", size: list | None = None):
+        self.bench, self.parts, self.app, self.size, self.log = bench, parts, app, size or [], []
         self.mark = 0
 
     @property
@@ -75,6 +75,12 @@ class Check:
         if "wait" in c:
             await self.wait(c["wait"])
             return True, f"ran {c['wait']} s"
+        if "ram_max" in c:   # {ram_max: bytes}: the build's static RAM (PlatformIO's RAM line) at or under it
+            m = next((re.search(r"used (\d+) bytes", x) for x in self.size if x.lstrip().startswith("RAM")), None)
+            if not m:
+                return False, "the build reported no RAM figure"
+            used = int(m.group(1))
+            return used <= int(c["ram_max"]), f"RAM {used} bytes, limit {c['ram_max']}"
         if "app_lacks" in c:   # {app_lacks: regex}: the app's source must not use it (a library the task rules out)
             hit = re.search(c["app_lacks"], self.app or "")
             return hit is None, f"the app uses {hit.group(0)!r}" if hit else f"the app does not use /{c['app_lacks']}/"
@@ -295,7 +301,7 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
                     break
                 await asyncio.sleep(0.5)
             await bench.wait_vt(1.5)   # past boot, as the model's own session was
-            checks = await Check(bench, built["parts"], built["app"]).run(task["checks"])
+            checks = await Check(bench, built["parts"], built["app"], fresh.get("size")).run(task["checks"])
         else:
             checks = [{"check": "fresh start", "ok": False, "detail": f"the last good build did not start again: {fresh.get('error') or fresh}"}]
     await bench.stop_session()

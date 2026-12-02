@@ -185,3 +185,9 @@ def test_dark_fails_a_blinking_led():
     sess.run.pin_level["PB2"] = 0
     dark = asyncio.run(evals.Check(ClockBench(sess), parts).run(check))
     assert not blinking[0]["ok"] and dark[0]["ok"], (blinking, dark)
+
+
+def test_ram_max_reads_the_build_ram_line():
+    size = ["RAM:   [=         ]   9.1% (used 11940 bytes from 131072 bytes)", "Flash: [          ]   4.7% (used 24856 bytes)"]
+    ok = asyncio.run(evals.Check(ClockBench(FakeSess(toggling)), [], "", size).run([{"ram_max": 16384}, {"ram_max": 10000}]))
+    assert [r["ok"] for r in ok] == [True, False], ok
