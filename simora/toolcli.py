@@ -7,7 +7,7 @@ so build_and_run also takes `actions` that run on the device before it is stoppe
 
   {"set": {"part": "env", "input": "temperature_c", "value": 31}}   a sensor input
   {"part_input": {"part": "pot", "value": 0.25}}                    a button, PIR, pot or LDR
-  {"press": "PA0"}                                                   a button on a pin
+  {"press": {"part": "mark"}}                                        a button part (or {"pin": "PA0"})
   {"http": {"path": "/api/temp"}}                                    a browser's request to the device's server
   {"mqtt_publish": {...}}, {"modbus_set": {...}}, ...                any other tool, with its arguments
   {"wait": 2}                                                        let the firmware run
@@ -63,8 +63,13 @@ async def call(name: str, args: dict, work: Path) -> object:
                     h = act["http"] if isinstance(act["http"], dict) else {"path": act["http"]}
                     done.append({"action": act, "answer": await bench.tool_http(**h)})
                     continue
-                elif "press" in act:
-                    lines = (await bench.tool_press(act["press"]))["serial_next_1s"]
+                elif "press" in act:   # "PA0", "mark", or {"part": "mark"} / {"pin": "PA0"}
+                    a = act["press"]
+                    pressed = await (bench.tool_press(**a) if isinstance(a, dict) else bench.tool_press(a))
+                    if isinstance(pressed, str):   # an error: say so instead of an empty answer
+                        done.append({"action": act, "answer": pressed})
+                        continue
+                    lines = pressed["serial_next_1s"]
                 elif len(act) == 1 and hasattr(bench, "tool_" + next(iter(act))):   # any assistant tool
                     k = next(iter(act))
                     done.append({"action": act, "answer": await getattr(bench, "tool_" + k)(**(act[k] or {}))})
