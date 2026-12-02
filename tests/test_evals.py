@@ -166,3 +166,22 @@ def test_hard_selects_the_hard_tasks():
     hard = evals.load_tasks(["hard"])
     assert {"smart-button", "web-setpoint", "meter-gateway", "alarm-panel"} <= {t["id"] for t in hard}
     assert all(t.get("level") == "hard" for t in hard)
+
+
+def test_lit_accepts_a_steady_or_a_blinking_led_and_not_a_dark_one():
+    parts, check = [{"name": "lamp", "type": "led"}], [{"lit": {"type": "led"}, "for": 1}]
+    sess = FakeSess(toggling)
+    blinking = asyncio.run(evals.Check(ClockBench(sess, 0.5), parts).run(check))
+    sess2 = FakeSess(toggling)
+    sess2.run.pin_level["PB2"] = 0
+    dark = asyncio.run(evals.Check(ClockBench(sess2), parts).run(check))
+    assert blinking[0]["ok"] and not dark[0]["ok"], (blinking, dark)
+
+
+def test_dark_fails_a_blinking_led():
+    parts, check = [{"name": "lamp", "type": "led"}], [{"dark": {"type": "led"}, "for": 1}]
+    blinking = asyncio.run(evals.Check(ClockBench(FakeSess(toggling), 0.5), parts).run(check))
+    sess = FakeSess(toggling)
+    sess.run.pin_level["PB2"] = 0
+    dark = asyncio.run(evals.Check(ClockBench(sess), parts).run(check))
+    assert not blinking[0]["ok"] and dark[0]["ok"], (blinking, dark)

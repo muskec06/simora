@@ -106,6 +106,19 @@ class Check:
             ok = any(s is want for s in states.values())
             now = ", ".join(f"{n} {self.word(s)}" for n, s in states.items()) or "none"
             return ok, f"{sel['type']} should be {'on' if want else 'off'}: {now}"
+        if "lit" in c or "dark" in c:   # {lit|dark: {type: led}, for: s}: lit = on or blinking; dark = never on
+            want_lit = "lit" in c
+            sel = c["lit"] if want_lit else c["dark"]
+            names = self.find(sel)
+            seen = {n: False for n in names}
+            t0 = self.sess.run.vt
+            while self.sess.run.vt - t0 < float(c.get("for", 1.5)) and self.bench.thread.is_alive():
+                for n in names:
+                    seen[n] = seen[n] or self.on(n) is True
+                await self.wait(0.05)
+            ok = any(seen.values()) if want_lit else bool(names) and not any(seen.values())
+            return ok, f"{self.what(sel)} should be {'lit or blinking' if want_lit else 'dark the whole time'}: " + \
+                (", ".join(f"{n} {'lit' if v else 'dark'}" for n, v in seen.items()) or "none")
         if "toggles" in c:   # {toggles: {type: led}, by: {type: button}}: two presses, two changes
             leds, keys = self.find(c["toggles"]), self.find(c["by"])
             if not leds or not keys:

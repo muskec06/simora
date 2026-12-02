@@ -8,13 +8,13 @@ checks:
   - has: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20]}
   - set: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20], input: temperature_c, value: 21.0}
     then: 3
-  - is_off: {type: led}
+  - dark: {type: led}
   - set: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20], input: temperature_c, value: 34.0}
     then: 3
-  - is_on: {type: led}
+  - lit: {type: led}
   - set: {model: [bme280, bmp280, aht20, sht3x, sht4x, dht22, dht11, ds18b20], input: temperature_c, value: 21.0}
     then: 3
-  - is_off: {type: led}
+  - dark: {type: led}
 reference:
   parts: [{name: env, model: bme280, address: 118}, {name: warn, type: led}]
   app: |
