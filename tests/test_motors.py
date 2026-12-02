@@ -93,7 +93,7 @@ def test_live_session_runs_the_motor_from_its_pins():
          "params": {"rpm_max": 200, "tau_ms": 100}}
     s._motors = {"wheel": Motor(gpioparts.params(g))}
     s._motor_pin = {pin: ("wheel", role) for role, pin in g["pins"].items()}
-    s._motor_high, s._motor_t, s._motor_sent, s._gpio_out, s._tank_pin = {"wheel": {}}, {"wheel": 0.0}, {}, {}, {}
+    s._motor_high, s._motor_t, s._motor_sent, s._gpio_out, s._tank_pin, s._room_pin = {"wheel": {}}, {"wheel": 0.0}, {}, {}, {}, {}
     s._part_state("GPIO6", 1.0, level=1)
     s._part_state("GPIO2", 1.0, pwm=(60.0, 1000.0))
     s._motor_states(1.1)   # 0.1 s at 60 %: one time constant toward 120 rpm
@@ -196,3 +196,20 @@ def test_tank_pump_on_an_active_low_relay_and_pwm():
     t = Tank({})
     t.set_pump(0.25)   # PWM: a quarter of the pump's flow
     assert t.pump == 0.25
+
+
+def test_room_heats_toward_its_rise_and_the_fan_pulls_it_to_ambient_faster():
+    from simora.scenes import Room
+    r = Room({"ambient_c": 20, "rise_c": 15, "tau_s": 30, "fan_gain": 3})
+    r.set("heater", 1)
+    r.step(30)   # one time constant toward 35 C
+    assert r.temp == pytest.approx(35 - 15 * math.exp(-1))
+    r.step(1000)
+    assert r.temp == pytest.approx(35)
+    r.set("heater", 0)
+    r.set("fan", 1)
+    r.step(7.5)  # the fan: time constant 30 / 4 s, toward 20 C
+    assert r.temp == pytest.approx(20 + 15 * math.exp(-1))
+    r.set("heater", 1)
+    r.step(1000)  # heater and fan: 20 + 15 / 4
+    assert r.temp == pytest.approx(23.75)

@@ -238,8 +238,8 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         if g["type"] not in ("_mout", "_mpwm", "_madc"):   # the board's: the page says so)
             continue
         out.append({"part": g["of"], "pin": g["role"].upper(), "board": g["pin"], "net": "SIG"})
-        if g.get("kind") == "tank":   # the relay or MOSFET on PUMP, the transmitter on LEVEL: ground shared
-            if g["role"] == "level":
+        if g.get("kind") in ("tank", "room"):   # relays, MOSFETs, a transmitter: ground shared
+            if g["role"] in ("level", "fan"):
                 out.append({"part": g["of"], "pin": "GND", "board": "GND", "net": "GND"})
             continue
         if g["role"] in ("in1", "step"):   # the first input: the logic supply once per driver

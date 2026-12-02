@@ -180,7 +180,7 @@
     },
     "gpio_parts": {
       "type": "array",
-      "description": "parts on GPIO pins (simora/gpioparts.py): led, relay, buzzer, servo, button, pir, pot, ldr; motor (a DC motor behind an H-bridge) and stepper (A4988 or ULN2003 + 28BYJ-48), several pins: simora/motors.py, simora/steppers.py; tank, a scene with a pump pin and a level pin: simora/scenes.py",
+      "description": "parts on GPIO pins (simora/gpioparts.py): led, relay, buzzer, servo, button, pir, pot, ldr; motor (a DC motor behind an H-bridge) and stepper (A4988 or ULN2003 + 28BYJ-48), several pins: simora/motors.py, simora/steppers.py; tank and room, scenes on pins (room: heater and fan, it sets a temperature sensor part): simora/scenes.py",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -206,7 +206,8 @@
               "ldr",
               "motor",
               "stepper",
-              "tank"
+              "tank",
+              "room"
             ]
           },
           "pin": {
@@ -215,12 +216,12 @@
           },
           "pins": {
             "type": "object",
-            "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4; tank pump/level)",
+            "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4; tank pump/level, room heater/fan)",
             "additionalProperties": {"type": "string"}
           },
           "params": {
             "type": "object",
-            "description": "active (low/high), servo min_us/max_us, pot/ldr vref, ldr r_fixed/r10/gamma/ldr_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps, tank capacity_l/pump_lpm/drain_lpm/initial_pct/vref/active"
+            "description": "active (low/high), servo min_us/max_us, pot/ldr vref, ldr r_fixed/r10/gamma/ldr_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps, tank capacity_l/pump_lpm/drain_lpm/initial_pct/vref/active, room ambient_c/rise_c/tau_s/fan_gain/sensor/active"
           }
         }
       }

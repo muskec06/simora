@@ -550,7 +550,7 @@ function apply(m) {
     case "display": S.displays[m.part] = m; break;
     case "lcd": S.lcds[m.part] = m; break;
     case "tft": S.tfts[m.part] = m; break;
-    case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.events.push(m); break;
+    case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; if (!m.by) S.events.push(m); break;   // by: a scene sets it
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
     case "analog": case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
@@ -747,7 +747,7 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor", stepper: "stepper", tank: "tank" };
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room" };
 const MOTOR = {};   // name -> {angle, rpm, at}: the wheel turns between the session's states (they come at most 10 a second)
 function motorFrame(now) {
   for (const [n, m] of Object.entries(MOTOR)) {
@@ -767,6 +767,8 @@ function buildGpioParts(box, gparts) {
       return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(g.name)}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="-7.5"/><line x1="0" y1="0" x2="6.5" y2="3.75"/><line x1="0" y1="0" x2="-6.5" y2="3.75"/></g><circle r="1.6" fill="var(--accent)"/></svg>`,
         `<input type="range" min="0" max="100" value="0" title="load on the shaft" data-gpload="${esc(g.name)}">`);
     }
+    if (g.type === "room") return row(g, `<svg class="motor" viewBox="0 0 22 22"><path d="M3 10 L11 3 L19 10 V19 H3 Z" fill="#20262e" stroke="#38414d"/><rect id="gph-${esc(g.name)}" x="6" y="15" width="4" height="3" rx="1" fill="#20262e" stroke="#38414d"/><circle id="gpf-${esc(g.name)}" cx="15" cy="15.5" r="2.2" fill="#20262e" stroke="#38414d"/></svg>`,
+      `<input type="range" min="-10" max="40" value="${g.params?.ambient_c ?? 20}" title="outside temperature" data-gpamb="${esc(g.name)}">`);
     if (g.type === "tank") return row(g, `<svg class="motor" viewBox="0 0 22 22"><rect x="4" y="2" width="14" height="18" rx="2" fill="#20262e" stroke="#38414d"/><rect id="gpt-${esc(g.name)}" x="5" y="19" width="12" height="0" fill="#3b82f6" opacity=".8"/><circle id="gpp-${esc(g.name)}" cx="19.5" cy="3.5" r="2" fill="#20262e" stroke="#38414d"/></svg>`,
       `<input type="range" min="0" max="100" value="0" title="drain valve" data-gpload="${esc(g.name)}">`);
     if (g.type === "stepper") return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/>${[0, 90, 180, 270].map(a => `<line x1="0" y1="-9" x2="0" y2="-7.5" stroke="#38414d" transform="rotate(${a})"/>`).join("")}<line id="gpa-${esc(g.name)}" x1="0" y1="0" x2="0" y2="-7.5" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle r="1.6" fill="var(--accent)"/></svg>`, "");
@@ -793,6 +795,10 @@ function buildGpioParts(box, gparts) {
     const n = r.dataset.gprange; $("gpv-" + n).textContent = "50 %";
     r.addEventListener("input", () => put(n, r.value / 100, r.value + " %"));
   }
+  for (const r of box.querySelectorAll("[data-gpamb]")) {
+    const n = r.dataset.gpamb;
+    r.addEventListener("input", () => send({ t: "part", name: n, value: +r.value }));
+  }
   for (const r of box.querySelectorAll("[data-gpload]")) {
     const n = r.dataset.gpload;
     r.addEventListener("input", () => send({ t: "part", name: n, value: r.value / 100 }));
@@ -818,6 +824,13 @@ function paintGpioParts() {
     if (g.type === "motor") {
       if (MOTOR[g.name]) MOTOR[g.name].rpm = st.rpm || 0;
       if (v) v.textContent = st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
+      continue;
+    }
+    if (g.type === "room") {   // the heater glows, the fan lights; the reading goes to the sensor part
+      const h = $("gph-" + g.name), f = $("gpf-" + g.name);
+      if (h) h.setAttribute("fill", st.heater > 0 ? "#f97316" : "#20262e");
+      if (f) f.setAttribute("fill", st.fan > 0 ? "#38bdf8" : "#20262e");
+      if (v) v.textContent = `${st.temperature_c.toFixed(1)} °C · out ${st.ambient_c.toFixed(0)} °C${st.heater ? " · heat" : ""}${st.fan ? " · fan" : ""}`;
       continue;
     }
     if (g.type === "tank") {   // water up to the level; the dot is the pump
@@ -1215,7 +1228,7 @@ function selectBoard(id, loadTemplate) {
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
-const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump" };
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan" };
 const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" },   // simora/motors.py
   stepper: { a4988: "A4988 (STEP/DIR)", uln2003: "ULN2003 + 28BYJ-48" } };              // simora/steppers.py
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)

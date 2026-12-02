@@ -1,0 +1,82 @@
+title: Room thermostat with a heater
+board: esp32c3
+level: hard
+prompt: |
+  A room (part type room) with a heater on a relay and an SHT3x temperature sensor on I2C. Keep the room
+  between 24 and 26 C whatever the weather outside: heater on below 24.5 C, off above 25.5 C (hysteresis).
+  Read the sensor every second and print the temperature and the heater state.
+timeout_s: 1200
+checks:
+  - has: {type: room}
+  - has: {model: sht3x}
+  - wait: 20
+  - holds: {type: room}
+    c: [23.0, 27.0]
+    for: 30
+  - input: {type: room, value: 12}
+    then: 1
+  - holds: {type: room}
+    c: [23.0, 27.0]
+    for: 30
+  - input: {type: room, value: 22}
+    then: 1
+  - holds: {type: room}
+    c: [23.0, 27.0]
+    for: 20
+reference:
+  parts: [{name: room, type: room}, {name: env, model: sht3x, address: 0x44}]
+  app: |
+    #include <verino.h>
+    #include <sht3x.h>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Sht3x env{i2c, pins::ENV_ADDR};
+    vr::Pin heater{pins::ROOM_HEATER, vr::Output};
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("SHT3x missing");
+      bool on = false;
+      heater.write(false);
+      vr::Every every{1000};
+      for (;;) {
+        if (every) {
+          if (auto m = env.read()) {
+            if (m->temperature_c < 24.5f) on = true;
+            if (m->temperature_c > 25.5f) on = false;
+            heater.write(on);
+            vr::log::info("%.1f C heater %s", m->temperature_c, on ? "on" : "off");
+          }
+        }
+        vr::delay_ms(10);
+      }
+    }
+# Broken: the comparison is the wrong way round, so the heater runs only when the room is already warm.
+broken: |
+  #include <verino.h>
+  #include <sht3x.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Sht3x env{i2c, pins::ENV_ADDR};
+  vr::Pin heater{pins::ROOM_HEATER, vr::Output};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("SHT3x missing");
+    bool on = false;
+    heater.write(false);
+    vr::Every every{1000};
+    for (;;) {
+      if (every) {
+        if (auto m = env.read()) {
+          if (m->temperature_c > 25.5f) on = true;
+          if (m->temperature_c < 24.5f) on = false;
+          heater.write(on);
+          vr::log::info("%.1f C heater %s", m->temperature_c, on ? "on" : "off");
+        }
+      }
+      vr::delay_ms(10);
+    }
+  }

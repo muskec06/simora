@@ -148,20 +148,26 @@ class Check:
             now = ", ".join(f"{n} {self.sess._motors[n].rpm:.0f} rpm ({self.sess._motors[n].mode})" for n in names)
             want = (f"{c.get('dir', 'either way')} at {lo}..{hi} rpm" if want_spin else "stopped")
             return hit is not None, f"{self.what(sel)} should be {want}: {now}"
-        if "holds" in c:   # {holds: {type: tank}, pct: [lo, hi], for: s}: the level stays in the band the whole time
-            names = [n for n in self.find(c["holds"]) if n in getattr(self.sess, "_tanks", {})]
+        if "holds" in c:   # {holds: {type: tank}, pct: [lo, hi], for: s} or {holds: {type: room}, c: [lo, hi], ..}:
+            # the tank's level or the room's temperature stays in the band the whole time
+            scenes = {**getattr(self.sess, "_tanks", {}), **getattr(self.sess, "_rooms", {})}
+            names = [n for n in self.find(c["holds"]) if n in scenes]
             if not names:
                 return False, f"no {self.what(c['holds'])} part"
-            lo, hi = c["pct"]
-            tank = self.sess._tanks[names[0]]
-            low = high = tank.pct
+            x = scenes[names[0]]
+            room = "c" in c
+            value = (lambda: x.temp) if room else (lambda: x.pct)
+            lo, hi = c["c"] if room else c["pct"]
+            low = high = value()
             t0 = self.sess.run.vt
             while self.sess.run.vt - t0 < float(c.get("for", 10)) and self.bench.thread.is_alive():
                 await self.wait(0.05)
-                low, high = min(low, tank.pct), max(high, tank.pct)
-            ok = lo <= low and high <= hi
-            return ok, (f"{names[0]} should stay at {lo}..{hi} % for {c.get('for', 10)} s: it went from {low:.1f} to "
-                        f"{high:.1f} % ({tank.overflow_s:.1f} s overflowing, {tank.dry_s:.1f} s dry)")
+                low, high = min(low, value()), max(high, value())
+            unit = " C" if room else " %"
+            extra = (f" (ambient {x.ambient:.1f} C)" if room else
+                     f" ({x.overflow_s:.1f} s overflowing, {x.dry_s:.1f} s dry)")
+            return lo <= low and high <= hi, (f"{names[0]} should stay at {lo}..{hi}{unit} for {c.get('for', 10)} s: "
+                                              f"it went from {low:.1f} to {high:.1f}{unit}{extra}")
         if "turned" in c:   # {turned: {type: stepper}, turns: [lo, hi], within: s, lost_max: n}: the shaft position
             names = [n for n in self.find(c["turned"]) if n in getattr(self.sess, "_steppers", {})]
             if not names:

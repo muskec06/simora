@@ -118,8 +118,14 @@ class LiveSession:
         self._tank_pin = {g["pins"]["pump"]: g["name"] for g in self.gpio.values() if g["type"] == "tank"}
         self._tank_t = {n: 0.0 for n in self._tanks}
         self._tank_v, self._tank_sent = {}, {}
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank")}
-        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin)
+        from .scenes import Room
+        self._rooms = {g["name"]: Room(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "room"}
+        self._room_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "room"
+                          for role, pin in g["pins"].items()}
+        self._room_t = {n: 0.0 for n in self._rooms}
+        self._room_sensor, self._room_sent, self._room_set = {}, {}, {}
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room")}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -178,6 +184,18 @@ class LiveSession:
                 "dir": TYPES[g["type"]]["dir"],
                 "input": TYPES[g["type"]].get("input"), "params": params(g)}
 
+    def _find_room_sensor(self, name: str, room):
+        """The part whose temperature_c the room sets: the one named in its params, else the first one."""
+        want = room.p["sensor"]
+        with_t = [n for n, m in self.run.models.items() if "temperature_c" in m.spec.get("inputs", {})]
+        why = (f"room {name!r}: sensor {want!r} is not a part with a temperature_c input "
+               f"({', '.join(with_t) or 'none on the board'})" if want and want not in with_t else
+               None if with_t else f"room {name!r}: no temperature sensor part on the board to read the room")
+        if why:
+            self.emit({"t": "error", "vt": round(self.run.vt, 3), "error": why})
+            return None
+        return want or with_t[0]
+
     def _motor_input(self, pin: str, at: float, level=None, pwm=None):
         """A motor driver input changed at virtual time `at`: run the motor up to then, then the new drive."""
         name, role = self._motor_pin[pin]
@@ -203,6 +221,13 @@ class LiveSession:
                 self.emit({"t": "part", "vt": vt, "name": name, "state": s})
 
     def _part_state(self, pin: str, vt: float, level=None, pwm=None):
+        if pin in self._room_pin:   # heater or fan: run the room up to the change, then the new power
+            name, role = self._room_pin[pin]
+            if vt > self._room_t[name]:
+                self._rooms[name].step(vt - self._room_t[name])
+                self._room_t[name] = vt
+            self._rooms[name].set(role, pwm[0] / 100 if pwm else float(level or 0))
+            return
         if pin in self._tank_pin:   # the pump: run the tank up to the change, then the new flow
             name = self._tank_pin[pin]
             if vt > self._tank_t[name]:
@@ -434,6 +459,10 @@ class LiveSession:
                     if a[0] not in self.gpio:
                         raise KeyError(f"no gpio part {a[0]!r}")
                     g = self.gpio[a[0]]
+                    if g["type"] == "room":    # the user's outside temperature, degrees C
+                        self._rooms[g["name"]].ambient = float(a[1])
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": "ambient C"})
+                        continue
                     if g["type"] == "tank":    # the user's drain valve, 0..1 of drain_lpm
                         self._tanks[g["name"]].drain = max(0.0, min(1.0, a[1]))
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": "drain"})
@@ -546,6 +575,25 @@ class LiveSession:
         self._dac_n = len(r.dac_events)
         if self._motors:
             self._motor_states(vt)
+        for name, room in self._rooms.items():   # temperature: into the sensor model, the state to the page
+            if r.vt > self._room_t[name]:
+                room.step(r.vt - self._room_t[name])
+                self._room_t[name] = r.vt
+            if name not in self._room_sensor:   # the models exist once the engine runs
+                self._room_sensor[name] = self._find_room_sensor(name, room)
+            sensor = self._room_sensor[name]
+            if sensor is None:
+                continue
+            if abs(room.temp - self._room_set.get(name, -1e9)) >= 0.01:
+                self._room_set[name] = room.temp
+                r.parts[sensor].set_input("temperature_c", round(room.temp, 2))
+            st = room.state()
+            last = self._room_sent.get(name)
+            if last is None or (st != last[1] and vt - last[0] >= 0.25):
+                self._room_sent[name] = (vt, st)
+                self.emit({"t": "part", "vt": vt, "name": name, "state": dict(st, sensor=sensor)})
+                self.emit({"t": "input", "vt": vt, "part": sensor, "input": "temperature_c",   # the sensor's slider
+                           "value": round(room.temp, 2), "by": name})
         for name, tank in self._tanks.items():   # level: the transmitter's voltage to the ADC pin, the state to the page
             if r.vt > self._tank_t[name]:
                 tank.step(r.vt - self._tank_t[name])
