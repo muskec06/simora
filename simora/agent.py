@@ -61,14 +61,18 @@ A web page on the device (network boards): #include <verino_net.h>, <verino_web.
 
 Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
 {name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
-{name, type} with type led, relay, buzzer, servo, button, pir, pot or ldr; a DC motor {name, type: "motor",
+{name, type} with type led, relay, buzzer, servo, button, pir, pot, ldr or ntc (a 10 k, beta 3950 thermistor to 3.3 V
+over a 10 k resistor to GND: an ADC pin); a DC motor {name, type: "motor",
 params: {driver: tb6612|l298n|drv8833}} (pins.h: <NAME>_IN1, _IN2 and _PWM (tb6612) or _EN (l298n); drv8833 has
 PWM on IN1/IN2; IN1 high IN2 low is forward); a stepper {name, type: "stepper", params: {driver: a4988|uln2003}}
 (a4988: pins.h <NAME>_STEP and _DIR, one rising STEP edge per step, DIR high forward, 200 steps a turn;
 uln2003 + 28BYJ-48: <NAME>_IN1.._IN4, half-step coil sequence IN1, IN1+IN2, IN2, ..., 4096 half steps a turn).
 Steps faster than the motor's max_pps (default 1000 a second) are lost; a water tank {name, type: "tank"}
 (pins.h <NAME>_PUMP: a pump through a relay, high runs it; <NAME>_LEVEL: an ADC input, 0 V empty, 3.3 V full;
-the user opens its drain); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
+the user opens its drain); a joystick {name, type: "joystick"} (pins.h <NAME>_X and _Y: ADC, centre half of
+3.3 V; <NAME>_SW to GND, use a pull-up); a rotary encoder {name, type: "encoder"} (<NAME>_A, _B with pull-ups,
+idle high, one full quadrature cycle per detent, clockwise A falls first; <NAME>_SW to GND); a 7-segment
+digit {name, type: "sevenseg"} (<NAME>_A .. _G and _DP, common cathode: high lights a segment); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
 <NAME>_FAN, high runs them; the room sets the sensor's reading; the user sets the outside temperature; a fan
 only brings the room toward outside). Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
@@ -105,7 +109,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "motor", "stepper", "tank", "room"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},
@@ -116,8 +120,9 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
          "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["board", "parts"]}},
-    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, motor load 0..1 (of its stall load), tank drain 0..1, room outside temperature in C; returns the serial output after it and the motors' speed and mode.",
-     "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"}},
+    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, ntc temperature in C, motor load 0..1 (of its stall load), tank drain 0..1, room outside temperature in C; a joystick's input x or y -1..1 or press 1/0; an encoder's input turn (detents, negative counter-clockwise) or press 1/0. Returns the serial output after it and the state of motors, steppers, tanks and rooms.",
+     "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"},
+                                                       "input": {"type": "string", "description": "joystick x, y, press; encoder turn, press"}},
                       "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},

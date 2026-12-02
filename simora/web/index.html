@@ -192,6 +192,8 @@ canvas.oled { width: 100%; image-rendering: pixelated; display: block; border-ra
 .gled.relay { border-radius: 3px; } .gled.buzzer { border-radius: 4px; transform: rotate(45deg) scale(.8); }
 .gp svg.servo { width: 22px; height: 22px; }
 .gp svg.motor { width: 30px; height: 30px; }
+.gp .joy { display: flex; gap: 6px; align-items: center; }
+.gp .joy input[type=range] { width: 70px; }
 .press { height: 28px; padding: 0 12px; border-radius: 5px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); cursor: pointer; font: 12px var(--mono); user-select: none; }
 .press:active, .press.down { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 .meter { display: grid; grid-template-columns: 56px 1fr 70px; gap: 10px; align-items: center; font-family: var(--mono); font-size: 12px; margin: 4px 0; }
@@ -517,7 +519,7 @@ let S;
 function fresh() {
   chanOf = {}; chanN = 0;
   return { hello: null, vt: 0, lag: 0, end: null, uart: [], events: [], pins: {}, pinHist: {}, pwm: {}, leds: {}, dac: {}, dacHist: {},
-           displays: {}, lcds: {}, tfts: {}, inputs: {}, gpart: {}, gin: {}, outputs: new Set(), released: new Set(), n: 0 };
+           displays: {}, lcds: {}, tfts: {}, inputs: {}, gpart: {}, gin: {}, gpin: {}, outputs: new Set(), released: new Set(), n: 0 };
 }
 S = fresh();
 
@@ -554,7 +556,7 @@ function apply(m) {
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
     case "analog": case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
-    case "part_input": S.events.push(m); S.gin[m.name] = m.value; break;
+    case "part_input": S.events.push(m); if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
   }
 }
@@ -747,7 +749,7 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room" };
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", ntc: "NTC", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room", joystick: "joystick", encoder: "encoder", sevenseg: "7-segment" };
 const MOTOR = {};   // name -> {angle, rpm, at}: the wheel turns between the session's states (they come at most 10 a second)
 function motorFrame(now) {
   for (const [n, m] of Object.entries(MOTOR)) {
@@ -767,6 +769,12 @@ function buildGpioParts(box, gparts) {
       return row(g, `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(g.name)}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="-7.5"/><line x1="0" y1="0" x2="6.5" y2="3.75"/><line x1="0" y1="0" x2="-6.5" y2="3.75"/></g><circle r="1.6" fill="var(--accent)"/></svg>`,
         `<input type="range" min="0" max="100" value="0" title="load on the shaft" data-gpload="${esc(g.name)}">`);
     }
+    if (g.type === "sevenseg") {   // segments a..g and dp as bars, lit in the channel colour
+      const S7 = { a: "M5 2h10", b: "M16 3v7", c: "M16 12v7", d: "M5 20h10", e: "M4 12v7", f: "M4 3v7", g: "M5 11h10" };
+      return row(g, `<svg class="motor" viewBox="0 0 22 22">${Object.entries(S7).map(([s, d]) => `<path id="gps-${esc(g.name)}-${s}" d="${d}" stroke="#2a313b" stroke-width="2.4" stroke-linecap="round"/>`).join("")}<circle id="gps-${esc(g.name)}-dp" cx="19" cy="20" r="1.3" fill="#2a313b"/></svg>`, "");
+    }
+    if (g.type === "joystick") return row(g, '<span></span>', `<span class="joy"><input type="range" min="-100" max="100" value="0" title="X" data-gpaxis="${esc(g.name)}:x"><input type="range" min="-100" max="100" value="0" title="Y" data-gpaxis="${esc(g.name)}:y"><button class="press" data-gpsw="${esc(g.name)}">press</button></span>`);
+    if (g.type === "encoder") return row(g, '<span></span>', `<span class="joy"><button class="press" data-gpturn="${esc(g.name)}:-1" title="one detent counter-clockwise">⟲</button><button class="press" data-gpturn="${esc(g.name)}:1" title="one detent clockwise">⟳</button><button class="press" data-gpsw="${esc(g.name)}">press</button></span>`);
     if (g.type === "room") return row(g, `<svg class="motor" viewBox="0 0 22 22"><path d="M3 10 L11 3 L19 10 V19 H3 Z" fill="#20262e" stroke="#38414d"/><rect id="gph-${esc(g.name)}" x="6" y="15" width="4" height="3" rx="1" fill="#20262e" stroke="#38414d"/><circle id="gpf-${esc(g.name)}" cx="15" cy="15.5" r="2.2" fill="#20262e" stroke="#38414d"/></svg>`,
       `<input type="range" min="-10" max="40" value="${g.params?.ambient_c ?? 20}" title="outside temperature" data-gpamb="${esc(g.name)}">`);
     if (g.type === "tank") return row(g, `<svg class="motor" viewBox="0 0 22 22"><rect x="4" y="2" width="14" height="18" rx="2" fill="#20262e" stroke="#38414d"/><rect id="gpt-${esc(g.name)}" x="5" y="19" width="12" height="0" fill="#3b82f6" opacity=".8"/><circle id="gpp-${esc(g.name)}" cx="19.5" cy="3.5" r="2" fill="#20262e" stroke="#38414d"/></svg>`,
@@ -777,6 +785,7 @@ function buildGpioParts(box, gparts) {
     if (g.type === "button") return row(g, '<span></span>', `<button class="press" data-gpbtn="${esc(g.name)}">hold</button>`);
     if (g.type === "pir") return row(g, '<span></span>', `<button class="press" data-gptog="${esc(g.name)}">motion</button>`);
     if (g.type === "pot") return row(g, '<span></span>', `<input type="range" min="0" max="100" value="50" data-gprange="${esc(g.name)}">`);
+    if (g.type === "ntc") return row(g, '<span></span>', `<input type="range" min="-20" max="100" value="25" data-gpntc="${esc(g.name)}">`);
     return row(g, '<span></span>', `<input type="range" min="0" max="400" value="200" data-gplux="${esc(g.name)}">`);   // log10 lux x100: 1..10 000
   }).join("");
   box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Parts</b> on GPIO pins<span class="badge">${gparts.length}</span></div>${html}</div>`);
@@ -795,6 +804,21 @@ function buildGpioParts(box, gparts) {
     const n = r.dataset.gprange; $("gpv-" + n).textContent = "50 %";
     r.addEventListener("input", () => put(n, r.value / 100, r.value + " %"));
   }
+  const say = (name, input, value) => send({ t: "part", name, input, value });
+  for (const r of box.querySelectorAll("[data-gpaxis]")) {
+    const [n, ax] = r.dataset.gpaxis.split(":");
+    r.addEventListener("input", () => say(n, ax, r.value / 100));
+    r.addEventListener("change", () => { r.value = 0; say(n, ax, 0); });   // a joystick springs back to the centre
+  }
+  for (const b of box.querySelectorAll("[data-gpturn]")) {
+    const [n, d] = b.dataset.gpturn.split(":"); b.addEventListener("click", () => say(n, "turn", +d));
+  }
+  for (const b of box.querySelectorAll("[data-gpsw]")) {
+    const n = b.dataset.gpsw;
+    const down = (e) => { e.preventDefault(); b.classList.add("down"); say(n, "press", 1); };
+    const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); say(n, "press", 0); };
+    b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
+  }
   for (const r of box.querySelectorAll("[data-gpamb]")) {
     const n = r.dataset.gpamb;
     r.addEventListener("input", () => send({ t: "part", name: n, value: +r.value }));
@@ -804,18 +828,23 @@ function buildGpioParts(box, gparts) {
     r.addEventListener("input", () => send({ t: "part", name: n, value: r.value / 100 }));
   }
   if (Object.keys(MOTOR).length) requestAnimationFrame(motorFrame);
+  for (const r of box.querySelectorAll("[data-gpntc]")) {
+    const n = r.dataset.gpntc; $("gpv-" + n).textContent = "25 °C";
+    r.addEventListener("input", () => put(n, +r.value, r.value + " °C"));
+  }
   for (const r of box.querySelectorAll("[data-gplux]")) {
     const n = r.dataset.gplux, lux = () => Math.round(10 ** (r.value / 100)); $("gpv-" + n).textContent = "100 lx";
     r.addEventListener("input", () => put(n, lux(), lux() + " lx"));
   }
 }
-const GP_TEXT = { button: v => v ? "pressed" : "released", pir: v => v ? "motion" : "still", pot: v => Math.round(v * 100) + " %", ldr: v => Math.round(v) + " lx" };
+const GP_TEXT = { button: v => v ? "pressed" : "released", pir: v => v ? "motion" : "still", pot: v => Math.round(v * 100) + " %", ldr: v => Math.round(v) + " lx", ntc: v => Math.round(v) + " °C" };
 function paintGpioParts() {
   for (const g of S.hello?.gpio_parts || []) {
+    if (g.type === "joystick" || g.type === "encoder") { const v = $("gpv-" + g.name), e = S.gpin?.[g.name]; if (v && e) v.textContent = g.type === "encoder" ? `${e.turns || 0} detents` : `x ${(+e.x || 0).toFixed(2)} y ${(+e.y || 0).toFixed(2)}`; continue; }
     if (g.dir !== "out" && S.gin[g.name] !== undefined) {   // inputs show the value in effect (replays too)
       const v = $("gpv-" + g.name), x = S.gin[g.name]; if (v) v.textContent = GP_TEXT[g.type](x);
-      const r = document.querySelector(`[data-gprange="${g.name}"],[data-gplux="${g.name}"]`);
-      if (r && document.activeElement !== r) r.value = g.type === "pot" ? Math.round(x * 100) : Math.round(100 * Math.log10(Math.max(1, x)));
+      const r = document.querySelector(`[data-gprange="${g.name}"],[data-gplux="${g.name}"],[data-gpntc="${g.name}"]`);
+      if (r && document.activeElement !== r) r.value = g.type === "pot" ? Math.round(x * 100) : g.type === "ntc" ? Math.round(x) : Math.round(100 * Math.log10(Math.max(1, x)));
       const b = document.querySelector(`[data-gptog="${g.name}"]`); if (b) b.classList.toggle("down", !!x);
       continue;
     }
@@ -824,6 +853,13 @@ function paintGpioParts() {
     if (g.type === "motor") {
       if (MOTOR[g.name]) MOTOR[g.name].rpm = st.rpm || 0;
       if (v) v.textContent = st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
+      continue;
+    }
+    if (g.type === "sevenseg") {
+      const cc = chan(g.pin);
+      for (const s of "abcdefg") { const el = $(`gps-${g.name}-${s}`); if (el) el.setAttribute("stroke", st.segments.includes(s) ? tint(cc, 1) : "#2a313b"); }
+      const dp = $(`gps-${g.name}-dp`); if (dp) dp.setAttribute("fill", st.dp ? tint(cc, 1) : "#2a313b");
+      if (v) v.textContent = st.char === " " ? "blank" : `"${st.char}"${st.dp ? "." : ""}`;
       continue;
     }
     if (g.type === "room") {   // the heater glows, the fan lights; the reading goes to the sensor part
@@ -1228,7 +1264,7 @@ function selectBoard(id, loadTemplate) {
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
-const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan" };
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", ntc: "NTC thermistor (10k)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan", joystick: "Joystick (X, Y, switch)", encoder: "Rotary encoder", sevenseg: "7-segment digit" };
 const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" },   // simora/motors.py
   stepper: { a4988: "A4988 (STEP/DIR)", uln2003: "ULN2003 + 28BYJ-48" } };              // simora/steppers.py
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)

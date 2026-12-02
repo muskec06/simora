@@ -94,6 +94,7 @@ def test_live_session_runs_the_motor_from_its_pins():
     s._motors = {"wheel": Motor(gpioparts.params(g))}
     s._motor_pin = {pin: ("wheel", role) for role, pin in g["pins"].items()}
     s._motor_high, s._motor_t, s._motor_sent, s._gpio_out, s._tank_pin, s._room_pin = {"wheel": {}}, {"wheel": 0.0}, {}, {}, {}, {}
+    s._seg_pin = {}
     s._part_state("GPIO6", 1.0, level=1)
     s._part_state("GPIO2", 1.0, pwm=(60.0, 1000.0))
     s._motor_states(1.1)   # 0.1 s at 60 %: one time constant toward 120 rpm
@@ -213,3 +214,37 @@ def test_room_heats_toward_its_rise_and_the_fan_pulls_it_to_ambient_faster():
     r.set("heater", 1)
     r.step(1000)  # heater and fan: 20 + 15 / 4
     assert r.temp == pytest.approx(23.75)
+
+
+# --- panel parts (simora/panel.py) ---
+from simora import panel   # noqa: E402
+
+
+def test_encoder_detents_are_full_quadrature_cycles_a_leading_clockwise():
+    assert panel.encoder_steps(1) == [(0, 1), (0, 0), (1, 0), (1, 1)]
+    assert panel.encoder_steps(-2) == [(1, 0), (0, 0), (0, 1), (1, 1)] * 2
+    for seq in (panel.encoder_steps(3), panel.encoder_steps(-3)):   # Gray code: one line changes at a time
+        prev = (1, 1)
+        for ab in seq:
+            assert (ab[0] != prev[0]) + (ab[1] != prev[1]) == 1
+            prev = ab
+
+
+def test_sevenseg_reads_digits_for_cathode_and_anode():
+    font = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F]   # bit 0 = a
+    for d, bits in enumerate(font):
+        levels = {s: bits >> i & 1 for i, s in enumerate("abcdefg")}
+        assert panel.sevenseg_state({"common": "cathode"}, levels)["char"] == str(d)
+        inverted = {s: 1 - v for s, v in levels.items()} | {"dp": 0}
+        st = panel.sevenseg_state({"common": "anode"}, inverted)
+        assert st["char"] == str(d) and st["dp"]
+    assert panel.sevenseg_state({"common": "cathode"}, {"a": 1, "d": 1})["char"] == "?"
+
+
+def test_joystick_and_ntc_voltages():
+    assert panel.joystick_volts({"vref": 3.3}, 0) == 1.65
+    assert panel.joystick_volts({"vref": 3.3}, -1) == 0 and panel.joystick_volts({"vref": 3.3}, 2) == 3.3
+    ntc = {"name": "probe", "type": "ntc", "pin": "GPIO3"}
+    assert gpioparts.to_pin(ntc, 25) == ("analog", 1.65)   # R = r25: half way
+    how, v = gpioparts.to_pin(ntc, 50)   # R(50 C) = 10k exp(3950 (1/323.15 - 1/298.15)) = 3.588 k
+    assert v == pytest.approx(3.3 * 10 / 13.588, abs=1e-3)

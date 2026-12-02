@@ -93,7 +93,7 @@ class Check:
                 return False, f"no {self.what(c['input'])} part to drive"
             self.mark = len(self.sess.run.uart)
             for n in names[:1]:
-                self.sess.part(n, c["input"]["value"])
+                self.sess.part(n, c["input"]["value"], c["input"].get("what"))
             await self.wait(c.get("then", 0.5))
             return True, f"set {names[0]} ({self.what(c['input'])}) to {c['input']['value']}"
         if "set" in c:
@@ -148,6 +148,22 @@ class Check:
             now = ", ".join(f"{n} {self.sess._motors[n].rpm:.0f} rpm ({self.sess._motors[n].mode})" for n in names)
             want = (f"{c.get('dir', 'either way')} at {lo}..{hi} rpm" if want_spin else "stopped")
             return hit is not None, f"{self.what(sel)} should be {want}: {now}"
+        if "shows" in c:   # {shows: {type: sevenseg}, char: "5", within: s}: the digit's lit segments read as char
+            names = [n for n in self.find(c["shows"]) if n in getattr(self.sess, "_seg_level", {})]
+            if not names:
+                return False, f"no {self.what(c['shows'])} part"
+            from .panel import sevenseg_state
+            want = str(c["char"])
+            t0 = self.sess.run.vt
+            while True:
+                now = {n: sevenseg_state(self.sess._panel[n], self.sess._seg_level[n]) for n in names}
+                if any(s["char"] == want for s in now.values()) or self.sess.run.vt - t0 >= float(c.get("within", 2)) \
+                        or not self.bench.thread.is_alive():
+                    break
+                await self.wait(0.05)
+            ok = any(s["char"] == want for s in now.values())
+            return ok, f"{self.what(c['shows'])} should show {want!r}: " + ", ".join(
+                f"{n} shows {s['char']!r} (segments {s['segments'] or 'none'})" for n, s in now.items())
         if "holds" in c:   # {holds: {type: tank}, pct: [lo, hi], for: s} or {holds: {type: room}, c: [lo, hi], ..}:
             # the tank's level or the room's temperature stays in the band the whole time
             scenes = {**getattr(self.sess, "_tanks", {}), **getattr(self.sess, "_rooms", {})}

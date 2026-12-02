@@ -1,0 +1,61 @@
+title: NTC thermistor thermometer
+board: esp32c3
+prompt: |
+  A 10 k NTC thermistor (beta 3950, 10 k at 25 C; part type ntc) from 3.3 V to an ADC pin, with a 10 k
+  resistor from that pin to GND. Print the temperature in degrees C with one decimal once a second.
+checks:
+  - has: {type: ntc}
+  - input: {type: ntc, value: 25}
+    then: 1.5
+  - serial: '\b2[4-6]\.\d\b'
+  - input: {type: ntc, value: 50}
+    then: 1.5
+  - serial: '\b(4[8-9]|5[0-2])\.\d\b'
+  - input: {type: ntc, value: 0}
+    then: 1.5
+  - serial: '(^|[^\d.])(-[0-2]|[0-2])\.\d\b'
+reference:
+  parts: [{name: probe, type: ntc}]
+  app: |
+    #include <verino.h>
+    #include <cmath>
+    #include "pins.h"
+    namespace {
+    vr::AnalogIn probe{pins::PROBE};
+    }  // namespace
+    VR_APP() {
+      vr::Every tick{1000};
+      for (;;) {
+        if (tick) {
+          const float mv = float(probe.read_mv().value_or(0));
+          if (mv > 0 && mv < 3300) {
+            const float r = 10000.0f * (3300.0f - mv) / mv;   // NTC to 3.3 V, 10 k to GND
+            const float t = 1.0f / (1.0f / 298.15f + std::log(r / 10000.0f) / 3950.0f) - 273.15f;
+            vr::log::info("temperature %.1f C", t);
+          }
+        }
+        vr::delay_ms(10);
+      }
+    }
+# Broken: treats the NTC as the resistor to GND (divider the wrong way round), so warm reads as cold.
+broken: |
+  #include <verino.h>
+  #include <cmath>
+  #include "pins.h"
+  namespace {
+  vr::AnalogIn probe{pins::PROBE};
+  }  // namespace
+  VR_APP() {
+    vr::Every tick{1000};
+    for (;;) {
+      if (tick) {
+        const float mv = float(probe.read_mv().value_or(0));
+        if (mv > 0 && mv < 3300) {
+          const float r = 10000.0f * mv / (3300.0f - mv);
+          const float t = 1.0f / (1.0f / 298.15f + std::log(r / 10000.0f) / 3950.0f) - 273.15f;
+          vr::log::info("temperature %.1f C", t);
+        }
+      }
+      vr::delay_ms(10);
+    }
+  }

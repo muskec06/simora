@@ -2,11 +2,13 @@
 
 Outputs (the firmware drives them): led, relay, buzzer, servo, motor and stepper (several pins:
 simora/motors.py, simora/steppers.py); tank and room, scenes on pins (simora/scenes.py). Inputs (the user drives them): button,
-pir, pot, ldr. Each turns pin activity into a state the page draws, or a user action into a pin level or
+pir, pot, ldr, ntc. Each turns pin activity into a state the page draws, or a user action into a pin level or
 an ADC voltage. The arithmetic lives here, not in the browser ("the tool decides").
 
 Facts:
   servo: TowerPro SG90 datasheet: 50 Hz (20 ms) PWM, ~1 ms pulse = -90 deg, 1.5 ms = 0, ~2 ms = +90 deg.
+  ntc:   a thermistor in a divider, the beta equation R(T) = r25 * exp(beta * (1/T - 1/298.15)) (T in kelvin);
+         r25 and beta come from the thermistor's datasheet (10 k, 3950 is the common one; set yours).
   ldr:   a photoresistor in a divider: R(lux) = r10 * (lux / 10) ** -gamma, with r10 (resistance at 10 lux)
          and gamma from the part's datasheet; the defaults are placeholders the user should set.
 Everything else (active level, which rail a divider goes to) is the user's wiring, a parameter.
@@ -21,16 +23,35 @@ TYPES = {
                                                           "coast_tau_ms": 500.0}},   # a DC motor and its H-bridge
     "stepper": {"dir": "out", "params": {"driver": "a4988"}},
     "tank":   {"dir": "out", "input": "drain", "params": {}},   # a scene: pump pin out, level pin in (scenes.py)
-    "room":   {"dir": "out", "input": "ambient", "params": {}},  # a scene: heater and fan pins, a sensor part   # simora/steppers.py fills the motor's defaults
+    "room":   {"dir": "out", "input": "ambient", "params": {}},  # a scene: heater and fan pins, a sensor part
+    "joystick": {"dir": "in", "input": "x", "params": {}},       # several pins: simora/panel.py
+    "encoder":  {"dir": "in", "input": "turn", "params": {}},
+    "sevenseg": {"dir": "out", "params": {}},   # simora/steppers.py fills the motor's defaults
     "button": {"dir": "in", "input": "pressed", "params": {"active": "low"}},   # to GND, pull-up in firmware
     "pir":    {"dir": "in", "input": "motion", "params": {"active": "high"}},
     "pot":    {"dir": "analog", "input": "position", "params": {"vref": 3.3}},
+    "ntc":    {"dir": "analog", "input": "temperature_c",
+               "params": {"vref": 3.3, "r_fixed": 10_000, "r25": 10_000, "beta": 3950, "ntc_to": "vref"}},
     "ldr":    {"dir": "analog", "input": "lux",
                "params": {"vref": 3.3, "r_fixed": 10_000, "r10": 10_000, "gamma": 0.7, "ldr_to": "vref"}},
 }
 
 
-IDLE = {"button": 0, "pir": 0, "pot": 0.5, "ldr": 100}   # user value at session start: released, still, mid, room
+IDLE = {"button": 0, "pir": 0, "pot": 0.5, "ldr": 100, "ntc": 25}   # at session start: released, still, mid, room
+
+
+MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg")   # a pin per role
+NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg")                    # the part is its own board
+
+
+def roles(part: dict) -> tuple[str, dict]:
+    """A multi-pin part -> (driver or its own type, {role: out | pwm | adc | in})."""
+    from . import motors, panel, scenes, steppers
+    t = part["type"]
+    if t in NO_DRIVER:
+        return t, (scenes.KINDS.get(t) or panel.KINDS[t])
+    driver = params(part).get("driver")
+    return driver, (motors.roles(driver) if t == "motor" else dict.fromkeys(steppers.DRIVERS[driver], "out"))
 
 
 def params(part: dict) -> dict:
@@ -63,6 +84,14 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(steppers.DRIVERS[sp["driver"]]):
             return f"gpio part {part['name']!r}: a {sp['driver']} needs pins {sorted(steppers.DRIVERS[sp['driver']])}"
+    if t in ("joystick", "encoder", "sevenseg"):
+        from . import panel
+        why = panel.check(t, panel.params(t, p))
+        if why:
+            return f"gpio part {part['name']!r}: {why}"
+        pins = part.get("pins")
+        if pins is not None and set(pins) != set(panel.KINDS[t]):
+            return f"gpio part {part['name']!r}: a {t} needs pins {sorted(panel.KINDS[t])}"
     if t in ("tank", "room"):
         from . import scenes
         why = scenes.check(t, scenes.params(t, p))
@@ -73,6 +102,8 @@ def check(part: dict) -> str | None:
             return f"gpio part {part['name']!r}: a {t} needs pins {sorted(scenes.KINDS[t])}"
     if t == "servo" and not 0 < p["min_us"] < p["max_us"]:
         return f"gpio part {part['name']!r}: need 0 < min_us < max_us"
+    if t == "ntc" and (p["ntc_to"] not in ("vref", "gnd") or p["r25"] <= 0 or p["beta"] <= 0):
+        return f"gpio part {part['name']!r}: ntc_to must be vref or gnd, r25 and beta above 0"
     if t == "ldr" and p["ldr_to"] not in ("vref", "gnd"):
         return f"gpio part {part['name']!r}: ldr_to must be vref or gnd"
     return None
@@ -114,6 +145,11 @@ def to_pin(part: dict, value: float) -> tuple[str, float]:
         return "drive", int(active == (p["active"] == "high"))
     if t == "pot":
         return "analog", round(max(0.0, min(1.0, float(value))) * p["vref"], 4)
+    if t == "ntc":   # the divider's middle: the NTC to vref (or to GND) and r_fixed to the other rail
+        import math
+        r = p["r25"] * math.exp(p["beta"] * (1 / (float(value) + 273.15) - 1 / 298.15))
+        share = p["r_fixed"] / (r + p["r_fixed"]) if p["ntc_to"] == "vref" else r / (r + p["r_fixed"])
+        return "analog", round(p["vref"] * share, 4)
     if t == "ldr":
         lux = max(float(value), 0.01)
         r = p["r10"] * (lux / 10) ** -p["gamma"]

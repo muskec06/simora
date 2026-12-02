@@ -1,0 +1,113 @@
+title: Rotary encoder sets a 7-segment digit
+board: blackpill
+level: hard
+prompt: |
+  A rotary encoder (part type encoder) and one common-cathode 7-segment digit (part type sevenseg, a pin per
+  segment). Show a digit from 0 to 9: each detent clockwise adds one, counter-clockwise subtracts one, wrapping
+  around (9 + 1 is 0, 0 - 1 is 9). Pressing the encoder's switch sets it back to 0. Start at 0. Print the
+  digit when it changes.
+timeout_s: 1200
+checks:
+  - has: {type: encoder}
+  - has: {type: sevenseg}
+  - shows: {type: sevenseg}
+    char: "0"
+    within: 2
+  - input: {type: encoder, what: turn, value: 3}
+    then: 0.2
+  - shows: {type: sevenseg}
+    char: "3"
+    within: 4
+  - input: {type: encoder, what: turn, value: -1}
+    then: 0.2
+  - shows: {type: sevenseg}
+    char: "2"
+    within: 3
+  - input: {type: encoder, what: press, value: 1}
+    then: 0.3
+  - input: {type: encoder, what: press, value: 0}
+    then: 0.2
+  - shows: {type: sevenseg}
+    char: "0"
+    within: 2
+  - input: {type: encoder, what: turn, value: -1}
+    then: 0.2
+  - shows: {type: sevenseg}
+    char: "9"
+    within: 3
+reference:
+  parts: [{name: knob, type: encoder}, {name: digit, type: sevenseg}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin a{pins::KNOB_A, vr::InputPullup};
+    vr::Pin b{pins::KNOB_B, vr::InputPullup};
+    vr::Pin sw{pins::KNOB_SW, vr::InputPullup};
+    vr::Pin seg[8] = {{pins::DIGIT_A, vr::Output}, {pins::DIGIT_B, vr::Output}, {pins::DIGIT_C, vr::Output},
+                      {pins::DIGIT_D, vr::Output}, {pins::DIGIT_E, vr::Output}, {pins::DIGIT_F, vr::Output},
+                      {pins::DIGIT_G, vr::Output}, {pins::DIGIT_DP, vr::Output}};
+    constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};   // bit 0 = a
+    void show(int d) { for (int s = 0; s < 8; ++s) seg[s].write(kFont[d] >> s & 1); }
+    // quadrature: index = previous AB << 2 | AB; +1 / -1 per valid transition, a detent is four
+    constexpr int8_t kStep[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
+    }  // namespace
+    VR_APP() {
+      int digit = 0, ticks = 0;
+      uint8_t ab = uint8_t(a.read() << 1 | b.read());
+      bool was_down = false;
+      show(digit);
+      for (;;) {
+        const uint8_t now = uint8_t(a.read() << 1 | b.read());
+        if (now != ab) { ticks += kStep[ab << 2 | now]; ab = now; }
+        int moved = 0;
+        if (ticks >= 4) { ticks -= 4; moved = 1; }
+        if (ticks <= -4) { ticks += 4; moved = -1; }
+        const bool down = !sw.read();
+        if (down && !was_down) { digit = 0; moved = 2; }
+        was_down = down;
+        if (moved) {
+          if (moved != 2) digit = (digit + moved + 10) % 10;
+          show(digit);
+          vr::log::info("digit %d", digit);
+        }
+        vr::delay_ms(1);
+      }
+    }
+# Broken: the direction table is mirrored, so clockwise counts down.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin a{pins::KNOB_A, vr::InputPullup};
+  vr::Pin b{pins::KNOB_B, vr::InputPullup};
+  vr::Pin sw{pins::KNOB_SW, vr::InputPullup};
+  vr::Pin seg[8] = {{pins::DIGIT_A, vr::Output}, {pins::DIGIT_B, vr::Output}, {pins::DIGIT_C, vr::Output},
+                    {pins::DIGIT_D, vr::Output}, {pins::DIGIT_E, vr::Output}, {pins::DIGIT_F, vr::Output},
+                    {pins::DIGIT_G, vr::Output}, {pins::DIGIT_DP, vr::Output}};
+  constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+  void show(int d) { for (int s = 0; s < 8; ++s) seg[s].write(kFont[d] >> s & 1); }
+  constexpr int8_t kStep[16] = {0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0};
+  }  // namespace
+  VR_APP() {
+    int digit = 0, ticks = 0;
+    uint8_t ab = uint8_t(a.read() << 1 | b.read());
+    bool was_down = false;
+    show(digit);
+    for (;;) {
+      const uint8_t now = uint8_t(a.read() << 1 | b.read());
+      if (now != ab) { ticks += kStep[ab << 2 | now]; ab = now; }
+      int moved = 0;
+      if (ticks >= 4) { ticks -= 4; moved = 1; }
+      if (ticks <= -4) { ticks += 4; moved = -1; }
+      const bool down = !sw.read();
+      if (down && !was_down) { digit = 0; moved = 2; }
+      was_down = down;
+      if (moved) {
+        if (moved != 2) digit = (digit + moved + 10) % 10;
+        show(digit);
+        vr::log::info("digit %d", digit);
+      }
+      vr::delay_ms(1);
+    }
+  }

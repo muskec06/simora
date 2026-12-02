@@ -89,8 +89,8 @@ def module_problem(m: dict, buses: dict) -> str | None:
 
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "button": "input",
-        "pir": "input", "pot": "adc", "ldr": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
-        "_trig": "output", "_echo": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc",   # a motor driver's or a scene's pins
+        "pir": "input", "pot": "adc", "ldr": "adc", "ntc": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
+        "_trig": "output", "_echo": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input",   # a motor driver's or a scene's pins
         "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
 
 
@@ -160,7 +160,7 @@ SIMPLE_PINS = {
     "relay": ("VCC", "GND", "IN"),            # a relay board with a driver transistor
     "servo": ("GND", "V+", "SIG"),            # SG90 lead colours brown, red, orange
     "pir": ("VCC", "OUT", "GND"),
-    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"), "_trig": ("VCC", "TRIG"), "_echo": ("ECHO", "GND"),   # ldr: the LDR and its fixed resistor as one divider
+    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "ntc": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"), "_trig": ("VCC", "TRIG"), "_echo": ("ECHO", "GND"),   # ldr: the LDR and its fixed resistor as one divider
 }
 POWER_IN = {"VIN", "VCC", "V+", "VDD", "3V3"}
 
@@ -191,7 +191,8 @@ def _simple_nets(g: dict, supply: str) -> dict:
         return {"VCC": supply, "TRIG": "SIG"}
     if t == "_echo":                       # a 5 V echo needs a divider on a 3.3 V MCU (the driver's note)
         return {"ECHO": "SIG", "GND": "GND"}
-    return {"+": "3V3" if p["ldr_to"] == "vref" else "GND", "OUT": "SIG", "-": "GND" if p["ldr_to"] == "vref" else "3V3"}
+    to = p.get("ldr_to", p.get("ntc_to"))   # ldr or ntc: the sensing element and its fixed resistor as one divider
+    return {"+": "3V3" if to == "vref" else "GND", "OUT": "SIG", "-": "GND" if to == "vref" else "3V3"}
 
 
 def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
@@ -235,9 +236,18 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         lines.append(("CS", cs, "SIG"))
         out += [{"part": p["name"], "pin": label, "board": board, "net": net} for label, board, net in lines if board]
     for g in gpio:   # a motor driver board: its inputs, logic supply and ground (VM, the motor supply, is not
-        if g["type"] not in ("_mout", "_mpwm", "_madc"):   # the board's: the page says so)
+        if g["type"] not in ("_mout", "_mpwm", "_madc", "_min"):   # the board's: the page says so)
             continue
         out.append({"part": g["of"], "pin": g["role"].upper(), "board": g["pin"], "net": "SIG"})
+        if g.get("kind") in ("joystick", "encoder") and g["role"] == "sw":   # module power and ground once
+            out += [{"part": g["of"], "pin": "VCC" if g["kind"] == "joystick" else "+", "board": "3V3", "net": "3V3"},
+                    {"part": g["of"], "pin": "GND", "board": "GND", "net": "GND"}]
+        if g.get("kind") == "sevenseg" and g["role"] == "a":
+            from .panel import params as panel_params
+            anode = panel_params("sevenseg", g.get("params"))["common"] == "anode"
+            out.append({"part": g["of"], "pin": "COM", "board": "3V3" if anode else "GND", "net": "3V3" if anode else "GND"})
+        if g.get("kind") in ("joystick", "encoder", "sevenseg"):
+            continue
         if g.get("kind") in ("tank", "room"):   # relays, MOSFETs, a transmitter: ground shared
             if g["role"] in ("level", "fan"):
                 out.append({"part": g["of"], "pin": "GND", "board": "GND", "net": "GND"})

@@ -124,8 +124,17 @@ class LiveSession:
                           for role, pin in g["pins"].items()}
         self._room_t = {n: 0.0 for n in self._rooms}
         self._room_sensor, self._room_sent, self._room_set = {}, {}, {}
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room")}
-        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin)
+        from . import panel
+        self._panel = {g["name"]: panel.params(g["type"], g.get("params")) for g in self.gpio.values()
+                       if g["type"] in panel.KINDS}
+        self._seg_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "sevenseg"
+                         for role, pin in g["pins"].items()}
+        self._seg_level = {n: {} for n, g in self.gpio.items() if g["type"] == "sevenseg"}
+        self._seg_sent = {}
+        self._enc_queue = {n: [] for n, g in self.gpio.items() if g["type"] == "encoder"}   # (A, B) per slice
+        self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg")}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -136,6 +145,13 @@ class LiveSession:
         self.running = threading.Event()   # cleared: paused (the engine stays stopped between slices, no CPU)
         self.running.set()
         self._rec = None
+        for name, g in self.gpio.items():   # joystick centred, switches released, encoder idle (pull-ups: high)
+            if g["type"] == "joystick":
+                for axis in ("x", "y"):
+                    self.inputs.put(("analog", g["pins"][axis], panel.joystick_volts(self._panel[name], 0)))
+            if g["type"] in ("joystick", "encoder"):
+                for role in ("a", "b", "sw") if g["type"] == "encoder" else ("sw",):
+                    self.inputs.put(("drive", g["pins"][role], 1))
         for name, tank in self._tanks.items():   # the level transmitter's voltage before the firmware starts
             self.inputs.put(("analog", self.gpio[name]["pins"]["level"], tank.volts()))
             self._tank_v[name] = tank.volts()
@@ -221,6 +237,10 @@ class LiveSession:
                 self.emit({"t": "part", "vt": vt, "name": name, "state": s})
 
     def _part_state(self, pin: str, vt: float, level=None, pwm=None):
+        if pin in self._seg_pin:   # a segment: lit by its level (PWM: lit unless off the whole time)
+            name, role = self._seg_pin[pin]
+            self._seg_level[name][role] = (1 if pwm[0] > 0 else 0) if pwm else int(level or 0)
+            return
         if pin in self._room_pin:   # heater or fan: run the room up to the change, then the new power
             name, role = self._room_pin[pin]
             if vt > self._room_t[name]:
@@ -256,9 +276,10 @@ class LiveSession:
     def analog(self, pin: str, volts: float):
         self.inputs.put(("analog", pin, float(volts)))
 
-    def part(self, name: str, value: float):
-        """A user action on a gpio part: press a button (1/0), turn a pot (0..1), light on an LDR (lux)."""
-        self.inputs.put(("part", name, float(value)))
+    def part(self, name: str, value: float, what: str | None = None):
+        """A user action on a gpio part: press a button (1/0), turn a pot (0..1), light on an LDR (lux); a part
+        with several inputs names one (joystick x, y, press; encoder turn in detents, press)."""
+        self.inputs.put(("part", name, float(value), *([what] if what else [])))
 
     def mqtt(self, topic: str, payload: str):
         """Publish on the session's broker as the user (another client): the device gets it if subscribed."""
@@ -459,6 +480,21 @@ class LiveSession:
                     if a[0] not in self.gpio:
                         raise KeyError(f"no gpio part {a[0]!r}")
                     g = self.gpio[a[0]]
+                    what = a[2] if len(a) > 2 else None
+                    if g["type"] in ("joystick", "encoder"):
+                        from . import panel
+                        what = what or panel.INPUTS[g["type"]][0]
+                        if what not in panel.INPUTS[g["type"]]:
+                            raise KeyError(f"{g['type']} {g['name']!r} takes {', '.join(panel.INPUTS[g['type']])}")
+                        if what == "press":
+                            r.engine.drive(g["pins"]["sw"], 0 if a[1] else 1)
+                        elif what == "turn":
+                            self._enc_queue[g["name"]] += panel.encoder_steps(int(a[1]))
+                        else:
+                            r.engine.analog(g["pins"][what], panel.joystick_volts(self._panel[g["name"]], a[1]))
+                        self._panel_in[g["name"]][what] = a[1]
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": what})
+                        continue
                     if g["type"] == "room":    # the user's outside temperature, degrees C
                         self._rooms[g["name"]].ambient = float(a[1])
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": "ambient C"})
@@ -575,6 +611,19 @@ class LiveSession:
         self._dac_n = len(r.dac_events)
         if self._motors:
             self._motor_states(vt)
+        if self._seg_level:
+            from .panel import sevenseg_state
+            for name, levels in self._seg_level.items():
+                st = sevenseg_state(self._panel[name], levels)
+                if self._seg_sent.get(name) != st:
+                    self._seg_sent[name] = st
+                    self.emit({"t": "part", "vt": vt, "name": name, "state": st})
+        for name, q in self._enc_queue.items():   # one quadrature transition per slice
+            if q:
+                a_level, b_level = q.pop(0)
+                pins = self.gpio[name]["pins"]
+                r.engine.drive(pins["a"], a_level)
+                r.engine.drive(pins["b"], b_level)
         for name, room in self._rooms.items():   # temperature: into the sensor model, the state to the page
             if r.vt > self._room_t[name]:
                 room.step(r.vt - self._room_t[name])
