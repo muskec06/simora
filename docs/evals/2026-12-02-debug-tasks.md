@@ -30,3 +30,11 @@ new checks `lit` (on or blinking during the window) and `dark` (never on during 
 hot-room, and all twelve hot-room answers were graded again on a fresh start (marked `regraded`).
 
 Results: `~/.cache/simora/evals/20261202-openrouter-debug/results.json`.
+
+## Sonnet 5.5 as a local Claude subagent (same tasks)
+
+From this round on Sonnet runs as a Claude Code subagent (the `simora tool` harness, prompt v3) instead of on
+OpenRouter; the other models stay on OpenRouter. Two runs per task, graded with the same checks on a fresh start:
+6 / 6 passed, 8 builds (1 failed), 30 tool calls, 6.0 min in total, about 79 k tokens per run. On OpenRouter the
+same model passed 6 / 6 with 5 failed builds for $1.07.
+Results: `~/.cache/simora/evals/20261202-sonnet-local-debug/results.json`.
