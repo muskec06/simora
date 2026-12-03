@@ -36,6 +36,8 @@ def main(argv=None) -> int:
     lv.add_argument("--drive", action="append", default=[], metavar="AT:PIN=LEVEL",
                     help="drive a pin at a virtual time, e.g. 5:GPIO0=0")
     lv.add_argument("--out", type=Path)
+    mc = sub.add_parser("mcp", help="local MCP server on stdio for a coding agent (simora/mcp.py)")
+    mc.add_argument("--work", type=Path, help="working folder for builds and sessions (default ~/.cache/simora/mcp)")
     sv = sub.add_parser("serve", help="WebSocket server: one live session per connection (127.0.0.1)")
     sv.add_argument("session", type=Path)
     sv.add_argument("--port", type=int, default=8765)
@@ -94,6 +96,9 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "live":
         return _live(a)
+    if a.cmd == "mcp":
+        from .mcp import main as mcp_main
+        return mcp_main(a.work)
     if a.cmd == "models":
         from .model import catalog, catalog_markdown
         cat = catalog()
