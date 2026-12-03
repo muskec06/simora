@@ -1,0 +1,25 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board.
+# Wiring: HX711 module VCC 3V3, GND, SCK on GPIO4 (BlackPill PA4), DT on GPIO5 (PA5); a 5 kg load cell of
+# 1.0 mV/V on E+ E- A+ A- (python -m simora bom esp32c3 '[{"name": "scale", "model": "hx711"}]' lists it).
+name: gpio-scale
+seconds: 10
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST HX711 PASS'
+  - name: conversions arrive (10 a second with RATE low)
+    line: 'RAW -?[0-9]+$'
+    min_count: 40
+  - name: the gain-64 read comes round
+    line: 'RAW64 -?[0-9]+'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - Unloaded, RAW stays within a few thousand counts of a fixed offset (a real cell is not zero; the simulator's is).
+  - A known weight raises RAW by about 429.5 counts per gram over that offset (5 kg, 1.0 mV/V, gain 128), and
+    RAW64 by about half as much.
+  - RAW does not jump to 8388607 or -8388608 (a jump means a wire on E or A, or a cell with the wrong rating).

@@ -90,7 +90,7 @@ def module_problem(m: dict, buses: dict) -> str | None:
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "fan": "pwm", "button": "input",
         "pir": "input", "pot": "adc", "ldr": "adc", "ntc": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
-        "_trig": "output", "_echo": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input",   # a motor driver's or a scene's pins
+        "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input",   # a motor driver's or a scene's pins
         "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
 
 
@@ -161,7 +161,7 @@ SIMPLE_PINS = {
     "servo": ("GND", "V+", "SIG"),            # SG90 lead colours brown, red, orange
     "fan": ("GND", "PWM"),                    # a 4-pin fan's control line (or a MOSFET's gate); its + is the fan supply
     "pir": ("VCC", "OUT", "GND"),
-    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "ntc": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"), "_trig": ("VCC", "TRIG"), "_echo": ("ECHO", "GND"),   # ldr: the LDR and its fixed resistor as one divider
+    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "ntc": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"), "_trig": ("VCC", "TRIG"), "_echo": ("ECHO", "GND"), "_sck": ("VCC", "SCK"), "_dout": ("DT", "GND"),   # ldr: the LDR and its fixed resistor as one divider
 }
 POWER_IN = {"VIN", "VCC", "V+", "VDD", "3V3"}
 
@@ -194,6 +194,10 @@ def _simple_nets(g: dict, supply: str) -> dict:
         return {"VCC": supply, "TRIG": "SIG"}
     if t == "_echo":                       # a 5 V echo needs a divider on a 3.3 V MCU (the driver's note)
         return {"ECHO": "SIG", "GND": "GND"}
+    if t == "_sck":                        # HX711 module from 3V3: its DOUT then has 3.3 V levels
+        return {"VCC": "3V3", "SCK": "SIG"}
+    if t == "_dout":
+        return {"DT": "SIG", "GND": "GND"}
     to = p.get("ldr_to", p.get("ntc_to"))   # ldr or ntc: the sensing element and its fixed resistor as one divider
     return {"+": "3V3" if to == "vref" else "GND", "OUT": "SIG", "-": "GND" if to == "vref" else "3V3"}
 

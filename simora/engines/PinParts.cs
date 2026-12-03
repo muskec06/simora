@@ -85,6 +85,37 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // HX711 (Avia Semiconductor datasheet), as hx_edge in the QEMU patch: input sck is PD_SCK, dout DOUT; period
+        // and settle in ns, codes (24-bit) for channel A gain 128, channel B gain 32, channel A gain 64. The first
+        // arm powers the chip up; later ones change the codes only. period 0 disarms.
+        public void ArmHx711(int sck, int dout, long period, long settle, int codeA128, int codeB32, int codeA64)
+        {
+            lock(sync)
+            {
+                var h = pins[sck];
+                if(period <= 0)
+                {
+                    h.HxArmed = false;
+                    return;
+                }
+                var fresh = !h.HxArmed || h.HxDout != dout;
+                h.HxDout = dout;
+                h.HxPeriod = period;
+                h.HxSettle = settle;
+                h.HxCode = new[] { codeA128 & 0xFFFFFF, codeB32 & 0xFFFFFF, codeA64 & 0xFFFFFF };
+                h.HxArmed = true;
+                if(fresh)   // power-up: DOUT high until the first conversion has settled
+                {
+                    var now = Now();
+                    h.HxPulses = 0;
+                    h.HxGain = 0;
+                    h.HighSince = now;
+                    h.HxT0 = h.HxReady = now + settle;
+                    HxSched(dout, true, now, false, h.HxReady);
+                }
+            }
+        }
+
         // DS18B20 (Maxim datasheet), as ow_edge in the QEMU patch: reset and presence, read/skip/match ROM,
         // convert T (93.75..750 ms when strict), read and write scratchpad; temp in 1/16 C.
         public void ArmOneWire(int i, string rom, int temp, int th, int tl, int cfg, bool strict)
@@ -207,6 +238,67 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             WaveEdge(number, p, high, now);
             EchoEdge(p, high, now);
             OwEdge(number, p, high, now);
+            HxEdge(p, high, now);
+        }
+
+        // Called with the lock held: replaces the pending levels of pin with level at `at` and level2 at at2 (>= 0).
+        private void HxSched(int pin, bool level, long at, bool level2, long at2)
+        {
+            schedule.RemoveAll(s => s.Item2 == pin);
+            schedule.Add(Tuple.Create(at, pin, level));
+            if(at2 >= 0)
+            {
+                schedule.Add(Tuple.Create(at2, pin, level2));
+            }
+            Rearm(Now());
+        }
+
+        // HX711: each PD_SCK rising edge shifts the next bit out on DOUT 0.1 us later (datasheet T2), MSB first; the
+        // 25th sets DOUT high, and 25/26/27 pulses pick the next conversion's channel and gain. PD_SCK high for 60 us
+        // powers down; the next low resets (channel A, gain 128). A gain change waits `settle` for its first result.
+        private void HxEdge(Pin h, bool high, long now)
+        {
+            if(!h.HxArmed)
+            {
+                return;
+            }
+            const long t2 = 100;
+            if(!high)
+            {
+                if(now - h.HighSince >= 60000)
+                {
+                    h.HxPulses = 0;
+                    h.HxGain = 0;
+                    h.HxT0 = h.HxReady = now + h.HxSettle;
+                    HxSched(h.HxDout, true, now, false, h.HxReady);
+                }
+                return;
+            }
+            h.HighSince = now;
+            if(h.HxPulses >= 25 && now >= h.HxReady)   // a new conversion is out: the last read chose its gain
+            {
+                h.HxGain = Math.Min(h.HxPulses, 27) - 25;
+                h.HxPulses = 0;
+            }
+            if((h.HxPulses == 0 && now < h.HxReady) || h.HxPulses >= 27)
+            {
+                return;
+            }
+            h.HxPulses++;
+            if(h.HxPulses <= 24)
+            {
+                HxSched(h.HxDout, ((h.HxCode[h.HxGain] >> (24 - h.HxPulses)) & 1) != 0, now + t2, false, -1);
+                return;
+            }
+            if(h.HxPulses - 25 != h.HxGain)
+            {
+                h.HxT0 = h.HxReady = now + h.HxSettle;
+            }
+            else
+            {
+                h.HxReady = now < h.HxT0 ? h.HxT0 : h.HxT0 + ((now - h.HxT0) / h.HxPeriod + 1) * h.HxPeriod;
+            }
+            HxSched(h.HxDout, true, now + t2, false, h.HxReady);
         }
 
         private void WaveEdge(int i, Pin w, bool high, long now)
@@ -514,7 +606,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private class Pin
         {
             public int Out = -1, Odr = -1, Output = -1, Line = 1, PortPin;
-            public bool WaveArmed, EchoArmed, OwArmed, Strict;
+            public bool WaveArmed, EchoArmed, OwArmed, Strict, HxArmed;
+            public int HxDout, HxPulses, HxGain;
+            public long HxPeriod, HxSettle, HxT0, HxReady;
+            public int[] HxCode = new int[3];
             public long MinLow, LowSince, MinHigh, HighSince, EchoDelay, EchoWidth, Fall, ConvEnd;
             public long[] Wave;
             public int NBits, EchoPin, State, BitCount, Cur, NBytes, RxLen, TxLen, TxBit;

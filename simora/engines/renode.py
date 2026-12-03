@@ -202,7 +202,7 @@ class Renode:
         self.pin_index = {}   # pins of single-wire sensors (PinParts.cs input order)
         for p in board.get("parts", []):
             if p["bus"] == "pin":
-                for name in ([p["pin"]] if p.get("pin") else [p["pins"]["trig"], p["pins"]["echo"]]):
+                for name in ([p["pin"]] if p.get("pin") else list(p["pins"].values())):   # trig/echo, sck/dout
                     self.pin_index.setdefault(name, len(self.pin_index))
         self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
         if self.pin_index:
@@ -550,6 +550,12 @@ class Renode:
     def arm_echo(self, trig: str, echo: str, e: dict):
         self.cmd(f"sysbus.tzpins ArmEcho {self.pin_index[trig]} {self.pin_index[echo]} {int(e['min_high_ns'])} "
                  f"{int(e['delay_ns'])} {int(e['width_ns'])}")
+
+    def arm_hx711(self, sck: str, dout: str, h: dict):
+        """An HX711 on PD_SCK pin sck (PinParts.cs, ArmHx711); as QemuEngine.arm_hx711."""
+        c = [int(x) for x in h["codes"]]
+        self.cmd(f"sysbus.tzpins ArmHx711 {self.pin_index[sck]} {self.pin_index[dout]} {int(h['period_ns'])} "
+                 f"{int(h['settle_ns'])} {c[0]} {c[1]} {c[2]}")
 
     def arm_onewire(self, name: str, o: dict):
         self.cmd(f'sysbus.tzpins ArmOneWire {self.pin_index[name]} "{o["rom"].hex()}" {int(o["temp16"])} {o["th"]} '

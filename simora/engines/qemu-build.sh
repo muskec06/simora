@@ -13,9 +13,9 @@ mkdir -p "$DIR"
 cd "$DIR"
 [ -d qemu ] || git clone -q --depth 1 -b "$TAG" https://github.com/espressif/qemu.git qemu
 cd qemu
-if ! grep -q simora_clock hw/misc/meson.build; then
-  for p in "$PATCHES"/*.patch; do git apply "$p"; done
-fi
+for p in "$PATCHES"/*.patch; do   # in order; one that no longer applies is in the tree from an earlier build
+  if git apply --check "$p" 2>/dev/null; then git apply "$p"; else echo "skip $(basename "$p") (already applied)"; fi
+done
 mkdir -p build
 cd build
 [ -f build.ninja ] || ../configure --target-list=xtensa-softmmu --enable-gcrypt --enable-slirp --disable-docs \

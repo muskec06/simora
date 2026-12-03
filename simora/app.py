@@ -238,7 +238,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if two:
             for k in two:
                 pin = (q.get("pins") or {}).get(k)
-                gpio.append({"name": f"{q['name']}_{k}", "type": "_" + k if k in ("trig", "echo") else "_wire",
+                gpio.append({"name": f"{q['name']}_{k}", "type": "_" + k if k in ("trig", "echo", "sck", "dout") else "_wire",
                              "model": q["model"], "of": q["name"], "role": k, **({"pin": pin} if pin else {}), **extra})
         else:
             gpio.append({"name": q["name"], "type": "_wire", "model": q["model"], **({"pin": q["pin"]} if q.get("pin") else {}),
@@ -268,8 +268,11 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if g["pin"] in used:
             raise ValueError(f"part {g['name']}: {g['pin']} is already {used[g['pin']]}")
         used[g["pin"]] = g["name"]
-    five_volt = {   # parts whose signals are 5 V on a 3.3 V board (S3-04c: what the simulation cannot show)
+    five_volt = {   # what the simulation cannot show (S3-04c): 5 V signals on a 3.3 V board, supplies, timing
         "hcsr04": "{n}: the HC-SR04 runs on 5 V and its ECHO is 5 V; put a divider (1 k / 2 k) or a level shifter on ECHO",
+        "hx711": "{n}: the HX711 module runs from 3V3 (the chip takes 2.6 to 5.5 V); the load cell's four wires go to "
+                 "E+, E-, A+ and A- (excitation and signal, see the cell's sheet); keep PD_SCK high under 50 us, so read "
+                 "the 24 bits with interrupts off (60 us high powers the chip down)",
         "lcd1602": "{n}: an LCD backpack powered from 5 V may pull SDA/SCL up to 5 V; check its pull-ups or use a level shifter",
     }
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "fan4"):
@@ -333,7 +336,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
             q["bus"], q["cs"] = f"spi{spi_port}", g["pin"]
-        elif g.get("of") and g["type"] not in ("_mout", "_mpwm", "_madc", "_min"):   # an HC-SR04 pin (motors: above)
+        elif g.get("of") and g["type"] not in ("_mout", "_mpwm", "_madc", "_min"):   # an HC-SR04 or HX711 pin (motors: above)
             q = next((x for x in bus if x["name"] == g["of"]), None)
             if q is None:
                 q = {"name": g["of"], "model": g["model"], "bus": "pin", "pins": {}, **({"set": g["set"]} if g.get("set") else {})}

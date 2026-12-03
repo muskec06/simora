@@ -1,0 +1,16 @@
+# HX711 24-bit ADC with a load cell on channel A (one per PD_SCK pin). Source: Avia Semiconductor HX711 datasheet.
+name: hx711
+version: 0.1.0
+fidelity:
+  modelled: "DOUT high until a conversion is ready; 24 bits MSB first on PD_SCK rising (two's complement, 800000h..7FFFFFh), 25/26/27 pulses for channel A gain 128 / channel B gain 32 / channel A gain 64 on the next conversion; PD_SCK high for 60 us powers down and the next low resets to channel A gain 128; 10 or 80 samples/s, the first after power-up, reset or a gain change 4 periods later; input range +-0.5 AVDD/gain, so a load cell of S mV/V reads S x 1e-3 x 2 x gain x 2^23 at full load (ratiometric: AVDD drops out)"
+  timing: "the engine (QEMU GPIO patch, Renode PinParts.cs) shifts each bit 0.1 us after the PD_SCK edge (datasheet T2) and keeps the conversion period in virtual time; a new load or input shows in the next conversion"
+  not_modelled: ["noise, offset and gain errors (the codes are exact)", "the load cell's creep and temperature drift", "the internal oscillator's tolerance", "settling between two conversions at the same gain"]
+bus:
+  pin: {pins: [sck, dout]}
+inputs:
+  load_kg: {unit: kg, range: [-10, 50]}
+  capacity_kg: {unit: kg, range: [0.1, 500]}
+  sensitivity_mv_v: {unit: mV/V, range: [0.1, 5]}
+  channel_b_mv_v: {unit: mV/V, range: [-10, 10]}
+  rate_hz: {unit: Hz, range: [10, 80]}
+behaviour: hx711.py:Hx711

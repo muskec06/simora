@@ -15,19 +15,19 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   generated from stm32-data: F103, F401, F405, F411, F446, G071, G0B1, L476; i.MX RT1064 EVK; F767, L151).
 - **Scenarios:** YAML with steps and expectations, every passing scenario has a failing twin; `simora run`,
   `report.json` with a `proof` block, JUnit, `--gdb PORT`. Regression set (`checks/ci.sh`): 365 scenario files
-  of Verino's examples (187 of them twins, 12 machines/platforms) and 256 in the 35 spikes.
+  of Verino's examples (187 of them twins, 12 machines/platforms) and 262 in the 37 spikes.
 - **Buses and peripherals:** I2C, SPI, UART services (GPS, Modbus RTU), CAN, Ethernet (QEMU open_eth, W5500),
   Wi-Fi code over Ethernet and BLE as NimBLE over UART HCI (`docs/network.md`), ESP-NOW, GPIO, ADC, DAC, PWM,
   RMT/WS2812, PCNT, timers, DMA, flash, sleep and watchdogs on every family.
-- **Models:** 34 device models (`docs/models.md`, generated; all twin-checked on both engines, none
+- **Models:** 35 device models (`docs/models.md`, generated; all twin-checked on both engines, none
   hardware-compared yet). Strict datasheet timing by default (`lenient: true` turns it off).
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
   7-segment, NTC, 74HC595, TM1637), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 32 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 16 rounds in
+- **Assistant evaluations:** 33 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 16 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
-- **Hardware path:** `hwcheck.yaml` in 16 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
+- **Hardware path:** `hwcheck.yaml` in 17 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
   the simulated log of seven of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637) with twins; each has a WIRING.md. Runs on boards wait
   for the A-12 kit.
 
@@ -47,6 +47,9 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   second twins and rebuilds `simora build` firmware from the scenario's own line every run.
 - TM1637 display part (`simora/tm1637.py`, decoded from CLK/DIO like the 74HC595; the module's pull-ups driven),
   eval task `tm-counter` (broken twin: no ACK clock), `spikes/tm1637`; works on QEMU (C3) and Renode (BlackPill).
+- HX711 load-cell ADC model (`models/hx711.py`; engine side in QEMU patch 0003 and `PinParts.cs`): 24 bits on
+  PD_SCK, gain 128/32/64 by pulse count, power-down reset, 10/80 samples/s with settling; `spikes/gpio-scale` on
+  ESP32, C3 and BlackPill with twins, eval task `kitchen-scale`. `qemu-build.sh` applies new patches to old trees.
 
 ## Known limits (open, not blocked)
 

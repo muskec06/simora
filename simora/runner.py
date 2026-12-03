@@ -160,8 +160,11 @@ class Run:
         with self.parts[part].lock:
             self.parts[part].dirty = False
             m = self.models[part]
-            what = m.echo() if hasattr(m, "echo") else m.onewire() if hasattr(m, "onewire") else m.frame()
-        if hasattr(m, "echo"):   # trigger pulse on one pin, echo pulse on another (HC-SR04)
+            what = m.echo() if hasattr(m, "echo") else m.onewire() if hasattr(m, "onewire") else \
+                m.hx711() if hasattr(m, "hx711") else m.frame()
+        if hasattr(m, "hx711"):   # a clocked ADC: the firmware's PD_SCK edges shift DOUT (HX711)
+            self.engine.arm_hx711(pin["sck"], pin["dout"], what)
+        elif hasattr(m, "echo"):   # trigger pulse on one pin, echo pulse on another (HC-SR04)
             self.engine.arm_echo(pin["trig"], pin["echo"], what)
         elif hasattr(m, "onewire"):   # a 1-Wire device answering slots (DS18B20)
             self.engine.arm_onewire(pin, what)
@@ -305,9 +308,9 @@ class Run:
                 raise EngineError(f"{part}: pin sensors need the QEMU or Renode engine")
             if isinstance(pin, str):
                 self.engine.drive(pin, 1)        # single wire: the pull-up holds it high
-            else:
+            elif "echo" in pin:
                 self.engine.drive(pin["echo"], 0)   # echo output idles low
-            self._arm(part, pin)
+            self._arm(part, pin)                    # (an HX711 puts DOUT high itself when armed)
         for part, line, pin in self.wired:   # the level the model holds at power-up
             self.models[part].line_changes()
             self.engine.drive(pin, self.models[part].lines.get(line, 0))

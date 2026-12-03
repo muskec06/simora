@@ -156,20 +156,39 @@
           },
           "pins": {
             "type": "object",
-            "properties": {
-              "trig": {
-                "type": "string"
+            "oneOf": [
+              {
+                "properties": {
+                  "trig": {
+                    "type": "string"
+                  },
+                  "echo": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "trig",
+                  "echo"
+                ],
+                "additionalProperties": false
               },
-              "echo": {
-                "type": "string"
+              {
+                "properties": {
+                  "sck": {
+                    "type": "string"
+                  },
+                  "dout": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sck",
+                  "dout"
+                ],
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "trig",
-              "echo"
             ],
-            "additionalProperties": false,
-            "description": "bus pin, two-pin sensors (HC-SR04): the trigger the firmware drives and the echo it reads"
+            "description": "bus pin, two-pin sensors: HC-SR04 trig (the firmware drives) and echo (it reads); HX711 sck (PD_SCK, the firmware drives) and dout (it reads)"
           },
           "dc": {
             "type": "string",
@@ -230,7 +249,9 @@
           "pins": {
             "type": "object",
             "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4; tank pump/level, room heater/fan, joystick x/y/sw, encoder a/b/sw, sevenseg a..g/dp, fan4 pwm/tach, shift595 ser/srclk/rclk, tm1637 clk/dio)",
-            "additionalProperties": {"type": "string"}
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "params": {
             "type": "object",

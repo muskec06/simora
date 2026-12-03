@@ -107,6 +107,8 @@ PIN_MODELS = {   # single-wire sensors (bus "pin"): the part and the resistor it
     "ds18b20": [("DS18B20 temperature sensor", 1, ""), ("resistor 4.7 k", 1, "DQ pull-up to 3V3 (Maxim DS18B20 datasheet)")],
     "hcsr04": [("HC-SR04 ultrasonic module (5 V)", 1, ""),
                ("resistor 1 k", 1, "ECHO divider top: the 5 V echo to 3.3 V"), ("resistor 2 k", 1, "ECHO divider bottom")],
+    "hx711": [("HX711 load-cell amplifier module", 1, "Avia HX711; RATE to GND: 10 samples/s, to VCC: 80 (check the module)"),
+              ("load cell (4-wire, bar type, e.g. 5 kg, 1.0 mV/V)", 1, "E+ E- A+ A- on the module")],
 }
 
 

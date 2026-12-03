@@ -347,6 +347,20 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the echo for {trig} (QEMU without the Simora echo patch?)")
 
+    def arm_hx711(self, sck: str, dout: str, h: dict):
+        """Arms an HX711 on PD_SCK pin sck, or updates its codes (hw/gpio/esp32_gpio.c, hx_edge): h["period_ns"],
+        h["settle_ns"] and h["codes"], the 24-bit codes for channel A gain 128, channel B gain 32, A gain 64."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        self.gsock.sendall(f"H {parse(sck, 'qemu')} {parse(dout, 'qemu')} {int(h['period_ns'])} {int(h['settle_ns'])} "
+                           f"{' '.join(str(int(c)) for c in h['codes'])}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the HX711 on {sck}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the HX711 on {sck} (QEMU without the Simora HX711 patch?)")
+
     def arm_wave(self, name: str, f: dict):
         """Arms the pulse-width frame a single-wire sensor sends when the firmware releases the pin after
         holding it low for f["min_low_ns"] (hw/gpio/esp32_gpio.c, wave_check)."""
