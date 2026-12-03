@@ -282,6 +282,10 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "sevenseg"):
         notes.append(f"{n}: a resistor (about 330 ohm) in series with every segment; COM to GND for a common "
                      "cathode digit, to 3V3 for a common anode one")
+    for n, prm in {g["of"]: g.get("params") or {} for g in gpio if g.get("kind") == "shift595"}.items():
+        drives = "a 7-segment digit (QA..QG to a..g, QH to dp)" if prm.get("drives") == "sevenseg" else "8 LEDs (QA..QH)"
+        notes.append(f"{n}: 74HC595 on 3V3 with 100 nF from VCC to GND; OE to GND, SRCLR to 3V3; its outputs drive "
+                     f"{drives}, each through about 330 ohm")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "room"):
         notes.append(f"{n}: switch the heater through a relay or SSR and the fan through a logic-level MOSFET, not "
                      "from the pins; the room sets the reading of its temperature sensor part")
@@ -479,7 +483,9 @@ class Bench:
     assistant's tools use the same methods, so the model can do only what the user can."""
 
     def __init__(self, out: Path, pool: BuildPool, put):
-        self.out, self.pool, self.put = out, pool, put
+        # absolute: the session file names its firmware relative to itself, and a relative work folder (simora
+        # eval's default --out eval-results) made it point into a folder that does not exist ("not built")
+        self.out, self.pool, self.put = Path(out).resolve(), pool, put
         self.sess = self.thread = None
         self.busy = asyncio.Lock()
 
@@ -585,12 +591,14 @@ class Bench:
         ts = getattr(self.sess, "_tanks", None) or {}
         rs = getattr(self.sess, "_rooms", None) or {}
         segs = getattr(self.sess, "_seg_sent", None) or {}
+        srs = getattr(self.sess, "_shiftregs", None) or {}
         vt = self.sess.run.vt if self.sess else 0
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
                 **({"tanks": {n: x.state() for n, x in ts.items()}} if ts else {}),
                 **({"rooms": {n: x.state() for n, x in rs.items()}} if rs else {}),
-                **({"displays": dict(segs)} if segs else {})}
+                **({"displays": dict(segs)} if segs else {}),
+                **({"shift_registers": {n: x.state() for n, x in srs.items()}} if srs else {})}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v

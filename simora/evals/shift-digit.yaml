@@ -1,0 +1,98 @@
+title: Press counter on a digit through a 74HC595
+board: esp32c3
+level: hard
+prompt: |
+  A push button (part type button, to GND) and a 74HC595 shift register (part type shift595, params drives:
+  sevenseg) that drives one common-cathode 7-segment digit: QA..QG to segments a..g, QH to the decimal point.
+  Show 0 at start. Each press of the button adds one (after 9 comes 0); show the count on the digit with the
+  decimal point off.
+timeout_s: 1200
+checks:
+  - has: {type: shift595}
+  - has: {type: button}
+  - shows: {type: shift595}
+    char: "0"
+    within: 2
+  - press: {type: button}
+  - shows: {type: shift595}
+    char: "1"
+    within: 1
+  - press: {type: button}
+  - press: {type: button}
+  - shows: {type: shift595}
+    char: "3"
+    within: 1
+  - outputs: {type: shift595}    # 3 = segments a, b, c, d, g: QA QB QC QD QG, decimal point (QH) off
+    bits: "01001111"
+    within: 0.5
+reference:
+  parts: [{name: digit, type: shift595, params: {drives: sevenseg}}, {name: key, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin ser{pins::DIGIT_SER, vr::Output};
+    vr::Pin clk{pins::DIGIT_SRCLK, vr::Output};
+    vr::Pin latch{pins::DIGIT_RCLK, vr::Output};
+    vr::Pin key{pins::KEY, vr::InputPullup};
+    constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};   // bit 0 = a = QA
+    void put(uint8_t v) {
+      for (int i = 7; i >= 0; --i) {   // the first bit shifted in ends at QH: most significant bit first
+        ser.write(v >> i & 1);
+        clk.write(true);
+        clk.write(false);
+      }
+      latch.write(true);   // RCLK rising: the outputs take the shift register
+      latch.write(false);
+    }
+    }  // namespace
+    VR_APP() {
+      int n = 0;
+      bool was = false;
+      put(kFont[n]);
+      for (;;) {
+        const bool down = !key.read();
+        if (down && !was) {
+          n = (n + 1) % 10;
+          put(kFont[n]);
+          vr::log::info("count %d", n);
+        }
+        was = down;
+        vr::delay_ms(20);   // a 20 ms poll also rides over contact bounce
+      }
+    }
+# Broken: shifts least significant bit first, so segment a lands on QH and the digit shows garbage.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin ser{pins::DIGIT_SER, vr::Output};
+  vr::Pin clk{pins::DIGIT_SRCLK, vr::Output};
+  vr::Pin latch{pins::DIGIT_RCLK, vr::Output};
+  vr::Pin key{pins::KEY, vr::InputPullup};
+  constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+  void put(uint8_t v) {
+    for (int i = 0; i < 8; ++i) {
+      ser.write(v >> i & 1);
+      clk.write(true);
+      clk.write(false);
+    }
+    latch.write(true);
+    latch.write(false);
+  }
+  }  // namespace
+  VR_APP() {
+    int n = 0;
+    bool was = false;
+    put(kFont[n]);
+    for (;;) {
+      const bool down = !key.read();
+      if (down && !was) {
+        n = (n + 1) % 10;
+        put(kFont[n]);
+        vr::log::info("count %d", n);
+      }
+      was = down;
+      vr::delay_ms(20);
+    }
+  }

@@ -74,7 +74,9 @@ Steps faster than the motor's max_pps (default 1000 a second) are lost; a water 
 the user opens its drain); a joystick {name, type: "joystick"} (pins.h <NAME>_X and _Y: ADC, centre half of
 3.3 V; <NAME>_SW to GND, use a pull-up); a rotary encoder {name, type: "encoder"} (<NAME>_A, _B with pull-ups,
 idle high, one full quadrature cycle per detent, clockwise A falls first; <NAME>_SW to GND); a 7-segment
-digit {name, type: "sevenseg"} (<NAME>_A .. _G and _DP, common cathode: high lights a segment); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
+digit {name, type: "sevenseg"} (<NAME>_A .. _G and _DP, common cathode: high lights a segment); a 74HC595
+{name, type: "shift595", params: {drives: "leds" | "sevenseg"}} (<NAME>_SER, _SRCLK, _RCLK: SRCLK rising shifts SER
+into QA, RCLK rising shows the 8 bits; the first bit shifted ends at QH; sevenseg: QA..QG = a..g, QH = dp); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
 <NAME>_FAN, high runs them; the room sets the sensor's reading; the user sets the outside temperature; a fan
 only brings the room toward outside). Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
@@ -111,7 +113,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},

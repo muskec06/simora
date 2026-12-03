@@ -8,3 +8,4 @@ spikes/*/sdkconfig.*
 !spikes/*/sdkconfig.defaults
 spikes/imxrt1064/out/
 hwcheck-out/
+eval-results/

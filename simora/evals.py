@@ -150,15 +150,31 @@ class Check:
             now = ", ".join(f"{n} {self.sess._motors[n].rpm:.0f} rpm ({self.sess._motors[n].mode})" for n in names)
             want = (f"{c.get('dir', 'either way')} at {lo}..{hi} rpm" if want_spin else "stopped")
             return hit is not None, f"{self.what(sel)} should be {want}: {now}"
+        if "outputs" in c:   # {outputs: {type: shift595}, bits: "QH..QA" e.g. "00000101", within: s}
+            regs = getattr(self.sess, "_shiftregs", {})
+            names = [n for n in self.find(c["outputs"]) if n in regs]
+            if not names:
+                return False, f"no {self.what(c['outputs'])} part"
+            want = str(c["bits"])
+            t0 = self.sess.run.vt
+            while not any(regs[n].state()["bits"] == want for n in names) and self.sess.run.vt - t0 < float(c.get("within", 2)) \
+                    and self.bench.thread.is_alive():
+                await self.wait(0.05)
+            now = {n: regs[n].state() for n in names}
+            return any(x["bits"] == want for x in now.values()), f"{self.what(c['outputs'])} should hold {want} (QH..QA): " + \
+                ", ".join(f"{n} holds {x['bits']} after {x['latches']} latches" for n, x in now.items())
         if "shows" in c:   # {shows: {type: sevenseg}, char: "5", within: s}: the digit's lit segments read as char
-            names = [n for n in self.find(c["shows"]) if n in getattr(self.sess, "_seg_level", {})]
+            # (a 74HC595 driving a digit, drives: sevenseg, counts too)
+            regs = {n: x for n, x in getattr(self.sess, "_shiftregs", {}).items() if x.p["drives"] == "sevenseg"}
+            names = [n for n in self.find(c["shows"]) if n in getattr(self.sess, "_seg_level", {}) or n in regs]
             if not names:
                 return False, f"no {self.what(c['shows'])} part"
             from .panel import sevenseg_state
             want = str(c["char"])
             t0 = self.sess.run.vt
             while True:
-                now = {n: sevenseg_state(self.sess._panel[n], self.sess._seg_level[n]) for n in names}
+                now = {n: regs[n].state() if n in regs else sevenseg_state(self.sess._panel[n], self.sess._seg_level[n])
+                       for n in names}
                 if any(s["char"] == want for s in now.values()) or self.sess.run.vt - t0 >= float(c.get("within", 2)) \
                         or not self.bench.thread.is_alive():
                     break

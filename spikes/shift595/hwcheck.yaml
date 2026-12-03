@@ -1,0 +1,27 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-09c).
+# Parts and wiring list: WIRING.md (python -m simora bom esp32c3 @spikes/shift595/sim/run.json).
+# Wiring (ESP32-C3 DevKitM-1, pins from include/pins.h): 74HC595 SER GPIO10, SRCLK GPIO3, RCLK GPIO0, VCC 3V3 with
+# 100 nF to GND, GND, OE to GND, SRCLR to 3V3 (TI SN74HC595: runs from 2 V to 6 V). Outputs QA..QG to segments
+# a..g and QH to dp of a common-cathode digit, each through about 330 ohm; the common pins to GND.
+# The log only shows that the firmware runs; the bit order and the wiring are checked by eye (the manual items).
+# In the simulator the bit order is checked by `simora eval --selftest --tasks shift-digit` (reversed order fails).
+name: shift595
+seconds: 15
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST SHIFT595 PASS'
+  - name: the count runs, once a second
+    line: 'SHOW [0-9]'
+    min_count: 10
+  - name: the lamp test comes round
+    line: 'SHOW 8\.'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - The digit shows the number printed in each "SHOW" line (0, 1, 2 ... 9), with the decimal point off.
+  - On "SHOW 8." all seven segments and the decimal point are lit (no segment dark, none swapped).

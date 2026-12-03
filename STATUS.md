@@ -2,7 +2,7 @@
 
 - **Stage:** S3 (product groundwork, local only). S0-S2 done; S3-00, -01, -03, -08 done; S3-02, -04, -04c, -05 in
   progress; S3-06/-07 deferred (Simora stays unpublished for now, decided 2026-12-03).
-- **Next task:** S3-09c 74HC595 shift register part (`docs/plan/S3.md`, from the Velxio review; S3-09a, b done).
+- **Next task:** none open in the current scope (S3-09 done 2026-12-03); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
 - **Last updated:** 2026-12-03
 
 Keep this file short (it is read at every session start). Per-stage detail goes to `tools/report.py add` and
@@ -23,12 +23,12 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   hardware-compared yet). Strict datasheet timing by default (`lenient: true` turns it off).
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
-  7-segment, NTC), logic analyzer, `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 30 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 15 rounds in
+  7-segment, NTC, 74HC595), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
+- **Assistant evaluations:** 31 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 15 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
-- **Hardware path:** `hwcheck.yaml` in 14 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
-  the simulated log of five of them (motor, stepper, fan4, ntc-stick, panel) with twins. Runs on boards wait
+- **Hardware path:** `hwcheck.yaml` in 15 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
+  the simulated log of six of them (motor, stepper, fan4, ntc-stick, panel, shift595) with twins; each has a WIRING.md. Runs on boards wait
   for the A-12 kit.
 
 ## Recent (2026-12-02..03)
@@ -39,6 +39,7 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - S3-04c: hardware checklists for the new parts; S3-09 planned from the Velxio review.
 - S3-09a: voltmeter (`probe`/`meter`, `simora/probe.py`) and volt rows in the capture (oscilloscope).
 - S3-09b: parts and wiring list (`simora bom`, page buttons, MCP `simora_bom`); WIRING.md in the hardware spikes.
+- S3-09c: 74HC595 part (`simora/shiftreg.py`), eval task `shift-digit`, `spikes/shift595`; fixed `simora eval` with a relative `--out`.
 
 ## Known limits (open, not blocked)
 
@@ -46,7 +47,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   ADC2 arbiter, eFuse ADC calibration not modelled.
 - Renode: OLED sessions cost about 1.8 CPU s per virtual second (S3-02); fan tachometer not on Renode; its GDB
   stub sends one unasked `S05` at start and answers the first step after Ctrl-C twice.
-- Parts needing microsecond pin answers (key matrix, multiplexed displays, 74HC165) are left out.
+- Parts needing microsecond pin answers (key matrix, multiplexed displays, 74HC165) are left out; the 74HC595 does
+  not model OE/SRCLR as pins, setup/hold times or QH' cascading.
 - i.MX RT: the ADC pad-to-channel table comes from the Teensy 4 core (RT1062), not verified for the RT1064
   (`IMXRT_ADC` in `engines/renode.py` and Verino's `mcuxpresso.cpp`); ws2812 not on the RT.
 - Nothing hardware-compared yet (Verino A-12).

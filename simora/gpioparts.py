@@ -1,7 +1,8 @@
 """Simple parts on one GPIO pin (Simora plan S3-04b step 3): no bus, no registers.
 
 Outputs (the firmware drives them): led, relay, buzzer, servo, fan, fan4 (with a tachometer), motor and stepper (several pins:
-simora/motors.py, simora/steppers.py); tank and room, scenes on pins (simora/scenes.py). Inputs (the user drives them): button,
+simora/motors.py, simora/steppers.py), shift595 (a 74HC595, simora/shiftreg.py); tank and room, scenes on pins
+(simora/scenes.py). Inputs (the user drives them): button,
 pir, pot, ldr, ntc. Each turns pin activity into a state the page draws, or a user action into a pin level or
 an ADC voltage. The arithmetic lives here, not in the browser ("the tool decides").
 
@@ -28,7 +29,8 @@ TYPES = {
     "room":   {"dir": "out", "input": "ambient", "params": {}},  # a scene: heater and fan pins, a sensor part
     "joystick": {"dir": "in", "input": "x", "params": {}},       # several pins: simora/panel.py
     "encoder":  {"dir": "in", "input": "turn", "params": {}},
-    "sevenseg": {"dir": "out", "params": {}},   # simora/steppers.py fills the motor's defaults
+    "sevenseg": {"dir": "out", "params": {}},
+    "shift595": {"dir": "out", "params": {"drives": "leds", "common": "cathode"}},   # simora/shiftreg.py   # simora/steppers.py fills the motor's defaults
     "button": {"dir": "in", "input": "pressed", "params": {"active": "low"}},   # to GND, pull-up in firmware
     "pir":    {"dir": "in", "input": "motion", "params": {"active": "high"}},
     "pot":    {"dir": "analog", "input": "position", "params": {"vref": 3.3}},
@@ -42,18 +44,18 @@ TYPES = {
 IDLE = {"button": 0, "pir": 0, "pot": 0.5, "ldr": 100, "ntc": 25}   # at session start: released, still, mid, room
 
 
-MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4")   # a pin per role
-NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4")                    # its own board
+MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595")   # a pin per role
+NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595")                    # its own board
 
 
 def roles(part: dict) -> tuple[str, dict]:
     """A multi-pin part -> (driver or its own type, {role: out | pwm | adc | in})."""
-    from . import motors, panel, scenes, steppers
+    from . import motors, panel, scenes, shiftreg, steppers
     t = part["type"]
     if t == "fan4":   # a 4-pin PC fan: PWM in, tachometer out (open collector: the pin's pull-up)
         return t, {"pwm": "pwm", "tach": "in"}
     if t in NO_DRIVER:
-        return t, (scenes.KINDS.get(t) or panel.KINDS[t])
+        return t, (scenes.KINDS.get(t) or shiftreg.KINDS.get(t) or panel.KINDS[t])
     driver = params(part).get("driver")
     return driver, (motors.roles(driver) if t == "motor" else dict.fromkeys(steppers.DRIVERS[driver], "out"))
 
@@ -96,6 +98,14 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(panel.KINDS[t]):
             return f"gpio part {part['name']!r}: a {t} needs pins {sorted(panel.KINDS[t])}"
+    if t == "shift595":
+        from . import shiftreg
+        why = shiftreg.check(shiftreg.params(p))
+        if why:
+            return f"gpio part {part['name']!r}: {why}"
+        pins = part.get("pins")
+        if pins is not None and set(pins) != set(shiftreg.KINDS[t]):
+            return f"gpio part {part['name']!r}: a 74HC595 needs pins {sorted(shiftreg.KINDS[t])}"
     if t in ("tank", "room"):
         from . import scenes
         why = scenes.check(t, scenes.params(t, p))

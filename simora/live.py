@@ -119,6 +119,11 @@ class LiveSession:
         self._step_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "stepper"
                           for role, pin in g["pins"].items()}
         self._stepper_sent = {}
+        from .shiftreg import ShiftReg   # 74HC595 (S3-09c): decoded from its three pins' edges in time order
+        self._shiftregs = {g["name"]: ShiftReg(g.get("params")) for g in self.gpio.values() if g["type"] == "shift595"}
+        self._sr_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "shift595"
+                        for role, pin in g["pins"].items()}
+        self._sr_sent = {}
         from .scenes import Tank
         self._tanks = {g["name"]: Tank(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "tank"}
         self._tank_pin = {g["pins"]["pump"]: g["name"] for g in self.gpio.values() if g["type"] == "tank"}
@@ -143,8 +148,8 @@ class LiveSession:
                       for g in self.gpio.values() if g["type"] == "fan4"}
         self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg")}
-        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin)
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595")}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -685,7 +690,8 @@ class LiveSession:
         if self._capture and r.vt >= self._capture["t1"] - 1e-9:
             self._send_capture()
         by_pin = {}
-        for pin, level, at, prev in r.pin_events[self._pin_n:]:
+        new_events = r.pin_events[self._pin_n:]
+        for pin, level, at, prev in new_events:
             # a steady level after a PWM summary ends the PWM even when the traced level did not change
             if prev is None or prev != level or (pin in self._pwm_sent and pin not in by_pin):
                 by_pin.setdefault(pin, []).append((level, at))
@@ -695,6 +701,10 @@ class LiveSession:
         for at, pin, level in steps:
             name, role = self._step_pin[pin]
             self._steppers[name].edge(at, role, level)
+        for pin, level, at, prev in new_events:   # 74HC595: in the engine's own order (SER before its SRCLK edge
+            if pin in self._sr_pin and prev != level:   # even at the same timestamp), not sorted by pin
+                name, role = self._sr_pin[pin]
+                self._shiftregs[name].edge(at, role, level)
         for pin, edges in by_pin.items():   # stepper pins too: the page traces them (a STEP train reads as PWM)
             if len(edges) > EDGES_AS_PWM and is_ws2812(edges):
                 frame = ws2812_frame(edges)
@@ -734,6 +744,12 @@ class LiveSession:
                 if self._seg_sent.get(name) != st:
                     self._seg_sent[name] = st
                     self.emit({"t": "part", "vt": vt, "name": name, "state": st})
+        for name, sr in self._shiftregs.items():   # the outputs, when a latch changed them
+            st = sr.state()
+            key = {k: v for k, v in st.items() if k not in ("clocks", "latches")}
+            if self._sr_sent.get(name) != key:
+                self._sr_sent[name] = key
+                self.emit({"t": "part", "vt": vt, "name": name, "state": st})
         if self._tach:
             self._schedule_tach(r)
         for name, q in self._enc_queue.items():   # one quadrature transition per slice
