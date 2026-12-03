@@ -3,7 +3,7 @@
 # 1.0 mV/V on E+ E- A+ A- (python -m simora bom esp32c3 '[{"name": "scale", "model": "hx711"}]' lists it).
 name: gpio-scale
 seconds: 10
-drivers: []
+drivers: [hx711]
 expect:
   - name: the firmware starts
     line: 'VR_SELFTEST HX711 PASS'

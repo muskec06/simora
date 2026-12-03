@@ -49,7 +49,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   eval task `tm-counter` (broken twin: no ACK clock), `spikes/tm1637`; works on QEMU (C3) and Renode (BlackPill).
 - HX711 load-cell ADC model (`models/hx711.py`; engine side in QEMU patch 0003 and `PinParts.cs`): 24 bits on
   PD_SCK, gain 128/32/64 by pulse count, power-down reset, 10/80 samples/s with settling; `spikes/gpio-scale` on
-  ESP32, C3 and BlackPill with twins, eval task `kitchen-scale`. `qemu-build.sh` applies new patches to old trees.
+  ESP32, C3 and BlackPill with twins (through the new verino-drivers `hx711` driver), eval task `kitchen-scale`.
+  `qemu-build.sh` applies new patches to old trees; spike scenarios name their `simora build --base` line.
 
 ## Known limits (open, not blocked)
 
