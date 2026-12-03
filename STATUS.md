@@ -51,7 +51,7 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - QEMU: no Wi-Fi/BT radio (radio-level behaviour such as reconnects and provisioning is not tested); S3 RMT RX,
   ADC2 arbiter, eFuse ADC calibration not modelled.
 - Renode: fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
-  after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) still busy-waits: rebuild old builds.
+  after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
 - Parts needing microsecond pin answers (key matrix, multiplexed displays, 74HC165) are left out; the 74HC595 does
   not model OE/SRCLR as pins, setup/hold times or QH' cascading.
 - i.MX RT: the ADC pad-to-channel table comes from the Teensy 4 core (RT1062), not verified for the RT1064
