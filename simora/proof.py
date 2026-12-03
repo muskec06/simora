@@ -1,0 +1,72 @@
+"""How far each device model is proven (plan S3-08a): the evidence in the repository, not a claim.
+
+Tiers, lowest to highest:
+  modelled   the model exists and states its fidelity (models/<name>.yaml), nothing runs it with a twin
+  twin       a scenario that should pass runs it next to a twin that must fail (a spike's `*-fail*` scenario on
+             the same engine, or an eval task, whose broken app `simora eval --selftest` must fail)
+  hardware   the model was compared with the real part on a rig (`fidelity.hardware` in its yaml: board, date,
+             what was compared); none yet, Verino A-12 needs the rig
+Which engines ran it (QEMU for the ESP32 boards, Renode for the STM32 and i.MX RT boards) and the spikes and
+tasks that did are listed, so a reader can rerun them. This reads files only: it does not run the scenarios
+(CI and the selftest do).
+"""
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+EVAL_ENGINE = {"blackpill": "renode"}   # eval boards; every other eval board is an ESP32 on QEMU
+
+
+def _models_of(board: dict) -> set:
+    return {p["model"] for p in board.get("parts") or [] if isinstance(p, dict) and p.get("model")}
+
+
+def evidence(root: Path = ROOT) -> dict:
+    """model -> {"engines": set, "by": set of "spikes/<dir>" or "evals/<task>"} for twin-checked runs."""
+    out: dict = {}
+
+    def add(model, engine, by):
+        e = out.setdefault(model, {"engines": set(), "by": set()})
+        e["engines"].add(engine)
+        e["by"].add(by)
+
+    for sim in sorted(root.glob("spikes/*/sim")):
+        scenarios = []
+        for f in sorted(sim.glob("scenario-*.yaml")):
+            try:
+                s = yaml.safe_load(f.read_text()) or {}
+            except yaml.YAMLError:
+                continue
+            board = s.get("board") if isinstance(s.get("board"), dict) else {}
+            scenarios.append((f.stem, board.get("engine"), _models_of(board)))
+        for name, engine, models in scenarios:
+            if "fail" in name or not engine:
+                continue
+            for m in models:   # a twin on the same engine that also has the model
+                if any("fail" in n and e == engine and m in ms for n, e, ms in scenarios):
+                    add(m, engine, f"spikes/{sim.parent.name}")
+    for f in sorted((root / "simora" / "evals").glob("*.yaml")):
+        t = yaml.safe_load(f.read_text()) or {}
+        if not t.get("broken"):
+            continue
+        engine = EVAL_ENGINE.get(t.get("board"), "qemu")
+        for p in (t.get("reference") or {}).get("parts") or []:
+            if p.get("model"):
+                add(p["model"], engine, f"evals/{f.stem}")
+    return out
+
+
+def tier(name: str, spec: dict, ev: dict) -> dict:
+    hw = (spec.get("fidelity") or {}).get("hardware")
+    e = ev.get(name)
+    return {"tier": "hardware" if hw else "twin" if e else "modelled",
+            "engines": sorted(e["engines"]) if e else [], "by": sorted(e["by"]) if e else [],
+            **({"hardware": hw} if hw else {})}
+
+
+def summary(p: dict) -> str:
+    """One cell for docs/models.md: 'twin: qemu, renode (6)'."""
+    if p["tier"] == "modelled":
+        return "modelled only"
+    return f"{p['tier']}: {', '.join(p['engines'])} ({len(p['by'])})"

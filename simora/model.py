@@ -178,19 +178,23 @@ def load(name: str, models_dir: Path = MODELS) -> RegisterDevice:
 
 def catalog(models_dir: Path = MODELS) -> list:
     """Every model's name, bus, inputs and fidelity (models/<name>.yaml), sorted by name."""
+    from .proof import evidence, tier
+    ev = evidence()
     out = []
     for f in sorted(models_dir.glob("*.yaml")):
         spec = yaml.safe_load(f.read_text())
         fid = spec.get("fidelity") or {}
         out.append({"name": spec["name"], "version": spec.get("version"), "bus": sorted(spec.get("bus", {})),
                     "inputs": sorted(spec.get("inputs", {})), "modelled": fid.get("modelled"),
-                    "timing": fid.get("timing"), "not_modelled": fid.get("not_modelled", [])})
+                    "timing": fid.get("timing"), "not_modelled": fid.get("not_modelled", []),
+                    "proof": tier(spec["name"], spec, ev)})   # how far it is proven (simora/proof.py)
     return out
 
 
 def catalog_markdown(cat: list) -> str:
-    rows = ["| Model | Bus | Inputs | Modelled | Timing | Not modelled |", "|---|---|---|---|---|---|"]
+    from .proof import summary
+    rows = ["| Model | Bus | Inputs | Modelled | Timing | Not modelled | Proven |", "|---|---|---|---|---|---|---|"]
     for m in cat:
         rows.append(f"| {m['name']} | {', '.join(m['bus'])} | {', '.join(m['inputs']) or '-'} | {m['modelled']} | "
-                    f"{m['timing']} | {'; '.join(m['not_modelled'])} |")
+                    f"{m['timing']} | {'; '.join(m['not_modelled'])} | {summary(m['proof'])} |")
     return "\n".join(rows)
