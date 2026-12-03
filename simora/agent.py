@@ -103,7 +103,7 @@ TOOLS = [
     {"name": "board_info", "description": "Pins, I2C bus, pins the page traces, and the starter app of a board.",
      "input_schema": {"type": "object", "properties": {"board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]}},
                       "required": ["board"]}},
-    {"name": "list_models", "description": "Sensor and device models Simora simulates (each has a Verino driver of the same name), with their inputs and what they simulate.",
+    {"name": "list_models", "description": "Sensor and device models Simora simulates (each has a Verino driver of the same name), with their inputs, the inputs' values until they are set (defaults), and what they simulate.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "driver_api", "description": "The header of a Verino driver: its class, constructor and methods.",
      "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},

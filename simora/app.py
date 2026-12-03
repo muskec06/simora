@@ -568,8 +568,15 @@ class Bench:
                               "holding 16 sample period ms, coil 0 alarm); the user changes its registers"}}
 
     async def tool_list_models(self):
-        from .model import catalog as model_catalog
-        return [{k: m[k] for k in ("name", "bus", "inputs", "modelled", "not_modelled")} for m in model_catalog()]
+        from .model import catalog as model_catalog, load
+
+        def defaults(name):   # the value each input has until the user or set_input changes it
+            try:
+                return {k: round(v, 3) for k, v in load(name).current_inputs().items()}
+            except Exception:   # noqa: BLE001 - a model that cannot start without its bus still lists
+                return {}
+        return [{**{k: m[k] for k in ("name", "bus", "inputs", "modelled", "not_modelled")},
+                 **({"defaults": d} if (d := defaults(m["name"])) else {})} for m in model_catalog()]
 
     async def tool_driver_api(self, name: str):
         from .agent import driver_header

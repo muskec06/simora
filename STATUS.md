@@ -24,7 +24,7 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
   7-segment, NTC, 74HC595, TM1637), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 33 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 16 rounds in
+- **Assistant evaluations:** 33 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 17 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
 - **Hardware path:** `hwcheck.yaml` in 17 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
