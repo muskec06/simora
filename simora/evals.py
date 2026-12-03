@@ -472,7 +472,7 @@ def main(args) -> int:
     out = Path(args.out)
     pool = BuildPool(slots=1)
     if args.selftest:
-        results = []
+        results, rows = [], []
 
         async def go():
             for t in tasks:
@@ -481,6 +481,8 @@ def main(args) -> int:
                     want = which == "reference"
                     ok = r["pass"] == want
                     results.append(ok)
+                    rows.append((t["id"], which, ok, "" if ok else "; ".join(
+                        c["detail"] for c in r["checks"] if c["ok"] != want) or ("not built" if not r["built"] else "")))
                     print(f"{'ok ' if ok else 'BAD'} {t['id']} {which}: pass={r['pass']} score={r['score']}"
                           + ("" if ok else "\n    " + "\n    ".join(f"{'+' if c['ok'] else '-'} {c['detail']}" for c in r["checks"])
                              + ("" if r["built"] else f"\n    not built: {[m for m in r['transcript'] if m.get('t') == 'build'][-1:]}"))
@@ -488,6 +490,9 @@ def main(args) -> int:
                           flush=True)
         asyncio.run(go())
         print(f"selftest: {sum(results)}/{len(results)} as expected")
+        if getattr(args, "junit", None):
+            from .junit import from_selftest
+            from_selftest(rows, args.junit)
         return 0 if all(results) else 1
     if args.set:
         want = [k for k, m in MODELS.items() if m.get("set") == args.set]
@@ -509,4 +514,7 @@ def main(args) -> int:
     for s in doc["summary"]:
         print(f"{s['model']:<28} {s['passed']:>2}/{s['tasks']:<2} {s['score']:>5} {s['seconds']:>8} {s['cost_usd']:>8} {s['calls']:>6} {s['build_failures']:>6}")
     print(f"\nresults: {out / 'results.json'}")
+    if getattr(args, "junit", None):
+        from .junit import from_eval
+        from_eval(doc["results"], args.junit)
     return 0

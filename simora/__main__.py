@@ -21,6 +21,7 @@ def main(argv=None) -> int:
     r.add_argument("scenario", type=Path)
     r.add_argument("--out", type=Path, help="output folder (default: .simora/<scenario name> next to it)")
     r.add_argument("--engine-exe", help="engine executable (default: $RENODE or $QEMU_XTENSA)")
+    r.add_argument("--junit", type=Path, help="also write JUnit XML here (a case per step)")
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
@@ -66,6 +67,7 @@ def main(argv=None) -> int:
     ev.add_argument("--set", help="a named model set instead of --models (affordable: low-priced tool-calling models on OpenRouter)")
     ev.add_argument("--max-cost", type=float, default=3.0, help="stop starting runs once this many USD are spent (default 3)")
     ev.add_argument("--repeat", type=int, default=1, help="run every task this many times per model (models vary run to run)")
+    ev.add_argument("--junit", type=Path, help="also write JUnit XML here (a case per task and model)")
     a = ap.parse_args(argv)
     if a.cmd == "eval":
         from . import evals
@@ -118,6 +120,9 @@ def main(argv=None) -> int:
     except (EngineError, OSError, ValueError, KeyError) as ex:   # before the run could start
         print(f"error: {ex}", file=sys.stderr)
         return 2
+    if a.junit:
+        from .junit import from_report
+        from_report(report, a.junit)
     print(json.dumps({k: report[k] for k in ("result", "time_virtual_s", "time_wall_s") if k in report}))
     for s in report.get("steps", []):
         mark = {"pass": "ok  ", "fail": "FAIL", "done": "    ", "skipped": "skip"}[s["result"]]
