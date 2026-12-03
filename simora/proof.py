@@ -2,8 +2,9 @@
 
 Tiers, lowest to highest:
   modelled   the model exists and states its fidelity (models/<name>.yaml), nothing runs it with a twin
-  twin       a scenario that should pass runs it next to a twin that must fail (a spike's `*-fail*` scenario on
-             the same engine, or an eval task, whose broken app `simora eval --selftest` must fail)
+  twin       a scenario that should pass runs it next to a twin that must fail (a `*-fail*` scenario on the same
+             engine in a Simora spike or a Verino example, or an eval task, whose broken app `simora eval
+             --selftest` must fail)
   hardware   the model was compared with the real part on a rig (`fidelity.hardware` in its yaml: board, date,
              what was compared); none yet, Verino A-12 needs the rig
 Which engines ran it (QEMU for the ESP32 boards, Renode for the STM32 and i.MX RT boards) and the spikes and
@@ -15,6 +16,15 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def verino_root() -> Path | None:
+    """Verino's examples carry scenarios too (examples/<name>/sim): $VERINO_DIR, or a checkout next to Simora."""
+    import os
+    for d in (os.environ.get("VERINO_DIR"), ROOT.parent / "verino"):
+        if d and (Path(d) / "examples").is_dir():
+            return Path(d)
+    return None
 EVAL_ENGINE = {"blackpill": "renode"}   # eval boards; every other eval board is an ESP32 on QEMU
 
 
@@ -22,8 +32,11 @@ def _models_of(board: dict) -> set:
     return {p["model"] for p in board.get("parts") or [] if isinstance(p, dict) and p.get("model")}
 
 
-def evidence(root: Path = ROOT) -> dict:
-    """model -> {"engines": set, "by": set of "spikes/<dir>" or "evals/<task>"} for twin-checked runs."""
+def evidence(root: Path = ROOT, verino: Path | None | bool = True) -> dict:
+    """model -> {"engines": set, "by": set of "spikes/<dir>", "verino/examples/<dir>" or "evals/<task>"}
+    for twin-checked runs. verino: True finds Verino (verino_root()), None or False leaves it out."""
+    if verino is True:
+        verino = verino_root()
     out: dict = {}
 
     def add(model, engine, by):
@@ -31,7 +44,10 @@ def evidence(root: Path = ROOT) -> dict:
         e["engines"].add(engine)
         e["by"].add(by)
 
-    for sim in sorted(root.glob("spikes/*/sim")):
+    sims = [(s, f"spikes/{s.parent.name}") for s in sorted(root.glob("spikes/*/sim"))]
+    if verino:
+        sims += [(s, f"verino/examples/{s.parent.name}") for s in sorted(Path(verino).glob("examples/*/sim"))]
+    for sim, label in sims:
         scenarios = []
         for f in sorted(sim.glob("scenario-*.yaml")):
             try:
@@ -45,7 +61,7 @@ def evidence(root: Path = ROOT) -> dict:
                 continue
             for m in models:   # a twin on the same engine that also has the model
                 if any("fail" in n and e == engine and m in ms for n, e, ms in scenarios):
-                    add(m, engine, f"spikes/{sim.parent.name}")
+                    add(m, engine, label)
     for f in sorted((root / "simora" / "evals").glob("*.yaml")):
         t = yaml.safe_load(f.read_text()) or {}
         if not t.get("broken"):

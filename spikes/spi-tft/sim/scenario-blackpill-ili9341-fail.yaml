@@ -1,0 +1,18 @@
+# Twin that must FAIL: the same firmware on a panel modelled as an ST7789 240 x 240, where the third square
+# (rows 260..299) has no rows: the ILI9341 model must really have 320 of them.
+board:
+  name: blackpill-spi-tft-ili9341
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: tft, model: st7789, bus: spi1, cs: PA4, dc: PB0}
+firmware: ../.pio/build/blackpill-ili9341/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 1600, max: 1600}, region: [100, 260, 40, 40]}, within: 0.5s}
+  - expect: {display: {device: tft, lit: {min: 4800, max: 4800}}, within: 0.5s}

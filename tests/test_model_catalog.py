@@ -14,5 +14,9 @@ def test_every_model_states_fidelity():
 
 
 def test_docs_table_is_current():
+    import pytest
+    from simora.proof import verino_root
+    if verino_root() is None:   # the Proven column counts Verino's example scenarios too
+        pytest.skip("Verino is not checked out next to Simora (or VERINO_DIR): the Proven column would differ")
     doc = (ROOT / "docs" / "models.md").read_text()
     assert catalog_markdown(catalog()) in doc, "regenerate: python -m simora models --markdown"

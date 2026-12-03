@@ -3,12 +3,16 @@
 // MOSI PA7, CS PA4, D/C PB0.
 // After begin() the screen is black; a red 40 x 40 square at (20, 20); each second "TFT <n>" and, at n = 2,
 // a second square (green) at (100, 100).
+// SPIKE_TFT_ILI9341 (spikes/spi-tft/ili9341): the same on an ILI9341 240 x 320, plus a blue square at (100, 260).
 // SPIKE_TFT_EARLY (spikes/spi-tft/early): after begin(), a software reset followed at once (no waits) by sleep out
 // and display on, then the red square: a strict model ignores all of it, a lenient one shows the square.
 #include <verino.h>
 #include <tft.h>
 #if __has_include("spike_tft_early.h")
 #include "spike_tft_early.h"
+#endif
+#if __has_include("spike_tft_ili9341.h")
+#include "spike_tft_ili9341.h"
 #endif
 
 namespace {
@@ -23,7 +27,11 @@ constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, vr::kNoPin};   // SPI1: SCK
 constexpr vr::PinId kCs = 0 * 16 + 4, kDc = 1 * 16 + 0;               // PA4, PB0
 #endif
 vr::Spi spi{kSpi};
+#if defined(SPIKE_TFT_ILI9341)
+Tft tft{spi, kCs, kDc, Tft::Model::ili9341_240x320};
+#else
 Tft tft{spi, kCs, kDc, Tft::Model::st7789_240x240};
+#endif
 #if defined(SPIKE_TFT_EARLY)
 vr::Pin raw_cs{kCs, vr::Output}, raw_dc{kDc, vr::Output};
 vr::SpiDevice raw{spi, vr::kNoPin, 20000000, vr::SpiMode0};
@@ -51,6 +59,9 @@ VR_APP() {
     while (!tick) {
     }
     if (n == 2) tft.fill_rect(100, 100, 40, 40, Tft::rgb565(0, 255, 0));
+#if defined(SPIKE_TFT_ILI9341)
+    if (n == 2) tft.fill_rect(100, 260, 40, 40, Tft::rgb565(0, 0, 255));   // rows 260..299: only on 320 rows
+#endif
     vr::log::info("TFT %u", n);
   }
 }

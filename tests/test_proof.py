@@ -21,7 +21,7 @@ def test_a_twin_on_the_same_engine_proves_a_model(tmp_path):
     (tmp_path / "simora/evals").mkdir(parents=True)
     (tmp_path / "simora/evals/t.yaml").write_text(yaml.safe_dump(
         {"board": "blackpill", "broken": "x", "reference": {"parts": [{"name": "e", "model": "aht20"}]}}))
-    ev = evidence(tmp_path)
+    ev = evidence(tmp_path, verino=None)
     assert ev["sht3x"] == {"engines": {"qemu"}, "by": {"spikes/a"}}
     assert "bme280" not in ev
     assert ev["aht20"] == {"engines": {"renode"}, "by": {"evals/t"}}
@@ -37,10 +37,18 @@ def test_the_catalog_states_every_models_proof():
     assert len(twins) >= 30 and all(m["proof"]["engines"] and m["proof"]["by"] for m in twins)
 
 
+def test_verino_examples_count_when_verino_is_there(tmp_path):
+    _scenario(tmp_path / "v/examples/sdlog/sim", "scenario-esp32c3", "qemu", "sdcard")
+    _scenario(tmp_path / "v/examples/sdlog/sim", "scenario-esp32c3-fail", "qemu", "sdcard")
+    (tmp_path / "s").mkdir()
+    assert evidence(tmp_path / "s", verino=tmp_path / "v")["sdcard"]["by"] == {"verino/examples/sdlog"}
+    assert "sdcard" not in evidence(tmp_path / "s", verino=None)
+
+
 def test_a_report_says_what_its_pass_cannot_vouch_for():
     from simora.runner import run_proof
     M = lambda name, strict=True, hw=None: type("M", (), {"strict": strict, "spec": {
         "name": name, **({"fidelity": {"hardware": hw}} if hw else {})}})()
     assert run_proof({"env": M("sht3x")}) == {"proven": True}
-    p = run_proof({"env": M("sht3x", strict=False), "tft": M("ili9341"), "x": M("nosuch", hw={"board": "b"})})
-    assert p == {"proven": False, "lenient": ["env"], "unchecked": {"tft": "ili9341"}}
+    p = run_proof({"env": M("sht3x", strict=False), "tft": M("no-twin-yet"), "x": M("nosuch", hw={"board": "b"})})
+    assert p == {"proven": False, "lenient": ["env"], "unchecked": {"tft": "no-twin-yet"}}

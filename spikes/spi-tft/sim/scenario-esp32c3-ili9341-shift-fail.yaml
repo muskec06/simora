@@ -1,0 +1,16 @@
+# Twin that must FAIL at step 4: the third square sits at rows 260..299, so a 40 x 40 window at rows 280..319
+# holds half of it (800 pixels), not 1600: the ILI9341 model places rows where the firmware wrote them.
+board:
+  name: esp32c3-spi-tft-ili9341
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: tft, model: ili9341, bus: spi2, cs: GPIO10, dc: GPIO2}
+firmware: ../.pio/build/esp32c3-ili9341/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 1600, max: 1600}, region: [100, 280, 40, 40]}, within: 0.5s}
+  - expect: {display: {device: tft, lit: {min: 4800, max: 4800}}, within: 0.5s}
