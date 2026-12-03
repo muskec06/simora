@@ -345,6 +345,9 @@ class Renode:
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
         self.cmd(f'macro reset "sysbus LoadELF @{firmware}"')
+        self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
+        if self.gdb_port:   # Renode's own GDB server; the runner's RunFor slices keep starting the machine
+            self.cmd(f"machine StartGdbServer {self.gdb_port} false")
         if getattr(self, "adc", False) and getattr(self, "family", "f4") == "f4":   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         elif getattr(self, "family", None) in ("l4", "g0"):   # RM0351, RM0444: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
@@ -584,7 +587,12 @@ class Renode:
         return out
 
     def run_for(self, seconds: float):
-        self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)
+        if getattr(self, "gdb_port", 0) and not getattr(self, "gdb_port_waited", False):
+            from .gdbwait import wait_for_client
+            wait_for_client(self.gdb_port, lambda: self.proc.poll() is not None)
+            self.gdb_port_waited = True
+        # with a debugger the guest may sit at a breakpoint for as long as the person looks at it
+        self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=24 * 3600 if getattr(self, "gdb_port", 0) else 120)
         self.now += seconds
         self._cap_log()
 

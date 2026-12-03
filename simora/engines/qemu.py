@@ -195,6 +195,9 @@ class Qemu:
         self._mon_dir = tempfile.mkdtemp(prefix="tz")   # unix socket paths are limited to ~107 bytes
         self.monitor_path = Path(self._mon_dir) / "mon.sock"
         args[args.index("-monitor") + 1] = f"unix:{self.monitor_path},server=on,wait=off"
+        self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
+        if self.gdb_port:
+            args += ["-gdb", f"tcp:127.0.0.1:{self.gdb_port}"]
         args += os.environ.get("SIMORA_QEMU_ARGS", "").split()   # debugging, e.g. "-d unimp"
         self.log = open(out / "qemu.log", "w")
         env = dict(os.environ, SIMORA_CAN_PORT=str(can.port)) if can else None   # TWAI to services/can.py
@@ -212,7 +215,7 @@ class Qemu:
                 udp.accept()
             except socket.timeout:
                 raise EngineError("QEMU did not connect the UDP frame path (filter-redirector)")
-        self.sock.settimeout(60)
+        self.sock.settimeout(None if self.gdb_port else 60)   # a debugger may hold the CPU as long as it likes
         self.f = self.sock.makefile("rw")
         self._events, self._dac, self._ack, self._refused = [], [], threading.Event(), False
         self._pwm, self._waves, self._violations = [], [], []
@@ -233,7 +236,16 @@ class Qemu:
         self.clock = 0.0   # QEMU's own virtual time at the last stop (timed inputs must land after it)
         self.max_overshoot_s = 0.0
 
+    def _wait_for_gdb(self):
+        """Before the first slice: wait until a debugger is connected to the GDB port (the firmware has not
+        run an instruction yet, so a breakpoint on app_main or Reset_Handler still hits)."""
+        from .gdbwait import wait_for_client
+        wait_for_client(self.gdb_port, lambda: self.proc.poll() is not None)
+        self.gdb_port_waited = True
+
     def run_for(self, seconds: float):
+        if self.gdb_port and not getattr(self, "gdb_port_waited", False):
+            self._wait_for_gdb()
         # Outputs are tagged with the requested slice end: QEMU stops ~1 ms after it, by an amount that
         # varies between runs while the firmware's behaviour does not. The largest deviation is reported.
         # RUN is relative to where QEMU stopped, so each slice asks for the time up to the slice end on the

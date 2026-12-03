@@ -1243,7 +1243,7 @@ new file mode 100644
 index 0000000..984ae2d
 --- /dev/null
 +++ b/hw/misc/simora_clock.c
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,110 @@
 +/*
 + * Simora run control: lets a test runner advance virtual time in exact slices, as Renode's RunFor does.
 + *
@@ -1299,7 +1299,9 @@ index 0000000..984ae2d
 +
 +static void tz_state_changed(void *opaque, bool running, RunState state)
 +{
-+    if (!running && tz_pending) {
++    /* A debugger's stop (breakpoint, step, Ctrl-C: RUN_STATE_DEBUG) is not the slice's end: the slice ends
++     * when the timer fires after the debugger lets the guest run on (simora run --gdb). */
++    if (!running && tz_pending && state != RUN_STATE_DEBUG) {
 +        tz_pending = false;
 +        tz_reply("STOPPED %" PRId64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
 +    }

@@ -22,6 +22,8 @@ def main(argv=None) -> int:
     r.add_argument("--out", type=Path, help="output folder (default: .simora/<scenario name> next to it)")
     r.add_argument("--engine-exe", help="engine executable (default: $RENODE or $QEMU_XTENSA)")
     r.add_argument("--junit", type=Path, help="also write JUnit XML here (a case per step)")
+    r.add_argument("--gdb", type=int, metavar="PORT", help="open the engine's GDB server on 127.0.0.1:PORT and "
+                   "wait for a debugger before the firmware starts (docs/debugging.md)")
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
@@ -114,6 +116,9 @@ def main(argv=None) -> int:
         else:
             print("\n".join(problems) if problems else f"ok: {a.scenario}")
         return 2 if problems else 0
+    if getattr(a, "gdb", None):
+        import os as os_   # main() imports os locally further down
+        os_.environ["SIMORA_GDB"] = str(a.gdb)   # the engines read it (qemu.py, renode.py)
     out = a.out or a.scenario.resolve().parent / ".simora" / a.scenario.stem
     try:
         report = run(a.scenario, out, a.engine_exe)
