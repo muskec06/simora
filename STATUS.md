@@ -1,8 +1,8 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** S3-02 (`docs/plan/S3.md`; S3-00 and S3-01 done 2026-11-29, web product plan; the maintainer decided audience, first MCUs and browser simulation on 2026-11-29); prices and the name still open
-- **Last updated:** 2026-12-02
+- **Next task:** none open in `docs/plan/S3.md` that fits the current scope (S3-08 a-e done; S3-06/S3-07 deferred: Simora is not published for now, decided 2026-12-03). Optional: QEMU single-stepping across a slice end under GDB.
+- **Last updated:** 2026-12-03
 
 ## Done
 
@@ -103,6 +103,23 @@
   fixed on the way: grading on the model's leftover session, instant LED checks (now lit/dark), renode.log filling the
   disk and a firmware stuck on unmapped memory (stopped after 1000 accesses, reported with pc and function), press on a
   button part, output-limit stops, grading before the engine started.
+
+- S3-04 visual parts (2026-12-02..03): DC motors on TB6612, L298N, DRV8833 truth tables (`simora/motors.py`), steppers on
+  A4988 and ULN2003/28BYJ-48 with lost steps (`simora/steppers.py`), fans (2-wire and 4-wire with PWM and tach), scenes
+  `tank` and `room` (`simora/scenes.py`), joystick, rotary encoder, 7-segment display (`simora/panel.py`) and an NTC
+  (Beta equation). Multi-pin parts split into `<NAME>_<ROLE>` pins.h names; the web page draws them. QEMU takes timed
+  pin inputs (`I pin level at_ns`) for encoder turns and tach pulses. Not modelled: matrix keypads and multiplexed
+  displays (need microsecond pin answers), tach on Renode, BLDC/FOC.
+- QEMU slice clock fix: `run_for` asks for the time left to the slice end, so overshoots no longer add up (0.30 s per
+  20 s before); timed inputs are scheduled against the engine's real clock.
+- Eval round 15 (2026-12-03, `docs/evals/2026-12-03-r15.md`): 8 new tasks for the visual parts (29 in all); Sonnet 5.5
+  local 7/7, no failed builds; found and fixed: part_input dropped `input`, press did not reach encoder switches.
+- S3-08 (low-effort steps without publishing): a proof tier per model (modelled / twin / hardware, `simora/proof.py`,
+  column in `docs/models.md`, `proof` in report.json; 34/34 models twin-checked); an MCP server (`simora mcp`,
+  `docs/mcp.md`); JUnit output (`--junit`); GDB on QEMU and Renode (`--gdb PORT`, `docs/debugging.md`); Renode
+  STM32 I2C v1 master (`SimoraStm32I2c`) so a read-address NACK reaches the firmware; ILI9341 spike with twins.
+- `spikes/gpio-dht` short-start scenario: "DHT missing" can arrive in the same slice as the FAIL line, so step 2 matches
+  old output (`new: false`); new twin with a DHT22 fails at step 1.
 
 ## Open questions
 

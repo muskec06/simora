@@ -11,4 +11,4 @@ firmware: ../.pio/build/esp32c3/firmware.elf
 timeout: 6s
 steps:
   - expect: {uart: 'VR_SELFTEST DHT FAIL', within: 4s}   # one retry 2 s later
-  - expect: {uart: 'DHT missing', within: 1s}
+  - expect: {uart: 'DHT missing', within: 1s, new: false}   # can come in the same slice as the FAIL line
