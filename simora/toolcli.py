@@ -77,7 +77,8 @@ async def call(name: str, args: dict, work: Path) -> object:
                     continue
                 else:
                     lines = [f"error: unknown action {act}"]
-                done.append({"action": act, "serial": lines})
+                done.append({"action": act, "serial": lines, **bench.motor_states()})   # parts' state after it (motors,
+                # steppers, 7-segment, 74HC595...): before, only the snapshot 3 s after start showed them
             if done:
                 res["after_actions"] = done
             if bench.sess.error:

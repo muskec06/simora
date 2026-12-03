@@ -12,6 +12,7 @@ After a new round: add its note here, then in the report add the round at the to
 
 | Date | Note | What |
 |---|---|---|
+| 2026-12-03 | 2026-12-03-r16.md | 74HC595 shift-digit, Sonnet subagent 1/1 |
 | 2026-12-03 | 2026-12-03-r15.md | Motor and panel parts (Sonnet only) |
 | 2026-12-02 | 2026-12-02-r14.md | RAM budget (ram-logger) |
 | 2026-12-02 | 2026-12-02-r13.md | Timing tasks (responsive-probe, smart-button) |

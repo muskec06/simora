@@ -592,7 +592,7 @@ class Bench:
         rs = getattr(self.sess, "_rooms", None) or {}
         segs = getattr(self.sess, "_seg_sent", None) or {}
         srs = getattr(self.sess, "_shiftregs", None) or {}
-        vt = self.sess.run.vt if self.sess else 0
+        vt = getattr(getattr(self.sess, "run", None), "vt", 0)
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
                 **({"tanks": {n: x.state() for n, x in ts.items()}} if ts else {}),
@@ -683,7 +683,7 @@ class Bench:
             self.sess.drive(pin, 0)
             held = await self.wait_vt(0.3)
             self.sess.drive(pin, 1)
-        return {"serial_next_1s": held + await self.wait_vt(1.0)}
+        return {"serial_next_1s": held + await self.wait_vt(1.0), **self.motor_states()}   # what the press changed
 
     async def device_http(self, path: str, method: str = "GET", body: str = "", port: int = 80) -> dict:
         """A browser's request to the server on the running device (gzip asked and undone); the firmware keeps
