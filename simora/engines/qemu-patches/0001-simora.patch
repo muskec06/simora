@@ -1240,10 +1240,10 @@ index 0000000..9890846
 +}
 diff --git a/hw/misc/simora_clock.c b/hw/misc/simora_clock.c
 new file mode 100644
-index 0000000..984ae2d
+index 0000000..efae789
 --- /dev/null
 +++ b/hw/misc/simora_clock.c
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,120 @@
 +/*
 + * Simora run control: lets a test runner advance virtual time in exact slices, as Renode's RunFor does.
 + *
@@ -1264,6 +1264,7 @@ index 0000000..984ae2d
 +#include "sysemu/cpus.h"
 +#include "hw/core/cpu.h"
 +#include "hw/misc/simora_clock.h"
++#include "exec/gdbstub.h"
 +
 +static CharBackend tz_be;
 +static QEMUTimer *tz_stop_timer;
@@ -1288,6 +1289,7 @@ index 0000000..984ae2d
 + * therefore scheduled in the device (esp32_gpio.c) instead of applied at a stop. */
 +static void tz_on_stop(void *opaque)
 +{
++    gdb_slice_pause = true;   /* our pause: hidden from GDB, which still thinks the target runs */
 +    if (qemu_in_vcpu_thread()) {
 +        qemu_system_vmstop_request_prepare();
 +        qemu_system_vmstop_request(RUN_STATE_PAUSED);
@@ -1299,9 +1301,14 @@ index 0000000..984ae2d
 +
 +static void tz_state_changed(void *opaque, bool running, RunState state)
 +{
-+    /* A debugger's stop (breakpoint, step, Ctrl-C: RUN_STATE_DEBUG) is not the slice's end: the slice ends
-+     * when the timer fires after the debugger lets the guest run on (simora run --gdb). */
-+    if (!running && tz_pending && state != RUN_STATE_DEBUG) {
++    /* Only our own stop ends a slice. A debugger's stop (breakpoint, step: RUN_STATE_DEBUG; Ctrl-C:
++     * RUN_STATE_PAUSED from the GDB stub) is not the slice's end: the slice ends when the timer fires after
++     * the debugger lets the guest run on (simora run --gdb). */
++    if (running) {
++        gdb_slice_pause = false;
++        return;
++    }
++    if (tz_pending && gdb_slice_pause) {
 +        tz_pending = false;
 +        tz_reply("STOPPED %" PRId64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
 +    }
@@ -1318,7 +1325,10 @@ index 0000000..984ae2d
 +        }
 +        tz_pending = true;
 +        timer_mod(tz_stop_timer, now + ns);
-+        if (!runstate_is_running()) {
++        /* Resume only a VM we paused ourselves. While GDB holds it (before its first continue, at a
++         * breakpoint, after Ctrl-C) the timer is armed and GDB's continue starts the slice. */
++        bool ours = gdb_slice_pause && runstate_check(RUN_STATE_PAUSED);
++        if (!runstate_is_running() && (ours || !gdb_has_client())) {
 +            vm_start();
 +        }
 +
@@ -4791,3 +4801,93 @@ index 32b95d0..de9eece 100644
          qemu_cpu_kick(cpu);
      }
  }
+diff --git a/gdbstub/gdbstub.c b/gdbstub/gdbstub.c
+index b1def7e..8640855 100644
+--- a/gdbstub/gdbstub.c
++++ b/gdbstub/gdbstub.c
+@@ -2338,6 +2338,8 @@ void gdb_read_byte(uint8_t ch)
+             gdbserver_state.allow_stop_reply = true;
+         }
+         vm_stop(RUN_STATE_PAUSED);
++    } else if (ch == 0x03 && gdb_slice_pause) {
++        gdb_interrupt_slice_pause();
+     } else
+ #endif
+     {
+diff --git a/gdbstub/internals.h b/gdbstub/internals.h
+index bf5a5c6..3afc166 100644
+--- a/gdbstub/internals.h
++++ b/gdbstub/internals.h
+@@ -148,6 +148,7 @@ int gdb_get_char(void); /* user only */
+  * gdb_continue() - handle continue in mode specific way.
+  */
+ void gdb_continue(void);
++void gdb_interrupt_slice_pause(void);   /* Simora, system emulation only */
+ 
+ /**
+  * gdb_continue_partial() - handle partial continue in mode specific way.
+diff --git a/gdbstub/system.c b/gdbstub/system.c
+index c9f236e..20a515f 100644
+--- a/gdbstub/system.c
++++ b/gdbstub/system.c
+@@ -39,6 +39,13 @@ typedef struct {
+ 
+ GDBSystemState gdbserver_system_state;
+ 
++bool gdb_slice_pause;
++
++bool gdb_has_client(void)
++{
++    return gdbserver_state.init && gdbserver_state.state != RS_INACTIVE && gdbserver_state.c_cpu;
++}
++
+ static void reset_gdbserver_state(void)
+ {
+     g_free(gdbserver_state.processes);
+@@ -130,6 +137,11 @@ static void gdb_vm_state_change(void *opaque, bool running, RunState state)
+         return;
+     }
+ 
++    /* Simora: the slice clock's pause between two time slices is not a stop for the debugger */
++    if (state == RUN_STATE_PAUSED && gdb_slice_pause) {
++        return;
++    }
++
+     /* Is there a GDB syscall waiting to be sent?  */
+     if (gdb_handled_syscall()) {
+         return;
+@@ -545,6 +557,14 @@ void gdb_handle_query_attached(GArray *params, void *ctx)
+     gdb_put_packet("1");
+ }
+ 
++/* Simora: Ctrl-C from GDB while the slice clock holds the VM: answer it now and leave the VM to GDB. */
++void gdb_interrupt_slice_pause(void)
++{
++    gdb_slice_pause = false;
++    gdbserver_state.allow_stop_reply = true;
++    gdb_vm_state_change(NULL, false, RUN_STATE_PAUSED);
++}
++
+ void gdb_continue(void)
+ {
+     if (!runstate_needs_reset()) {
+diff --git a/include/exec/gdbstub.h b/include/exec/gdbstub.h
+index d73f424..43056c9 100644
+--- a/include/exec/gdbstub.h
++++ b/include/exec/gdbstub.h
+@@ -56,6 +56,15 @@ void gdb_unregister_coprocessor_all(CPUState *cpu);
+  */
+ int gdbserver_start(const char *port_or_device);
+ 
++/*
++ * Simora: set by the slice clock (hw/misc/simora_clock.c) while it holds the VM paused between two time
++ * slices. Such a pause is not reported to GDB: for the debugger the target keeps running. A Ctrl-C that
++ * arrives during it is answered at once and the VM then stays with GDB (the flag is cleared).
++ */
++extern bool gdb_slice_pause;
++/* Simora: a GDB client is connected (system emulation only). */
++bool gdb_has_client(void);
++
+ /**
+  * gdb_feature_builder_init() - Initialize GDBFeatureBuilder.
+  * @builder: The builder to be initialized.

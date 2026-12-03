@@ -260,6 +260,9 @@ class Qemu:
                 answer = self.f.readline().strip()
             except socket.timeout:
                 raise EngineError("QEMU did not stop after RUN")
+            if not answer:
+                code = self.proc.wait(timeout=5) if self.proc else None
+                raise EngineError(f"QEMU closed its run control (exit code {code}); see qemu.log")
             if not answer.startswith("STOPPED "):
                 raise EngineError(f"unexpected answer from QEMU run control: {answer!r}")
             self.clock = int(answer.split()[1]) / 1e9   # where QEMU's virtual clock really stopped

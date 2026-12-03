@@ -39,6 +39,21 @@ With the C/C++ extension (`cppdbg`), start `simora run ... --gdb 3333` first, th
   as the end of a time slice (`simora_clock.c`, RUN_STATE_DEBUG; patch 0001).
 - BlackPill on Renode (`spikes/i2c-sht4x-early`): a breakpoint on `main` hits, expressions print, continue; the
   scenario then passes.
-- Not yet: stepping (`next`, `step`) on QEMU loses the connection when the step crosses a slice end; use
-  breakpoints and `continue`. Stepping on Renode is not checked. Virtual time stands still while the CPU is
-  stopped, so timeouts in the scenario do not run out while you look.
+- Stepping on QEMU (`next`, `step`, `stepi`, Ctrl-C) works across time slices since 2026-12-03. Before, the
+  pause between two slices reached GDB as a SIGINT and Simora then resumed the CPU behind GDB's back; the first
+  `next` failed. Now the GDB stub does not report the slice clock's own pauses (`gdb_slice_pause`, patch 0001),
+  a Ctrl-C during such a pause is answered at once, and Simora resumes only a CPU it paused itself: while GDB
+  holds it (before the first `continue`, at a breakpoint, after Ctrl-C) the next slice waits for GDB.
+  `python checks/gdb_slices.py` checks these cases with exact timing (ESP32-C3, a minimal GDB client).
+- Stepping on Renode is not checked. Virtual time stands still while the CPU is stopped, so timeouts in the
+  scenario do not run out while you look.
+
+## ESP32 notes (same as on hardware)
+
+- Load the ROM symbols, or `next` stops in ROM code with "Cannot find bounds of current function" (seen in
+  `__extendsfdf2` behind a `%f` log line): `add-symbol-file ~/.platformio/packages/tool-esp-rom-elfs/esp32c3_rev3_rom.elf`
+  (`esp32_rev0_rom.elf`, `esp32s3_rev0_rom.elf` for the other chips).
+- Single steps run with interrupts masked (QEMU's default, like OpenOCD's `maskisr`), so stepping inside a
+  FreeRTOS busy-wait that waits for an interrupt (`port.c`, `crosscore_int_ll_get_state`) never leaves it; set a
+  breakpoint after it and `continue`.
+- `stepi N` costs one GDB round trip per instruction: 300 000 took about four minutes.

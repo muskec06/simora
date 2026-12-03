@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** none open in `docs/plan/S3.md` that fits the current scope (S3-08 a-e done; S3-06/S3-07 deferred: Simora is not published for now, decided 2026-12-03). Optional: QEMU single-stepping across a slice end under GDB.
+- **Next task:** none open in `docs/plan/S3.md` that fits the current scope (S3-08 a-e done; S3-06/S3-07 deferred: Simora is not published for now, decided 2026-12-03). QEMU single-stepping under GDB done 2026-12-03 (`checks/gdb_slices.py`).
 - **Last updated:** 2026-12-03
 
 ## Done
@@ -120,6 +120,9 @@
   STM32 I2C v1 master (`SimoraStm32I2c`) so a read-address NACK reaches the firmware; ILI9341 spike with twins.
 - `spikes/gpio-dht` short-start scenario: "DHT missing" can arrive in the same slice as the FAIL line, so step 2 matches
   old output (`new: false`); new twin with a DHT22 fails at step 1.
+- GDB stepping on QEMU across time slices: the slice clock's pauses are no longer reported to GDB (they arrived as
+  SIGINT and broke `next`); Ctrl-C between slices is answered; Simora resumes only a CPU it paused itself
+  (patch 0001: `gdbstub/`, `simora_clock.c`). `checks/gdb_slices.py` covers it; `docs/debugging.md`.
 
 ## Open questions
 
