@@ -23,12 +23,12 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   hardware-compared yet). Strict datasheet timing by default (`lenient: true` turns it off).
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
-  7-segment, NTC, 74HC595), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 31 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 16 rounds in
+  7-segment, NTC, 74HC595, TM1637), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
+- **Assistant evaluations:** 32 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 16 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
-- **Hardware path:** `hwcheck.yaml` in 15 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
-  the simulated log of six of them (motor, stepper, fan4, ntc-stick, panel, shift595) with twins; each has a WIRING.md. Runs on boards wait
+- **Hardware path:** `hwcheck.yaml` in 16 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
+  the simulated log of seven of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637) with twins; each has a WIRING.md. Runs on boards wait
   for the A-12 kit.
 
 ## Recent (2026-12-02..03)
@@ -44,7 +44,9 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   samples/s with a twin (Verino change note 0021); round 16 (Sonnet 1/1 on shift-digit).
 - Renode idle cost (S3-02): AdvanceImmediately on by default; an idle BlackPill 1.59 -> 0.32 CPU s per virtual second,
   live OLED session lag 1.8 -> 0.2 s; full Renode regression passes. `checks/verino_examples.py` pairs lenient and
-  second twins and takes `simora build` firmware.
+  second twins and rebuilds `simora build` firmware from the scenario's own line every run.
+- TM1637 display part (`simora/tm1637.py`, decoded from CLK/DIO like the 74HC595; the module's pull-ups driven),
+  eval task `tm-counter` (broken twin: no ACK clock), `spikes/tm1637`; works on QEMU (C3) and Renode (BlackPill).
 
 ## Known limits (open, not blocked)
 
@@ -53,7 +55,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - Renode: fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
 - Parts needing microsecond pin answers (key matrix, multiplexed displays, 74HC165) are left out; the 74HC595 does
-  not model OE/SRCLR as pins, setup/hold times or QH' cascading.
+  not model OE/SRCLR as pins, setup/hold times or QH' cascading. The TM1637's ACK is not answered (a firmware
+  reads the pull-up, no ACK) and its key scan is not modelled.
 - i.MX RT: the ADC pad-to-channel table comes from the Teensy 4 core (RT1062), not verified for the RT1064
   (`IMXRT_ADC` in `engines/renode.py` and Verino's `mcuxpresso.cpp`); ws2812 not on the RT.
 - Nothing hardware-compared yet (Verino A-12).

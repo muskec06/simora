@@ -254,7 +254,9 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         if g.get("kind") == "shift595" and g["role"] == "ser":   # 74HC595: supply, OE on, SRCLR off (SN74HC595)
             out += [{"part": g["of"], "pin": pin, "board": net, "net": net}
                     for pin, net in (("VCC", "3V3"), ("GND", "GND"), ("OE", "GND"), ("SRCLR", "3V3"))]
-        if g.get("kind") in ("joystick", "encoder", "sevenseg", "fan4", "shift595"):
+        if g.get("kind") == "tm1637" and g["role"] == "clk":   # the module's supply
+            out += [{"part": g["of"], "pin": pin, "board": net, "net": net} for pin, net in (("VCC", "3V3"), ("GND", "GND"))]
+        if g.get("kind") in ("joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637"):
             continue
         if g.get("kind") in ("tank", "room"):   # relays, MOSFETs, a transmitter: ground shared
             if g["role"] in ("level", "fan"):

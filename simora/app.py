@@ -286,6 +286,10 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         drives = "a 7-segment digit (QA..QG to a..g, QH to dp)" if prm.get("drives") == "sevenseg" else "8 LEDs (QA..QH)"
         notes.append(f"{n}: 74HC595 on 3V3 with 100 nF from VCC to GND; OE to GND, SRCLR to 3V3; its outputs drive "
                      f"{drives}, each through about 330 ohm")
+    for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "tm1637"):
+        notes.append(f"{n}: a TM1637 display module; VCC and GND from the board (check that the module is rated for "
+                     "3.3 V, many are sold for 3.3 to 5 V), CLK and DIO need pull-ups (most modules carry them); the "
+                     "firmware drives DIO open drain and lets it go for the ninth clock of every byte (the chip's ACK)")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "room"):
         notes.append(f"{n}: switch the heater through a relay or SSR and the fan through a logic-level MOSFET, not "
                      "from the pins; the room sets the reading of its temperature sensor part")
@@ -592,13 +596,15 @@ class Bench:
         rs = getattr(self.sess, "_rooms", None) or {}
         segs = getattr(self.sess, "_seg_sent", None) or {}
         srs = getattr(self.sess, "_shiftregs", None) or {}
+        tms = getattr(self.sess, "_tm1637", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
                 **({"tanks": {n: x.state() for n, x in ts.items()}} if ts else {}),
                 **({"rooms": {n: x.state() for n, x in rs.items()}} if rs else {}),
                 **({"displays": dict(segs)} if segs else {}),
-                **({"shift_registers": {n: x.state() for n, x in srs.items()}} if srs else {})}
+                **({"shift_registers": {n: x.state() for n, x in srs.items()}} if srs else {}),
+                **({"tm1637": {n: x.state() for n, x in tms.items()}} if tms else {})}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v

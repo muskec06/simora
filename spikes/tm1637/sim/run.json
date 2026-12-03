@@ -1,0 +1,6 @@
+{
+ "board": "esp32c3",
+ "app_file": "spikes/tm1637/src/app.cpp",
+ "parts": [{"name": "clock", "type": "tm1637"}],
+ "actions": [{"wait": 12}]
+}

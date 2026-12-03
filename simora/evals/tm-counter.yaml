@@ -1,0 +1,125 @@
+title: Press counter on a TM1637 4-digit display
+board: esp32c3
+level: hard
+prompt: |
+  A push button (part type button, to GND) and a TM1637 4-digit LED display module (part type tm1637). Show
+  0000 at start with the display on. Each press of the button adds one (after 9999 comes 0000); show the count
+  with four digits, leading zeros included, and no decimal points.
+timeout_s: 1200
+checks:
+  - has: {type: tm1637}
+  - has: {type: button}
+  - reads: {type: tm1637}
+    text: "0000"
+    within: 2
+  - press: {type: button}
+  - reads: {type: tm1637}
+    text: "0001"
+    within: 1
+  - press: {type: button}
+  - press: {type: button}
+  - reads: {type: tm1637}
+    text: "0003"
+    within: 1
+reference:
+  parts: [{name: disp, type: tm1637}, {name: key, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin clk{pins::DISP_CLK, vr::OpenDrain};
+    vr::Pin dio{pins::DISP_DIO, vr::OpenDrain};
+    vr::Pin key{pins::KEY, vr::InputPullup};
+    constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};   // bit 0 = a
+    void tick() { vr::delay_us(5); }
+    void start() { dio.low(); tick(); clk.low(); tick(); }   // DIO falls while CLK is high
+    void stop() { dio.low(); tick(); clk.high(); tick(); dio.high(); tick(); }   // DIO rises while CLK is high
+    void put(uint8_t b) {
+      for (int i = 0; i < 8; ++i) {   // least significant bit first, read on CLK rising
+        dio.write(b >> i & 1);
+        tick();
+        clk.high();
+        tick();
+        clk.low();
+      }
+      dio.high();                     // let go for the ninth clock: the chip's ACK
+      tick();
+      clk.high();
+      tick();
+      clk.low();
+      tick();
+    }
+    void show(int n) {
+      start(); put(0x40); stop();   // write, auto increment
+      start();
+      put(0xC0);                    // from grid 1
+      for (int d = 1000; d > 0; d /= 10) put(kFont[n / d % 10]);
+      stop();
+      start(); put(0x8F); stop();   // display on, brightest
+    }
+    }  // namespace
+    VR_APP() {
+      clk.high();
+      dio.high();
+      int n = 0;
+      bool was = false;
+      show(n);
+      for (;;) {
+        const bool down = !key.read();
+        if (down && !was) {
+          n = (n + 1) % 10000;
+          show(n);
+          vr::log::info("count %d", n);
+        }
+        was = down;
+        vr::delay_ms(20);   // a 20 ms poll also rides over contact bounce
+      }
+    }
+# Broken: no ninth clock after each byte (the ACK the TM1637 datasheet asks for), so the chip reads every byte
+# after the first one bit off and the display shows garbage.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin clk{pins::DISP_CLK, vr::OpenDrain};
+  vr::Pin dio{pins::DISP_DIO, vr::OpenDrain};
+  vr::Pin key{pins::KEY, vr::InputPullup};
+  constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};   // bit 0 = a
+  void tick() { vr::delay_us(5); }
+  void start() { dio.low(); tick(); clk.low(); tick(); }   // DIO falls while CLK is high
+  void stop() { dio.low(); tick(); clk.high(); tick(); dio.high(); tick(); }   // DIO rises while CLK is high
+  void put(uint8_t b) {
+    for (int i = 0; i < 8; ++i) {   // least significant bit first, read on CLK rising
+      dio.write(b >> i & 1);
+      tick();
+      clk.high();
+      tick();
+      clk.low();
+    }
+  }
+  void show(int n) {
+    start(); put(0x40); stop();   // write, auto increment
+    start();
+    put(0xC0);                    // from grid 1
+    for (int d = 1000; d > 0; d /= 10) put(kFont[n / d % 10]);
+    stop();
+    start(); put(0x8F); stop();   // display on, brightest
+  }
+  }  // namespace
+  VR_APP() {
+    clk.high();
+    dio.high();
+    int n = 0;
+    bool was = false;
+    show(n);
+    for (;;) {
+      const bool down = !key.read();
+      if (down && !was) {
+        n = (n + 1) % 10000;
+        show(n);
+        vr::log::info("count %d", n);
+      }
+      was = down;
+      vr::delay_ms(20);   // a 20 ms poll also rides over contact bounce
+    }
+  }

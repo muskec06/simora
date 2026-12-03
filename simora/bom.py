@@ -92,6 +92,10 @@ def _multi_items(kind: str, driver: str | None, params: dict) -> list:
         else:
             out.append(("LED", 8, "one on each output QA..QH"))
         return out + [("resistor 330 ohm", 8, "one per output, in series with its LED or segment")]
+    if kind == "tm1637":
+        n = (params or {}).get("digits", 4)
+        return [(f"TM1637 {n}-digit LED display module", 1, "CLK and DIO with pull-ups on the module; check its "
+                 "rating for 3.3 V")]
     if kind in ("tank", "room"):
         return [(f"{kind}: a simulated scene, nothing to buy", 0, "see the notes for the relay or MOSFET its outputs need")]
     return []

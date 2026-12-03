@@ -124,6 +124,11 @@ class LiveSession:
         self._sr_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "shift595"
                         for role, pin in g["pins"].items()}
         self._sr_sent = {}
+        from .tm1637 import Tm1637   # TM1637 display: decoded from CLK and DIO in the engine's order, like the 74HC595
+        self._tm1637 = {g["name"]: Tm1637(g.get("params")) for g in self.gpio.values() if g["type"] == "tm1637"}
+        self._tm_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "tm1637"
+                        for role, pin in g["pins"].items()}
+        self._tm_sent = {}
         from .scenes import Tank
         self._tanks = {g["name"]: Tank(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "tank"}
         self._tank_pin = {g["pins"]["pump"]: g["name"] for g in self.gpio.values() if g["type"] == "tank"}
@@ -148,8 +153,8 @@ class LiveSession:
                       for g in self.gpio.values() if g["type"] == "fan4"}
         self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595")}
-        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin)
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637")}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -169,6 +174,9 @@ class LiveSession:
                     self.inputs.put(("drive", g["pins"][role], 1))
             if g["type"] == "fan4":   # the tach line's pull-up: high while the fan stands
                 self.inputs.put(("drive", g["pins"]["tach"], 1))
+            if g["type"] == "tm1637":   # the module's pull-ups: open-drain CLK and DIO read high when let go
+                for role in ("clk", "dio"):   # (an ACK read gets high: the chip's low is not modelled)
+                    self.inputs.put(("drive", g["pins"][role], 1))
         for name, tank in self._tanks.items():   # the level transmitter's voltage before the firmware starts
             self.inputs.put(("analog", self.gpio[name]["pins"]["level"], tank.volts()))
             self._tank_v[name] = tank.volts()
@@ -705,6 +713,9 @@ class LiveSession:
             if pin in self._sr_pin and prev != level:   # even at the same timestamp), not sorted by pin
                 name, role = self._sr_pin[pin]
                 self._shiftregs[name].edge(at, role, level)
+            if pin in self._tm_pin and prev != level:
+                name, role = self._tm_pin[pin]
+                self._tm1637[name].edge(at, role, level)
         for pin, edges in by_pin.items():   # stepper pins too: the page traces them (a STEP train reads as PWM)
             if len(edges) > EDGES_AS_PWM and is_ws2812(edges):
                 frame = ws2812_frame(edges)
@@ -749,6 +760,12 @@ class LiveSession:
             key = {k: v for k, v in st.items() if k not in ("clocks", "latches")}
             if self._sr_sent.get(name) != key:
                 self._sr_sent[name] = key
+                self.emit({"t": "part", "vt": vt, "name": name, "state": st})
+        for name, tm in self._tm1637.items():   # when a frame changed what the display shows
+            st = tm.state()
+            key = {k: v for k, v in st.items() if k not in ("frames", "bad_frames")}
+            if self._tm_sent.get(name) != key:
+                self._tm_sent[name] = key
                 self.emit({"t": "part", "vt": vt, "name": name, "state": st})
         if self._tach:
             self._schedule_tach(r)
