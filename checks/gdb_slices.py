@@ -1,6 +1,6 @@
-"""Check that a debugger and Simora's time slices do not get in each other's way on QEMU (plan S3-08e).
+"""Check that a debugger and Simora's time slices do not get in each other's way (plan S3-08e).
 
-Drives the QEMU engine and its GDB stub directly (a minimal GDB remote protocol client), so the timing of
+Starts a scenario's board through Simora's runner (QEMU or Renode) and drives the engine's GDB server directly (a minimal GDB remote protocol client), so the timing of
 every case is exact instead of depending on when a person presses Ctrl-C:
 
 1. before GDB's first continue the firmware does not run, even when Simora asks for a slice;
@@ -10,9 +10,10 @@ every case is exact instead of depending on when a person presses Ctrl-C:
 4. Ctrl-C while the CPU runs is answered, and the slice it interrupted ends after GDB continues;
 5. single steps across slice ends are all answered, and the slices still end.
 
-    python checks/gdb_slices.py [firmware.elf]     # default: spikes/i2c-env esp32c3 build
+    python checks/gdb_slices.py [scenario.yaml]    # default: spikes/i2c-env/sim/scenario-esp32c3.yaml
 
-Needs the patched qemu-system-riscv32 (QEMU_RISCV32 or engines/qemu-build.sh) and the firmware built.
+The scenario's steps are not run, only its board and parts; its firmware must be built. QEMU needs Simora's
+patched build (engines/qemu-build.sh).
 """
 import os
 import socket
@@ -25,14 +26,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from simora.engines import qemu  # noqa: E402
+from simora.runner import Run  # noqa: E402
 
 
 class Rsp:
     """Just enough of the GDB remote protocol: packets with acks, the 0x03 interrupt, stop replies."""
 
     def __init__(self, port):
-        for _ in range(50):   # QEMU opens the GDB port a moment after its run control connects
+        for _ in range(1200):   # the engine opens its GDB port during start-up (Renode: after the platform loads)
             try:
                 self.s = socket.create_connection(("127.0.0.1", port), timeout=5)
                 break
@@ -81,14 +82,14 @@ class Rsp:
 class Slice(threading.Thread):
     """One run_for in the background, so the check can watch whether it returns."""
 
-    def __init__(self, engine, seconds):
+    def __init__(self, run, seconds):
         super().__init__(daemon=True)
-        self.engine, self.seconds, self.error = engine, seconds, None
+        self.r, self.seconds, self.error = run, seconds, None
         self.start()
 
     def run(self):
         try:
-            self.engine.run_for(self.seconds)
+            self.r.advance(self.seconds)
         except Exception as e:   # reported by expect()
             self.error = e
 
@@ -111,76 +112,88 @@ def expect(ok, what):
 
 
 def main():
-    elf = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "spikes/i2c-env/.pio/build/esp32c3/firmware.elf"
-    if not elf.exists():
-        sys.exit(f"{elf}: build it first (pio run -e esp32c3)")
+    scenario = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "spikes/i2c-env/sim/scenario-esp32c3.yaml"
     port = free_port()
     os.environ["SIMORA_GDB"] = str(port)
     out = Path(tempfile.mkdtemp(prefix="simora-gdb-"))
-    engine = qemu.Qemu(qemu.riscv_exe(), {"machine": "esp32c3"}, elf, {}, out / "uart.log", out)
+    r = Run(scenario, out)
+    arm = r.board.get("engine") == "renode"
+    pc = "pf" if arm else "p20"   # program counter: ARM r15, RISC-V register 32
+    # the engine waits for a client in its first slice, which Renode's start-up already runs: connect meanwhile
+    box = {}
+    conn = threading.Thread(target=lambda: box.update(rsp=Rsp(port)), daemon=True)
+    conn.start()
+    r.start()
+    engine = r.engine
     try:
-        # the engine waits for a client in its first run_for; connect first
-        rsp = Rsp(port)
+        conn.join(120)
+        rsp = box["rsp"]
         stop = rsp.ask("?")
         expect(stop is not None and stop[0] in "ST", f"GDB attached, stop reply {stop!r}")
 
         # 1. held before the first continue
-        sl = Slice(engine, 0.01)
+        sl = Slice(r, 0.01)
         sl.join(1.0)
         expect(sl.is_alive(), "a slice does not start the firmware before GDB's first continue")
         rsp.send("c")
         sl.join(10)
         expect(not sl.is_alive() and sl.error is None, f"the slice ends after GDB continues ({sl.error})")
+        if arm:   # Renode's stub sends one S05 when the emulation starts with the CPU in GDB's step mode;
+            extra = rsp.packet(0.5)   # real GDB takes it (checked with arm-none-eabi-gdb 8 and 13)
+            expect(extra in (None, "S05"), f"at most Renode's start-up S05 ({extra!r})")
 
         # 2. slice ends are not reported to GDB
         for _ in range(20):
-            engine.run_for(0.005)
-        expect(rsp.packet(0.5) is None, "20 slice ends sent nothing to GDB")
+            r.advance(0.005)
+        extra = rsp.packet(0.5)
+        expect(extra is None, f"20 slice ends sent nothing to GDB ({extra!r})")
 
         # 3. Ctrl-C in the pause between two slices
         rsp.interrupt()
         reply = rsp.packet(2)
-        expect(reply is not None and reply.startswith("T02"), f"Ctrl-C between slices answered ({reply!r})")
-        pc_before = rsp.ask("p20")   # RISC-V pc is register 32
-        sl = Slice(engine, 0.01)
+        expect(reply is not None and reply[:3] in ("T02", "S02"), f"Ctrl-C between slices answered ({reply!r})")
+        pc_before = rsp.ask(pc)   # RISC-V pc is register 32
+        # Renode runs free under GDB (no slices): its clock may be a little ahead of Simora's, so ask for more
+        sl = Slice(r, 0.5)
         sl.join(1.0)
         expect(sl.is_alive(), "the next slice waits while GDB holds the CPU")
-        expect(rsp.ask("p20") == pc_before, "the CPU stood still while held")
+        expect(rsp.ask(pc) == pc_before, "the CPU stood still while held")
         rsp.send("c")
         sl.join(10)
         expect(not sl.is_alive() and sl.error is None, "the slice ends after GDB continues")
         expect(rsp.packet(0.3) is None, "and nothing was reported for it")
 
         # 4. Ctrl-C while the CPU runs a long slice
-        t0, w0 = engine.clock, time.monotonic()
-        sl = Slice(engine, 200.0)   # an idle firmware warps through virtual time: make the slice long
+        t0, w0 = r.vt, time.monotonic()
+        long_s = 5.0 if arm else 200.0   # QEMU warps through an idle firmware's time; Renode runs it at a few x real time
+        sl = Slice(r, long_s)
         time.sleep(0.05)
         running = sl.is_alive()
         rsp.interrupt()
         expect(running, "the slice was still running when Ctrl-C was sent")
         reply = rsp.packet(2)
-        expect(reply is not None and reply.startswith("T02"), f"Ctrl-C during a slice answered ({reply!r})")
+        expect(reply is not None and reply[:3] in ("T02", "S02"), f"Ctrl-C during a slice answered ({reply!r})")
         time.sleep(0.5)
         expect(sl.is_alive(), "the interrupted slice does not end early")
         rsp.send("c")
         sl.join(120)
-        expect(not sl.is_alive() and sl.error is None and engine.clock - t0 >= 200.0,
-               f"it ends at its own end after continue ({engine.clock - t0:.3f} s virtual, "
+        expect(not sl.is_alive() and sl.error is None and r.vt - t0 >= long_s - 1e-6,
+               f"it ends at its own end after continue ({r.vt - t0:.3f} s virtual, "
                f"{time.monotonic() - w0:.1f} s wall)")
 
         # 5. single steps across slice ends: 1 us slices, about 30 instructions each at icount 5
         rsp.interrupt()
         reply = rsp.packet(2)
-        expect(reply is not None and reply.startswith("T02"), "Ctrl-C before stepping")
+        expect(reply is not None and reply[:3] in ("T02", "S02"), "Ctrl-C before stepping")
         answered, slices = 0, 0
-        sl = Slice(engine, 1e-6)
+        sl = Slice(r, 1e-6)
         for _ in range(300):
             reply = rsp.ask("s", timeout=2)
-            if reply and reply.startswith("T05"):
+            if reply and reply[:3] in ("T05", "S05"):
                 answered += 1
             if not sl.is_alive():
                 slices += 1
-                sl = Slice(engine, 1e-6)
+                sl = Slice(r, 1e-6)
         expect(answered == 300, f"300 single steps answered ({answered})")
         expect(slices >= 3, f"slices kept ending while stepping ({slices})")
         rsp.send("c")
@@ -188,6 +201,8 @@ def main():
         expect(not sl.is_alive(), "the last slice ends after continue")
     finally:
         engine.close()
+        for p in list(r.parts.values()) + list(r.spi_buses.values()) + list(r.services.values()):
+            p.close()
     print("FAIL: " + "; ".join(FAILS) if FAILS else "all passed")
     sys.exit(1 if FAILS else 0)
 

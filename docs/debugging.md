@@ -38,15 +38,22 @@ With the C/C++ extension (`cppdbg`), start `simora run ... --gdb 3333` first, th
   continue; the scenario then passes. QEMU's run control needed one change: a debugger's stop no longer counts
   as the end of a time slice (`simora_clock.c`, RUN_STATE_DEBUG; patch 0001).
 - BlackPill on Renode (`spikes/i2c-sht4x-early`): a breakpoint on `main` hits, expressions print, continue; the
-  scenario then passes.
+  scenario then passes (see the Renode note below for stepping).
 - Stepping on QEMU (`next`, `step`, `stepi`, Ctrl-C) works across time slices since 2026-12-03. Before, the
   pause between two slices reached GDB as a SIGINT and Simora then resumed the CPU behind GDB's back; the first
   `next` failed. Now the GDB stub does not report the slice clock's own pauses (`gdb_slice_pause`, patch 0001),
   a Ctrl-C during such a pause is answered at once, and Simora resumes only a CPU it paused itself: while GDB
   holds it (before the first `continue`, at a breakpoint, after Ctrl-C) the next slice waits for GDB.
   `python checks/gdb_slices.py` checks these cases with exact timing (ESP32-C3, a minimal GDB client).
-- Stepping on Renode is not checked. Virtual time stands still while the CPU is stopped, so timeouts in the
-  scenario do not run out while you look.
+- Renode (checked 2026-12-03 with `checks/gdb_slices.py` on the BlackPill and with arm-none-eabi-gdb 8 and 13:
+  breakpoint, `stepi`, `nexti`, `continue`, Ctrl-C): with `--gdb` the emulation runs free and Simora follows its
+  clock (`machine ElapsedVirtualTime`, polled every 2 ms) instead of running it in slices, because every slice
+  end reached Renode's own GDB stub as a stop GDB had not asked for. A step then happens a few ms late (the
+  report's `engine_overshoot_max_s`; 11 ms in `spikes/i2c-sht4x-early`, which passes, and its twin fails).
+  Renode's stub sends one `S05` when the emulation starts; GDB takes it. Known Renode quirk: the first single
+  step after a Ctrl-C answers twice, so a raw protocol client sees its replies one behind.
+- Virtual time stands still while GDB holds the CPU (both engines), so scenario timeouts do not run out while
+  you look.
 
 ## ESP32 notes (same as on hardware)
 

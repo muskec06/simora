@@ -122,7 +122,8 @@
   old output (`new: false`); new twin with a DHT22 fails at step 1.
 - GDB stepping on QEMU across time slices: the slice clock's pauses are no longer reported to GDB (they arrived as
   SIGINT and broke `next`); Ctrl-C between slices is answered; Simora resumes only a CPU it paused itself
-  (patch 0001: `gdbstub/`, `simora_clock.c`). `checks/gdb_slices.py` covers it; `docs/debugging.md`.
+  (patch 0001: `gdbstub/`, `simora_clock.c`). `checks/gdb_slices.py` covers it; `docs/debugging.md`. Renode under GDB runs free and Simora follows its clock
+  (slice ends reached Renode's stub as stops); the same check passes on the BlackPill.
 
 ## Open questions
 

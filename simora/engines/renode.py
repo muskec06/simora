@@ -346,7 +346,7 @@ class Renode:
         # store) keeps what the firmware wrote, as on the chip.
         self.cmd(f'macro reset "sysbus LoadELF @{firmware}"')
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
-        if self.gdb_port:   # Renode's own GDB server; the runner's RunFor slices keep starting the machine
+        if self.gdb_port:   # Renode's own GDB server; run_for then runs the emulation free (_follow)
             self.cmd(f"machine StartGdbServer {self.gdb_port} false")
         if getattr(self, "adc", False) and getattr(self, "family", "f4") == "f4":   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
@@ -591,10 +591,42 @@ class Renode:
             from .gdbwait import wait_for_client
             wait_for_client(self.gdb_port, lambda: self.proc.poll() is not None)
             self.gdb_port_waited = True
-        # with a debugger the guest may sit at a breakpoint for as long as the person looks at it
-        self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=24 * 3600 if getattr(self, "gdb_port", 0) else 120)
+        if getattr(self, "gdb_port", 0):
+            self._follow(self.now + seconds)
+        else:
+            self.cmd(f'emulation RunFor "{seconds:.6f}"', timeout=120)
         self.now += seconds
         self._cap_log()
+
+    # With a debugger the emulation runs free and Simora follows its clock (plan S3-08e). Every RunFor slice
+    # end reached Renode's GDB stub as a stop (S05) that GDB had not asked for, so `next` and Ctrl-C broke;
+    # its stub is part of the Renode binary, so instead of hiding the pause (as in Simora's QEMU patch) there
+    # is no pause. A step then happens up to one poll late (FOLLOW_POLL_S of host time, a few ms of virtual
+    # time). While GDB holds the CPU, Renode's virtual time stands still and so does the scenario.
+    FOLLOW_POLL_S = 0.002
+
+    def virtual_time(self) -> float:
+        out = self.cmd("machine ElapsedVirtualTime")
+        m = re.search(r"TimeElapsed = (\d+):(\d+):([\d.]+)", out)
+        if not m:
+            raise EngineError(f"unexpected answer to ElapsedVirtualTime: {out[:200]!r}")
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+
+    def _follow(self, target: float):
+        if not getattr(self, "_free_running", False):
+            # Started right after GDB connects, as the slices were: the debugger has put the CPU in SingleStep
+            # mode, so nothing runs before its first continue. (Starting later, after that continue, left
+            # GDB's continue without its stop: it returned at once, measured with arm-none-eabi-gdb 8 and 13.)
+            self.cmd("start")
+            self._free_running = True
+        while True:
+            t = self.virtual_time()
+            if t >= target - 1e-9:
+                self.max_overshoot_s = max(getattr(self, "max_overshoot_s", 0.0), t - target)
+                return
+            if self.proc.poll() is not None:
+                raise EngineError(f"Renode exited (code {self.proc.returncode})")
+            time.sleep(self.FOLLOW_POLL_S)
 
     def bus_faults(self) -> dict | None:
         """Firmware accesses to addresses where the board has nothing (a bad pointer, an index past an array):
