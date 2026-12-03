@@ -5,7 +5,8 @@ It speaks the Model Context Protocol's JSON-RPC over stdin/stdout (one message p
     board_info, list_models, driver_api, list_modules, wire, build_and_run (with `actions` that run on the
     device before it stops, and `app_file` to read the app from a file);
   - simora_run (a scenario file -> the report's verdict, failed steps with hints, proof),
-    simora_check (a scenario file -> its problems) and simora_models (the device models and their proof).
+    simora_check (a scenario file -> its problems), simora_models (the device models and their proof) and
+    simora_bom (parts and wiring list).
 Local only: no network listener, no hosted endpoint. Builds and engines write to stdout; the protocol keeps
 its own copy of the real stdout and everything else goes to stderr, so nothing corrupts the messages.
 Register it in Claude Code with:  claude mcp add simora -- env PYTHONPATH=<repo> python -m simora mcp
@@ -47,6 +48,12 @@ def tools() -> list:
         {"name": "simora_models", "description": "Lists the device models: bus, inputs, what is and is not "
          "modelled, and how far each is proven (twin-checked on which engines).",
          "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "simora_bom", "description": "Parts and wiring list for a workbench board and its parts: what to "
+         "buy (with the series resistors, pull-ups and supplies the real circuit needs) and one row per wire, as "
+         "Markdown. Parts as for build_and_run.",
+         "inputSchema": {"type": "object", "properties": {"board": {"type": "string"},
+                                                         "parts": {"type": "array", "items": {"type": "object"}}},
+                         "required": ["board", "parts"]}},
     ]
     return out
 
@@ -56,6 +63,9 @@ def call_tool(name: str, args: dict, work: Path) -> object:
         from .model import catalog
         return [{k: m[k] for k in ("name", "bus", "inputs", "modelled", "not_modelled")} |
                 {"proof": m["proof"]["tier"], "engines": m["proof"]["engines"]} for m in catalog()]
+    if name == "simora_bom":
+        from . import bom
+        return bom.markdown(bom.bill(args["board"], args.get("parts") or []))
     if name == "simora_check":
         from .check import check
         _, _, problems = check(Path(args["scenario"]).resolve())

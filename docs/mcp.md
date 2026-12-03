@@ -21,6 +21,7 @@ Builds and sessions go to `~/.cache/simora/mcp` (`--work` to change it).
 | `simora_run` | runs a scenario file: verdict, failed steps with hints, proof, report path |
 | `simora_check` | checks a scenario file without running it |
 | `simora_models` | the device models, what each models, and how far it is proven |
+| `simora_bom` | parts and wiring list for a board and its parts (Markdown): what to buy, with the resistors, pull-ups and supplies the bench circuit needs, and one row per wire |
 
 Checked end to end (2026-12-03): `build_and_run` of the NTC thermometer on the ESP32-C3 with an NTC input of
 50 C answers "temperature 50.0 C"; build output stays off the protocol stream (`tests/test_mcp.py` checks that

@@ -1,4 +1,5 @@
 # What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Parts and wiring list: WIRING.md (python -m simora bom <board> @spikes/motor/sim/run.json).
 # Wiring (ESP32-C3 DevKitM-1): TB6612FNG module AIN1 GPIO6, AIN2 GPIO7, PWMA GPIO2, STBY and VCC to 3.3 V,
 # AO1/AO2 to a small DC motor (a 3-6 V gear motor), VM to the motor's own supply, GND common with the board.
 # Safety (Toshiba TB6612FNG datasheet): VM at most 15 V (13.5 V recommended), 1.2 A average and 3.2 A peak per

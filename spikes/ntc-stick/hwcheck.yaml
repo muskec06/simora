@@ -1,4 +1,5 @@
 # What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Parts and wiring list: WIRING.md (python -m simora bom <board> @spikes/ntc-stick/sim/run.json).
 # Wiring (ESP32-C3 DevKitM-1, pins from include/pins.h): 10 k NTC (beta 3950) from 3.3 V to GPIO3, 10 k from
 # GPIO3 to GND. KY-023 joystick: +5V pin to 3.3 V (not 5 V: the ADC pins take at most 3.3 V), GND, VRx GPIO0,
 # VRy GPIO1, SW GPIO10. The C3's ADC reads up to about 2.5-2.9 V at 12 dB, so full deflection shows ~80 %.

@@ -41,6 +41,12 @@ def main(argv=None) -> int:
     lv.add_argument("--out", type=Path)
     mc = sub.add_parser("mcp", help="local MCP server on stdio for a coding agent (simora/mcp.py)")
     mc.add_argument("--work", type=Path, help="working folder for builds and sessions (default ~/.cache/simora/mcp)")
+    bm = sub.add_parser("bom", help="parts and wiring list for a workbench board and its parts (CSV, Markdown)")
+    bm.add_argument("board", help="workbench board id, e.g. esp32c3, blackpill")
+    bm.add_argument("parts", help='parts as JSON ([{"name": "lamp", "type": "led"}, ...]) or @file '
+                                  '(a list, or an object with "parts", like a spike\'s sim/run.json)')
+    bm.add_argument("--out", type=Path, help="write BOM.csv, wiring.csv and WIRING.md into this folder")
+    bm.add_argument("--title", default="", help="title of WIRING.md")
     sv = sub.add_parser("serve", help="WebSocket server: one live session per connection (127.0.0.1)")
     sv.add_argument("session", type=Path)
     sv.add_argument("--port", type=int, default=8765)
@@ -100,6 +106,26 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "live":
         return _live(a)
+    if a.cmd == "bom":
+        import json as json_
+        from . import bom
+        text = Path(a.parts[1:]).read_text() if a.parts.startswith("@") else a.parts
+        spec = json_.loads(text)
+        parts = spec.get("parts", []) if isinstance(spec, dict) else spec
+        try:
+            b = bom.bill(a.board, parts)
+        except (KeyError, ValueError) as ex:
+            print(f"error: {ex}", file=sys.stderr)
+            return 2
+        if a.out:
+            a.out.mkdir(parents=True, exist_ok=True)
+            (a.out / "BOM.csv").write_text(bom.items_csv(b))
+            (a.out / "wiring.csv").write_text(bom.wires_csv(b))
+            (a.out / "WIRING.md").write_text(bom.markdown(b, a.title))
+            print(f"wrote {a.out}/BOM.csv, wiring.csv, WIRING.md ({len(b['items'])} items, {len(b['wires'])} wires)")
+        else:
+            print(bom.markdown(b, a.title), end="")
+        return 0
     if a.cmd == "mcp":
         from .mcp import main as mcp_main
         return mcp_main(a.work)

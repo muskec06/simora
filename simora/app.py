@@ -273,8 +273,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         "lcd1602": "{n}: an LCD backpack powered from 5 V may pull SDA/SCL up to 5 V; check its pull-ups or use a level shifter",
     }
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "fan4"):
-        notes.append(f"{n}: a 4-pin fan runs from its own 12 V; PWM at 25 kHz; TACH is open collector (use the pin's "
-                     "pull-up), two pulses a turn; the pulses run on ESP32 boards (QEMU), on STM32 boards TACH stays high")
+        notes.append(f"{n}: a 4-pin fan runs from its own 12 V; PWM at 25 kHz; TACH is open collector (a 10 k pull-up to "
+                     "3V3; the pin's own pull-up is weak), two pulses a turn; the pulses run on ESP32 boards (QEMU), on STM32 boards TACH stays high")
     for g in gpio:
         if g["type"] == "fan":
             notes.append(f"{g['name']}: a 4-pin fan takes the pin on its PWM line (25 kHz) and its own 12 V; a 2-pin "
@@ -864,6 +864,14 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                     put(dict(resolve_parts(m.get("board"), m.get("parts") or []), t="wiring", board=m.get("board")))
                 except (ValueError, KeyError) as ex:
                     put({"t": "error", "error": f"wiring: {ex}"})
+            elif m.get("t") == "bom":   # parts and wiring list (S3-09b) for the page's Save buttons
+                try:
+                    from . import bom
+                    b = bom.bill(m.get("board"), m.get("parts") or [])
+                    put({"t": "bom", "board": m.get("board"), "markdown": bom.markdown(b), "bom_csv": bom.items_csv(b),
+                         "wiring_csv": bom.wires_csv(b), "items": len(b["items"]), "wires": len(b["wires"])})
+                except (ValueError, KeyError) as ex:
+                    put({"t": "error", "error": f"parts list: {ex}"})
             elif m.get("t") == "model":   # the page's model picker: only ids with a key on this server
                 chosen = make_model(str(m.get("id", "")))
                 if chosen:

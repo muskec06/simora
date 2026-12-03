@@ -237,6 +237,7 @@ input[type=range].slider:disabled { opacity: .55; }
 .capctl { display: inline-flex; gap: 6px; align-items: center; }
 .capctl select { height: 26px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); font: 11.5px var(--mono); }
 .capctl .btn { height: 26px; }
+.bomctl { display: inline-flex; gap: 6px; margin-left: 8px; } .bomctl .btn { height: 24px; font-size: 11.5px; }
 .capctl input { height: 26px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); font: 11.5px var(--mono); padding: 0 6px; }
 .signals { flex: 1; min-height: 0; padding: 6px 10px 8px; }
 canvas.sig { width: 100%; height: 100%; display: block; }
@@ -391,7 +392,7 @@ footer .right { margin-left: auto; }
 
   <main class="bench">
     <section class="panel p-stage">
-      <h2>Board <div class="seg hidden" id="viewSeg" style="margin-left:8px"><button data-v="board" class="on">Board</button><button data-v="wiring">Wiring</button></div><span class="count" id="platform"></span></h2>
+      <h2>Board <div class="seg hidden" id="viewSeg" style="margin-left:8px"><button data-v="board" class="on">Board</button><button data-v="wiring">Wiring</button></div><span class="bomctl hidden" id="bomCtl" title="What to buy and how to wire it on the bench, from these parts (python -m simora bom)"><button class="btn" data-bom="md">WIRING.md</button><button class="btn" data-bom="csv">BOM.csv</button></span><span class="count" id="platform"></span></h2>
       <div class="stage">
         <div class="wiring-view hidden" id="wiringView"></div>
         <div class="board-wrap" id="boardWrap">
@@ -1209,6 +1210,7 @@ function connectLive(url) {
     if (m.t === "chat") { chatMsg(m); return; }
     if (m.t === "project") { benchProject(m); return; }
     if (m.t === "wiring") { benchWiring(m); return; }
+    if (m.t === "bom") { benchBom(m); return; }
     if (m.t === "model") { $("modelSel").value = m.id; return; }
     if (m.t === "evals") { evalState(m); return; }
     if (m.t === "eval_progress") { evalProgress(m); return; }
@@ -1313,7 +1315,7 @@ function renderFileTabs() {
   };
 }
 function selectBoard(id, loadTemplate) {
-  bench.board = bench.catalog.boards.find(b => b.id === id); $("boardSel").value = id;
+  bench.board = bench.catalog.boards.find(b => b.id === id); $("boardSel").value = id; $("bomCtl").classList.remove("hidden");
   if (loadTemplate) setCode(bench.board.template);
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
@@ -1381,6 +1383,19 @@ function wiringHtml(w) {
   const chips = w.gpio.filter(g => !MULTI.includes(g.type)).map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? (g.kind ? SIMPLE[g.kind] + " · " + g.role : "driver input") : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin)}</span>`).join("");
   return `<div class="wl">${chips}</div>${(w.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
+}
+// parts and wiring list (S3-09b): the server builds it from the same parts; the page only saves it
+let bomWant = null;
+document.querySelectorAll("[data-bom]").forEach(b => b.onclick = () => {
+  if (!bench.board) return; bomWant = b.dataset.bom; send({ t: "bom", board: bench.board.id, parts: bench.parts || [] });
+});
+function saveText(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function benchBom(m) {
+  if (bomWant === "csv") saveText("BOM.csv", m.bom_csv, "text/csv"); else saveText("WIRING.md", m.markdown, "text/markdown");
+  status(`Parts list: ${m.items} items, ${m.wires} wires`); bomWant = null;
 }
 function benchWiring(m) {
   if (!bench.board || m.board !== bench.board.id) return; bench.wiring = m; const el = $("wiring"); if (el) el.innerHTML = wiringHtml(m);

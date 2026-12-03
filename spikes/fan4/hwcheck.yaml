@@ -1,4 +1,5 @@
 # What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Parts and wiring list: WIRING.md (python -m simora bom <board> @spikes/fan4/sim/run.json).
 # Wiring (ESP32-C3 DevKitM-1, pins from include/pins.h): 4-pin PC fan, pin 1 GND (common with the board),
 # pin 2 +12 V from its own supply, pin 3 tachometer to GPIO3 with a 10 k pull-up to 3.3 V, pin 4 PWM to GPIO10.
 # Intel 4-Wire PWM Controlled Fans specification: 25 kHz PWM, the fan pulls its PWM input up itself (at most

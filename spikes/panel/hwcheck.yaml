@@ -1,4 +1,5 @@
 # What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Parts and wiring list: WIRING.md (python -m simora bom <board> @spikes/panel/sim/run.json).
 # Wiring (BlackPill F411, pins from include/pins.h): encoder A PB2, B PA4, SW PB12, C (or GND) to GND; a KY-040
 # module's + pin to 3.3 V (its pull-ups then go to 3.3 V: PA4 is not 5 V tolerant, STM32F411 datasheet pin
 # table). Common-cathode 7-segment digit: a PB14, b PB15, c PB1, d PB13, e PA8, f PA15, g PB10, dp PB0, each
