@@ -236,16 +236,21 @@ class Qemu:
     def run_for(self, seconds: float):
         # Outputs are tagged with the requested slice end: QEMU stops ~1 ms after it, by an amount that
         # varies between runs while the firmware's behaviour does not. The largest deviation is reported.
-        self.f.write(f"RUN {int(round(seconds * 1e9))}\n")
-        self.f.flush()
-        try:
-            answer = self.f.readline().strip()
-        except socket.timeout:
-            raise EngineError("QEMU did not stop after RUN")
-        if not answer.startswith("STOPPED "):
-            raise EngineError(f"unexpected answer from QEMU run control: {answer!r}")
+        # RUN is relative to where QEMU stopped, so each slice asks for the time up to the slice end on the
+        # session's timeline: the overshoots no longer add up (they did: 0.30 s ahead after 20 s, found by
+        # the fan tachometer's timed pulses landing in QEMU's past).
         target = self.now + seconds
-        self.clock = int(answer.split()[1]) / 1e9   # where QEMU's virtual clock really stopped: the overshoots add up
+        ns = int(round((target - self.clock) * 1e9))
+        if ns > 0:
+            self.f.write(f"RUN {ns}\n")
+            self.f.flush()
+            try:
+                answer = self.f.readline().strip()
+            except socket.timeout:
+                raise EngineError("QEMU did not stop after RUN")
+            if not answer.startswith("STOPPED "):
+                raise EngineError(f"unexpected answer from QEMU run control: {answer!r}")
+            self.clock = int(answer.split()[1]) / 1e9   # where QEMU's virtual clock really stopped
         self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target)
         self.now = target
 
