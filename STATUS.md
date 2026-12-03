@@ -2,7 +2,7 @@
 
 - **Stage:** S3 (product groundwork, local only). S0-S2 done; S3-00, -01, -03, -08 done; S3-02, -04, -04c, -05 in
   progress; S3-06/-07 deferred (Simora stays unpublished for now, decided 2026-12-03).
-- **Next task:** S3-09a voltmeter and oscilloscope on a pin (`docs/plan/S3.md`, from the Velxio review).
+- **Next task:** S3-09b parts and wiring list export (`docs/plan/S3.md`, from the Velxio review; S3-09a done).
 - **Last updated:** 2026-12-03
 
 Keep this file short (it is read at every session start). Per-stage detail goes to `tools/report.py add` and
@@ -37,6 +37,7 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - S3-08: proof tiers, MCP server, JUnit, GDB on both engines (QEMU: slice pauses hidden from GDB in patch 0001;
   Renode: runs free under GDB and Simora follows its clock), `checks/gdb_slices.py`.
 - S3-04c: hardware checklists for the new parts; S3-09 planned from the Velxio review.
+- S3-09a: voltmeter (`probe`/`meter`, `simora/probe.py`) and volt rows in the capture (oscilloscope).
 
 ## Known limits (open, not blocked)
 

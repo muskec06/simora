@@ -82,6 +82,7 @@ def unpack_rows(data: str, width: int, height: int) -> list:
 
 
 CAPTURE_MIN_S, CAPTURE_MAX_S = 0.001, 2.0   # a capture window (virtual seconds)
+MAX_PROBES = 4   # voltmeter probes at once (S3-09a)
 CAPTURE_MAX_EDGES = 50000                  # per pin: a 25 kHz signal for a whole 2 s window
 
 
@@ -172,6 +173,9 @@ class LiveSession:
         self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = self._stub_n = 0
         self._bus_n = {"can": 0, "modbus": 0, "gps": 0}   # industrial services' log positions
         self._capture = None   # a running logic-analyzer capture (capture())
+        self._probes = {}   # pin -> last meter reading sent (probe(); simora/probe.py)
+        self._probe_t0 = 0.0   # start of the slice the meters average over
+        self._probe_pn, self._probe_lv = 0, {}   # pin_events read for the meters, each probed pin's level
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
@@ -198,6 +202,7 @@ class LiveSession:
                           "inputs": spec.get("inputs", {}), "values": r.models[p["name"]].current_inputs(),
                           "fidelity": spec.get("fidelity")})
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
+                "vdd": self.vdd,
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
                 "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()],
                 "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {}),
@@ -433,6 +438,33 @@ class LiveSession:
                                f"({a['access']} at {a['address']}, pc {a['pc']}): on the chip this is a bus fault "
                                "(HardFault) and the program stops. Look for a bad pointer or an index past an array.")
 
+    @property
+    def vdd(self) -> float:
+        """The board's I/O supply in volts (board key `vdd`, 3.3 V on every board so far)."""
+        return float(self.run.board.get("vdd", 3.3))
+
+    def probe(self, pin: str, on: bool = True):
+        """Voltmeter on a pin (S3-09a): after every slice a `meter` message with what the pin read over it,
+        sent when the reading changes; `on: false` takes the probe away."""
+        self.inputs.put(("probe", str(pin), bool(on)))
+
+    def _meters(self, t0: float, t1: float):
+        from .probe import meter
+        r = self.run
+        new = r.pin_events[self._probe_pn:]   # only this slice's edges: pin_events grows all session
+        self._probe_pn = len(r.pin_events)
+        for pin, last in list(self._probes.items()):
+            m = meter(pin, t0, t1, self.vdd, analog=getattr(r.engine, "analog_events", ()), dac=r.dac_events,
+                      pwm=r.pwm_events, edges=new, level=self._probe_lv.get(pin))
+            for p, lv, at, prev in new:
+                if p == pin:
+                    self._probe_lv[pin] = lv
+            m = m or {"pin": pin, "kind": None}
+            key = {k: v for k, v in m.items()}
+            if key != last:
+                self._probes[pin] = key
+                self.emit({"t": "meter", "vt": round(t1, 3), **m})
+
     def capture(self, seconds: float, pins=None):
         """Logic analyzer: every edge of the watched pins (or `pins` of them) for the next `seconds` of
         virtual time, sent at once as a `capture` message; the slice stream still coalesces as usual."""
@@ -522,6 +554,18 @@ class LiveSession:
                 elif kind == "gps":
                     r.services["gps"].set(**a[0])
                     self.emit({"t": "gps", "vt": round(r.vt, 3), "kind": "user_move", **a[0]})
+                elif kind == "probe":
+                    pin, on = a[0], a[1]
+                    if on and pin not in self._probes and len(self._probes) >= MAX_PROBES:
+                        raise ValueError(f"probe: at most {MAX_PROBES} pins at once")
+                    if on:
+                        if pin not in self._probes:   # its level as of the edges the meters have read
+                            self._probe_lv[pin] = next((lv for p, lv, at, prev in reversed(r.pin_events[:self._probe_pn])
+                                                        if p == pin), None)
+                        self._probes.setdefault(pin, None)
+                    else:
+                        self._probes.pop(pin, None)
+                    self.emit({"t": "probe", "vt": round(r.vt, 3), "pin": pin, "on": on})
                 elif kind == "capture":
                     if self._capture:
                         raise ValueError("capture: one is running already")
@@ -584,8 +628,21 @@ class LiveSession:
                     continue
                 edges[pin].append([round(at, 9), level])
         summarized = [p for p in c["pins"] if any(pe[0] == p for pe in r.pwm_events)]
+        # oscilloscope (S3-09a): every pin's DAC and ADC-input voltages in the window, as [at_s, volts] steps
+        # starting with the value at t0, so the page draws volts from the engine's own records
+        def volt_steps(events):
+            out = {}
+            for p, v, at in events:
+                if at <= c["t0"]:
+                    out[p] = [[round(c["t0"], 9), v]]
+                elif at <= c["t1"]:
+                    out.setdefault(p, []).append([round(at, 9), v])
+            return out
+        analog = volt_steps(getattr(r.engine, "analog_events", ()))
+        dac = volt_steps([(p, mv / 1000, at) for p, mv, at in r.dac_events])
         self.emit({"t": "capture", "vt": round(r.vt, 3), "t0": round(c["t0"], 9), "t1": round(c["t1"], 9),
-                   "pins": c["pins"], "start": c["start"], "edges": edges, "truncated": cut,
+                   "pins": c["pins"], "start": c["start"], "edges": edges, "truncated": cut, "vdd": self.vdd,
+                   **({"analog": analog} if analog else {}), **({"dac": dac} if dac else {}),
                    **({"summarized": summarized} if summarized else {})})
 
     # --- state after a slice ---
@@ -754,6 +811,9 @@ class LiveSession:
                     self._screens[name] = key
                     self.emit({"t": "display", "vt": vt, "part": name, "width": m.w, "height": len(rows),
                                "on": bool(m.on), "rows": pack_rows(rows)})
+        if self._probes:
+            self._meters(self._probe_t0, r.vt)
+        self._probe_t0 = r.vt
         self.emit({"t": "tick", "vt": vt, "lag_s": round(r.rt_lag, 3)})
 
     # --- the session ---

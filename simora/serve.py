@@ -42,6 +42,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.gps(**{k: m[k] for k in ("lat", "lon", "alt", "sats") if k in m})
         elif t == "capture":
             sess.capture(m["seconds"], m.get("pins"))
+        elif t == "probe":
+            sess.probe(m["pin"], m.get("on", True))
         elif t == "stop":
             sess.stop()
         elif t == "pause":

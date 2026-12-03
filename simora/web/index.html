@@ -201,6 +201,11 @@ span.auto { color: var(--muted); font-size: 12px; align-self: center; padding: 0
 .meter .bar { height: 6px; border-radius: 3px; background: #262d36; overflow: hidden; }
 .meter .bar i { display: block; height: 100%; background: var(--ch, var(--accent)); width: 0; transition: width .1s; }
 .meter .v { text-align: right; color: var(--text); } .meter .n { color: var(--muted); }
+.vm { display: grid; grid-template-columns: 56px 52px 1fr 22px; gap: 8px; align-items: baseline; font-family: var(--mono); font-size: 12px; margin: 5px 0; }
+.vm .n { color: var(--muted); } .vm .k { color: var(--muted); font-size: 10.5px; }
+.vm .r b { color: var(--text); font-weight: 500; white-space: nowrap; } .vm .r span { color: var(--muted); margin-left: 10px; white-space: nowrap; display: inline-block; }
+.vm button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0; }
+.vm button:hover, .vm button:focus-visible { color: var(--text); }
 /* bus parts (sensors): compact rows with their inputs */
 .rack { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .rack:empty { display: none; }
@@ -232,6 +237,7 @@ input[type=range].slider:disabled { opacity: .55; }
 .capctl { display: inline-flex; gap: 6px; align-items: center; }
 .capctl select { height: 26px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); font: 11.5px var(--mono); }
 .capctl .btn { height: 26px; }
+.capctl input { height: 26px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); font: 11.5px var(--mono); padding: 0 6px; }
 .signals { flex: 1; min-height: 0; padding: 6px 10px 8px; }
 canvas.sig { width: 100%; height: 100%; display: block; }
 .netpane { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
@@ -406,7 +412,10 @@ footer .right { margin-left: auto; }
         <div class="end" id="sigEnd"><span id="sigInfo">last 5 s</span>
           <span class="capctl hidden" id="capCtl" title="Logic analyzer: every edge of the watched pins for a window of device time">
             <select id="capLen"><option value="0.01">10 ms</option><option value="0.1" selected>100 ms</option><option value="0.5">500 ms</option><option value="2">2 s</option></select>
-            <button class="btn" id="capGo">Capture</button></span></div>
+            <button class="btn" id="capGo">Capture</button></span>
+          <span class="capctl hidden" id="probeCtl" title="Voltmeter: mean, RMS, minimum and maximum of a pin over each slice, from the engine's records">
+            <input id="probePin" list="probeList" size="8" placeholder="pin" aria-label="Pin to probe"><datalist id="probeList"></datalist>
+            <button class="btn" id="probeGo">Probe</button></span></div>
       </div>
       <div class="dock-body" data-pane="sig"><div class="signals"><canvas class="sig" id="sig"></canvas></div></div>
       <div class="dock-body netpane hidden" data-pane="net">
@@ -520,7 +529,8 @@ let S;
 function fresh() {
   chanOf = {}; chanN = 0;
   return { hello: null, vt: 0, lag: 0, end: null, uart: [], events: [], pins: {}, pinHist: {}, pwm: {}, leds: {}, dac: {}, dacHist: {},
-           displays: {}, lcds: {}, tfts: {}, inputs: {}, gpart: {}, gin: {}, gpin: {}, outputs: new Set(), released: new Set(), n: 0 };
+           displays: {}, lcds: {}, tfts: {}, inputs: {}, gpart: {}, gin: {}, gpin: {}, outputs: new Set(), released: new Set(), n: 0,
+           probes: {}, analogPins: new Set() };
 }
 S = fresh();
 
@@ -549,13 +559,16 @@ function apply(m) {
     case "pin": S.outputs.add(m.pin); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); delete S.pwm[m.pin]; break;
     case "pwm": S.outputs.add(m.pin); S.pwm[m.pin] = m; S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, "pwm", m.duty_pct, m.hz]); break;
     case "ws2812": S.outputs.add(m.pin); S.leds[m.pin] = m.leds; break;
-    case "dac": S.dac[m.pin] = m.mv; (S.dacHist[m.pin] ||= []).push([m.vt, m.mv]); break;
+    case "dac": if (!(m.pin in S.dac)) probeOption(m.pin); S.dac[m.pin] = m.mv; (S.dacHist[m.pin] ||= []).push([m.vt, m.mv]); break;
     case "display": S.displays[m.part] = m; break;
     case "lcd": S.lcds[m.part] = m; break;
     case "tft": S.tfts[m.part] = m; break;
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; if (!m.by) S.events.push(m); break;   // by: a scene sets it
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
-    case "analog": case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": S.events.push(m); break;
+    case "probe": if (m.on) S.probes[m.pin] ??= null; else delete S.probes[m.pin]; break;
+    case "meter": if (m.pin in S.probes) S.probes[m.pin] = m; break;
+    case "analog": S.analogPins.add(m.pin); probeOption(m.pin); S.events.push(m); break;
+    case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
@@ -710,7 +723,7 @@ function buildDevices() {
   const gparts = S.hello?.gpio_parts || [], gpins = new Set(gparts.map(g => g.pin));
   // traced pins become press buttons only when the session declares no gpio parts (those carry their own controls)
   const inputs = mode === "live" && S.vt >= 1.5 && !gparts.length ? (S.hello?.watch || []).filter(p => !S.outputs.has(p)) : [];
-  const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",");
+  const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",") + "|" + Object.keys(S.probes).sort().join(",");
   if (key === devKey) return; devKey = key;
   const box = $("devices"); box.innerHTML = "";
   if (gparts.length) buildGpioParts(box, gparts);
@@ -743,6 +756,12 @@ function buildDevices() {
   for (const pin of Object.keys(S.leds)) {
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>WS2812</b> strip on ${esc(pin)}<span class="badge">${S.leds[pin].length} LEDs</span></div>
       <div class="strip" id="strip-${esc(pin)}">${S.leds[pin].map(() => '<div class="led"></div>').join("")}</div></div>`);
+  }
+  const probes = Object.keys(S.probes);
+  if (probes.length) {   // voltmeter (S3-09a): readings come from the session's meter messages
+    box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Voltmeter</b> mean · RMS · min–max per slice</div>${probes.map(p =>
+      `<div class="vm" style="--ch:${chan(p)}"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><span class="k" id="vk-${esc(p)}">—</span><span class="r" id="vr-${esc(p)}">waiting</span><button data-unprobe="${esc(p)}" aria-label="Remove the probe on ${esc(p)}" title="Remove">×</button></div>`).join("")}</div>`);
+    box.querySelectorAll("[data-unprobe]").forEach(b => b.onclick = () => send({ t: "probe", pin: b.dataset.unprobe, on: false }));
   }
   const meters = [...Object.keys(S.dac).map(p => ["dac", p]), ...Object.keys(S.pwm).filter(p => !gpins.has(p)).map(p => ["pwm", p])];   // a part's own row shows its PWM
   if (meters.length) {
@@ -945,6 +964,15 @@ function paintDevices() {
   for (const [pin, p] of Object.entries(S.pwm)) {
     const b = $("m-pwm-" + pin), v = $("mv-pwm-" + pin); if (b) b.style.width = p.duty_pct + "%"; if (v) v.textContent = p.duty_pct.toFixed(1) + " %";
   }
+  for (const [pin, m] of Object.entries(S.probes)) {
+    const k = $("vk-" + pin), r = $("vr-" + pin); if (!k || !r) continue;
+    if (!m) continue;
+    if (!m.kind) { k.textContent = "—"; r.textContent = "no signal yet"; continue; }
+    k.textContent = { adc: "ADC in", dac: "DAC", pwm: "PWM", digital: "digital" }[m.kind];
+    const f = m.hz ? (m.hz >= 1000 ? (m.hz / 1000).toFixed(3) + " kHz" : m.hz.toFixed(1) + " Hz") : "";
+    r.innerHTML = `<b>${m.mean_v.toFixed(3)} V</b><span>RMS ${m.rms_v.toFixed(3)}</span><span>${m.min_v.toFixed(2)}–${m.max_v.toFixed(2)} V</span>` +
+      (m.kind === "pwm" ? `<span>${f} ${m.duty_pct.toFixed(1)} %</span>` : "");
+  }
 }
 
 // ---------- signals (logic analyzer) ----------
@@ -1073,6 +1101,10 @@ requestAnimationFrame(frame);
 const CAP = { m: null, a: 0, b: 1 };
 $("capGo").onclick = () => { send({ t: "capture", seconds: +$("capLen").value }); $("capGo").disabled = true; setTimeout(() => $("capGo").disabled = false, 1500); };
 $("capClose").onclick = () => $("capModal").classList.add("hidden");
+$("probeGo").onclick = () => { const p = $("probePin").value.trim(); if (p) send({ t: "probe", pin: p, on: true }); };
+function probeOption(p) {   // the pin picker grows as ADC inputs and DAC outputs show up
+  const l = $("probeList"); if (![...l.options].some(o => o.value === p)) l.insertAdjacentHTML("beforeend", `<option value="${esc(p)}">`);
+}
 function fmtT(s) { const a = Math.abs(s); return a < 1e-12 ? "0" : a >= 1 ? s.toFixed(3) + " s" : a >= 1e-3 ? (s * 1e3).toFixed(3) + " ms" : (s * 1e6).toFixed(2) + " µs"; }
 function capStats(m, p) {   // edges, frequency and duty over whole periods, shortest pulse
   const e = m.edges[p] || [], rise = e.filter(x => x[1] === 1).map(x => x[0]);
@@ -1089,7 +1121,9 @@ function showCapture(m) {
   CAP.m = m; CAP.a = m.t0; CAP.b = m.t1; $("capModal").classList.remove("hidden");
   const total = m.pins.reduce((s, p) => s + (m.edges[p] || []).length, 0);
   $("capInfo").textContent = `${fmtT(m.t1 - m.t0)} from ${m.t0.toFixed(3)} s · ${total} edges` + (m.truncated ? " · truncated" : "");
-  $("capTab").innerHTML = "<tr><th>pin</th><th>edges</th><th>frequency</th><th>duty</th><th>shortest pulse</th><th></th></tr>" + m.pins.map(p => {
+  CAP.volts = [...Object.entries(m.analog || {}).map(([p, v]) => ["ADC in", p, v]), ...Object.entries(m.dac || {}).map(([p, v]) => ["DAC", p, v])];
+  const vrow = ([k, p, v]) => { const ys = v.map(x => x[1]); return `<tr><td>${esc(p)}</td><td>${v.length}</td><td colspan="2">${k}: ${Math.min(...ys).toFixed(3)}–${Math.max(...ys).toFixed(3)} V</td><td>last ${ys[ys.length - 1].toFixed(3)} V</td><td></td></tr>`; };
+  $("capTab").innerHTML = "<tr><th>pin</th><th>edges</th><th>frequency</th><th>duty</th><th>shortest pulse</th><th></th></tr>" + CAP.volts.map(vrow).join("") + m.pins.map(p => {
     const s = capStats(m, p), note = (m.summarized || []).includes(p) ? "PWM reported as duty/period by the model, no edges" : "";
     return `<tr><td>${esc(p)}</td><td>${s.n}</td><td>${s.hz ? (s.hz >= 1000 ? (s.hz / 1000).toFixed(3) + " kHz" : s.hz.toFixed(2) + " Hz") : "—"}</td><td>${s.duty !== null ? s.duty.toFixed(1) + " %" : "—"}</td><td>${s.minp !== null ? fmtT(s.minp) : "—"}</td><td>${note}</td></tr>`;
   }).join("");
@@ -1105,8 +1139,18 @@ function paintCapture() {
   const span = b - a, step = Math.pow(10, Math.floor(Math.log10(span / 6))), st = span / step > 30 ? step * 5 : span / step > 12 ? step * 2 : step;
   ctx.strokeStyle = "#262d36"; ctx.fillStyle = "#646d7a"; ctx.lineWidth = 1;
   for (let g = Math.ceil(a / st) * st; g <= b; g += st) { const xx = Math.round(x(g)) + .5; ctx.beginPath(); ctx.moveTo(xx, 0); ctx.lineTo(xx, H - 16); ctx.stroke(); ctx.fillText(fmtT(g - m.t0), xx + 3, H - 4); }
-  const rh = Math.min(110, (H - 24) / m.pins.length);
-  m.pins.forEach((p, i) => {
+  const vrows = CAP.volts || [], vdd = m.vdd || 3.3, rh = Math.min(110, (H - 24) / (m.pins.length + vrows.length));
+  vrows.forEach(([k, p, v], i) => {   // oscilloscope rows: volts as steps, 0 to VDD
+    const y0 = 8 + i * rh, top = y0 + 6, bot = y0 + rh - 12, y = vv => bot - (bot - top) * Math.max(0, Math.min(1, vv / vdd));
+    ctx.fillStyle = "#949daa"; ctx.fillText(p.replace("GPIO", "IO"), 8, (top + bot) / 2 - 2); ctx.fillText(k, 8, (top + bot) / 2 + 11);
+    ctx.fillStyle = "#646d7a"; ctx.fillText(vdd.toFixed(1) + " V", L - 34, top + 4); ctx.fillText("0", L - 12, bot);
+    let k2 = 0, lv = v[0][1];
+    while (k2 < v.length && v[k2][0] <= a) lv = v[k2++][1];
+    ctx.strokeStyle = chan(p); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x(a), y(lv));
+    for (; k2 < v.length && v[k2][0] <= b; k2++) { const px = x(v[k2][0]); ctx.lineTo(px, y(lv)); lv = v[k2][1]; ctx.lineTo(px, y(lv)); }
+    ctx.lineTo(x(b), y(lv)); ctx.stroke();
+  });
+  m.pins.forEach((p, j) => { const i = j + vrows.length;
     const y0 = 8 + i * rh, hi = y0 + 6, lo = y0 + rh - 12, e = m.edges[p] || [];
     ctx.fillStyle = "#949daa"; ctx.fillText(p.replace("GPIO", "IO"), 8, (hi + lo) / 2 + 4);
     let lv = m.start[p] ?? (e.length ? 1 - e[0][1] : 0), k = 0;
@@ -1494,6 +1538,9 @@ function netBoxes(m) {   // only the boxes this session can use (live: services 
   $("bleBox").classList.toggle("hidden", !(live && sv.includes("ble")));
   devicePage(live && port && local ? `http://127.0.0.1:${port}/` : null);
   $("capCtl").classList.toggle("hidden", !(live && (m.watch || []).length));
+  const probeable = [...new Set([...(m.watch || []), ...(m.gpio_parts || []).flatMap(g => g.pins ? Object.values(g.pins) : [g.pin])])].sort();
+  $("probeList").innerHTML = ""; probeable.forEach(probeOption); if (!$("probePin").value && probeable.length) $("probePin").value = probeable[0];
+  $("probeCtl").classList.toggle("hidden", !live);
   for (const k of ["can", "modbus", "gps"]) $(k + "Box").classList.toggle("hidden", !(live && sv.includes(k)));
   $("mbDevice").innerHTML = (m.modbus_devices || []).map(d => `<option>${esc(d)}</option>`).join("");
   const anyNet = [...document.querySelectorAll(".netpane .tools.net")].some(b => !b.classList.contains("hidden"));

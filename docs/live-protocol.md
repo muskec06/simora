@@ -32,7 +32,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 
 | `t` | Fields | When |
 |---|---|---|
-| `hello` | `protocol`, `engine`, `board`, `platform`, `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity`; `gpio_parts`: `name`, `type`, `pin`, `dir` (out, in, analog), `input`, `params`; `services` (names: `mqtt`, `http`, `ble`, `can`, `modbus`, `gps`, ...), `served` (device ports reachable with `http`), `modbus_devices` (slave names, sessions with `services.modbus`) | first |
+| `hello` | `protocol`, `engine`, `board`, `platform`, `vdd` (the board's I/O supply in volts, board key `vdd`, default 3.3), `slice_s`, `watch` (pins streamed), `parts`: `name`, `model`, `bus`, `inputs` (name: `unit`, `range`), `values` (the inputs now), `fidelity`; `gpio_parts`: `name`, `type`, `pin`, `dir` (out, in, analog), `input`, `params`; `services` (names: `mqtt`, `http`, `ble`, `can`, `modbus`, `gps`, ...), `served` (device ports reachable with `http`), `modbus_devices` (slave names, sessions with `services.modbus`) | first |
 | `uart` | `vt`, `line` | each line the firmware printed |
 | `pin` | `vt` (to the microsecond), `pin`, `level` | each edge of a watched pin, when a slice has 8 edges or fewer on it |
 | `pwm` | `vt`, `pin`, `duty_pct`, `hz`, `level` | a PWM output changed: from the LEDC model directly (QEMU, `pwm_summary`, on in live sessions), or from the edges when a slice has more than 8 |
@@ -47,8 +47,10 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `can` | `vt`, `dir` (`rx`: the device sent it, `tx`: to the device, from a scenario reply or the page), `id`, `ext`, `rtr`, `data` | each frame on the bus (sessions with `services.can`) |
 | `modbus` | `vt`, `device`, `kind` (`read` with `table`, `addr`, `count`; `write` also with `values`; `exception` with `fc`, `code`, `addr`; `crc` with `frame`; `user_set` with `table`, `addr`, `values` for the page's own changes) | each request the device's Modbus master made to a simulated slave (sessions with `services.modbus`) |
 | `gps` | `vt`, `kind` (`tx`: an NMEA sentence to the device, `rx`: a line the device sent, `text`; `user_move` with `lat`, `lon`, ...) | the GPS receiver's traffic (sessions with `services.gps`) |
-| `capture` | `vt`, `t0`, `t1` (the window), `pins`, `start` (each pin's level at `t0`, `null` if never seen), `edges` (pin: `[[t, level], ...]` to the nanosecond), `truncated` (more than 50 000 edges on a pin), optionally `summarized` (pins whose PWM a model reports as duty and period, so without edges: QEMU LEDC) | a `capture` request's window has passed: every edge of those pins in it, not coalesced |
+| `capture` | `vt`, `t0`, `t1` (the window), `pins`, `start` (each pin's level at `t0`, `null` if never seen), `edges` (pin: `[[t, level], ...]` to the nanosecond), `truncated` (more than 50 000 edges on a pin), optionally `summarized` (pins whose PWM a model reports as duty and period, so without edges: QEMU LEDC), `vdd`, and for the oscilloscope `analog` and `dac` (pin: `[[t, volts], ...]` steps, the first one the value at `t0`; any pin with an ADC input or DAC output in the window) | a `capture` request's window has passed: every edge of those pins in it, not coalesced |
 | `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
+| `probe` | `vt`, `pin`, `on` | a voltmeter probe was put on or taken off a pin |
+| `meter` | `vt`, `pin`, `kind` (`adc`: a voltage put on an ADC input; `dac`; `pwm`; `digital`; `null`: nothing known about the pin yet), `v` (the value at the slice's end; not for `pwm`), `mean_v`, `rms_v`, `min_v`, `max_v` over the slice, for `pwm` also `hz` and `duty_pct` (whole periods only) | after a slice, for each probed pin whose reading changed (mV, 0.1 %, 0.1 Hz); from the engine's records, `simora/probe.py` |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
 | `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
 | `paused`, `resumed` | `vt` | the session stopped or started advancing (virtual time stands still while paused) |
@@ -71,6 +73,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `can` | `frame`: `id`, `data` (0..8 bytes), `ext` (29-bit id), `rtr` | the page as another CAN node: one frame onto the bus; an id out of range or a controller not yet on the bus is an `error` |
 | `modbus` | `device`, `table` (`coils`, `discrete`, `holding`, `input`), `start`, `values` | changes a simulated slave's registers or bits (what a meter measures) |
 | `gps` | `lat`, `lon`, `alt`, `sats` (any of them) | moves the simulated GPS receiver; the next fix carries it |
+| `probe` | `pin`, `on` (default true) | voltmeter on a pin (S3-09a): `meter` messages after every slice whose reading changed; at most 4 pins; `on: false` removes it |
 | `capture` | `seconds` (0.001 to 2), optionally `pins` (default: every watched pin) | logic analyzer: collects every edge of the pins for that much virtual time, then sends one `capture`; one at a time; only watched pins (`--watch`) |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |

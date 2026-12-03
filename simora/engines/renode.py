@@ -513,11 +513,19 @@ class Renode:
             if ua is None:
                 raise EngineError(f"{name}: no ADC input on this board")
             self.cmd(f"sysbus.adc{ua[0]} SetVoltage {int(round(float(volts) * 1000000))} {ua[1]}")   # IMXRT_ADC takes microvolts
+            self._analog_log(name, volts)
             return
         ch = adc_channel(name, getattr(self, "family", "f4"))
         if ch is None or not getattr(self, "adc", False):
             raise EngineError(f"{name}: no ADC input on this board")
         self.cmd(f"sysbus.adc1 SetChannelVoltage {ch} {float(volts):.6f}")
+        self._analog_log(name, volts)
+
+    def _analog_log(self, name: str, volts: float):
+        """(pin, volts, at_s) put on ADC inputs, for the voltmeter (simora/probe.py)."""
+        if not hasattr(self, "analog_events"):
+            self.analog_events = []
+        self.analog_events.append((name, float(volts), round(getattr(self, "now", 0.0), 9)))
 
     def arm_wave(self, name: str, f: dict):
         """A DHT-style frame on a pin sensor's pin (PinParts.cs, ArmWave); as QemuEngine.arm_wave."""

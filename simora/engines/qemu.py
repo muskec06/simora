@@ -233,6 +233,7 @@ class Qemu:
         r = subprocess.run([exe, "--version"], capture_output=True, text=True)
         self.version = (r.stdout.splitlines() or ["qemu"])[0] + (f", icount shift {icount} sleep {sleep}" if icount != "off" else "")
         self.now = 0.0
+        self.analog_events = []   # (pin, volts, at_s) put on ADC inputs (simora/probe.py)
         self.clock = 0.0   # QEMU's own virtual time at the last stop (timed inputs must land after it)
         self.max_overshoot_s = 0.0
 
@@ -374,6 +375,7 @@ class Qemu:
             raise EngineError(f"QEMU did not take the voltage of {name}")
         if self._refused:
             raise EngineError(f"QEMU refused the voltage of {name}")
+        self.analog_events.append((name, float(volts), round(self.now, 9)))   # the voltmeter's ADC record
 
     def read_pwm(self) -> list:
         """(pin, duty %, Hz, at_s) of PWM outputs that changed, when the board sets pwm_summary."""

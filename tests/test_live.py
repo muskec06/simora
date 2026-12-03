@@ -227,8 +227,46 @@ def _capture_session(watch=("PB10", "PB6")):
     s.inputs, s._capture, sent = queue.Queue(), None, []
     s.emit = sent.append
     s.run = type("R", (), {"vt": 1.0, "watch": list(watch), "pin_level": {"PB6": 0}, "pin_events": [],
-                           "pwm_events": []})()
+                           "pwm_events": [], "dac_events": [], "board": {},
+                           "engine": type("E", (), {"analog_events": []})()})()
+    s._probes, s._probe_pn, s._probe_lv = {}, 0, {}
     return s, sent
+
+
+def test_capture_carries_adc_and_dac_volts_for_the_scope():
+    from simora.live import LiveSession
+    s, sent = _capture_session()
+    s.run.engine.analog_events += [("PA1", 1.65, 0.5), ("PA1", 3.3, 1.05), ("PA1", 0.0, 1.5)]
+    s.run.dac_events += [("GPIO25", 1200, 1.02)]
+    LiveSession.capture(s, 0.1)
+    s._apply_inputs()
+    s.run.vt = 1.1
+    s._send_capture()
+    m = sent[-1]
+    assert m["vdd"] == 3.3 and m["analog"] == {"PA1": [[1.0, 1.65], [1.05, 3.3]]}   # value at t0, then the step
+    assert m["dac"] == {"GPIO25": [[1.02, 1.2]]}
+
+
+def test_probe_sends_a_meter_only_when_the_reading_changes():
+    from simora.live import LiveSession
+    s, sent = _capture_session()
+    s.run.engine.analog_events.append(("PA1", 1.65, 0.2))
+    LiveSession.probe(s, "PA1")
+    s._apply_inputs()
+    assert sent[-1] == {"t": "probe", "vt": 1.0, "pin": "PA1", "on": True}
+    s._meters(1.0, 1.1)
+    s._meters(1.1, 1.2)   # same reading: nothing new
+    meters = [m for m in sent if m["t"] == "meter"]
+    assert len(meters) == 1 and meters[0]["kind"] == "adc" and meters[0]["mean_v"] == 1.65
+    LiveSession.probe(s, "PA1", False)
+    s._apply_inputs()
+    assert s._probes == {} and sent[-1]["on"] is False
+    for k in range(5):   # the limit
+        LiveSession.probe(s, f"PA{k}")
+    errors = []
+    s.emit = lambda m: errors.append(m) if m["t"] == "error" else None
+    s._apply_inputs()
+    assert len(s._probes) == 4 and "at most 4" in errors[0]["error"]
 
 
 def test_capture_sends_every_edge_of_its_window():
