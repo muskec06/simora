@@ -64,18 +64,19 @@ def main(names) -> int:
                 env = Path(f).parts[-2]
                 if (ex, env) not in built:
                     ini = (ex / "platformio.ini").read_text() if (ex / "platformio.ini").exists() else ""
-                    if f"[env:{env}]" in ini:
+                    # the scenario's own "Build first: python -m simora build ..." line wins (a --base build is a
+                    # few MB; pio run of an ESP-IDF env is ~150 MB), then pio run of the env, then an existing file
+                    cmd = next((m.group(1) for p in (scen, twin) for line in p.read_text().splitlines()[:5]
+                                if line.startswith("#") and (m := re.search(r"Build first:\s*python -m simora (build .+)$", line))
+                                and Path(m.group(1).split("--out", 1)[-1].strip().split()[0]).name == env), None)
+                    if cmd:
+                        subprocess.run([sys.executable, "-m", "simora", *cmd.split()], cwd=ROOT, check=True,
+                                       stdout=subprocess.DEVNULL)
+                    elif f"[env:{env}]" in ini:
                         subprocess.run(["pio", "run", "-s", "-e", env], cwd=ex, check=True)
-                    else:   # built by `simora build ... --out`: rebuild it with the scenario's own "Build first:" line,
-                        # so a regression never runs a stale binary (spi-tft/blackpill-early was a week old)
-                        cmd = next((m.group(1) for p in (scen, twin) for line in p.read_text().splitlines()[:5]
-                                    if line.startswith("#") and (m := re.search(r"Build first:\s*python -m simora (build .+)$", line))), None)
-                        if cmd:
-                            subprocess.run([sys.executable, "-m", "simora", *cmd.split()], cwd=ROOT, check=True,
-                                           stdout=subprocess.DEVNULL)
-                        elif not (sim / f).resolve().exists():
-                            print(f"FAIL {ex.name}/{scen.stem}: {f} is not built and {env} is no env of platformio.ini")
-                            failures.append(f"{ex.name}/{scen.stem}")
+                    elif not (sim / f).resolve().exists():
+                        print(f"FAIL {ex.name}/{scen.stem}: {f} is not built and {env} is no env of platformio.ini")
+                        failures.append(f"{ex.name}/{scen.stem}")
                     built.add((ex, env))
             m = re.search(r"at step (\d+)", twin.read_text().splitlines()[0])
             step = int(m.group(1)) if m else None   # a twin without the note only has to fail
