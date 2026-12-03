@@ -35,3 +35,12 @@ def test_the_catalog_states_every_models_proof():
     assert all(m["proof"]["tier"] in ("modelled", "twin", "hardware") for m in cat)
     twins = [m for m in cat if m["proof"]["tier"] == "twin"]
     assert len(twins) >= 30 and all(m["proof"]["engines"] and m["proof"]["by"] for m in twins)
+
+
+def test_a_report_says_what_its_pass_cannot_vouch_for():
+    from simora.runner import run_proof
+    M = lambda name, strict=True, hw=None: type("M", (), {"strict": strict, "spec": {
+        "name": name, **({"fidelity": {"hardware": hw}} if hw else {})}})()
+    assert run_proof({"env": M("sht3x")}) == {"proven": True}
+    p = run_proof({"env": M("sht3x", strict=False), "tft": M("ili9341"), "x": M("nosuch", hw={"board": "b"})})
+    assert p == {"proven": False, "lenient": ["env"], "unchecked": {"tft": "ili9341"}}

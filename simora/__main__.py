@@ -119,6 +119,12 @@ def main(argv=None) -> int:
         print(f"{mark} {s['n']:2d} {s['step']}" + (f"  @{s['at_s']} s" if "at_s" in s else ""))
         if s["result"] == "fail":
             print(f"          hint: {s['hint']}")
+    pf = report.get("proof") or {}
+    if pf and not pf.get("proven"):   # the verdict stands; this says what it cannot vouch for
+        why = ([f"lenient: {', '.join(pf['lenient'])}"] if pf.get("lenient") else []) + \
+              ([f"no twin-checked model: {', '.join(f'{k} ({v})' for k, v in pf['unchecked'].items())}"]
+               if pf.get("unchecked") else [])
+        print("not proven: " + "; ".join(why))
     if report["result"] == "error":
         for p in report.get("problems") or [report.get("error")]:
             print("error:", p, file=sys.stderr)

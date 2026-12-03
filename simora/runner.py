@@ -1053,6 +1053,19 @@ def _describe(st: dict) -> str:
     return str(st)
 
 
+def run_proof(models: dict) -> dict:
+    """What a pass of this run cannot vouch for (plan S3-08b): parts whose model ran lenient (no measurement
+    times, no early-read refusals) and parts whose model no scenario with a failing twin has checked
+    (simora/proof.py). The verdict stays pass or fail; proven says whether nothing is missing."""
+    from .proof import evidence
+    ev = evidence()
+    lenient = sorted(k for k, m in models.items() if not getattr(m, "strict", True))
+    unchecked = sorted(k for k, m in models.items() if m.spec.get("name") not in ev
+                       and not (m.spec.get("fidelity") or {}).get("hardware"))
+    return {"proven": not lenient and not unchecked, **({"lenient": lenient} if lenient else {}),
+            **({"unchecked": {k: models[k].spec.get("name") for k in unchecked}} if unchecked else {})}
+
+
 def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     wall = time.time()
     try:
@@ -1086,6 +1099,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     report.update(engine=getattr(r, "engine_version", None), **({"displays": displays} if displays else {}), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
                   models={k: m.spec.get("version") for k, m in r.models.items()},
+                  proof=run_proof(r.models),
                   **({"timing_violations": tv} if (tv := {k: m.dropped for k, m in r.models.items()
                                                           if getattr(m, "dropped", 0)}) else {}),
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}

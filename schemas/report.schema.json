@@ -72,6 +72,16 @@
         ]
       }
     },
+    "proof": {
+      "type": "object",
+      "description": "what a pass cannot vouch for (simora/proof.py): parts run lenient, parts whose model no scenario with a failing twin has checked; proven is true when neither",
+      "required": ["proven"],
+      "properties": {
+        "proven": {"type": "boolean"},
+        "lenient": {"type": "array", "items": {"type": "string"}},
+        "unchecked": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
     "uart_tail": {
       "type": "array",
       "items": {
