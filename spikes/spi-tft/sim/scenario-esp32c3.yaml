@@ -1,4 +1,4 @@
-# ST7789 240 x 240 on spi2, CS GPIO10, D/C GPIO2. Build first, see src/app.cpp.
+# ST7789 240 x 240 on spi2, CS GPIO10, D/C GPIO2. Build first: python -m simora build spikes/spi-tft -e esp32c3 --base --out spikes/spi-tft/.pio/build/esp32c3
 board:
   name: esp32c3-spi-tft
   engine: qemu

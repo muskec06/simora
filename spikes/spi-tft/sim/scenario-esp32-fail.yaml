@@ -1,5 +1,5 @@
 # Twin that must FAIL at step 4 (two 40 x 40 squares light 3200 pixels, never 3201).
-# ST7789 240 x 240 on spi3, CS GPIO5, D/C GPIO2. Build first, see src/app.cpp.
+# ST7789 240 x 240 on spi3, CS GPIO5, D/C GPIO2. Build first: python -m simora build spikes/spi-tft -e esp32 --base --out spikes/spi-tft/.pio/build/esp32
 board:
   name: esp32-spi-tft
   engine: qemu

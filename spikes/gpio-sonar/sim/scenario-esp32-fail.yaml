@@ -1,5 +1,5 @@
 # Twin that must FAIL at step 3 (12.5 cm never reads 13.5).
-# HC-SR04: trigger GPIO4, echo GPIO5. Build first, see src/app.cpp.
+# HC-SR04: trigger GPIO4, echo GPIO5. Build first: python -m simora build spikes/gpio-sonar -e esp32 --base --out spikes/gpio-sonar/.pio/build/esp32
 board:
   name: esp32-gpio-sonar
   engine: qemu

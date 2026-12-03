@@ -1,4 +1,4 @@
-# HC-SR04: trigger GPIO4, echo GPIO5. Build first, see src/app.cpp.
+# HC-SR04: trigger GPIO4, echo GPIO5. Build first: python -m simora build spikes/gpio-sonar -e esp32c3 --base --out spikes/gpio-sonar/.pio/build/esp32c3
 board:
   name: esp32c3-gpio-sonar
   engine: qemu

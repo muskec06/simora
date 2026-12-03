@@ -1,4 +1,4 @@
-# DS18B20 on GPIO4 (1-Wire). Build first, see src/app.cpp.
+# DS18B20 on GPIO4 (1-Wire). Build first: python -m simora build spikes/gpio-ds18b20 -e esp32c3 --base --out spikes/gpio-ds18b20/.pio/build/esp32c3
 board:
   name: esp32c3-gpio-ds18b20
   engine: qemu

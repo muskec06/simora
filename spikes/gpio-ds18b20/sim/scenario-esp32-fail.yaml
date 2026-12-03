@@ -1,5 +1,5 @@
 # Twin that must FAIL at step 4 (the reading is -10.06, never -10.25).
-# DS18B20 on GPIO4 (1-Wire). Build first, see src/app.cpp.
+# DS18B20 on GPIO4 (1-Wire). Build first: python -m simora build spikes/gpio-ds18b20 -e esp32 --base --out spikes/gpio-ds18b20/.pio/build/esp32
 board:
   name: esp32-gpio-ds18b20
   engine: qemu

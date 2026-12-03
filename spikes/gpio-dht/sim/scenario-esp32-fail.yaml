@@ -1,5 +1,5 @@
 # Twin that must FAIL at step 4 (the humidity never reads 18 %).
-# DHT22 on GPIO4, DHT11 on GPIO5 (single wire, pull-up). Build first, see src/app.cpp.
+# DHT22 on GPIO4, DHT11 on GPIO5 (single wire, pull-up). Build first: python -m simora build spikes/gpio-dht -e esp32 --base --out spikes/gpio-dht/.pio/build/esp32
 board:
   name: esp32-gpio-dht
   engine: qemu
