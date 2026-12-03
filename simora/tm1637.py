@@ -9,11 +9,11 @@
   segment byte:     bit 0..6 = a..g, bit 7 = the grid's decimal point (on many 4-digit clock modules the
                     second grid's bit 7 is wired to the colon instead)
 
-The firmware's CLK and DIO levels arrive in the engine's order, like the 74HC595's. The ACK is not answered:
-the simulator puts no level on DIO, so a firmware that reads the ACK reads the pull-up (high, no ACK) and must
-not stop on it; one that does not release DIO for the ninth clock is decoded one bit off and shows garbage, as a
-real chip would. Not modelled: key scan reads (data command b1 = 1), test mode, timing (the datasheet's clock
-limit is far above what QEMU and Renode produce).
+The firmware's CLK and DIO levels arrive in the engine's order, like the 74HC595's. The engines answer the ACK
+(QEMU patch 0004 `tm_ack`, PinParts.cs `ArmTm1637`): DIO low from the eighth to the ninth falling clock of every
+byte, so a firmware that reads it sees the chip acknowledge; one that does not release DIO for the ninth clock is
+decoded one bit off and shows garbage, as a real chip would. Not modelled: key scan reads (data command b1 = 1),
+test mode, timing (the datasheet's clock limit is far above what QEMU and Renode produce).
 """
 from .panel import FONT
 

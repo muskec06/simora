@@ -311,6 +311,12 @@ class Run:
             elif "echo" in pin:
                 self.engine.drive(pin["echo"], 0)   # echo output idles low
             self._arm(part, pin)                    # (an HX711 puts DOUT high itself when armed)
+        for g in self.board.get("gpio_parts", []):   # a TM1637 module: pull-ups on both lines, the chip's ACK
+            if g.get("type") == "tm1637":            # armed before the firmware's first frame (simora/tm1637.py)
+                for role in ("clk", "dio"):
+                    self.engine.drive(g["pins"][role], 1)
+                if hasattr(self.engine, "arm_tm1637"):
+                    self.engine.arm_tm1637(g["pins"]["clk"], g["pins"]["dio"])
         for part, line, pin in self.wired:   # the level the model holds at power-up
             self.models[part].line_changes()
             self.engine.drive(pin, self.models[part].lines.get(line, 0))

@@ -5,12 +5,14 @@ scenario names (pio run -e <env> in the example), run the scenario (must pass) a
 the step its first comment line names: "... at step N"). Engines are taken from the board; scenarios for an
 engine that is not set up (RENODE, QEMU_XTENSA) are skipped and listed.
 
-    VERINO_DIR=../verino RENODE=... QEMU_XTENSA=... python3 checks/verino_examples.py [name ...]
-Spikes build against VERINO_DIR and VERINO_DRIVERS_DIR (default: ../verino-drivers).
+    VERINO_DIR=../verino RENODE=... QEMU_XTENSA=... python3 checks/verino_examples.py [--slim] [name ...]
+Spikes build against VERINO_DIR and VERINO_DRIVERS_DIR (default: ../verino-drivers). --slim keeps only the
+flash images and ELF of each ESP-IDF build once its example is done (a full run fills a small disk otherwise).
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +20,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+slim = False
 ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA"}
 
 
@@ -87,6 +90,11 @@ def main(names) -> int:
                   f" at step {bad_step} (expected {step if step is not None else "any"})")
             if not ok:
                 failures.append(label)
+        if slim:   # the example is done: keep each ESP-IDF build's flash images and ELF, drop the rest
+            for d in (ex / ".pio" / "build").glob("esp*"):
+                for x in d.iterdir():
+                    if not (x.suffix == ".bin" or x.name == "firmware.elf"):
+                        shutil.rmtree(x) if x.is_dir() else x.unlink()
     for s in skipped:
         print(f"skip {s}")
     print("example scenarios:", "PASS" if not failures else f"FAIL {failures}")
@@ -94,4 +102,6 @@ def main(names) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    args = sys.argv[1:]
+    slim = "--slim" in args   # ESP-IDF builds take 150-500 MB each; --slim drops them after each example
+    sys.exit(main([a for a in args if a != "--slim"]))

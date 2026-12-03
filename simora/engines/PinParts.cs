@@ -116,6 +116,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // TM1637 (Titan Micro datasheet), as tm_ack in the QEMU patch: from the firmware's levels of inputs clk and
+        // dio, DIO falling with CLK high starts a frame and rising stops it; the chip pulls dio low at the falling
+        // edge of every 8th clock and lets it go at the 9th (ACK). The CLK fall after the start is not a clock.
+        public void ArmTm1637(int clk, int dio)
+        {
+            lock(sync)
+            {
+                var t = pins[clk];
+                t.TmArmed = dio >= 0;
+                t.TmDio = dio;
+                t.TmFrame = false;
+                t.TmClocks = 0;
+                t.TmClkWas = t.Out;
+                t.TmDioWas = dio < 0 ? -1 : pins[dio].Out;
+                if(dio >= 0)
+                {
+                    pins[dio].TmClk = clk;
+                }
+            }
+        }
+
         // DS18B20 (Maxim datasheet), as ow_edge in the QEMU patch: reset and presence, read/skip/match ROM,
         // convert T (93.75..750 ms when strict), read and write scratchpad; temp in 1/16 C.
         public void ArmOneWire(int i, string rom, int temp, int th, int tl, int cfg, bool strict)
@@ -181,6 +202,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 lock(sync)
                 {
                     pins[i].Output = ((value >> (2 * pin)) & 3) == 1 ? 1 : 0;
+                    if(pins[i].Output == 1)   // ODR written while the pin was an input reached no connection:
+                    {                          // take it from the port (an open-drain pin is set high before)
+                        pins[i].Odr = (int)((machine.SystemBus.ReadDoubleWord(b + 0x14) >> pin) & 1);
+                    }
                     Update(i);
                 }
             });
@@ -229,6 +254,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             var was = p.Out;
             p.Out = level;
+            var tm = p.TmArmed ? number : p.TmClk;   // a TM1637's clk or dio: every level, the first one too
+            if(tm >= 0 && pins[tm].TmArmed)
+            {
+                TmAck(pins[tm], Now());
+            }
             if(was < 0)
             {
                 return;
@@ -239,6 +269,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             EchoEdge(p, high, now);
             OwEdge(number, p, high, now);
             HxEdge(p, high, now);
+        }
+
+        private void TmAck(Pin t, long now)
+        {
+            var clk = t.Out;   // t is the clk input
+            var dio = pins[t.TmDio].Out;
+            if(clk < 0 || dio < 0 || t.TmClkWas < 0 || t.TmDioWas < 0)   // a line's level not known yet
+            {
+            }
+            else if(dio != t.TmDioWas && clk == 1 && t.TmClkWas == 1)   // start or stop
+            {
+                t.TmFrame = dio == 0;
+                t.TmClocks = -1;
+                if(!t.TmFrame)
+                {
+                    HxSched(t.TmDio, true, now + 100, false, -1);
+                }
+            }
+            else if(t.TmFrame && t.TmClkWas == 1 && clk == 0)
+            {
+                t.TmClocks = (t.TmClocks + 1) % 9;
+                if(t.TmClocks == 8 || t.TmClocks == 0)
+                {
+                    HxSched(t.TmDio, t.TmClocks != 8, now + 100, false, -1);
+                }
+            }
+            t.TmClkWas = clk;
+            t.TmDioWas = dio;
         }
 
         // Called with the lock held: replaces the pending levels of pin with level at `at` and level2 at at2 (>= 0).
@@ -606,7 +664,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private class Pin
         {
             public int Out = -1, Odr = -1, Output = -1, Line = 1, PortPin;
-            public bool WaveArmed, EchoArmed, OwArmed, Strict, HxArmed;
+            public bool WaveArmed, EchoArmed, OwArmed, Strict, HxArmed, TmArmed, TmFrame;
+            public int TmDio = -1, TmClk = -1, TmClocks, TmClkWas = 1, TmDioWas = 1;
             public int HxDout, HxPulses, HxGain;
             public long HxPeriod, HxSettle, HxT0, HxReady;
             public int[] HxCode = new int[3];

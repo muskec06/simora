@@ -1,0 +1,96 @@
+Simora: the ACK of a TM1637 LED driver on a CLK/DIO pin pair (hw/gpio/esp32_gpio.c, tm_ack), ESP32, ESP32-S3 and
+ESP32-C3; a driven pin reports its line also when another device pulls it (open drain). Applied after 0001-0003 by
+simora/engines/qemu-build.sh. GPL-2.0-or-later, as QEMU.
+
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+index 177d243..0b60ed4 100644
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -524,6 +524,37 @@ static void hx_edge(Esp32GpioState *s, int i, bool was_high, bool now_high)
+     hx_sched(s, h->dout, 1, now + t2, 0, h->ready_at);   /* the 25th pulse sets DOUT high */
+ }
+ 
++/* Simora: the ACK of a TM1637 LED driver (Titan Micro TM1637 datasheet). From the firmware's own levels of CLK and
++ * DIO: DIO falling while CLK is high starts a frame, DIO rising while CLK is high stops it; within a frame the chip
++ * pulls DIO low at the falling edge of every eighth clock and lets it go at the falling edge of the ninth (the ACK);
++ * the CLK fall that follows the start is not a clock of the first byte.
++ * The display itself is decoded by Simora from the same pin changes (simora/tm1637.py). */
++static void tm_ack(Esp32GpioState *s)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    for (int i = 0; i < NPINS; i++) {
++        __typeof__(s->tm[0]) *t = &s->tm[i];
++        if (!t->armed) {
++            continue;
++        }
++        int clk = (int)((s->out >> i) & 1), dio = (int)((s->out >> t->dio) & 1);
++        if (dio != t->dio_was && clk && t->clk_was) {   /* start or stop */
++            t->frame = !dio;
++            t->clocks = -1;   /* the start's own CLK fall comes first, before the first bit */
++            if (!t->frame) {
++                hx_sched(s, t->dio, 1, now + 100, 0, -1);
++            }
++        } else if (t->frame && t->clk_was && !clk) {   /* a falling clock edge within a frame */
++            t->clocks = (t->clocks + 1) % 9;
++            if (t->clocks == 8 || t->clocks == 0) {    /* after the 8th: ACK low; after the 9th: released */
++                hx_sched(s, t->dio, t->clocks == 8 ? 0 : 1, now + 100, 0, -1);
++                tz_rr_fine_until = MAX(tz_rr_fine_until, now + SCALE_MS);
++            }
++        }
++        t->clk_was = clk, t->dio_was = dio;
++    }
++}
++
+ /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
+ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
+ {
+@@ -550,10 +581,14 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
+         echo_check(s, i, was_driven && ((old_out >> i) & 1), driven && ((s->out >> i) & 1));
+         ow_edge(s, i, was_driven && !((old_out >> i) & 1), driven && !((s->out >> i) & 1));
+         hx_edge(s, i, was_driven && ((old_out >> i) & 1), driven && ((s->out >> i) & 1));
+-        if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1))) {
++        /* a driven pin reports its line: an open-drain pin also when another device pulls it (a TM1637 ACK) */
++        if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1) || now != before[i])) {
+             report(s, i, now);
+         }
+     }
++    if (out != old_out) {
++        tm_ack(s);
++    }
+     apply_levels(s);
+     update_irq(s);
+     if (s->regs) {
+@@ -790,6 +825,20 @@ static void tz_read(void *opaque, const uint8_t *buf, int size)
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(hok ? "A\n" : "E\n"), 2);
+             continue;
+         }
++        /* "K <clk> <dio>": answers a TM1637's ACK on dio (see tm_ack); "K <clk>" disarms. */
++        if (s->line[0] == 'K') {
++            int kc = -1, kd = -1;
++            int nk = sscanf(s->line, "K %d %d", &kc, &kd);
++            bool kok = kc >= 0 && kc < NPINS && (nk == 1 || (nk == 2 && kd >= 0 && kd < NPINS && kd != kc));
++            if (kok) {
++                __typeof__(s->tm[0]) *t = &s->tm[kc];
++                t->armed = nk == 2;
++                t->dio = kd, t->frame = false, t->clocks = 0;
++                t->clk_was = (int)((s->out >> kc) & 1), t->dio_was = kd >= 0 ? (int)((s->out >> kd) & 1) : 1;
++            }
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(kok ? "A\n" : "E\n"), 2);
++            continue;
++        }
+         /* "O <pin> <rom hex16> <temp 1/16 C> <th> <tl> <cfg> <strict>": arms or updates a DS18B20 on pin. The
+          * first arm sets the scratchpad to its power-up state (85 C, TH, TL, configuration, FFh 0Ch 10h);
+          * later lines change only what the next conversion measures. "O <pin>" disarms. */
+diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
+index acab86e..5d97d55 100644
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -41,6 +41,8 @@ typedef struct Esp32GpioState {
+              int64_t wait, resp_low, resp_high, bit_low, high0, high1, end_low; } wave[49];
+     /* Simora: an echo pulse on another pin after a high trigger pulse ends (HC-SR04) */
+     struct { bool armed; int echo; int64_t min_high, high_since, delay, width; } echo[49];
++    /* Simora: a TM1637's ACK keyed by its CLK pin (Titan Micro TM1637 datasheet), see tm_ack */
++    struct { bool armed, frame; int dio, clocks, clk_was, dio_was; } tm[49];
+     /* Simora: an HX711 keyed by its PD_SCK pin (Avia Semiconductor HX711 datasheet), see hx_edge */
+     struct { bool armed; int dout, pulses, gain; int64_t period, settle, t0, ready_at, high_since;
+              uint32_t code[3]; } hx[49];

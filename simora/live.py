@@ -174,9 +174,6 @@ class LiveSession:
                     self.inputs.put(("drive", g["pins"][role], 1))
             if g["type"] == "fan4":   # the tach line's pull-up: high while the fan stands
                 self.inputs.put(("drive", g["pins"]["tach"], 1))
-            if g["type"] == "tm1637":   # the module's pull-ups: open-drain CLK and DIO read high when let go
-                for role in ("clk", "dio"):   # (an ACK read gets high: the chip's low is not modelled)
-                    self.inputs.put(("drive", g["pins"][role], 1))
         for name, tank in self._tanks.items():   # the level transmitter's voltage before the firmware starts
             self.inputs.put(("analog", self.gpio[name]["pins"]["level"], tank.volts()))
             self._tank_v[name] = tank.volts()

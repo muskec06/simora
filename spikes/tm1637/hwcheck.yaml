@@ -1,8 +1,8 @@
 # What Verino's tools/hwcheck.py checks when this firmware runs on a board.
 # Parts and wiring list: WIRING.md (python -m simora bom esp32c3 @spikes/tm1637/sim/run.json).
 # Wiring (ESP32-C3 DevKitM-1, pins from include/pins.h): TM1637 module CLK GPIO10, DIO GPIO3, VCC 3V3, GND.
-# The simulator does not answer the chip's ACK (the driver counts 7 missing a step there), so the ACK count is a manual
-# item: on a board the chip answers every byte (TM1637 datasheet) and the count stays 0.
+# The chip answers every byte with an ACK (TM1637 datasheet; the simulator answers it too), so the count of
+# missing ACKs stays 0: a growing count means a wire, the pull-ups or the supply is wrong.
 name: tm1637
 seconds: 12
 drivers: [tm1637]
@@ -12,6 +12,8 @@ expect:
   - name: the count runs, once a second
     line: 'SHOW [0-9]{4}'
     min_count: 10
+  - name: the chip acknowledges every byte
+    line: 'SHOW 0008 \(no ACK 0\)'
 forbid:
   - '\[E\]'
   - 'task_wdt'
@@ -19,6 +21,5 @@ forbid:
   - 'abort\(\) was called'
   - 'rst:0x.*(WDT|BROWNOUT)'
 manual:
-  - Every "SHOW" line ends in "(no ACK 0)"; a growing count means a wire, the pull-ups or the supply is wrong.
   - The display shows the number printed in each "SHOW" line, four digits with leading zeros, no points lit.
   - On the "DIM" lines (every fifth step) the display is clearly dimmer, then bright again on the next step.

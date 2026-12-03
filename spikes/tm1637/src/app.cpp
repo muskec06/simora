@@ -1,6 +1,6 @@
 // Simora: Verino's tm1637 driver on a 4-digit display, ESP32-C3. Counts up once a second and prints
 // "SHOW <nnnn>"; every fifth step dims the display to the lowest brightness ("DIM"). The driver counts the bytes
-// the chip did not acknowledge: on a board that stays 0; the simulator does not answer the ACK (7 a step).
+// the chip did not acknowledge: it stays 0 on a board and in the simulator (which answers the ACK).
 // Pins: include/pins.h (from `simora tool wire`). Board: pio run -e esp32c3 -t upload; check: hwcheck.yaml.
 #include <verino.h>
 #include <tm1637.h>

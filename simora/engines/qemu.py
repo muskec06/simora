@@ -361,6 +361,18 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the HX711 on {sck} (QEMU without the Simora HX711 patch?)")
 
+    def arm_tm1637(self, clk: str, dio: str):
+        """Answers a TM1637's ACK: DIO low from the 8th to the 9th falling clock of every byte (esp32_gpio.c, tm_ack)."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        self.gsock.sendall(f"K {parse(clk, 'qemu')} {parse(dio, 'qemu')}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the TM1637 on {clk}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the TM1637 on {clk} (QEMU without the Simora patch 0004?)")
+
     def arm_wave(self, name: str, f: dict):
         """Arms the pulse-width frame a single-wire sensor sends when the firmware releases the pin after
         holding it low for f["min_low_ns"] (hw/gpio/esp32_gpio.c, wave_check)."""
