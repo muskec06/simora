@@ -193,6 +193,7 @@ canvas.oled { width: 100%; image-rendering: pixelated; display: block; border-ra
 .gp svg.servo { width: 22px; height: 22px; }
 .gp svg.motor { width: 30px; height: 30px; }
 .gp .joy { display: flex; gap: 6px; align-items: center; }
+span.auto { color: var(--muted); font-size: 12px; align-self: center; padding: 0 8px; white-space: nowrap; }
 .gp .joy input[type=range] { width: 70px; }
 .press { height: 28px; padding: 0 12px; border-radius: 5px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); cursor: pointer; font: 12px var(--mono); user-select: none; }
 .press:active, .press.down { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
@@ -1274,6 +1275,7 @@ function selectBoard(id, loadTemplate) {
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
 const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", fan: "Fan (PWM)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", ntc: "NTC thermistor (10k)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan", joystick: "Joystick (X, Y, switch)", encoder: "Rotary encoder", sevenseg: "7-segment digit" };
+const MULTI = ["motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg"];   // gpioparts.MULTI: a pin per role
 const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" },   // simora/motors.py
   stepper: { a4988: "A4988 (STEP/DIR)", uln2003: "ULN2003 + 28BYJ-48" } };              // simora/steppers.py
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)
@@ -1298,6 +1300,7 @@ function renderPartsEdit() {
     `<optgroup label="Simple parts">${Object.entries(SIMPLE).map(([k, t]) => opt("t:" + k, t, cur)).join("")}</optgroup>`;
   const pins = benchPins();
   const third = (p, i) => {
+    if (MULTI.includes(p.type) && !DRIVERS[p.type]) return `<span class="auto" title="Verino's pin solver picks a pin for each of its connections">pins auto</span>`;
     if (DRIVERS[p.type]) return `<select data-i="${i}" data-k="driver" aria-label="Motor driver" title="Pins: Verino's pin solver picks one per driver input">${Object.entries(DRIVERS[p.type]).map(([k, n]) => opt(k, n, p.params?.driver || Object.keys(DRIVERS[p.type])[0])).join("")}</select>`;
     if (p.type) return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) ? "auto" : "pick a pin", p.pin || "")}${pins.map(([v, t]) => opt(v, t, p.pin || "")).join("")}</select>`;
     const m = byId[p.module || "generic_" + p.model];
@@ -1331,7 +1334,7 @@ function renderPartsEdit() {
 let wireTimer = null;
 function wireSoon() { clearTimeout(wireTimer); wireTimer = setTimeout(() => send({ t: "wire", board: bench.board.id, parts: bench.parts }), 250); }
 function wiringHtml(w) {
-  const chips = w.gpio.filter(g => g.type !== "motor").map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? "motor driver input" : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin)}</span>`).join("");
+  const chips = w.gpio.filter(g => !MULTI.includes(g.type)).map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? (g.kind ? SIMPLE[g.kind] + " · " + g.role : "driver input") : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin)}</span>`).join("");
   return `<div class="wl">${chips}</div>${(w.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
 }
