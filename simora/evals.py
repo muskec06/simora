@@ -72,8 +72,10 @@ class Check:
     async def step(self, c: dict) -> tuple:
         if not self.sess or not self.bench.thread.is_alive():
             return False, "no session running"
-        if "wait" in c:
+        if "wait" in c:   # mark: true -> later serial checks read only what comes after the wait (settled output)
             await self.wait(c["wait"])
+            if c.get("mark"):
+                self.mark = len(self.sess.run.uart)
             return True, f"ran {c['wait']} s"
         if "ram_max" in c:   # {ram_max: bytes}: the build's static RAM (PlatformIO's RAM line) at or under it
             m = next((re.search(r"used (\d+) bytes", x) for x in self.size if x.lstrip().startswith("RAM")), None)

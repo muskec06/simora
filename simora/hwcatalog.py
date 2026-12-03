@@ -129,7 +129,7 @@ def wire(verino_board: str, locked: dict, parts: list) -> tuple[list, list]:
     for p in parts:
         d = {"name": p["name"], "role": ROLE[p["type"]]}
         if p["type"] in ("buzzer", "servo", "fan", "_mpwm"):
-            d["hz"] = {"servo": 50, "buzzer": 2000, "fan": 25000}.get(p["type"], 1000)
+            d["hz"] = 25000 if p.get("kind") == "fan4" else {"servo": 50, "buzzer": 2000, "fan": 25000}.get(p["type"], 1000)
         if p.get("pin"):
             d["gpio"] = given(p["pin"])
         devices.append(d)
@@ -249,7 +249,9 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
             from .panel import params as panel_params
             anode = panel_params("sevenseg", g.get("params"))["common"] == "anode"
             out.append({"part": g["of"], "pin": "COM", "board": "3V3" if anode else "GND", "net": "3V3" if anode else "GND"})
-        if g.get("kind") in ("joystick", "encoder", "sevenseg"):
+        if g.get("kind") == "fan4" and g["role"] == "tach":   # the fan's 12 V is its own supply
+            out.append({"part": g["of"], "pin": "GND", "board": "GND", "net": "GND"})
+        if g.get("kind") in ("joystick", "encoder", "sevenseg", "fan4"):
             continue
         if g.get("kind") in ("tank", "room"):   # relays, MOSFETs, a transmitter: ground shared
             if g["role"] in ("level", "fan"):

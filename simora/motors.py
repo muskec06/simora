@@ -14,7 +14,7 @@ Driver truth tables (each from its datasheet):
 With PWM the drive is the average: enable duty x (IN1 - IN2), with each input's level or duty as 0..1.
   fan     A fan on one pin (gpioparts "fan"): the drive is the PWM duty (or the level), one direction, coasting
           when off. A 4-pin PC fan takes 25 kHz PWM on its control line (Intel 4-wire fan specification); its
-          tachometer is left out (two pulses a turn are faster than the session drives pins).
+          tachometer is the fan4 part's (live.py places its pulses in QEMU's virtual time).
 
 Motor model: rpm moves toward the target with time constant tau (driven or short brake: the windings are
 loaded) or coast_tau (outputs off: only friction stops it). target = (drive - load) x rpm_max, never past

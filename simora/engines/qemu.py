@@ -230,6 +230,7 @@ class Qemu:
         r = subprocess.run([exe, "--version"], capture_output=True, text=True)
         self.version = (r.stdout.splitlines() or ["qemu"])[0] + (f", icount shift {icount} sleep {sleep}" if icount != "off" else "")
         self.now = 0.0
+        self.clock = 0.0   # QEMU's own virtual time at the last stop (timed inputs must land after it)
         self.max_overshoot_s = 0.0
 
     def run_for(self, seconds: float):
@@ -244,7 +245,8 @@ class Qemu:
         if not answer.startswith("STOPPED "):
             raise EngineError(f"unexpected answer from QEMU run control: {answer!r}")
         target = self.now + seconds
-        self.max_overshoot_s = max(self.max_overshoot_s, int(answer.split()[1]) / 1e9 - target)
+        self.clock = int(answer.split()[1]) / 1e9   # where QEMU's virtual clock really stopped: the overshoots add up
+        self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target)
         self.now = target
 
     def _gpio_reader(self):

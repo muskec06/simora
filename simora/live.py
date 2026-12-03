@@ -105,11 +105,11 @@ class LiveSession:
         self._motors = {g["name"]: Motor(gpioparts.params(g)) for g in self.gpio.values() if g["type"] == "motor"}
         self._motor_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "motor"
                            for role, pin in g["pins"].items()}
-        for g in self.gpio.values():   # a fan: a one-pin motor (motors.drive "fan")
-            if g["type"] == "fan":
+        for g in self.gpio.values():   # a fan: a one-pin motor (motors.drive "fan"); fan4 adds a tach pin
+            if g["type"] in ("fan", "fan4"):
                 self._motors[g["name"]] = Motor(dict(gpioparts.params(g), driver="fan"))
-                self._motor_pin[g["pin"]] = (g["name"], "pwm")
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] != "fan"}
+                self._motor_pin[g["pins"]["pwm"] if g["type"] == "fan4" else g["pin"]] = (g["name"], "pwm")
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("fan", "fan4")}
         self._motor_high = {n: {} for n in self._motors}   # role -> fraction of time high (level or duty)
         self._motor_t = {n: 0.0 for n in self._motors}      # virtual time each motor's model has reached
         self._motor_sent = {}
@@ -137,6 +137,10 @@ class LiveSession:
         self._seg_level = {n: {} for n, g in self.gpio.items() if g["type"] == "sevenseg"}
         self._seg_sent = {}
         self._enc_queue = {n: [] for n, g in self.gpio.items() if g["type"] == "encoder"}   # (A, B) per slice
+        self._enc_at = {}   # encoder: virtual time its last scheduled transition lands (timed-input engines)
+        self._tach = {g["name"]: {"pin": g["pins"]["tach"], "next": None, "level": 1}
+                      for g in self.gpio.values() if g["type"] == "fan4"}
+        self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
         self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg")}
         watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin)
@@ -157,6 +161,8 @@ class LiveSession:
             if g["type"] in ("joystick", "encoder"):
                 for role in ("a", "b", "sw") if g["type"] == "encoder" else ("sw",):
                     self.inputs.put(("drive", g["pins"][role], 1))
+            if g["type"] == "fan4":   # the tach line's pull-up: high while the fan stands
+                self.inputs.put(("drive", g["pins"]["tach"], 1))
         for name, tank in self._tanks.items():   # the level transmitter's voltage before the firmware starts
             self.inputs.put(("analog", self.gpio[name]["pins"]["level"], tank.volts()))
             self._tank_v[name] = tank.volts()
@@ -204,6 +210,51 @@ class LiveSession:
         return {"name": g["name"], "type": g["type"], "pin": g["pin"], **({"pins": g["pins"]} if g.get("pins") else {}),
                 "dir": TYPES[g["type"]]["dir"],
                 "input": TYPES[g["type"]].get("input"), "params": params(g)}
+
+    ENC_STEP_S = 0.002   # between quadrature transitions when the engine places them in virtual time
+
+    def _schedule_turn(self, r, g, detents: int, after: float) -> float:
+        """Schedules a turn's transitions ENC_STEP_S apart, after any still pending; returns when the last lands."""
+        from .panel import encoder_steps
+        at = max(getattr(r.engine, "clock", r.vt) + 0.005, after)   # after QEMU's own clock, not the slice tag
+        prev = (1, 1)
+        for a_level, b_level in encoder_steps(detents):
+            at += self.ENC_STEP_S
+            if a_level != prev[0]:
+                r.engine.drive(g["pins"]["a"], a_level, at=at)
+            if b_level != prev[1]:
+                r.engine.drive(g["pins"]["b"], b_level, at=at)
+            prev = (a_level, b_level)
+        return at
+
+    TACH_AHEAD_S = 0.25   # QEMU can run ~95 ms past a slice: pulses are placed this far ahead
+    TACH_MIN_RPM = 30.0   # below this the tach line rests high
+
+    def _schedule_tach(self, r):
+        """A 4-pin fan's tachometer: two pulses a turn (Intel 4-wire fan specification), an open-collector
+        square wave on the TACH pin, placed in virtual time ahead of the engine. Engines without timed inputs
+        (Renode) get no pulses: the line rests high and the session says so once."""
+        if not getattr(r.engine, "schedules_inputs", False):
+            if self._tach and not self._tach_warned:
+                self._tach_warned = True
+                self.emit({"t": "error", "vt": round(r.vt, 3), "error": "fan tachometer pulses need an ESP32 board "
+                           "(QEMU places them in virtual time); here the TACH pin stays high"})
+            return
+        for name, tc in self._tach.items():
+            rpm = abs(self._motors[name].rpm)
+            if rpm < self.TACH_MIN_RPM:
+                tc["next"] = None
+                continue
+            half = 60.0 / (rpm * 4)   # four edges a turn
+            now = getattr(r.engine, "clock", r.vt)   # QEMU's own clock: it runs ahead of the slice tags
+            t = tc["next"] if tc["next"] is not None and tc["next"] > now + 0.001 else now + 0.002
+            n = 0
+            while t < now + self.TACH_AHEAD_S and n < 64:
+                tc["level"] ^= 1
+                r.engine.drive(tc["pin"], tc["level"], at=t)
+                t += half
+                n += 1
+            tc["next"] = t
 
     def _find_room_sensor(self, name: str, room):
         """The part whose temperature_c the room sets: the one named in its params, else the first one."""
@@ -493,6 +544,9 @@ class LiveSession:
                             raise KeyError(f"{g['type']} {g['name']!r} takes {', '.join(panel.INPUTS[g['type']])}")
                         if what == "press":
                             r.engine.drive(g["pins"]["sw"], 0 if a[1] else 1)
+                        elif what == "turn" and getattr(r.engine, "schedules_inputs", False):
+                            # QEMU: every transition at its own virtual time, 2 ms apart (a brisk hand)
+                            self._enc_at[g["name"]] = self._schedule_turn(r, g, int(a[1]), self._enc_at.get(g["name"], 0))
                         elif what == "turn":
                             self._enc_queue[g["name"]] += panel.encoder_steps(int(a[1]))
                         else:
@@ -623,6 +677,8 @@ class LiveSession:
                 if self._seg_sent.get(name) != st:
                     self._seg_sent[name] = st
                     self.emit({"t": "part", "vt": vt, "name": name, "state": st})
+        if self._tach:
+            self._schedule_tach(r)
         for name, q in self._enc_queue.items():   # one quadrature transition per slice
             if q:
                 a_level, b_level = q.pop(0)

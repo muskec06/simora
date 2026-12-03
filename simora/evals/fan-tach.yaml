@@ -1,0 +1,76 @@
+title: Fan speed from its tachometer
+board: esp32c3
+level: hard
+prompt: |
+  A 4-pin PC fan (part type fan4: PWM at 25 kHz and an open-collector tachometer, two pulses a turn) and a
+  potentiometer. The pot sets the fan's PWM duty in proportion to its voltage (the knob's millivolts / 3300).
+  Measure the fan's real speed from the tachometer over each second and print it as "rpm <n>" once a second.
+timeout_s: 1200
+checks:
+  - has: {type: fan4}
+  - has: {type: pot}
+  - input: {type: pot, value: 0.25}
+    then: 0.5
+  - wait: 5          # the fan spins up (1 s time constant); only settled readings count
+    mark: true
+  - wait: 2.2
+  - serial: '\brpm (6[5-9]\d|7\d\d|8[0-4]\d)\b'
+  - input: {type: pot, value: 0.6}
+    then: 0.5
+  - wait: 5
+    mark: true
+  - wait: 2.2
+  - serial: '\brpm (1[6-9]\d\d)\b'
+reference:
+  parts: [{name: cooler, type: fan4}, {name: knob, type: pot}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pwm fan{pins::COOLER_PWM, 25000};
+    vr::Pin tach{pins::COOLER_TACH, vr::InputPullup};
+    vr::AnalogIn knob{pins::KNOB};
+    }  // namespace
+    VR_APP() {
+      vr::Every second{1000};
+      bool was = tach.read();
+      uint32_t falls = 0;
+      for (;;) {
+        const bool now = tach.read();
+        if (was && !now) ++falls;
+        was = now;
+        if (second) {
+          const uint32_t mv = knob.read_mv().value_or(0);
+          fan.set_duty_permille(uint16_t(mv >= 3300 ? 1000 : mv * 1000 / 3300));
+          vr::log::info("rpm %u", unsigned(falls * 30));   // two pulses a turn: falls / 2 per second x 60
+          falls = 0;
+        }
+        vr::delay_ms(1);
+      }
+    }
+# Broken: counts one pulse a turn, so it reports twice the real speed.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pwm fan{pins::COOLER_PWM, 25000};
+  vr::Pin tach{pins::COOLER_TACH, vr::InputPullup};
+  vr::AnalogIn knob{pins::KNOB};
+  }  // namespace
+  VR_APP() {
+    vr::Every second{1000};
+    bool was = tach.read();
+    uint32_t falls = 0;
+    for (;;) {
+      const bool now = tach.read();
+      if (was && !now) ++falls;
+      was = now;
+      if (second) {
+        const uint32_t mv = knob.read_mv().value_or(0);
+        fan.set_duty_permille(uint16_t(mv >= 3300 ? 1000 : mv * 1000 / 3300));
+        vr::log::info("rpm %u", unsigned(falls * 60));
+        falls = 0;
+      }
+      vr::delay_ms(1);
+    }
+  }

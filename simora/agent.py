@@ -62,7 +62,8 @@ A web page on the device (network boards): #include <verino_net.h>, <verino_web.
 Parts: a sensor chip {name, model, address}; a breakout the user names ("Adafruit BME280") as
 {name, module} from list_modules (the module fixes the address, its jumpers allow the others); a simple part
 {name, type} with type led, relay, buzzer, servo, fan (PWM on one pin, 25 kHz for a 4-pin fan; duty sets the
-speed, 3000 rpm at full), button, pir, pot, ldr or ntc (a 10 k, beta 3950 thermistor to 3.3 V
+speed, 3000 rpm at full), fan4 (a 4-pin fan: pins.h <NAME>_PWM at 25 kHz and <NAME>_TACH, open collector with
+the pin's pull-up, two pulses a turn; ESP32 boards only), button, pir, pot, ldr or ntc (a 10 k, beta 3950 thermistor to 3.3 V
 over a 10 k resistor to GND: an ADC pin); a DC motor {name, type: "motor",
 params: {driver: tb6612|l298n|drv8833}} (pins.h: <NAME>_IN1, _IN2 and _PWM (tb6612) or _EN (l298n); drv8833 has
 PWM on IN1/IN2; IN1 high IN2 low is forward); a stepper {name, type: "stepper", params: {driver: a4988|uln2003}}
@@ -110,7 +111,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},

@@ -5,8 +5,8 @@ joystick  A two-axis thumb joystick module (KY-023 style): two potentiometers, X
           the pin's pull-up: pressed reads low).
 encoder   A mechanical rotary encoder module (KY-040 / EC11 style) with pull-ups on A and B (idle high) and a
           push switch SW to GND. One detent is one full quadrature cycle; clockwise A leads: A falls, B
-          falls, A rises, B rises (counter-clockwise B leads). The session applies one transition per slice,
-          so a detent takes four slices (about 0.2 s): slow, like a hand on the knob.
+          falls, A rises, B rises (counter-clockwise B leads). On QEMU the session places the transitions
+          2 ms apart in virtual time; on Renode it applies one per slice (a detent in about 0.2 s).
 sevenseg  One 7-segment digit driven directly, a pin per segment (a..g and dp) through its resistor;
           common cathode (a segment lights when its pin is high) or common anode (when low). The state is
           the lit segments and the character they show ("?" for a pattern that is no digit or letter).

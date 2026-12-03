@@ -260,3 +260,51 @@ def test_fan_speed_is_its_pwm_share_and_it_coasts_when_off():
     m.step(3)    # one coasting time constant
     assert m.rpm == pytest.approx(1500 * math.exp(-1), abs=0.1)
     assert gpioparts.check({"name": "cooler", "type": "fan", "pin": "GPIO2", "params": {"tau_ms": 0}})
+
+
+class _TimedEngine:   # records drive(..., at=) like QEMU's timed inputs
+    schedules_inputs = True
+
+    def __init__(self, clock):
+        self.clock, self.sent = clock, []
+
+    def drive(self, pin, level, at=None):
+        self.sent.append((pin, level, at))
+
+
+def _bare_session():
+    from simora.live import LiveSession
+    s = object.__new__(LiveSession)
+    s.emit = lambda m: None
+    return s
+
+
+def test_encoder_turn_is_scheduled_on_qemu_after_its_own_clock_one_line_at_a_time():
+    s = _bare_session()
+    r = type("R", (), {"vt": 1.0, "engine": _TimedEngine(clock=1.03)})()
+    g = {"pins": {"a": "GPIO2", "b": "GPIO3"}}
+    last = s._schedule_turn(r, g, 1, 0)
+    sent = r.engine.sent
+    assert [(p, v) for p, v, _ in sent] == [("GPIO2", 0), ("GPIO3", 0), ("GPIO2", 1), ("GPIO3", 1)]
+    assert sent[0][2] > 1.03 and all(b[2] - a[2] == pytest.approx(0.002) for a, b in zip(sent, sent[1:]))
+    s._schedule_turn(r, g, -1, last)   # a second turn queues after the first
+    assert r.engine.sent[4][2] > last and r.engine.sent[4][:2] == ("GPIO3", 0)
+
+
+def test_fan_tach_gives_two_pulses_a_turn_ahead_of_qemus_clock():
+    s = _bare_session()
+    m = Motor({"driver": "fan"})
+    m.rpm = 1500.0
+    s._motors = {"cooler": m}
+    s._tach = {"cooler": {"pin": "GPIO0", "next": None, "level": 1}}
+    s._tach_warned = False
+    r = type("R", (), {"vt": 2.0, "engine": _TimedEngine(clock=2.2)})()
+    s._schedule_tach(r)
+    sent = r.engine.sent
+    assert sent[0][2] > 2.2 and sent[-1][2] < 2.2 + s.TACH_AHEAD_S
+    gaps = [b[2] - a[2] for a, b in zip(sent, sent[1:])]
+    assert all(gp == pytest.approx(60 / (1500 * 4)) for gp in gaps)   # 1500 rpm: 100 edges a second
+    assert [v for _, v, _ in sent[:4]] == [0, 1, 0, 1]
+    n = len(sent)
+    s._schedule_tach(r)   # the same clock: nothing new until time moves on
+    assert len(r.engine.sent) == n

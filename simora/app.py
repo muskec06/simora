@@ -272,6 +272,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         "hcsr04": "{n}: the HC-SR04 runs on 5 V and its ECHO is 5 V; put a divider (1 k / 2 k) or a level shifter on ECHO",
         "lcd1602": "{n}: an LCD backpack powered from 5 V may pull SDA/SCL up to 5 V; check its pull-ups or use a level shifter",
     }
+    for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "fan4"):
+        notes.append(f"{n}: a 4-pin fan runs from its own 12 V; PWM at 25 kHz; TACH is open collector (use the pin's "
+                     "pull-up), two pulses a turn; the pulses run on ESP32 boards (QEMU), on STM32 boards TACH stays high")
     for g in gpio:
         if g["type"] == "fan":
             notes.append(f"{g['name']}: a 4-pin fan takes the pin on its PWM line (25 kHz) and its own 12 V; a 2-pin "
