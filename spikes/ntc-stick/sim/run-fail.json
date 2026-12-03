@@ -1,0 +1,77 @@
+{
+ "board": "esp32c3",
+ "app_file": "spikes/ntc-stick/sim/broken.cpp",
+ "parts": [
+  {
+   "name": "probe",
+   "type": "ntc"
+  },
+  {
+   "name": "stick",
+   "type": "joystick"
+  }
+ ],
+ "actions": [
+  {
+   "wait": 2
+  },
+  {
+   "part_input": {
+    "part": "stick",
+    "input": "x",
+    "value": 1.0
+   }
+  },
+  {
+   "wait": 1
+  },
+  {
+   "part_input": {
+    "part": "stick",
+    "input": "x",
+    "value": 0
+   }
+  },
+  {
+   "wait": 1
+  },
+  {
+   "part_input": {
+    "part": "stick",
+    "input": "press",
+    "value": 1
+   }
+  },
+  {
+   "wait": 0.3
+  },
+  {
+   "part_input": {
+    "part": "stick",
+    "input": "press",
+    "value": 0
+   }
+  },
+  {
+   "wait": 2
+  },
+  {
+   "part_input": {
+    "part": "probe",
+    "value": 27
+   }
+  },
+  {
+   "wait": 4
+  },
+  {
+   "part_input": {
+    "part": "probe",
+    "value": 30
+   }
+  },
+  {
+   "wait": 14
+  }
+ ]
+}

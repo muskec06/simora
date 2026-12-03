@@ -1,0 +1,59 @@
+{
+ "board": "blackpill",
+ "app_file": "spikes/panel/sim/broken.cpp",
+ "parts": [
+  {
+   "name": "dial",
+   "type": "encoder"
+  },
+  {
+   "name": "digit",
+   "type": "sevenseg"
+  }
+ ],
+ "actions": [
+  {
+   "wait": 2
+  },
+  {
+   "part_input": {
+    "part": "dial",
+    "input": "turn",
+    "value": 3
+   }
+  },
+  {
+   "wait": 2
+  },
+  {
+   "part_input": {
+    "part": "dial",
+    "input": "turn",
+    "value": -1
+   }
+  },
+  {
+   "wait": 2
+  },
+  {
+   "part_input": {
+    "part": "dial",
+    "input": "press",
+    "value": 1
+   }
+  },
+  {
+   "wait": 0.3
+  },
+  {
+   "part_input": {
+    "part": "dial",
+    "input": "press",
+    "value": 0
+   }
+  },
+  {
+   "wait": 18
+  }
+ ]
+}

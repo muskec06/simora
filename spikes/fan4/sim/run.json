@@ -1,0 +1,15 @@
+{
+ "board": "esp32c3",
+ "app_file": "spikes/fan4/src/app.cpp",
+ "parts": [
+  {
+   "name": "cooler",
+   "type": "fan4"
+  }
+ ],
+ "actions": [
+  {
+   "wait": 23
+  }
+ ]
+}

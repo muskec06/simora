@@ -1,0 +1,32 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring (ESP32-C3 DevKitM-1): A4988 carrier STEP GPIO6, DIR GPIO7, MS1-3 and ENABLE to GND, RESET to SLEEP,
+# VDD 3.3 V, VMOT the motor supply, 1A/1B/2A/2B to a 200-step bipolar motor. ULN2003 board IN1..IN4 on GPIO0,
+# GPIO1, GPIO3, GPIO10, its + and - to 5 V and GND, the 28BYJ-48 (5 V version) on its socket. GND common.
+# Safety (Pololu A4988 carrier page): VMOT 8-35 V with a 100 uF capacitor across it; set the current limit with
+# the board's potentiometer before connecting the motor; never connect or disconnect the motor while VMOT is on.
+# The 28BYJ-48 draws a few hundred mA at 5 V: take 5 V from USB, not from the 3.3 V pin.
+name: stepper
+seconds: 30
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST STEPPER PASS'
+  - name: the A4988 moves run, more than once
+    line: 'A4988 (forward 100|back 50)'
+    min_count: 4
+  - name: the ULN2003 move runs, more than once
+    line: 'ULN2003 half 1024'
+    min_count: 2
+  - name: a whole cycle ends
+    line: 'done'
+    min_count: 2
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - The bipolar motor turns half a turn, then a quarter turn back, in each cycle, smoothly and without buzzing in place (no lost steps).
+  - The 28BYJ-48 output shaft turns about a quarter turn per cycle (mark the shaft; a sticker helps), all cycles the same way.
+  - Between moves the ULN2003 LEDs are off (coils de-energised) and the 28BYJ-48 stays cool.

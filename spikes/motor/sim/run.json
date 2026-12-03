@@ -1,0 +1,26 @@
+{
+ "board": "esp32c3",
+ "app_file": "spikes/motor/src/app.cpp",
+ "parts": [
+  {
+   "name": "wheel",
+   "type": "motor",
+   "pins": {
+    "in1": "GPIO6",
+    "in2": "GPIO7",
+    "pwm": "GPIO2"
+   },
+   "params": {
+    "driver": "tb6612",
+    "rpm_max": 200,
+    "tau_ms": 100,
+    "coast_tau_ms": 500
+   }
+  }
+ ],
+ "actions": [
+  {
+   "wait": 17
+  }
+ ]
+}

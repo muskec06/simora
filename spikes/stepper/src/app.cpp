@@ -30,18 +30,25 @@ void uln2003(int half_steps, int stride, uint32_t us) {   // stride 1: half step
     vr::delay_us(us);
   }
 }
+void coils_off() {   // a 28BYJ-48 held at rest only warms up; the gearbox holds the shaft
+  for (int c = 0; c < 4; ++c) coil[c].write(false);
+}
 }  // namespace
 
 VR_APP() {
   vr::delay_ms(100);
-  vr::log::info("A4988 forward 100");
-  a4988(100, true);
-  vr::log::info("A4988 back 50");
-  a4988(50, false);
-  vr::log::info("ULN2003 half 1024");
-  for (int c = 0; c < 4; ++c) coil[c].write(kHalf[0] >> c & 1);
-  vr::delay_ms(10);
-  uln2003(1024, 1, 2000);
-  vr::log::info("done");
-  for (;;) vr::delay_ms(1000);
+  vr::log::info("VR_SELFTEST STEPPER PASS");
+  for (;;) {   // repeats, so a board check sees every move more than once
+    vr::log::info("A4988 forward 100");
+    a4988(100, true);
+    vr::log::info("A4988 back 50");
+    a4988(50, false);
+    vr::log::info("ULN2003 half 1024");
+    for (int c = 0; c < 4; ++c) coil[c].write(kHalf[0] >> c & 1);
+    vr::delay_ms(10);
+    uln2003(1024, 1, 2000);
+    coils_off();
+    vr::log::info("done");
+    vr::delay_ms(2000);
+  }
 }

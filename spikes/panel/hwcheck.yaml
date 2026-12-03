@@ -1,0 +1,30 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring (BlackPill F411, pins from include/pins.h): encoder A PB2, B PA4, SW PB12, C (or GND) to GND; a KY-040
+# module's + pin to 3.3 V (its pull-ups then go to 3.3 V: PA4 is not 5 V tolerant, STM32F411 datasheet pin
+# table). Common-cathode 7-segment digit: a PB14, b PB15, c PB1, d PB13, e PA8, f PA15, g PB10, dp PB0, each
+# through about 330 ohm, the common pins to GND.
+name: panel
+seconds: 30
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST PANEL PASS'
+  - name: the count is shown once a second
+    line: 'DIGIT [0-9]$'
+    min_count: 10
+  - name: clockwise counts up
+    line: 'DIGIT [1-9] up'
+    min_count: 3
+    prompt: Turn the knob clockwise three clicks.
+  - name: anticlockwise counts down
+    line: 'DIGIT [0-9] down'
+    prompt: Then one click anticlockwise.
+  - name: the push button resets
+    line: 'DIGIT 0 reset'
+    prompt: Then press the knob.
+forbid:
+  - '\[E\]'
+  - 'HardFault'
+manual:
+  - The digit shows the printed count (3 after three clicks, 2 after one back, 0 after the press), every segment lit where it should be.
+  - One click moves the count by exactly one (no skipped or double counts).

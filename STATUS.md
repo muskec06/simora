@@ -124,6 +124,9 @@
   SIGINT and broke `next`); Ctrl-C between slices is answered; Simora resumes only a CPU it paused itself
   (patch 0001: `gdbstub/`, `simora_clock.c`). `checks/gdb_slices.py` covers it; `docs/debugging.md`. Renode under GDB runs free and Simora follows its clock
   (slice ends reached Renode's stub as stops); the same check passes on the BlackPill.
+- Hardware checklists for the S3-04 parts (S3-04c): motor, stepper, fan4, ntc-stick, panel have `hwcheck.yaml`,
+  a board `platformio.ini` and `sim/run.json`; `checks/hwcheck_sim.py` grades the simulated logs with Verino's
+  hwcheck (5 pass, 3 twins fail). Ready for the A-12 kit.
 
 ## Open questions
 

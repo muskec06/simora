@@ -1,0 +1,35 @@
+{
+ "board": "esp32c3",
+ "app_file": "spikes/stepper/src/app.cpp",
+ "parts": [
+  {
+   "name": "axis",
+   "type": "stepper",
+   "pins": {
+    "step": "GPIO6",
+    "dir": "GPIO7"
+   },
+   "params": {
+    "driver": "a4988"
+   }
+  },
+  {
+   "name": "dial",
+   "type": "stepper",
+   "pins": {
+    "in1": "GPIO0",
+    "in2": "GPIO1",
+    "in3": "GPIO3",
+    "in4": "GPIO10"
+   },
+   "params": {
+    "driver": "uln2003"
+   }
+  }
+ ],
+ "actions": [
+  {
+   "wait": 27
+  }
+ ]
+}

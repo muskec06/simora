@@ -1,0 +1,31 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board (S3-04c).
+# Wiring (ESP32-C3 DevKitM-1): TB6612FNG module AIN1 GPIO6, AIN2 GPIO7, PWMA GPIO2, STBY and VCC to 3.3 V,
+# AO1/AO2 to a small DC motor (a 3-6 V gear motor), VM to the motor's own supply, GND common with the board.
+# Safety (Toshiba TB6612FNG datasheet): VM at most 15 V (13.5 V recommended), 1.2 A average and 3.2 A peak per
+# channel; never power the motor from the board's 3.3 V pin. Keep fingers and loose wires away from the shaft;
+# the motor reverses at full speed. Put a 10-100 uF capacitor across VM and GND close to the module.
+name: motor
+seconds: 20
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST MOTOR PASS'
+  - name: every phase runs, more than once
+    line: 'MOTOR (forward 60|brake|reverse 100|coast)'
+    min_count: 8
+  - name: forward phase
+    line: 'MOTOR forward 60'
+    min_count: 2
+  - name: reverse phase
+    line: 'MOTOR reverse 100'
+    min_count: 2
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - The motor turns one way at about 60 % speed for 2 s, then stops within a fraction of a second (short brake).
+  - It then turns the other way, faster, for 2 s, and after that slows down gradually (coast) instead of stopping at once.
+  - The cycle repeats; nothing on the TB6612 module gets hot to the touch.
