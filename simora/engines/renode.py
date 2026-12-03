@@ -22,6 +22,7 @@ SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
+IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
 IMXRT_FLEXCAN = Path(__file__).resolve().parent / "ImxrtFlexCan.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
@@ -265,6 +266,11 @@ class Renode:
                          for i in range(1, 5))
             (out / "imxrt-lpi2c.repl").write_text(lp)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-lpi2c.repl'}")
+            self._include(IMXRT_PIT)   # PIT (only a tag in Renode): Verino's AnalogStream takes a sample per interrupt
+            pit_hz = int(board.get("pit_hz", 24_000_000))   # PERCLK as the firmware assumes it (VR_MCUX_PIT_HZ)
+            (out / "imxrt-pit.repl").write_text(f"\npit: Timers.SimoraImxrtPit @ sysbus 0x40084000\n    frequency: {pit_hz}\n"
+                                                "    IRQ -> nvic@122\n")
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-pit.repl'}")
         if family and family != "f7":   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs); not on F7 yet
             self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)

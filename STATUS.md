@@ -40,6 +40,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - S3-09a: voltmeter (`probe`/`meter`, `simora/probe.py`) and volt rows in the capture (oscilloscope).
 - S3-09b: parts and wiring list (`simora bom`, page buttons, MCP `simora_bom`); WIRING.md in the hardware spikes.
 - S3-09c: 74HC595 part (`simora/shiftreg.py`), eval task `shift-digit`, `spikes/shift595`; fixed `simora eval` with a relative `--out`.
+- i.MX RT PIT model (`engines/ImxrtPit.cs`, board key `pit_hz`): Verino's `stream` on the MIMXRT1064-EVK, 20000
+  samples/s with a twin (Verino change note 0021); round 16 (Sonnet 1/1 on shift-digit).
 
 ## Known limits (open, not blocked)
 

@@ -81,6 +81,11 @@
       "minimum": 1000,
       "description": "renode, generated STM32 platforms: clock of the timers on the APB2 bus (TIM1, TIM8..TIM11, address 0x40010000 and up) when it differs from timer_hz, which then covers APB1 (F446 at 100 MHz: 50000000 and 100000000)"
     },
+    "pit_hz": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "i.MX RT boards: the clock Simora's PIT model counts at, the firmware's assumed PERCLK (Verino VR_MCUX_PIT_HZ, default 24000000)"
+    },
     "systick_hz": {
       "type": "integer",
       "minimum": 1000,
