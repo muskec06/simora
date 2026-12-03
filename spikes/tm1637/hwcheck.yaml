@@ -1,11 +1,11 @@
 # What Verino's tools/hwcheck.py checks when this firmware runs on a board.
 # Parts and wiring list: WIRING.md (python -m simora bom esp32c3 @spikes/tm1637/sim/run.json).
 # Wiring (ESP32-C3 DevKitM-1, pins from include/pins.h): TM1637 module CLK GPIO10, DIO GPIO3, VCC 3V3, GND.
-# The simulator does not answer the chip's ACK (its log counts 7 missing a step), so the ACK count is a manual
+# The simulator does not answer the chip's ACK (the driver counts 7 missing a step there), so the ACK count is a manual
 # item: on a board the chip answers every byte (TM1637 datasheet) and the count stays 0.
 name: tm1637
 seconds: 12
-drivers: []
+drivers: [tm1637]
 expect:
   - name: the firmware starts
     line: 'VR_SELFTEST TM1637 PASS'

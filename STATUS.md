@@ -46,7 +46,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   live OLED session lag 1.8 -> 0.2 s; full Renode regression passes. `checks/verino_examples.py` pairs lenient and
   second twins and rebuilds `simora build` firmware from the scenario's own line every run.
 - TM1637 display part (`simora/tm1637.py`, decoded from CLK/DIO like the 74HC595; the module's pull-ups driven),
-  eval task `tm-counter` (broken twin: no ACK clock), `spikes/tm1637`; works on QEMU (C3) and Renode (BlackPill).
+  eval task `tm-counter` (broken twin: no ACK clock), `spikes/tm1637` (on the new verino-drivers `tm1637`); works
+  on QEMU (C3) and Renode (BlackPill).
 - HX711 load-cell ADC model (`models/hx711.py`; engine side in QEMU patch 0003 and `PinParts.cs`): 24 bits on
   PD_SCK, gain 128/32/64 by pulse count, power-down reset, 10/80 samples/s with settling; `spikes/gpio-scale` on
   ESP32, C3 and BlackPill with twins (through the new verino-drivers `hx711` driver), eval task `kitchen-scale`.
