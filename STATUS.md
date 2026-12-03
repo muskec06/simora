@@ -42,13 +42,16 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - S3-09c: 74HC595 part (`simora/shiftreg.py`), eval task `shift-digit`, `spikes/shift595`; fixed `simora eval` with a relative `--out`.
 - i.MX RT PIT model (`engines/ImxrtPit.cs`, board key `pit_hz`): Verino's `stream` on the MIMXRT1064-EVK, 20000
   samples/s with a twin (Verino change note 0021); round 16 (Sonnet 1/1 on shift-digit).
+- Renode idle cost (S3-02): AdvanceImmediately on by default; an idle BlackPill 1.59 -> 0.32 CPU s per virtual second,
+  live OLED session lag 1.8 -> 0.2 s; full Renode regression passes. `checks/verino_examples.py` pairs lenient and
+  second twins and takes `simora build` firmware.
 
 ## Known limits (open, not blocked)
 
 - QEMU: no Wi-Fi/BT radio (radio-level behaviour such as reconnects and provisioning is not tested); S3 RMT RX,
   ADC2 arbiter, eFuse ADC calibration not modelled.
-- Renode: OLED sessions cost about 1.8 CPU s per virtual second (S3-02); fan tachometer not on Renode; its GDB
-  stub sends one unasked `S05` at start and answers the first step after Ctrl-C twice.
+- Renode: fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
+  after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) still busy-waits: rebuild old builds.
 - Parts needing microsecond pin answers (key matrix, multiplexed displays, 74HC165) are left out; the 74HC595 does
   not model OE/SRCLR as pins, setup/hold times or QH' cascading.
 - i.MX RT: the ADC pad-to-channel table comes from the Teensy 4 core (RT1062), not verified for the RT1064

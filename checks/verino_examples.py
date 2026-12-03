@@ -39,6 +39,16 @@ def main(names) -> int:
             continue
         for twin in sorted(sim.glob("*-fail.yaml")):
             scen = twin.with_name(twin.name.replace("-fail.yaml", ".yaml"))
+            if not scen.exists():   # a strict twin whose passing side is the lenient run (i2c-bmp280 early read)
+                scen = twin.with_name(twin.name.replace("-fail.yaml", "-lenient.yaml"))
+            stem = twin.name[:-len("-fail.yaml")]
+            while not scen.exists() and "-" in stem[len("scenario-"):]:   # a second twin of a scenario:
+                stem = stem.rsplit("-", 1)[0]                              # scenario-blackpill-ili9341-shift-fail
+                scen = twin.with_name(stem + ".yaml")
+            if not scen.exists():
+                print(f"FAIL {ex.name}/{twin.stem}: no scenario beside this twin")
+                failures.append(f"{ex.name}/{twin.stem}")
+                continue
             sc = yaml.safe_load(scen.read_text())
             bd = sc["board"] if isinstance(sc["board"], dict) else yaml.safe_load((sim / sc["board"]).read_text())
             engine = bd["engine"]
@@ -53,7 +63,12 @@ def main(names) -> int:
             for f in files:
                 env = Path(f).parts[-2]
                 if (ex, env) not in built:
-                    subprocess.run(["pio", "run", "-s", "-e", env], cwd=ex, check=True)
+                    ini = (ex / "platformio.ini").read_text() if (ex / "platformio.ini").exists() else ""
+                    if f"[env:{env}]" in ini:
+                        subprocess.run(["pio", "run", "-s", "-e", env], cwd=ex, check=True)
+                    elif not (sim / f).resolve().exists():   # built by `simora build ... --out` (its comment says how)
+                        print(f"FAIL {ex.name}/{scen.stem}: {f} is not built and {env} is no env of platformio.ini")
+                        failures.append(f"{ex.name}/{scen.stem}")
                     built.add((ex, env))
             m = re.search(r"at step (\d+)", twin.read_text().splitlines()[0])
             step = int(m.group(1)) if m else None   # a twin without the note only has to fail

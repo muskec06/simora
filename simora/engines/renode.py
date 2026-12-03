@@ -354,6 +354,13 @@ class Renode:
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
         if self.gdb_port:   # Renode's own GDB server; run_for then runs the emulation free (_follow)
             self.cmd(f"machine StartGdbServer {self.gdb_port} false")
+        elif os.environ.get("SIMORA_ADVANCE_IMMEDIATELY", "1") != "0":   # 0: the old way, for comparisons
+            # While every CPU sleeps (WFI) Renode would let virtual time pass at host speed and spin; advancing at
+            # once to the next timer event cost an idle BlackPill 0.32 instead of 1.59 CPU s per virtual second and
+            # ran it 5x faster than real time (measured 2026-12-03, spikes/oled, firmware with Verino's WFI
+            # delay_ms). Live sessions keep pace themselves (realtime). Under GDB the emulation runs free and
+            # Simora follows its clock, so there it stays off: jumps would make steps land later.
+            self.cmd("emulation SetAdvanceImmediately true")
         if getattr(self, "adc", False) and getattr(self, "family", "f4") == "f4":   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         elif getattr(self, "family", None) in ("l4", "g0"):   # RM0351, RM0444: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
@@ -701,6 +708,8 @@ class Renode:
                 done.add(inc)
         self.proc.simora_platform = None
         self.cmd(f"Load @{path}", timeout=300)
+        if not getattr(self, "gdb_port", 0) and os.environ.get("SIMORA_ADVANCE_IMMEDIATELY", "1") != "0":   # as in __init__
+            self.cmd("emulation SetAdvanceImmediately true")
         self.cmd('mach set "simora"')
         self.cmd(f"sysbus.{self.uart_name} CreateFileBackend @{uart_path} true")
         if getattr(self, "_can_attach", None):   # CanBridge.cs keeps its socket out of the snapshot
