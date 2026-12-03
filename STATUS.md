@@ -1,7 +1,7 @@
 # Status
 
 - **Stage:** S0 done (2026-11-20); S1 planned (`docs/plan/S1.md`)
-- **Next task:** none open in `docs/plan/S3.md` that fits the current scope (S3-08 a-e done; S3-06/S3-07 deferred: Simora is not published for now, decided 2026-12-03). QEMU single-stepping under GDB done 2026-12-03 (`checks/gdb_slices.py`).
+- **Next task:** S3-09a voltmeter and oscilloscope on a pin (`docs/plan/S3.md`; S3-09 from the Velxio review, 2026-12-03). S3-06/S3-07 deferred: Simora is not published for now.
 - **Last updated:** 2026-12-03
 
 ## Done
