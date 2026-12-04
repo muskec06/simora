@@ -297,6 +297,11 @@ class Qemu:
 
     schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time, sent any time before
 
+    def line_id(self, name: str) -> str:
+        """A pin as a bridge answer names it (patch 0008): the GPIO number."""
+        from ..pins import parse
+        return str(parse(name, "qemu"))
+
     def drive(self, name: str, level: int, at: float | None = None):
         from ..pins import parse
         if not self.gsock:

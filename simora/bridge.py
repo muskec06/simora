@@ -5,9 +5,21 @@ import socketserver
 import threading
 
 
+def lines_suffix(parts) -> str:
+    """" L <pin> <level> ..." for the wired lines of these parts that changed while the transfer was handled
+    (the caller holds the lock). The engine drives them on the same bus cycle (QEMU patch 0008, Renode
+    SocketI2C/SocketSPI); the runner's slice loop drives what changes between transfers."""
+    out = []
+    for p in parts:
+        if p.line_pins:
+            out += [f"{p.line_pins[k]} {v}" for k, v in p.model.line_changes() if k in p.line_pins]
+    return " L " + " ".join(out) if out else ""
+
+
 class ModelServer:
     def __init__(self, model, address: int, clock):
         self.model, self.address, self.clock = model, address, clock   # model: a device or an i2cmux.Router
+        self.line_pins = {}   # model line -> the engine's pin id (runner): changes ride on the answers
         self.trace = []   # (virtual seconds, line)
         self.lock = threading.Lock()
         outer = self
@@ -60,6 +72,7 @@ class ModelServer:
                             outer.model.reset()
                         else:
                             answer = "ERR unknown command"
+                        answer += lines_suffix([outer])
                     self.wfile.write((answer + "\n").encode())
                     self.wfile.flush()
 
@@ -86,6 +99,7 @@ class SpiPart:
 
     def __init__(self, name: str, cs: str, model, lock):
         self.name, self.cs, self.model, self.lock = name, cs, model, lock
+        self.line_pins = {}   # model line -> the engine's pin id (see lines_suffix)
         self.trace = []   # (virtual seconds, "T <mosi hex> > <miso hex>")
         self.selected = False
         self.driven_high = False   # a chip select counts once the firmware drove it high (see chip_select)
@@ -147,6 +161,7 @@ class SpiBusServer:
                             continue
                         if cmd == "X":
                             answer = " ".join(f"{b:02X}" for b in outer.exchange(bytes.fromhex(rest)))
+                            answer += lines_suffix(outer.by_cs.values())
                         elif cmd == "A":   # a read is addressed: the model may NACK it (QEMU bridge)
                             if outer.model.i2c_read_nack():
                                 answer = "NACK"

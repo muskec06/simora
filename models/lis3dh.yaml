@@ -1,6 +1,6 @@
 # LIS3DH 3-axis accelerometer. Source: ST DS11486 rev 2, section 8 (register mapping) and 3.2.1 (sensitivity).
 name: lis3dh
-version: 0.1.0
+version: 0.2.0
 fidelity:
   modelled: "scaling per full scale and resolution, ZYXDA, INT1 data-ready"
   timing: "one sample per STATUS read or time slice"

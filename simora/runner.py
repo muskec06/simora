@@ -339,6 +339,11 @@ class Run:
         for part, line, pin in self.wired:   # the level the model holds at power-up
             self.models[part].line_changes()
             self.engine.drive(pin, self.models[part].lines.get(line, 0))
+        if hasattr(self.engine, "line_id"):   # from now a line that changes during a bus transfer rides on the
+            for part, line, pin in self.wired:   # bridge's answer and reaches the pin on the same bus cycle
+                srv = self.parts.get(part)
+                if hasattr(srv, "line_pins"):
+                    srv.line_pins[line] = self.engine.line_id(pin)
 
     def save_displays(self) -> dict:
         out = {}

@@ -91,3 +91,21 @@ def test_workbench_pins_h_and_wires():
                                   {"name": "b", "model": "sht3x", "address": 0x44, "mux": "mux.2"}])
     with pytest.raises(ValueError, match="mux.2"):
         resolve_parts("esp32c3", [{"name": "a", "model": "sht3x", "address": 0x44, "mux": "2"}])
+
+
+def test_line_changes_ride_on_the_bus_answer():       # the engine drives them on the same bus cycle
+    m = model.load("pcf8574")
+    srv = ModelServer(m, 0x21, lambda: 0.0)
+    try:
+        m.line_changes()                              # power-up level, driven by the runner
+        m.set_input("pins", 0xFD)                     # P1 pressed between slices: the runner drives INT low
+        assert dict(m.line_changes()) == {"int": 0}
+        assert _ask(srv.port, "R 1") == ["FD"]        # twin: no line wired, no suffix (the slice loop drives it)
+        assert dict(m.line_changes()) == {"int": 1}   # ... at the next slice
+        m.set_input("pins", 0xFF)                     # released between slices: INT low again
+        assert dict(m.line_changes()) == {"int": 0}
+        srv.line_pins = {"int": "7"}
+        assert _ask(srv.port, "R 1") == ["FF L 7 1"]  # the read releases INT inside the transfer
+        assert _ask(srv.port, "R 1") == ["FF"]        # nothing changed this time
+    finally:
+        srv.close()

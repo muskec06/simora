@@ -6,7 +6,8 @@ power 8 bit 16/32/64/192 mg) and left-justified in 16 bits, like the part. Disab
 
 Data ready: ZYXDA (STATUS bit 3) is set when a sample is available and cleared by reading OUT_Z_H, the
 last register of the sample. The output data rate is NOT modelled (the bus has no clock): the next sample
-is ready at the next STATUS read or the next time slice (<= 0.1 s), whichever comes first. INT1 follows
+is ready at the next STATUS read or the next time slice (<= 0.1 s), whichever comes first; after a write to
+CTRL_REG1 or CTRL_REG4 too (the part's first sample comes 1/ODR later, not during the write). INT1 follows
 ZYXDA while CTRL_REG3 bit 4 is set, so a driver that waits for the data-ready interrupt sees one edge
 per slice at most. Power-down (ODR 0) holds ZYXDA low.
 """
@@ -28,6 +29,7 @@ class Lis3dh(RegisterDevice):
     def on_reset(self):
         self.ready = False
         self._consumed = False
+        self._pending = False   # a configuration write: the next sample comes at a STATUS read or a slice
         self._update()
 
     def _mode_bits(self) -> int:
@@ -60,18 +62,22 @@ class Lis3dh(RegisterDevice):
     def _new_sample(self):
         self._sample()
         self.ready = not self._power_down()
-        self._consumed = False
+        self._consumed = self._pending = False
         self._update()
 
     def on_write(self, addr, value):
-        if addr in (0x20, 0x22, 0x23):
-            self._new_sample() if addr != 0x22 else self._update()
+        if addr in (0x20, 0x23):   # new rate or scale: the data follow, ZYXDA (and INT1) only with the next sample
+            self._sample()
+            self.ready, self._consumed, self._pending = False, False, not self._power_down()
+            self._update()
+        elif addr == 0x22:
+            self._update()
 
     def on_input(self, name, value):
         self._new_sample()
 
     def on_read(self, addr):
-        if addr == 0x27 and self._consumed:   # polled again after the sample was read: the next one is in
+        if addr == 0x27 and (self._consumed or self._pending):   # polled again: the next sample is in
             self._new_sample()
         v = self.regs[addr]
         if addr == OUT_Z_H and self.ready and 0x28 <= self.read_start <= OUT_Z_H:
@@ -80,5 +86,5 @@ class Lis3dh(RegisterDevice):
         return v
 
     def tick(self):
-        if self._consumed:
+        if self._consumed or self._pending:
             self._new_sample()

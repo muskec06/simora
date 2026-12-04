@@ -2,7 +2,7 @@
 
 - **Stage:** S3 (product groundwork, local only). S0-S2 done; S3-00, -01, -03, -08 done; S3-02, -04, -04c, -05 in
   progress; S3-06/-07 deferred (Simora stays unpublished for now, decided 2026-12-03).
-- **Next task:** S3-10e model lines on the same bus cycle, then S3-10d analog multiplexers (S3-10a..c done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
+- **Next task:** S3-10d analog multiplexers (S3-10a..c and e done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
 - **Last updated:** 2026-12-04
 
 Keep this file short (it is read at every session start). Per-stage detail goes to `tools/report.py add` and
@@ -33,6 +33,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 
 ## Recent (2026-12-02..04)
 
+- S3-10e (2026-12-04): model lines (INT) changed during a bus transfer reach the pin on the same bus cycle
+  (QEMU patch 0008, Renode SocketI2C/SocketSPI): no 50 ms slice delay for interrupt outputs any more.
 - S3-10c (2026-12-04): MCP23008, MCP23S17 (SPI), PCA9555/TCA9555 models and drivers, eval task `spi-expander`.
 - S3-10b (2026-12-04): TCA9548A model, parts behind it by channel (`simora/i2cmux.py`), write-address NACK in
   the bridges (QEMU patch 0007, Renode STM32 v1 controller), eval task `two-sensors-mux`, `spikes/i2c-mux` 10/10;

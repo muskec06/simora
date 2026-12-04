@@ -18,6 +18,7 @@ using System.IO;
 using System.Net.Sockets;
 using Antmicro.Migrant;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Peripherals;
 using Antmicro.Renode.Logging;
 
 namespace Antmicro.Renode.Peripherals.SPI
@@ -99,8 +100,30 @@ namespace Antmicro.Renode.Peripherals.SPI
                     this.Log(LogLevel.Error, "model closed the connection");
                     return "FF";
                 }
-                return answer;
+                return ApplyLines(answer);
             }
+        }
+
+        // An answer may end in " L <port>:<pin> <level> ...": the model's output lines (an expander's INT) changed
+        // during this transfer; the GPIO port takes the level now, on the same bus cycle. Returns the answer without it.
+        private string ApplyLines(string answer)
+        {
+            var at = answer.IndexOf(" L ", StringComparison.Ordinal);
+            if(at < 0 || machine == null)
+            {
+                return at < 0 ? answer : answer.Substring(0, at);
+            }
+            var t = answer.Substring(at + 3).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for(var i = 0; i + 1 < t.Length; i += 2)
+            {
+                var colon = t[i].LastIndexOf(':');
+                IPeripheral per;
+                if(colon > 0 && machine.TryGetByName("sysbus." + t[i].Substring(0, colon), out per) && per is IGPIOReceiver gpio)
+                {
+                    gpio.OnGPIO(int.Parse(t[i].Substring(colon + 1), CultureInfo.InvariantCulture), t[i + 1] != "0");
+                }
+            }
+            return answer.Substring(0, at);
         }
 
         // Called with the client lock held.

@@ -564,9 +564,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   → Every PWM output an example drives gets an expectation in each board's scenario, not only the first one.
 
 ## I/O expanders on the workbench (2026-12-04, S3-10a)
-- A model line (INT) changed inside an I2C transfer reaches the MCU pin at the next slice: the bridge thread
-  answers the engine's blocking bus call, and driving a pin from there would need the engine's main loop, which
-  the transfer holds. Firmware that reads INT in a loop sees it low for one more slice after the clearing read;
-  the reference apps skip a read whose INTF is 0 (the real chip releases INT at the ACK).
+- A model line (INT) changed inside a bus transfer first reached the MCU pin at the next slice (50 ms live):
+  a firmware that counts INT edges on a PCA9555 counted one press nine times. Driving the pin from the bridge
+  thread would need the engine's main loop, which the transfer holds; instead the change rides on the bridge's
+  answer (" L <pin> <level>") and the engine applies it inside the transfer (QEMU patch 0008, Renode
+  SocketI2C/SocketSPI ApplyLines). One press now counts once on both engines (S3-10e).
 - Parts on expander pins have no board pin: anything that looks a part up by `pin` (eval `on()`, the page's
   hello, the wiring list) needs the `via` case.

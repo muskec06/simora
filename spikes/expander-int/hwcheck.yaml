@@ -25,5 +25,5 @@ manual:
   - Press the button twice within the run, as the simulator does; each press and each release prints one KEY line.
   - The LED on GPA0 lights after the first press and goes dark after the second.
   - With a scope or logic probe on GPIO10 (INTA), it goes low when the button changes and back high right after the
-    firmware's read (in the simulator it follows at the next 50 ms slice).
+    firmware's read (in the simulator too, the change rides on the bus answer).
   - Hold the button for a few seconds: no further KEY lines while it is held (no polling, one interrupt per change).

@@ -1,0 +1,155 @@
+Simora: a bus bridge answer may end in " L <pin> <level> ...": a device model's output line (an expander's
+INT) changed during that transfer, and the GPIO model takes the level on the same bus cycle.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -1044,6 +1044,17 @@
+     }
+ }
+ 
++void esp32_gpio_apply_lines(const char *s)
++{
++    int pin, level, used;
++    while (tz_gpio_dev && sscanf(s, " %d %d%n", &pin, &level, &used) == 2) {
++        if (pin >= 0 && pin < NPINS) {
++            set_ext(tz_gpio_dev, pin, level);
++        }
++        s += used;
++    }
++}
++
+ void esp32_gpio_connect_simora(Esp32GpioState *s, Chardev *chr)
+ {
+     qemu_chr_fe_init(&s->chr, chr, &error_fatal);
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -66,6 +66,9 @@
+ } Esp32GpioClass;
+ 
+ void esp32_gpio_connect_simora(Esp32GpioState *s, Chardev *chr);
++/* Simora: "<pin> <level> [<pin> <level> ...]" from a bus bridge's answer (after " L "): a device model's
++ * output line (an expander's INT) changed during this bus transfer; the pins follow on the same bus cycle. */
++void esp32_gpio_apply_lines(const char *s);
+ /* Simora: called for every driven output change of the ESP32 GPIO model (pin, level), synchronously
+  * from the vCPU that wrote the register. Set by the SPI bridge to follow chip-select pins. */
+ extern void (*esp32_gpio_output_hook)(int pin, int level);
+--- a/hw/i2c/simora_i2c_bridge.c
++++ b/hw/i2c/simora_i2c_bridge.c
+@@ -9,6 +9,8 @@
+  *   "A"             -> "OK" | "NACK"  a read is addressed (start or repeated start); NACK refuses it
+  *   "S"             -> "OK" | "NACK"  a write is addressed; NACK refuses it (a part behind a closed I2C
+  *                                     multiplexer channel); an older model's "ERR ..." counts as OK
++ * Any answer may end in " L <pin> <level> ...": the model's output lines (INT) changed during this transfer;
++ * the GPIO model takes the levels at once (esp32_gpio_apply_lines).
+  * The same protocol as Simora's Renode bridge (simora/engines/SocketI2C.cs).
+  *
+  * The ESP32 machine creates one bridge per chardev named simora-i2c<bus>-<addr>, for example
+@@ -26,6 +28,7 @@
+ #include "hw/qdev-properties-system.h"
+ #include "chardev/char-fe.h"
+ #include "qom/object.h"
++#include "hw/gpio/esp32_gpio.h"
+ 
+ #define TYPE_SIMORA_I2C_BRIDGE "simora-i2c-bridge"
+ OBJECT_DECLARE_SIMPLE_TYPE(SimoraI2CBridge, SIMORA_I2C_BRIDGE)
+@@ -51,6 +54,7 @@
+         qemu_log_mask(LOG_GUEST_ERROR, "simora-i2c-bridge: model not reachable\n");
+         return false;
+     }
++    char full[160];
+     size_t n = 0;
+     for (;;) {
+         uint8_t c;
+@@ -61,11 +65,17 @@
+         if (c == '\n') {
+             break;
+         }
+-        if (n + 1 < ans_size) {
+-            ans[n++] = c;
++        if (n + 1 < sizeof(full)) {
++            full[n++] = c;
+         }
+     }
+-    ans[n] = 0;
++    full[n] = 0;
++    char *lines = strstr(full, " L ");
++    if (lines) {
++        *lines = 0;
++        esp32_gpio_apply_lines(lines + 3);
++    }
++    g_strlcpy(ans, full, ans_size);
+     return true;
+ }
+ 
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -242,7 +242,8 @@
+     line[p++] = '\n';
+     bool ok = qemu_chr_fe_write_all(&s->tz_chr, (const uint8_t *)line, p) == p;
+     g_free(line);
+-    int got = 0, hi = -1;
++    int got = 0, hi = -1, nl = 0;
++    char lbuf[64];
+     while (ok) {
+         uint8_t c;
+         if (qemu_chr_fe_read_all(&s->tz_chr, &c, 1) != 1) {
+@@ -252,6 +253,12 @@
+         if (c == '\n') {
+             break;
+         }
++        if (c == 'L' || nl > 0) {   /* " L <pin> <level> ...": the model's lines changed in this cycle */
++            if (nl < (int)sizeof(lbuf) - 1) {
++                lbuf[nl++] = c == 'L' ? ' ' : c;
++            }
++            continue;
++        }
+         int v = g_ascii_xdigit_value(c);
+         if (v < 0) {
+             continue;
+@@ -266,6 +273,10 @@
+             hi = -1;
+         }
+     }
++    if (nl > 0) {
++        lbuf[nl] = 0;
++        esp32_gpio_apply_lines(lbuf);
++    }
+     if (!ok) {
+         qemu_log_mask(LOG_GUEST_ERROR, "esp32_spi: Simora model not reachable\n");
+     }
+--- a/hw/ssi/simora_esp32s3_gpspi.c
++++ b/hw/ssi/simora_esp32s3_gpspi.c
+@@ -98,7 +98,8 @@
+     if (n <= 0) {
+         return;
+     }
+-    int got = 0, hi = -1;
++    int got = 0, hi = -1, nl = 0;
++    char lbuf[64];
+     if (s->tz) {
+         char *line = g_malloc(3 * n + 32);
+         int p = 1;
+@@ -119,6 +120,12 @@
+             if (c == '\n') {
+                 break;
+             }
++            if (c == 'L' || nl > 0) {   /* " L <pin> <level> ...": the model's lines changed in this cycle */
++                if (nl < (int)sizeof(lbuf) - 1) {
++                    lbuf[nl++] = c == 'L' ? ' ' : c;
++                }
++                continue;
++            }
+             int v = g_ascii_xdigit_value(c);
+             if (v < 0) {
+                 continue;
+@@ -133,6 +140,10 @@
+                 hi = -1;
+             }
+         }
++        if (nl > 0) {
++            lbuf[nl] = 0;
++            esp32_gpio_apply_lines(lbuf);
++        }
+     }
+     for (int i = got; rx && i < n; i++) {
+         rx[i] = 0xFF;

@@ -608,6 +608,13 @@ class Renode:
         out, self._violations = self._violations, []
         return out
 
+    def line_id(self, name: str) -> str:
+        """A pin as a bridge answer names it (SocketI2C/SocketSPI ApplyLines): <GPIO port>:<pin>. Pin sensors'
+        pins (PinParts.cs) are not model lines."""
+        from ..pins import parse
+        port, n = parse(name, "renode")
+        return f"{gpio_ref(port)}:{n}"
+
     def drive(self, name: str, level: int):
         from ..pins import parse
         if name in self.pin_index:   # a pin sensor's pin: its level comes from PinParts.cs

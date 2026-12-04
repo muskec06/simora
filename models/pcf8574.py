@@ -8,7 +8,8 @@ low sinks current and reads low; a pin written high is a weak pull-up the outsid
 INT (8.3, open drain, active low): asserted while the pins differ from what the port showed at the last
 read or write; a read or a write of the port resets it, and so does a pin going back to that level. The
 line is 1 when released (the pull-up the datasheet asks for). The model resets it when the transfer is
-handled, not at the ACK edge the datasheet names.
+handled, not at the ACK edge the datasheet names; the bridge's answer carries the change, so the MCU pin
+follows on the same bus cycle.
 """
 import sys
 from pathlib import Path
