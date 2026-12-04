@@ -205,8 +205,8 @@ class Renode:
                 for name in ([p["pin"]] if p.get("pin") else list(p["pins"].values())):   # trig/echo, sck/dout
                     self.pin_index.setdefault(name, len(self.pin_index))
         for g in board.get("gpio_parts", []):   # a TM1637's lines: PinParts.cs answers its ACK
-            if g.get("type") == "tm1637":
-                for role in ("clk", "dio"):
+            if g.get("type") in ("tm1637", "shift165"):   # and a 74HC165's (its QH answers each clock)
+                for role in g["pins"]:
                     self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
         self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
         if self.pin_index:
@@ -554,6 +554,10 @@ class Renode:
     def arm_echo(self, trig: str, echo: str, e: dict):
         self.cmd(f"sysbus.tzpins ArmEcho {self.pin_index[trig]} {self.pin_index[echo]} {int(e['min_high_ns'])} "
                  f"{int(e['delay_ns'])} {int(e['width_ns'])}")
+
+    def arm_shift165(self, sh_ld: str, clk: str, qh: str, data: int):
+        """A 74HC165 (PinParts.cs, ArmShift165); as QemuEngine.arm_shift165."""
+        self.cmd(f"sysbus.tzpins ArmShift165 {self.pin_index[sh_ld]} {self.pin_index[clk]} {self.pin_index[qh]} {int(data) & 0xFF}")
 
     def arm_tm1637(self, clk: str, dio: str):
         """A TM1637's ACK on dio (PinParts.cs, ArmTm1637); as QemuEngine.arm_tm1637."""

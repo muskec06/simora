@@ -239,7 +239,8 @@
               "encoder",
               "sevenseg",
               "shift595",
-              "tm1637"
+              "tm1637",
+              "shift165"
             ]
           },
           "pin": {
@@ -248,7 +249,7 @@
           },
           "pins": {
             "type": "object",
-            "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4; tank pump/level, room heater/fan, joystick x/y/sw, encoder a/b/sw, sevenseg a..g/dp, fan4 pwm/tach, shift595 ser/srclk/rclk, tm1637 clk/dio)",
+            "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4; tank pump/level, room heater/fan, joystick x/y/sw, encoder a/b/sw, sevenseg a..g/dp, fan4 pwm/tach, shift595 ser/srclk/rclk, tm1637 clk/dio, shift165 sh_ld/clk/qh)",
             "additionalProperties": {
               "type": "string"
             }

@@ -13,7 +13,9 @@ as pins, the outputs' drive strength.
 The outputs drive 8 LEDs (`drives: leds`) or one 7-segment digit (`drives: sevenseg`, QA..QG -> a..g,
 QH -> dp, with `common` cathode or anode), which the page draws.
 """
-KINDS = {"shift595": {"ser": "out", "srclk": "out", "rclk": "out"}}
+KINDS = {"shift595": {"ser": "out", "srclk": "out", "rclk": "out"},
+         "shift165": {"sh_ld": "out", "clk": "out", "qh": "in"}}   # 74HC165: ShiftIn below
+INPUTS_165 = tuple("abcdefgh")   # one switch per parallel input A..H
 DEFAULTS = {"drives": "leds", "common": "cathode"}
 
 
@@ -57,3 +59,30 @@ class ShiftReg:
             levels = {seg: self.out >> i & 1 for i, seg in enumerate(("a", "b", "c", "d", "e", "f", "g", "dp"))}
             s.update(sevenseg_state({"common": self.p["common"]}, levels))
         return s
+
+
+class ShiftIn:
+    """74HC165 parallel-in shift register (plan S3-09f), from TI's SN74HC165 function table: SH/LD low loads A..H,
+    SH/LD high and CLK rising shift towards H with SER into A, QH shows H first. The engines play it (QEMU patch
+    0005 `sr165`, PinParts.cs `ArmShift165`); this keeps what the user set. Each input A..H is a switch to GND with
+    a 10 k pull-up (CLK INH and SER to GND, the wiring list says so): closed reads 0, open reads 1."""
+
+    def __init__(self, p: dict | None = None):
+        self.closed = 0   # bit 0 = A .. bit 7 = H
+
+    def set(self, what: str, value: float):
+        if what == "byte":
+            self.closed = int(value) & 0xFF
+        elif what in INPUTS_165:
+            bit = 1 << INPUTS_165.index(what)
+            self.closed = self.closed | bit if value else self.closed & ~bit
+        else:
+            raise KeyError(f"a 74HC165 takes {', '.join(INPUTS_165)} or byte")
+
+    def data(self) -> int:
+        """The levels on H..A for the engine (bit 7 = H): an open switch reads high."""
+        return ~self.closed & 0xFF
+
+    def state(self) -> dict:
+        return {"closed": "".join(c for i, c in enumerate(INPUTS_165) if self.closed >> i & 1),
+                "levels": format(self.data(), "08b")}   # H..A

@@ -31,7 +31,8 @@ TYPES = {
     "encoder":  {"dir": "in", "input": "turn", "params": {}},
     "sevenseg": {"dir": "out", "params": {}},
     "shift595": {"dir": "out", "params": {"drives": "leds", "common": "cathode"}},   # simora/shiftreg.py
-    "tm1637": {"dir": "out", "params": {"digits": 4}},   # simora/tm1637.py   # simora/steppers.py fills the motor's defaults
+    "tm1637": {"dir": "out", "params": {"digits": 4}},   # simora/tm1637.py
+    "shift165": {"dir": "in", "input": "byte", "params": {}},   # simora/shiftreg.py ShiftIn
     "button": {"dir": "in", "input": "pressed", "params": {"active": "low"}},   # to GND, pull-up in firmware
     "pir":    {"dir": "in", "input": "motion", "params": {"active": "high"}},
     "pot":    {"dir": "analog", "input": "position", "params": {"vref": 3.3}},
@@ -45,8 +46,8 @@ TYPES = {
 IDLE = {"button": 0, "pir": 0, "pot": 0.5, "ldr": 100, "ntc": 25}   # at session start: released, still, mid, room
 
 
-MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637")   # a pin per role
-NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637")          # its own board
+MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165")   # a pin per role
+NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165")   # its own board
 
 
 def roles(part: dict) -> tuple[str, dict]:
@@ -107,6 +108,11 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(shiftreg.KINDS[t]):
             return f"gpio part {part['name']!r}: a 74HC595 needs pins {sorted(shiftreg.KINDS[t])}"
+    if t == "shift165":
+        from . import shiftreg
+        pins = part.get("pins")
+        if pins is not None and set(pins) != set(shiftreg.KINDS[t]):
+            return f"gpio part {part['name']!r}: a 74HC165 needs pins {sorted(shiftreg.KINDS[t])}"
     if t == "tm1637":
         from . import tm1637
         why = tm1637.check(tm1637.params(p))

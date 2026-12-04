@@ -317,6 +317,10 @@ class Run:
                     self.engine.drive(g["pins"][role], 1)
                 if hasattr(self.engine, "arm_tm1637"):
                     self.engine.arm_tm1637(g["pins"]["clk"], g["pins"]["dio"])
+            if g.get("type") == "shift165":          # a 74HC165: every switch open (the inputs' pull-ups high)
+                if not hasattr(self.engine, "arm_shift165"):
+                    raise EngineError(f"{g['name']}: the 74HC165 needs the QEMU or Renode engine")
+                self.engine.arm_shift165(g["pins"]["sh_ld"], g["pins"]["clk"], g["pins"]["qh"], 0xFF)
         for part, line, pin in self.wired:   # the level the model holds at power-up
             self.models[part].line_changes()
             self.engine.drive(pin, self.models[part].lines.get(line, 0))

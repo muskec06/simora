@@ -92,6 +92,11 @@ def _multi_items(kind: str, driver: str | None, params: dict) -> list:
         else:
             out.append(("LED", 8, "one on each output QA..QH"))
         return out + [("resistor 330 ohm", 8, "one per output, in series with its LED or segment")]
+    if kind == "shift165":
+        return [("74HC165 shift register (DIP-16)", 1, "TI SN74HC165; runs from 2 V to 6 V, here from 3V3"),
+                ("capacitor 100 nF", 1, "from the 74HC165's VCC to GND, close to the chip"),
+                ("push button or switch", 8, "one per input A..H, to GND"),
+                ("resistor 10 k", 8, "pull-up to 3V3 on each input A..H")]
     if kind == "tm1637":
         n = (params or {}).get("digits", 4)
         return [(f"TM1637 {n}-digit LED display module", 1, "CLK and DIO with pull-ups on the module; check its "

@@ -116,6 +116,30 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // 74HC165 (TI SN74HC165 function table), as sr165 in the QEMU patch: input shld is SH/LD, clk CLK, qh QH;
+        // data bit 7 = H .. bit 0 = A. SH/LD low loads (QH = H); SH/LD high, CLK rising shifts towards H (SER = 0).
+        // The first arm clears the register; later ones change the parallel inputs only.
+        public void ArmShift165(int shld, int clk, int qh, int data)
+        {
+            lock(sync)
+            {
+                var r = pins[shld];
+                var fresh = !r.SrArmed;
+                r.SrArmed = true;
+                r.SrClk = clk;
+                r.SrQh = qh;
+                r.SrData = data & 0xFF;
+                pins[clk].SrShld = shld;
+                if(fresh)
+                {
+                    r.SrReg = 0;
+                    r.SrShldWas = r.Out;
+                    r.SrClkWas = pins[clk].Out;
+                }
+                Sr165(r, Now(), fresh);
+            }
+        }
+
         // TM1637 (Titan Micro datasheet), as tm_ack in the QEMU patch: from the firmware's levels of inputs clk and
         // dio, DIO falling with CLK high starts a frame and rising stops it; the chip pulls dio low at the falling
         // edge of every 8th clock and lets it go at the 9th (ACK). The CLK fall after the start is not a clock.
@@ -254,6 +278,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             var was = p.Out;
             p.Out = level;
+            var sr = p.SrArmed ? number : p.SrShld;   // a 74HC165's SH/LD or CLK
+            if(sr >= 0 && pins[sr].SrArmed)
+            {
+                Sr165(pins[sr], Now(), false);
+            }
             var tm = p.TmArmed ? number : p.TmClk;   // a TM1637's clk or dio: every level, the first one too
             if(tm >= 0 && pins[tm].TmArmed)
             {
@@ -269,6 +298,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             EchoEdge(p, high, now);
             OwEdge(number, p, high, now);
             HxEdge(p, high, now);
+        }
+
+        private void Sr165(Pin r, long now, bool reload)
+        {
+            var shld = r.Out;
+            var clk = pins[r.SrClk].Out;
+            var before = r.SrReg;
+            if(shld == 0)
+            {
+                r.SrReg = r.SrData;
+            }
+            else if(shld == 1 && clk == 1 && r.SrClkWas == 0 && r.SrShldWas == 1)
+            {
+                r.SrReg = (r.SrReg << 1) & 0xFF;
+            }
+            if(r.SrReg != before || reload)
+            {
+                HxSched(r.SrQh, ((r.SrReg >> 7) & 1) != 0, now + 100, false, -1);
+            }
+            r.SrShldWas = shld;
+            r.SrClkWas = clk;
         }
 
         private void TmAck(Pin t, long now)
@@ -666,6 +716,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public int Out = -1, Odr = -1, Output = -1, Line = 1, PortPin;
             public bool WaveArmed, EchoArmed, OwArmed, Strict, HxArmed, TmArmed, TmFrame;
             public int TmDio = -1, TmClk = -1, TmClocks, TmClkWas = 1, TmDioWas = 1;
+            public bool SrArmed;
+            public int SrClk = -1, SrQh = -1, SrShld = -1, SrData, SrReg, SrShldWas = -1, SrClkWas = -1;
             public int HxDout, HxPulses, HxGain;
             public long HxPeriod, HxSettle, HxT0, HxReady;
             public int[] HxCode = new int[3];

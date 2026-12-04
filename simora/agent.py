@@ -76,7 +76,9 @@ the user opens its drain); a joystick {name, type: "joystick"} (pins.h <NAME>_X 
 idle high, one full quadrature cycle per detent, clockwise A falls first; <NAME>_SW to GND); a 7-segment
 digit {name, type: "sevenseg"} (<NAME>_A .. _G and _DP, common cathode: high lights a segment); a 74HC595
 {name, type: "shift595", params: {drives: "leds" | "sevenseg"}} (<NAME>_SER, _SRCLK, _RCLK: SRCLK rising shifts SER
-into QA, RCLK rising shows the 8 bits; the first bit shifted ends at QH; sevenseg: QA..QG = a..g, QH = dp); a TM1637 display {name, type: "tm1637", params: {digits: 4}} (<NAME>_CLK, _DIO: start = DIO falls with CLK high, stop = DIO rises with CLK high, bytes LSB first read on CLK rising, a ninth clock per byte with DIO let go (vr::OpenDrain, high) for the ACK, which the chip pulls low; 0x40 auto increment, 0xC0 then the digit bytes (bit 0..6 = a..g, bit 7 = point), 0x88 | 0..7 display on with brightness); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
+into QA, RCLK rising shows the 8 bits; the first bit shifted ends at QH; sevenseg: QA..QG = a..g, QH = dp); a TM1637 display {name, type: "tm1637", params: {digits: 4}} (<NAME>_CLK, _DIO: start = DIO falls with CLK high, stop = DIO rises with CLK high, bytes LSB first read on CLK rising, a ninth clock per byte with DIO let go (vr::OpenDrain, high) for the ACK, which the chip pulls low; 0x40 auto increment, 0xC0 then the digit bytes (bit 0..6 = a..g, bit 7 = point), 0x88 | 0..7 display on with brightness); a 74HC165 {name, type: "shift165"} reading 8 switches A..H (<NAME>_SH_LD and
+_CLK out, <NAME>_QH in: SH/LD low loads A..H, then high; QH is H, each CLK rising edge moves the next one up: G .. A;
+an input reads 0 while its switch is closed: pull-ups, switches to GND); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
 <NAME>_FAN, high runs them; the room sets the sensor's reading; the user sets the outside temperature; a fan
 only brings the room toward outside). Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
@@ -113,7 +115,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},

@@ -129,6 +129,8 @@ class LiveSession:
         self._tm_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "tm1637"
                         for role, pin in g["pins"].items()}
         self._tm_sent = {}
+        from .shiftreg import ShiftIn   # 74HC165: the switches the user set; the engine shifts them out
+        self._shiftins = {g["name"]: ShiftIn(g.get("params")) for g in self.gpio.values() if g["type"] == "shift165"}
         from .scenes import Tank
         self._tanks = {g["name"]: Tank(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "tank"}
         self._tank_pin = {g["pins"]["pump"]: g["name"] for g in self.gpio.values() if g["type"] == "tank"}
@@ -153,7 +155,7 @@ class LiveSession:
                       for g in self.gpio.values() if g["type"] == "fan4"}
         self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637")}
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165")}
         watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
@@ -591,6 +593,15 @@ class LiveSession:
                         raise KeyError(f"no gpio part {a[0]!r}")
                     g = self.gpio[a[0]]
                     what = a[2] if len(a) > 2 else None
+                    if g["type"] == "shift165":   # a switch A..H closed (1) or open, or all of them as "byte"
+                        sr = self._shiftins[g["name"]]
+                        sr.set(what or "byte", a[1])
+                        pins = g["pins"]
+                        r.engine.arm_shift165(pins["sh_ld"], pins["clk"], pins["qh"], sr.data())
+                        self.emit({"t": "part", "vt": round(r.vt, 3), "name": g["name"], "state": sr.state()})
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1],
+                                   "what": what or "byte"})
+                        continue
                     if g["type"] in ("joystick", "encoder"):
                         from . import panel
                         what = what or panel.INPUTS[g["type"]][0]

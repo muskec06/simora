@@ -1,0 +1,29 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board.
+# Parts and wiring list: WIRING.md (python -m simora bom esp32c3 @spikes/shift165/sim/run.json).
+# Wiring (ESP32-C3 DevKitM-1, pins from include/pins.h): 74HC165 SH/LD GPIO10, CLK GPIO3, QH GPIO0, VCC 3V3 with
+# 100 nF to GND, GND, CLK INH and SER to GND; inputs A..H each with 10 k to 3V3 and a switch to GND.
+# In the simulator sim/run.json closes A, then H, opens A, then sets G E D B (the log must show each).
+name: shift165
+seconds: 12
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST SHIFT165 PASS'
+  - name: all switches open at start
+    line: 'KEYS 00000000'
+  - name: switch A closed
+    line: 'KEYS 00000001'
+  - name: switches H and A closed
+    line: 'KEYS 10000001'
+  - name: switches G E D B closed
+    line: 'KEYS 01011010'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - Close A, then H, open A, then close G, E, D and B (all others open), as the simulator does; each "KEYS" line
+    shows the switches closed at that moment, H on the left.
+  - With every switch open the line is "KEYS 00000000"; one that never reaches 1 has a wire or pull-up fault.

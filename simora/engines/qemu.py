@@ -361,6 +361,18 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the HX711 on {sck} (QEMU without the Simora HX711 patch?)")
 
+    def arm_shift165(self, sh_ld: str, clk: str, qh: str, data: int):
+        """Arms a 74HC165 or sets its parallel inputs (data bit 7 = H .. bit 0 = A); esp32_gpio.c, sr165."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        self.gsock.sendall(f"L {parse(sh_ld, 'qemu')} {parse(clk, 'qemu')} {parse(qh, 'qemu')} {int(data) & 0xFF}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError(f"QEMU did not take the 74HC165 on {sh_ld}")
+        if self._refused:
+            raise EngineError(f"QEMU refused the 74HC165 on {sh_ld} (QEMU without the Simora patch 0005?)")
+
     def arm_tm1637(self, clk: str, dio: str):
         """Answers a TM1637's ACK: DIO low from the 8th to the 9th falling clock of every byte (esp32_gpio.c, tm_ack)."""
         from ..pins import parse

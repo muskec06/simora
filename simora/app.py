@@ -289,6 +289,10 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         drives = "a 7-segment digit (QA..QG to a..g, QH to dp)" if prm.get("drives") == "sevenseg" else "8 LEDs (QA..QH)"
         notes.append(f"{n}: 74HC595 on 3V3 with 100 nF from VCC to GND; OE to GND, SRCLR to 3V3; its outputs drive "
                      f"{drives}, each through about 330 ohm")
+    for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "shift165"):
+        notes.append(f"{n}: 74HC165 on 3V3 with 100 nF from VCC to GND; CLK INH and SER to GND; each input A..H "
+                     "has a 10 k pull-up to 3V3 and its switch to GND (closed reads 0); QH is H after SH/LD goes "
+                     "high, then G .. A on the CLK rising edges")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "tm1637"):
         notes.append(f"{n}: a TM1637 display module; VCC and GND from the board (check that the module is rated for "
                      "3.3 V, many are sold for 3.3 to 5 V), CLK and DIO need pull-ups (most modules carry them); the "
@@ -607,6 +611,7 @@ class Bench:
         segs = getattr(self.sess, "_seg_sent", None) or {}
         srs = getattr(self.sess, "_shiftregs", None) or {}
         tms = getattr(self.sess, "_tm1637", None) or {}
+        sis = getattr(self.sess, "_shiftins", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
@@ -614,7 +619,8 @@ class Bench:
                 **({"rooms": {n: x.state() for n, x in rs.items()}} if rs else {}),
                 **({"displays": dict(segs)} if segs else {}),
                 **({"shift_registers": {n: x.state() for n, x in srs.items()}} if srs else {}),
-                **({"tm1637": {n: x.state() for n, x in tms.items()}} if tms else {})}
+                **({"tm1637": {n: x.state() for n, x in tms.items()}} if tms else {}),
+                **({"shift_inputs": {n: x.state() for n, x in sis.items()}} if sis else {})}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v

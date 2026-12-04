@@ -51,3 +51,23 @@ def test_part_check_and_wiring():
     assert {("OE", "GND"), ("SRCLR", "3V3"), ("VCC", "3V3"), ("GND", "GND")} <= wires
     items = {i["item"]: i["qty"] for i in b["items"]}
     assert items["74HC595 shift register (DIP-16)"] == 1 and items["LED"] == 8 and items["resistor 330 ohm"] == 8
+
+
+def test_shift165_inputs_and_part():
+    """74HC165 (TI SN74HC165): each input a switch to GND with a pull-up, so a closed switch reads 0 on its pin."""
+    from simora import bom, gpioparts
+    from simora.shiftreg import ShiftIn
+    s = ShiftIn()
+    assert s.data() == 0xFF and s.state() == {"closed": "", "levels": "11111111"}
+    s.set("a", 1); s.set("h", 1)
+    assert s.data() == 0b01111110 and s.state()["closed"] == "ah"
+    s.set("byte", 90)
+    assert s.state() == {"closed": "bdeg", "levels": "10100101"}
+    import pytest
+    with pytest.raises(KeyError):
+        s.set("z", 1)
+    assert gpioparts.roles({"type": "shift165"}) == ("shift165", {"sh_ld": "out", "clk": "out", "qh": "in"})
+    b = bom.bill("esp32c3", [{"name": "keys", "type": "shift165"}])
+    assert {("CLK_INH", "GND"), ("SER", "GND"), ("VCC", "3V3")} <= {(w["pin"], w["board"]) for w in b["wires"]}
+    items = {i["item"]: i["qty"] for i in b["items"]}
+    assert items["74HC165 shift register (DIP-16)"] == 1 and items["resistor 10 k"] == 8

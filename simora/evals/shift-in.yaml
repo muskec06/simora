@@ -1,0 +1,106 @@
+title: Eight switches read through a 74HC165
+board: esp32c3
+level: medium
+prompt: |
+  Eight switches A..H read through a 74HC165 parallel-in shift register (part type shift165; each input has a
+  pull-up and its switch to GND). Whenever the switches change, print "KEYS " and eight digits H first, down to A,
+  with 1 for a closed switch: "KEYS 10000001" means H and A are closed.
+timeout_s: 1200
+checks:
+  - has: {type: shift165}
+  - input: {type: shift165, what: byte, value: 1}    # A closed
+    then: 1
+  - serial: 'KEYS 00000001'
+  - input: {type: shift165, what: byte, value: 129}  # H and A
+    then: 1
+  - serial: 'KEYS 10000001'
+  - input: {type: shift165, what: byte, value: 90}   # G E D B
+    then: 1
+  - serial: 'KEYS 01011010'
+reference:
+  parts: [{name: keys, type: shift165}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+
+    namespace {
+    vr::Pin load{pins::KEYS_SH_LD, vr::Output};
+    vr::Pin clk{pins::KEYS_CLK, vr::Output};
+    vr::Pin qh{pins::KEYS_QH, vr::Input};
+
+    uint8_t read_keys() {   // bit 7 = H .. bit 0 = A, 1 = closed
+      load.low();           // parallel load
+      vr::delay_us(1);
+      load.high();
+      vr::delay_us(1);
+      uint8_t v = 0;
+      for (int i = 0; i < 8; ++i) {
+        v = uint8_t(v << 1 | (qh.read() ? 0 : 1));   // H first; a closed switch pulls its input low
+        clk.high();
+        vr::delay_us(1);
+        clk.low();
+        vr::delay_us(1);
+      }
+      return v;
+    }
+    }  // namespace
+
+    VR_APP() {
+      clk.low();
+      load.high();
+      int last = -1;
+      for (;;) {
+        const uint8_t k = read_keys();
+        if (k != last) {
+          char bits[9];
+          for (int i = 0; i < 8; ++i) bits[i] = (k >> (7 - i) & 1) ? '1' : '0';
+          bits[8] = 0;
+          vr::log::info("KEYS %s", bits);
+          last = k;
+        }
+        vr::delay_ms(20);
+      }
+    }
+# Broken: clocks before it reads, so H is lost and every key lands one place up (A closed reads 00000010).
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+
+  namespace {
+  vr::Pin load{pins::KEYS_SH_LD, vr::Output};
+  vr::Pin clk{pins::KEYS_CLK, vr::Output};
+  vr::Pin qh{pins::KEYS_QH, vr::Input};
+
+  uint8_t read_keys() {   // bit 7 = H .. bit 0 = A, 1 = closed
+    load.low();           // parallel load
+    vr::delay_us(1);
+    load.high();
+    vr::delay_us(1);
+    uint8_t v = 0;
+    for (int i = 0; i < 8; ++i) {
+      clk.high();
+      vr::delay_us(1);
+      clk.low();
+      vr::delay_us(1);
+      v = uint8_t(v << 1 | (qh.read() ? 0 : 1));
+    }
+    return v;
+  }
+  }  // namespace
+
+  VR_APP() {
+    clk.low();
+    load.high();
+    int last = -1;
+    for (;;) {
+      const uint8_t k = read_keys();
+      if (k != last) {
+        char bits[9];
+        for (int i = 0; i < 8; ++i) bits[i] = (k >> (7 - i) & 1) ? '1' : '0';
+        bits[8] = 0;
+        vr::log::info("KEYS %s", bits);
+        last = k;
+      }
+      vr::delay_ms(20);
+    }
+  }
