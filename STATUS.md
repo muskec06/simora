@@ -2,7 +2,7 @@
 
 - **Stage:** S3 (product groundwork, local only). S0-S2 done; S3-00, -01, -03, -08 done; S3-02, -04, -04c, -05 in
   progress; S3-06/-07 deferred (Simora stays unpublished for now, decided 2026-12-03).
-- **Next task:** S3-10d analog multiplexers (S3-10a..c and e done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
+- **Next task:** none open in the current scope (S3-10 done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
 - **Last updated:** 2026-12-04
 
 Keep this file short (it is read at every session start). Per-stage detail goes to `tools/report.py add` and
@@ -23,16 +23,18 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   hardware-compared yet). Strict datasheet timing by default (`lenient: true` turns it off).
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
-  7-segment, 4-digit multiplexed, NTC, 74HC595, 74HC165, TM1637, keypad), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 39 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 18 rounds in
+  7-segment, 4-digit multiplexed, NTC, 74HC595, 74HC165, TM1637, keypad, analog multiplexer, parts on I/O expander pins), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
+- **Assistant evaluations:** 40 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 18 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
-- **Hardware path:** `hwcheck.yaml` in 22 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
-  the simulated log of twelve of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637, shift165, keypad, mux4, expander-int, i2c-mux) with twins; each has a WIRING.md. Runs on boards wait
+- **Hardware path:** `hwcheck.yaml` in 23 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
+  the simulated log of thirteen of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637, shift165, keypad, mux4, expander-int, i2c-mux, amux) with twins; each has a WIRING.md. Runs on boards wait
   for the A-12 kit.
 
 ## Recent (2026-12-02..04)
 
+- S3-10d (2026-12-04): analog multiplexers `amux16`/`amux8` (QEMU patch 0009, Renode PinParts.cs), eval
+  `amux-scan`, `spikes/amux` 10/10; S3-10 complete.
 - S3-10e (2026-12-04): model lines (INT) changed during a bus transfer reach the pin on the same bus cycle
   (QEMU patch 0008, Renode SocketI2C/SocketSPI): no 50 ms slice delay for interrupt outputs any more.
 - S3-10c (2026-12-04): MCP23008, MCP23S17 (SPI), PCA9555/TCA9555 models and drivers, eval task `spi-expander`.

@@ -1,0 +1,27 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board.
+# Parts and wiring list: WIRING.md (python -m simora bom esp32c3 @spikes/amux/sim/run.json).
+# Wiring (ESP32-C3 DevKitM, pins from include/pins.h): CD74HC4067 S0..S3 and SIG as in pins.h, VCC 3V3, EN and GND to
+# GND; C0..C3 from four voltages between GND and 3V3. In the simulator sim/run.json sets C0 0.3 V, C1 0.8 V,
+# C2 1.5 V, C3 2.1 V (and C8 3.0 V, which a swapped select order would read), then C2 0.5 V.
+name: amux
+seconds: 12
+expect:
+  - name: C0
+    line: 'C0 (2[5-9]\d|3[0-4]\d)\b'
+  - name: C1
+    line: 'C1 (7[5-9]\d|8[0-4]\d)\b'
+  - name: C2
+    line: 'C2 1(4[5-9]\d|5[0-4]\d)\b'
+  - name: C3
+    line: 'C3 2(0[5-9]\d|1[0-4]\d)\b'
+  - name: C2 follows its new voltage
+    line: 'C2 (4[5-9]\d|5[0-4]\d)\b'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - Turn the pot on C2 from one end to the other; only the C2 line follows (the others stay).
+  - Put the same voltage on C1 and on C8; turning C8 alone must not move the C1 line (S0..S3 in the right order).

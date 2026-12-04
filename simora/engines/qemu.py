@@ -368,6 +368,20 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the HX711 on {sck} (QEMU without the Simora HX711 patch?)")
 
+    def arm_amux(self, slot: int, sel: list, sig: str, volts: list):
+        """Arms analog multiplexer slot 0/1 or sets its channel voltages; esp32_gpio.c, amux_update (patch 0009)."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        mv = " ".join(str(int(round(v * 1000))) for v in volts)
+        self._ack.clear()
+        self.gsock.sendall(f"U {int(slot)} {parse(sig, 'qemu')} {len(sel)} "
+                           f"{' '.join(str(parse(p, 'qemu')) for p in sel)} {mv}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError("QEMU did not take the analog multiplexer")
+        if self._refused:
+            raise EngineError("QEMU refused the analog multiplexer (QEMU without the Simora patch 0009?)")
+
     def arm_keypad(self, slot: int, rows: list, cols: list, pressed: int):
         """Arms key matrix slot 0/1 or sets its held keys (bit r * len(cols) + c); esp32_gpio.c, kp_update."""
         from ..pins import parse

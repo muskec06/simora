@@ -141,6 +141,60 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // Analog multiplexer (CD74HC4067 / 74HC4051), as amux_update in the QEMU patch: sel are comma-separated input
+        // numbers S0.., the channel the firmware selects puts its voltage (volts, comma-separated) on ADC channel
+        // `channel` of peripheral `adc` (its SetChannelVoltage). A select pin that is not an output counts as 0.
+        // slot 0 or 1; an empty sel disarms.
+        public void ArmAmux(int slot, string sel, string adc, int channel, string volts)
+        {
+            lock(sync)
+            {
+                if(string.IsNullOrEmpty(sel))
+                {
+                    amuxes[slot] = null;
+                    return;
+                }
+                IPeripheral per;
+                if(!machine.TryGetByName("sysbus." + adc, out per))
+                {
+                    throw new ArgumentException("no peripheral " + adc);
+                }
+                var a = new Amux
+                {
+                    Sel = sel.Split(',').Select(int.Parse).ToArray(),
+                    Volts = volts.Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray(),
+                    Adc = per,
+                    Set = per.GetType().GetMethod("SetChannelVoltage", new[] { typeof(int), typeof(double) }),
+                    Channel = channel
+                };
+                if(a.Set == null)
+                {
+                    throw new ArgumentException(adc + " has no SetChannelVoltage(int, double)");
+                }
+                foreach(var i in a.Sel)
+                {
+                    pins[i].AmSlot = slot;
+                }
+                amuxes[slot] = a;
+                AmuxUpdate(a, true);
+            }
+        }
+
+        private void AmuxUpdate(Amux a, bool force)
+        {
+            var ch = 0;
+            for(var j = 0; j < a.Sel.Length; j++)
+            {
+                var p = pins[a.Sel[j]];
+                ch |= (p.Output == 1 && p.Odr == 1 ? 1 : 0) << j;
+            }
+            if(force || ch != a.Last)
+            {
+                a.Last = ch;
+                a.Set.Invoke(a.Adc, new object[] { a.Channel, a.Volts[ch] });
+            }
+        }
+
         // 74HC165 (TI SN74HC165 function table), as sr165 in the QEMU patch: input shld is SH/LD, clk CLK, qh QH;
         // data bit 7 = H .. bit 0 = A. SH/LD low loads (QH = H); SH/LD high, CLK rising shifts towards H (SER = 0).
         // The first arm clears the register; later ones change the parallel inputs only.
@@ -306,6 +360,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(p.KpSlot >= 0 && keypads[p.KpSlot] != null)   // a key matrix pin
             {
                 KpUpdate(keypads[p.KpSlot], Now(), false);
+            }
+            if(p.AmSlot >= 0 && amuxes[p.AmSlot] != null)   // an analog multiplexer's select input
+            {
+                AmuxUpdate(amuxes[p.AmSlot], false);
             }
             var sr = p.SrArmed ? number : p.SrShld;   // a 74HC165's SH/LD or CLK
             if(sr >= 0 && pins[sr].SrArmed)
@@ -780,6 +838,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public int TmDio = -1, TmClk = -1, TmClocks, TmClkWas = 1, TmDioWas = 1;
             public bool SrArmed;
             public int KpSlot = -1;
+            public int AmSlot = -1;
             public int SrClk = -1, SrQh = -1, SrShld = -1, SrData, SrReg, SrShldWas = -1, SrClkWas = -1;
             public int HxDout, HxPulses, HxGain;
             public long HxPeriod, HxSettle, HxT0, HxReady;
@@ -810,6 +869,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly Keypad[] keypads = new Keypad[2];
+
+        private class Amux
+        {
+            public int[] Sel;
+            public double[] Volts;
+            public object Adc;
+            public System.Reflection.MethodInfo Set;
+            public int Channel, Last = -1;
+        }
+
+        private readonly Amux[] amuxes = new Amux[2];
 
         private class Port
         {

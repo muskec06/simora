@@ -133,6 +133,8 @@ class LiveSession:
         self._tm_sent = {}
         from .shiftreg import ShiftIn   # 74HC165: the switches the user set; the engine shifts them out
         self._shiftins = {g["name"]: ShiftIn(g.get("params")) for g in self.gpio.values() if g["type"] == "shift165"}
+        from .amux import Amux   # analog multiplexer: the channel voltages the user set; the engine switches SIG
+        self._amuxes = {g["name"]: Amux(g["type"]) for g in self.gpio.values() if g["type"] in ("amux16", "amux8")}
         from .muxdisplay import MuxDisplay   # multiplexed 4-digit display: decoded from its 12 pins in engine order
         self._muxes = {g["name"]: MuxDisplay(g.get("params")) for g in self.gpio.values() if g["type"] == "sevenseg4"}
         self._mux_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "sevenseg4"
@@ -164,7 +166,7 @@ class LiveSession:
                       for g in self.gpio.values() if g["type"] == "fan4"}
         self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4")}
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8")}
         watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin) + list(self._mux_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
@@ -370,6 +372,10 @@ class LiveSession:
             keys = self._keypads[name].keys()
             if not what or str(what) not in keys:
                 raise KeyError(f"keypad {name!r}: input is the key, one of {' '.join(keys)} (got {what!r})")
+        elif g["type"] in ("amux16", "amux8"):
+            ins = self._amuxes[name].inputs()
+            if str(what or "").lower() not in ins:
+                raise KeyError(f"{g['type']} {name!r}: input c0..c{len(ins) - 2} (the channel's volts) or all (got {what!r})")
         elif g["type"] == "shift165":
             from .shiftreg import INPUTS_165
             what = str(what or "byte").lower()
@@ -627,6 +633,14 @@ class LiveSession:
                         r.engine.arm_keypad(r._kp_slot[g["name"]], [pins[k] for k in sorted(pins) if k.startswith("r")],
                                             [pins[k] for k in sorted(pins) if k.startswith("c")], kp.mask())
                         self.emit({"t": "part", "vt": round(r.vt, 3), "name": g["name"], "state": kp.state()})
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": what})
+                        continue
+                    if g["type"] in ("amux16", "amux8"):   # a channel's voltage (or all of them)
+                        am = self._amuxes[g["name"]]
+                        am.set(what, a[1])
+                        pins = g["pins"]
+                        r.engine.arm_amux(r._am_slot[g["name"]], [pins[k] for k in am.sel_roles()], pins["sig"], am.volts)
+                        self.emit({"t": "part", "vt": round(r.vt, 3), "name": g["name"], "state": am.state()})
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": what})
                         continue
                     if g["type"] == "shift165":   # a switch A..H closed (1) or open, or all of them as "byte"

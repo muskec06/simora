@@ -332,6 +332,15 @@ class Run:
                 rows = [g["pins"][r] for r in sorted(g["pins"]) if r.startswith("r")]
                 cols = [g["pins"][c] for c in sorted(g["pins"]) if c.startswith("c")]
                 self.engine.arm_keypad(self._kp_slot[g["name"]], rows, cols, 0)
+            if g.get("type") in ("amux16", "amux8"):  # an analog multiplexer: every channel at 0 V
+                if not hasattr(self.engine, "arm_amux"):
+                    raise EngineError(f"{g['name']}: the analog multiplexer needs the QEMU or Renode engine")
+                self._am_slot = getattr(self, "_am_slot", {})
+                if len(self._am_slot) >= 2:
+                    raise EngineError(f"{g['name']}: at most two analog multiplexers")
+                self._am_slot[g["name"]] = len(self._am_slot)
+                sel = [g["pins"][f"s{i}"] for i in range(4 if g["type"] == "amux16" else 3)]
+                self.engine.arm_amux(self._am_slot[g["name"]], sel, g["pins"]["sig"], [0.0] * (2 ** len(sel)))
             if g.get("type") == "shift165":          # a 74HC165: every switch open (the inputs' pull-ups high)
                 if not hasattr(self.engine, "arm_shift165"):
                     raise EngineError(f"{g['name']}: the 74HC165 needs the QEMU or Renode engine")

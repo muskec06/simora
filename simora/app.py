@@ -334,6 +334,12 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         notes.append(f"{n}: a 4-digit display, common {prm.get('common', 'cathode')}: a resistor (about 330 ohm) in "
                      "every segment line a..g and dp; a digit's common pin carries up to eight segments' current, more "
                      "than a pin should, so switch D1..D4 through transistors (then set digit_on to their level)")
+    for n, k in dict.fromkeys((g["of"], g["kind"]) for g in gpio if g.get("kind") in ("amux16", "amux8")):
+        chip = {"amux16": "CD74HC4067 (C0..C15, S0..S3)", "amux8": "74HC4051 (Y0..Y7, S0..S2)"}[k]
+        notes.append(f"{n}: {chip} on 3V3 with 100 nF from VCC to GND; EN (E on the 4051) to GND enables it; "
+                     "every channel voltage must stay between GND and VCC; SIG goes to the ADC pin; its on-"
+                     "resistance adds to each source's, so wait a few microseconds after a select change before "
+                     "reading (see the datasheet)")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "keypad"):
         notes.append(f"{n}: a membrane keypad has no supply: its rows go to the R pins and its columns to the C pins "
                      "(check the keypad's pinout, connector order differs between makers); read the columns with "
@@ -702,6 +708,7 @@ class Bench:
         sis = getattr(self.sess, "_shiftins", None) or {}
         kps = getattr(self.sess, "_keypads", None) or {}
         mxs = getattr(self.sess, "_muxes", None) or {}
+        ams = getattr(self.sess, "_amuxes", None) or {}
         vias = getattr(self.sess, "_via_sent", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
@@ -714,7 +721,8 @@ class Bench:
                 **({"shift_inputs": {n: x.state() for n, x in sis.items()}} if sis else {}),
                 **({"keypads": {n: x.state() for n, x in kps.items()}} if kps else {}),
                 **({"mux_displays": {n: x.state() for n, x in mxs.items()}} if mxs else {}),
-                **({"expander_parts": dict(vias)} if vias else {})}
+                **({"expander_parts": dict(vias)} if vias else {}),
+                **({"analog_muxes": {n: x.state() for n, x in ams.items()}} if ams else {})}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v

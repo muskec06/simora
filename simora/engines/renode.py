@@ -208,6 +208,9 @@ class Renode:
             if g.get("type") in ("tm1637", "shift165", "keypad"):   # a 74HC165's and a keypad's too
                 for role in g["pins"]:
                     self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
+            if g.get("type") in ("amux16", "amux8"):   # an analog multiplexer's select pins (SIG is an ADC input)
+                for role in sorted(r for r in g["pins"] if r.startswith("s")):
+                    self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
         self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
         if self.pin_index:
             self._include(PIN_PARTS)
@@ -556,6 +559,15 @@ class Renode:
     def arm_echo(self, trig: str, echo: str, e: dict):
         self.cmd(f"sysbus.tzpins ArmEcho {self.pin_index[trig]} {self.pin_index[echo]} {int(e['min_high_ns'])} "
                  f"{int(e['delay_ns'])} {int(e['width_ns'])}")
+
+    def arm_amux(self, slot: int, sel: list, sig: str, volts: list):
+        """An analog multiplexer (PinParts.cs, ArmAmux); as QemuEngine.arm_amux. SIG must be an ADC1 input."""
+        ch = adc_channel(sig, getattr(self, "family", "f4"))
+        if ch is None or not getattr(self, "adc", False) or getattr(self, "imxrt", False):
+            raise EngineError(f"{sig}: no ADC1 input for the analog multiplexer on this board")
+        s = ",".join(str(self.pin_index[p]) for p in sel)
+        v = ",".join(f"{float(x):.4f}" for x in volts)
+        self.cmd(f'sysbus.tzpins ArmAmux {int(slot)} "{s}" "adc1" {ch} "{v}"')
 
     def arm_keypad(self, slot: int, rows: list, cols: list, pressed: int):
         """A key matrix (PinParts.cs, ArmKeypad); as QemuEngine.arm_keypad."""

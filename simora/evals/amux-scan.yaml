@@ -1,0 +1,63 @@
+title: Four analog sensors through a CD74HC4067
+board: esp32c3
+level: medium
+prompt: |
+  Four analog sensors (0..3.3 V) on channels C0..C3 of a CD74HC4067 16-channel analog multiplexer (part type
+  amux16); its SIG goes to one ADC pin. Once a second print each channel as "C<n> <millivolts>", e.g. "C2 1500".
+timeout_s: 1200
+checks:
+  - has: {type: amux16}
+  - input: {type: amux16, what: c1, value: 0.5}
+    then: 0.1
+  - input: {type: amux16, what: c2, value: 1.5}
+    then: 2.5
+  - serial: 'C2 1[45]\d\d\b'
+  - serial: 'C1 [45]\d\d\b'
+  - input: {type: amux16, what: c2, value: 0.2}
+    then: 2.5
+  - serial: 'C2 [12]\d\d\b'
+reference:
+  parts: [{name: mux, type: amux16}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+
+    namespace {
+    vr::Pin sel[4] = {{pins::MUX_S0, vr::Output}, {pins::MUX_S1, vr::Output}, {pins::MUX_S2, vr::Output},
+                      {pins::MUX_S3, vr::Output}};
+    vr::AnalogIn sig{pins::MUX_SIG};
+    }  // namespace
+
+    VR_APP() {
+      vr::Every tick{1000};
+      for (;;) {
+        if (!tick) continue;
+        for (int ch = 0; ch < 4; ++ch) {
+          for (int b = 0; b < 4; ++b) sel[b].write(ch >> b & 1);   // S0 is the low bit
+          vr::delay_us(20);                                          // let SIG settle
+          vr::log::info("C%d %d", ch, int(sig.read_mv().value_or(-1)));
+        }
+      }
+    }
+# Broken: the select bits go out high bit first (S0 gets bit 3), so C1 reads C8 and C2 reads C4.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+
+  namespace {
+  vr::Pin sel[4] = {{pins::MUX_S0, vr::Output}, {pins::MUX_S1, vr::Output}, {pins::MUX_S2, vr::Output},
+                    {pins::MUX_S3, vr::Output}};
+  vr::AnalogIn sig{pins::MUX_SIG};
+  }  // namespace
+
+  VR_APP() {
+    vr::Every tick{1000};
+    for (;;) {
+      if (!tick) continue;
+      for (int ch = 0; ch < 4; ++ch) {
+        for (int b = 0; b < 4; ++b) sel[b].write(ch >> (3 - b) & 1);
+        vr::delay_us(20);
+        vr::log::info("C%d %d", ch, int(sig.read_mv().value_or(-1)));
+      }
+    }
+  }

@@ -35,6 +35,8 @@ TYPES = {
     "shift165": {"dir": "in", "input": "byte", "params": {}},   # simora/shiftreg.py ShiftIn
     "keypad": {"dir": "in", "input": "key", "params": {"layout": "4x4"}},   # simora/keypad.py
     "sevenseg4": {"dir": "out", "params": {"common": "cathode"}},   # simora/muxdisplay.py
+    "amux16": {"dir": "in", "input": "c0", "params": {}},   # simora/amux.py: CD74HC4067
+    "amux8": {"dir": "in", "input": "c0", "params": {}},    # 74HC4051
     "button": {"dir": "in", "input": "pressed", "params": {"active": "low"}},   # to GND, pull-up in firmware
     "pir":    {"dir": "in", "input": "motion", "params": {"active": "high"}},
     "pot":    {"dir": "analog", "input": "position", "params": {"vref": 3.3}},
@@ -48,8 +50,8 @@ TYPES = {
 IDLE = {"button": 0, "pir": 0, "pot": 0.5, "ldr": 100, "ntc": 25}   # at session start: released, still, mid, room
 
 
-MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4")   # a pin per role
-NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4")   # its own board
+MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8")   # a pin per role
+NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8")   # its own board
 
 
 def roles(part: dict) -> tuple[str, dict]:
@@ -61,6 +63,9 @@ def roles(part: dict) -> tuple[str, dict]:
     if t == "keypad":
         from . import keypad
         return t, keypad.roles(part.get("params"))
+    if t in ("amux16", "amux8"):
+        from . import amux
+        return t, dict(amux.KINDS[t])
     if t in NO_DRIVER:
         return t, (scenes.KINDS.get(t) or shiftreg.KINDS.get(t) or tm1637.KINDS.get(t) or muxdisplay.KINDS.get(t)
                    or panel.KINDS[t])
@@ -127,6 +132,11 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(keypad.roles(p)):
             return f"gpio part {part['name']!r}: a {keypad.params(p)['layout']} keypad needs pins {sorted(keypad.roles(p))}"
+    if t in ("amux16", "amux8"):
+        from . import amux
+        pins = part.get("pins")
+        if pins is not None and set(pins) != set(amux.KINDS[t]):
+            return f"gpio part {part['name']!r}: a {amux.NAMES[t]} needs pins {sorted(amux.KINDS[t])}"
     if t == "shift165":
         from . import shiftreg
         pins = part.get("pins")

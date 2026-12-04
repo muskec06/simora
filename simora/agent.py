@@ -96,10 +96,13 @@ them but the pca9685 wires its INT (mcp23017/mcp23s17: INTA) to a board pin, pin
 it with vr::InputPullup, low means a pin changed; pcf8574/pca9555: reading the port releases it, so compare with
 the last value you read (edges, not levels); mcp23017/mcp23s17/mcp23008: interrupt(pin, Irq::Change)
 per input, interrupt_output(true, false) so INTA shows port B too, then flags() and captured() (which clears it).
-In the simulator INT follows the chip at the next 50 ms slice: skip a read whose flags() is 0. Two chips with the
+Two chips with the
 same fixed address go behind a TCA9548A I2C multiplexer {name: "mux", model: "tca9548a", address: 0x70}: each chip
 part gets "mux": "mux.<channel 0..7>" (pins.h <NAME>_CH); call mux.select(pins::<NAME>_CH) (#include <tca9548a.h>)
-before begin() and before every read of that chip; with no channel selected nothing answers. Do not choose pins for simple
+before begin() and before every read of that chip; with no channel selected nothing answers. An analog multiplexer
+{name, type: "amux16"} (CD74HC4067, C0..C15) or "amux8" (74HC4051, 8 channels): pins.h <NAME>_S0.._S3 (_S2) outputs,
+S0 the low bit of the channel number, <NAME>_SIG an ADC input (vr::AnalogIn); write the select pins, wait ~20 us, read;
+to test, part_input input "c2" value 1.5 puts 1.5 V on C2. Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
 pins::LAMP, pins::I2C_SDA, pins::ENV_ADDR). The board's own LED and button are in pins.h too.
 
@@ -134,7 +137,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"},
              "on": {"type": "string", "description": "an I/O expander's pin instead of a board pin, e.g. io.GPA0"},
              "int": {"type": "boolean", "description": "pcf8574 or mcp23017: wire its INT to a board pin (pins.h <NAME>_INT)"},

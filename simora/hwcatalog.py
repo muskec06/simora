@@ -264,9 +264,12 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         if g.get("kind") == "shift165" and g["role"] == "sh_ld":   # 74HC165: supply, CLK INH on, SER low
             out += [{"part": g["of"], "pin": pin, "board": net, "net": net}
                     for pin, net in (("VCC", "3V3"), ("GND", "GND"), ("CLK_INH", "GND"), ("SER", "GND"))]
+        if g.get("kind") in ("amux16", "amux8") and g["role"] == "s0":   # supply, EN low (enabled)
+            out += [{"part": g["of"], "pin": pin, "board": net, "net": net}
+                    for pin, net in (("VCC", "3V3"), ("GND", "GND"), ("EN", "GND"))]
         if g.get("kind") == "tm1637" and g["role"] == "clk":   # the module's supply
             out += [{"part": g["of"], "pin": pin, "board": net, "net": net} for pin, net in (("VCC", "3V3"), ("GND", "GND"))]
-        if g.get("kind") in ("joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4"):
+        if g.get("kind") in ("joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8"):
             continue
         if g.get("kind") in ("tank", "room"):   # relays, MOSFETs, a transmitter: ground shared
             if g["role"] in ("level", "fan"):

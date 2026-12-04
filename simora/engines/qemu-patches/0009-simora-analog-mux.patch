@@ -1,0 +1,97 @@
+Simora: up to two analog multiplexers (CD74HC4067 / 74HC4051): the select pins the firmware drives pick which
+channel voltage the SIG pin (an ADC input) reads, on the select write itself ("U" lines, amux_update).
+
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -43,6 +43,8 @@
+     struct { bool armed; int echo; int64_t min_high, high_since, delay, width; } echo[49];
+     /* Simora: up to two key matrices (keypads), see kp_update */
+     struct { bool armed; int nr, nc; int8_t row[8], col[8]; uint64_t pressed; uint64_t want; } kp[2];
++    /* Simora: up to two analog multiplexers (CD74HC4067 / 74HC4051), see amux_update */
++    struct { bool armed; int nsel; int8_t sel[4], sig; int32_t mv[16]; } amux[2];
+     /* Simora: a 74HC165 keyed by its SH/LD pin (TI SN74HC165 datasheet), see sr165 */
+     struct { bool armed; int clk, qh, shld_was, clk_was; uint8_t data, reg; } sr[49];
+     /* Simora: a TM1637's ACK keyed by its CLK pin (Titan Micro TM1637 datasheet), see tm_ack */
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -622,6 +622,8 @@
+     }
+ }
+ 
++static void amux_update(Esp32GpioState *s);
++
+ /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
+ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
+ {
+@@ -659,6 +661,7 @@
+     }
+     if (out != old_out || enable != old_en) {
+         kp_update(s, false);
++        amux_update(s);
+     }
+     apply_levels(s);
+     update_irq(s);
+@@ -817,6 +820,26 @@
+ /* "V <pin> <mV>": the voltage a test puts on a pin for the SAR ADC models (stored +1, 0 = nothing driven) */
+ static int32_t tz_analog_mv1[NPINS];
+ 
++/* Simora: an analog multiplexer (TI CD74HC4067 16:1, 74HC4051 8:1): the select inputs S0..S3 the firmware drives
++ * pick which channel's voltage reaches the common SIG pin, an ADC input; it follows each select write at once.
++ * A select pin the firmware does not drive counts as 0. EN is taken as tied low (enabled); the switch's on-
++ * resistance and settling are not modelled. */
++static void amux_update(Esp32GpioState *s)
++{
++    for (int k = 0; k < 2; k++) {
++        __typeof__(s->amux[0]) *m = &s->amux[k];
++        if (!m->armed) {
++            continue;
++        }
++        int ch = 0;
++        for (int j = 0; j < m->nsel; j++) {
++            int p = m->sel[j];
++            ch |= (((s->enable >> p) & 1) && ((s->out >> p) & 1)) << j;
++        }
++        tz_analog_mv1[m->sig] = m->mv[ch] + 1;
++    }
++}
++
+ int esp32_gpio_analog_mv(int pin)
+ {
+     return (pin >= 0 && pin < NPINS) ? tz_analog_mv1[pin] - 1 : -1;
+@@ -896,6 +919,36 @@
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(hok ? "A\n" : "E\n"), 2);
+             continue;
+         }
++        /* "U <slot> <sig> <nsel> <s0..> <mv0 .. mv(2^nsel - 1)>": arms analog multiplexer 0 or 1, or sets its
++         * channel voltages; "U <slot>" disarms. See amux_update. */
++        if (s->line[0] == 'U') {
++            int slot = -1, sig = -1, nsel = 0, off = 0, v[20];
++            bool uok = sscanf(s->line, "U %d %d %d%n", &slot, &sig, &nsel, &off) >= 1 && slot >= 0 && slot < 2;
++            if (uok && sig < 0) {
++                s->amux[slot].armed = false;
++            } else if (uok) {
++                uok = sig < NPINS && nsel >= 1 && nsel <= 4;
++                const char *p = s->line + off;
++                for (int j = 0; uok && j < nsel + (1 << nsel); j++) {
++                    int used = 0;
++                    uok = sscanf(p, " %d%n", &v[j], &used) == 1 && v[j] >= 0 && (j >= nsel || v[j] < NPINS);
++                    p += used;
++                }
++                if (uok) {
++                    __typeof__(s->amux[0]) *m = &s->amux[slot];
++                    m->sig = (int8_t)sig, m->nsel = nsel, m->armed = true;
++                    for (int j = 0; j < nsel; j++) {
++                        m->sel[j] = (int8_t)v[j];
++                    }
++                    for (int c = 0; c < (1 << nsel); c++) {
++                        m->mv[c] = v[nsel + c];
++                    }
++                    amux_update(s);
++                }
++            }
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(uok ? "A\n" : "E\n"), 2);
++            continue;
++        }
+         /* "M <slot> <nr> <nc> <rows..> <cols..> <pressed hex>": arms key matrix 0 or 1, or sets its pressed keys
+          * (bit r * nc + c); "M <slot>" disarms. See kp_update. */
+         if (s->line[0] == 'M') {

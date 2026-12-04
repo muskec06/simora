@@ -105,6 +105,9 @@ def _multi_items(kind: str, driver: str | None, params: dict) -> list:
     if kind == "keypad":
         layout = (params or {}).get("layout", "4x4")
         return [(f"membrane keypad {layout}", 1, "rows and columns straight to the pins; the pins' pull-ups on the columns")]
+    if kind in ("amux16", "amux8"):
+        chip = "CD74HC4067 16-channel analog multiplexer breakout" if kind == "amux16" else "74HC4051 8-channel analog multiplexer (DIP-16)"
+        return [(chip, 1, "on 3V3; EN to GND"), ("capacitor 100 nF", 1, "from VCC to GND, close to the chip")]
     if kind == "shift165":
         return [("74HC165 shift register (DIP-16)", 1, "TI SN74HC165; runs from 2 V to 6 V, here from 3V3"),
                 ("capacitor 100 nF", 1, "from the 74HC165's VCC to GND, close to the chip"),
