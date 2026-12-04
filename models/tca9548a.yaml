@@ -1,0 +1,11 @@
+# TCA9548A 8-channel I2C switch. Source: TI SCPS207 (TCA9548A), sections 8.3 and 8.6 (control register).
+name: tca9548a
+version: 0.1.0
+fidelity:
+  modelled: "control register (one bit per channel, last byte of a write kept, read back), channels switch at STOP, power-up all off"
+  timing: "none"
+  not_modelled: ["RESET pin", "voltage translation between channels", "bus capacitance and pull-ups per channel"]
+bus:
+  i2c: {addresses: [0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77]}
+inputs: {}
+behaviour: tca9548a.py:Tca9548a

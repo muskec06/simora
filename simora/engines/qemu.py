@@ -185,9 +185,11 @@ class Qemu:
         for bus, srv in (spi or {}).items():   # SPI host spi2/spi3; chip selects follow the GPIO model
             pins = "-".join(str(parse(cs, "qemu")) for cs in list(srv.by_cs) + list(srv.by_dc))   # D/C pins too
             args += ["-chardev", f"socket,id=simora-{bus}-{pins},host=127.0.0.1,port={srv.port},nodelay=on"]
+        seen = set()
         for p in board.get("parts", []):
-            if not p["bus"].startswith("i2c"):
-                continue
+            if not p["bus"].startswith("i2c") or (p["bus"], p["address"]) in seen:   # parts behind a TCA9548A
+                continue                                                           # share their address's bridge
+            seen.add((p["bus"], p["address"]))
             bus = p["bus"].replace("i2c", "")
             srv = parts[p["name"]]
             args += ["-chardev", f"socket,id=simora-i2c{bus}-{p['address']:02x},host=127.0.0.1,"

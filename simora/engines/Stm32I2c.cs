@@ -5,7 +5,7 @@
 //       ErrorInterrupt -> nvic@32
 // Why: Renode's model serves a multi-byte read from one slave Read (the bridge had to read ahead 32 bytes) and has
 // no way for a device to refuse a read. This one receives byte by byte as the chip does (DR plus the shift register,
-// ACK and POS decide which byte is the last one) and asks a child that has `AcceptsRead()` (SimoraSocketI2C)
+// ACK and POS decide which byte is the last one) and asks a child that has `AcceptsRead()` / `AcceptsWrite()` (SimoraSocketI2C)
 // whether it acknowledges a read address: a sensor still measuring (SHT4x) NACKs, and the firmware sees AF.
 // Reception is lazy: a byte arrives when the firmware next reads SR1 or DR and there is room, so the order of
 // ACK/POS/STOP writes the reference manual asks for (and the HAL follows) decides the byte count, as on the chip.
@@ -154,6 +154,12 @@ namespace Antmicro.Renode.Peripherals.I2C
                     errors |= Af;
                     return;
                 }
+                if(!reading && !Accepts(target, "AcceptsWrite"))   // a part behind a closed multiplexer channel
+                {
+                    this.Log(LogLevel.Debug, "0x{0:X2} refused the write address", address);
+                    errors |= Af;
+                    return;
+                }
                 addr = true;
                 return;
             }
@@ -236,7 +242,12 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private static bool AcceptsRead(II2CPeripheral device)
         {
-            var method = device.GetType().GetMethod("AcceptsRead", Type.EmptyTypes);
+            return Accepts(device, "AcceptsRead");
+        }
+
+        private static bool Accepts(II2CPeripheral device, string name)
+        {
+            var method = device.GetType().GetMethod(name, Type.EmptyTypes);
             return method == null || (bool)method.Invoke(device, null);
         }
 

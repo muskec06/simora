@@ -216,7 +216,7 @@ class Run:
     # --- setup ---
     def start(self):
         clock = lambda: round(self.vt, 3)   # noqa: E731
-        spi = {}
+        spi, muxed = {}, []
         for p in self.board.get("parts", []):
             m = model.load(p["model"])
             m.strict = not self.board.get("lenient", False)
@@ -229,8 +229,13 @@ class Run:
                 spi.setdefault(p["bus"], []).append((p["name"], p["cs"], m))
                 if p.get("dc"):   # data/command pin of a display controller: its level goes to the model
                     m.dc_pin = p["dc"]
+            elif p.get("mux"):   # behind a TCA9548A: routed below, once every model is loaded
+                muxed.append(p)
             else:
                 self.parts[p["name"]] = ModelServer(m, p["address"], clock)
+        if muxed:
+            from .i2cmux import serve
+            self.parts.update(serve(muxed, self.models, clock, ModelServer))
         for bus, devs in spi.items():
             self.spi_buses[bus] = srv = SpiBusServer(devs, clock)
             for part in srv.by_cs.values():

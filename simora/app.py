@@ -232,6 +232,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             q = {"name": name, "model": m["model"], "address": addr, "module": m["id"]}
             if p.get("set"):
                 q["set"] = p["set"]
+            if p.get("mux"):
+                q["mux"] = p["mux"]
             bus.append(q)
         else:
             bus.append({k: v for k, v in p.items() if k != "int"})   # a copy: bus and chip select are written into it below
@@ -261,6 +263,17 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         for q in spi_parts:
             gpio.append({"name": f"{q['name']}_cs", "type": "_cs", "of": q["name"], "model": q["model"], "role": "cs",
                          **({"pin": q["cs"]} if q.get("cs") else {})})
+    for q in bus:   # behind a TCA9548A: "mux.2" or {part, channel}
+        if isinstance(q.get("mux"), str):
+            m = re.fullmatch(r"([a-z][a-z0-9_]*)\.([0-7])", q["mux"])
+            if not m:
+                raise ValueError(f"part {q['name']}: mux {q['mux']!r}: write <tca9548a part>.<channel 0..7>, e.g. mux.2")
+            q["mux"] = {"part": m.group(1), "channel": int(m.group(2))}
+    from .check import _muxes
+    why = _muxes([dict(q, bus=q.get("bus") or "i2c") for q in bus if q.get("address") is not None])
+    if why:
+        raise ValueError("; ".join(re.sub(r"board\.parts\[(\d+)\]", lambda x: "part " + bus[int(x.group(1))]["name"], w)
+                                   for w in why))
     on_pin = {}
     for g in [g for g in gpio if g.get("via")]:   # the expander must be a bus part of this board, each pin once
         v = g["via"]
@@ -365,6 +378,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     for p in bus:
         if p.get("address") is not None:
             lines.append(f"constexpr uint8_t {p['name'].upper()}_ADDR = {p['address']:#04x};   // {p['model']}")
+            if p.get("mux"):
+                lines.append(f"constexpr uint8_t {p['name'].upper()}_CH = {p['mux']['channel']};   // on "
+                             f"{p['mux']['part']}'s channel {p['mux']['channel']}: select it before talking to {p['name']}")
     lines += ["}  // namespace pins", ""]
     for g in [g for g in gpio if g["type"] in ("_mout", "_mpwm", "_madc", "_min", "_mpin")]:   # the session's part: all its pins
         m = next((x for x in gpio if x["type"] == g["kind"] and x["name"] == g["of"]), None)
@@ -401,6 +417,11 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                          "from 3V3 through its resistor to the pin, lit when the pin is 0 (active low)")
         if g["via"]["model"] == "pca9685" and g["type"] in ("servo", "fan"):
             notes.append(f"{g['name']}: the PCA9685's V+ feeds the {g['type']} (its own supply), its channel only the signal")
+    for q in bus:
+        if q.get("model") == "tca9548a":
+            notes.append(f"{q['name']}: TCA9548A: RESET to 3V3 through a pull-up (low resets it); every channel used "
+                         "needs pull-ups on its SDn and SCn (check the breakout: some have them on the main side only); "
+                         "parts on different channels may share an address, on the same channel they may not")
     for q in bus:
         if q.get("model") == "mcp23017" and not q.get("module"):
             notes.append(f"{q['name']}: tie the MCP23017's RESET to 3V3 (the datasheet says it must be externally "

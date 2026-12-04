@@ -61,6 +61,15 @@ class RegisterDevice:
         the address; Renode's bridge cannot, so the read goes on and the model answers what it would then."""
         return False
 
+    def i2c_stop(self):
+        """The controller sent a STOP (a TCA9548A switches its channels here)."""
+
+    def i2c_write_nack(self) -> bool:
+        """True: nothing acknowledges a write to this address now (a part behind a closed I2C multiplexer
+        channel). QEMU's bridge (patch 0007) and Simora's STM32 I2C controller ask; Renode's own controllers
+        (STM32 G0/L4/F7, i.MX RT) do not, so there the write goes on."""
+        return False
+
     # --- state ---
     def reset(self):
         self.regs = bytearray(256)

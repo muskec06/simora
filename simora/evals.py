@@ -115,10 +115,13 @@ class Check:
             names = self.find(c["set"])
             if not names:
                 return False, f"no {self.what(c['set'])} sensor"
+            k = int(c["set"].get("nth", 0))   # nth: the second of two same-model sensors, ...
+            if k >= len(names):
+                return False, f"needs {k + 1} {self.what(c['set'])} sensors, found {len(names)}"
             self.mark = len(self.sess.run.uart)
-            self.sess.set(names[0], c["set"]["input"], c["set"]["value"])
+            self.sess.set(names[k], c["set"]["input"], c["set"]["value"])
             await self.wait(c.get("then", 2.0))
-            return True, f"set {names[0]} {c['set']['input']} to {c['set']['value']}"
+            return True, f"set {names[k]} {c['set']['input']} to {c['set']['value']}"
         if "is_on" in c or "is_off" in c:
             sel = c.get("is_on") or c.get("is_off")
             want = "is_on" in c

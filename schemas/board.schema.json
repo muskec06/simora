@@ -136,6 +136,16 @@
             "type": "string",
             "description": "SPI parts: the chip-select pin the firmware drives (PA4, GPIO5); low selects"
           },
+          "mux": {
+            "type": "object",
+            "required": ["part", "channel"],
+            "additionalProperties": false,
+            "properties": {
+              "part": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+              "channel": {"type": "integer", "minimum": 0, "maximum": 7}
+            },
+            "description": "an I2C part behind a TCA9548A part of the same bus, on this channel"
+          },
           "lines": {
             "type": "object",
             "additionalProperties": {

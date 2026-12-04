@@ -1,0 +1,76 @@
+title: Two sensors at the same address behind a TCA9548A
+board: esp32c3
+level: medium
+prompt: |
+  Two SHT3x temperature and humidity sensors, one inside and one outside. Both answer only at 0x44, so put a
+  TCA9548A I2C multiplexer (0x70) in front of them, each on its own channel. Every second print
+  "IN <inside C> OUT <outside C>" with one decimal, e.g. "IN 21.5 OUT 4.0".
+timeout_s: 1200
+checks:
+  - has: {model: tca9548a}
+  - has: {model: sht3x}
+  - set: {model: sht3x, input: temperature_c, value: 21.5}
+    then: 0.1
+  - set: {model: sht3x, nth: 1, input: temperature_c, value: -7.5}
+    then: 0.1
+  - wait: 2.5
+  - serial: 'IN 21\.5 OUT -7\.5|IN -7\.5 OUT 21\.5'   # each sensor read once, whichever is inside
+reference:
+  parts: [{name: mux, model: tca9548a, address: 112},
+          {name: inside, model: sht3x, address: 68, mux: mux.0, set: {temperature_c: 22.0}},
+          {name: outside, model: sht3x, address: 68, mux: mux.1, set: {temperature_c: 4.0}}]
+  app: |
+    #include <verino.h>
+    #include <sht3x.h>
+    #include <tca9548a.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Tca9548a mux{i2c, pins::MUX_ADDR};
+    Sht3x inside{i2c, pins::INSIDE_ADDR};
+    Sht3x outside{i2c, pins::OUTSIDE_ADDR};
+    }  // namespace
+
+    VR_APP() {
+      if (!vr::begin(mux)) vr::log::fatal("no multiplexer");
+      if (!mux.select(pins::INSIDE_CH) || !vr::begin(inside)) vr::log::fatal("no inside sensor");
+      if (!mux.select(pins::OUTSIDE_CH) || !vr::begin(outside)) vr::log::fatal("no outside sensor");
+      vr::Every tick{1000};
+      for (;;) {
+        if (!tick) continue;
+        mux.select(pins::INSIDE_CH);
+        const auto in = inside.read();
+        mux.select(pins::OUTSIDE_CH);
+        const auto out = outside.read();
+        if (in && out) vr::log::info("IN %.1f OUT %.1f", in->temperature_c, out->temperature_c);
+      }
+    }
+# Broken: selects the outside channel once at start, so both reads go to the outside sensor.
+broken: |
+  #include <verino.h>
+  #include <sht3x.h>
+  #include <tca9548a.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Tca9548a mux{i2c, pins::MUX_ADDR};
+  Sht3x inside{i2c, pins::INSIDE_ADDR};
+  Sht3x outside{i2c, pins::OUTSIDE_ADDR};
+  }  // namespace
+
+  VR_APP() {
+    if (!vr::begin(mux)) vr::log::fatal("no multiplexer");
+    if (!mux.select(pins::INSIDE_CH) || !vr::begin(inside)) vr::log::fatal("no inside sensor");
+    if (!mux.select(pins::OUTSIDE_CH) || !vr::begin(outside)) vr::log::fatal("no outside sensor");
+    vr::Every tick{1000};
+    for (;;) {
+      if (!tick) continue;
+      const auto in = inside.read();
+      const auto out = outside.read();
+      if (in && out) vr::log::info("IN %.1f OUT %.1f", in->temperature_c, out->temperature_c);
+    }
+  }

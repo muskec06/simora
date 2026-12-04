@@ -1,0 +1,30 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board.
+# Parts and wiring list: WIRING.md (python -m simora bom esp32c3 @spikes/i2c-mux/sim/run.json).
+# Wiring (ESP32-C3 DevKitM, pins from include/pins.h): TCA9548A SDA GPIO4, SCL GPIO5, VIN 3V3, RESET to 3V3,
+# A0..A2 to GND (0x70); SHT3x "inside" on SD0/SC0, SHT3x "outside" on SD1/SC1, both ADDR to GND (0x44), each
+# channel with pull-ups. In the simulator sim/run.json holds inside at 21.5 C and moves outside from 4.0 to -7.5 C.
+name: i2c-mux
+seconds: 12
+drivers: [tca9548a, sht3x]
+expect:
+  - name: the multiplexer answers
+    line: 'VR_SELFTEST TCA9548A PASS'
+  - name: nothing answers at 0x44 with every channel off
+    line: 'closed: 0'
+  - name: both sensors start, each on its channel
+    line: 'VR_SELFTEST SHT3x PASS'
+  - name: inside and outside read apart (simulator values; on a board two different readings)
+    line: 'IN 21\.5 OUT 4\.0'
+  - name: the outside change reaches OUT only
+    line: 'IN 21\.5 OUT -7\.5'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - Warm the inside sensor with a finger for a few seconds; IN rises and OUT does not (they are not swapped or
+    read twice). Then the same with the outside sensor.
+  - Unplug the outside sensor's SDA from SD1 and reset; the firmware stops with "no outside sensor", the inside one
+    still starts.

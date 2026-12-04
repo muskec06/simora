@@ -221,10 +221,11 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         jumper = (m["address_options"] or {}).get(p.get("address"), "")
         for label in pins:
             net = None
+            mx = p.get("mux")   # behind a TCA9548A: its channel's SDn/SCn, not the board's pins
             if sig.get(label) == "sda":
-                net, board = "SDA", i2c_pins[0]
+                net, board = "SDA", f"{mx['part']} SD{mx['channel']}" if mx else i2c_pins[0]
             elif sig.get(label) == "scl":
-                net, board = "SCL", i2c_pins[1]
+                net, board = "SCL", f"{mx['part']} SC{mx['channel']}" if mx else i2c_pins[1]
             elif label.upper() in POWER_IN:
                 net = board = "3V3"
             elif label.upper() == "GND":

@@ -1,0 +1,25 @@
+Simora: the I2C bridge asks the model whether it acknowledges a write address ("S"), so a part behind a
+closed TCA9548A channel NACKs writes as well as reads.
+
+--- a/hw/i2c/simora_i2c_bridge.c
++++ b/hw/i2c/simora_i2c_bridge.c
+@@ -7,6 +7,8 @@
+  *   "R <count>"     -> "<hex>"  bytes the controller reads (one per recv call)
+  *   "F"             -> "OK"     stop condition
+  *   "A"             -> "OK" | "NACK"  a read is addressed (start or repeated start); NACK refuses it
++ *   "S"             -> "OK" | "NACK"  a write is addressed; NACK refuses it (a part behind a closed I2C
++ *                                     multiplexer channel); an older model's "ERR ..." counts as OK
+  * The same protocol as Simora's Renode bridge (simora/engines/SocketI2C.cs).
+  *
+  * The ESP32 machine creates one bridge per chardev named simora-i2c<bus>-<addr>, for example
+@@ -88,6 +90,10 @@
+     switch (event) {
+     case I2C_START_SEND:
+         bridge_flush_write(s);
++        /* "S" -> "NACK": nothing answers this address now (a part behind a closed multiplexer channel) */
++        if (bridge_ask(s, "S", ans, sizeof(ans)) && strcmp(ans, "NACK") == 0) {
++            return 1;
++        }
+         break;
+     case I2C_START_RECV:          /* repeated start after the register address */
+         bridge_flush_write(s);

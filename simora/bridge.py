@@ -7,7 +7,7 @@ import threading
 
 class ModelServer:
     def __init__(self, model, address: int, clock):
-        self.model, self.address, self.clock = model, address, clock
+        self.model, self.address, self.clock = model, address, clock   # model: a device or an i2cmux.Router
         self.trace = []   # (virtual seconds, line)
         self.lock = threading.Lock()
         outer = self
@@ -50,9 +50,15 @@ class ModelServer:
                             if outer.model.i2c_read_nack():
                                 answer = "NACK"
                                 outer.log(f"N {outer.address:02X} (read refused)")
+                        elif cmd == "S":   # a write is addressed: nothing may answer (a closed mux channel)
+                            if outer.model.i2c_write_nack():
+                                answer = "NACK"
+                                outer.log(f"N {outer.address:02X} (write refused)")
+                        elif cmd == "F":
+                            outer.model.i2c_stop()
                         elif cmd == "RESET":
                             outer.model.reset()
-                        elif cmd != "F":
+                        else:
                             answer = "ERR unknown command"
                     self.wfile.write((answer + "\n").encode())
                     self.wfile.flush()

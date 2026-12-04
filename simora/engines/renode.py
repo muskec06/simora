@@ -341,9 +341,11 @@ class Renode:
         # they must get exactly one.
         pfile = Path(platform) if Path(platform).is_absolute() else Path(exe).resolve().parent / platform
         read_ahead = 32 if not pfile.exists() or "I2C.STM32F1_I2C" in pfile.read_text() else 1
+        seen = set()
         for p in board.get("parts", []):
-            if not p["bus"].startswith(("i2c", "lpi2c")):
-                continue
+            if not p["bus"].startswith(("i2c", "lpi2c")) or (p["bus"], p["address"]) in seen:   # one bridge per
+                continue                                                         # address (parts behind a TCA9548A)
+            seen.add((p["bus"], p["address"]))
             # "tzp_" keeps a part's name off the platform's own peripherals (a part called "rtc" next to the STM32 RTC)
             self.cmd(f'machine LoadPlatformDescriptionFromString "tzp_{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')

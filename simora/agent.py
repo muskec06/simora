@@ -93,7 +93,10 @@ P0..P7, it only sinks, so its LED is active low; pca9685 LED0..15 for led, servo
 duty). "int": true on a pcf8574 or mcp23017 wires its INT (mcp23017: INTA) to a board pin, pins.h <NAME>_INT: read
 it with vr::InputPullup, low means a pin changed; pcf8574: read() releases it; mcp23017: interrupt(pin, Irq::Change)
 per input, interrupt_output(true, false) so INTA shows port B too, then flags() and captured() (which clears it).
-In the simulator INT follows the chip at the next 50 ms slice: skip a read whose flags() is 0. Do not choose pins for simple
+In the simulator INT follows the chip at the next 50 ms slice: skip a read whose flags() is 0. Two chips with the
+same fixed address go behind a TCA9548A I2C multiplexer {name: "mux", model: "tca9548a", address: 0x70}: each chip
+part gets "mux": "mux.<channel 0..7>" (pins.h <NAME>_CH); call mux.select(pins::<NAME>_CH) (#include <tca9548a.h>)
+before begin() and before every read of that chip; with no channel selected nothing answers. Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
 pins::LAMP, pins::I2C_SDA, pins::ENV_ADDR). The board's own LED and button are in pins.h too.
 
@@ -131,7 +134,8 @@ TOOLS = [
              "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"},
              "on": {"type": "string", "description": "an I/O expander's pin instead of a board pin, e.g. io.GPA0"},
-             "int": {"type": "boolean", "description": "pcf8574 or mcp23017: wire its INT to a board pin (pins.h <NAME>_INT)"}},
+             "int": {"type": "boolean", "description": "pcf8574 or mcp23017: wire its INT to a board pin (pins.h <NAME>_INT)"},
+             "mux": {"type": "string", "description": "an I2C chip behind a tca9548a part: <mux part>.<channel 0..7>, e.g. mux.2"}},
              "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},

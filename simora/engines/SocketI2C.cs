@@ -4,7 +4,8 @@
 // and attached with
 //   bme: I2C.SimoraSocketI2C @ i2c1 0x76 { port: 5555; readAhead: 32 }
 // Protocol: "W <hex bytes>" -> "OK", "R <count>" -> "<hex bytes>", "F" (stop) -> "OK",
-// "RESET" -> "OK", "SET <input> <value>" -> "OK", "A" (a read is addressed) -> "OK" | "NACK".
+// "RESET" -> "OK", "SET <input> <value>" -> "OK", "A" (a read is addressed) -> "OK" | "NACK",
+// "S" (a write is addressed) -> "OK" | "NACK".
 using System;
 using System.Globalization;
 using System.IO;
@@ -58,6 +59,12 @@ namespace Antmicro.Renode.Peripherals.I2C
         public bool AcceptsRead()
         {
             return Ask("A") != "NACK";
+        }
+
+        // The same at the address phase of a write: a part behind a closed TCA9548A channel refuses it.
+        public bool AcceptsWrite()
+        {
+            return Ask("S") != "NACK";
         }
 
         public void FinishTransmission()

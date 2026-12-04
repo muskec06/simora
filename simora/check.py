@@ -118,6 +118,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     names = [p["name"] for p in board.get("parts", [])]
     for dup in {n for n in names if names.count(n) > 1}:
         problems.append(f"board.parts: name {dup!r} used twice")
+    problems += _muxes(board.get("parts", []))
 
     # firmware
     fw = scenario.parent / sc["firmware"]
@@ -361,4 +362,30 @@ def _inputs(spec: dict, values: dict, where: str) -> list:
         if not lo <= v <= hi:
             unit = known[name].get("unit", "")
             out.append(f"{where}.{name}: {v} is outside {lo}..{hi} {unit}".rstrip())
+    return out
+
+
+def _muxes(parts: list) -> list:
+    """Parts behind a TCA9548A: the switch exists on the same bus; an address is used once per channel, and a
+    part straight on the bus does not share its address with any other."""
+    out, by = [], {p["name"]: p for p in parts}
+    seen = {}
+    for i, p in enumerate(parts):
+        if p.get("bus", "").startswith(("spi", "lpspi")) or p.get("bus") == "pin" or "address" not in p:
+            continue
+        m = p.get("mux")
+        if m:
+            mux = by.get(m["part"])
+            if mux is None or mux.get("model") != "tca9548a":
+                out.append(f"board.parts[{i}].mux.part: {m['part']!r} is not a tca9548a part")
+                continue
+            if mux.get("bus") != p.get("bus"):
+                out.append(f"board.parts[{i}].mux: {m['part']} is on {mux.get('bus')}, this part on {p.get('bus')}")
+        key = (p.get("bus"), p["address"])
+        where = (m["part"], m["channel"]) if m else None
+        for j, other in seen.get(key, []):
+            if where is None or other is None or where == other:
+                out.append(f"board.parts[{i}].address: {p['address']:#04x} on {p.get('bus')} is already "
+                           f"{parts[j]['name']}" + (" on the same channel" if where and where == other else ""))
+        seen.setdefault(key, []).append((i, where))
     return out
