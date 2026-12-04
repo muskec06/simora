@@ -131,6 +131,11 @@ class LiveSession:
         self._tm_sent = {}
         from .shiftreg import ShiftIn   # 74HC165: the switches the user set; the engine shifts them out
         self._shiftins = {g["name"]: ShiftIn(g.get("params")) for g in self.gpio.values() if g["type"] == "shift165"}
+        from .muxdisplay import MuxDisplay   # multiplexed 4-digit display: decoded from its 12 pins in engine order
+        self._muxes = {g["name"]: MuxDisplay(g.get("params")) for g in self.gpio.values() if g["type"] == "sevenseg4"}
+        self._mux_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "sevenseg4"
+                         for role, pin in g["pins"].items()}
+        self._mux_sent = {}
         from .keypad import Keypad   # key matrix: the keys the user holds; the engine joins rows and columns
         self._keypads = {g["name"]: Keypad(g.get("params")) for g in self.gpio.values() if g["type"] == "keypad"}
         from .scenes import Tank
@@ -157,8 +162,8 @@ class LiveSession:
                       for g in self.gpio.values() if g["type"] == "fan4"}
         self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165", "keypad")}
-        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin)
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4")}
+        watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin) + list(self._mux_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
         self.slice = slice_s
@@ -353,7 +358,24 @@ class LiveSession:
 
     def part(self, name: str, value: float, what: str | None = None):
         """A user action on a gpio part: press a button (1/0), turn a pot (0..1), light on an LDR (lux); a part
-        with several inputs names one (joystick x, y, press; encoder turn in detents, press)."""
+        with several inputs names one (joystick x, y, press; encoder turn in detents, press; keypad the key; 74HC165
+        a..h or byte). A wrong part or input name raises here, so the caller hears of it (the queue would only log)."""
+        g = self.gpio.get(name)
+        if g is None:
+            raise KeyError(f"no gpio part {name!r}; parts: {', '.join(self.gpio) or 'none'}")
+        if g["type"] == "keypad":
+            keys = self._keypads[name].keys()
+            if not what or str(what) not in keys:
+                raise KeyError(f"keypad {name!r}: input is the key, one of {' '.join(keys)} (got {what!r})")
+        elif g["type"] == "shift165":
+            from .shiftreg import INPUTS_165
+            what = str(what or "byte").lower()
+            if what not in INPUTS_165 + ("byte",):
+                raise KeyError(f"74HC165 {name!r}: input a..h (one switch, 1 = closed) or byte (got {what!r})")
+        elif g["type"] in ("joystick", "encoder") and what:
+            from . import panel
+            if what not in panel.INPUTS[g["type"]]:
+                raise KeyError(f"{g['type']} {name!r} takes {', '.join(panel.INPUTS[g['type']])} (got {what!r})")
         self.inputs.put(("part", name, float(value), *([what] if what else [])))
 
     def mqtt(self, topic: str, payload: str):
@@ -732,6 +754,9 @@ class LiveSession:
             if pin in self._sr_pin and prev != level:   # even at the same timestamp), not sorted by pin
                 name, role = self._sr_pin[pin]
                 self._shiftregs[name].edge(at, role, level)
+            if pin in self._mux_pin and prev != level:
+                name, role = self._mux_pin[pin]
+                self._muxes[name].edge(at, role, level)
             if pin in self._tm_pin and prev != level:
                 name, role = self._tm_pin[pin]
                 self._tm1637[name].edge(at, role, level)
@@ -779,6 +804,12 @@ class LiveSession:
             key = {k: v for k, v in st.items() if k not in ("clocks", "latches")}
             if self._sr_sent.get(name) != key:
                 self._sr_sent[name] = key
+                self.emit({"t": "part", "vt": vt, "name": name, "state": st})
+        for name, mx in self._muxes.items():   # when a digit shows something else (the refresh rate rides along)
+            st = mx.state()
+            key = st["text"]
+            if self._mux_sent.get(name) != key:
+                self._mux_sent[name] = key
                 self.emit({"t": "part", "vt": vt, "name": name, "state": st})
         for name, tm in self._tm1637.items():   # when a frame changed what the display shows
             st = tm.state()

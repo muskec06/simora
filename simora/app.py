@@ -289,6 +289,10 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         drives = "a 7-segment digit (QA..QG to a..g, QH to dp)" if prm.get("drives") == "sevenseg" else "8 LEDs (QA..QH)"
         notes.append(f"{n}: 74HC595 on 3V3 with 100 nF from VCC to GND; OE to GND, SRCLR to 3V3; its outputs drive "
                      f"{drives}, each through about 330 ohm")
+    for n, prm in {g["of"]: g.get("params") or {} for g in gpio if g.get("kind") == "sevenseg4"}.items():
+        notes.append(f"{n}: a 4-digit display, common {prm.get('common', 'cathode')}: a resistor (about 330 ohm) in "
+                     "every segment line a..g and dp; a digit's common pin carries up to eight segments' current, more "
+                     "than a pin should, so switch D1..D4 through transistors (then set digit_on to their level)")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "keypad"):
         notes.append(f"{n}: a membrane keypad has no supply: its rows go to the R pins and its columns to the C pins "
                      "(check the keypad's pinout, connector order differs between makers); read the columns with "
@@ -603,7 +607,10 @@ class Bench:
     async def tool_part_input(self, part: str, value: float, input: str | None = None):
         if not self.sess:
             return "error: no session running"
-        self.sess.part(part, value, input)
+        try:
+            self.sess.part(part, value, input)
+        except KeyError as ex:
+            return f"error: {ex.args[0]}"
         return {"serial_next_1s": await self.wait_vt(1.0), **self.motor_states()}
 
     def motor_states(self) -> dict:
@@ -617,6 +624,7 @@ class Bench:
         tms = getattr(self.sess, "_tm1637", None) or {}
         sis = getattr(self.sess, "_shiftins", None) or {}
         kps = getattr(self.sess, "_keypads", None) or {}
+        mxs = getattr(self.sess, "_muxes", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
@@ -626,7 +634,8 @@ class Bench:
                 **({"shift_registers": {n: x.state() for n, x in srs.items()}} if srs else {}),
                 **({"tm1637": {n: x.state() for n, x in tms.items()}} if tms else {}),
                 **({"shift_inputs": {n: x.state() for n, x in sis.items()}} if sis else {}),
-                **({"keypads": {n: x.state() for n, x in kps.items()}} if kps else {})}
+                **({"keypads": {n: x.state() for n, x in kps.items()}} if kps else {}),
+                **({"mux_displays": {n: x.state() for n, x in mxs.items()}} if mxs else {})}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v

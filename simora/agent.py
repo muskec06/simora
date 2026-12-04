@@ -78,10 +78,13 @@ digit {name, type: "sevenseg"} (<NAME>_A .. _G and _DP, common cathode: high lig
 {name, type: "shift595", params: {drives: "leds" | "sevenseg"}} (<NAME>_SER, _SRCLK, _RCLK: SRCLK rising shifts SER
 into QA, RCLK rising shows the 8 bits; the first bit shifted ends at QH; sevenseg: QA..QG = a..g, QH = dp); a TM1637 display {name, type: "tm1637", params: {digits: 4}} (<NAME>_CLK, _DIO: start = DIO falls with CLK high, stop = DIO rises with CLK high, bytes LSB first read on CLK rising, a ninth clock per byte with DIO let go (vr::OpenDrain, high) for the ACK, which the chip pulls low; 0x40 auto increment, 0xC0 then the digit bytes (bit 0..6 = a..g, bit 7 = point), 0x88 | 0..7 display on with brightness); a 74HC165 {name, type: "shift165"} reading 8 switches A..H (<NAME>_SH_LD and
 _CLK out, <NAME>_QH in: SH/LD low loads A..H, then high; QH is H, each CLK rising edge moves the next one up: G .. A;
-an input reads 0 while its switch is closed: pull-ups, switches to GND); a keypad {name, type: "keypad", params:
+an input reads 0 while its switch is closed: pull-ups, switches to GND; to test, part_input input "a".."h" 1 closes
+one, or "byte" sets all, bit 0 = A); a keypad {name, type: "keypad", params:
 {layout: "4x4" | "4x3"}} (<NAME>_R1.._R4 rows, <NAME>_C1.._C4 (or _C3) columns; keys 123A/456B/789C/*0#D, 4x3
 without the last column; a held key joins its row and column: read the columns with vr::InputPullup and drive one
-row low at a time, the others high); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
+row low at a time, the others high; to test, part_input input "7" value 1 holds key 7, 0 lets go); a multiplexed 4-digit display {name, type: "sevenseg4", params: {common:
+"cathode"}} (<NAME>_A .. _G, _DP shared segments, <NAME>_D1 .. _D4 the digits' common pins; light one digit at a
+time, a few ms each: common cathode lights a segment high and turns a digit on low); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
 <NAME>_FAN, high runs them; the room sets the sensor's reading; the user sets the outside temperature; a fan
 only brings the room toward outside). Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
@@ -118,7 +121,7 @@ TOOLS = [
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
-             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad"]},
+             "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},
@@ -129,9 +132,9 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
          "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["board", "parts"]}},
-    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, ntc temperature in C, motor load 0..1 (of its stall load), tank drain 0..1, room outside temperature in C; a joystick's input x or y -1..1 or press 1/0; an encoder's input turn (detents, negative counter-clockwise) or press 1/0. Returns the serial output after it and the state of motors and fans, steppers, tanks and rooms.",
+    {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, ntc temperature in C, motor load 0..1 (of its stall load), tank drain 0..1, room outside temperature in C; a joystick's input x or y -1..1 or press 1/0; an encoder's input turn (detents, negative counter-clockwise) or press 1/0; a keypad's input is the key itself (\"7\", \"#\") with 1 to hold it and 0 to let go; a 74HC165's input a..h with 1 for a closed switch, or byte for all eight (bit 0 = A). Returns the serial output after it and the state of the parts (motors, displays, keypads, shift registers).",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"},
-                                                       "input": {"type": "string", "description": "joystick x, y, press; encoder turn, press"}},
+                                                       "input": {"type": "string", "description": "joystick x, y, press; encoder turn, press; keypad the key (\"5\"); shift165 a..h or byte"}},
                       "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},

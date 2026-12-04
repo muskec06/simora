@@ -92,6 +92,16 @@ def _multi_items(kind: str, driver: str | None, params: dict) -> list:
         else:
             out.append(("LED", 8, "one on each output QA..QH"))
         return out + [("resistor 330 ohm", 8, "one per output, in series with its LED or segment")]
+    if kind == "sevenseg4":
+        from .muxdisplay import params as mux_params
+        q = mux_params(params)
+        out = [(f"4-digit 7-segment display, common {q['common']}", 1, "segments a..g and dp shared, one common pin per digit"),
+               ("resistor 330 ohm", 8, "one per segment line a..g and dp")]
+        straight = q["digit_on"] == ("low" if q["common"] == "cathode" else "high")
+        if not straight:   # digit_on set for transistor drive: NPN for common cathode (on high), PNP for anode (on low)
+            out.append(("NPN transistor (e.g. 2N3904) with 1 k base resistor" if q["common"] == "cathode"
+                        else "PNP transistor (e.g. 2N3906) with 1 k base resistor", 4, "one per digit's common pin"))
+        return out
     if kind == "keypad":
         layout = (params or {}).get("layout", "4x4")
         return [(f"membrane keypad {layout}", 1, "rows and columns straight to the pins; the pins' pull-ups on the columns")]

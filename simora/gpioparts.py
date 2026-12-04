@@ -34,6 +34,7 @@ TYPES = {
     "tm1637": {"dir": "out", "params": {"digits": 4}},   # simora/tm1637.py
     "shift165": {"dir": "in", "input": "byte", "params": {}},   # simora/shiftreg.py ShiftIn
     "keypad": {"dir": "in", "input": "key", "params": {"layout": "4x4"}},   # simora/keypad.py
+    "sevenseg4": {"dir": "out", "params": {"common": "cathode"}},   # simora/muxdisplay.py
     "button": {"dir": "in", "input": "pressed", "params": {"active": "low"}},   # to GND, pull-up in firmware
     "pir":    {"dir": "in", "input": "motion", "params": {"active": "high"}},
     "pot":    {"dir": "analog", "input": "position", "params": {"vref": 3.3}},
@@ -47,13 +48,13 @@ TYPES = {
 IDLE = {"button": 0, "pir": 0, "pot": 0.5, "ldr": 100, "ntc": 25}   # at session start: released, still, mid, room
 
 
-MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad")   # a pin per role
-NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad")   # its own board
+MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4")   # a pin per role
+NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4")   # its own board
 
 
 def roles(part: dict) -> tuple[str, dict]:
     """A multi-pin part -> (driver or its own type, {role: out | pwm | adc | in})."""
-    from . import motors, panel, scenes, shiftreg, steppers, tm1637
+    from . import motors, muxdisplay, panel, scenes, shiftreg, steppers, tm1637
     t = part["type"]
     if t == "fan4":   # a 4-pin PC fan: PWM in, tachometer out (open collector: the pin's pull-up)
         return t, {"pwm": "pwm", "tach": "in"}
@@ -61,7 +62,8 @@ def roles(part: dict) -> tuple[str, dict]:
         from . import keypad
         return t, keypad.roles(part.get("params"))
     if t in NO_DRIVER:
-        return t, (scenes.KINDS.get(t) or shiftreg.KINDS.get(t) or tm1637.KINDS.get(t) or panel.KINDS[t])
+        return t, (scenes.KINDS.get(t) or shiftreg.KINDS.get(t) or tm1637.KINDS.get(t) or muxdisplay.KINDS.get(t)
+                   or panel.KINDS[t])
     driver = params(part).get("driver")
     return driver, (motors.roles(driver) if t == "motor" else dict.fromkeys(steppers.DRIVERS[driver], "out"))
 
@@ -112,6 +114,11 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(shiftreg.KINDS[t]):
             return f"gpio part {part['name']!r}: a 74HC595 needs pins {sorted(shiftreg.KINDS[t])}"
+    if t == "sevenseg4":
+        from . import muxdisplay
+        why = muxdisplay.check(muxdisplay.params(p))
+        if why:
+            return f"gpio part {part['name']!r}: {why}"
     if t == "keypad":
         from . import keypad
         why = keypad.check(keypad.params(p))

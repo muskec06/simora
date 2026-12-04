@@ -6,7 +6,9 @@ list_models, driver_api, list_modules, wire, and build_and_run. A command has no
 so build_and_run also takes `actions` that run on the device before it is stopped:
 
   {"set": {"part": "env", "input": "temperature_c", "value": 31}}   a sensor input
-  {"part_input": {"part": "pot", "value": 0.25}}                    a button, PIR, pot or LDR; "input" for a
+  {"part_input": {"part": "pot", "value": 0.25}}                    a button, PIR, pot or LDR; "input": the key of a
+                                                                     keypad ("7": 1 holds, 0 lets go), a..h or byte of a
+                                                                     74HC165; "input" for a
                                                                      joystick (x, y, press) or encoder (turn, press)
   {"press": {"part": "mark"}}                                        a button part (or {"pin": "PA0"})
   {"http": {"path": "/api/temp"}}                                    a browser's request to the device's server
@@ -58,7 +60,11 @@ async def call(name: str, args: dict, work: Path) -> object:
                     lines = await bench.wait_vt(2.0)
                 elif "part_input" in act:
                     s = act["part_input"]
-                    bench.sess.part(s["part"], s["value"], s.get("input"))   # joystick x/y/press, encoder turn/press
+                    try:
+                        bench.sess.part(s["part"], s["value"], s.get("input"))   # joystick x/y, keypad key, 74HC165 a..h
+                    except KeyError as ex:   # a wrong name: say so instead of doing nothing
+                        done.append({"action": act, "answer": f"error: {ex.args[0]}"})
+                        continue
                     lines = await bench.wait_vt(1.0)
                 elif "http" in act:
                     h = act["http"] if isinstance(act["http"], dict) else {"path": act["http"]}

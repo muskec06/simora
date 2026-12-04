@@ -1,0 +1,101 @@
+title: Press counter on a multiplexed 4-digit display
+board: esp32
+level: hard
+prompt: |
+  A push button (part type button, to GND) and a 4-digit common-cathode 7-segment display driven straight from
+  the pins (part type sevenseg4: segments a..g and dp shared, one common pin per digit, low turns a digit on).
+  Show 0000 at start; each press of the button adds one (after 9999 comes 0000). Show the count with four digits,
+  leading zeros included, no decimal points, steady to the eye.
+timeout_s: 1200
+checks:
+  - has: {type: sevenseg4}
+  - has: {type: button}
+  - reads: {type: sevenseg4}
+    text: "0000"
+    within: 2
+  - press: {type: button}
+  - reads: {type: sevenseg4}
+    text: "0001"
+    within: 1
+  - press: {type: button}
+  - press: {type: button}
+  - reads: {type: sevenseg4}
+    text: "0003"
+    within: 1
+reference:
+  parts: [{name: disp, type: sevenseg4}, {name: key, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+
+    namespace {
+    vr::Pin seg[8] = {{pins::DISP_A, vr::Output}, {pins::DISP_B, vr::Output}, {pins::DISP_C, vr::Output},
+                      {pins::DISP_D, vr::Output}, {pins::DISP_E, vr::Output}, {pins::DISP_F, vr::Output},
+                      {pins::DISP_G, vr::Output}, {pins::DISP_DP, vr::Output}};
+    vr::Pin key{pins::KEY, vr::InputPullup};
+    vr::Pin dig[4] = {{pins::DISP_D1, vr::Output}, {pins::DISP_D2, vr::Output}, {pins::DISP_D3, vr::Output},
+                      {pins::DISP_D4, vr::Output}};
+    constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};   // bit 0 = a
+
+    void show(int d, uint8_t segs) {
+      for (auto& p : dig) p.high();                       // all digits off while the segments change
+      for (int s = 0; s < 8; ++s) seg[s].write(segs >> s & 1);
+      dig[d].low();                                       // this digit on
+    }
+    }  // namespace
+
+    VR_APP() {
+      for (auto& p : dig) p.high();
+      int n = 0;
+      bool was = false;
+      for (;;) {
+        for (int d = 0, div = 1000; d < 4; ++d, div /= 10) {   // one round of the four digits, about 20 ms
+          show(d, kFont[n / div % 10]);
+          vr::delay_ms(4);
+        }
+        const bool down = !key.read();
+        if (down && !was) {
+          n = (n + 1) % 10000;
+          vr::log::info("count %d", n);
+        }
+        was = down;
+      }
+    }
+# Broken: drives the digits right to left, so the units land on the first digit (one press reads "1000").
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+
+  namespace {
+  vr::Pin seg[8] = {{pins::DISP_A, vr::Output}, {pins::DISP_B, vr::Output}, {pins::DISP_C, vr::Output},
+                    {pins::DISP_D, vr::Output}, {pins::DISP_E, vr::Output}, {pins::DISP_F, vr::Output},
+                    {pins::DISP_G, vr::Output}, {pins::DISP_DP, vr::Output}};
+  vr::Pin key{pins::KEY, vr::InputPullup};
+  vr::Pin dig[4] = {{pins::DISP_D1, vr::Output}, {pins::DISP_D2, vr::Output}, {pins::DISP_D3, vr::Output},
+                    {pins::DISP_D4, vr::Output}};
+  constexpr uint8_t kFont[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};   // bit 0 = a
+
+  void show(int d, uint8_t segs) {
+    for (auto& p : dig) p.high();                       // all digits off while the segments change
+    for (int s = 0; s < 8; ++s) seg[s].write(segs >> s & 1);
+    dig[d].low();                                       // this digit on
+  }
+  }  // namespace
+
+  VR_APP() {
+    for (auto& p : dig) p.high();
+    int n = 0;
+    bool was = false;
+    for (;;) {
+      for (int d = 0, div = 1000; d < 4; ++d, div /= 10) {   // one round of the four digits, about 20 ms
+        show(3 - d, kFont[n / div % 10]);
+        vr::delay_ms(4);
+      }
+      const bool down = !key.read();
+      if (down && !was) {
+        n = (n + 1) % 10000;
+        vr::log::info("count %d", n);
+      }
+      was = down;
+    }
+  }

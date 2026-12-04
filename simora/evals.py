@@ -182,20 +182,20 @@ class Check:
             ok = any(s["char"] == want for s in now.values())
             return ok, f"{self.what(c['shows'])} should show {want!r}: " + ", ".join(
                 f"{n} shows {s['char']!r} (segments {s['segments'] or 'none'})" for n, s in now.items())
-        if "reads" in c:   # {reads: {type: tm1637}, text: "12.34", within: s}: a TM1637 shows text and is on
-            tms = getattr(self.sess, "_tm1637", {})
+        if "reads" in c:   # {reads: {type: tm1637 | sevenseg4}, text: "12.34", within: s}: a display shows text
+            tms = {**getattr(self.sess, "_tm1637", {}), **getattr(self.sess, "_muxes", {})}
             names = [n for n in self.find(c["reads"]) if n in tms]
             if not names:
                 return False, f"no {self.what(c['reads'])} part"
             want = str(c["text"])
-            good = lambda s: s["on"] and s["text"] == want
+            good = lambda s: s.get("on", True) and s["text"] == want
             t0 = self.sess.run.vt
             while not any(good(tms[n].state()) for n in names) and self.sess.run.vt - t0 < float(c.get("within", 2)) \
                     and self.bench.thread.is_alive():
                 await self.wait(0.05)
             now = {n: tms[n].state() for n in names}
             return any(good(s) for s in now.values()), f"{self.what(c['reads'])} should read {want!r}: " + ", ".join(
-                f"{n} reads {s['text']!r}" + ("" if s["on"] else " (display off)") for n, s in now.items())
+                f"{n} reads {s['text']!r}" + ("" if s.get("on", True) else " (display off)") for n, s in now.items())
         if "holds" in c:   # {holds: {type: tank}, pct: [lo, hi], for: s} or {holds: {type: room}, c: [lo, hi], ..}:
             # the tank's level or the room's temperature stays in the band the whole time
             scenes = {**getattr(self.sess, "_tanks", {}), **getattr(self.sess, "_rooms", {})}

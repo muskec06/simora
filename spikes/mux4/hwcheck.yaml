@@ -1,0 +1,24 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board.
+# Parts and wiring list: WIRING.md (python -m simora bom esp32 @spikes/mux4/sim/run.json).
+# Wiring (ESP32-DevKitC, pins from include/pins.h): segments a..g, dp each through about 330 ohm; the digits'
+# common pins D1..D4 straight to the pins as the firmware is written (low turns a digit on). A digit's common pin
+# then sinks up to eight segments: keep the segment current low or switch D1..D4 through NPN transistors (and
+# invert the digit levels in the firmware).
+name: mux4
+seconds: 12
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST MUX4 PASS'
+  - name: the count runs, once a second
+    line: 'SHOW [0-9]{4}'
+    min_count: 10
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - The display shows the number of the last "SHOW" line, four digits with leading zeros, steady (no flicker).
+  - Each digit has the same brightness; no faint segments of a neighbour digit (ghosting) are lit.

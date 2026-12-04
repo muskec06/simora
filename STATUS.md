@@ -23,12 +23,12 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   hardware-compared yet). Strict datasheet timing by default (`lenient: true` turns it off).
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
-  7-segment, NTC, 74HC595, 74HC165, TM1637, keypad), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 35 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 17 rounds in
+  7-segment, 4-digit multiplexed, NTC, 74HC595, 74HC165, TM1637, keypad), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
+- **Assistant evaluations:** 36 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 18 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
-- **Hardware path:** `hwcheck.yaml` in 19 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
-  the simulated log of nine of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637, shift165, keypad) with twins; each has a WIRING.md. Runs on boards wait
+- **Hardware path:** `hwcheck.yaml` in 20 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
+  the simulated log of ten of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637, shift165, keypad, mux4) with twins; each has a WIRING.md. Runs on boards wait
   for the A-12 kit.
 
 ## Recent (2026-12-02..03)
@@ -47,7 +47,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   second twins and rebuilds `simora build` firmware from the scenario's own line every run.
 - 74HC165 part (`shift165`, QEMU patch 0005, PinParts.cs), eval task `shift-in`, `spikes/shift165` (2026-12-04);
   keypad part (4x4/4x3, patch 0006), eval `keypad-keys`, `spikes/keypad`; buttons and keypad columns use Verino's
-  new solver role `input_pull` (never ESP32 GPIO34-39, which have no pull resistors);
+  new solver role `input_pull` (never ESP32 GPIO34-39, which have no pull resistors); multiplexed 4-digit display
+  (`sevenseg4`), eval `mux-counter`, `spikes/mux4`; eval round 18 (Sonnet 2/2), part_input rejects wrong names;
   TM1637 ACK answered on both engines (patch 0004).
 - TM1637 display part (`simora/tm1637.py`, decoded from CLK/DIO like the 74HC595; the module's pull-ups driven),
   eval task `tm-counter` (broken twin: no ACK clock), `spikes/tm1637` (on the new verino-drivers `tm1637`); works
@@ -63,8 +64,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   ADC2 arbiter, eFuse ADC calibration not modelled.
 - Renode: fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
-- Multiplexed displays are left out (the engines answer pins per clock: HX711, TM1637 ACK, 74HC165, keypads);
-  keypads model no bounce or ghosting; the 74HC595 does
+- Keypads model no bounce or ghosting; the multiplexed display does not judge flicker (it reports the refresh
+  rate); the 74HC595 does
   not model OE/SRCLR as pins, setup/hold times or QH' cascading. The TM1637's key scan is not modelled (its ACK is
   answered on both engines: QEMU patch 0004, PinParts.cs).
 - i.MX RT: the ADC pad-to-channel table comes from the Teensy 4 core (RT1062), not verified for the RT1064
