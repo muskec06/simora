@@ -1,0 +1,26 @@
+# MCP23008 8-bit I2C I/O expander. Source: Microchip DS21919, section 1.6 (registers 00h..0Ah).
+name: mcp23008
+version: 0.1.0
+fidelity:
+  modelled: "IODIR, IPOL, GPIO/OLAT, interrupt-on-change (GPINTEN, DEFVAL, INTCON, INTF, INTCAP) and INT"
+  timing: "none"
+  not_modelled: ["IOCON.SEQOP", "pull-up effect (pins never float)"]
+bus:
+  i2c: {addresses: [0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27], auto_increment: true}
+registers:
+  - {addr: 0x00, name: iodir, reset: 0xFF, access: rw}
+  - {addr: 0x01, name: ipol, access: rw}
+  - {addr: 0x02, name: gpinten, access: rw}
+  - {addr: 0x03, name: defval, access: rw}
+  - {addr: 0x04, name: intcon, access: rw}
+  - {addr: 0x05, name: iocon, access: rw}
+  - {addr: 0x06, name: gppu, access: rw}
+  - {addr: 0x07, name: intf, access: ro}
+  - {addr: 0x08, name: intcap, access: ro}
+  - {addr: 0x09, name: gpio, access: rw}
+  - {addr: 0x0A, name: olat, access: rw}
+inputs:                                   # levels the outside world puts on the pins, one bit per pin (0xFF: all high)
+  gp: {unit: mask, range: [0, 255]}
+lines:
+  int: {description: "INT: active low unless IOCON.INTPOL; open drain with IOCON.ODR"}
+behaviour: mcp23017.py:Mcp23008

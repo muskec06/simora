@@ -423,13 +423,17 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                          "needs pull-ups on its SDn and SCn (check the breakout: some have them on the main side only); "
                          "parts on different channels may share an address, on the same channel they may not")
     for q in bus:
-        if q.get("model") == "mcp23017" and not q.get("module"):
-            notes.append(f"{q['name']}: tie the MCP23017's RESET to 3V3 (the datasheet says it must be externally "
-                         "biased; many breakouts do it already)")
+        if q.get("model") in ("mcp23017", "mcp23s17", "mcp23008") and not q.get("module"):
+            notes.append(f"{q['name']}: tie the {q['model'].upper()}'s RESET to 3V3 (the datasheet says it must be "
+                         "externally biased; many breakouts do it already)"
+                         + ("; A0..A2 too, even while IOCON.HAEN is off (the address is then 000)"
+                            if q["model"] == "mcp23s17" else ""))
     for g in gpio:
-        if g["type"] == "_int" and g["model"] == "pcf8574":
-            notes.append(f"{g['of']}: the PCF8574's INT is open drain: a 10 k pull-up to 3V3 (the pin's own pull-up is "
-                         "weak); it goes low when an input changes and a read of the port releases it")
+        if g["type"] == "_int" and g["model"] in ("pcf8574", "pca9555", "tca9555"):
+            notes.append(f"{g['of']}: the {g['model'].upper()}'s INT is open drain: a 10 k pull-up to 3V3 (the pin's "
+                         "own pull-up is weak); it goes low when an input changes and a read of the port releases it")
+        elif g["type"] == "_int" and g["model"] == "mcp23008":
+            notes.append(f"{g['of']}: INT goes active when an enabled input changes; read_port() or captured() clears it")
         elif g["type"] == "_int":
             notes.append(f"{g['of']}: INTA shows port A's interrupts; call interrupt_output(true, ...) (IOCON.MIRROR) "
                          "for port B's on the same pin; read_port() or captured() clears them")

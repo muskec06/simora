@@ -2,7 +2,7 @@
 
 - **Stage:** S3 (product groundwork, local only). S0-S2 done; S3-00, -01, -03, -08 done; S3-02, -04, -04c, -05 in
   progress; S3-06/-07 deferred (Simora stays unpublished for now, decided 2026-12-03).
-- **Next task:** S3-10c more expanders (S3-10a expander pins and INT, S3-10b TCA9548A done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
+- **Next task:** S3-10e model lines on the same bus cycle, then S3-10d analog multiplexers (S3-10a..c done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
 - **Last updated:** 2026-12-04
 
 Keep this file short (it is read at every session start). Per-stage detail goes to `tools/report.py add` and
@@ -19,12 +19,12 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - **Buses and peripherals:** I2C, SPI, UART services (GPS, Modbus RTU), CAN, Ethernet (QEMU open_eth, W5500),
   Wi-Fi code over Ethernet and BLE as NimBLE over UART HCI (`docs/network.md`), ESP-NOW, GPIO, ADC, DAC, PWM,
   RMT/WS2812, PCNT, timers, DMA, flash, sleep and watchdogs on every family.
-- **Models:** 36 device models (`docs/models.md`, generated; all twin-checked on both engines, none
+- **Models:** 40 device models (`docs/models.md`, generated; all twin-checked on both engines, none
   hardware-compared yet). Strict datasheet timing by default (`lenient: true` turns it off).
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
   7-segment, 4-digit multiplexed, NTC, 74HC595, 74HC165, TM1637, keypad), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 38 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 18 rounds in
+- **Assistant evaluations:** 39 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 18 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
 - **Hardware path:** `hwcheck.yaml` in 22 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
@@ -33,6 +33,7 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 
 ## Recent (2026-12-02..04)
 
+- S3-10c (2026-12-04): MCP23008, MCP23S17 (SPI), PCA9555/TCA9555 models and drivers, eval task `spi-expander`.
 - S3-10b (2026-12-04): TCA9548A model, parts behind it by channel (`simora/i2cmux.py`), write-address NACK in
   the bridges (QEMU patch 0007, Renode STM32 v1 controller), eval task `two-sensors-mux`, `spikes/i2c-mux` 10/10;
   verino-drivers `tca9548a`.

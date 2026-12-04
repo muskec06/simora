@@ -199,7 +199,7 @@ def _simple_nets(g: dict, supply: str) -> dict:
     if t == "_dout":
         return {"DT": "SIG", "GND": "GND"}
     if t == "_int":                        # an I/O expander's interrupt output (MCP23017: INTA)
-        return {"INTA" if g.get("model") == "mcp23017" else "INT": "SIG"}
+        return {"INTA" if g.get("model") in ("mcp23017", "mcp23s17") else "INT": "SIG"}
     to = p.get("ldr_to", p.get("ntc_to"))   # ldr or ntc: the sensing element and its fixed resistor as one divider
     return {"+": "3V3" if to == "vref" else "GND", "OUT": "SIG", "-": "GND" if to == "vref" else "3V3"}
 

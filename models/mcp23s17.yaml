@@ -1,0 +1,29 @@
+# MCP23S17 16-bit SPI I/O expander (the MCP23017 with SPI). Source: Microchip DS20001952C, sections 3.2.3, 3.3.2, 3.5.6.
+name: mcp23s17
+version: 0.1.0
+fidelity:
+  modelled: "IODIR, IPOL, GPIO/OLAT, interrupt-on-change (GPINTEN, DEFVAL, INTCON, INTF, INTCAP) and INTA/INTB, BANK 0"
+  timing: "none"
+  not_modelled: ["IOCON.SEQOP", "IOCON.BANK = 1", "pull-up effect (pins never float)", "several devices on one chip select (the session gives each part its own)", "errata: A2 high with HAEN = 0"]
+bus:
+  spi: {mode: 0, max_hz: 10000000}   # modes 0,0 and 1,1
+registers:
+  - {addr: 0x00, name: iodir, size: 2, reset: [0xFF, 0xFF], access: rw}
+  - {addr: 0x02, name: ipol, size: 2, access: rw}
+  - {addr: 0x04, name: gpinten, size: 2, access: rw}
+  - {addr: 0x06, name: defval, size: 2, access: rw}
+  - {addr: 0x08, name: intcon, size: 2, access: rw}
+  - {addr: 0x0A, name: iocon, size: 2, access: rw}
+  - {addr: 0x0C, name: gppu, size: 2, access: rw}
+  - {addr: 0x0E, name: intf, size: 2, access: ro}
+  - {addr: 0x10, name: intcap, size: 2, access: ro}
+  - {addr: 0x12, name: gpio, size: 2, access: rw}
+  - {addr: 0x14, name: olat, size: 2, access: rw}
+inputs:                                   # levels the outside world puts on the pins, one bit per pin (0xFF: all high)
+  gpa: {unit: mask, range: [0, 255]}
+  gpb: {unit: mask, range: [0, 255]}
+  hw_address: {unit: "A2..A0", range: [0, 7]}   # the address pins; the opcode must name them once IOCON.HAEN is set
+lines:
+  inta: {description: "INTA: port A's interrupt (both ports with IOCON.MIRROR); active low unless IOCON.INTPOL; open drain with IOCON.ODR"}
+  intb: {description: "INTB: port B's interrupt, same options"}
+behaviour: mcp23s17.py:Mcp23s17

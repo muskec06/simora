@@ -1,0 +1,75 @@
+title: Button and LED on an SPI I/O expander
+board: blackpill
+level: basic
+prompt: |
+  An MCP23S17 I/O expander on SPI (address pins A2..A0 at 000): a LED on its GPA0 and a push button (to GND) on
+  its GPB0. Each press of the button toggles the LED and prints "PRESS " and the count, e.g. "PRESS 2".
+timeout_s: 1200
+checks:
+  - has: {model: mcp23s17}
+  - has: {type: led}
+  - has: {type: button}
+  - wait: 1
+  - press: {type: button}
+  - serial: 'PRESS 1$'
+  - toggles: {type: led}
+    by: {type: button}
+reference:
+  parts: [{name: io, model: mcp23s17},
+          {name: lamp, type: led, "on": io.GPA0}, {name: key, type: button, "on": io.GPB0}]
+  app: |
+    #include <verino.h>
+    #include <mcp23s17.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+    vr::Spi spi{kSpi};
+    Mcp23s17 io{spi, pins::IO_CS, 0};
+    }  // namespace
+
+    VR_APP() {
+      if (!vr::begin(io)) vr::log::fatal("no expander");
+      io.mode(pins::LAMP, Mcp23s17::Mode::Output);
+      io.mode(pins::KEY, Mcp23s17::Mode::InputPullup);
+      bool lamp = false, was = false;
+      int n = 0;
+      for (;;) {
+        const bool down = !io.read(pins::KEY).value_or(true);
+        if (down && !was) {
+          lamp = !lamp;
+          io.write(pins::LAMP, lamp);
+          vr::log::info("PRESS %d", ++n);
+        }
+        was = down;
+        vr::delay_ms(10);
+      }
+    }
+# Broken: GPA0 is never made an output (IODIR stays 1), so the latch changes but the LED is never driven.
+broken: |
+  #include <verino.h>
+  #include <mcp23s17.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+  vr::Spi spi{kSpi};
+  Mcp23s17 io{spi, pins::IO_CS, 0};
+  }  // namespace
+
+  VR_APP() {
+    if (!vr::begin(io)) vr::log::fatal("no expander");
+    io.mode(pins::KEY, Mcp23s17::Mode::InputPullup);
+    bool lamp = false, was = false;
+    int n = 0;
+    for (;;) {
+      const bool down = !io.read(pins::KEY).value_or(true);
+      if (down && !was) {
+        lamp = !lamp;
+        io.write(pins::LAMP, lamp);
+        vr::log::info("PRESS %d", ++n);
+      }
+      was = down;
+      vr::delay_ms(10);
+    }
+  }

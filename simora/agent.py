@@ -86,12 +86,15 @@ row low at a time, the others high; to test, part_input input "7" value 1 holds 
 "cathode"}} (<NAME>_A .. _G, _DP shared segments, <NAME>_D1 .. _D4 the digits' common pins; light one digit at a
 time, a few ms each: common cathode lights a segment high and turns a digit on low); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
 <NAME>_FAN, high runs them; the room sets the sensor's reading; the user sets the outside temperature; a fan
-only brings the room toward outside). I/O expanders on I2C (pcf8574, mcp23017, pca9685) are chip parts {name, model,
-address}; a simple part on an expander pin names it with "on" instead of taking a board pin: {name: "lamp", type:
-"led", on: "io.GPA0"} (mcp23017 GPA0..7, GPB0..7: pins.h LAMP = 0..15 for the driver's mode/write/read; pcf8574
-P0..P7, it only sinks, so its LED is active low; pca9685 LED0..15 for led, servo or fan with set_pulse_us or
-duty). "int": true on a pcf8574 or mcp23017 wires its INT (mcp23017: INTA) to a board pin, pins.h <NAME>_INT: read
-it with vr::InputPullup, low means a pin changed; pcf8574: read() releases it; mcp23017: interrupt(pin, Irq::Change)
+only brings the room toward outside). I/O expanders are chip parts {name, model, address} (I2C: pcf8574, mcp23017, mcp23008,
+pca9555, tca9555, pca9685; SPI: mcp23s17 {name, model}, pins.h <NAME>_CS, Mcp23s17(spi, pins::<NAME>_CS, 0));
+a simple part on an expander pin names it with "on" instead of taking a board pin: {name: "lamp", type:
+"led", on: "io.GPA0"} (mcp23017/mcp23s17 GPA0..7, GPB0..7: pins.h LAMP = 0..15 for the driver's mode/write/read;
+mcp23008 GP0..7; pca9555/tca9555 P00..P07, P10..P17, class Pca9555 for both; pcf8574 P0..P7, it only sinks, so
+its LED is active low; pca9685 LED0..15 for led, servo or fan with set_pulse_us or duty). "int": true on any of
+them but the pca9685 wires its INT (mcp23017/mcp23s17: INTA) to a board pin, pins.h <NAME>_INT: read
+it with vr::InputPullup, low means a pin changed; pcf8574/pca9555: reading the port releases it, so compare with
+the last value you read (edges, not levels); mcp23017/mcp23s17/mcp23008: interrupt(pin, Irq::Change)
 per input, interrupt_output(true, false) so INTA shows port B too, then flags() and captured() (which clears it).
 In the simulator INT follows the chip at the next 50 ms slice: skip a read whose flags() is 0. Two chips with the
 same fixed address go behind a TCA9548A I2C multiplexer {name: "mux", model: "tca9548a", address: 0x70}: each chip

@@ -1,0 +1,15 @@
+# TCA9555 16-bit I2C I/O expander. Source: TI TCA9555 data sheet (SCPS200), sections 8.3 to 8.6 (register-compatible with the PCA9555).
+name: tca9555
+version: 0.1.0
+fidelity:
+  modelled: "command byte, register pairs (input, output, polarity, configuration), INT (open drain, active low)"
+  timing: "none"
+  not_modelled: ["internal 100 k pull-ups (the pins never float here)", "INT reset at the ACK edge (the model resets it when the read is handled)"]
+bus:
+  i2c: {addresses: [0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27]}
+inputs:                                   # levels the outside world drives, one bit per pin (0xFF: all high)
+  port0: {unit: mask, range: [0, 255]}
+  port1: {unit: mask, range: [0, 255]}
+lines:
+  int: {description: "INT, open drain, active low: 0 while an input pin differs from the last read of its port"}
+behaviour: pca9555.py:Pca9555

@@ -92,3 +92,65 @@ def test_pin_helpers():
     assert not expanders.check("pca9685", "LED15", "servo")
     with pytest.raises(ValueError):
         expanders.parse("GPA0")
+
+
+def test_mcp23008_registers_and_int():                # DS21919: the MCP23017 set with one port
+    m = model.load("mcp23008")
+    m.i2c_write(bytes([0x00, 0xFE]))                  # GP0 output
+    m.i2c_write(bytes([0x0A, 0x01]))                  # OLAT
+    m.i2c_write(bytes([0x09]))
+    assert m.i2c_read(1) == b"\xff"
+    m.i2c_write(bytes([0x02, 0x80]))                  # GPINTEN GP7, on change
+    m.set_input("gp", 0x7F)
+    assert m.lines["int"] == 0
+    m.i2c_write(bytes([0x08]))
+    assert m.i2c_read(1) == b"\x7f" and m.lines["int"] == 1   # INTCAP read clears
+
+
+def test_mcp23s17_opcode_address_and_haen():          # DS20001952C 3.3.2, 3.5.6
+    m = model.load("mcp23s17")
+    m.set_input("hw_address", 2)
+
+    def cycle(*b):
+        m.spi_select()
+        out = [m.spi_exchange(x) for x in b]
+        m.spi_deselect()
+        return out
+    cycle(0x44, 0x00, 0x00)                           # A2..A0 = 010 before HAEN: not this chip (it is 000)
+    assert m.regs[0x00] == 0xFF
+    cycle(0x40, 0x0A, 0x08)                           # HAEN on, at 000
+    cycle(0x40, 0x00, 0x00)                           # twin: 000 no longer answers
+    assert m.regs[0x00] == 0xFF
+    cycle(0x44, 0x00, 0xFE)
+    assert m.regs[0x00] == 0xFE
+    assert cycle(0x45, 0x0A, 0x00)[2] == 0x08 and cycle(0x41, 0x0A, 0x00)[2] == 0xFF
+
+
+def test_pca9555_pairs_and_int():                     # NXP PCA9555: command byte, register pairs, INT
+    p = model.load("pca9555")
+    assert p.lines["int"] == 1
+    p.i2c_write(bytes([0x06, 0xFE, 0xFF]))            # P00 output, the rest inputs
+    p.i2c_write(bytes([0x03, 0x00, 0x01]))            # output 1 then output 0 (its pair)
+    p.i2c_write(bytes([0x00]))
+    assert p.i2c_read(3) == bytes([0xFF, 0xFF, 0xFF])  # input 0, 1, 0: P00 drives its output bit (1)
+    p.set_input("port1", 0x7F)
+    assert p.lines["int"] == 0
+    p.i2c_write(bytes([0x00]))
+    p.i2c_read(1)                                     # port 0 read: port 1 still differs
+    assert p.lines["int"] == 0
+    p.i2c_read(1)                                     # the pair: port 1 read releases it
+    assert p.lines["int"] == 1
+
+
+def test_pca9555_twin_output_pins_never_interrupt():
+    p = model.load("tca9555")
+    p.i2c_write(bytes([0x06, 0x00, 0x00]))            # every pin an output
+    p.set_input("port0", 0x00)
+    p.i2c_write(bytes([0x02, 0x00, 0x00]))
+    assert p.lines["int"] == 1
+
+
+def test_new_expander_pins():
+    assert expanders.index("pca9555", "P17") == 15 and expanders.index("mcp23008", "GP7") == 7
+    assert expanders.check("tca9555", "P20", "led")
+    assert not expanders.check("mcp23s17", "GPB7", "button")
