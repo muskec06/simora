@@ -1,0 +1,84 @@
+title: Button and LED on an I/O expander with its INT pin
+board: esp32c3
+level: medium
+prompt: |
+  An MCP23017 I/O expander on I2C: a LED on its GPA0 and a push button (to GND) on its GPB0. Each press of
+  the button toggles the LED and prints "PRESS " and the count, e.g. "PRESS 3". Wire the expander's INT
+  output to a board pin and read the expander only when INT says a pin changed, not in a polling loop.
+timeout_s: 1200
+checks:
+  - has: {model: mcp23017}
+  - has: {type: led}
+  - has: {type: button}
+  - wait: 1
+  - i2c_quiet: {model: mcp23017}
+    for: 1.0
+  - press: {type: button}
+  - serial: 'PRESS 1$'
+  - toggles: {type: led}
+    by: {type: button}
+reference:
+  parts: [{name: io, model: mcp23017, address: 32, int: true},
+          {name: lamp, type: led, "on": io.GPA0}, {name: key, type: button, "on": io.GPB0}]
+  app: |
+    #include <verino.h>
+    #include <mcp23017.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Mcp23017 io{i2c, pins::IO_ADDR};
+    vr::Pin irq{pins::IO_INT, vr::InputPullup};
+    }  // namespace
+
+    VR_APP() {
+      if (!vr::begin(io)) vr::log::fatal("no expander");
+      io.mode(pins::LAMP, Mcp23017::Mode::Output);
+      io.mode(pins::KEY, Mcp23017::Mode::InputPullup);
+      io.interrupt(pins::KEY, Mcp23017::Irq::Change);
+      io.interrupt_output(true, false);   // INTA shows port B's interrupts too
+      bool lamp = false;
+      int n = 0;
+      for (;;) {
+        if (!irq.read()) {
+          const uint16_t f = io.flags().value_or(0);
+          const uint16_t cap = io.captured().value_or(0xFFFF);   // clears the interrupt
+          if (f >> pins::KEY & 1 && !(cap >> pins::KEY & 1)) {   // the key went low: pressed
+            lamp = !lamp;
+            io.write(pins::LAMP, lamp);
+            vr::log::info("PRESS %d", ++n);
+          }
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: polls the button every 10 ms instead of waiting for INT (the INT pin is wired but never read).
+broken: |
+  #include <verino.h>
+  #include <mcp23017.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Mcp23017 io{i2c, pins::IO_ADDR};
+  }  // namespace
+
+  VR_APP() {
+    if (!vr::begin(io)) vr::log::fatal("no expander");
+    io.mode(pins::LAMP, Mcp23017::Mode::Output);
+    io.mode(pins::KEY, Mcp23017::Mode::InputPullup);
+    bool lamp = false, was = false;
+    int n = 0;
+    for (;;) {
+      const bool down = !io.read(pins::KEY).value_or(true);
+      if (down && !was) {
+        lamp = !lamp;
+        io.write(pins::LAMP, lamp);
+        vr::log::info("PRESS %d", ++n);
+      }
+      was = down;
+      vr::delay_ms(10);
+    }
+  }

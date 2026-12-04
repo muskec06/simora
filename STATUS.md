@@ -2,7 +2,7 @@
 
 - **Stage:** S3 (product groundwork, local only). S0-S2 done; S3-00, -01, -03, -08 done; S3-02, -04, -04c, -05 in
   progress; S3-06/-07 deferred (Simora stays unpublished for now, decided 2026-12-03).
-- **Next task:** none open in the current scope (S3-09 done 2026-12-03); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
+- **Next task:** S3-10b TCA9548A (S3-10a expander pins and INT done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
 - **Last updated:** 2026-12-04
 
 Keep this file short (it is read at every session start). Per-stage detail goes to `tools/report.py add` and
@@ -24,14 +24,18 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
 - **Workbench:** `simora app` (code, parts, build, live session, assistant), `simora serve` (WebSocket live
   protocol, `docs/live-protocol.md`), visual parts (motors, steppers, fans, tank, room, joystick, encoder,
   7-segment, 4-digit multiplexed, NTC, 74HC595, 74HC165, TM1637, keypad), logic analyzer, voltmeter, parts and wiring list (`simora bom`), `simora mcp` (`docs/mcp.md`), `simora tool` for external agents.
-- **Assistant evaluations:** 36 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 18 rounds in
+- **Assistant evaluations:** 37 tasks (`simora/evals/`), `simora eval [--selftest] [--junit]`, 18 rounds in
   `docs/evals/`; combined report (Turkish): https://claude.ai/artifact/YP4AbhWr8rKKBm39ZffMpF. Default model
   Haiku 5.5; Sonnet 5.5 runs locally as a subagent.
-- **Hardware path:** `hwcheck.yaml` in 20 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
-  the simulated log of ten of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637, shift165, keypad, mux4) with twins; each has a WIRING.md. Runs on boards wait
+- **Hardware path:** `hwcheck.yaml` in 21 spikes for Verino's `tools/hwcheck.py`; `checks/hwcheck_sim.py` grades
+  the simulated log of eleven of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637, shift165, keypad, mux4, expander-int) with twins; each has a WIRING.md. Runs on boards wait
   for the A-12 kit.
 
-## Recent (2026-12-02..03)
+## Recent (2026-12-02..04)
+
+- S3-10a (2026-12-04): simple parts on PCF8574/MCP23017/PCA9685 pins (`on: "io.GPA0"`), INT lines in both
+  expander models (0.2.0) and `int: true` to wire them, eval task `expander-int` (check `i2c_quiet`),
+  `spikes/expander-int` 9/9 with a twin; verino-drivers `mcp23017` interrupt API.
 
 - S3-04 visual parts, QEMU slice-clock drift fix, eval round 15 (Sonnet 7/7).
 - S3-08: proof tiers, MCP server, JUnit, GDB on both engines (QEMU: slice pauses hidden from GDB in patch 0001;

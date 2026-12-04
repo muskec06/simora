@@ -189,7 +189,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     A part is {name, model, address} (a chip), {name, module[, address]} (a breakout from the catalog) or
     {name, type[, pin]} (a simple part; Verino's pin solver picks a missing pin, ESP and STM32 boards).
     The board's own LEDs and buttons are added as gpio parts."""
-    from . import gpioparts, hwcatalog
+    from . import expanders, gpioparts, hwcatalog
     from .hwcatalog import morpho_place
     b = BOARDS[board_id]
     mods = {m["id"]: m for m in hwcatalog.modules()}
@@ -210,6 +210,12 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                 gpio.append({"name": f"{name}_{role}", "type": {"pwm": "_mpwm", "adc": "_madc", "in": "_min", "in_pull": "_mpin"}.get(kind, "_mout"),
                              "of": name, "kind": p["type"], "role": role, "driver": driver, "params": q.get("params"),
                              **({"pin": pin} if pin else {})})
+        elif "type" in p and p.get("on"):   # a simple part on an I/O expander's pin (simora/expanders.py)
+            gpio.append({k: p[k] for k in ("name", "type", "params") if p.get(k) is not None})
+            gpio[-1]["via"] = dict(zip(("part", "pin"), expanders.parse(p["on"])))
+            why = gpioparts.check(dict(gpio[-1], pin="?"))
+            if why:
+                raise ValueError(why)
         elif "type" in p:
             gpio.append({k: p[k] for k in ("name", "type", "pin", "params") if p.get(k) is not None})
             why = gpioparts.check(dict(gpio[-1], pin=gpio[-1].get("pin") or "?"))
@@ -228,7 +234,12 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                 q["set"] = p["set"]
             bus.append(q)
         else:
-            bus.append(dict(p))   # a copy: the chosen bus and chip select are written into it below
+            bus.append({k: v for k, v in p.items() if k != "int"})   # a copy: bus and chip select are written into it below
+            if p.get("int"):   # an I/O expander's interrupt output on a board pin (the solver picks it unless given)
+                if p.get("model") not in expanders.INT_LINE:
+                    raise ValueError(f"part {name}: int is for {', '.join(expanders.INT_LINE)}")
+                gpio.append({"name": f"{name}_int", "type": "_int", "of": name, "model": p["model"], "role": "int",
+                             **({"pin": p["int"]} if isinstance(p["int"], str) else {})})
     wire_bus = {m["model"] for m in mods.values() if m["bus"] == "pin"}   # single-wire sensors (DHT22): a pin each
     mbus = hwcatalog.model_buses()
     for q in [q for q in bus if q["model"] in wire_bus]:
@@ -250,6 +261,23 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         for q in spi_parts:
             gpio.append({"name": f"{q['name']}_cs", "type": "_cs", "of": q["name"], "model": q["model"], "role": "cs",
                          **({"pin": q["cs"]} if q.get("cs") else {})})
+    on_pin = {}
+    for g in [g for g in gpio if g.get("via")]:   # the expander must be a bus part of this board, each pin once
+        v = g["via"]
+        exp = next((q for q in bus if q["name"] == v["part"]), None)
+        if exp is None:
+            raise ValueError(f"part {g['name']}: no expander part {v['part']!r} (add it as a bus part)")
+        why = expanders.check(exp.get("model"), v["pin"], g["type"])
+        if why:
+            raise ValueError(f"part {g['name']}: {why}")
+        if (v["part"], v["pin"]) in on_pin:
+            raise ValueError(f"part {g['name']}: {v['part']}.{v['pin']} is already {on_pin[(v['part'], v['pin'])]}")
+        on_pin[(v["part"], v["pin"])] = g["name"]
+        v["model"] = exp["model"]
+        if v["model"] == "pcf8574" and g["type"] == "led" and "active" not in (g.get("params") or {}):
+            g["params"] = {**(g.get("params") or {}), "active": "low"}   # it can only sink: lit at 0 (NXP 8.1)
+    via = [g for g in gpio if g.get("via")]
+    gpio = [g for g in gpio if not g.get("via")]
     for o in hwcatalog.onboard_parts(b["verino"]):
         if o["name"] not in names and all(g.get("pin") != o["pin"] for g in gpio):
             gpio.append(o)
@@ -325,8 +353,12 @@ def resolve_parts(board_id: str, parts: list) -> dict:
              f"constexpr vr::PinId I2C_SCL = {pin_id(b['i2c_pins'][1])};   // {b['i2c_pins'][1]}",
              f"constexpr uint8_t I2C_PORT = {int(b['i2c'][3:])};   // {b['i2c'].upper()}"]
     for g in gpio:
-        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {'SPI ' + g['type'][5:].upper() if g['type'].startswith('_spi') else g.get('model') or (g['driver'].upper() + ' ' + g['role'].upper() if g.get('driver') and g['driver'] not in gpioparts.NO_DRIVER else g['driver'] + ' ' + g['role'] if g.get('driver') else g['type'])} on {g['pin']}"
+        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {'SPI ' + g['type'][5:].upper() if g['type'].startswith('_spi') else (g['model'] + ' ' + expanders.INT_LINE[g['model']].upper() if g['type'] == '_int' else g.get('model')) or (g['driver'].upper() + ' ' + g['role'].upper() if g.get('driver') and g['driver'] not in gpioparts.NO_DRIVER else g['driver'] + ' ' + g['role'] if g.get('driver') else g['type'])} on {g['pin']}"
                      + (", on the board" if g.get("onboard") else ""))
+    for g in via:   # the expander pin's number, as the chip's registers count it
+        v = g["via"]
+        lines.append(f"constexpr uint8_t {g['name'].upper()} = {expanders.index(v['model'], v['pin'])};   // {g['type']} on "
+                     f"{v['part']} {v['pin']} (an expander pin, not a board pin)")
     spi_port = next((g["port"] for g in gpio if g["type"] == "_spi_clk" and "port" in g), None)
     if spi_port is not None:
         lines.append(f"constexpr uint8_t SPI_PORT = {spi_port};   // the SPI peripheral the solver chose")
@@ -345,6 +377,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if g["type"] == "_wire":
             bus.append({"name": g["name"], "model": g["model"], "bus": "pin", "pin": g["pin"],
                         **({"set": g["set"]} if g.get("set") else {})})
+        elif g["type"] == "_int":   # the model drives the pin (simora/model.py lines)
+            q = next(x for x in bus if x["name"] == g["of"])
+            q["lines"] = {expanders.INT_LINE[q["model"]]: g["pin"]}
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
             q["bus"], q["cs"] = f"spi{spi_port}", g["pin"]
@@ -360,9 +395,26 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         place = m and "on the board" not in line and morpho_place(hw, m.group(1))
         if place:
             notes.append(f"{m.group(1)} is on the ST morpho connector {place}")
-    return {"bus": bus, "gpio": gpio, "notes": notes, "pins_h": "\n".join(lines),
+    for g in via:
+        if g["via"]["model"] == "pcf8574" and g["type"] == "led":
+            notes.append(f"{g['name']}: a PCF8574 pin only sinks current (its high is a weak pull-up): wire the LED "
+                         "from 3V3 through its resistor to the pin, lit when the pin is 0 (active low)")
+        if g["via"]["model"] == "pca9685" and g["type"] in ("servo", "fan"):
+            notes.append(f"{g['name']}: the PCA9685's V+ feeds the {g['type']} (its own supply), its channel only the signal")
+    for q in bus:
+        if q.get("model") == "mcp23017" and not q.get("module"):
+            notes.append(f"{q['name']}: tie the MCP23017's RESET to 3V3 (the datasheet says it must be externally "
+                         "biased; many breakouts do it already)")
+    for g in gpio:
+        if g["type"] == "_int" and g["model"] == "pcf8574":
+            notes.append(f"{g['of']}: the PCF8574's INT is open drain: a 10 k pull-up to 3V3 (the pin's own pull-up is "
+                         "weak); it goes low when an input changes and a read of the port releases it")
+        elif g["type"] == "_int":
+            notes.append(f"{g['of']}: INTA shows port A's interrupts; call interrupt_output(true, ...) (IOCON.MIRROR) "
+                         "for port B's on the same pin; read_port() or captured() clears them")
+    return {"bus": bus, "gpio": gpio + via, "notes": notes, "pins_h": "\n".join(lines),
             "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"],
-                                     [g for g in gpio if g["type"] not in gpioparts.MULTI])}
+                                     [g for g in gpio + via if g["type"] not in gpioparts.MULTI])}
 
 
 def wants_network(board_id: str, files: dict, parts: list) -> bool:
@@ -432,7 +484,7 @@ def bus_taken(board_id: str, wiring: dict, files: dict) -> dict:
     """PinId -> user of the pins a bus pin must not take: the user's parts, and the I2C pins when an I2C part
     or the app uses I2C. The board's own LEDs and buttons are left out: Verino's examples share them, as a
     real board does."""
-    taken = {pin_id(g["pin"]): g["name"] for g in wiring["gpio"] if not g.get("onboard")}
+    taken = {pin_id(g["pin"]): g["name"] for g in wiring["gpio"] if not g.get("onboard") and g.get("pin")}
     if any(q.get("bus") is None or str(q["bus"]).startswith("i2c") for q in wiring["bus"]) \
             or re.search(r"\bpins::I2C_|\bvr::I2c\b", (files or {}).get("src/app.cpp", "")):
         taken.update({pin_id(p): "the I2C bus" for p in BOARDS[board_id]["i2c_pins"]})
@@ -480,7 +532,7 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
         board["network"] = "user"
     board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
     if gpio:
-        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "pins", "params") if k in g} for g in gpio
+        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "pins", "params", "via") if k in g} for g in gpio
                                if not g["type"].startswith("_")]
     spec = {"board": board, "firmware": str(firmware), "live": True}
     from .check import ETHERNET_MODELS
@@ -625,6 +677,7 @@ class Bench:
         sis = getattr(self.sess, "_shiftins", None) or {}
         kps = getattr(self.sess, "_keypads", None) or {}
         mxs = getattr(self.sess, "_muxes", None) or {}
+        vias = getattr(self.sess, "_via_sent", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
@@ -635,7 +688,8 @@ class Bench:
                 **({"tm1637": {n: x.state() for n, x in tms.items()}} if tms else {}),
                 **({"shift_inputs": {n: x.state() for n, x in sis.items()}} if sis else {}),
                 **({"keypads": {n: x.state() for n, x in kps.items()}} if kps else {}),
-                **({"mux_displays": {n: x.state() for n, x in mxs.items()}} if mxs else {})}
+                **({"mux_displays": {n: x.state() for n, x in mxs.items()}} if mxs else {}),
+                **({"expander_parts": dict(vias)} if vias else {})}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v

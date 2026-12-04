@@ -1,0 +1,29 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board.
+# Parts and wiring list: WIRING.md (python -m simora bom esp32c3 @spikes/expander-int/sim/run.json).
+# Wiring (ESP32-C3 DevKitM, pins from include/pins.h): MCP23017 SDA GPIO4, SCL GPIO5, INTA GPIO10, RESET to 3V3,
+# A0..A2 to GND (0x20); a LED with 330 ohm from GPA0 to GND; a push button from GPB0 to GND.
+# In the simulator sim/run.json presses the button twice (the log must show both presses and releases).
+name: expander-int
+seconds: 12
+drivers: [mcp23017]
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST MCP23017 PASS'
+  - name: first press, through INTA
+    line: 'KEY down 1 lamp 1'
+  - name: first release
+    line: 'KEY up 1 lamp 1'
+  - name: second press turns the LED off
+    line: 'KEY down 2 lamp 0'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - Press the button twice within the run, as the simulator does; each press and each release prints one KEY line.
+  - The LED on GPA0 lights after the first press and goes dark after the second.
+  - With a scope or logic probe on GPIO10 (INTA), it goes low when the button changes and back high right after the
+    firmware's read (in the simulator it follows at the next 50 ms slice).
+  - Hold the button for a few seconds: no further KEY lines while it is held (no polling, one interrupt per change).

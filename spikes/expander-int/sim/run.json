@@ -1,0 +1,7 @@
+{
+ "board": "esp32c3",
+ "app_file": "spikes/expander-int/src/app.cpp",
+ "parts": [{"name": "io", "model": "mcp23017", "address": 32, "int": true},
+           {"name": "lamp", "type": "led", "on": "io.GPA0"}, {"name": "key", "type": "button", "on": "io.GPB0"}],
+ "actions": [{"wait": 1}, {"press": {"part": "key"}}, {"wait": 0.5}, {"press": {"part": "key"}}, {"wait": 6}]
+}

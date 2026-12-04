@@ -54,6 +54,9 @@ class Check:
     def on(self, name: str):
         from .gpioparts import from_pin
         g = self.sess.gpio[name]
+        if g.get("via"):   # on an I/O expander's pin: the state the session read from the chip model
+            st = self.sess._via_sent.get(name)
+            return None if not st or st.get("driven") is False else st.get("on")
         level = self.sess.run.pin_level.get(g["pin"])
         return None if level is None else from_pin(g, level).get("on")
 
@@ -86,6 +89,16 @@ class Check:
         if "app_lacks" in c:   # {app_lacks: regex}: the app's source must not use it (a library the task rules out)
             hit = re.search(c["app_lacks"], self.app or "")
             return hit is None, f"the app uses {hit.group(0)!r}" if hit else f"the app does not use /{c['app_lacks']}/"
+        if "i2c_quiet" in c:   # {i2c_quiet: {model: mcp23017}, for: s}: no reads of it while nothing changes
+            names = self.find(c["i2c_quiet"])
+            if not names:
+                return False, f"no {self.what(c['i2c_quiet'])} part"
+            srv = self.sess.run.parts[names[0]]
+            t0 = self.sess.run.vt
+            await self.wait(c.get("for", 1.0))
+            reads = [x for at, x in list(srv.trace) if at >= t0 and x.startswith("R ")]
+            return not reads, f"{names[0]} read {len(reads)} times in {c.get('for', 1.0)} s with no input change" + \
+                (" (poll it only when its INT pin says so)" if reads else "")
         if "has" in c:
             names = self.find(c["has"])
             return bool(names), f"has a {self.what(c['has'])}: {', '.join(names)}" if names else f"no {self.what(c['has'])} part"

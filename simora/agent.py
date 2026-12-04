@@ -86,7 +86,14 @@ row low at a time, the others high; to test, part_input input "7" value 1 holds 
 "cathode"}} (<NAME>_A .. _G, _DP shared segments, <NAME>_D1 .. _D4 the digits' common pins; light one digit at a
 time, a few ms each: common cathode lights a segment high and turns a digit on low); a room {name, type: "room"} with a temperature sensor part (pins.h <NAME>_HEATER and
 <NAME>_FAN, high runs them; the room sets the sensor's reading; the user sets the outside temperature; a fan
-only brings the room toward outside). Do not choose pins for simple
+only brings the room toward outside). I/O expanders on I2C (pcf8574, mcp23017, pca9685) are chip parts {name, model,
+address}; a simple part on an expander pin names it with "on" instead of taking a board pin: {name: "lamp", type:
+"led", on: "io.GPA0"} (mcp23017 GPA0..7, GPB0..7: pins.h LAMP = 0..15 for the driver's mode/write/read; pcf8574
+P0..P7, it only sinks, so its LED is active low; pca9685 LED0..15 for led, servo or fan with set_pulse_us or
+duty). "int": true on a pcf8574 or mcp23017 wires its INT (mcp23017: INTA) to a board pin, pins.h <NAME>_INT: read
+it with vr::InputPullup, low means a pin changed; pcf8574: read() releases it; mcp23017: interrupt(pin, Irq::Change)
+per input, interrupt_output(true, false) so INTA shows port B too, then flags() and captured() (which clears it).
+In the simulator INT follows the chip at the next 50 ms slice: skip a read whose flags() is 0. Do not choose pins for simple
 parts: call wire(board, parts) and use the names of the include/pins.h it returns (#include "pins.h",
 pins::LAMP, pins::I2C_SDA, pins::ENV_ADDR). The board's own LED and button are in pins.h too.
 
@@ -122,7 +129,10 @@ TOOLS = [
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
              "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4"]},
-             "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"}}, "required": ["name"]}},
+             "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"},
+             "on": {"type": "string", "description": "an I/O expander's pin instead of a board pin, e.g. io.GPA0"},
+             "int": {"type": "boolean", "description": "pcf8574 or mcp23017: wire its INT to a board pin (pins.h <NAME>_INT)"}},
+             "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
                  "additionalProperties": {"type": "string"}}},
          "required": ["board", "app_cpp", "parts"]}},

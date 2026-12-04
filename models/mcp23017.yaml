@@ -1,10 +1,10 @@
 # MCP23017 16-bit I2C I/O expander. Source: Microchip DS20001952C, section 3 (registers, IOCON.BANK = 0 layout).
 name: mcp23017
-version: 0.1.0
+version: 0.2.0
 fidelity:
-  modelled: "IODIR, IPOL, GPIO/OLAT, BANK 0"
+  modelled: "IODIR, IPOL, GPIO/OLAT, interrupt-on-change (GPINTEN, DEFVAL, INTCON, INTF, INTCAP) and INTA/INTB, BANK 0"
   timing: "none"
-  not_modelled: ["interrupt-on-change and INT pins", "IOCON.SEQOP", "pull-up effect (pins never float)"]
+  not_modelled: ["IOCON.SEQOP", "IOCON.BANK = 1", "pull-up effect (pins never float)"]
 bus:
   i2c: {addresses: [0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27], auto_increment: true}
 registers:
@@ -22,4 +22,7 @@ registers:
 inputs:                                   # levels the outside world puts on the pins, one bit per pin (0xFF: all high)
   gpa: {unit: mask, range: [0, 255]}
   gpb: {unit: mask, range: [0, 255]}
+lines:
+  inta: {description: "INTA: port A's interrupt (both ports with IOCON.MIRROR); active low unless IOCON.INTPOL; open drain with IOCON.ODR"}
+  intb: {description: "INTB: port B's interrupt, same options"}
 behaviour: mcp23017.py:Mcp23017

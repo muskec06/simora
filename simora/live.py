@@ -100,8 +100,10 @@ class LiveSession:
             why = gpioparts.check(g)
             if why:
                 raise ValueError(why)
+        self._via = {g["name"]: g for g in self.gpio.values() if g.get("via")}   # on an expander pin (expanders.py)
+        self._via_sent = {}
         self._gpio_out = {g["pin"]: g for g in self.gpio.values()
-                          if gpioparts.TYPES[g["type"]]["dir"] == "out" and g["type"] != "motor"}
+                          if gpioparts.TYPES[g["type"]]["dir"] == "out" and g["type"] != "motor" and not g.get("via")}
         from .motors import Motor
         self._motors = {g["name"]: Motor(gpioparts.params(g)) for g in self.gpio.values() if g["type"] == "motor"}
         self._motor_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "motor"
@@ -231,7 +233,8 @@ class LiveSession:
     @staticmethod
     def _gpio_hello(g: dict) -> dict:
         from .gpioparts import TYPES, params
-        return {"name": g["name"], "type": g["type"], "pin": g["pin"], **({"pins": g["pins"]} if g.get("pins") else {}),
+        where = f"{g['via']['part']}.{g['via']['pin']}" if g.get("via") else None
+        return {"name": g["name"], "type": g["type"], "pin": g.get("pin") or where, **({"pins": g["pins"]} if g.get("pins") else {}),
                 "dir": TYPES[g["type"]]["dir"],
                 "input": TYPES[g["type"]].get("input"), "params": params(g)}
 
@@ -665,6 +668,13 @@ class LiveSession:
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": "load"})
                         continue
                     how, v = to_pin(g, a[1])
+                    if g.get("via"):   # a button on an expander pin: its level goes into the chip's outside levels
+                        from . import expanders
+                        part = r.parts[g["via"]["part"]]
+                        with part.lock:
+                            expanders.drive(r.models[g["via"]["part"]], g["via"]["model"], g["via"]["pin"], int(v))
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], how: v})
+                        continue
                     getattr(r.engine, how)(g["pin"], v)
                     self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1],
                                how: v})
@@ -805,6 +815,22 @@ class LiveSession:
             if self._sr_sent.get(name) != key:
                 self._sr_sent[name] = key
                 self.emit({"t": "part", "vt": vt, "name": name, "state": st})
+        if self._via:   # parts on expander pins: from the chip models' registers (the firmware writes them over I2C)
+            from . import expanders
+            from .gpioparts import TYPES, from_pin, from_pwm
+            for name, g in self._via.items():
+                if TYPES[g["type"]]["dir"] != "out":
+                    continue
+                v, m = g["via"], r.models[g["via"]["part"]]
+                if v["model"] == "pca9685":
+                    duty, hz = expanders.pwm(m, v["pin"])
+                    st = from_pwm(g, duty, hz)
+                else:
+                    lv = expanders.level(m, v["model"], v["pin"])
+                    st = {"on": False, "driven": False} if lv is None else {**from_pin(g, lv), "driven": True}
+                if self._via_sent.get(name) != st:
+                    self._via_sent[name] = st
+                    self.emit({"t": "part", "vt": vt, "name": name, "state": st})
         for name, mx in self._muxes.items():   # when a digit shows something else (the refresh rate rides along)
             st = mx.state()
             key = st["text"]

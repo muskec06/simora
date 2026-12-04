@@ -76,7 +76,7 @@ def check(part: dict) -> str | None:
     t = part.get("type")
     if t not in TYPES:
         return f"gpio part {part.get('name')!r}: type {t!r} is not one of {sorted(TYPES)}"
-    if not part.get("pin"):
+    if not part.get("pin") and not part.get("via"):   # via: on an expander's pin (simora/expanders.py)
         return f"gpio part {part.get('name')!r}: no pin"
     p = params(part)
     if "active" in p and p["active"] not in ("low", "high"):

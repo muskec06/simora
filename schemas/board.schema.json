@@ -210,8 +210,7 @@
         "additionalProperties": false,
         "required": [
           "name",
-          "type",
-          "pin"
+          "type"
         ],
         "properties": {
           "name": {
@@ -259,8 +258,45 @@
           "params": {
             "type": "object",
             "description": "active (low/high), servo min_us/max_us, fan and fan4 rpm_max/tau_ms/coast_tau_ms, pot/ldr/ntc vref, ldr r_fixed/r10/gamma/ldr_to, ntc r_fixed/r25/beta/ntc_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps, tank capacity_l/pump_lpm/drain_lpm/initial_pct/vref/active, room ambient_c/rise_c/tau_s/fan_gain/sensor/active, joystick vref, sevenseg common (cathode/anode), shift595 drives (leds/sevenseg) and common, tm1637 digits (1..6), keypad layout (4x4/4x3), sevenseg4 common and digit_on (low/high)"
+          },
+          "via": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "string"
+              },
+              "pin": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "part",
+              "pin"
+            ],
+            "additionalProperties": false,
+            "description": "instead of pin: the part sits on a pin of an I/O expander bus part (pcf8574 P0..P7, mcp23017 GPA0..GPB7, pca9685 LED0..LED15; simora/expanders.py)"
           }
-        }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "pin"
+            ]
+          },
+          {
+            "required": [
+              "pins"
+            ]
+          },
+          {
+            "required": [
+              "via"
+            ]
+          }
+        ]
       }
     },
     "lenient": {

@@ -90,7 +90,7 @@ def module_problem(m: dict, buses: dict) -> str | None:
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "fan": "pwm", "button": "input_pull",
         "pir": "input", "pot": "adc", "ldr": "adc", "ntc": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
-        "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input", "_mpin": "input_pull",   # a motor driver's or a scene's pins
+        "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input", "_mpin": "input_pull", "_int": "input_pull",   # a motor driver's or a scene's pins; an expander's INT
         "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
 
 
@@ -161,7 +161,7 @@ SIMPLE_PINS = {
     "servo": ("GND", "V+", "SIG"),            # SG90 lead colours brown, red, orange
     "fan": ("GND", "PWM"),                    # a 4-pin fan's control line (or a MOSFET's gate); its + is the fan supply
     "pir": ("VCC", "OUT", "GND"),
-    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "ntc": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"), "_trig": ("VCC", "TRIG"), "_echo": ("ECHO", "GND"), "_sck": ("VCC", "SCK"), "_dout": ("DT", "GND"),   # ldr: the LDR and its fixed resistor as one divider
+    "pot": ("1", "W", "3"), "ldr": ("+", "OUT", "-"), "ntc": ("+", "OUT", "-"), "_wire": ("VCC", "DATA", "GND"), "_trig": ("VCC", "TRIG"), "_echo": ("ECHO", "GND"), "_sck": ("VCC", "SCK"), "_dout": ("DT", "GND"), "_int": ("INT",),   # ldr: the LDR and its fixed resistor as one divider
 }
 POWER_IN = {"VIN", "VCC", "V+", "VDD", "3V3"}
 
@@ -198,6 +198,8 @@ def _simple_nets(g: dict, supply: str) -> dict:
         return {"VCC": "3V3", "SCK": "SIG"}
     if t == "_dout":
         return {"DT": "SIG", "GND": "GND"}
+    if t == "_int":                        # an I/O expander's interrupt output (MCP23017: INTA)
+        return {"INTA" if g.get("model") == "mcp23017" else "INT": "SIG"}
     to = p.get("ldr_to", p.get("ntc_to"))   # ldr or ntc: the sensing element and its fixed resistor as one divider
     return {"+": "3V3" if to == "vref" else "GND", "OUT": "SIG", "-": "GND" if to == "vref" else "3V3"}
 
@@ -280,6 +282,7 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         if g.get("onboard") or g["type"].startswith(("_spi", "_cs", "_m")):
             continue
         for label, net in _simple_nets(g, supply5).items():
-            out.append({"part": g.get("of", g["name"]), "pin": label, "board": g["pin"] if net == "SIG" else net,
+            board = f"{g['via']['part']} {g['via']['pin']}" if g.get("via") else g["pin"]   # an expander's pin
+            out.append({"part": g.get("of", g["name"]), "pin": label, "board": board if net == "SIG" else net,
                         "net": "SIG" if net == "SIG" else net})
     return out
