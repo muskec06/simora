@@ -207,7 +207,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             driver, ins = gpioparts.roles(q)
             for role, kind in ins.items():
                 pin = (p.get("pins") or {}).get(role)
-                gpio.append({"name": f"{name}_{role}", "type": {"pwm": "_mpwm", "adc": "_madc", "in": "_min"}.get(kind, "_mout"),
+                gpio.append({"name": f"{name}_{role}", "type": {"pwm": "_mpwm", "adc": "_madc", "in": "_min", "in_pull": "_mpin"}.get(kind, "_mout"),
                              "of": name, "kind": p["type"], "role": role, "driver": driver, "params": q.get("params"),
                              **({"pin": pin} if pin else {})})
         elif "type" in p:
@@ -289,6 +289,10 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         drives = "a 7-segment digit (QA..QG to a..g, QH to dp)" if prm.get("drives") == "sevenseg" else "8 LEDs (QA..QH)"
         notes.append(f"{n}: 74HC595 on 3V3 with 100 nF from VCC to GND; OE to GND, SRCLR to 3V3; its outputs drive "
                      f"{drives}, each through about 330 ohm")
+    for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "keypad"):
+        notes.append(f"{n}: a membrane keypad has no supply: its rows go to the R pins and its columns to the C pins "
+                     "(check the keypad's pinout, connector order differs between makers); read the columns with "
+                     "the pins' pull-ups and drive one row low at a time")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "shift165"):
         notes.append(f"{n}: 74HC165 on 3V3 with 100 nF from VCC to GND; CLK INH and SER to GND; each input A..H "
                      "has a 10 k pull-up to 3V3 and its switch to GND (closed reads 0); QH is H after SH/LD goes "
@@ -326,7 +330,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if p.get("address") is not None:
             lines.append(f"constexpr uint8_t {p['name'].upper()}_ADDR = {p['address']:#04x};   // {p['model']}")
     lines += ["}  // namespace pins", ""]
-    for g in [g for g in gpio if g["type"] in ("_mout", "_mpwm", "_madc", "_min")]:   # the session's part: all its pins
+    for g in [g for g in gpio if g["type"] in ("_mout", "_mpwm", "_madc", "_min", "_mpin")]:   # the session's part: all its pins
         m = next((x for x in gpio if x["type"] == g["kind"] and x["name"] == g["of"]), None)
         if m is None:
             m = {"name": g["of"], "type": g["kind"], "pin": g["pin"], "pins": {},
@@ -340,7 +344,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
             q["bus"], q["cs"] = f"spi{spi_port}", g["pin"]
-        elif g.get("of") and g["type"] not in ("_mout", "_mpwm", "_madc", "_min"):   # an HC-SR04 or HX711 pin (motors: above)
+        elif g.get("of") and g["type"] not in ("_mout", "_mpwm", "_madc", "_min", "_mpin"):   # an HC-SR04 or HX711 pin (motors: above)
             q = next((x for x in bus if x["name"] == g["of"]), None)
             if q is None:
                 q = {"name": g["of"], "model": g["model"], "bus": "pin", "pins": {}, **({"set": g["set"]} if g.get("set") else {})}
@@ -612,6 +616,7 @@ class Bench:
         srs = getattr(self.sess, "_shiftregs", None) or {}
         tms = getattr(self.sess, "_tm1637", None) or {}
         sis = getattr(self.sess, "_shiftins", None) or {}
+        kps = getattr(self.sess, "_keypads", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
         return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
@@ -620,7 +625,8 @@ class Bench:
                 **({"displays": dict(segs)} if segs else {}),
                 **({"shift_registers": {n: x.state() for n, x in srs.items()}} if srs else {}),
                 **({"tm1637": {n: x.state() for n, x in tms.items()}} if tms else {}),
-                **({"shift_inputs": {n: x.state() for n, x in sis.items()}} if sis else {})}
+                **({"shift_inputs": {n: x.state() for n, x in sis.items()}} if sis else {}),
+                **({"keypads": {n: x.state() for n, x in kps.items()}} if kps else {})}
 
     async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
         files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v

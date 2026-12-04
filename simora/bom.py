@@ -92,6 +92,9 @@ def _multi_items(kind: str, driver: str | None, params: dict) -> list:
         else:
             out.append(("LED", 8, "one on each output QA..QH"))
         return out + [("resistor 330 ohm", 8, "one per output, in series with its LED or segment")]
+    if kind == "keypad":
+        layout = (params or {}).get("layout", "4x4")
+        return [(f"membrane keypad {layout}", 1, "rows and columns straight to the pins; the pins' pull-ups on the columns")]
     if kind == "shift165":
         return [("74HC165 shift register (DIP-16)", 1, "TI SN74HC165; runs from 2 V to 6 V, here from 3V3"),
                 ("capacitor 100 nF", 1, "from the 74HC165's VCC to GND, close to the chip"),

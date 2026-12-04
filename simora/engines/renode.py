@@ -205,7 +205,7 @@ class Renode:
                 for name in ([p["pin"]] if p.get("pin") else list(p["pins"].values())):   # trig/echo, sck/dout
                     self.pin_index.setdefault(name, len(self.pin_index))
         for g in board.get("gpio_parts", []):   # a TM1637's lines: PinParts.cs answers its ACK
-            if g.get("type") in ("tm1637", "shift165"):   # and a 74HC165's (its QH answers each clock)
+            if g.get("type") in ("tm1637", "shift165", "keypad"):   # a 74HC165's and a keypad's too
                 for role in g["pins"]:
                     self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
         self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
@@ -554,6 +554,12 @@ class Renode:
     def arm_echo(self, trig: str, echo: str, e: dict):
         self.cmd(f"sysbus.tzpins ArmEcho {self.pin_index[trig]} {self.pin_index[echo]} {int(e['min_high_ns'])} "
                  f"{int(e['delay_ns'])} {int(e['width_ns'])}")
+
+    def arm_keypad(self, slot: int, rows: list, cols: list, pressed: int):
+        """A key matrix (PinParts.cs, ArmKeypad); as QemuEngine.arm_keypad."""
+        r = ",".join(str(self.pin_index[p]) for p in rows)
+        c = ",".join(str(self.pin_index[p]) for p in cols)
+        self.cmd(f'sysbus.tzpins ArmKeypad {int(slot)} "{r}" "{c}" {int(pressed)}')
 
     def arm_shift165(self, sh_ld: str, clk: str, qh: str, data: int):
         """A 74HC165 (PinParts.cs, ArmShift165); as QemuEngine.arm_shift165."""

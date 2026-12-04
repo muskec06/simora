@@ -1,0 +1,95 @@
+title: Keys from a 4x4 keypad
+board: esp32
+level: medium
+prompt: |
+  A 4x4 membrane keypad (part type keypad; keys 123A, 456B, 789C, *0#D, rows then columns). Print "KEY " and the
+  key once each time a key is pressed, e.g. "KEY 7".
+timeout_s: 1200
+checks:
+  - has: {type: keypad}
+  - input: {type: keypad, what: "2", value: 1}   # hold the key; the line comes while it is down
+    then: 0.3
+  - serial: 'KEY 2$'
+  - input: {type: keypad, what: "2", value: 0}
+    then: 0.3
+  - input: {type: keypad, what: "#", value: 1}   # hold the key; the line comes while it is down
+    then: 0.3
+  - serial: 'KEY #'
+  - input: {type: keypad, what: "#", value: 0}
+    then: 0.3
+  - input: {type: keypad, what: "D", value: 1}   # hold the key; the line comes while it is down
+    then: 0.3
+  - serial: 'KEY D'
+  - input: {type: keypad, what: "D", value: 0}
+    then: 0.3
+reference:
+  parts: [{name: pad, type: keypad}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+
+    namespace {
+    vr::Pin rows[4] = {{pins::PAD_R1, vr::Output}, {pins::PAD_R2, vr::Output}, {pins::PAD_R3, vr::Output},
+                       {pins::PAD_R4, vr::Output}};
+    vr::Pin cols[4] = {{pins::PAD_C1, vr::InputPullup}, {pins::PAD_C2, vr::InputPullup},
+                       {pins::PAD_C3, vr::InputPullup}, {pins::PAD_C4, vr::InputPullup}};
+    constexpr char kKeys[4][5] = {"123A", "456B", "789C", "*0#D"};
+
+    char scan() {   // the first key found held, or 0
+      char hit = 0;
+      for (int r = 0; r < 4 && !hit; ++r) {
+        for (int i = 0; i < 4; ++i) rows[i].write(i != r);
+        vr::delay_us(10);   // let the column settle through the pull-up
+        for (int c = 0; c < 4; ++c)
+          if (!cols[c].read()) hit = kKeys[r][c];
+      }
+      for (auto& p : rows) p.high();
+      return hit;
+    }
+    }  // namespace
+
+    VR_APP() {
+      for (auto& p : rows) p.high();
+      char last = 0;
+      for (;;) {
+        const char k = scan();
+        if (k && k != last) vr::log::info("KEY %c", k);
+        last = k;
+        vr::delay_ms(10);
+      }
+    }
+# Broken: reads the key table column first, so a key off the diagonal names its mirror (2 reads as 4).
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+
+  namespace {
+  vr::Pin rows[4] = {{pins::PAD_R1, vr::Output}, {pins::PAD_R2, vr::Output}, {pins::PAD_R3, vr::Output},
+                     {pins::PAD_R4, vr::Output}};
+  vr::Pin cols[4] = {{pins::PAD_C1, vr::InputPullup}, {pins::PAD_C2, vr::InputPullup},
+                     {pins::PAD_C3, vr::InputPullup}, {pins::PAD_C4, vr::InputPullup}};
+  constexpr char kKeys[4][5] = {"123A", "456B", "789C", "*0#D"};
+
+  char scan() {   // the first key found held, or 0
+    char hit = 0;
+    for (int r = 0; r < 4 && !hit; ++r) {
+      for (int i = 0; i < 4; ++i) rows[i].write(i != r);
+      vr::delay_us(10);   // let the column settle through the pull-up
+      for (int c = 0; c < 4; ++c)
+        if (!cols[c].read()) hit = kKeys[c][r];
+    }
+    for (auto& p : rows) p.high();
+    return hit;
+  }
+  }  // namespace
+
+  VR_APP() {
+    for (auto& p : rows) p.high();
+    char last = 0;
+    for (;;) {
+      const char k = scan();
+      if (k && k != last) vr::log::info("KEY %c", k);
+      last = k;
+      vr::delay_ms(10);
+    }
+  }

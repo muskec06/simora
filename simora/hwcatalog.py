@@ -88,9 +88,9 @@ def module_problem(m: dict, buses: dict) -> str | None:
 
 
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
-ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "fan": "pwm", "button": "input",
+ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "fan": "pwm", "button": "input_pull",
         "pir": "input", "pot": "adc", "ldr": "adc", "ntc": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
-        "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input",   # a motor driver's or a scene's pins
+        "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input", "_mpin": "input_pull",   # a motor driver's or a scene's pins
         "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
 
 
@@ -243,7 +243,7 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         lines.append(("CS", cs, "SIG"))
         out += [{"part": p["name"], "pin": label, "board": board, "net": net} for label, board, net in lines if board]
     for g in gpio:   # a motor driver board: its inputs, logic supply and ground (VM, the motor supply, is not
-        if g["type"] not in ("_mout", "_mpwm", "_madc", "_min"):   # the board's: the page says so)
+        if g["type"] not in ("_mout", "_mpwm", "_madc", "_min", "_mpin"):   # the board's: the page says so)
             continue
         out.append({"part": g["of"], "pin": g["role"].upper(), "board": g["pin"], "net": "SIG"})
         if g.get("kind") in ("joystick", "encoder") and g["role"] == "sw":   # module power and ground once
@@ -263,7 +263,7 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
                     for pin, net in (("VCC", "3V3"), ("GND", "GND"), ("CLK_INH", "GND"), ("SER", "GND"))]
         if g.get("kind") == "tm1637" and g["role"] == "clk":   # the module's supply
             out += [{"part": g["of"], "pin": pin, "board": net, "net": net} for pin, net in (("VCC", "3V3"), ("GND", "GND"))]
-        if g.get("kind") in ("joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165"):
+        if g.get("kind") in ("joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad"):
             continue
         if g.get("kind") in ("tank", "room"):   # relays, MOSFETs, a transmitter: ground shared
             if g["role"] in ("level", "fan"):

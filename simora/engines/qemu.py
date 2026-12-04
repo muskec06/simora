@@ -361,6 +361,19 @@ class Qemu:
         if self._refused:
             raise EngineError(f"QEMU refused the HX711 on {sck} (QEMU without the Simora HX711 patch?)")
 
+    def arm_keypad(self, slot: int, rows: list, cols: list, pressed: int):
+        """Arms key matrix slot 0/1 or sets its held keys (bit r * len(cols) + c); esp32_gpio.c, kp_update."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        pins = " ".join(str(parse(p, "qemu")) for p in list(rows) + list(cols))
+        self._ack.clear()
+        self.gsock.sendall(f"M {int(slot)} {len(rows)} {len(cols)} {pins} {int(pressed):x}\n".encode())
+        if not self._ack.wait(10):
+            raise EngineError("QEMU did not take the keypad")
+        if self._refused:
+            raise EngineError("QEMU refused the keypad (QEMU without the Simora patch 0006?)")
+
     def arm_shift165(self, sh_ld: str, clk: str, qh: str, data: int):
         """Arms a 74HC165 or sets its parallel inputs (data bit 7 = H .. bit 0 = A); esp32_gpio.c, sr165."""
         from ..pins import parse

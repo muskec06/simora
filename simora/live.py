@@ -131,6 +131,8 @@ class LiveSession:
         self._tm_sent = {}
         from .shiftreg import ShiftIn   # 74HC165: the switches the user set; the engine shifts them out
         self._shiftins = {g["name"]: ShiftIn(g.get("params")) for g in self.gpio.values() if g["type"] == "shift165"}
+        from .keypad import Keypad   # key matrix: the keys the user holds; the engine joins rows and columns
+        self._keypads = {g["name"]: Keypad(g.get("params")) for g in self.gpio.values() if g["type"] == "keypad"}
         from .scenes import Tank
         self._tanks = {g["name"]: Tank(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "tank"}
         self._tank_pin = {g["pins"]["pump"]: g["name"] for g in self.gpio.values() if g["type"] == "tank"}
@@ -155,7 +157,7 @@ class LiveSession:
                       for g in self.gpio.values() if g["type"] == "fan4"}
         self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
-        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165")}
+        self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165", "keypad")}
         watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
         self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
@@ -593,6 +595,15 @@ class LiveSession:
                         raise KeyError(f"no gpio part {a[0]!r}")
                     g = self.gpio[a[0]]
                     what = a[2] if len(a) > 2 else None
+                    if g["type"] == "keypad":   # a key held (1) or let go (0), named by its label ("5", "#")
+                        kp = self._keypads[g["name"]]
+                        kp.set(str(what or ""), a[1])
+                        pins = g["pins"]
+                        r.engine.arm_keypad(r._kp_slot[g["name"]], [pins[k] for k in sorted(pins) if k.startswith("r")],
+                                            [pins[k] for k in sorted(pins) if k.startswith("c")], kp.mask())
+                        self.emit({"t": "part", "vt": round(r.vt, 3), "name": g["name"], "state": kp.state()})
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": what})
+                        continue
                     if g["type"] == "shift165":   # a switch A..H closed (1) or open, or all of them as "byte"
                         sr = self._shiftins[g["name"]]
                         sr.set(what or "byte", a[1])

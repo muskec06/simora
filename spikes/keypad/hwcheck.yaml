@@ -1,0 +1,28 @@
+# What Verino's tools/hwcheck.py checks when this firmware runs on a board.
+# Parts and wiring list: WIRING.md (python -m simora bom esp32 @spikes/keypad/sim/run.json).
+# Wiring (ESP32-DevKitC, pins from include/pins.h): keypad rows R1..R4 on GPIO16, 17, 18, 19; columns C1..C4 on
+# GPIO23, 4, 27, 25 (pins with internal pull-ups; GPIO34-39 have none). Check the keypad's own pinout.
+# In the simulator sim/run.json presses 5, #, A and 1 (the log must show each).
+name: keypad
+seconds: 12
+drivers: []
+expect:
+  - name: the firmware starts
+    line: 'VR_SELFTEST KEYPAD PASS'
+  - name: key 5
+    line: 'KEY 5'
+  - name: key #
+    line: 'KEY #'
+  - name: key A
+    line: 'KEY A'
+  - name: key 1
+    line: 'KEY 1'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - Press 5, #, A and 1 within the run, as the simulator does; each press prints one "KEY" line with that key.
+  - Press every other key once: each prints its own label (a wrong one means rows or columns are swapped).

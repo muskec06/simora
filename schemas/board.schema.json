@@ -240,7 +240,8 @@
               "sevenseg",
               "shift595",
               "tm1637",
-              "shift165"
+              "shift165",
+              "keypad"
             ]
           },
           "pin": {
@@ -249,14 +250,14 @@
           },
           "pins": {
             "type": "object",
-            "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4; tank pump/level, room heater/fan, joystick x/y/sw, encoder a/b/sw, sevenseg a..g/dp, fan4 pwm/tach, shift595 ser/srclk/rclk, tm1637 clk/dio, shift165 sh_ld/clk/qh)",
+            "description": "motor or stepper: driver input -> board pin (tb6612 in1/in2/pwm, l298n in1/in2/en, drv8833 in1/in2, a4988 step/dir, uln2003 in1..in4; tank pump/level, room heater/fan, joystick x/y/sw, encoder a/b/sw, sevenseg a..g/dp, fan4 pwm/tach, shift595 ser/srclk/rclk, tm1637 clk/dio, shift165 sh_ld/clk/qh, keypad r1..r4/c1..c4)",
             "additionalProperties": {
               "type": "string"
             }
           },
           "params": {
             "type": "object",
-            "description": "active (low/high), servo min_us/max_us, fan and fan4 rpm_max/tau_ms/coast_tau_ms, pot/ldr/ntc vref, ldr r_fixed/r10/gamma/ldr_to, ntc r_fixed/r25/beta/ntc_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps, tank capacity_l/pump_lpm/drain_lpm/initial_pct/vref/active, room ambient_c/rise_c/tau_s/fan_gain/sensor/active, joystick vref, sevenseg common (cathode/anode), shift595 drives (leds/sevenseg) and common, tm1637 digits (1..6)"
+            "description": "active (low/high), servo min_us/max_us, fan and fan4 rpm_max/tau_ms/coast_tau_ms, pot/ldr/ntc vref, ldr r_fixed/r10/gamma/ldr_to, ntc r_fixed/r25/beta/ntc_to, motor driver/rpm_max/tau_ms/coast_tau_ms, stepper driver/steps_per_rev/max_pps, tank capacity_l/pump_lpm/drain_lpm/initial_pct/vref/active, room ambient_c/rise_c/tau_s/fan_gain/sensor/active, joystick vref, sevenseg common (cathode/anode), shift595 drives (leds/sevenseg) and common, tm1637 digits (1..6), keypad layout (4x4/4x3)"
           }
         }
       }

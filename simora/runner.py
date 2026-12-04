@@ -317,6 +317,16 @@ class Run:
                     self.engine.drive(g["pins"][role], 1)
                 if hasattr(self.engine, "arm_tm1637"):
                     self.engine.arm_tm1637(g["pins"]["clk"], g["pins"]["dio"])
+            if g.get("type") == "keypad":            # a key matrix: no key held
+                if not hasattr(self.engine, "arm_keypad"):
+                    raise EngineError(f"{g['name']}: the keypad needs the QEMU or Renode engine")
+                self._kp_slot = getattr(self, "_kp_slot", {})
+                if len(self._kp_slot) >= 2:
+                    raise EngineError(f"{g['name']}: at most two keypads")
+                self._kp_slot[g["name"]] = len(self._kp_slot)
+                rows = [g["pins"][r] for r in sorted(g["pins"]) if r.startswith("r")]
+                cols = [g["pins"][c] for c in sorted(g["pins"]) if c.startswith("c")]
+                self.engine.arm_keypad(self._kp_slot[g["name"]], rows, cols, 0)
             if g.get("type") == "shift165":          # a 74HC165: every switch open (the inputs' pull-ups high)
                 if not hasattr(self.engine, "arm_shift165"):
                     raise EngineError(f"{g['name']}: the 74HC165 needs the QEMU or Renode engine")

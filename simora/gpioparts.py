@@ -33,6 +33,7 @@ TYPES = {
     "shift595": {"dir": "out", "params": {"drives": "leds", "common": "cathode"}},   # simora/shiftreg.py
     "tm1637": {"dir": "out", "params": {"digits": 4}},   # simora/tm1637.py
     "shift165": {"dir": "in", "input": "byte", "params": {}},   # simora/shiftreg.py ShiftIn
+    "keypad": {"dir": "in", "input": "key", "params": {"layout": "4x4"}},   # simora/keypad.py
     "button": {"dir": "in", "input": "pressed", "params": {"active": "low"}},   # to GND, pull-up in firmware
     "pir":    {"dir": "in", "input": "motion", "params": {"active": "high"}},
     "pot":    {"dir": "analog", "input": "position", "params": {"vref": 3.3}},
@@ -46,8 +47,8 @@ TYPES = {
 IDLE = {"button": 0, "pir": 0, "pot": 0.5, "ldr": 100, "ntc": 25}   # at session start: released, still, mid, room
 
 
-MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165")   # a pin per role
-NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165")   # its own board
+MULTI = ("motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad")   # a pin per role
+NO_DRIVER = ("tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad")   # its own board
 
 
 def roles(part: dict) -> tuple[str, dict]:
@@ -56,6 +57,9 @@ def roles(part: dict) -> tuple[str, dict]:
     t = part["type"]
     if t == "fan4":   # a 4-pin PC fan: PWM in, tachometer out (open collector: the pin's pull-up)
         return t, {"pwm": "pwm", "tach": "in"}
+    if t == "keypad":
+        from . import keypad
+        return t, keypad.roles(part.get("params"))
     if t in NO_DRIVER:
         return t, (scenes.KINDS.get(t) or shiftreg.KINDS.get(t) or tm1637.KINDS.get(t) or panel.KINDS[t])
     driver = params(part).get("driver")
@@ -108,6 +112,14 @@ def check(part: dict) -> str | None:
         pins = part.get("pins")
         if pins is not None and set(pins) != set(shiftreg.KINDS[t]):
             return f"gpio part {part['name']!r}: a 74HC595 needs pins {sorted(shiftreg.KINDS[t])}"
+    if t == "keypad":
+        from . import keypad
+        why = keypad.check(keypad.params(p))
+        if why:
+            return f"gpio part {part['name']!r}: {why}"
+        pins = part.get("pins")
+        if pins is not None and set(pins) != set(keypad.roles(p)):
+            return f"gpio part {part['name']!r}: a {keypad.params(p)['layout']} keypad needs pins {sorted(keypad.roles(p))}"
     if t == "shift165":
         from . import shiftreg
         pins = part.get("pins")

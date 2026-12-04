@@ -116,6 +116,31 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // Key matrix (keypad), as kp_update in the QEMU patch: rows and cols are comma-separated input numbers,
+        // pressed has bit r * ncols + c. A pin the firmware drives low pulls the other end of each pressed key on it
+        // low; the other matrix pins are held high (the firmware's pull-ups). slot 0 or 1; empty rows disarm.
+        public void ArmKeypad(int slot, string rows, string cols, ulong pressed)
+        {
+            lock(sync)
+            {
+                if(string.IsNullOrEmpty(rows))
+                {
+                    keypads[slot] = null;
+                    return;
+                }
+                var k = keypads[slot] ?? new Keypad();
+                k.Rows = rows.Split(',').Select(int.Parse).ToArray();
+                k.Cols = cols.Split(',').Select(int.Parse).ToArray();
+                k.Pressed = pressed;
+                foreach(var i in k.Rows.Concat(k.Cols))
+                {
+                    pins[i].KpSlot = slot;
+                }
+                keypads[slot] = k;
+                KpUpdate(k, Now(), true);
+            }
+        }
+
         // 74HC165 (TI SN74HC165 function table), as sr165 in the QEMU patch: input shld is SH/LD, clk CLK, qh QH;
         // data bit 7 = H .. bit 0 = A. SH/LD low loads (QH = H); SH/LD high, CLK rising shifts towards H (SER = 0).
         // The first arm clears the register; later ones change the parallel inputs only.
@@ -278,6 +303,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             var was = p.Out;
             p.Out = level;
+            if(p.KpSlot >= 0 && keypads[p.KpSlot] != null)   // a key matrix pin
+            {
+                KpUpdate(keypads[p.KpSlot], Now(), false);
+            }
             var sr = p.SrArmed ? number : p.SrShld;   // a 74HC165's SH/LD or CLK
             if(sr >= 0 && pins[sr].SrArmed)
             {
@@ -298,6 +327,39 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             EchoEdge(p, high, now);
             OwEdge(number, p, high, now);
             HxEdge(p, high, now);
+        }
+
+        private void KpUpdate(Keypad k, long now, bool force)
+        {
+            var pulled = new HashSet<int>();
+            for(var r = 0; r < k.Rows.Length; r++)
+            {
+                for(var c = 0; c < k.Cols.Length; c++)
+                {
+                    if(((k.Pressed >> (r * k.Cols.Length + c)) & 1) == 0)
+                    {
+                        continue;
+                    }
+                    if(pins[k.Rows[r]].Out == 0)
+                    {
+                        pulled.Add(k.Cols[c]);
+                    }
+                    if(pins[k.Cols[c]].Out == 0)
+                    {
+                        pulled.Add(k.Rows[r]);
+                    }
+                }
+            }
+            foreach(var i in k.Rows.Concat(k.Cols))
+            {
+                var high = !pulled.Contains(i);
+                bool was;
+                if(force || !k.Want.TryGetValue(i, out was) || was != high)
+                {
+                    k.Want[i] = high;
+                    HxSched(i, high, now + 100, false, -1);
+                }
+            }
         }
 
         private void Sr165(Pin r, long now, bool reload)
@@ -717,6 +779,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public bool WaveArmed, EchoArmed, OwArmed, Strict, HxArmed, TmArmed, TmFrame;
             public int TmDio = -1, TmClk = -1, TmClocks, TmClkWas = 1, TmDioWas = 1;
             public bool SrArmed;
+            public int KpSlot = -1;
             public int SrClk = -1, SrQh = -1, SrShld = -1, SrData, SrReg, SrShldWas = -1, SrClkWas = -1;
             public int HxDout, HxPulses, HxGain;
             public long HxPeriod, HxSettle, HxT0, HxReady;
@@ -738,6 +801,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly object sync = new object();
         private bool driving;
         private readonly Dictionary<IBusPeripheral, Port> ports = new Dictionary<IBusPeripheral, Port>();
+
+        private class Keypad
+        {
+            public int[] Rows, Cols;
+            public ulong Pressed;
+            public readonly Dictionary<int, bool> Want = new Dictionary<int, bool>();
+        }
+
+        private readonly Keypad[] keypads = new Keypad[2];
 
         private class Port
         {
