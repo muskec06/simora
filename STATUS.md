@@ -3,7 +3,7 @@
 - **Stage:** S3 (product groundwork, local only). S0-S2 done; S3-00, -01, -03, -08 done; S3-02, -04, -04c, -05 in
   progress; S3-06/-07 deferred (Simora stays unpublished for now, decided 2026-12-03).
 - **Next task:** none open in the current scope (S3-10 done 2026-12-04); S3-02/-04/-05 stay open-ended, S3-06/-07 deferred.
-- **Last updated:** 2026-12-04
+- **Last updated:** 2026-12-05
 
 Keep this file short (it is read at every session start). Per-stage detail goes to `tools/report.py add` and
 the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
@@ -31,8 +31,10 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   the simulated log of thirteen of them (motor, stepper, fan4, ntc-stick, panel, shift595, tm1637, shift165, keypad, mux4, expander-int, i2c-mux, amux) with twins; each has a WIRING.md. Runs on boards wait
   for the A-12 kit.
 
-## Recent (2026-12-02..04)
+## Recent (2026-12-02..05)
 
+- Full regression after S3-10 (2026-12-05): every Verino example and spike pair passes with its twin; hwcheck_sim
+  13/13 with twins. Found: the BlackPill ILI9341 scenario had no one-line build command (now added).
 - S3-10d (2026-12-04): analog multiplexers `amux16`/`amux8` (QEMU patch 0009, Renode PinParts.cs), eval
   `amux-scan`, `spikes/amux` 10/10; S3-10 complete.
 - S3-10e (2026-12-04): model lines (INT) changed during a bus transfer reach the pin on the same bus cycle

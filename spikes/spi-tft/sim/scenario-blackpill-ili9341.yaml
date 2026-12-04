@@ -1,5 +1,5 @@
-# ILI9341 240 x 320 (spikes/spi-tft/ili9341): three squares, the third at rows 260..299. Build first, see
-# ili9341/include/spike_tft_ili9341.h.
+# ILI9341 240 x 320 (spikes/spi-tft/ili9341): three squares, the third at rows 260..299.
+# Build first: python -m simora build spikes/spi-tft/ili9341 -e blackpill --base --out spikes/spi-tft/.pio/build/blackpill-ili9341
 board:
   name: blackpill-spi-tft-ili9341
   engine: renode
