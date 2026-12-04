@@ -5,7 +5,7 @@
 # In the simulator sim/run.json closes A, then H, opens A, then sets G E D B (the log must show each).
 name: shift165
 seconds: 12
-drivers: []
+drivers: [hc165]
 expect:
   - name: the firmware starts
     line: 'VR_SELFTEST SHIFT165 PASS'

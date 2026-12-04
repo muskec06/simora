@@ -5,7 +5,7 @@
 # In the simulator sim/run.json presses 5, #, A and 1 (the log must show each).
 name: keypad
 seconds: 12
-drivers: []
+drivers: [keypad]
 expect:
   - name: the firmware starts
     line: 'VR_SELFTEST KEYPAD PASS'
