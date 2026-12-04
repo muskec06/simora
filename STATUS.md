@@ -49,6 +49,8 @@ the plan; the long history up to 2026-12-03 is in `docs/status-history.md`.
   keypad part (4x4/4x3, patch 0006), eval `keypad-keys`, `spikes/keypad`; buttons and keypad columns use Verino's
   new solver role `input_pull` (never ESP32 GPIO34-39, which have no pull resistors); multiplexed 4-digit display
   (`sevenseg4`), eval `mux-counter`, `spikes/mux4`; eval round 18 (Sonnet 2/2), part_input rejects wrong names;
+- Full regression after the day's engine changes (2026-12-04, `checks/verino_examples.py --slim`): 188 pairs of
+  Verino's examples and 111 of the spikes pass, every twin at its step; hwcheck_sim 10/10 with the 3 twins.
   TM1637 ACK answered on both engines (patch 0004).
 - TM1637 display part (`simora/tm1637.py`, decoded from CLK/DIO like the 74HC595; the module's pull-ups driven),
   eval task `tm-counter` (broken twin: no ACK clock), `spikes/tm1637` (on the new verino-drivers `tm1637`); works
