@@ -1,0 +1,147 @@
+title: Greenhouse fan from two same-address sensors, with hysteresis and a manual button
+board: esp32c3
+level: hard
+prompt: |
+  A greenhouse controller. Two SHT3x sensors, both fixed at 0x44: name the parts "inside" and "outside", and put
+  them behind a TCA9548A (0x70), one per channel. An MCP23017 (0x20) drives the fan relay on its GPA0 and reads a
+  push button (to GND) on its GPB0; wire the expander's INT to a board pin and read the button only when INT says
+  it changed.
+  - Fan on when the inside temperature reaches 30.0 C or more and is at least 2 C above outside; then it stays on
+    until inside falls to 28.0 C or below (hysteresis).
+  - Each press of the button toggles a manual mode: print "MANUAL ON" / "MANUAL OFF"; in manual mode the fan is on
+    whatever the temperatures.
+  - Every second print "IN <inside C> OUT <outside C> FAN <0|1>" with one decimal.
+timeout_s: 1500
+checks:
+  - has: {model: tca9548a}
+  - has: {model: mcp23017}
+  - has: {type: relay}
+  - has: {type: button}
+  - set: {model: sht3x, name: '^out', input: temperature_c, value: 20}
+    then: 0.1
+  - set: {model: sht3x, name: '^in', input: temperature_c, value: 31}
+    then: 2.5
+  - is_on: {type: relay}
+  - set: {model: sht3x, name: '^in', input: temperature_c, value: 29}
+    then: 2.5
+  - is_on: {type: relay}
+  - set: {model: sht3x, name: '^in', input: temperature_c, value: 27}
+    then: 2.5
+  - is_off: {type: relay}
+  - press: {type: button}
+    then: 1.5
+  - serial: 'MANUAL ON'
+  - is_on: {type: relay}
+  - press: {type: button}
+    then: 1.5
+  - serial: 'MANUAL OFF'
+  - is_off: {type: relay}
+  - serial: 'IN 27\.0 OUT 20\.0 FAN 0'
+reference:
+  parts: [{name: mux, model: tca9548a, address: 112},
+          {name: inside, model: sht3x, address: 68, mux: mux.0}, {name: outside, model: sht3x, address: 68, mux: mux.1},
+          {name: io, model: mcp23017, address: 32, int: true},
+          {name: fan, type: relay, "on": io.GPA0}, {name: manual, type: button, "on": io.GPB0}]
+  app: |
+    #include <verino.h>
+    #include <mcp23017.h>
+    #include <sht3x.h>
+    #include <tca9548a.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Tca9548a mux{i2c, pins::MUX_ADDR};
+    Sht3x inside{i2c, pins::INSIDE_ADDR};
+    Sht3x outside{i2c, pins::OUTSIDE_ADDR};
+    Mcp23017 io{i2c, pins::IO_ADDR};
+    vr::Pin irq{pins::IO_INT, vr::InputPullup};
+    }  // namespace
+
+    VR_APP() {
+      if (!vr::begin(mux)) vr::log::fatal("no multiplexer");
+      if (!mux.select(pins::INSIDE_CH) || !vr::begin(inside)) vr::log::fatal("no inside sensor");
+      if (!mux.select(pins::OUTSIDE_CH) || !vr::begin(outside)) vr::log::fatal("no outside sensor");
+      if (!vr::begin(io)) vr::log::fatal("no expander");
+      io.mode(pins::FAN, Mcp23017::Mode::Output);
+      io.mode(pins::MANUAL, Mcp23017::Mode::InputPullup);
+      io.interrupt(pins::MANUAL, Mcp23017::Irq::Change);
+      io.interrupt_output(true, false);
+      bool hot = false, manual = false;
+      float tin = 0, tout = 0;
+      vr::Every tick{1000};
+      for (;;) {
+        if (!irq.read()) {
+          const uint16_t f = io.flags().value_or(0);
+          const uint16_t cap = io.captured().value_or(0xFFFF);
+          if (f >> pins::MANUAL & 1 && !(cap >> pins::MANUAL & 1)) {   // pressed (went low)
+            manual = !manual;
+            vr::log::info(manual ? "MANUAL ON" : "MANUAL OFF");
+            io.write(pins::FAN, manual || hot);
+          }
+        }
+        if (tick) {
+          mux.select(pins::INSIDE_CH);
+          if (auto a = inside.read()) tin = a->temperature_c;
+          mux.select(pins::OUTSIDE_CH);
+          if (auto b = outside.read()) tout = b->temperature_c;
+          if (!hot && tin >= 30.0f && tin - tout >= 2.0f) hot = true;
+          else if (hot && tin <= 28.0f) hot = false;
+          io.write(pins::FAN, manual || hot);
+          vr::log::info("IN %.1f OUT %.1f FAN %d", tin, tout, int(manual || hot));
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: no hysteresis (the fan follows "inside >= 30" alone), so it stops at 29 C.
+broken: |
+  #include <verino.h>
+  #include <mcp23017.h>
+  #include <sht3x.h>
+  #include <tca9548a.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Tca9548a mux{i2c, pins::MUX_ADDR};
+  Sht3x inside{i2c, pins::INSIDE_ADDR};
+  Sht3x outside{i2c, pins::OUTSIDE_ADDR};
+  Mcp23017 io{i2c, pins::IO_ADDR};
+  vr::Pin irq{pins::IO_INT, vr::InputPullup};
+  }  // namespace
+
+  VR_APP() {
+    if (!vr::begin(mux)) vr::log::fatal("no multiplexer");
+    if (!mux.select(pins::INSIDE_CH) || !vr::begin(inside)) vr::log::fatal("no inside sensor");
+    if (!mux.select(pins::OUTSIDE_CH) || !vr::begin(outside)) vr::log::fatal("no outside sensor");
+    if (!vr::begin(io)) vr::log::fatal("no expander");
+    io.mode(pins::FAN, Mcp23017::Mode::Output);
+    io.mode(pins::MANUAL, Mcp23017::Mode::InputPullup);
+    io.interrupt(pins::MANUAL, Mcp23017::Irq::Change);
+    io.interrupt_output(true, false);
+    bool manual = false;
+    float tin = 0, tout = 0;
+    vr::Every tick{1000};
+    for (;;) {
+      if (!irq.read()) {
+        const uint16_t f = io.flags().value_or(0);
+        const uint16_t cap = io.captured().value_or(0xFFFF);
+        if (f >> pins::MANUAL & 1 && !(cap >> pins::MANUAL & 1)) {
+          manual = !manual;
+          vr::log::info(manual ? "MANUAL ON" : "MANUAL OFF");
+        }
+      }
+      if (tick) {
+        mux.select(pins::INSIDE_CH);
+        if (auto a = inside.read()) tin = a->temperature_c;
+        mux.select(pins::OUTSIDE_CH);
+        if (auto b = outside.read()) tout = b->temperature_c;
+        const bool hot = tin >= 30.0f && tin - tout >= 2.0f;
+        io.write(pins::FAN, manual || hot);
+        vr::log::info("IN %.1f OUT %.1f FAN %d", tin, tout, int(manual || hot));
+      }
+      vr::delay_ms(5);
+    }
+  }

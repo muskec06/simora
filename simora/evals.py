@@ -42,7 +42,11 @@ class Check:
         return lines[self.mark:] if since_mark else lines
 
     def find(self, sel: dict) -> list:
-        """Part names matching {type: ..} (gpio parts, the board's own last) or {model: ..} (sensors)."""
+        """Part names matching {type: ..} (gpio parts, the board's own last) or {model: ..} (sensors); with
+        name: <regex> only the parts whose name matches (a task that asks for the names)."""
+        if "name" in sel:
+            rx = re.compile(sel["name"], re.I)
+            return [n for n in self.find({k: v for k, v in sel.items() if k != "name"}) if rx.search(n)]
         if "type" in sel:   # the model's own parts; the board's (its LED, its KEY) only when it added none
             gs = [g for g in self.sess.gpio.values() if g["type"] == sel["type"]]
             mine = {p.get("name") for p in self.parts}   # the session drops the wiring's "onboard" flag

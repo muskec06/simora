@@ -1,0 +1,89 @@
+title: Press counter on a PCA9555 through its INT pin
+board: blackpill
+level: hard
+prompt: |
+  A PCA9555 I/O expander (0x20) with a push button (to GND) on its P17 and a LED on its P00. Wire the expander's
+  INT to a board pin and read the expander only when INT goes low. Count the presses of the button (a press is
+  the pin going low; holding it or letting it go is not another press) and print "COUNT <n>" on each press. The
+  LED is on while the count is odd.
+timeout_s: 1500
+checks:
+  - has: {model: [pca9555, tca9555]}
+  - has: {type: button}
+  - has: {type: led}
+  - wait: 1
+  - press: {type: button}
+    hold: 2.0
+    then: 1.0
+  - serial: 'COUNT 1\b'
+  - no_serial: 'COUNT 2\b'
+  - is_on: {type: led}
+  - press: {type: button}
+    then: 1.0
+  - serial: 'COUNT 2\b'
+  - no_serial: 'COUNT 3\b'
+  - is_off: {type: led}
+reference:
+  parts: [{name: io, model: pca9555, address: 32, int: true},
+          {name: key, type: button, "on": io.P17}, {name: lamp, type: led, "on": io.P00}]
+  app: |
+    #include <verino.h>
+    #include <pca9555.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Pca9555 io{i2c, pins::IO_ADDR};
+    vr::Pin irq{pins::IO_INT, vr::InputPullup};
+    }  // namespace
+
+    VR_APP() {
+      if (!vr::begin(io)) vr::log::fatal("no expander");
+      io.mode(pins::LAMP, Pca9555::Mode::Output);
+      bool was_down = false;
+      int n = 0;
+      for (;;) {
+        if (!irq.read()) {
+          const auto p = io.read_port();           // releases INT
+          if (p) {
+            const bool down = !(*p >> pins::KEY & 1);
+            if (down && !was_down) {
+              ++n;
+              io.write(pins::LAMP, n & 1);
+              vr::log::info("COUNT %d", n);
+            }
+            was_down = down;
+          }
+        }
+        vr::delay_ms(2);
+      }
+    }
+# Broken: counts every INT, so the release counts as a second press.
+broken: |
+  #include <verino.h>
+  #include <pca9555.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Pca9555 io{i2c, pins::IO_ADDR};
+  vr::Pin irq{pins::IO_INT, vr::InputPullup};
+  }  // namespace
+
+  VR_APP() {
+    if (!vr::begin(io)) vr::log::fatal("no expander");
+    io.mode(pins::LAMP, Pca9555::Mode::Output);
+    int n = 0;
+    for (;;) {
+      if (!irq.read()) {
+        if (io.read_port()) {
+          ++n;
+          io.write(pins::LAMP, n & 1);
+          vr::log::info("COUNT %d", n);
+        }
+      }
+      vr::delay_ms(2);
+    }
+  }
