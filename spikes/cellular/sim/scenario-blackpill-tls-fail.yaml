@@ -1,0 +1,25 @@
+# Twin that must FAIL: the firmware trusts the old CA file, the server's certificate is signed by the new one.
+# Build first: pio run -e blackpill_tls_broken (in spikes/cellular)
+board:
+  name: blackpill-cellular
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+firmware: ../.pio/build/blackpill_tls_broken/firmware.elf
+timeout: 30s
+services:
+  http:
+    routes:
+      - {method: GET, path: /ping, body: "pong\n"}
+  modem:
+    uart: 2
+    family: ec200u
+    apn: internet
+    register_s: 2
+    files: [UFS:ca.pem, UFS:old-ca.pem]
+    tls: {ca: UFS:ca.pem}
+steps:
+  - expect: {uart: 'online, csq 20', within: 8s}
+  - expect: {modem: {sent: '^AT\+QSSLOPEN=1,1,0,"api.simora.test",443'}, within: 3s, new: false}
+  - expect: {uart: 'reply 1: HTTP/1\.\d 200', within: 5s}

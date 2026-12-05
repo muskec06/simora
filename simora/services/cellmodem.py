@@ -10,6 +10,8 @@ Scenario:
         register_s: 2.0            # virtual seconds from power-up (or a network return) to registration
         csq: 20                    # AT+CSQ rssi, 0..31 or 99
         apn: internet              # the APN the network accepts (absent: any)
+        files: [UFS:ca.pem]        # the module's file system (AT+QFUPL is not modelled: list the files here)
+        tls: {ca: UFS:ca.pem, client_auth: false}   # the servers' TLS (S3-12): which CA file verifies them
     steps:
       - modem: {network: none}     # coverage lost: registration searching, PDP deactivated, sockets closed
       - modem: {network: home}
@@ -48,6 +50,7 @@ QI_ERR = {   # chapter 4 of each family's TCP/IP note (only the codes the model 
                565: "DNS parse failed", 566: "Socket connect failed", 567: "Connection reset",
                572: "Operation not allowed", 573: "APN not configured"},
 }
+TLS_PORTS = {443: 80, 8883: 1883}   # TLS endpoints of the scenario's HTTP and MQTT services (the module ends TLS)
 LATENCY_S = 0.2     # simulated network round trip for URCs that follow an OK (QIOPEN, QIDNSGIP)
 MAX_SEND = 1460     # TCP/IP note 2.4.10
 MAX_READ = 1500     # TCP/IP note 2.4.11
@@ -79,6 +82,8 @@ class Sock:
         self.acked = 0            # bytes the peer acknowledged (AT+QISEND=<id>,0)
         self.dead = False         # drop_flows: nothing goes through any more and nothing says so
         self.notified = False     # buffer mode: a recv URC is out and the buffer has not been emptied since
+        self.ssl = None           # SSL_ctxID for an AT+QSSLOPEN socket
+        self.urc = "+QIURC"       # +QSSLURC for SSL sockets (SSL note 2.3)
 
 
 def _mqtt_str(s: str) -> bytes:
@@ -195,7 +200,9 @@ class QuectelModem(SerialLink):
         if self.family not in FAMILIES:
             raise ValueError(f"modem family {self.family!r}: one of {', '.join(FAMILIES)}")
         self.cfg = {"sim": "ready", "pin": "1234", "network": "home", "register_s": 2.0, "csq": 20, "apn": None,
-                    **{k: v for k, v in spec.items() if k not in ("uart", "family")}}
+                    **{k: v for k, v in spec.items() if k not in ("uart", "family", "files", "tls")}}
+        self.files = set(spec.get("files") or [])
+        self.tls = {"ca": None, "client_auth": False, **(spec.get("tls") or {})}
         self.tcp_targets = dict(tcp_targets or {})      # (ip, port) -> (host, port) of a scenario service
         self.names = {n.lower().rstrip(".") for n in names} if names else None
         self.events = []          # at_s, kind (cmd / urc / net / note), text
@@ -222,6 +229,7 @@ class QuectelModem(SerialLink):
             c.close()
         self.mqtt = {}            # client_idx -> MqttClient (MQTT application note)
         self.mqtt_cfg = {}        # client_idx -> QMTCFG values that outlive a connection
+        self.ssl_ctx = {}         # SSL_ctxID -> QSSLCFG values (SSL note 2.2.1)
         self.last_err = 0
         self.ipr = 115200
         self._schedule_registration()
@@ -557,6 +565,44 @@ class QuectelModem(SerialLink):
             return GUEST_IP
         return None
 
+    def _ssl(self, ctx: int) -> dict:
+        return self.ssl_ctx.setdefault(ctx, {"sslversion": 4, "ciphersuite": "0XFFFF", "seclevel": 0, "cacert": "",
+                                             "clientcert": "", "clientkey": "", "ignorelocaltime": 1, "sni": 0,
+                                             "negotiatetime": 300})   # defaults: SSL note 2.2.1 (underlined)
+
+    def _handshake(self, ctx: int) -> str | None:
+        """Why the TLS handshake with the scenario's server fails, or None. The servers speak TLS 1.2 and are
+        verified by the CA file the scenario names (tls.ca); client_auth asks for a client certificate."""
+        c = self._ssl(ctx)
+        if c["sslversion"] in (0, 1, 2):
+            return "the server takes TLS 1.2 only"
+        if c["seclevel"] >= 1:
+            if not c["cacert"] or c["cacert"] not in self.files:
+                return f"no CA certificate at {c['cacert'] or '(none set)'}"
+            if self.tls["ca"] and c["cacert"] != self.tls["ca"]:
+                return f"{c['cacert']} does not verify the server (it is signed by {self.tls['ca']})"
+        if self.tls["client_auth"]:
+            if c["seclevel"] < 2:
+                return "the server asks for a client certificate (seclevel 2)"
+            for k in ("clientcert", "clientkey"):
+                if not c[k] or c[k] not in self.files:
+                    return f"no {k} file at {c[k] or '(none set)'}"
+        return None
+
+    def _target(self, host: str, port: int, tls: bool):
+        """(host, port) of the scenario service for a connection, or the reason it fails (a result code)."""
+        ip = self._resolve(host)
+        if ip is None:
+            return None, "dns"
+        if tls:
+            plain = TLS_PORTS.get(port)
+            if plain is None:   # the service on that port does not speak TLS
+                return None, "handshake"
+            target = self.tcp_targets.get((ip, plain))
+        else:
+            target = None if port in TLS_PORTS else self.tcp_targets.get((ip, port))
+        return (target, None) if target else (None, "connect")
+
     def _at_QIOPEN(self, a, q, w):
         if len(a) < 5:
             return self._error(qi=552)
@@ -577,20 +623,7 @@ class QuectelModem(SerialLink):
         if ctx != 1 or not self.pdp_ip:
             err = 561 if not self.pdp_ip else 552
         else:
-            ip = self._resolve(a[3])
-            target = self.tcp_targets.get((ip, port)) if ip else None
-            if ip is None:
-                err = 565
-            elif target is None:
-                err = 566
-            else:
-                try:
-                    s.conn = socket.create_connection(target, timeout=3)
-                    s.conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                    s.conn.settimeout(None)
-                    threading.Thread(target=self._reader, args=(s,), daemon=True).start()
-                except OSError:
-                    err = 566
+            err = self._connect(s, a[3], port, None)
         if err:
             del self.sockets[cid]
             self.last_err = err
@@ -598,6 +631,27 @@ class QuectelModem(SerialLink):
             s.state = 2
         self.log("net", f"socket {cid} to {a[3]}:{port}: " + ("connected" if not err else f"error {err}"))
         self.pending.append((self.vt + LATENCY_S, lambda: self._urc(f"+QIOPEN: {cid},{err}")))
+
+    def _connect(self, s: Sock, host: str, port: int, ssl_ctx) -> int:
+        """Open a socket to the scenario service: 0, or the TCP/IP note's error code (565 DNS, 566 connect,
+        579 SSL handshake)."""
+        target, why = self._target(host, port, ssl_ctx is not None)
+        if why == "dns":
+            return 565
+        if why == "handshake" or (ssl_ctx is not None and target and (reason := self._handshake(ssl_ctx))):
+            self.log("net", f"TLS handshake with {host}:{port} failed: " +
+                     ("the server there does not speak TLS" if why == "handshake" else reason))
+            return 579
+        if why:
+            return 566
+        try:
+            s.conn = socket.create_connection(target, timeout=3)
+            s.conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.conn.settimeout(None)
+            threading.Thread(target=self._reader, args=(s,), daemon=True).start()
+        except OSError:
+            return 566
+        return 0
 
     def _reader(self, s: Sock):
         conn = s.conn
@@ -626,7 +680,7 @@ class QuectelModem(SerialLink):
                 pass
             s.conn = None
         if urc and s.state == 2:
-            self._urc(f'+QIURC: "closed",{s.cid}')
+            self._urc(f'{s.urc}: "closed",{s.cid}')
         s.state = 4 if urc else 0
         if not urc:
             self.sockets.pop(s.cid, None)
@@ -705,10 +759,111 @@ class QuectelModem(SerialLink):
         self._out(f"+QIGETERROR: {self.last_err},{QI_ERR[self.family].get(self.last_err, 'Unknown error')}")
         self._ok()
 
+    # --- SSL (EC200U&EG915U SSL Application Note V1.1) ---
+    def _at_QSSLCFG(self, a, q, w):
+        key = a[0].lower() if a else ""
+        if key == "cacertex" or key not in ("sslversion", "ciphersuite", "seclevel", "cacert", "clientcert", "clientkey",
+                                             "ignorelocaltime", "sni", "negotiatetime"):
+            return self._ok()     # other items are accepted, not modelled
+        try:
+            ctx = int(a[1])
+        except (ValueError, IndexError):
+            return self._error()
+        if not 0 <= ctx <= 5:
+            return self._error()
+        c = self._ssl(ctx)
+        if len(a) == 2:
+            v = c[key]
+            self._out(f'+QSSLCFG: "{key}",{ctx},' + (f'"{v}"' if key in ("cacert", "clientcert", "clientkey") else str(v)))
+            return self._ok()
+        v = a[2]
+        if key in ("cacert", "clientcert", "clientkey", "ciphersuite"):
+            c[key] = v.upper() if key == "ciphersuite" else v
+        else:
+            try:
+                n = int(v)
+            except ValueError:
+                return self._error()
+            ok = {"sslversion": 0 <= n <= 4, "seclevel": 0 <= n <= 2, "ignorelocaltime": n in (0, 1), "sni": n in (0, 1),
+                  "negotiatetime": 10 <= n <= 300}[key]
+            if not ok:
+                return self._error()
+            c[key] = n
+        self._ok()
+
+    def _at_QSSLOPEN(self, a, q, w):
+        try:
+            ctx_pdp, ctx, cid, port = int(a[0]), int(a[1]), int(a[2]), int(a[4])
+            mode = int(a[5]) if len(a) > 5 and a[5] else 0
+        except (ValueError, IndexError):
+            return self._error()
+        if mode not in (0, 1) or not 0 <= cid <= 11 or not 0 <= ctx <= 5:
+            self.log("note", f"not modelled: QSSLOPEN mode {mode}")
+            return self._error()
+        if cid in self.sockets:
+            return self._error(qi=563)
+        self._ok()
+        s = Sock(cid, mode, a[3], port)
+        s.ssl, s.urc = ctx, "+QSSLURC"
+        self.sockets[cid] = s
+        err = 561 if not self.pdp_ip else 552 if ctx_pdp != 1 else self._connect(s, a[3], port, ctx)
+        if err:
+            del self.sockets[cid]
+            self.last_err = err
+        else:
+            s.state = 2
+        self.log("net", f"SSL socket {cid} to {a[3]}:{port}: " + ("connected" if not err else f"error {err}"))
+        self.pending.append((self.vt + LATENCY_S, lambda: self._urc(f"+QSSLOPEN: {cid},{err}")))
+
+    def _ssl_sock(self, a):
+        try:
+            s = self.sockets.get(int(a[0]))
+        except (ValueError, IndexError):
+            return None
+        return s if s and s.ssl is not None else None
+
+    def _at_QSSLSEND(self, a, q, w):
+        s = self._ssl_sock(a)
+        try:
+            length = int(a[1]) if len(a) > 1 else None
+        except ValueError:
+            return self._error()
+        if not s or s.state != 2 or (length is not None and not 0 < length <= MAX_SEND):
+            return self._error()
+        self._ask_data(lambda data: self._finish_send(s, data), length, False)
+
+    def _at_QSSLRECV(self, a, q, w):
+        s = self._ssl_sock(a)
+        try:
+            length = int(a[1])
+        except (ValueError, IndexError):
+            return self._error()
+        if not s or not 1 <= length <= MAX_READ:
+            return self._error()
+        n = min(length, len(s.rx))
+        data, s.rx = bytes(s.rx[:n]), s.rx[n:]
+        s.read_rx += n
+        if not s.rx:
+            s.notified = False
+        self.send(f"\r\n+QSSLRECV: {n}\r\n".encode() + data + (b"\r\n" if n else b"") + b"\r\nOK\r\n")
+
+    def _at_QSSLCLOSE(self, a, q, w):
+        s = self._ssl_sock(a)
+        if s:
+            self._close_sock(s, urc=False)
+        self._ok()
+
+    def _at_QSSLSTATE(self, a, q, w):
+        for s in sorted(self.sockets.values(), key=lambda s: s.cid):
+            if s.ssl is None or (a and str(s.cid) != a[0]):
+                continue
+            self._out(f'+QSSLSTATE: {s.cid},"SSLClient","{s.host}",{s.port},0,{s.state},1,0,{s.mode},"uart1",{s.ssl}')
+        self._ok()
+
     # --- MQTT (EG91xN MQTT Application Note V1.4, EC200U&EG915U MQTT Application Note V1.1) ---
     def _cfg(self, idx: int) -> dict:
         return self.mqtt_cfg.setdefault(idx, {"version": 3, "keepalive": 120, "session": 1, "recv/mode": [0, 0],
-                                              "timeout": [5, 3, 0]})   # note 3.3.1 defaults
+                                              "timeout": [5, 3, 0], "ssl": [0, 0]})   # note 3.3.1 defaults
 
     def _idx(self, a, i=0):
         try:
@@ -720,7 +875,7 @@ class QuectelModem(SerialLink):
     def _at_QMTCFG(self, a, q, w):
         key = a[0].lower() if a else ""
         idx = self._idx(a, 1)
-        if key not in ("version", "keepalive", "session", "recv/mode", "timeout"):
+        if key not in ("version", "keepalive", "session", "recv/mode", "timeout", "ssl"):
             return self._ok()     # other options (ssl, will, aliauth, timeout, ...) are accepted, not modelled
         if idx is None:
             return self._error()
@@ -742,6 +897,8 @@ class QuectelModem(SerialLink):
             cfg["keepalive"] = nums[0]
         elif key == "session" and nums[0] in (0, 1):
             cfg["session"] = nums[0]
+        elif key == "ssl" and nums[0] in (0, 1) and (len(nums) == 1 or 0 <= nums[1] <= 5):
+            cfg["ssl"] = [nums[0], nums[1] if len(nums) > 1 else cfg["ssl"][1]]
         elif key == "timeout" and 1 <= nums[0] <= 60 and len(nums) == 3 and 0 <= nums[1] <= 10 and nums[2] in (0, 1):
             cfg["timeout"] = nums
         elif key == "recv/mode" and nums[0] in (0, 1):
@@ -769,12 +926,16 @@ class QuectelModem(SerialLink):
         elif not self.pdp_ip:
             result = 3
         else:
-            ip = self._resolve(a[1])
-            target = self.tcp_targets.get((ip, port)) if ip else None
-            if ip is None:
+            ssl = self._cfg(idx)["ssl"]
+            target, why = self._target(a[1], port, bool(ssl[0]))
+            reason = self._handshake(ssl[1]) if ssl[0] and target else None
+            if why == "dns":
                 result = 4
-            elif target is None:
+            elif why or reason:   # a failed TLS handshake is a connection error to MQTT (result 5)
                 result = 5
+                if why == "handshake" or reason:
+                    self.log("net", f"MQTT {idx} TLS handshake with {a[1]}:{port} failed: " +
+                             (reason or "the server there does not speak TLS"))
             else:
                 try:
                     self.mqtt[idx] = MqttClient(a[1], port, socket.create_connection(target, timeout=3), self.lock)
@@ -970,13 +1131,13 @@ class QuectelModem(SerialLink):
                     while s.rx:
                         chunk, s.rx = bytes(s.rx[:MAX_READ]), s.rx[MAX_READ:]
                         s.read_rx += len(chunk)
-                        self._urc(f'+QIURC: "recv",{s.cid},{len(chunk)}', chunk)
+                        self._urc(f'{s.urc}: "recv",{s.cid},{len(chunk)}', chunk)
                 elif s.rx and not s.notified:
                     s.notified = True
-                    self._urc(f'+QIURC: "recv",{s.cid}')
+                    self._urc(f'{s.urc}: "recv",{s.cid}')
                 if getattr(s, "closed_by_peer", False) and not s.rx:
                     s.closed_by_peer = False
-                    self._urc(f'+QIURC: "closed",{s.cid}')
+                    self._urc(f'{s.urc}: "closed",{s.cid}')
             for idx, c in list(self.mqtt.items()):
                 if c.dead and self._dead_client(idx, c):
                     c.close()

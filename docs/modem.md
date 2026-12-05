@@ -24,6 +24,7 @@ Quectel ships the two modules the maintainer uses in two firmware families with 
 | AT manual | ECx00x&EG800AK&EG800K&EG810M&EG91xN&EG915K&EG950A Series AT Commands Manual V1.5 (2026-06-30) | EC200U&EG91xU&EG915G Series AT Commands Manual V1.1 |
 | TCP/IP | ECx00x&EG800AK&EG800K&EG810M&EG91xN&EG915K&EG950A Series TCP/IP Application Note V1.5 (2026-07-21; from the maintainer's Quectel account, confidential: not in the repository) | EC200U&EG915U Series TCP/IP Application Note V1.1 (2021-08-17) |
 | MQTT | EC200x&EG800K&EG810M&EG91xN&EG912Y&EG950A Series MQTT Application Note V1.4 | EC200U&EG915U Series MQTT Application Note V1.1 (2021-08-20) |
+| SSL | (not read: the EG91xN SSL note needs a Quectel account) | EC200U&EG915U Series SSL Application Note V1.1 (2021-08-17) |
 | Power-up URC | none documented | `RDY` (the maintainer's EC200U firmware waits for it) |
 
 `family:` sets `ATI`, the power-up URC, the result texts of `AT+QIGETERROR` and `AT+QICFG="formatcfg"`. Each
@@ -63,6 +64,21 @@ after the PUBACK for QoS 1), `+QMTRECV` in the URC or stored (recv/mode 1, five 
 connection goes to the scenario's `mqtt` broker (`services/mqtt.py`, which reads the protocol name and level
 of CONNECT and answers UNSUBSCRIBE).
 
+TLS (EC200U&EG915U SSL note; the EG91xN is assumed to answer the same until its own note is read):
+`AT+QSSLCFG` per SSL context 0..5 (defaults `sslversion` 4 all, `ciphersuite` 0XFFFF, `seclevel` 0 no
+authentication, `ignorelocaltime` 1; `cacert`, `clientcert`, `clientkey` are module file paths), `AT+QSSLOPEN` with
+`+QSSLOPEN: <id>,<err>` after `OK` (579 = SSL handshake fail), `AT+QSSLSEND`, `AT+QSSLRECV` (framed like QIRD),
+`AT+QSSLCLOSE`, `AT+QSSLSTATE`, `+QSSLURC: "recv"` and `"closed"`; the socket ids are shared with QIOPEN.
+`AT+QMTCFG="ssl",<idx>,1,<ctx>` puts MQTT on TLS; a failed handshake there is `+QMTOPEN: <idx>,5`, as EC200U
+users report it on the Quectel forum. The module ends TLS and the scenario's services stay plain: TLS to 443
+reaches the HTTP stub and TLS to 8883 the broker; plain TCP to those ports finds nothing (566) and TLS to 80 or
+1883 fails the handshake (579). Scenario inputs: `files` (what is in the module's file system; AT+QFUPL is not
+modelled) and `tls: {ca, client_auth}` (the file whose CA verifies the servers, and whether they ask for a client
+certificate). The handshake fails when the servers take TLS 1.2 and `sslversion` is 0-2, when `seclevel` is 1 or 2
+and `cacert` is unset, missing or another CA, or when `client_auth` is on and `seclevel` is below 2 or a client
+file is missing. Not modelled: certificate contents, expiry and the clock (`ignorelocaltime`), SNI, cipher
+suites, DTLS, transparent mode. The workbench modem has `UFS:ca.pem` and servers verified by it.
+
 Dropped connections (`drop_flows: true`, the page's "Drop connections", `modem_set drop_flows`): the carrier's
 NAT or firewall forgets the open connections, a known field failure. The module is not told: every open socket
 and MQTT connection stays "connected" (`AT+QISTATE`, `AT+QMTCONN?`) but carries nothing either way; new
@@ -85,7 +101,8 @@ BlackPill (Renode) registers, activates the PDP context, fetches `GET /ping` fro
 through the model's sockets, notices `pdpdeact` when the scenario drops the network, deactivates, registers
 again and fetches again. The twins (no reconnect) fail where they should. The MQTT pair publishes a counter
 every second, takes commands from `cmd/led` and, after the network is dropped and comes back, opens, connects
-and subscribes again; its twin forgets to subscribe again and misses the second command.
+and subscribes again; its twin forgets to subscribe again and misses the second command. The TLS pair (BlackPill) fetches over
+HTTPS with server authentication; its twin trusts the old CA file and fails the handshake (579).
 
 ## In the workbench
 

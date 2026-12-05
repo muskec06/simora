@@ -563,7 +563,8 @@ def wants_buses(board_id: str, files: dict) -> dict:
 
 # The modem the workbench puts on the app's UART: an EG915N (S3-11), SIM ready, registered 2 s after power-up,
 # APN "internet" (others are refused, as a real network would).
-WORKBENCH_MODEM = {"family": "eg91xn", "apn": "internet", "register_s": 2}
+WORKBENCH_MODEM = {"family": "eg91xn", "apn": "internet", "register_s": 2,
+                   "files": ["UFS:ca.pem"], "tls": {"ca": "UFS:ca.pem"}}   # TLS on 443/8883, verified by UFS:ca.pem
 
 
 def bus_pin_source(board_id: str) -> str | None:
@@ -695,7 +696,8 @@ class Bench:
                              "LTE modem (Quectel EG915N): vr::Uart uart{pins::UART_MODEM, 115200}; Quectel modem{uart}; "
                              "(#include <quectel.h>, driver_api quectel). SIM ready, registers about 2 s after power-up, "
                              "APN \"internet\"; its TCP and MQTT clients reach the session's HTTP stub and MQTT broker "
-                             "(any host name, ports 80 and 1883). modem_set changes the network (none: coverage lost)."}}
+                             "(any host name, ports 80 and 1883; with TLS 443 and 8883, the server CA is the module file UFS:ca.pem). "
+                             "modem_set changes the network (none: coverage lost)."}}
 
     async def tool_list_models(self):
         from .model import catalog as model_catalog, load

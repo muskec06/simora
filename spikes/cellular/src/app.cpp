@@ -1,5 +1,6 @@
 // LTE telemetry loop on a Quectel module: register, open the PDP context, GET /ping every second over the
 // module's TCP stack, and start again from registration when the network drops (+QIURC "pdpdeact").
+// With -DSIM_TLS: the same GET over TLS (port 443, server authentication with the module file UFS:ca.pem).
 // With -DSIM_MQTT: publish a counter to tele/count every second over the module's MQTT client and log the
 // commands that arrive on cmd/led; after a network loss open, connect and subscribe again.
 #include <verino.h>
@@ -29,7 +30,11 @@ bool connect() {
 }
 
 bool fetch(int n) {
+#ifdef SIM_TLS
+  if (modem.open_tls(0, 1, "api.simora.test", 443, 10000) != S::Ok) {
+#else
   if (modem.open(0, "api.simora.test", 80, 10000) != S::Ok) {
+#endif
     vr::log::info("connect failed (%d)", modem.last_error());
     return false;
   }
@@ -109,6 +114,13 @@ VR_APP() {
 VR_APP() {
   if (!modem.begin()) vr::log::fatal("modem does not answer");
   if (modem.sim() != S::Ok) vr::log::fatal("SIM not ready");
+#ifdef SIM_TLS
+#ifdef SIM_BROKEN
+  modem.ssl_config(1, 1, "UFS:old-ca.pem");             // broken: the CA from before the server's certificate changed
+#else
+  modem.ssl_config(1, 1, "UFS:ca.pem");
+#endif
+#endif
   bool up = connect();
   int n = 0;
   for (;;) {

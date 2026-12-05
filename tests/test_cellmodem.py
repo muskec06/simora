@@ -212,8 +212,8 @@ def test_network_loss_closes_everything_and_comes_back():
 def test_unmodelled_commands_are_refused_and_logged():
     m = Modem()
     m.at("ATE0")
-    assert m.at("AT+QSSLOPEN=1,1,1,\"x\",443") == "\r\nERROR\r\n"
-    assert any(e["kind"] == "note" and "QSSLOPEN" in e["text"] for e in m.events)
+    assert m.at("AT+QHTTPGET=80") == "\r\nERROR\r\n"
+    assert any(e["kind"] == "note" and "QHTTPGET" in e["text"] for e in m.events)
     assert m.at("AT+CREG=?") == "\r\nOK\r\n"
 
 
@@ -390,3 +390,87 @@ def test_dropped_tcp_socket_shows_unacked_bytes():
     threading.Event().wait(0.1)
     assert bytes(srv.got) == b"ab"
     assert '+QISTATE: 0,"TCP","x",80,0,2' in m.at("AT+QISTATE")         # still "connected"
+
+
+
+def tls_online(files=(), tls=None):
+    srv = Echo()
+    broker = MqttBroker(lambda: 0.0)
+    m = Modem({"register_s": 0.1, "files": list(files), "tls": tls or {}},
+              tcp_targets={(GUEST_IP, 80): ("127.0.0.1", srv.port), (GUEST_IP, 1883): ("127.0.0.1", broker.port)})
+    m.at("ATE0")
+    m.run(0.2)
+    m.at('AT+QICSGP=1,1,"internet","","",1')
+    m.at("AT+QIACT=1")
+    return m, srv, broker
+
+
+def test_ssl_socket_defaults_send_and_receive():
+    m, srv, _ = tls_online()
+    assert m.at('AT+QSSLCFG="seclevel",2') == '\r\n+QSSLCFG: "seclevel",2,0\r\n\r\nOK\r\n'      # no authentication
+    assert m.at('AT+QSSLCFG="sslversion",2') == '\r\n+QSSLCFG: "sslversion",2,4\r\n\r\nOK\r\n'  # all versions
+    assert m.at('AT+QSSLOPEN=1,2,4,"api.example.com",443,0') == "\r\nOK\r\n"
+    assert "\r\n+QSSLOPEN: 4,0\r\n" in m.run(0.5)
+    assert m.at("AT+QSSLSEND=4,3") == "\r\n>"
+    m.out.clear()
+    m.on_bytes(b"abc")
+    assert m.out.decode() == "\r\nSEND OK\r\n"
+    wait_rx(m, 4, 6)
+    assert m.run(0.7) == '\r\n+QSSLURC: "recv",4\r\n'
+    assert m.at("AT+QSSLRECV=4,100") == "\r\n+QSSLRECV: 6\r\nre:abc\r\n\r\nOK\r\n"
+    assert m.at("AT+QSSLRECV=4,100") == "\r\n+QSSLRECV: 0\r\n\r\nOK\r\n"
+    assert '+QSSLSTATE: 4,"SSLClient","api.example.com",443,0,2,1,0,0,"uart1",2' in m.at("AT+QSSLSTATE")
+    assert m.at("AT+QISTATE").startswith('\r\n+QISTATE: 4')        # one socket pool
+    assert m.at("AT+QSSLCLOSE=4") == "\r\nOK\r\n"
+    assert m.at("AT+QSSLSTATE") == "\r\nOK\r\n"
+
+
+def test_tls_and_plain_ports_do_not_mix():
+    m, _, _ = tls_online()
+    m.at('AT+QIOPEN=1,0,"TCP","h",443,0,0')
+    assert "+QIOPEN: 0,566" in m.run(0.5)                            # nothing plain listens on 443
+    m.at('AT+QSSLOPEN=1,0,1,"h",80,0')
+    assert "+QSSLOPEN: 1,579" in m.run(0.8)                          # the server on 80 does not speak TLS
+    assert "579" in m.at("AT+QIGETERROR")
+
+
+def test_server_authentication_needs_the_right_ca_file():
+    m, _, _ = tls_online(files=["UFS:ca.pem", "UFS:other.pem"], tls={"ca": "UFS:ca.pem"})
+    m.at('AT+QSSLCFG="seclevel",1,1')
+    m.at('AT+QSSLOPEN=1,1,0,"h",443,0')
+    assert "+QSSLOPEN: 0,579" in m.run(0.5)                          # no CA set
+    m.at('AT+QSSLCFG="cacert",1,"UFS:missing.pem"')
+    m.at('AT+QSSLOPEN=1,1,0,"h",443,0')
+    assert "+QSSLOPEN: 0,579" in m.run(0.8)                          # not in the file system
+    m.at('AT+QSSLCFG="cacert",1,"UFS:other.pem"')
+    m.at('AT+QSSLOPEN=1,1,0,"h",443,0')
+    assert "+QSSLOPEN: 0,579" in m.run(1.1)                          # does not verify this server
+    assert any("does not verify the server" in e["text"] for e in m.events)
+    m.at('AT+QSSLCFG="cacert",1,"UFS:ca.pem"')
+    assert m.at('AT+QSSLCFG="cacert",1') == '\r\n+QSSLCFG: "cacert",1,"UFS:ca.pem"\r\n\r\nOK\r\n'
+    m.at('AT+QSSLOPEN=1,1,0,"h",443,0')
+    assert "+QSSLOPEN: 0,0" in m.run(1.4)
+    m.at('AT+QSSLCFG="sslversion",1,2')                              # TLS 1.1: the server takes 1.2
+    m.at('AT+QSSLOPEN=1,1,1,"h",443,0')
+    assert "+QSSLOPEN: 1,579" in m.run(1.7)
+
+
+def test_mqtt_over_tls_with_client_certificates():
+    files = ["UFS:ca.pem", "UFS:dev.crt", "UFS:dev.key"]
+    m, _, broker = tls_online(files=files, tls={"ca": "UFS:ca.pem", "client_auth": True})
+    m.at('AT+QMTCFG="ssl",0,1,2')
+    assert m.at('AT+QMTCFG="ssl",0') == '\r\n+QMTCFG: "ssl",1,2\r\n\r\nOK\r\n'
+    m.at('AT+QSSLCFG="seclevel",2,1')
+    m.at('AT+QSSLCFG="cacert",2,"UFS:ca.pem"')
+    m.at('AT+QMTOPEN=0,"iot.example.com",8883')
+    assert "+QMTOPEN: 0,5" in m.run(0.5)                             # the server wants a client certificate
+    m.at('AT+QSSLCFG="seclevel",2,2')
+    m.at('AT+QSSLCFG="clientcert",2,"UFS:dev.crt"')
+    m.at('AT+QSSLCFG="clientkey",2,"UFS:dev.key"')
+    m.at('AT+QMTOPEN=0,"iot.example.com",1883')
+    assert "+QMTOPEN: 0,5" in m.run(0.8)                             # TLS to the plain broker port
+    m.at('AT+QMTOPEN=0,"iot.example.com",8883')
+    assert "+QMTOPEN: 0,0" in m.run(1.1)
+    m.at('AT+QMTCONN=0,"dev"')
+    assert "+QMTCONN: 0,0,0" in settle(m, 1.3, "+QMTCONN")
+    assert broker.connects[-1]["client"] == "dev"

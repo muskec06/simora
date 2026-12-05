@@ -295,6 +295,28 @@
             "apn": {
               "type": "string",
               "description": "the APN the network accepts (default: any)"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "files in the module's file system, e.g. UFS:ca.pem (AT+QFUPL is not modelled)"
+            },
+            "tls": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "the scenario servers' TLS (ports 443 and 8883; the module ends TLS)",
+              "properties": {
+                "ca": {
+                  "type": "string",
+                  "description": "the module file whose CA verifies the servers"
+                },
+                "client_auth": {
+                  "type": "boolean",
+                  "description": "the servers ask for a client certificate"
+                }
+              }
             }
           }
         }
