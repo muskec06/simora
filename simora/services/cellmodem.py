@@ -16,8 +16,8 @@ Scenario:
       - expect: {modem: {sent: 'AT\\+QIOPEN'}}     # a command line from the firmware matching this
 
 Sources (docs/modem.md): the EG91xN AT Commands Manual V1.5 for the general commands and the factory defaults
-(ATE1, AT+CMEE=1, AT+CREG=0), the EC200U&EG915U TCP/IP Application Note V1.1 for the socket commands (the
-EG91xN TCP/IP note needs a Quectel account; the command set is taken as the same and marked unverified).
+(ATE1, AT+CMEE=1, AT+CREG=0); for the sockets each family's own TCP/IP Application Note: EG91xN V1.5
+(2026-07-21, from the maintainer's Quectel account; not in the repository) and EC200U&EG915U V1.1.
 Sockets reach the scenario's services like the W5500's (services/__init__.py GUEST_IP); any host name
 resolves to GUEST_IP unless the dns service lists names. Not modelled: baud-rate timing (bytes move at
 once), transparent mode, UDP, TCP servers, TLS, SMS, voice, PPP, AT&W persistence across power cycles.
@@ -36,9 +36,16 @@ FAMILIES = {
 }
 CME = {3: "operation not allowed", 4: "operation not supported", 10: "SIM not inserted", 11: "SIM PIN required",
        16: "incorrect password", 30: "no network service", 50: "incorrect parameters"}   # manual 12.5
-QI_ERR = {550: "Unknown error", 552: "Invalid parameters", 561: "PDP Context opening failed",
-          563: "Socket identity has been used", 565: "DNS parse failed", 566: "Socket connect failed",
-          567: "Socket has been closed", 572: "Operation not allowed", 573: "APN not configured"}   # TCP/IP note 4
+QI_ERR = {   # chapter 4 of each family's TCP/IP note (only the codes the model gives)
+    "ec200u": {550: "Unknown error", 552: "Invalid parameters", 555: "Operation not supported",
+               558: "Socket write failed", 561: "PDP Context opening failed", 563: "Socket identity has been used",
+               565: "DNS parse failed", 566: "Socket connect failed", 567: "Socket has been closed",
+               572: "Operation not allowed", 573: "APN not configured"},
+    "eg91xn": {550: "Unknown error", 552: "Invalid parameters", 555: "Operation not supported",
+               558: "Socket write failed", 561: "Activate PDP context failed", 563: "Socket identity has been used",
+               565: "DNS parse failed", 566: "Socket connect failed", 567: "Connection reset",
+               572: "Operation not allowed", 573: "APN not configured"},
+}
 LATENCY_S = 0.2     # simulated network round trip for URCs that follow an OK (QIOPEN, QIDNSGIP)
 MAX_SEND = 1460     # TCP/IP note 2.4.10
 MAX_READ = 1500     # TCP/IP note 2.4.11
@@ -99,7 +106,8 @@ class QuectelModem(SerialLink):
         self.reg_at = None
         self.apn = ""
         self.pdp_ip = None
-        self.qisde = 1            # the note gives no default; the EC200U firmware turns echo off, so it is on
+        self.qisde = 1            # EG91xN TCP/IP note 2.3.16: default 1 (the EC200U note gives none)
+        self.formatcfg = 0        # EG91xN note 2.3.1: the > prompt as 0D0A> (0, default) or 0D0A>0D0A (1)
         self.sockets = {}
         self.last_err = 0
         self.ipr = 115200
@@ -368,6 +376,13 @@ class QuectelModem(SerialLink):
         self._ok()
 
     def _at_QICFG(self, a, q, w):
+        if a and a[0].lower() == "formatcfg" and self.family == "eg91xn":
+            if len(a) == 1:
+                self._out(f'+QICFG: "formatcfg",{self.formatcfg}')
+            elif a[1] in ("0", "1"):
+                self.formatcfg = int(a[1])
+            else:
+                return self._error(qi=552)
         self._ok()
 
     # --- TCP/IP (EC200U&EG915U TCP/IP Application Note V1.1) ---
@@ -512,7 +527,7 @@ class QuectelModem(SerialLink):
         if not s or s.state != 2 or (length is not None and not 0 < length <= MAX_SEND):
             return self._error(qi=567 if s else 552)
         self.prompt = (s, length)
-        self.send(b"\r\n> ")
+        self.send(b"\r\n>\r\n" if self.formatcfg == 1 else b"\r\n>")   # both notes show the prompt as ">"
 
     def _at_QIRD(self, a, q, w):
         try:
@@ -554,7 +569,7 @@ class QuectelModem(SerialLink):
         self.pending.append((self.vt + LATENCY_S, lambda: [self._urc(u) for u in urcs]))
 
     def _at_QIGETERROR(self, a, q, w):
-        self._out(f"+QIGETERROR: {self.last_err},{QI_ERR.get(self.last_err, 'Unknown error')}")
+        self._out(f"+QIGETERROR: {self.last_err},{QI_ERR[self.family].get(self.last_err, 'Unknown error')}")
         self._ok()
 
     # --- time ---

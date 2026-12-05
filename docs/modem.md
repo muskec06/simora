@@ -22,13 +22,18 @@ Quectel ships the two modules the maintainer uses in two firmware families with 
 |---|---|---|
 | Chipset | ASR | Unisoc |
 | AT manual | ECx00x&EG800AK&EG800K&EG810M&EG91xN&EG915K&EG950A Series AT Commands Manual V1.5 (2026-06-30) | EC200U&EG91xU&EG915G Series AT Commands Manual V1.1 |
-| TCP/IP | ECx00x&...&EG91xN... TCP(IP) Application Note V1.5 (Quectel account needed; **not read**) | EC200U&EG915U Series TCP/IP Application Note V1.1 (2021-08-17) |
+| TCP/IP | ECx00x&EG800AK&EG800K&EG810M&EG91xN&EG915K&EG950A Series TCP/IP Application Note V1.5 (2026-07-21; from the maintainer's Quectel account, confidential: not in the repository) | EC200U&EG915U Series TCP/IP Application Note V1.1 (2021-08-17) |
 | MQTT | EC200x&EG800K&EG810M&EG91xN&EG912Y&EG950A Series MQTT Application Note V1.4 | (not read yet) |
 | Power-up URC | none documented | `RDY` (the maintainer's EC200U firmware waits for it) |
 
-`family:` sets `ATI` and the power-up URC. The socket commands of both families are modelled from the
-EC200U&EG915U TCP/IP note; that the EG91xN answers the same way is **unverified** until its TCP/IP note
-(Quectel account) or a board says so. The maintainer's EC200U firmware (PMS 1.0.3, written against the same
+`family:` sets `ATI`, the power-up URC, the result texts of `AT+QIGETERROR` and `AT+QICFG="formatcfg"`. Each
+family's socket commands follow its own TCP/IP note. The two notes agree on the commands and frames the
+model and the driver use (QICSGP, QIACT, QIOPEN with `+QIOPEN` after `OK`, QISEND, QIRD, QICLOSE, QIDNSGIP,
+the URCs). They differ in: the EG91xN accepts context IDs 1-15 (at most three active) where the EC200U
+accepts 1-7; a full send buffer is `SEND ERROR` on the EG91xN and `SEND FAIL` on the EC200U; some result texts
+(561, 567); the EG91xN has `AT+QICFG="formatcfg"` for the `>` prompt (default `<CR><LF>>`, or with a
+trailing `<CR><LF>`), `"TCP/SendMode"` (default: `SEND OK` at once) and `"recv/buffersize"` (default 15360
+bytes). The maintainer's EC200U firmware (PMS 1.0.3, written against the same
 note and run on hardware) parses the same frames: `+QIRD: <n>` then the bytes then `OK`, the `>` prompt,
 `+QIURC: "recv",<id>[,<len>]`.
 
@@ -61,8 +66,13 @@ again and fetches again. The twins (no reconnect) fail where they should.
 
 ## Assumptions and gaps
 
-- `AT+QISDE` default: the note gives none; the model echoes (1), because the EC200U firmware turns it off.
-- Esc after `AT+QISEND=<id>` answers `OK`: the note says Esc cancels but not what comes back.
+- `AT+QISDE` default 1: from the EG91xN note (2.3.16); the EC200U note gives none, the same is assumed.
+- The `>` prompt: `<CR><LF>>` without a space for both families (the EC200U note shows only `>`).
+- Esc after `AT+QISEND=<id>` answers `OK`: both notes say Esc cancels but not what comes back.
+- `AT+QICFG="passiveclosed"` (EG91xN, default 0) is not modelled: a peer close always gives `+QIURC: "closed"`.
+- The notes' flow chart (power on, `AT+CPIN?` within 20 s, PS registration within 60 s, QIACT 150 s, QIOPEN
+  150 s, QICLOSE 10 s, QIDEACT 40 s, deactivate and activate again after five failed opens) sets the driver's
+  default timeouts; the model answers at once and does not check the host keeps to it.
 - Not modelled: baud-rate timing (bytes move at once; `AT+IPR` changes nothing), transparent mode (2), UDP,
   TCP servers, TLS (`QSSL*`), HTTP(S) and FTP commands, SMS, voice, PSM, PPP, CMUX, the RI pin. An unmodelled
   command answers `ERROR` and is listed in the run's events as `not modelled`.

@@ -134,7 +134,7 @@ def test_tcp_buffer_mode_send_urc_and_read():
     assert m.at('AT+QIOPEN=1,0,"TCP","api.example.com",80,0,0') == "\r\nOK\r\n"
     assert "+QIOPEN" not in m.out.decode()                       # the result follows the OK
     assert "\r\n+QIOPEN: 0,0\r\n" in m.run(0.5)
-    assert m.at("AT+QISEND=0,5") == "\r\n> "
+    assert m.at("AT+QISEND=0,5") == "\r\n>"                     # EG91xN note 2.3.1 formatcfg 0
     m.out.clear()
     m.on_bytes(b"hello")
     assert m.out.decode() == "hello\r\nSEND OK\r\n"              # QISDE=1: the data is echoed
@@ -215,3 +215,21 @@ def test_unmodelled_commands_are_refused_and_logged():
     assert m.at("AT+QSSLOPEN=1,1,1,\"x\",443") == "\r\nERROR\r\n"
     assert any(e["kind"] == "note" and "QSSLOPEN" in e["text"] for e in m.events)
     assert m.at("AT+CREG=?") == "\r\nOK\r\n"
+
+
+def test_family_differences_from_the_two_tcpip_notes():
+    m, _ = online()
+    m.at('AT+QIOPEN=1,0,"TCP","x",80,0,0')
+    m.run(0.5)
+    m.at('AT+QICFG="formatcfg",1')
+    assert m.at('AT+QICFG="formatcfg"') == '\r\n+QICFG: "formatcfg",1\r\n\r\nOK\r\n'
+    assert m.at("AT+QISEND=0,2") == "\r\n>\r\n"
+    m.on_bytes(b"hi")
+    m.set(network="none")
+    m.at("AT+QIACT=1")
+    assert m.at("AT+QIGETERROR") == "\r\n+QIGETERROR: 561,Activate PDP context failed\r\n\r\nOK\r\n"
+    u = Modem({"family": "ec200u", "network": "none"})
+    u.at("ATE0")
+    u.at("AT+QIACT=1")
+    assert "561,PDP Context opening failed" in u.at("AT+QIGETERROR")
+    assert u.at('AT+QICFG="formatcfg"') == "\r\nOK\r\n"   # not in the EC200U note: accepted, nothing kept
