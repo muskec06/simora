@@ -9,10 +9,10 @@ prompt: |
 timeout_s: 1800
 checks:
   - has: {type: led}
-  - modem_used: true
   - wait: 8
   - mqtt_seen: {topic: tele/count, payload: '^n=\d+$'}
     within: 4
+  - modem_used: true          # after the first message: an app may wait before it starts the modem
   - mqtt_publish: {topic: cmd/led, payload: "on"}
     then: 2
   - is_on: {type: led}
