@@ -90,7 +90,10 @@ body:not(.has-bench) .rail, body:not(.has-bench) .side { visibility: hidden; }
 .side select, .side input[type=text] { height: 30px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); padding: 0 8px; font: 12px var(--mono); outline: none; }
 .side select:focus, .side input[type=text]:focus { border-color: var(--accent); }
 .parts-edit { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; max-height: 42%; overflow: auto; flex: none; }
-.prow { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr) 96px 30px; gap: 6px; align-items: center; }
+.prow { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr) minmax(96px, 1.1fr) 30px; gap: 6px; align-items: center; }
+.prow .pt { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.prow .pt select { flex: 1; min-width: 0; }
+.prow .pt label { white-space: nowrap; display: flex; gap: 2px; align-items: center; }
 .prow .k { color: var(--muted); font-family: var(--mono); font-size: 11px; padding-left: 4px; }
 .prow .x { height: 30px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--muted); cursor: pointer; }
 .wiring .wl { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
@@ -770,7 +773,8 @@ function buildDevices() {
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
 }
-const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", fan: "fan", fan4: "4-pin fan", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", ntc: "NTC", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room", joystick: "joystick", encoder: "encoder", sevenseg: "7-segment", shift595: "74HC595", tm1637: "TM1637", shift165: "74HC165", keypad: "keypad", sevenseg4: "4-digit 7-seg" };
+const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", fan: "fan", fan4: "4-pin fan", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", ntc: "NTC", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room", joystick: "joystick", encoder: "encoder", sevenseg: "7-segment", shift595: "74HC595", tm1637: "TM1637", shift165: "74HC165", keypad: "keypad", sevenseg4: "4-digit 7-seg", amux16: "CD74HC4067", amux8: "74HC4051" };
+const AMUX = {};    // analog multiplexer name -> channel volts, from its states
 const MOTOR = {};   // name -> {angle, rpm, at}: the wheel turns between the session's states (they come at most 10 a second)
 function motorFrame(now) {
   for (const [n, m] of Object.entries(MOTOR)) {
@@ -809,6 +813,10 @@ function buildGpioParts(box, gparts) {
     if (g.type === "keypad") {   // the keys as a grid; hold one to press it (simora/keypad.py)
       const rows = g.params?.layout === "4x3" ? ["123", "456", "789", "*0#"] : ["123A", "456B", "789C", "*0#D"];
       return row(g, '<span></span>', `<span class="joy" style="display:grid;grid-template-columns:repeat(${rows[0].length},auto);gap:2px">${rows.join("").split("").map(k => `<button class="press" data-gpkey="${esc(g.name)}:${esc(k)}" title="hold to press ${esc(k)}">${esc(k)}</button>`).join("")}</span>`);
+    }
+    if (g.type === "amux16" || g.type === "amux8") {   // a channel's voltage: pick the channel, set its volts (simora/amux.py)
+      const n = g.type === "amux16" ? 16 : 8;
+      return row(g, '<span></span>', `<span class="joy"><select data-gpamch="${esc(g.name)}" title="channel">${[...Array(n)].map((_, k) => `<option value="c${k}">${g.type === "amux16" ? "C" : "Y"}${k}</option>`).join("")}</select><input type="range" min="0" max="330" value="0" title="volts on the channel" data-gpamv="${esc(g.name)}"></span>`);
     }
     if (g.type === "shift165") return row(g, '<span></span>', `<span class="joy">${[..."abcdefgh"].map(c => `<button class="press" data-gp165="${esc(g.name)}:${c}" title="switch ${c.toUpperCase()}: closed reads 0">${c.toUpperCase()}</button>`).join("")}</span>`);
     if (g.type === "encoder") return row(g, '<span></span>', `<span class="joy"><button class="press" data-gpturn="${esc(g.name)}:-1" title="one detent counter-clockwise">⟲</button><button class="press" data-gpturn="${esc(g.name)}:1" title="one detent clockwise">⟳</button><button class="press" data-gpsw="${esc(g.name)}">press</button></span>`);
@@ -853,6 +861,11 @@ function buildGpioParts(box, gparts) {
     const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); say(n, k, 0); };
     b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
   }
+  for (const r of box.querySelectorAll("[data-gpamv]")) {   // an analog multiplexer channel: volts on the picked channel
+    const n = r.dataset.gpamv, ch = box.querySelector(`[data-gpamch="${CSS.escape(n)}"]`);
+    r.addEventListener("input", () => say(n, ch.value, r.value / 100));
+    ch.addEventListener("change", () => { r.value = Math.round((AMUX[n]?.[+ch.value.slice(1)] || 0) * 100); });
+  }
   for (const b of box.querySelectorAll("[data-gp165]")) {   // a 74HC165 input: the switch toggles closed / open
     const [n, c] = b.dataset.gp165.split(":");
     b.addEventListener("click", () => { const on = !b.classList.contains("down"); b.classList.toggle("down", on); say(n, c, on ? 1 : 0); });
@@ -888,14 +901,14 @@ const GP_TEXT = { button: v => v ? "pressed" : "released", pir: v => v ? "motion
 function paintGpioParts() {
   for (const g of S.hello?.gpio_parts || []) {
     if (g.type === "joystick" || g.type === "encoder") { const v = $("gpv-" + g.name), e = S.gpin?.[g.name]; if (v && e) v.textContent = g.type === "encoder" ? `${e.turns || 0} detents` : `x ${(+e.x || 0).toFixed(2)} y ${(+e.y || 0).toFixed(2)}`; continue; }
-    if (g.dir !== "out" && S.gin[g.name] !== undefined) {   // inputs show the value in effect (replays too)
+    if (g.dir !== "out" && S.gin[g.name] !== undefined && GP_TEXT[g.type]) {   // inputs show the value in effect (replays too)
       const v = $("gpv-" + g.name), x = S.gin[g.name]; if (v) v.textContent = GP_TEXT[g.type](x);
       const r = document.querySelector(`[data-gprange="${g.name}"],[data-gplux="${g.name}"],[data-gpntc="${g.name}"]`);
       if (r && document.activeElement !== r) r.value = g.type === "pot" ? Math.round(x * 100) : g.type === "ntc" ? Math.round(x) : Math.round(100 * Math.log10(Math.max(1, x)));
       const b = document.querySelector(`[data-gptog="${g.name}"]`); if (b) b.classList.toggle("down", !!x);
       continue;
     }
-    const st = S.gpart[g.name]; if (!st || g.dir !== "out") continue;
+    const st = S.gpart[g.name]; if (!st || (g.dir !== "out" && !["amux16", "amux8", "keypad", "shift165"].includes(g.type))) continue;   // inputs that report a state
     const v = $("gpv-" + g.name);
     if (g.type === "fan" || g.type === "fan4") {
       if (MOTOR[g.name]) MOTOR[g.name].rpm = (st.rpm || 0) / 10;   // drawn at a tenth: 3000 rpm would strobe
@@ -911,6 +924,12 @@ function paintGpioParts() {
       const cc = chan(g.pin);
       for (let k = 0; k < 8; k++) { const el = $(`gpb-${g.name}-${k}`); if (el) el.setAttribute("fill", st.q >> k & 1 ? tint(cc, 1) : "#3a434f"); }
       if (v) v.textContent = st.bits;
+      continue;
+    }
+    if ((g.type === "amux16" || g.type === "amux8") && st.volts !== undefined) {
+      AMUX[g.name] = st.volts;
+      const set = st.volts.map((x, k) => [k, x]).filter(([, x]) => x > 0);
+      if (v) v.textContent = set.length ? set.slice(0, 3).map(([k, x]) => `${g.type === "amux16" ? "C" : "Y"}${k} ${x.toFixed(2)} V`).join(" · ") + (set.length > 3 ? " …" : "") : "all 0 V";
       continue;
     }
     if (g.type === "keypad" && st.held !== undefined) {
@@ -1362,8 +1381,8 @@ function selectBoard(id, loadTemplate) {
   bench.wiring = null;
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
-const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", fan: "Fan (PWM)", fan4: "Fan, 4-pin (PWM + tach)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", ntc: "NTC thermistor (10k)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan", joystick: "Joystick (X, Y, switch)", encoder: "Rotary encoder", sevenseg: "7-segment digit", shift595: "74HC595 shift register", tm1637: "TM1637 4-digit display", shift165: "74HC165 + 8 switches", keypad: "Keypad (4x4 / 4x3)", sevenseg4: "4-digit 7-segment (multiplexed)" };
-const MULTI = ["motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4"];   // gpioparts.MULTI: a pin per role
+const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", fan: "Fan (PWM)", fan4: "Fan, 4-pin (PWM + tach)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", ntc: "NTC thermistor (10k)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan", joystick: "Joystick (X, Y, switch)", encoder: "Rotary encoder", sevenseg: "7-segment digit", shift595: "74HC595 shift register", tm1637: "TM1637 4-digit display", shift165: "74HC165 + 8 switches", keypad: "Keypad (4x4 / 4x3)", sevenseg4: "4-digit 7-segment (multiplexed)", amux16: "CD74HC4067 analog mux (16)", amux8: "74HC4051 analog mux (8)" };
+const MULTI = ["motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "fan4", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8"];   // gpioparts.MULTI: a pin per role
 const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV8833" },   // simora/motors.py
   stepper: { a4988: "A4988 (STEP/DIR)", uln2003: "ULN2003 + 28BYJ-48" },               // simora/steppers.py
   shift595: { leds: "drives 8 LEDs", sevenseg: "drives a 7-segment digit" } };           // simora/shiftreg.py
@@ -1380,6 +1399,15 @@ function benchPins() {   // header pins a part may use, from Verino's board data
   for (const [label, n] of Object.entries(hw.labels || {})) if (!taken.has(String(n))) out.push(["GPIO" + n, `${label} · GPIO${n}`]);
   return out;
 }
+function expanderPins(type) {   // "io.GPA0" for each expander chip in the parts whose pins take this part type
+  const ex = bench.catalog.expanders; if (!ex) return [];
+  return bench.parts.filter(q => ex.pins[q.model] && (ex.types[q.model] || ex.default_types).includes(type))
+    .flatMap(q => ex.pins[q.model].map(n => `${q.name}.${n}`));
+}
+function intBox(p, i) {   // an expander's INT to a board pin (pins.h <NAME>_INT)
+  const ex = bench.catalog.expanders;
+  return ex && ex.int.includes(p.model) ? `<label class="k" title="wire its INT output to a board pin"><input type="checkbox" data-i="${i}" data-k="int" ${p.int ? "checked" : ""}> INT</label>` : "";
+}
 function partKind(p) { return p.type ? "t:" + p.type : "m:" + (p.module || "generic_" + p.model); }
 function renderPartsEdit() {
   const mods = bench.catalog.modules || [], byId = Object.fromEntries(mods.map(m => [m.id, m]));
@@ -1393,17 +1421,23 @@ function renderPartsEdit() {
     if (MULTI.includes(p.type) && !DRIVERS[p.type]) return `<span class="auto" title="Verino's pin solver picks a pin for each of its connections">pins auto</span>`;
     if (DRIVERS[p.type]) { const key = CHOICE_KEY[p.type] || "driver";
       return `<select data-i="${i}" data-k="choice" aria-label="${key === "driver" ? "Motor driver" : "What it drives"}" title="Pins: Verino's pin solver picks one per connection">${Object.entries(DRIVERS[p.type]).map(([k, n]) => opt(k, n, p.params?.[key] || Object.keys(DRIVERS[p.type])[0])).join("")}</select>`; }
-    if (p.type) return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) ? "auto" : "pick a pin", p.pin || "")}${pins.map(([v, t]) => opt(v, t, p.pin || "")).join("")}</select>`;
+    if (p.type) {   // a board pin, or a pin of an I/O expander in the parts (on: "io.GPA0", simora/expanders.py)
+      const ex = expanderPins(p.type), cur = p.on || p.pin || "";
+      return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) ? "auto" : "pick a pin", cur)}${pins.map(([v, t]) => opt(v, t, cur)).join("")}` +
+        `${ex.length ? `<optgroup label="I/O expander pins">${ex.map(v => opt(v, v, cur)).join("")}</optgroup>` : ""}</select>`;
+    }
     const m = byId[p.module || "generic_" + p.model];
-    if (!m || m.bus !== "i2c") return `<span class="k">${m ? esc(m.bus.toUpperCase()) : ""}</span>`;
+    if (!m || m.bus !== "i2c") return `<span class="k">${m ? esc(m.bus.toUpperCase()) : ""}</span>${intBox(p, i)}`;
     const addrs = [m.address, ...Object.keys(m.address_options).map(Number)];
     const cur = p.address ?? m.address;
-    return `<select data-i="${i}" data-k="address" aria-label="I2C address">${addrs.map(a => `<option value="${a}" ${a === cur ? "selected" : ""} title="${esc(a === m.address ? "default" : m.address_options[a])}">0x${a.toString(16).padStart(2, "0")}${a === m.address ? "" : " *"}</option>`).join("")}</select>`;
+    const muxes = bench.parts.filter(q => q.model === "tca9548a" && q !== p).map(q => q.name);
+    const muxSel = muxes.length && p.model !== "tca9548a" ? `<select data-i="${i}" data-k="mux" aria-label="Multiplexer channel" title="behind a TCA9548A: its channel">${opt("", "main bus", p.mux || "")}${muxes.flatMap(n => [...Array(8)].map((_, c) => opt(`${n}.${c}`, `${n} ch ${c}`, p.mux || ""))).join("")}</select>` : "";
+    return `<select data-i="${i}" data-k="address" aria-label="I2C address">${addrs.map(a => `<option value="${a}" ${a === cur ? "selected" : ""} title="${esc(a === m.address ? "default" : m.address_options[a])}">0x${a.toString(16).padStart(2, "0")}${a === m.address ? "" : " *"}</option>`).join("")}</select>${muxSel}${intBox(p, i)}`;
   };
   const box = $("partsEdit");
   box.innerHTML = `<div class="dh" style="display:flex;gap:8px;color:var(--muted);font-size:11.5px"><b style="color:var(--text)">Parts</b> modules on I2C, simple parts on pins<span style="flex:1"></span><button class="btn" id="addPart">Add part</button></div>` +
     bench.parts.map((p, i) => `<div class="prow"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" aria-label="Name">
-      <select data-i="${i}" data-k="kind" aria-label="Part">${kinds(partKind(p))}</select>${third(p, i)}
+      <select data-i="${i}" data-k="kind" aria-label="Part">${kinds(partKind(p))}</select><span class="pt">${third(p, i)}</span>
       <button class="x" data-del="${i}" title="Remove">✕</button></div>`).join("") +
     `<div class="wiring" id="wiring">${bench.wiring ? wiringHtml(bench.wiring) : ""}</div>`;
   for (const el of box.querySelectorAll("[data-k]")) el.onchange = () => {
@@ -1415,7 +1449,9 @@ function renderPartsEdit() {
       renderPartsEdit();
     } else if (k === "address") p.address = +el.value;
     else if (k === "choice") p.params = { ...(p.params || {}), [CHOICE_KEY[p.type] || "driver"]: el.value };
-    else if (k === "pin") { if (el.value) p.pin = el.value; else delete p.pin; }
+    else if (k === "pin") { delete p.pin; delete p.on; if (el.value.includes(".")) p.on = el.value; else if (el.value) p.pin = el.value; }
+    else if (k === "int") { if (el.checked) p.int = true; else delete p.int; }
+    else if (k === "mux") { if (el.value) p.mux = el.value; else delete p.mux; }
     else p[k] = el.value.toLowerCase().replace(/[^a-z0-9_]/g, "_");
     wireSoon();
   };
@@ -1425,7 +1461,7 @@ function renderPartsEdit() {
 let wireTimer = null;
 function wireSoon() { clearTimeout(wireTimer); wireTimer = setTimeout(() => send({ t: "wire", board: bench.board.id, parts: bench.parts }), 250); }
 function wiringHtml(w) {
-  const chips = w.gpio.filter(g => !MULTI.includes(g.type)).map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? (g.kind ? SIMPLE[g.kind] + " · " + g.role : "driver input") : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin)}</span>`).join("");
+  const chips = w.gpio.filter(g => !MULTI.includes(g.type)).map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? (g.kind ? SIMPLE[g.kind] + " · " + g.role : "driver input") : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin || (g.via ? `${g.via.part}.${g.via.pin}` : "?"))}</span>`).join("");
   return `<div class="wl">${chips}</div>${(w.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
 }

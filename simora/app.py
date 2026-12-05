@@ -128,10 +128,13 @@ def catalog() -> dict:
     from .model import catalog as model_catalog
     models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog()]
     from .hwcatalog import board_data, modules
+    from . import expanders
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "watch": b["watch"],
                                         "template": (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
                                         "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
             "modules": modules(), "parts": DEFAULT_PARTS,
+            "expanders": {"pins": expanders.PINS, "types": {"pca9685": list(expanders.PWM)}, "default_types": list(expanders.DIGITAL),
+                          "int": list(expanders.INT_LINE)},   # simora/expanders.py: parts on their pins (on: "io.GPA0")
             "examples": [{"id": e["id"], "label": e["label"], "boards": e["boards"], "parts": e["parts"],
                           "app": (EXAMPLES / e["file"]).read_text(),
                           "web": {k: (EXAMPLES / v).read_text() for k, v in e.get("web", {}).items()}} for e in EXAMPLE_LIST]}
@@ -949,6 +952,7 @@ BOARD_PINS = {
 
 
 async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: list, model_factory=None):
+    import websockets
     from .agent import Agent, default_model
     if limits.active >= limits.max_sessions:
         await ws.send(json.dumps({"t": "end", "reason": "busy", "error": "all sessions are in use; try again later"}))
@@ -1025,8 +1029,15 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                 _handle_client_message(bench.sess, raw)
             else:
                 put({"t": "error", "error": "no session running: build_run first"})
-    except Exception:   # the browser went away
+    except websockets.ConnectionClosed:   # the browser went away
         pass
+    except Exception as e:   # a server bug: logged and told to the page, not swallowed
+        import traceback
+        traceback.print_exc()
+        try:
+            await ws.send(json.dumps({"t": "end", "reason": "error", "error": f"server error: {type(e).__name__}: {e}"}))
+        except Exception:
+            pass
     finally:
         for t in list(tasks):
             t.cancel()

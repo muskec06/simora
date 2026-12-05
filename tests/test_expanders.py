@@ -154,3 +154,9 @@ def test_new_expander_pins():
     assert expanders.index("pca9555", "P17") == 15 and expanders.index("mcp23008", "GP7") == 7
     assert expanders.check("tca9555", "P20", "led")
     assert not expanders.check("mcp23s17", "GPB7", "button")
+
+
+def test_page_catalog_names_the_expander_pins():   # the parts editor offers them (simora/web/index.html)
+    from simora.app import catalog
+    ex = catalog()["expanders"]
+    assert "GPA0" in ex["pins"]["mcp23017"] and "servo" in ex["types"]["pca9685"] and "pcf8574" in ex["int"]
