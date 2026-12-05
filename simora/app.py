@@ -918,7 +918,7 @@ class Bench:
         if drop_flows:
             kw["drop_flows"] = True
         if not kw:
-            return "error: give network, sim, csq or drop_flows"
+            return "error: give network, sim or csq"
         self.sess.modem(**kw)
         return {"serial_next_2s": await self.wait_vt(2.0)}
 
