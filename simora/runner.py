@@ -20,6 +20,7 @@ from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
 from .services.ble import NUS_RX, BleController
 from .services.gps import GpsReceiver
+from .services.cellmodem import QuectelModem
 from .services.modbus import ModbusBus
 from .services.can import CanBus
 from .services.espnow import EspNowService
@@ -155,6 +156,8 @@ class Run:
             self._drive_lines()
             if "gps" in self.services:
                 self.services["gps"].tick(self.vt)
+            if "modem" in self.services:
+                self.services["modem"].tick(self.vt)
 
     def _arm(self, part, pin):
         with self.parts[part].lock:
@@ -275,6 +278,9 @@ class Run:
         forwards = [(GUEST_PORTS[k], v.port) for k, v in self.services.items() if k in GUEST_PORTS]
         for m in netparts:
             m.attach_network({(GUEST_IP, g): ("127.0.0.1", h) for g, h in forwards}, self.udp_net.handlers, clock)
+        if "modem" in svc:   # a cellular modem's sockets reach the same services (S3-11)
+            self.services["modem"] = QuectelModem(clock, svc["modem"], {(GUEST_IP, g): ("127.0.0.1", h) for g, h in forwards},
+                                                  (svc.get("dns") or {}).get("names"))
         self.served = {}    # device port -> free host port that QEMU forwards to it
         for port in self.board.get("serve", []):
             with socket.socket() as t:
@@ -294,6 +300,8 @@ class Run:
             serials[self.services["modbus"].uart] = self.services["modbus"]
         if "gps" in self.services:
             serials[self.services["gps"].uart] = self.services["gps"]
+        if "modem" in self.services:
+            serials[self.services["modem"].uart] = self.services["modem"]
         if serials:
             extra["serials"] = serials
         if "can" in self.services:
@@ -524,6 +532,13 @@ class Run:
                 if ev["kind"] == "rx" and re.search(e["gps"]["received"], ev["text"]):
                     return True, {"at_s": ev["at_s"], "line": ev["text"]}
             return False, None
+        if "modem" in e:   # sent: a command line from the firmware; urc / net: what the modem reported or did
+            want = e["modem"]
+            for ev in self.services["modem"].events[mark:]:
+                for key, kind in (("sent", "cmd"), ("urc", "urc"), ("net", "net")):
+                    if key in want and ev["kind"] == kind and re.search(want[key], ev["text"]):
+                        return True, {"at_s": ev["at_s"], "line": ev["text"]}
+            return False, None
         if "modbus" in e:
             want = e["modbus"]
             for ev in self.services["modbus"].events[mark:]:
@@ -618,6 +633,12 @@ class Run:
                 return f"{want['path']} is not on {want['device']} (8.3 names; did the firmware close or sync it?)"
             text = data.decode(errors="replace")
             return f"{want['path']}: {len(data)} bytes, ends {text[-80:]!r}"
+        if "modem" in e:
+            evs = self.services["modem"].events
+            cmds = [ev["text"] for ev in evs if ev["kind"] == "cmd"]
+            notes = [ev["text"] for ev in evs if ev["kind"] == "note"]
+            return ((f"no AT command reached the modem on UART{self.services['modem'].uart}" if not cmds
+                     else "last commands: " + "; ".join(cmds[-6:])) + ("; " + "; ".join(notes[-3:]) if notes else ""))
         if "gps" in e:
             rx = [ev["text"] for ev in self.services["gps"].events if ev["kind"] == "rx"]
             return ("nothing from the firmware reached the GPS on UART" + str(self.services["gps"].uart)
@@ -819,6 +840,9 @@ class Run:
             if "gps" in st:
                 self.services["gps"].set(**st["gps"])
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "modem" in st:
+                self.services["modem"].set(**st["modem"])
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "modbus" in st:
                 m = dict(st["modbus"])
                 self.services["modbus"].set(m.pop("device"), m)
@@ -856,6 +880,7 @@ class Run:
                         "ble": getattr(self.services.get("ble"), "events", []),
                         "modbus": getattr(self.services.get("modbus"), "events", []),
                         "gps": getattr(self.services.get("gps"), "events", []),
+                        "modem": getattr(self.services.get("modem"), "events", []),
                         "can": getattr(self.services.get("can"), "frames", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e or "dac" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
@@ -1045,6 +1070,8 @@ def _describe(st: dict) -> str:
             return "ble " + " ".join(f"{k}" if v is True else f"{k} /{v}/" for k, v in e["ble"].items())
         if "gps" in e:
             return "gps received /" + e["gps"]["received"] + "/"
+        if "modem" in e:
+            return "modem " + " ".join(f"{k} /{v}/" for k, v in e["modem"].items())
         if "modbus" in e:
             return "modbus " + " ".join(f"{k} {v}" for k, v in e["modbus"].items())
         if "can" in e:
@@ -1057,6 +1084,8 @@ def _describe(st: dict) -> str:
         return f"file {st['file']['device']}:{st['file']['path']} ({len(st['file']['data'])} bytes)"
     if "gps" in st:
         return "gps " + ", ".join(f"{k}={v}" for k, v in st["gps"].items())
+    if "modem" in st:
+        return "modem " + ", ".join(f"{k}={v}" for k, v in st["modem"].items())
     if "modbus" in st:
         m = st["modbus"]
         return f"modbus {m['device']} " + ", ".join(f"{t}[{b['start']}..]={b['values']}" for t, b in m.items() if t != "device")
@@ -1159,6 +1188,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                                    **({"modbus": r.services["modbus"].events[-30:],
                                        "modbus_wire": [" ".join(w) for w in r.services["modbus"].wire[-40:]]}
                                       if "modbus" in r.services else {}),
+                                   **({"modem": r.services["modem"].events[-60:]} if "modem" in r.services else {}),
                                    **({"ble": r.services["ble"].events[-30:],
                                        "ble_hci_commands": [f"{t} {op:04x}" for t, op in r.services["ble"].commands[-40:]]}
                                       if "ble" in r.services else {})}}

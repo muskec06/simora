@@ -242,6 +242,61 @@
             }
           },
           "description": "an NMEA GPS receiver on a UART (S2-33): sends GGA and RMC sentences, logs what the firmware sends"
+        },
+        "modem": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uart"
+          ],
+          "description": "a Quectel LTE modem on a UART (S3-11): AT commands, SIM, registration, PDP, TCP sockets to the scenario's services (docs/modem.md)",
+          "properties": {
+            "uart": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6,
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode)"
+            },
+            "family": {
+              "enum": [
+                "eg91xn",
+                "ec200u"
+              ],
+              "description": "eg91xn (EG915N, EC200N/A; default) or ec200u (EC200U, EG915U)"
+            },
+            "sim": {
+              "enum": [
+                "ready",
+                "absent",
+                "pin"
+              ]
+            },
+            "pin": {
+              "type": "string"
+            },
+            "network": {
+              "enum": [
+                "home",
+                "roaming",
+                "denied",
+                "none"
+              ]
+            },
+            "register_s": {
+              "type": "number",
+              "minimum": 0,
+              "description": "virtual seconds from power-up or a network return to registration (default 2)"
+            },
+            "csq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            },
+            "apn": {
+              "type": "string",
+              "description": "the APN the network accepts (default: any)"
+            }
+          }
         }
       }
     }
@@ -330,6 +385,9 @@
             },
             {
               "$ref": "#/$defs/expect_can"
+            },
+            {
+              "$ref": "#/$defs/expect_modem"
             }
           ]
         },
@@ -428,8 +486,15 @@
                 },
                 "send": {
                   "oneOf": [
-                    {"type": "string"},
-                    {"type": "array", "items": {"type": "string"}}
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   ],
                   "description": "text message(s) the host sends after the handshake, in order"
                 },
@@ -606,6 +671,41 @@
             }
           },
           "description": "move the simulated GPS receiver"
+        },
+        "modem": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "sim": {
+              "enum": [
+                "ready",
+                "absent",
+                "pin"
+              ]
+            },
+            "network": {
+              "enum": [
+                "home",
+                "roaming",
+                "denied",
+                "none"
+              ]
+            },
+            "csq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            },
+            "register_s": {
+              "type": "number",
+              "minimum": 0
+            },
+            "apn": {
+              "type": "string"
+            }
+          },
+          "description": "change the modem's SIM, network or signal (network none: coverage lost)"
         }
       },
       "anyOf": [
@@ -1455,6 +1555,40 @@
             "received": {
               "type": "string",
               "description": "regex: a line the firmware sent to the GPS"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_modem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modem"
+      ],
+      "properties": {
+        "modem": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "sent": {
+              "type": "string",
+              "description": "regex: an AT command line the firmware sent"
+            },
+            "urc": {
+              "type": "string",
+              "description": "regex: a URC the modem reported"
+            },
+            "net": {
+              "type": "string",
+              "description": "regex: a network event (socket connected, bytes sent, PDP active)"
             }
           }
         },
