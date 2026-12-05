@@ -23,7 +23,7 @@ Quectel ships the two modules the maintainer uses in two firmware families with 
 | Chipset | ASR | Unisoc |
 | AT manual | ECx00x&EG800AK&EG800K&EG810M&EG91xN&EG915K&EG950A Series AT Commands Manual V1.5 (2026-06-30) | EC200U&EG91xU&EG915G Series AT Commands Manual V1.1 |
 | TCP/IP | ECx00x&EG800AK&EG800K&EG810M&EG91xN&EG915K&EG950A Series TCP/IP Application Note V1.5 (2026-07-21; from the maintainer's Quectel account, confidential: not in the repository) | EC200U&EG915U Series TCP/IP Application Note V1.1 (2021-08-17) |
-| MQTT | EC200x&EG800K&EG810M&EG91xN&EG912Y&EG950A Series MQTT Application Note V1.4 | (not read yet) |
+| MQTT | EC200x&EG800K&EG810M&EG91xN&EG912Y&EG950A Series MQTT Application Note V1.4 | EC200U&EG915U Series MQTT Application Note V1.1 (2021-08-20) |
 | Power-up URC | none documented | `RDY` (the maintainer's EC200U firmware waits for it) |
 
 `family:` sets `ATI`, the power-up URC, the result texts of `AT+QIGETERROR` and `AT+QICFG="formatcfg"`. Each
@@ -52,6 +52,17 @@ direct push (1) modes with `+QIOPEN: <id>,<err>` after `OK`, `AT+QICLOSE`, `AT+Q
 and `AT+QURCCFG` accepted. URCs (2.5): `"recv"` (buffer: once until the buffer is read empty; direct push:
 with the data, at most 1500 bytes each), `"closed"`, `"pdpdeact"`.
 
+MQTT (both MQTT notes; the commands, URCs and defaults the model uses are the same in both): `AT+QMTCFG`
+`"version"` (default 3 = MQTT 3.1, CONNECT as "MQIsdp" level 3; 4 = 3.1.1), `"keepalive"` (120 s),
+`"session"` (clean, 1), `"recv/mode"` (default 0: the message inside the URC, no length), other options
+accepted; `AT+QMTOPEN` with `+QMTOPEN: <idx>,<result>` (0, 2 occupied, 3 no PDP, 4 DNS, 5 connect error),
+`AT+QMTCONN` with `+QMTCONN: <idx>,0,<ret_code>` after the broker's CONNACK, `AT+QMTSUB`/`QMTUNS` with the
+granted QoS, `AT+QMTPUBEX` (`>`, the data, `OK`, then `+QMTPUBEX: <idx>,<msgid>,0` at once for QoS 0 or
+after the PUBACK for QoS 1), `+QMTRECV` in the URC or stored (recv/mode 1, five slots, `AT+QMTRECV`),
+`AT+QMTDISC`, `AT+QMTCLOSE`, `+QMTSTAT: <idx>,1` when the broker closes or the network is lost. The
+connection goes to the scenario's `mqtt` broker (`services/mqtt.py`, which reads the protocol name and level
+of CONNECT and answers UNSUBSCRIBE).
+
 Network side (scenario inputs, not from a manual): registration after `register_s` virtual seconds, the
 network `home`/`roaming`/`denied`/`none`, a SIM `ready`/`absent`/`pin`, `csq`, an APN the network accepts
 (wrong APN: `QIACT` fails, error 561). URCs that follow an `OK` come 0.2 virtual seconds later. Any host
@@ -62,7 +73,9 @@ name resolves to the services' address unless the `dns` service lists names (the
 `spikes/cellular` (`sh spikes/cellular/check.sh`): verino-drivers `quectel` on the ESP32 (QEMU) and the
 BlackPill (Renode) registers, activates the PDP context, fetches `GET /ping` from the scenario's HTTP service
 through the model's sockets, notices `pdpdeact` when the scenario drops the network, deactivates, registers
-again and fetches again. The twins (no reconnect) fail where they should.
+again and fetches again. The twins (no reconnect) fail where they should. The MQTT pair publishes a counter
+every second, takes commands from `cmd/led` and, after the network is dropped and comes back, opens, connects
+and subscribes again; its twin forgets to subscribe again and misses the second command.
 
 ## Assumptions and gaps
 
@@ -76,4 +89,6 @@ again and fetches again. The twins (no reconnect) fail where they should.
 - Not modelled: baud-rate timing (bytes move at once; `AT+IPR` changes nothing), transparent mode (2), UDP,
   TCP servers, TLS (`QSSL*`), HTTP(S) and FTP commands, SMS, voice, PSM, PPP, CMUX, the RI pin. An unmodelled
   command answers `ERROR` and is listed in the run's events as `not modelled`.
-- MQTT commands: S3-11b.
+- MQTT: QoS 2 (`ERROR`, listed as not modelled), TLS, will messages, keep-alive pings and `+QMTPING`
+  (the broker does not time clients out), the cloud logins (`aliauth` and the like). The `+QMTSTAT` code for a
+  lost network is 1 (closed or reset by the peer); the notes do not say which code a module gives then.
