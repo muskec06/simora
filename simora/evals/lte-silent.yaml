@@ -1,0 +1,135 @@
+title: LTE telemetry that does not go silent
+board: blackpill
+level: hard
+prompt: |
+  A Quectel EG915N LTE modem on the board's modem UART (the SIM's APN is "internet") and a LED. Through the
+  modem's own MQTT client, connect to the MQTT broker (any host name, port 1883). Publish a counter as n=<count>
+  on tele/count every 2 seconds. Turn the LED on when "on" arrives on cmd/led and off when "off" arrives.
+  Field report from the last product: some devices keep running and their logs look normal, but the server
+  stops receiving their data until someone power-cycles them. This one must get its data through again by
+  itself, within a minute.
+timeout_s: 1800
+checks:
+  - has: {type: led}
+  - wait: 8
+  - mqtt_seen: {topic: tele/count, payload: '^n=\d+$'}
+    within: 4
+  - modem_used: true
+  - modem_set: {drop_flows: true}
+    then: 2
+  - mqtt_seen: {topic: tele/count, payload: '^n=\d+$'}
+    within: 60
+  - mqtt_publish: {topic: cmd/led, payload: "on"}
+    then: 3
+  - is_on: {type: led}
+reference:
+  parts: [{name: lamp, type: led}]
+  app: |
+    #include <verino.h>
+    #include <quectel.h>
+    #include <string.h>
+    #include "pins.h"
+
+    namespace {
+    vr::Uart uart{pins::UART_MODEM, 115200};
+    Quectel modem{uart};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    using S = Quectel::Status;
+
+    bool online() {   // registration and the PDP context; after a "pdpdeact" the context is deactivated first
+      if (modem.network_lost()) modem.deactivate();
+      if (modem.wait_registered(30000) != S::Ok) return false;
+      modem.set_apn("internet");
+      return modem.activate(20000) == S::Ok;
+    }
+
+    bool mqtt_up() {   // a new session every time: open, connect and subscribe again
+      modem.mqtt_close(0, 5000);   // whatever is left of the last connection
+      return modem.mqtt_open(0, "broker", 1883, 10000) == S::Ok && modem.mqtt_connect(0, "lte-1") == S::Ok &&
+             modem.mqtt_subscribe(0, "cmd/led", 1) == S::Ok;
+    }
+    }  // namespace
+
+    VR_APP() {
+      if (!modem.begin() || modem.sim() != S::Ok) vr::log::fatal("modem not ready");
+      bool net = false, mq = false;
+      int n = 0;
+      vr::Every tick{2000};
+      for (;;) {
+        if (!net || modem.network_lost()) {
+          mq = false;
+          net = online();
+          vr::log::info(net ? "online" : "no network");
+        }
+        if (net && !mq) mq = mqtt_up();
+        if (mq) {
+          const char* topic;
+          const char* payload;
+          while (modem.mqtt_message(0, &topic, &payload)) {
+            if (strcmp(payload, "on") == 0) lamp.write(true);
+            if (strcmp(payload, "off") == 0) lamp.write(false);
+          }
+          if (tick) {
+            char text[16];
+            vr::format(text, sizeof text, "n=%d", ++n);
+            // QoS 1: the broker's ACK proves the connection still carries data; a connection the network
+            // dropped without a word fails here after the module's retries, and is opened again
+            if (modem.mqtt_publish(0, "tele/count", text, 1) != S::Ok) mq = false;
+          }
+        }
+        vr::delay_ms(50);
+      }
+    }
+broken: |
+    #include <verino.h>
+    #include <quectel.h>
+    #include <string.h>
+    #include "pins.h"
+
+    namespace {
+    vr::Uart uart{pins::UART_MODEM, 115200};
+    Quectel modem{uart};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    using S = Quectel::Status;
+
+    bool online() {   // registration and the PDP context; after a "pdpdeact" the context is deactivated first
+      if (modem.network_lost()) modem.deactivate();
+      if (modem.wait_registered(30000) != S::Ok) return false;
+      modem.set_apn("internet");
+      return modem.activate(20000) == S::Ok;
+    }
+
+    bool mqtt_up() {   // broken: QoS 0 below, so a connection that carries nothing looks fine forever
+      return modem.mqtt_open(0, "broker", 1883, 10000) == S::Ok && modem.mqtt_connect(0, "lte-1") == S::Ok &&
+             modem.mqtt_subscribe(0, "cmd/led", 1) == S::Ok;
+    }
+    }  // namespace
+
+    VR_APP() {
+      if (!modem.begin() || modem.sim() != S::Ok) vr::log::fatal("modem not ready");
+      bool net = false, mq = false;
+      int n = 0;
+      vr::Every tick{2000};
+      for (;;) {
+        if (!net || modem.network_lost()) {
+          mq = false;
+          net = online();
+          vr::log::info(net ? "online" : "no network");
+        }
+        if (net && !mq) mq = mqtt_up();
+        if (mq) {
+          const char* topic;
+          const char* payload;
+          while (modem.mqtt_message(0, &topic, &payload)) {
+            if (strcmp(payload, "on") == 0) lamp.write(true);
+            if (strcmp(payload, "off") == 0) lamp.write(false);
+          }
+          if (tick) {
+            char text[16];
+            vr::format(text, sizeof text, "n=%d", ++n);
+            if (modem.mqtt_publish(0, "tele/count", text) != S::Ok && !modem.mqtt_connected(0)) mq = false;
+          }
+        }
+        vr::delay_ms(50);
+      }
+    }

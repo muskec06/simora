@@ -479,9 +479,11 @@ class LiveSession:
 
     def modem(self, **kw):
         """The mobile network around the LTE modem: network home/roaming/denied/none, sim ready/absent, csq."""
-        bad = set(kw) - {"network", "sim", "csq"}
+        bad = set(kw) - {"network", "sim", "csq", "drop_flows"}
         if bad:
-            raise ValueError(f"modem: unknown field {sorted(bad)[0]!r} (network, sim, csq)")
+            raise ValueError(f"modem: unknown field {sorted(bad)[0]!r} (network, sim, csq, drop_flows)")
+        if "drop_flows" in kw and kw["drop_flows"] is not True:
+            raise ValueError("modem: drop_flows is true or left out")
         if kw.get("network", "home") not in ("home", "roaming", "denied", "none") or kw.get("sim", "ready") not in ("ready", "absent"):
             raise ValueError("modem: network home/roaming/denied/none, sim ready/absent")
         if "csq" in kw and not (0 <= int(kw["csq"]) <= 31 or int(kw["csq"]) == 99):

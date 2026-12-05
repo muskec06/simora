@@ -329,3 +329,64 @@ def test_mqtt_open_results_and_network_loss():
     m.at("AT+QIDEACT=1")
     m.at('AT+QMTOPEN=1,"b",1883')
     assert "+QMTOPEN: 1,3" in m.run(1.6)                         # no PDP context
+
+
+def test_dropped_flows_are_silent_for_qos0_and_time_out_for_qos1():
+    m, broker = mqtt_online()
+    m.at('AT+QMTOPEN=0,"b",1883')
+    m.run(0.5)
+    m.at('AT+QMTCONN=0,"dev"')
+    settle(m, 0.7, "+QMTCONN")
+    n_before = len(broker.messages)
+    m.set(drop_flows=True)
+    m.at('AT+QMTPUBEX=0,0,0,0,"t",1')
+    m.on_bytes(b"x")
+    out = m.run(2.0)
+    assert "+QMTPUBEX: 0,0,0" in out                         # QoS 0: "sent", nothing arrives, nothing is said
+    threading.Event().wait(0.1)
+    assert len(broker.messages) == n_before
+    m.at('AT+QMTPUBEX=0,9,1,0,"t",1')
+    m.on_bytes(b"y")
+    t0 = m.t
+    assert "+QMTPUBEX: 0,9" not in m.run(t0 + 19.5, step=0.5)
+    out = m.run(t0 + 20.5, step=0.5)
+    assert "+QMTPUBEX: 0,9,2" in out and "+QMTPUBEX: 0,9,1" not in out   # 5 s x (1 + 3 retries), notice off
+    assert m.at("AT+QMTCONN?") == "\r\n+QMTCONN: 0,3\r\n\r\nOK\r\n"      # the module still calls it connected
+    assert m.at('AT+QMTOPEN=1,"b",1883') == "\r\nOK\r\n"                 # a new connection works
+    assert "+QMTOPEN: 1,0" in m.run(t0 + 21.0)
+
+
+def test_dropped_flow_keepalive_ends_in_qmtstat_2():
+    m, broker = mqtt_online()
+    m.at('AT+QMTCFG="keepalive",0,10')
+    m.at('AT+QMTCFG="timeout",0,2,1,1')
+    assert m.at('AT+QMTCFG="timeout",0') == '\r\n+QMTCFG: "timeout",2,1,1\r\n\r\nOK\r\n'
+    m.at('AT+QMTOPEN=0,"b",1883')
+    m.run(0.5)
+    m.at('AT+QMTCONN=0,"dev"')
+    settle(m, 0.7, "+QMTCONN")
+    t0 = m.t
+    m.set(drop_flows=True)
+    out = m.run(t0 + 11.0, step=0.25)                          # no packet for 10 s: PINGREQ, 2 s, given up
+    assert "+QMTSTAT: 0,2" not in out
+    out = m.run(t0 + 13.0, step=0.25)
+    assert "\r\n+QMTSTAT: 0,2\r\n" in out
+    assert m.at("AT+QMTCONN?") == "\r\nOK\r\n"
+
+
+def test_dropped_tcp_socket_shows_unacked_bytes():
+    m, srv = online()
+    m.at('AT+QIOPEN=1,0,"TCP","x",80,0,0')
+    m.run(0.5)
+    m.at("AT+QISEND=0,2")
+    m.on_bytes(b"ab")
+    wait_rx(m, 0, 5)
+    m.run(0.6)
+    m.at("AT+QIRD=0,100")
+    m.set(drop_flows=True)
+    m.at("AT+QISEND=0,3")
+    m.on_bytes(b"cde")
+    assert m.at("AT+QISEND=0,0") == "\r\n+QISEND: 5,2,3\r\n\r\nOK\r\n"   # 3 bytes never acknowledged
+    threading.Event().wait(0.1)
+    assert bytes(srv.got) == b"ab"
+    assert '+QISTATE: 0,"TCP","x",80,0,2' in m.at("AT+QISTATE")         # still "connected"

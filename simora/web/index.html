@@ -460,7 +460,8 @@ footer .right { margin-left: auto; }
             <option value="none">No coverage</option><option value="denied">Registration denied</option></select>
           <label>Signal <input id="modemCsq" type="number" min="0" max="31" value="20" style="width:4em"></label>
           <select id="modemSim"><option value="ready">SIM in</option><option value="absent">SIM removed</option></select>
-          <button class="btn" id="modemSet">Apply</button></div>
+          <button class="btn" id="modemSet">Apply</button>
+          <button class="btn" id="modemDrop" title="The carrier's NAT forgets the open connections: they carry nothing and the modem does not say so">Drop connections</button></div>
         <div class="empty none" id="netNone">This app uses no network or bus service. MQTT, HTTP, BLE, CAN, Modbus, GPS and LTE controls appear here when the app needs them.</div>
       </div>
       <div class="dock-body pagepane hidden" data-pane="page">
@@ -1135,7 +1136,7 @@ function renderEvents(reset) {
         : `Modbus ${m.device} ${m.kind} ${m.table}[${m.addr}]` + (m.values ? ` = ${m.values.join(" ")}` : ` × ${m.count}`);
         if (m.kind === "exception" || m.kind === "crc") cls = "W"; }
     else if (m.t === "gps") txt = m.kind === "user_move" ? `GPS you → ${m.lat ?? ""} ${m.lon ?? ""}` : `GPS ${m.kind === "rx" ? "device →" : "→ device"} ${m.text ?? ""}`;
-    else if (m.t === "modem") { txt = m.kind === "user_set" ? "LTE you → " + ["network", "sim", "csq"].filter(k => k in m).map(k => `${k} ${m[k]}`).join(", ")
+    else if (m.t === "modem") { txt = m.kind === "user_set" ? "LTE you → " + (m.drop_flows ? "drop the open connections" : ["network", "sim", "csq"].filter(k => k in m).map(k => `${k} ${m[k]}`).join(", "))
         : m.kind === "urc" ? `LTE modem → ${m.text}` : `LTE ${m.text}`;
         if (m.kind === "note") cls = "W"; }
     else if (m.t === "error") { txt = m.error; cls = "E"; }
@@ -1682,6 +1683,7 @@ $("mbSet").onclick = () => {
   if (!values.length || values.some(Number.isNaN)) return;
   send({ t: "modbus", device: $("mbDevice").value, table: $("mbTable").value, start: +$("mbStart").value || 0, values });
 };
+$("modemDrop").onclick = () => send({ t: "modem", drop_flows: true });
 $("modemSet").onclick = () => {
   const csq = parseInt($("modemCsq").value, 10);
   send({ t: "modem", network: $("modemNet").value, sim: $("modemSim").value, ...(Number.isNaN(csq) ? {} : { csq }) });

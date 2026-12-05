@@ -13,6 +13,8 @@ Scenario:
     steps:
       - modem: {network: none}     # coverage lost: registration searching, PDP deactivated, sockets closed
       - modem: {network: home}
+      - modem: {drop_flows: true}  # the carrier's NAT forgets every open connection: they stay "open" in the
+                                   # module but carry nothing, without a URC; new connections work
       - expect: {modem: {sent: 'AT\\+QIOPEN'}}     # a command line from the firmware matching this
 
 Sources (docs/modem.md): the EG91xN AT Commands Manual V1.5 for the general commands and the factory defaults
@@ -74,6 +76,8 @@ class Sock:
         self.state = 1            # QISTATE: 1 opening, 2 connected, 4 closing
         self.rx = bytearray()
         self.total_rx = self.read_rx = self.total_tx = 0
+        self.acked = 0            # bytes the peer acknowledged (AT+QISEND=<id>,0)
+        self.dead = False         # drop_flows: nothing goes through any more and nothing says so
         self.notified = False     # buffer mode: a recv URC is out and the buffer has not been emptied since
 
 
@@ -101,11 +105,17 @@ class MqttClient:
         conn.settimeout(None)
         self.connecting = self.connected = self.lost = False
         self.closing = False
+        self.dead = False         # drop_flows: packets vanish both ways
+        self.last_tx = 0.0        # virtual time of the last packet sent (MQTT keep-alive counts from it)
+        self.waiting = []         # dead: [kind, msgid, deadline, retries left, tries] for QoS 1 packets
+        self.ping_due = None      # dead: when the unanswered PINGREQ times out
         self.inbox = []
         self.store = [None] * 5   # recv/mode 1: up to 5 messages (note 3.3.9)
         threading.Thread(target=self._reader, daemon=True).start()
 
     def _send(self, data: bytes):
+        if self.dead:
+            return
         try:
             self.conn.sendall(data)
         except OSError:
@@ -164,6 +174,8 @@ class MqttClient:
                     if len(buf) < i + 1 + n:
                         break
                     first, body, buf = buf[0], buf[i + 1:i + 1 + n], buf[i + 1 + n:]
+                    if self.dead:
+                        continue
                     with self.lock:
                         kind = first >> 4
                         self.inbox.append((kind, (first & 0x0F, body) if kind == 3 else body))
@@ -237,9 +249,18 @@ class QuectelModem(SerialLink):
     def set(self, **kw):
         """Scenario steps and the live page: change the SIM, the network or the signal."""
         with self.lock:
-            bad = set(kw) - {"sim", "network", "csq", "register_s", "apn"}
+            bad = set(kw) - {"sim", "network", "csq", "register_s", "apn", "drop_flows"}
             if bad:
-                raise ValueError(f"modem: unknown field {sorted(bad)[0]!r} (sim, network, csq, register_s, apn)")
+                raise ValueError(f"modem: unknown field {sorted(bad)[0]!r} (sim, network, csq, register_s, apn, drop_flows)")
+            if kw.pop("drop_flows", False):
+                n = 0
+                for s in self.sockets.values():
+                    s.dead, n = True, n + 1
+                for c in self.mqtt.values():
+                    c.dead, n = True, n + 1
+                self.log("net", f"the network dropped {n} open connection(s) without telling the module")
+                if not kw:
+                    return
             was = self.cfg["network"]
             self.cfg.update(kw)
             self.log("net", ", ".join(f"{k}={v}" for k, v in kw.items()))
@@ -329,12 +350,15 @@ class QuectelModem(SerialLink):
         if sock.state != 2 or not sock.conn:
             self._error(qi=567)
             return
-        try:
-            sock.conn.sendall(data)
-        except OSError:
-            self._error(qi=558)
-            return
+        if not sock.dead:
+            try:
+                sock.conn.sendall(data)
+            except OSError:
+                self._error(qi=558)
+                return
         sock.total_tx += len(data)
+        if not sock.dead:
+            sock.acked = sock.total_tx
         self.log("net", f"socket {sock.cid} sent {len(data)} bytes")
         self._out("SEND OK")
 
@@ -582,13 +606,15 @@ class QuectelModem(SerialLink):
                 chunk = conn.recv(4096)
                 if not chunk:
                     break
+                if s.dead:
+                    continue
                 with self.lock:
                     s.rx += chunk
                     s.total_rx += len(chunk)
         except OSError:
             pass
         with self.lock:
-            if self.sockets.get(s.cid) is s and s.state == 2:
+            if self.sockets.get(s.cid) is s and s.state == 2 and not s.dead:
                 s.state = 4
                 s.closed_by_peer = True
 
@@ -630,7 +656,7 @@ class QuectelModem(SerialLink):
         if length == 0:
             if not s:
                 return self._error(qi=552)
-            self._out(f"+QISEND: {s.total_tx},{s.total_tx},0")
+            self._out(f"+QISEND: {s.total_tx},{s.acked},{s.total_tx - s.acked}")
             return self._ok()
         if not s or s.state != 2 or (length is not None and not 0 < length <= MAX_SEND):
             return self._error(qi=567 if s else 552)
@@ -681,7 +707,8 @@ class QuectelModem(SerialLink):
 
     # --- MQTT (EG91xN MQTT Application Note V1.4, EC200U&EG915U MQTT Application Note V1.1) ---
     def _cfg(self, idx: int) -> dict:
-        return self.mqtt_cfg.setdefault(idx, {"version": 3, "keepalive": 120, "session": 1, "recv/mode": [0, 0]})
+        return self.mqtt_cfg.setdefault(idx, {"version": 3, "keepalive": 120, "session": 1, "recv/mode": [0, 0],
+                                              "timeout": [5, 3, 0]})   # note 3.3.1 defaults
 
     def _idx(self, a, i=0):
         try:
@@ -693,7 +720,7 @@ class QuectelModem(SerialLink):
     def _at_QMTCFG(self, a, q, w):
         key = a[0].lower() if a else ""
         idx = self._idx(a, 1)
-        if key not in ("version", "keepalive", "session", "recv/mode"):
+        if key not in ("version", "keepalive", "session", "recv/mode", "timeout"):
             return self._ok()     # other options (ssl, will, aliauth, timeout, ...) are accepted, not modelled
         if idx is None:
             return self._error()
@@ -715,6 +742,8 @@ class QuectelModem(SerialLink):
             cfg["keepalive"] = nums[0]
         elif key == "session" and nums[0] in (0, 1):
             cfg["session"] = nums[0]
+        elif key == "timeout" and 1 <= nums[0] <= 60 and len(nums) == 3 and 0 <= nums[1] <= 10 and nums[2] in (0, 1):
+            cfg["timeout"] = nums
         elif key == "recv/mode" and nums[0] in (0, 1):
             cfg["recv/mode"] = [nums[0], nums[1] if len(nums) > 1 else cfg["recv/mode"][1]]
         else:
@@ -798,6 +827,7 @@ class QuectelModem(SerialLink):
         if c is None or not c.connected or not pairs or not 1 <= msgid <= 65535:
             return self._error()
         c.subscribe(msgid, pairs)
+        self._sent(idx, c, "QMTSUB", msgid)
         self._ok()
 
     def _at_QMTUNS(self, a, q, w):
@@ -810,6 +840,7 @@ class QuectelModem(SerialLink):
         if c is None or not c.connected or len(a) < 3:
             return self._error()
         c.unsubscribe(msgid, a[2:])
+        self._sent(idx, c, "QMTUNS", msgid)
         self._ok()
 
     def _at_QMTPUBEX(self, a, q, w):
@@ -827,11 +858,43 @@ class QuectelModem(SerialLink):
 
         def finish(data):
             c.publish(msgid, qos, retain, topic, data)
+            self._sent(idx, c, "QMTPUBEX" if qos else None, msgid)
             self.log("net", f"MQTT {idx} PUBLISH {topic} ({len(data)} bytes, QoS {qos})")
             self._ok()
             if qos == 0:          # no ACK for QoS 0 (note 3.3.8)
                 self.pending.append((self.vt + LATENCY_S, lambda: self._urc(f"+QMTPUBEX: {idx},{msgid},0")))
         self._ask_data(finish, length, False)
+
+    def _sent(self, idx, c, ack_kind, msgid):
+        """A packet left: the keep-alive restarts; on a dead connection a packet that needs an ACK starts its
+        timeout (pkt_timeout, retry_times: note 3.3.1)."""
+        c.last_tx = self.vt
+        if c.dead and ack_kind:
+            pkt, retries, _ = self._cfg(idx)["timeout"]
+            c.waiting.append([ack_kind, msgid, self.vt + pkt, retries, 0])
+
+    def _dead_client(self, idx, c) -> bool:
+        """Timeouts on a connection the network dropped; True when the module gives the connection up."""
+        pkt, _, notice = self._cfg(idx)["timeout"]
+        for w in list(c.waiting):
+            kind, msgid, deadline, left, tries = w
+            if self.vt < deadline:
+                continue
+            if left > 0:            # resend (nothing arrives anyway)
+                w[2], w[3], w[4] = deadline + pkt, left - 1, tries + 1
+                if notice:
+                    self._urc(f"+{kind}: {idx},{msgid},1,{tries + 1}")
+            else:
+                c.waiting.remove(w)
+                self._urc(f"+{kind}: {idx},{msgid},2")
+        keepalive = self._cfg(idx)["keepalive"]
+        if keepalive and c.ping_due is None and self.vt - c.last_tx >= keepalive:
+            c.ping_due, c.last_tx = self.vt + pkt, self.vt     # PINGREQ sent, no PINGRESP will come
+            self.log("net", f"MQTT {idx} PINGREQ (no answer: the connection was dropped)")
+        if c.ping_due is not None and self.vt >= c.ping_due:
+            self._urc(f"+QMTSTAT: {idx},2")                   # PINGREQ timed out (note table 4)
+            return True
+        return False
 
     def _recv_line(self, idx, msgid, topic, payload: bytes) -> str:
         text = payload.decode(errors="replace")
@@ -915,6 +978,10 @@ class QuectelModem(SerialLink):
                     s.closed_by_peer = False
                     self._urc(f'+QIURC: "closed",{s.cid}')
             for idx, c in list(self.mqtt.items()):
+                if c.dead and self._dead_client(idx, c):
+                    c.close()
+                    del self.mqtt[idx]
+                    continue
                 for pkt in c.take():
                     self._mqtt_packet(idx, c, pkt)
                 if c.lost:

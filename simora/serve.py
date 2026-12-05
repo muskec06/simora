@@ -37,7 +37,7 @@ def _handle_client_message(sess: LiveSession, raw: str):
         elif t == "can":
             sess.can(m["frame"])
         elif t == "modem":
-            sess.modem(**{k: m[k] for k in ("network", "sim", "csq") if k in m})
+            sess.modem(**{k: m[k] for k in ("network", "sim", "csq", "drop_flows") if k in m})
         elif t == "modbus":
             sess.modbus(m["device"], m["table"], m["start"], m["values"])
         elif t == "gps":

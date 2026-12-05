@@ -63,6 +63,16 @@ after the PUBACK for QoS 1), `+QMTRECV` in the URC or stored (recv/mode 1, five 
 connection goes to the scenario's `mqtt` broker (`services/mqtt.py`, which reads the protocol name and level
 of CONNECT and answers UNSUBSCRIBE).
 
+Dropped connections (`drop_flows: true`, the page's "Drop connections", `modem_set drop_flows`): the carrier's
+NAT or firewall forgets the open connections, a known field failure. The module is not told: every open socket
+and MQTT connection stays "connected" (`AT+QISTATE`, `AT+QMTCONN?`) but carries nothing either way; new
+connections work. What the module does then follows the notes: `AT+QISEND=<id>,0` shows the bytes that are
+never acknowledged; a QoS 1 publish, subscribe or unsubscribe fails with `<result>` 2 after `pkt_timeout` x (1 +
+`retry_times`) (`AT+QMTCFG="timeout"`, default 5 s and 3, resend notices only with `timeout_notice` 1); with no
+packet sent for `keep_alive_time` the module sends PINGREQ and, unanswered, reports `+QMTSTAT: <idx>,2`. A QoS 0
+publish every few seconds keeps the keep-alive from ever firing, so such a device never notices.
+Assumption: the PINGREQ is given up after one `pkt_timeout` (the notes give no figure).
+
 Network side (scenario inputs, not from a manual): registration after `register_s` virtual seconds, the
 network `home`/`roaming`/`denied`/`none`, a SIM `ready`/`absent`/`pin`, `csq`, an APN the network accepts
 (wrong APN: `QIACT` fails, error 561). URCs that follow an `OK` come 0.2 virtual seconds later. Any host
@@ -84,7 +94,8 @@ Verino's buses example gives the GPS on that board (ESP32 UART2 GPIO17/16, Black
 session gets `services.modem` (EG91xN, SIM ready, registered after 2 s, APN `internet`) with the MQTT broker and
 the HTTP stub, and the build base links verino-drivers `quectel`. The page's LTE box and the assistant's
 `modem_set` tool change the network (home, roaming, denied, none), the SIM and the signal; the network log shows
-the modem's URCs and what it did (the AT lines stay in the run's report). Eval task `lte-telemetry`
+the modem's URCs and what it did (the AT lines stay in the run's report). Eval tasks `lte-telemetry` and `lte-silent` (dropped connections; the field report names the symptom, not
+the cause; its twin publishes with QoS 0 and never notices). `lte-telemetry`
 (BlackPill, MQTT telemetry and a LED from MQTT, coverage lost and back; its twin does not subscribe again after
 the reconnect and fails the last check), checks `modem_set` and `modem_used`.
 

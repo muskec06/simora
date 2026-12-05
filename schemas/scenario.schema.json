@@ -703,6 +703,10 @@
             },
             "apn": {
               "type": "string"
+            },
+            "drop_flows": {
+              "const": true,
+              "description": "the carrier's NAT forgets every open connection: they carry nothing from now on and no URC says so; new connections work"
             }
           },
           "description": "change the modem's SIM, network or signal (network none: coverage lost)"

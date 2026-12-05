@@ -695,7 +695,8 @@ class Bench:
                              "LTE modem (Quectel EG915N): vr::Uart uart{pins::UART_MODEM, 115200}; Quectel modem{uart}; "
                              "(#include <quectel.h>, driver_api quectel). SIM ready, registers about 2 s after power-up, "
                              "APN \"internet\"; its TCP and MQTT clients reach the session's HTTP stub and MQTT broker "
-                             "(any host name, ports 80 and 1883). modem_set changes the network (none: coverage lost)."}}
+                             "(any host name, ports 80 and 1883). modem_set changes the network (none: coverage lost; "
+                             "drop_flows: the carrier drops the open connections without a word)."}}
 
     async def tool_list_models(self):
         from .model import catalog as model_catalog, load
@@ -905,9 +906,9 @@ class Bench:
         return [{"at_s": round(m["at_s"], 2), "client": m["client"], "topic": m["topic"], "payload": str(m["payload"])[:200]}
                 for m in broker.messages[-int(last):]]
 
-    async def tool_modem_set(self, network: str = "", sim: str = "", csq: int | None = None):
+    async def tool_modem_set(self, network: str = "", sim: str = "", csq: int | None = None, drop_flows: bool = False):
         """The mobile network around the LTE modem: home / roaming / denied / none (coverage lost), the SIM
-        (ready / absent), the signal (AT+CSQ 0..31)."""
+        (ready / absent), the signal (AT+CSQ 0..31), drop_flows (the carrier's NAT forgets the open connections)."""
         if not self.sess:
             return "error: no session running"
         if "modem" not in self.sess.run.services:
@@ -915,8 +916,10 @@ class Bench:
         kw = {k: v for k, v in (("network", network), ("sim", sim)) if v}
         if csq is not None:
             kw["csq"] = int(csq)
+        if drop_flows:
+            kw["drop_flows"] = True
         if not kw:
-            return "error: give network, sim or csq"
+            return "error: give network, sim, csq or drop_flows"
         self.sess.modem(**kw)
         return {"serial_next_2s": await self.wait_vt(2.0)}
 
