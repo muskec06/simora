@@ -52,6 +52,13 @@ network `home`/`roaming`/`denied`/`none`, a SIM `ready`/`absent`/`pin`, `csq`, a
 (wrong APN: `QIACT` fails, error 561). URCs that follow an `OK` come 0.2 virtual seconds later. Any host
 name resolves to the services' address unless the `dns` service lists names (then other names fail, 565).
 
+## Checked end to end
+
+`spikes/cellular` (`sh spikes/cellular/check.sh`): verino-drivers `quectel` on the ESP32 (QEMU) and the
+BlackPill (Renode) registers, activates the PDP context, fetches `GET /ping` from the scenario's HTTP service
+through the model's sockets, notices `pdpdeact` when the scenario drops the network, deactivates, registers
+again and fetches again. The twins (no reconnect) fail where they should.
+
 ## Assumptions and gaps
 
 - `AT+QISDE` default: the note gives none; the model echoes (1), because the EC200U firmware turns it off.

@@ -1,0 +1,24 @@
+# Quectel modem (Simora model) on UART2, verino-drivers quectel: online, HTTP over the module's TCP, coverage lost and back.
+# Build first: pio run -e blackpill_f411ce (in spikes/cellular)
+board:
+  name: blackpill-cellular
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 40s
+services:
+  http:
+    routes:
+      - {method: GET, path: /ping, body: "pong\n"}
+  modem: {uart: 2, family: eg91xn, apn: internet, register_s: 2}
+steps:
+  - expect: {uart: 'online, csq 20', within: 8s}
+  - expect: {uart: 'reply 1: HTTP/1\.\d 200', within: 5s}
+  - expect: {modem: {sent: '^AT\+QIRD=0,'}, new: false}
+  - modem: {network: none}
+  - expect: {uart: 'network lost, reconnecting', within: 5s}
+  - modem: {network: home}
+  - expect: {uart: 'online, csq 20', within: 10s}
+  - expect: {uart: 'reply \d+: HTTP/1\.\d 200', within: 5s}

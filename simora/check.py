@@ -216,7 +216,17 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("services.gps.uart: the Modbus service already uses that UART")
     if gps and board.get("engine") == "qemu" and gps["uart"] == 1 and "ble" in services:
         problems.append("services.gps.uart: UART1 carries the BLE controller; use UART2")
-    if set(services) - {"ble", "modbus", "can", "gps"} and not has_net:   # BLE, Modbus, GPS (UARTs) and CAN need no network
+    modem = services.get("modem")
+    if modem and board.get("engine") == "renode" and board.get("uart") in (f"usart{modem['uart']}", f"lpuart{modem['uart']}"):
+        problems.append(f"services.modem.uart: usart{modem['uart']} is the console (board.uart); use another USART")
+    if modem and board.get("engine") == "qemu" and modem["uart"] == 1 and "ble" in services:
+        problems.append("services.modem.uart: UART1 carries the BLE controller; use UART2")
+    for other in ("gps", "modbus"):
+        if modem and services.get(other) and services[other]["uart"] == modem["uart"]:
+            problems.append(f"services.modem.uart: the {other} service already uses that UART")
+    if modem:   # the modem's own TCP stack reaches the services: no board network needed
+        has_net = True
+    if set(services) - {"ble", "modbus", "can", "gps", "modem"} and not has_net:   # BLE, Modbus, GPS (UARTs) and CAN need no network
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
     from .pins import example, parse
