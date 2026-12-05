@@ -248,12 +248,42 @@ def _post(url: str, body: dict, headers: dict) -> dict:
         raise RuntimeError(f"model API answered {ex.code}: {ex.read()[:300].decode(errors='replace')}")
 
 
+
+def tools_for(hide=()) -> list:
+    """TOOLS without the parameters named "tool.param" in hide: an eval task that asks the model to find a
+    behaviour on its own (contact bounce) must not see a tool parameter that names it. The tool still takes the
+    parameter, so the task's checks can use it."""
+    if not hide:
+        return TOOLS
+    by = {}
+    for h in hide:
+        tool, _, param = h.partition(".")
+        by.setdefault(tool, set()).add(param)
+    names = {t["name"]: t for t in TOOLS}
+    for tool, params in by.items():
+        props = names.get(tool, {}).get("input_schema", {}).get("properties", {})
+        missing = params - set(props)
+        if tool not in names or missing:
+            raise ValueError(f"hide_params: no {tool}.{', '.join(sorted(missing)) or '?'} in the tools")
+    out = []
+    for t in TOOLS:
+        if t["name"] not in by:
+            out.append(t)
+            continue
+        sch = dict(t["input_schema"])
+        sch["properties"] = {k: v for k, v in sch["properties"].items() if k not in by[t["name"]]}
+        if "required" in sch:
+            sch["required"] = [r for r in sch["required"] if r not in by[t["name"]]]
+        out.append(dict(t, input_schema=sch))
+    return out
+
 class AnthropicModel:
     def __init__(self, key: str, model: str | None = None, url: str = API_URL):
         self.key, self.model, self.url = key, model or os.environ.get("SIMORA_MODEL", "claude-sonnet-5-5"), url
+        self.tools = TOOLS
 
     def __call__(self, messages: list) -> dict:
-        r = _post(self.url, {"model": self.model, "max_tokens": MAX_OUTPUT, "system": SYSTEM, "tools": TOOLS, "messages": messages},
+        r = _post(self.url, {"model": self.model, "max_tokens": MAX_OUTPUT, "system": SYSTEM, "tools": self.tools, "messages": messages},
                   {"x-api-key": self.key, "anthropic-version": "2023-06-01"})
         u = r.get("usage") or {}
         r["usage"] = {"input": u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0),
@@ -267,6 +297,7 @@ class OpenAIModel:
     reasoning_content is kept in a "reasoning" block and sent back with its turn (Kimi asks for it)."""
     def __init__(self, key: str, model: str, url: str, extra: dict | None = None):
         self.key, self.model, self.url, self.extra = key, model, url, extra or {}
+        self.tools = TOOLS
 
     @staticmethod
     def to_openai(messages: list) -> list:
@@ -320,7 +351,7 @@ class OpenAIModel:
 
     def __call__(self, messages: list) -> dict:
         tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
-                 for t in TOOLS]
+                 for t in self.tools]
         body = dict({"model": self.model, "max_tokens": MAX_OUTPUT, "messages": self.to_openai(messages), "tools": tools}, **self.extra)
         return self.from_openai(_post(self.url, body, {"Authorization": f"Bearer {self.key}"}))
 

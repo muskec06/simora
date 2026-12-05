@@ -5,6 +5,7 @@ prompt: |
   A push button (to GND) on a board pin and a LED. Count the presses: print "COUNT <n>" once on each press, and
   keep the LED on while the count is odd. It is an ordinary mechanical push button.
 timeout_s: 1200
+hide_params: [press.bounce_ms]   # the prompt does not name bounce; the tool list must not either
 checks:
   - has: {type: button}
   - has: {type: led}

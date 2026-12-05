@@ -117,6 +117,10 @@ def main(argv) -> int:
     work = Path(a.work).resolve()
     work.mkdir(parents=True, exist_ok=True)
     args = load_args(a.args)
+    if a.name == "build_and_run" and isinstance(args.get("app_cpp"), str):   # every build's source, for review
+        src = work / "sources"
+        src.mkdir(exist_ok=True)
+        (src / f"{len(list(src.glob('*.cpp'))) + 1:02d}-app.cpp").write_text(args["app_cpp"])
     t0 = time.monotonic()
     try:
         out = asyncio.run(call(a.name, dict(args), work))

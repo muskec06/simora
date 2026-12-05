@@ -411,6 +411,9 @@ async def run_task(task: dict, model, work: Path, pool) -> dict:
             built.update(board=board, app=app_cpp, parts=parts, web=web or {})
         return res
     bench.tool_build_and_run = tracked
+    if task.get("hide_params") and hasattr(model, "tools"):   # the model must find the behaviour on its own
+        from .agent import tools_for
+        model.tools = tools_for(task["hide_params"])
     agent = Agent(bench, model, rec)
     t0 = time.monotonic()
     prompt = task["prompt"].strip() + f"\n\nUse the {task['board']} board."
