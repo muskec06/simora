@@ -485,7 +485,8 @@ WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "hol
 BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
                   "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
                   "nucleo_g071rb": "nucleo_g071rb"}
-BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus"}
+BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus", "UART_MODEM": "buses"}
+BUS_PIN_FROM = {"UART_MODEM": "UART_GPS"}   # the LTE modem takes the UART that the buses example gives its GPS
 
 
 def bus_pins(board_id: str, files: dict, taken: dict) -> list:
@@ -500,10 +501,10 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
     out = []
     for name in wanted:
         src = root and folder and root / "examples" / BUS_PIN_NAMES[name] / "boards" / folder / "pins.h"
-        m = src and src.is_file() and re.search(rf"^constexpr vr::\w+ {name}\s*(?:=\s*([^;]+)|\{{([^}}]*)\}});.*$",
+        m = src and src.is_file() and re.search(rf"^constexpr vr::\w+ {BUS_PIN_FROM.get(name, name)}\s*(?:=\s*([^;]+)|\{{([^}}]*)\}});.*$",
                                                  src.read_text(), re.M)
         if not m:
-            raise ValueError(f"pins::{name}: the workbench has no {BUS_PIN_NAMES[name].upper() if name == 'CAN' else 'RS-485'} "
+            raise ValueError(f"pins::{name}: the workbench has no {dict(can='CAN', buses='modem UART').get(BUS_PIN_NAMES[name], 'RS-485')} "
                              f"pins for {BOARDS[board_id]['label']}; write them in app.cpp (vr::CanBus / vr::UartBus{{N, tx, rx}})")
         nums = [m.group(1)] if m.group(1) else m.group(2).split(",")[1:]   # a PinId, or a bus's tx and rx
         for e in nums:
@@ -513,7 +514,9 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
             if pid in taken:
                 raise ValueError(f"pins::{name} needs pin {pid}, which {taken[pid]} uses; move that part")
             taken[pid] = f"pins::{name}"
-        out.append(m.group(0) + "   // from Verino's " + BUS_PIN_NAMES[name] + " example")
+        line = m.group(0).replace(f" {BUS_PIN_FROM[name]}", f" {name}", 1) if name in BUS_PIN_FROM else m.group(0)
+        out.append(line + "   // from Verino's " + BUS_PIN_NAMES[name] + " example" +
+                   (f" ({BUS_PIN_FROM[name]})" if name in BUS_PIN_FROM else ""))
     return out
 
 
@@ -546,7 +549,28 @@ def wants_buses(board_id: str, files: dict) -> dict:
             raise ValueError("vr::modbus::Master: give its vr::Uart a vr::UartBus{N, tx, rx} in app.cpp, so the "
                              "workbench knows where to put the meter")
         out["modbus"] = {"uart": int(m.group(1)), "devices": {"meter": dict(WORKBENCH_METER)}}
+    if re.search(r"\bQuectel\s+\w+\s*[{(]", app):   # verino-drivers quectel: the workbench's LTE modem on its UART
+        m = re.search(r"UART_MODEM\s*\{\s*(\d+)", (files or {}).get("include/pins.h", "")) or \
+            (None if "pins::UART_MODEM" in app else re.search(r"UartBus\s*\{\s*(\d+)", app))
+        if not m and "pins::UART_MODEM" in app:
+            m = re.search(r"UART_GPS\{\s*(\d+)", (bus_pin_source(board_id) or ""))
+        if not m:
+            raise ValueError("Quectel modem: open its vr::Uart on pins::UART_MODEM (or a vr::UartBus{N, tx, rx}), so the "
+                             "workbench knows where to put the modem")
+        out["modem"] = dict(WORKBENCH_MODEM, uart=int(m.group(1)))
     return out
+
+
+# The modem the workbench puts on the app's UART: an EG915N (S3-11), SIM ready, registered 2 s after power-up,
+# APN "internet" (others are refused, as a real network would).
+WORKBENCH_MODEM = {"family": "eg91xn", "apn": "internet", "register_s": 2}
+
+
+def bus_pin_source(board_id: str) -> str | None:
+    from .hwcatalog import verino_dir
+    root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
+    f = root and folder and root / "examples" / "buses" / "boards" / folder / "pins.h"
+    return f.read_text() if f and f.is_file() else None
 
 
 def server_port(files: dict) -> int | None:
@@ -573,7 +597,7 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
                                if not g["type"].startswith("_")]
     spec = {"board": board, "firmware": str(firmware), "live": True}
     from .check import ETHERNET_MODELS
-    if network or any(p.get("model") in ETHERNET_MODELS for p in parts):   # broker and HTTP stub at 10.0.2.100
+    if network or "modem" in (buses or {}) or any(p.get("model") in ETHERNET_MODELS for p in parts):   # broker, HTTP stub
         spec["services"] = {"mqtt": {}, "http": {"routes": []}}   # the page sets the stub's answers
     if ble:
         spec.setdefault("services", {})["ble"] = {}
@@ -666,7 +690,12 @@ class Bench:
                     "modbus": "vr::modbus::Master over vr::Rs485{uart, pins::RS485_DE} on vr::Uart uart{pins::UART_RS485, 9600} "
                               "(pins.h has both when the app includes verino_modbus.h): "
                               "an energy meter answers as unit 1 (input 0 voltage 0.1 V, input 1 frequency 0.1 Hz, "
-                              "holding 16 sample period ms, coil 0 alarm); the user changes its registers"}}
+                              "holding 16 sample period ms, coil 0 alarm); the user changes its registers",
+                    "modem": BUS_PIN_BOARDS.get(board) and
+                             "LTE modem (Quectel EG915N): vr::Uart uart{pins::UART_MODEM, 115200}; Quectel modem{uart}; "
+                             "(#include <quectel.h>, driver_api quectel). SIM ready, registers about 2 s after power-up, "
+                             "APN \"internet\"; its TCP and MQTT clients reach the session's HTTP stub and MQTT broker "
+                             "(any host name, ports 80 and 1883). modem_set changes the network (none: coverage lost)."}}
 
     async def tool_list_models(self):
         from .model import catalog as model_catalog, load
@@ -875,6 +904,21 @@ class Bench:
             return "error: no MQTT broker in this session (the app starts no network)"
         return [{"at_s": round(m["at_s"], 2), "client": m["client"], "topic": m["topic"], "payload": str(m["payload"])[:200]}
                 for m in broker.messages[-int(last):]]
+
+    async def tool_modem_set(self, network: str = "", sim: str = "", csq: int | None = None):
+        """The mobile network around the LTE modem: home / roaming / denied / none (coverage lost), the SIM
+        (ready / absent), the signal (AT+CSQ 0..31)."""
+        if not self.sess:
+            return "error: no session running"
+        if "modem" not in self.sess.run.services:
+            return "error: no LTE modem in this session (the app has no Quectel object)"
+        kw = {k: v for k, v in (("network", network), ("sim", sim)) if v}
+        if csq is not None:
+            kw["csq"] = int(csq)
+        if not kw:
+            return "error: give network, sim or csq"
+        self.sess.modem(**kw)
+        return {"serial_next_2s": await self.wait_vt(2.0)}
 
     async def tool_modbus_set(self, table: str, start: int, values: list):
         if not self.sess:

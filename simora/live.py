@@ -203,7 +203,7 @@ class LiveSession:
             if g["type"] in gpioparts.IDLE:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
         self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = self._stub_n = 0
-        self._bus_n = {"can": 0, "modbus": 0, "gps": 0}   # industrial services' log positions
+        self._bus_n = {"can": 0, "modbus": 0, "gps": 0, "modem": 0}   # industrial services' log positions
         self._capture = None   # a running logic-analyzer capture (capture())
         self._probes = {}   # pin -> last meter reading sent (probe(); simora/probe.py)
         self._probe_t0 = 0.0   # start of the slice the meters average over
@@ -477,6 +477,17 @@ class LiveSession:
             raise ValueError(f"modbus table {table!r}: one of {', '.join(TABLES)}")
         self.inputs.put(("modbus", str(device), table, int(start), [int(v) for v in values]))
 
+    def modem(self, **kw):
+        """The mobile network around the LTE modem: network home/roaming/denied/none, sim ready/absent, csq."""
+        bad = set(kw) - {"network", "sim", "csq"}
+        if bad:
+            raise ValueError(f"modem: unknown field {sorted(bad)[0]!r} (network, sim, csq)")
+        if kw.get("network", "home") not in ("home", "roaming", "denied", "none") or kw.get("sim", "ready") not in ("ready", "absent"):
+            raise ValueError("modem: network home/roaming/denied/none, sim ready/absent")
+        if "csq" in kw and not (0 <= int(kw["csq"]) <= 31 or int(kw["csq"]) == 99):
+            raise ValueError("modem: csq 0..31 or 99")
+        self.inputs.put(("modem", dict(kw)))
+
     def gps(self, **fix):
         """Move the simulated GPS receiver (lat, lon, alt, sats; the next fix carries it)."""
         bad = set(fix) - {"lat", "lon", "alt", "sats"}
@@ -598,7 +609,7 @@ class LiveSession:
                     elif not c.write(a[1].encode()):
                         raise ValueError("BLE write: no phone connected, or the service is not ready")
                     self.emit({"t": "ble", "vt": round(r.vt, 3), "kind": "user_" + a[0], **({"data": a[1]} if a[1] else {})})
-                elif kind in ("can", "modbus", "gps") and kind not in r.services:
+                elif kind in ("can", "modbus", "gps", "modem") and kind not in r.services:
                     raise KeyError(f"no {kind} service in this session (add services.{kind} to the session file)")
                 elif kind == "can":
                     if not r.services["can"].send(a[0]):   # logged by the service: streamed with the bus traffic
@@ -610,6 +621,9 @@ class LiveSession:
                     r.services["modbus"].set(dev, {table: {"start": start, "values": values}})
                     self.emit({"t": "modbus", "vt": round(r.vt, 3), "kind": "user_set", "device": dev, "table": table,
                                "addr": start, "values": values})
+                elif kind == "modem":
+                    r.services["modem"].set(**a[0])
+                    self.emit({"t": "modem", "vt": round(r.vt, 3), "kind": "user_set", **a[0]})
                 elif kind == "gps":
                     r.services["gps"].set(**a[0])
                     self.emit({"t": "gps", "vt": round(r.vt, 3), "kind": "user_move", **a[0]})
@@ -772,12 +786,14 @@ class LiveSession:
             for e in evs[self._ble_n:]:
                 self.emit({"t": "ble", "vt": e["at_s"], **{k: v for k, v in e.items() if k != "at_s"}})
             self._ble_n = len(evs)
-        for name in ("can", "modbus", "gps"):   # bus traffic: CAN frames, Modbus requests, NMEA lines both ways
+        for name in ("can", "modbus", "gps", "modem"):   # bus traffic: CAN frames, Modbus requests, NMEA lines, AT
             svc = r.services.get(name)
             if svc:
                 with svc.lock:
                     log = (svc.frames if name == "can" else svc.events)[self._bus_n[name]:]
                     self._bus_n[name] += len(log)
+                if name == "modem":   # what the module did and reported; the AT lines stay in the run's report
+                    log = [e for e in log if e["kind"] != "cmd"]
                 for e in log:
                     self.emit({"t": name, "vt": e["at_s"], **{k: v for k, v in e.items() if k != "at_s"}})
         if self._capture and r.vt >= self._capture["t1"] - 1e-9:

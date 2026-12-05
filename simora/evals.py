@@ -312,6 +312,19 @@ class Check:
                 return True, f"device published {hit['payload']!r} on {hit['topic']}"
             seen = sorted({m["topic"] for m in broker.messages if m["client"] != "user"})
             return False, f"no publish on {q['topic']} matching /{q.get('payload', '')}/ (device topics: {', '.join(seen) or 'none'})"
+        if "modem_set" in c:   # {modem_set: {network: none}, then: s}: the mobile network changes
+            if "modem" not in self.sess.run.services:
+                return False, "no LTE modem in this session (the app has no Quectel object on the modem UART)"
+            self.mark = len(self.sess.run.uart)
+            mq = self.sess.run.services.get("mqtt")
+            self.mqtt_mark = len(mq.messages) if mq else 0
+            self.sess.modem(**c["modem_set"])
+            await self.wait(c.get("then", 2.0))
+            return True, "network " + ", ".join(f"{k}={v}" for k, v in c["modem_set"].items())
+        if "modem_used" in c:   # {modem_used: true}: the app talks to the session's modem
+            m = self.sess.run.services.get("modem")
+            cmds = [e for e in m.events if e["kind"] == "cmd"] if m else []
+            return (bool(cmds), f"{len(cmds)} AT commands" if cmds else "no LTE modem, or no AT command reached it")
         if "modbus_set" in c:   # {modbus_set: {table, start, values}}: what the meter measures now
             if "modbus" not in self.sess.run.services:
                 return False, "no Modbus bus in this session"

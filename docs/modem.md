@@ -77,6 +77,17 @@ again and fetches again. The twins (no reconnect) fail where they should. The MQ
 every second, takes commands from `cmd/led` and, after the network is dropped and comes back, opens, connects
 and subscribes again; its twin forgets to subscribe again and misses the second command.
 
+## In the workbench
+
+An app with a `Quectel` object gets the modem like the Modbus meter: `pins::UART_MODEM` is the UART that
+Verino's buses example gives the GPS on that board (ESP32 UART2 GPIO17/16, BlackPill USART2 PA2/PA3), the
+session gets `services.modem` (EG91xN, SIM ready, registered after 2 s, APN `internet`) with the MQTT broker and
+the HTTP stub, and the build base links verino-drivers `quectel`. The page's LTE box and the assistant's
+`modem_set` tool change the network (home, roaming, denied, none), the SIM and the signal; the network log shows
+the modem's URCs and what it did (the AT lines stay in the run's report). Eval task `lte-telemetry`
+(BlackPill, MQTT telemetry and a LED from MQTT, coverage lost and back; its twin does not subscribe again after
+the reconnect and fails the last check), checks `modem_set` and `modem_used`.
+
 ## Assumptions and gaps
 
 - `AT+QISDE` default 1: from the EG91xN note (2.3.16); the EC200U note gives none, the same is assumed.

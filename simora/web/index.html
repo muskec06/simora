@@ -454,7 +454,14 @@ footer .right { margin-left: auto; }
           <span class="lbl">GPS</span>
           <input id="gpsLat" placeholder="lat" style="flex:1"><input id="gpsLon" placeholder="lon" style="flex:1">
           <button class="btn" id="gpsMove">Move</button></div>
-        <div class="empty none" id="netNone">This app uses no network or bus service. MQTT, HTTP, BLE, CAN, Modbus and GPS controls appear here when the app needs them.</div>
+        <div class="tools net hidden" id="modemBox" title="The mobile network around the LTE modem">
+          <span class="lbl">LTE</span>
+          <select id="modemNet"><option value="home">Network: home</option><option value="roaming">Network: roaming</option>
+            <option value="none">No coverage</option><option value="denied">Registration denied</option></select>
+          <label>Signal <input id="modemCsq" type="number" min="0" max="31" value="20" style="width:4em"></label>
+          <select id="modemSim"><option value="ready">SIM in</option><option value="absent">SIM removed</option></select>
+          <button class="btn" id="modemSet">Apply</button></div>
+        <div class="empty none" id="netNone">This app uses no network or bus service. MQTT, HTTP, BLE, CAN, Modbus, GPS and LTE controls appear here when the app needs them.</div>
       </div>
       <div class="dock-body pagepane hidden" data-pane="page">
         <div class="pagebar hidden" id="pageBar"><span class="url" id="pageUrl"></span>
@@ -572,7 +579,7 @@ function apply(m) {
     case "probe": if (m.on) S.probes[m.pin] ??= null; else delete S.probes[m.pin]; break;
     case "meter": if (m.pin in S.probes) S.probes[m.pin] = m; break;
     case "analog": S.analogPins.add(m.pin); probeOption(m.pin); S.events.push(m); break;
-    case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": S.events.push(m); break;
+    case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": case "modem": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
@@ -1128,6 +1135,9 @@ function renderEvents(reset) {
         : `Modbus ${m.device} ${m.kind} ${m.table}[${m.addr}]` + (m.values ? ` = ${m.values.join(" ")}` : ` × ${m.count}`);
         if (m.kind === "exception" || m.kind === "crc") cls = "W"; }
     else if (m.t === "gps") txt = m.kind === "user_move" ? `GPS you → ${m.lat ?? ""} ${m.lon ?? ""}` : `GPS ${m.kind === "rx" ? "device →" : "→ device"} ${m.text ?? ""}`;
+    else if (m.t === "modem") { txt = m.kind === "user_set" ? "LTE you → " + ["network", "sim", "csq"].filter(k => k in m).map(k => `${k} ${m[k]}`).join(", ")
+        : m.kind === "urc" ? `LTE modem → ${m.text}` : `LTE ${m.text}`;
+        if (m.kind === "note") cls = "W"; }
     else if (m.t === "error") { txt = m.error; cls = "E"; }
     else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
     box.insertAdjacentHTML("beforeend", `<div class="ln"><span class="t">${m.vt !== undefined ? m.vt.toFixed(2) : ""}</span><span class="${cls}">${esc(txt)}</span></div>`);
@@ -1637,7 +1647,7 @@ function netBoxes(m) {   // only the boxes this session can use (live: services 
   const probeable = [...new Set([...(m.watch || []), ...(m.gpio_parts || []).flatMap(g => g.pins ? Object.values(g.pins) : [g.pin])])].sort();
   $("probeList").innerHTML = ""; probeable.forEach(probeOption); if (!$("probePin").value && probeable.length) $("probePin").value = probeable[0];
   $("probeCtl").classList.toggle("hidden", !live);
-  for (const k of ["can", "modbus", "gps"]) $(k + "Box").classList.toggle("hidden", !(live && sv.includes(k)));
+  for (const k of ["can", "modbus", "gps", "modem"]) $(k + "Box").classList.toggle("hidden", !(live && sv.includes(k)));
   $("mbDevice").innerHTML = (m.modbus_devices || []).map(d => `<option>${esc(d)}</option>`).join("");
   const anyNet = [...document.querySelectorAll(".netpane .tools.net")].some(b => !b.classList.contains("hidden"));
   $("netNone").classList.toggle("hidden", anyNet); $("netDot").classList.toggle("hidden", !anyNet);
@@ -1671,6 +1681,10 @@ $("mbSet").onclick = () => {
   const values = $("mbValues").value.trim().split(/[\s,]+/).filter(Boolean).map(Number);
   if (!values.length || values.some(Number.isNaN)) return;
   send({ t: "modbus", device: $("mbDevice").value, table: $("mbTable").value, start: +$("mbStart").value || 0, values });
+};
+$("modemSet").onclick = () => {
+  const csq = parseInt($("modemCsq").value, 10);
+  send({ t: "modem", network: $("modemNet").value, sim: $("modemSim").value, ...(Number.isNaN(csq) ? {} : { csq }) });
 };
 $("gpsMove").onclick = () => {
   const lat = parseFloat($("gpsLat").value), lon = parseFloat($("gpsLon").value);
