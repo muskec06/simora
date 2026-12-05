@@ -14,4 +14,5 @@ sh spikes/bme280/check.sh
   python3 checks/gdb_slices.py spikes/i2c-sht4x-early/sim/scenario-blackpill.yaml
 # board checklists against the simulated firmware (S3-04c); needs Verino's tools/hwcheck.py
 [ -n "$VERINO_DIR" ] && python3 checks/hwcheck_sim.py
+python3 -c "import playwright" 2>/dev/null && command -v google-chrome >/dev/null && python3 checks/web_page.py   # the page, with builds
 echo "ci: PASS"

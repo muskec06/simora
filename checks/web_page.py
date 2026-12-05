@@ -1,0 +1,106 @@
+"""The workbench page in a headless browser, with builds: python checks/web_page.py [--chrome PATH] [names].
+
+Starts `simora app` on a free port and drives the page as a person would: parts in the editor, Build & run,
+then the panel. Each case checks what the panel and the serial console show, and that the page logged no
+error. Needs playwright (pip) and a Chrome or Chromium. Cases:
+
+  expander  ESP32-C3, MCP23017 with INT, LED and button on its pins: a press lights the LED and prints PRESS 1
+  amux      ESP32-C3, CD74HC4067: 1.5 V on C2 from the slider -> the firmware prints C2 1500
+  keypad    ESP32, 4x4 keypad: a held key shows "held 5" in the panel
+"""
+import argparse, asyncio, json, os, shutil, socket, subprocess, sys, time
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+EVALS = ROOT / "simora" / "evals"
+CASES = {
+    "expander": {"task": "expander-int", "press": "key", "panel": ["lamp LED · io.GPA0 on"], "serial": "PRESS 1"},
+    "amux": {"task": "amux-scan", "amux": [["mux", "c2", 150]], "panel": ["C2 1.50 V"], "serial": "C2 1[45]\\d\\d"},
+    "keypad": {"task": "keypad-keys", "key": "pad:5", "held": "held 5"},
+}
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+async def run_case(pw, chrome, port, name, case) -> list:
+    import re
+    task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
+    ref, problems, errs = task["reference"], [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+    try:
+        pg = await b.new_page(viewport={"width": 1500, "height": 950})
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(task['board'])}, false);
+            setCode({json.dumps(ref['app'])}); bench.parts = {json.dumps(ref['parts'])}; renderPartsEdit(); wireSoon(); }}""")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.hello && S.hello.gpio_parts", timeout=900000)
+        await pg.wait_for_timeout(2500)
+        panel = lambda: pg.evaluate("() => [...document.querySelectorAll('.gp')].map(e => e.innerText.replace(/\\s+/g, ' ')).join(' | ')")
+        if case.get("press"):
+            btn = pg.locator(f'[data-gpbtn="{case["press"]}"]')
+            await btn.dispatch_event("pointerdown"); await pg.wait_for_timeout(400); await btn.dispatch_event("pointerup")
+            await pg.wait_for_timeout(1500)
+        for part, ch, val in case.get("amux", []):
+            await pg.select_option(f'[data-gpamch="{part}"]', ch)
+            await pg.fill(f'[data-gpamv="{part}"]', str(val))
+            await pg.dispatch_event(f'[data-gpamv="{part}"]', "input")
+            await pg.wait_for_timeout(2500)
+        if case.get("key"):
+            k = pg.locator(f'[data-gpkey="{case["key"]}"]')
+            await k.dispatch_event("pointerdown"); await pg.wait_for_timeout(1200)
+            if case["held"] not in await panel():
+                problems.append(f"panel while held lacks {case['held']!r}")
+            await k.dispatch_event("pointerup")
+        text = await panel()
+        problems += [f"panel lacks {want!r}: {text[-200:]}" for want in case.get("panel", []) if want not in text]
+        serial = await pg.inner_text("#console")
+        if case.get("serial") and not re.search(case["serial"], serial):
+            problems.append(f"serial lacks /{case['serial']}/: {serial[-200:]}")
+        problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--chrome", default=shutil.which("google-chrome") or shutil.which("chromium") or "")
+    ap.add_argument("names", nargs="*", default=list(CASES))
+    a = ap.parse_args(argv)
+    from playwright.async_api import async_playwright
+    port = free_port()
+    app = subprocess.Popen([sys.executable, "-m", "simora", "app", "--port", str(port)], cwd=ROOT,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                           env=dict(os.environ, PYTHONPATH=str(ROOT)))
+    failed = 0
+    try:
+        time.sleep(3)
+
+        async def all_cases():
+            async with async_playwright() as pw:
+                out = {}
+                for n in a.names:
+                    out[n] = await run_case(pw, a.chrome, port, n, CASES[n])
+                return out
+        for n, problems in asyncio.run(all_cases()).items():
+            print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))
+            failed += bool(problems)
+    finally:
+        app.terminate()
+        err = app.communicate(timeout=10)[1]
+        if "Traceback" in err:
+            print("server traceback:\n" + err[-2000:]); failed += 1
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
