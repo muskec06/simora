@@ -199,6 +199,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         if not name or not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in names:
             raise ValueError(f"part name {name!r}: lower case, unique")
         names.add(name)
+        if p.get("type") and "set" in p:   # a chip model's starting inputs; a simple part's come in while it runs
+            raise ValueError(f"part {name}: \"set\" is for chip models; give a {p['type']} its inputs while it runs "
+                             f"(part_input: {{\"part\": \"{name}\", \"value\": ...}}, with \"input\" where it has several)")
         if p.get("type") in gpioparts.MULTI:   # one pin per role (motors.py, steppers.py, scenes.py, panel.py)
             q = {k: p[k] for k in ("name", "type", "params") if p.get(k) is not None}
             why = gpioparts.check(dict(q, pin="?"))

@@ -25,6 +25,12 @@ import time
 from pathlib import Path
 
 
+STANDALONE = ("board_info", "list_models", "driver_api", "list_modules", "wire")   # tools that need no device
+ACTION_FORMS = ('{"wait": 2}', '{"set": {"part": "env", "input": "temperature_c", "value": 31}} (a chip model)',
+                '{"part_input": {"part": "pot", "value": 0.25, "input": "c2"}} (a simple part; input where it has several)',
+                '{"press": {"part": "btn"}}', '{"http": {"path": "/"}}', '{"<any device tool>": {<its arguments>}}')
+
+
 def load_args(spec: str) -> dict:
     """Args as JSON text or @file; "app_file" and "web_dir" are read into app_cpp and web."""
     a = json.loads(Path(spec[1:]).read_text() if spec.startswith("@") else (spec or "{}"))
@@ -45,6 +51,9 @@ async def call(name: str, args: dict, work: Path) -> object:
         fn = getattr(bench, "tool_" + name, None)
         if fn is None:
             return {"error": f"no tool {name!r}"}
+        if name not in STANDALONE:   # a command has no device running between calls
+            return {"error": f"{name} needs the running device, which a command does not keep: give it as an action "
+                             f'of build_and_run, e.g. "actions": [{{"{name}": {json.dumps(args)}}}]'}
         return await fn(**args)
     actions = args.pop("actions", [])
     try:
@@ -60,6 +69,8 @@ async def call(name: str, args: dict, work: Path) -> object:
                     lines = await bench.wait_vt(2.0)
                 elif "part_input" in act:
                     s = act["part_input"]
+                    if not isinstance(s, dict):   # {"part_input": "mux", "input": "c2", "value": 1.5}: the flat form
+                        s = {"part": s, **{k: v for k, v in act.items() if k != "part_input"}}
                     try:
                         bench.sess.part(s["part"], s["value"], s.get("input"))   # joystick x/y, keypad key, 74HC165 a..h
                     except KeyError as ex:   # a wrong name: say so instead of doing nothing
@@ -82,7 +93,9 @@ async def call(name: str, args: dict, work: Path) -> object:
                     done.append({"action": act, "answer": await getattr(bench, "tool_" + k)(**(act[k] or {}))})
                     continue
                 else:
-                    lines = [f"error: unknown action {act}"]
+                    done.append({"action": act, "answer": f"error: unknown action {json.dumps(act)}; the actions are "
+                                 + ", ".join(ACTION_FORMS)})
+                    continue
                 done.append({"action": act, "serial": lines, **bench.motor_states()})   # parts' state after it (motors,
                 # steppers, 7-segment, 74HC595...): before, only the snapshot 3 s after start showed them
             if done:
@@ -111,6 +124,7 @@ def main(argv) -> int:
         out = {"error": f"{type(ex).__name__}: {ex}"}
     with (work / "calls.jsonl").open("a") as f:
         f.write(json.dumps({"tool": a.name, "seconds": round(time.monotonic() - t0, 1),
-                            "ok": not (isinstance(out, dict) and (out.get("error") or out.get("ok") is False))}) + "\n")
+                            "ok": not (isinstance(out, dict) and (out.get("error") or out.get("ok") is False))
+                            and not (isinstance(out, str) and out.startswith("error"))}) + "\n")
     print(out if isinstance(out, str) else json.dumps(out, indent=1))
     return 0
