@@ -1,4 +1,4 @@
-"""A small MQTT 3.1.1 broker for scenarios: CONNECT, SUBSCRIBE (+ and # filters), PUBLISH QoS 0/1, PINGREQ,
+"""A small MQTT 3.1.1 (and 3.1) broker for scenarios: CONNECT, UNSUBSCRIBE, SUBSCRIBE (+ and # filters), PUBLISH QoS 0/1, PINGREQ,
 DISCONNECT. Records every PUBLISH from a client with virtual time, and lets the runner publish to the
 device (send step). Retained messages are kept per topic. No auth, no QoS 2, no persistence."""
 import socket
@@ -54,6 +54,7 @@ class MqttBroker:
         self.clock = clock
         self.messages = []   # dicts: at_s, client, topic, payload, qos, retain
         self.clients = {}    # client id -> (socket, [filters])
+        self.connects = []   # dicts: at_s, client, protocol ("MQTT" / "MQIsdp"), level
         self.retained = {}
         self.lock = threading.Lock()
         outer = self
@@ -72,11 +73,14 @@ class MqttBroker:
                             break
                         kind, flags = h[0] >> 4, h[0] & 0x0F
                         body = self.rfile.read(_read_len(self.rfile))
-                        if kind == 1:   # CONNECT
-                            i = 10   # protocol name (6) + level + flags + keepalive
-                            cid, _ = _str(body, i)
+                        if kind == 1:   # CONNECT: "MQTT" level 4 (3.1.1) or "MQIsdp" level 3 (3.1, Quectel's default)
+                            name, i = _str(body, 0)
+                            level = body[i]
+                            cid, _ = _str(body, i + 4)   # level, flags, keepalive
                             with outer.lock:
                                 outer.clients[cid] = (self.request, filters)
+                                outer.connects.append({"at_s": outer.clock(), "client": cid, "protocol": name,
+                                                       "level": level})
                             self.wfile.write(b"\x20\x02\x00\x00")
                         elif kind == 3:   # PUBLISH
                             qos, retain = (flags >> 1) & 3, flags & 1
@@ -98,6 +102,13 @@ class MqttBroker:
                                 for t, p in outer.retained.items():
                                     if any(topic_matches(f, t) for f in filters):
                                         self.request.sendall(publish_packet(t, p, retain=True))
+                        elif kind == 10:   # UNSUBSCRIBE
+                            pid, i = body[:2], 2
+                            while i < len(body):
+                                flt, i = _str(body, i)
+                                if flt in filters:
+                                    filters.remove(flt)
+                            self.wfile.write(b"\xb0\x02" + pid)
                         elif kind == 12:   # PINGREQ
                             self.wfile.write(b"\xd0\x00")
                         elif kind == 14:   # DISCONNECT

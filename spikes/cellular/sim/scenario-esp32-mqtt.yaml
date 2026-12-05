@@ -1,0 +1,23 @@
+# Quectel modem (Simora model) on UART2, verino-drivers quectel: MQTT telemetry and commands over the module's client,
+# coverage lost and back (open, connect and subscribe again).
+# Build first: pio run -e esp32dev_mqtt (in spikes/cellular)
+board:
+  name: esp32-cellular
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev_mqtt/firmware.elf
+timeout: 40s
+services:
+  mqtt: {}
+  modem: {uart: 2, family: eg91xn, apn: internet, register_s: 2}
+steps:
+  - expect: {uart: 'mqtt connected', within: 8s}
+  - expect: {mqtt: {topic: tele/count, payload: '^n=1$'}, within: 3s, new: false}
+  - send: {mqtt: {topic: cmd/led, payload: 'on'}}
+  - expect: {uart: 'cmd cmd/led: on', within: 3s}
+  - modem: {network: none}
+  - expect: {uart: 'network lost, reconnecting', within: 5s}
+  - modem: {network: home}
+  - expect: {uart: 'mqtt connected', within: 10s}
+  - send: {mqtt: {topic: cmd/led, payload: 'off'}}
+  - expect: {uart: 'cmd cmd/led: off', within: 3s}

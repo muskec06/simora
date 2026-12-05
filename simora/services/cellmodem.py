@@ -77,6 +77,103 @@ class Sock:
         self.notified = False     # buffer mode: a recv URC is out and the buffer has not been emptied since
 
 
+def _mqtt_str(s: str) -> bytes:
+    b = s.encode()
+    return len(b).to_bytes(2, "big") + b
+
+
+def _mqtt_packet(first: int, body: bytes) -> bytes:
+    n, enc = len(body), bytearray()
+    while True:
+        d, n = n % 128, n // 128
+        enc.append(d | (0x80 if n else 0))
+        if not n:
+            return bytes([first]) + bytes(enc) + body
+
+
+class MqttClient:
+    """The module's MQTT client towards the scenario's broker: packets out at once, packets in through take()
+    so the URCs follow virtual time."""
+
+    def __init__(self, host: str, port: int, conn, lock):
+        self.host, self.port, self.conn, self.lock = host, port, conn, lock
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        conn.settimeout(None)
+        self.connecting = self.connected = self.lost = False
+        self.closing = False
+        self.inbox = []
+        self.store = [None] * 5   # recv/mode 1: up to 5 messages (note 3.3.9)
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _send(self, data: bytes):
+        try:
+            self.conn.sendall(data)
+        except OSError:
+            self.lost = True
+
+    def connect(self, cid, version, keepalive, clean, user, password):
+        name, level = ("MQIsdp", 3) if version == 3 else ("MQTT", 4)
+        flags = (2 if clean else 0) | (0x80 if user else 0) | (0x40 if password else 0)
+        body = _mqtt_str(name) + bytes([level, flags]) + keepalive.to_bytes(2, "big") + _mqtt_str(cid)
+        body += (_mqtt_str(user) if user else b"") + (_mqtt_str(password) if password else b"")
+        self.connecting = True
+        self._send(_mqtt_packet(0x10, body))
+
+    def subscribe(self, msgid, pairs):
+        self._send(_mqtt_packet(0x82, msgid.to_bytes(2, "big") + b"".join(_mqtt_str(t) + bytes([q]) for t, q in pairs)))
+
+    def unsubscribe(self, msgid, topics):
+        self._send(_mqtt_packet(0xA2, msgid.to_bytes(2, "big") + b"".join(_mqtt_str(t) for t in topics)))
+
+    def publish(self, msgid, qos, retain, topic, payload: bytes):
+        self._send(_mqtt_packet(0x30 | (qos << 1) | (1 if retain else 0),
+                                _mqtt_str(topic) + (msgid.to_bytes(2, "big") if qos else b"") + payload))
+
+    def disconnect(self):
+        self._send(b"\xe0\x00")
+        self.close()
+
+    def close(self):
+        self.closing = True
+        try:
+            self.conn.close()
+        except OSError:
+            pass
+
+    def take(self) -> list:
+        out, self.inbox = self.inbox, []
+        return out
+
+    def _reader(self):
+        buf = b""
+        try:
+            while True:
+                chunk = self.conn.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                while len(buf) >= 2:
+                    n, mult, i = 0, 1, 1
+                    while i < len(buf) and buf[i] & 0x80:
+                        n += (buf[i] & 0x7F) * mult
+                        mult *= 128
+                        i += 1
+                    if i >= len(buf):
+                        break
+                    n += buf[i] * mult
+                    if len(buf) < i + 1 + n:
+                        break
+                    first, body, buf = buf[0], buf[i + 1:i + 1 + n], buf[i + 1 + n:]
+                    with self.lock:
+                        kind = first >> 4
+                        self.inbox.append((kind, (first & 0x0F, body) if kind == 3 else body))
+        except OSError:
+            pass
+        with self.lock:
+            if not self.closing:
+                self.lost = True
+
+
 class QuectelModem(SerialLink):
     def __init__(self, clock, spec: dict, tcp_targets=None, names=None):
         super().__init__()
@@ -92,7 +189,7 @@ class QuectelModem(SerialLink):
         self.events = []          # at_s, kind (cmd / urc / net / note), text
         self.vt = 0.0
         self.line = b""
-        self.prompt = None        # (sock, length or None for Ctrl-Z) while AT+QISEND waits for data
+        self.prompt = None        # (finish(data), length or None for Ctrl-Z, echo) while ">" waits for data
         self.data = bytearray()
         self.pending = []         # (at_s, fn) run by tick
         self.power_up()
@@ -109,6 +206,10 @@ class QuectelModem(SerialLink):
         self.qisde = 1            # EG91xN TCP/IP note 2.3.16: default 1 (the EC200U note gives none)
         self.formatcfg = 0        # EG91xN note 2.3.1: the > prompt as 0D0A> (0, default) or 0D0A>0D0A (1)
         self.sockets = {}
+        for c in getattr(self, "mqtt", {}).values():
+            c.close()
+        self.mqtt = {}            # client_idx -> MqttClient (MQTT application note)
+        self.mqtt_cfg = {}        # client_idx -> QMTCFG values that outlive a connection
         self.last_err = 0
         self.ipr = 115200
         self._schedule_registration()
@@ -159,6 +260,10 @@ class QuectelModem(SerialLink):
             self.pdp_ip = None
             for s in list(self.sockets.values()):
                 self._close_sock(s, urc=True)
+            for idx, c in list(self.mqtt.items()):
+                c.close()
+                del self.mqtt[idx]
+                self._urc(f"+QMTSTAT: {idx},1")
             self._urc('+QIURC: "pdpdeact",1')
 
     # --- output ---
@@ -202,22 +307,25 @@ class QuectelModem(SerialLink):
                 self.line += bytes([b])
 
     def _prompt_byte(self, b: int):
-        sock, length = self.prompt
+        finish, length, echo = self.prompt
         if length is None and b == 0x1B:      # Esc cancels a variable-length send
             self.prompt, self.data = None, bytearray()
             self._ok()
             return
-        if length is None and b == 0x1A:      # Ctrl-Z sends it
-            self._finish_send(sock)
-            return
-        self.data.append(b)
-        if self.qisde:
-            self.send(bytes([b]))
-        if length is not None and len(self.data) >= length:
-            self._finish_send(sock)
-
-    def _finish_send(self, sock: Sock):
+        if length is not None or b != 0x1A:   # Ctrl-Z ends a variable-length send
+            self.data.append(b)
+            if echo:
+                self.send(bytes([b]))
+            if length is None or len(self.data) < length:
+                return
         data, self.prompt, self.data = bytes(self.data), None, bytearray()
+        finish(data)
+
+    def _ask_data(self, finish, length, echo):
+        self.prompt = (finish, length, echo)
+        self.send(b"\r\n>\r\n" if self.formatcfg == 1 else b"\r\n>")   # both notes show the prompt as ">"
+
+    def _finish_send(self, sock: Sock, data: bytes):
         if sock.state != 2 or not sock.conn:
             self._error(qi=567)
             return
@@ -526,8 +634,7 @@ class QuectelModem(SerialLink):
             return self._ok()
         if not s or s.state != 2 or (length is not None and not 0 < length <= MAX_SEND):
             return self._error(qi=567 if s else 552)
-        self.prompt = (s, length)
-        self.send(b"\r\n>\r\n" if self.formatcfg == 1 else b"\r\n>")   # both notes show the prompt as ">"
+        self._ask_data(lambda data: self._finish_send(s, data), length, bool(self.qisde))
 
     def _at_QIRD(self, a, q, w):
         try:
@@ -572,6 +679,213 @@ class QuectelModem(SerialLink):
         self._out(f"+QIGETERROR: {self.last_err},{QI_ERR[self.family].get(self.last_err, 'Unknown error')}")
         self._ok()
 
+    # --- MQTT (EG91xN MQTT Application Note V1.4, EC200U&EG915U MQTT Application Note V1.1) ---
+    def _cfg(self, idx: int) -> dict:
+        return self.mqtt_cfg.setdefault(idx, {"version": 3, "keepalive": 120, "session": 1, "recv/mode": [0, 0]})
+
+    def _idx(self, a, i=0):
+        try:
+            idx = int(a[i])
+        except (ValueError, IndexError):
+            return None
+        return idx if 0 <= idx <= 5 else None
+
+    def _at_QMTCFG(self, a, q, w):
+        key = a[0].lower() if a else ""
+        idx = self._idx(a, 1)
+        if key not in ("version", "keepalive", "session", "recv/mode"):
+            return self._ok()     # other options (ssl, will, aliauth, timeout, ...) are accepted, not modelled
+        if idx is None:
+            return self._error()
+        cfg = self._cfg(idx)
+        vals = a[2:]
+        if not vals:
+            v = cfg[key]
+            self._out(f'+QMTCFG: "{key}",' + (",".join(map(str, v)) if isinstance(v, list) else str(v)))
+            return self._ok()
+        if idx in self.mqtt and key in ("version", "session", "recv/mode"):
+            return self._error()  # "if the MQTT connection is not established"
+        try:
+            nums = [int(x) for x in vals]
+        except ValueError:
+            return self._error()
+        if key == "version" and nums[0] in (3, 4):
+            cfg["version"] = nums[0]
+        elif key == "keepalive" and 0 <= nums[0] <= 3600:
+            cfg["keepalive"] = nums[0]
+        elif key == "session" and nums[0] in (0, 1):
+            cfg["session"] = nums[0]
+        elif key == "recv/mode" and nums[0] in (0, 1):
+            cfg["recv/mode"] = [nums[0], nums[1] if len(nums) > 1 else cfg["recv/mode"][1]]
+        else:
+            return self._error()
+        self._ok()
+
+    def _at_QMTOPEN(self, a, q, w):
+        if q:
+            for idx, c in sorted(self.mqtt.items()):
+                self._out(f'+QMTOPEN: {idx},"{c.host}",{c.port}')
+            return self._ok()
+        idx = self._idx(a)
+        try:
+            port = int(a[2])
+        except (ValueError, IndexError):
+            return self._error()
+        if idx is None:
+            return self._error()
+        self._ok()
+        result = 0
+        if idx in self.mqtt:
+            result = 2
+        elif not self.pdp_ip:
+            result = 3
+        else:
+            ip = self._resolve(a[1])
+            target = self.tcp_targets.get((ip, port)) if ip else None
+            if ip is None:
+                result = 4
+            elif target is None:
+                result = 5
+            else:
+                try:
+                    self.mqtt[idx] = MqttClient(a[1], port, socket.create_connection(target, timeout=3), self.lock)
+                except OSError:
+                    result = 5
+        self.log("net", f"MQTT {idx} to {a[1]}:{port}: " + ("open" if result == 0 else f"result {result}"))
+        self.pending.append((self.vt + LATENCY_S, lambda: self._urc(f"+QMTOPEN: {idx},{result}")))
+
+    def _at_QMTCLOSE(self, a, q, w):
+        idx = self._idx(a)
+        if idx is None or idx not in self.mqtt:
+            return self._error()
+        self.mqtt.pop(idx).close()
+        self._ok()
+        self.pending.append((self.vt + LATENCY_S, lambda: self._urc(f"+QMTCLOSE: {idx},0")))
+
+    def _at_QMTCONN(self, a, q, w):
+        if q:
+            for idx, c in sorted(self.mqtt.items()):
+                self._out(f"+QMTCONN: {idx},{3 if c.connected else 2 if c.connecting else 1}")
+            return self._ok()
+        idx = self._idx(a)
+        c = self.mqtt.get(idx)
+        if c is None or len(a) < 2:
+            return self._error()
+        cfg = self._cfg(idx)
+        c.connect(a[1], cfg["version"], cfg["keepalive"], cfg["session"],
+                  a[2] if len(a) > 2 else None, a[3] if len(a) > 3 else None)
+        self.log("net", f"MQTT {idx} CONNECT {a[1]} (v3.{1 if cfg['version'] == 4 else 0}{'.1' if cfg['version'] == 4 else ''})")
+        self._ok()
+
+    def _at_QMTDISC(self, a, q, w):
+        idx = self._idx(a)
+        c = self.mqtt.get(idx)
+        if c is None:
+            return self._error()
+        c.disconnect()
+        del self.mqtt[idx]
+        self._ok()
+        self.pending.append((self.vt + LATENCY_S, lambda: self._urc(f"+QMTDISC: {idx},0")))
+
+    def _at_QMTSUB(self, a, q, w):
+        idx = self._idx(a)
+        c = self.mqtt.get(idx)
+        try:
+            msgid = int(a[1])
+            pairs = [(a[i], int(a[i + 1])) for i in range(2, len(a) - 1, 2)]
+        except (ValueError, IndexError):
+            return self._error()
+        if c is None or not c.connected or not pairs or not 1 <= msgid <= 65535:
+            return self._error()
+        c.subscribe(msgid, pairs)
+        self._ok()
+
+    def _at_QMTUNS(self, a, q, w):
+        idx = self._idx(a)
+        c = self.mqtt.get(idx)
+        try:
+            msgid = int(a[1])
+        except (ValueError, IndexError):
+            return self._error()
+        if c is None or not c.connected or len(a) < 3:
+            return self._error()
+        c.unsubscribe(msgid, a[2:])
+        self._ok()
+
+    def _at_QMTPUBEX(self, a, q, w):
+        idx = self._idx(a)
+        c = self.mqtt.get(idx)
+        try:
+            msgid, qos, retain, topic, length = int(a[1]), int(a[2]), int(a[3]), a[4], int(a[5])
+        except (ValueError, IndexError):
+            return self._error()
+        if c is None or not c.connected or qos not in (0, 1, 2) or not 0 < length <= MAX_READ or (qos == 0) != (msgid == 0):
+            return self._error()
+        if qos == 2:              # the scenario broker has no QoS 2 flow
+            self.log("note", "not modelled: QMTPUBEX with QoS 2")
+            return self._error()
+
+        def finish(data):
+            c.publish(msgid, qos, retain, topic, data)
+            self.log("net", f"MQTT {idx} PUBLISH {topic} ({len(data)} bytes, QoS {qos})")
+            self._ok()
+            if qos == 0:          # no ACK for QoS 0 (note 3.3.8)
+                self.pending.append((self.vt + LATENCY_S, lambda: self._urc(f"+QMTPUBEX: {idx},{msgid},0")))
+        self._ask_data(finish, length, False)
+
+    def _recv_line(self, idx, msgid, topic, payload: bytes) -> str:
+        text = payload.decode(errors="replace")
+        n = f",{len(payload)}" if self._cfg(idx)["recv/mode"][1] else ""
+        return f'+QMTRECV: {idx},{msgid},"{topic}"{n},"{text}"'
+
+    def _at_QMTRECV(self, a, q, w):
+        if q:
+            for idx, c in sorted(self.mqtt.items()):
+                self._out(f"+QMTRECV: {idx}," + ",".join("1" if m else "0" for m in c.store))
+            return self._ok()
+        idx = self._idx(a)
+        c = self.mqtt.get(idx)
+        if c is None:
+            return self._error()
+        ids = [int(a[1])] if len(a) > 1 and a[1].isdigit() else range(5)
+        for i in ids:
+            if 0 <= i < 5 and c.store[i]:
+                msgid, topic, payload = c.store[i]
+                c.store[i] = None
+                self._out(self._recv_line(idx, msgid, topic, payload))
+        self._ok()
+
+    def _mqtt_packet(self, idx, c, pkt):
+        kind, body = pkt
+        if kind == 2:             # CONNACK
+            c.connecting, c.connected = False, body[1] == 0
+            self._urc(f"+QMTCONN: {idx},0,{body[1]}")
+        elif kind == 9:           # SUBACK
+            msgid = int.from_bytes(body[:2], "big")
+            self._urc(f"+QMTSUB: {idx},{msgid},0," + ",".join(str(g) for g in body[2:]))
+        elif kind == 11:          # UNSUBACK
+            self._urc(f"+QMTUNS: {idx},{int.from_bytes(body[:2], 'big')},0")
+        elif kind == 4:           # PUBACK
+            self._urc(f"+QMTPUBEX: {idx},{int.from_bytes(body[:2], 'big')},0")
+        elif kind == 3:           # PUBLISH from the server
+            flags, data = body
+            tl = int.from_bytes(data[:2], "big")
+            topic = data[2:2 + tl].decode(errors="replace")
+            i = 2 + tl
+            msgid = int.from_bytes(data[i:i + 2], "big") if flags & 6 else 0
+            payload = data[i + (2 if flags & 6 else 0):]
+            self.log("net", f"MQTT {idx} message on {topic} ({len(payload)} bytes)")
+            if self._cfg(idx)["recv/mode"][0] == 0:
+                self._urc(self._recv_line(idx, msgid, topic, payload))
+            else:
+                free = next((k for k in range(5) if c.store[k] is None), None)
+                if free is None:
+                    self.log("note", f"MQTT {idx}: buffer full (5 messages), message dropped")
+                    return
+                c.store[free] = (msgid, topic, payload)
+                n = f",{len(payload)}" if self._cfg(idx)["recv/mode"][1] else ""
+                self._urc(f"+QMTRECV: {idx},{free}{n}")
+
     # --- time ---
     def tick(self, vt: float):
         """The runner's slice: registration, deferred URCs and incoming socket data."""
@@ -600,3 +914,10 @@ class QuectelModem(SerialLink):
                 if getattr(s, "closed_by_peer", False) and not s.rx:
                     s.closed_by_peer = False
                     self._urc(f'+QIURC: "closed",{s.cid}')
+            for idx, c in list(self.mqtt.items()):
+                for pkt in c.take():
+                    self._mqtt_packet(idx, c, pkt)
+                if c.lost:
+                    c.close()
+                    del self.mqtt[idx]
+                    self._urc(f"+QMTSTAT: {idx},1")   # connection closed or reset by the peer (note table 4)

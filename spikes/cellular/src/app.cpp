@@ -1,5 +1,7 @@
 // LTE telemetry loop on a Quectel module: register, open the PDP context, GET /ping every second over the
 // module's TCP stack, and start again from registration when the network drops (+QIURC "pdpdeact").
+// With -DSIM_MQTT: publish a counter to tele/count every second over the module's MQTT client and log the
+// commands that arrive on cmd/led; after a network loss open, connect and subscribe again.
 #include <verino.h>
 #include <quectel.h>
 #include <string.h>
@@ -50,8 +52,60 @@ bool fetch(int n) {
   vr::log::info("reply %d: %s", n, head);
   return true;
 }
+#ifdef SIM_MQTT
+bool subscribed_once = false;
+
+bool mqtt_start() {
+  if (modem.mqtt_open(0, "broker.simora.test", 1883, 10000) != S::Ok) {
+    vr::log::info("mqtt open failed (%d)", modem.last_error());
+    return false;
+  }
+  if (modem.mqtt_connect(0, "pms-1") != S::Ok) {
+    vr::log::info("mqtt connect failed (%d)", modem.last_error());
+    return false;
+  }
+#ifdef SIM_BROKEN
+  if (subscribed_once) {                                // broken: the new session has no subscription
+    vr::log::info("mqtt connected");
+    return true;
+  }
+#endif
+  if (modem.mqtt_subscribe(0, "cmd/led", 1) != S::Ok) {
+    vr::log::info("mqtt subscribe failed (%d)", modem.last_error());
+    return false;
+  }
+  subscribed_once = true;
+  vr::log::info("mqtt connected");
+  return true;
+}
+#endif
 }  // namespace
 
+#ifdef SIM_MQTT
+VR_APP() {
+  if (!modem.begin()) vr::log::fatal("modem does not answer");
+  if (modem.sim() != S::Ok) vr::log::fatal("SIM not ready");
+  bool up = connect(), mq = false;
+  int n = 0;
+  for (;;) {
+    if (!up || modem.network_lost()) {
+      if (up) vr::log::info("network lost, reconnecting");
+      mq = false;
+      up = connect();
+    }
+    if (up && !mq) mq = mqtt_start();
+    if (mq) {
+      char text[16];
+      vr::format(text, sizeof text, "n=%d", ++n);
+      if (modem.mqtt_publish(0, "tele/count", text) != S::Ok && !modem.mqtt_connected(0)) mq = false;
+      const char* topic;
+      const char* payload;
+      while (modem.mqtt_message(0, &topic, &payload)) vr::log::info("cmd %s: %s", topic, payload);
+    }
+    vr::delay_ms(1000);
+  }
+}
+#else
 VR_APP() {
   if (!modem.begin()) vr::log::fatal("modem does not answer");
   if (modem.sim() != S::Ok) vr::log::fatal("SIM not ready");
@@ -79,3 +133,4 @@ VR_APP() {
     vr::delay_ms(1000);
   }
 }
+#endif

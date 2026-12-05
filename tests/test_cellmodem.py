@@ -233,3 +233,99 @@ def test_family_differences_from_the_two_tcpip_notes():
     u.at("AT+QIACT=1")
     assert "561,PDP Context opening failed" in u.at("AT+QIGETERROR")
     assert u.at('AT+QICFG="formatcfg"') == "\r\nOK\r\n"   # not in the EC200U note: accepted, nothing kept
+
+
+from simora.services.mqtt import MqttBroker   # noqa: E402
+
+
+def mqtt_online(spec=None):
+    broker = MqttBroker(lambda: 0.0)
+    m = Modem({"register_s": 0.1, **(spec or {})}, tcp_targets={(GUEST_IP, 1883): ("127.0.0.1", broker.port)})
+    m.at("ATE0")
+    m.run(0.2)
+    m.at('AT+QICSGP=1,1,"internet","","",1')
+    m.at("AT+QIACT=1")
+    return m, broker
+
+
+def settle(m, until, want):
+    """Run virtual time until the output has `want` (the broker answers on its own thread)."""
+    out = ""
+    for _ in range(100):
+        out += m.run(until)
+        if want in out:
+            return out
+        until = round(until + 0.1, 3)
+        threading.Event().wait(0.01)
+    return out
+
+
+def test_mqtt_open_connect_publish_subscribe_receive():
+    m, broker = mqtt_online()
+    assert m.at('AT+QMTCFG="version",0') == '\r\n+QMTCFG: "version",3\r\n\r\nOK\r\n'   # default MQTT 3.1
+    assert m.at('AT+QMTOPEN=0,"broker.example.com",1883') == "\r\nOK\r\n"
+    assert "+QMTOPEN: 0,0" in m.run(0.5)
+    assert m.at("AT+QMTOPEN?") == '\r\n+QMTOPEN: 0,"broker.example.com",1883\r\n\r\nOK\r\n'
+    assert m.at('AT+QMTCONN=0,"dev1"') == "\r\nOK\r\n"
+    assert "\r\n+QMTCONN: 0,0,0\r\n" in settle(m, 0.7, "+QMTCONN")
+    assert broker.connects[-1] == {"at_s": 0.0, "client": "dev1", "protocol": "MQIsdp", "level": 3}
+    m.at('AT+QMTSUB=0,1,"cmd/#",1')
+    assert "\r\n+QMTSUB: 0,1,0,1\r\n" in settle(m, 1.0, "+QMTSUB")
+    assert m.at('AT+QMTPUBEX=0,0,0,0,"tele/t",4') == "\r\n>"
+    m.out.clear()
+    m.on_bytes(b"21.5")
+    assert m.out.decode() == "\r\nOK\r\n"                     # no echo of the payload
+    assert "+QMTPUBEX: 0,0,0" in m.run(1.5)
+    for _ in range(100):
+        if broker.messages:
+            break
+        threading.Event().wait(0.01)
+    assert broker.messages[-1]["topic"] == "tele/t" and broker.messages[-1]["payload"] == "21.5"
+    m.at('AT+QMTPUBEX=0,7,1,0,"tele/t",2')
+    m.on_bytes(b"ok")
+    assert "+QMTPUBEX: 0,7,0" in settle(m, 1.8, "+QMTPUBEX: 0,7")   # QoS 1: after the broker's PUBACK
+    broker.publish("cmd/led", "on")
+    assert '\r\n+QMTRECV: 0,0,"cmd/led","on"\r\n' in settle(m, 2.0, "+QMTRECV")
+    m.at('AT+QMTUNS=0,2,"cmd/#"')
+    assert "+QMTUNS: 0,2,0" in settle(m, 2.5, "+QMTUNS")
+    assert m.at("AT+QMTDISC=0") == "\r\nOK\r\n"
+    assert "+QMTDISC: 0,0" in m.run(3.0)
+
+
+def test_mqtt_buffer_mode_and_v311():
+    m, broker = mqtt_online()
+    m.at('AT+QMTCFG="recv/mode",2,1,1')
+    m.at('AT+QMTCFG="version",2,4')
+    m.at('AT+QMTOPEN=2,"b",1883')
+    m.run(0.5)
+    m.at('AT+QMTCONN=2,"dev2","user","pass"')
+    settle(m, 0.7, "+QMTCONN")
+    assert broker.connects[-1]["protocol"] == "MQTT" and broker.connects[-1]["level"] == 4
+    assert m.at('AT+QMTCFG="version",2,3') == "\r\nERROR\r\n"      # not while the connection is up
+    m.at('AT+QMTSUB=2,5,"a",0')
+    settle(m, 1.0, "+QMTSUB")
+    broker.publish("a", "xyz")
+    assert '\r\n+QMTRECV: 2,0,3\r\n' in settle(m, 1.2, "+QMTRECV")   # stored in slot 0, length shown
+    assert m.at("AT+QMTRECV?") == "\r\n+QMTRECV: 2,1,0,0,0,0\r\n\r\nOK\r\n"
+    assert m.at("AT+QMTRECV=2,0") == '\r\n+QMTRECV: 2,0,"a",3,"xyz"\r\n\r\nOK\r\n'
+    assert m.at("AT+QMTRECV?") == "\r\n+QMTRECV: 2,0,0,0,0,0\r\n\r\nOK\r\n"
+
+
+def test_mqtt_open_results_and_network_loss():
+    m, broker = mqtt_online()
+    m.at('AT+QMTOPEN=0,"b",1884')
+    assert "+QMTOPEN: 0,5" in m.run(0.5)                         # nothing listens there
+    assert m.at('AT+QMTCONN=0,"x"') == "\r\nERROR\r\n"           # not opened
+    m.at('AT+QMTOPEN=0,"b",1883')
+    m.run(0.8)
+    m.at('AT+QMTOPEN=0,"b",1883')
+    assert "+QMTOPEN: 0,2" in m.run(1.1)                         # identifier occupied
+    m.at('AT+QMTCONN=0,"x"')
+    settle(m, 1.3, "+QMTCONN")
+    assert m.at('AT+QMTPUBEX=0,1,2,0,"t",1') == "\r\nERROR\r\n"   # QoS 2 is not modelled
+    m.out.clear()
+    m.set(network="none")
+    assert "+QMTSTAT: 0,1" in m.out.decode()
+    m.at("AT+QIDEACT=1")
+    m.at('AT+QMTOPEN=1,"b",1883')
+    assert "+QMTOPEN: 1,3" in m.run(1.6)                         # no PDP context

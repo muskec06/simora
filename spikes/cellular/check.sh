@@ -1,13 +1,14 @@
 #!/bin/sh
-# Quectel modem spike (S3-11b), per engine that is set up: the scenario must pass (exit 0) and its twin, built
-# with -DSIM_BROKEN, must fail (exit 1) at step 7 (online again after the network returned).
+# Quectel modem spike (S3-11b/c), per engine that is set up: each scenario must pass (exit 0) and its twin, built
+# with -DSIM_BROKEN, must fail (exit 1) at the step named: HTTP at step 7 (online again after the network
+# returned), MQTT at step 10 (the command after the reconnect: the twin does not subscribe again).
 #   VERINO_DIR=... VERINO_DRIVERS_DIR=... RENODE=... QEMU_XTENSA=... sh check.sh
 set -e
 cd "$(dirname "$0")"
 spike=$(pwd)
 envs=""
-[ -n "$RENODE" ] && envs="$envs -e blackpill_f411ce -e blackpill_broken"
-[ -n "$QEMU_XTENSA" ] && envs="$envs -e esp32dev -e esp32dev_broken"
+[ -n "$RENODE" ] && envs="$envs -e blackpill_f411ce -e blackpill_broken -e blackpill_mqtt -e blackpill_mqtt_broken"
+[ -n "$QEMU_XTENSA" ] && envs="$envs -e esp32dev -e esp32dev_broken -e esp32dev_mqtt -e esp32dev_mqtt_broken"
 [ -n "$envs" ] || { echo "set RENODE and/or QEMU_XTENSA"; exit 2; }
 pio run -s $envs
 cd ../..
@@ -20,6 +21,6 @@ pair() {   # pair <scenario> <twin> <step where the twin must fail>
   python3 -c "import json,sys; r=json.load(open('$spike/sim/.simora/$2/report.json')); sys.exit(0 if r['steps'][$3-1]['result']=='fail' else 1)"
   echo "check: $1 passes, $2 fails at step $3"
 }
-[ -n "$RENODE" ] && pair scenario-blackpill scenario-blackpill-fail 7
-[ -n "$QEMU_XTENSA" ] && pair scenario-esp32 scenario-esp32-fail 7
+[ -n "$RENODE" ] && { pair scenario-blackpill scenario-blackpill-fail 7; pair scenario-blackpill-mqtt scenario-blackpill-mqtt-fail 10; }
+[ -n "$QEMU_XTENSA" ] && { pair scenario-esp32 scenario-esp32-fail 7; pair scenario-esp32-mqtt scenario-esp32-mqtt-fail 10; }
 echo "check: PASS"
