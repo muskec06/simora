@@ -13,6 +13,7 @@ After a new round: add its note here, then in the report add the round at the to
 | Date | Note | What |
 |---|---|---|
 | 2026-12-05 | 2026-12-05-r20.md | two hard tasks with traps (greenhouse-mux, press-counter-int), Sonnet 2/2 and Haiku 2/2 |
+| 2026-12-05 | 2026-12-05-r21.md | contact bounce not named in the prompt (bounce-counter), Sonnet 1/1 and Haiku 1/1 |
 | 2026-12-05 | 2026-12-05-r19.md | S3-10 parts and mux-counter, Sonnet 5/5 and Haiku 5/5 as subagents |
 | 2026-12-04 | 2026-12-04-r18.md | 74HC165 shift-in and keypad-keys, Sonnet subagent 2/2 |
 | 2026-12-03 | 2026-12-03-r17.md | TM1637 tm-counter and HX711 kitchen-scale, Sonnet subagent 2/2 |
