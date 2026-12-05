@@ -9,6 +9,7 @@ prompt: |
   stops receiving their data until someone power-cycles them. This one must get its data through again by
   itself, within a minute.
 timeout_s: 1800
+hide_params: [modem_set.drop_flows]   # the field report names the symptom; the tools must not name the cause
 checks:
   - has: {type: led}
   - wait: 8

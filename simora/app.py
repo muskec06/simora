@@ -695,8 +695,7 @@ class Bench:
                              "LTE modem (Quectel EG915N): vr::Uart uart{pins::UART_MODEM, 115200}; Quectel modem{uart}; "
                              "(#include <quectel.h>, driver_api quectel). SIM ready, registers about 2 s after power-up, "
                              "APN \"internet\"; its TCP and MQTT clients reach the session's HTTP stub and MQTT broker "
-                             "(any host name, ports 80 and 1883). modem_set changes the network (none: coverage lost; "
-                             "drop_flows: the carrier drops the open connections without a word)."}}
+                             "(any host name, ports 80 and 1883). modem_set changes the network (none: coverage lost)."}}
 
     async def tool_list_models(self):
         from .model import catalog as model_catalog, load
