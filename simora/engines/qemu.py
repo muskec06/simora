@@ -302,6 +302,12 @@ class Qemu:
         from ..pins import parse
         return str(parse(name, "qemu"))
 
+    def drive_burst(self, name: str, steps: list):
+        """Levels at offsets (seconds from now, level), as timed inputs in QEMU's virtual time."""
+        base = getattr(self, "clock", 0.0) + 0.002
+        for dt, level in steps:
+            self.drive(name, level, at=base + dt)
+
     def drive(self, name: str, level: int, at: float | None = None):
         from ..pins import parse
         if not self.gsock:

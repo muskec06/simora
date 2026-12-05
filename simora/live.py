@@ -86,6 +86,15 @@ MAX_PROBES = 4   # voltmeter probes at once (S3-09a)
 CAPTURE_MAX_EDGES = 50000                  # per pin: a 25 kHz signal for a whole 2 s window
 
 
+BOUNCE = (0.0, 0.08, 0.2, 0.35, 0.55, 0.78, 1.0)   # fractions of the bounce time at which the contact flips
+
+
+def bounce_steps(level: int, seconds: float) -> list:
+    """A switch's contact bounce: the new level, then back and forth, settling on it after `seconds`. Contact
+    bounce depends on the switch (no datasheet figure here): the caller picks the time, the pattern is fixed."""
+    return [(f * seconds, level if k % 2 == 0 else 1 - level) for k, f in enumerate(BOUNCE)]
+
+
 class LiveSession:
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
@@ -364,7 +373,12 @@ class LiveSession:
     def part(self, name: str, value: float, what: str | None = None):
         """A user action on a gpio part: press a button (1/0), turn a pot (0..1), light on an LDR (lux); a part
         with several inputs names one (joystick x, y, press; encoder turn in detents, press; keypad the key; 74HC165
-        a..h or byte). A wrong part or input name raises here, so the caller hears of it (the queue would only log)."""
+        a..h or byte). A wrong part or input name raises here, so the caller hears of it (the queue would only log).
+        A button takes what "bounce:<ms>": the press or release with that much contact bounce."""
+        if what and str(what).startswith("bounce:") and self.gpio.get(name, {}).get("type") == "button":
+            float(str(what)[7:])
+            self.inputs.put(("part", name, float(value), what))
+            return
         g = self.gpio.get(name)
         if g is None:
             raise KeyError(f"no gpio part {name!r}; parts: {', '.join(self.gpio) or 'none'}")
@@ -682,6 +696,12 @@ class LiveSession:
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": "load"})
                         continue
                     how, v = to_pin(g, a[1])
+                    bounce = float(a[2][7:]) if g["type"] == "button" and len(a) > 2 and str(a[2]).startswith("bounce:") else 0
+                    if bounce > 0 and not g.get("via") and hasattr(r.engine, "drive_burst"):
+                        r.engine.drive_burst(g["pin"], bounce_steps(int(v), bounce / 1000))
+                        self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], how: v,
+                                   "bounce_ms": bounce})
+                        continue
                     if g.get("via"):   # a button on an expander pin: its level goes into the chip's outside levels
                         from . import expanders
                         part = r.parts[g["via"]["part"]]

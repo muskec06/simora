@@ -1,0 +1,77 @@
+title: Press counter with a real push button
+board: esp32
+level: hard
+prompt: |
+  A push button (to GND) on a board pin and a LED. Count the presses: print "COUNT <n>" once on each press, and
+  keep the LED on while the count is odd. It is an ordinary mechanical push button.
+timeout_s: 1200
+checks:
+  - has: {type: button}
+  - has: {type: led}
+  - wait: 1
+  - press: {type: button}
+    bounce_ms: 5
+    hold: 0.4
+    then: 1.0
+  - serial: 'COUNT 1\b'
+  - no_serial: 'COUNT 2\b'
+  - is_on: {type: led}
+  - press: {type: button}
+    bounce_ms: 5
+    hold: 0.4
+    then: 1.0
+  - serial: 'COUNT 2\b'
+  - no_serial: 'COUNT 3\b'
+  - is_off: {type: led}
+reference:
+  parts: [{name: key, type: button}, {name: lamp, type: led}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+
+    namespace {
+    vr::Pin key{pins::KEY, vr::InputPullup};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    }  // namespace
+
+    VR_APP() {
+      bool stable = true, last = true;   // released = high
+      uint32_t since = vr::millis();
+      int n = 0;
+      for (;;) {
+        const bool now = key.read();
+        if (now != last) { last = now; since = vr::millis(); }       // a contact change: wait for it to settle
+        if (now != stable && vr::millis() - since >= 20) {           // 20 ms steady: debounced
+          stable = now;
+          if (!stable) {                                              // pressed
+            ++n;
+            lamp.write(n & 1);
+            vr::log::info("COUNT %d", n);
+          }
+        }
+        vr::delay_ms(1);
+      }
+    }
+# Broken: counts each falling edge as it comes, so the contact bounce counts several presses.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+
+  namespace {
+  vr::Pin key{pins::KEY, vr::InputPullup};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  }  // namespace
+
+  VR_APP() {
+    bool was = true;
+    int n = 0;
+    for (;;) {
+      const bool now = key.read();
+      if (!now && was) {
+        ++n;
+        lamp.write(n & 1);
+        vr::log::info("COUNT %d", n);
+      }
+      was = now;
+    }
+  }

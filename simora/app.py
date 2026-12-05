@@ -791,7 +791,7 @@ class Bench:
         self.sess.set(part, input, value)
         return {"serial_next_2s": await self.wait_vt(2.0)}
 
-    async def tool_press(self, pin: str = "", part: str = ""):
+    async def tool_press(self, pin: str = "", part: str = "", bounce_ms: float = 0):
         """Presses a button part by name (its active level, as the user's click does) or, for a pin with no
         part on it, drives the pin low for 0.3 s. A pin that belongs to a button part goes through the part: a
         bare drive would fight the part's own level, and the press was lost (found by a Sonnet eval agent)."""
@@ -804,9 +804,10 @@ class Bench:
         sw = next((g["name"] for g in gpio.values() if g.get("type") in ("joystick", "encoder")   # their switch
                    and key in (g.get("name"), (g.get("pins") or {}).get("sw"))), None)
         if btn or sw:
-            self.sess.part(btn or sw, 1, None if btn else "press")
+            b = f"bounce:{float(bounce_ms)}" if btn and bounce_ms else None   # a real switch's contact bounce
+            self.sess.part(btn or sw, 1, b if btn else "press")
             held = await self.wait_vt(0.3)   # a falling-edge handler prints while the button is still held
-            self.sess.part(btn or sw, 0, None if btn else "press")
+            self.sess.part(btn or sw, 0, b if btn else "press")
         else:
             if part:
                 return f"error: no button part named {part!r} (parts: {', '.join(gpio) or 'none'})"

@@ -208,6 +208,8 @@ class Renode:
             if g.get("type") in ("tm1637", "shift165", "keypad"):   # a 74HC165's and a keypad's too
                 for role in g["pins"]:
                     self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
+            if g.get("type") == "button" and g.get("pin"):   # timed levels for a press with contact bounce (Burst)
+                self.pin_index.setdefault(g["pin"], len(self.pin_index))
             if g.get("type") in ("amux16", "amux8"):   # an analog multiplexer's select pins (SIG is an ADC input)
                 for role in sorted(r for r in g["pins"] if r.startswith("s")):
                     self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
@@ -626,6 +628,14 @@ class Renode:
         from ..pins import parse
         port, n = parse(name, "renode")
         return f"{gpio_ref(port)}:{n}"
+
+    def drive_burst(self, name: str, steps: list):
+        """Levels at offsets (seconds from now, level): PinParts.cs Burst; the pin must be one of its inputs."""
+        if name not in self.pin_index:
+            raise EngineError(f"{name}: timed levels need the pin among the pin parts' inputs")
+        o = ",".join(str(int(round(dt * 1e9))) for dt, _ in steps)
+        lv = "".join("1" if level else "0" for _, level in steps)
+        self.cmd(f'sysbus.tzpins Burst {self.pin_index[name]} "{o}" "{lv}"')
 
     def drive(self, name: str, level: int):
         from ..pins import parse

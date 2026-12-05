@@ -269,6 +269,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // Levels at virtual-time offsets from now (comma-separated ns, and a 0/1 string), replacing what was
+        // still pending for input i: a switch's contact bounce (Simora's press with bounce_ms).
+        public void Burst(int i, string offsetsNs, string levels)
+        {
+            lock(sync)
+            {
+                var now = Now();
+                var o = offsetsNs.Split(',').Select(long.Parse).ToArray();
+                schedule.RemoveAll(s => s.Item2 == i);
+                for(var k = 0; k < o.Length && k < levels.Length; k++)
+                {
+                    schedule.Add(Tuple.Create(now + o[k], i, levels[k] == '1'));
+                }
+                Rearm(now);
+            }
+        }
+
         // The firmware's output level (ODR) of input i, as the port passes it on.
         public void OnGPIO(int number, bool value)
         {

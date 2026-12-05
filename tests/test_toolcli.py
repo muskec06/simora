@@ -23,3 +23,12 @@ def test_set_on_a_simple_part_says_part_input():
     with pytest.raises(ValueError, match="part_input"):
         resolve_parts("esp32c3", [{"name": "mux", "type": "amux16", "set": {"c0": 0.5}}])
     resolve_parts("esp32c3", [{"name": "env", "model": "sht3x", "address": 0x44, "set": {"temperature_c": 20}}])  # twin
+
+
+def test_bounce_steps_settle_on_the_new_level():
+    from simora.live import bounce_steps
+    steps = bounce_steps(0, 0.005)
+    assert steps[0] == (0.0, 0) and steps[-1] == (0.005, 0)     # starts and ends at the pressed level
+    assert [lv for _, lv in steps] == [0, 1, 0, 1, 0, 1, 0]      # contact flips in between
+    assert all(a[0] < b[0] for a, b in zip(steps, steps[1:]))
+    assert bounce_steps(1, 0.002)[-1] == (0.002, 1)              # twin: a release settles high

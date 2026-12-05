@@ -276,9 +276,10 @@ class Check:
                 return False, f"no {self.what(c['press'])} to press"
             self.mark = len(self.sess.run.uart)
             hold = float(c.get("hold", 0.2))
-            self.sess.part(keys[0], 1)
+            b = f"bounce:{float(c['bounce_ms'])}" if c.get("bounce_ms") else None   # a real switch's contact bounce
+            self.sess.part(keys[0], 1, b)
             await self.wait(hold)
-            self.sess.part(keys[0], 0)
+            self.sess.part(keys[0], 0, b)
             await self.wait(c.get("then", 0.5))
             return True, f"pressed {keys[0]} for {hold} s"
         if "blinks" in c:   # {blinks: {type: led}, hz: [lo, hi], for: s}: hz [0, 0] means steady
