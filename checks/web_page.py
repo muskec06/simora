@@ -7,6 +7,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
   expander  ESP32-C3, MCP23017 with INT, LED and button on its pins: a press lights the LED and prints PRESS 1
   amux      ESP32-C3, CD74HC4067: 1.5 V on C2 from the slider -> the firmware prints C2 1500
   keypad    ESP32, 4x4 keypad: a held key shows "held 5" in the panel
+  lte       BlackPill, Quectel modem (lte-telemetry): the LTE box shows; "No coverage" logs the user's change and
+            the modem's pdpdeact, back to home the app is online again, "Drop connections" is logged
 """
 import argparse, asyncio, json, os, shutil, socket, subprocess, sys, time
 from pathlib import Path
@@ -19,6 +21,13 @@ CASES = {
     "expander": {"task": "expander-int", "press": "key", "panel": ["lamp LED · io.GPA0 on"], "serial": "PRESS 1"},
     "amux": {"task": "amux-scan", "amux": [["mux", "c2", 150]], "panel": ["C2 1.50 V"], "serial": "C2 1[45]\\d\\d"},
     "keypad": {"task": "keypad-keys", "key": "pad:5", "held": "held 5"},
+    "lte": {"task": "lte-telemetry", "visible": ["#modemBox"],
+            "do": [["serial", "online"], ["wait", 3000], ["click", '[data-dock="net"]'], ["select", "#modemNet", "none"], ["click", "#modemSet"], ["wait", 3000],
+                   ["select", "#modemNet", "home"], ["click", "#modemSet"], ["wait", 8000],
+                   ["click", "#modemDrop"], ["wait", 2000]],
+            "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
+                        "LTE you → drop the open connections"],
+            "serial_count": ["online", 2]},
 }
 
 
@@ -54,6 +63,19 @@ async def run_case(pw, chrome, port, name, case) -> list:
             await pg.fill(f'[data-gpamv="{part}"]', str(val))
             await pg.dispatch_event(f'[data-gpamv="{part}"]', "input")
             await pg.wait_for_timeout(2500)
+        for sel in case.get("visible", []):
+            if await pg.locator(sel).evaluate("e => e.classList.contains('hidden')"):
+                problems.append(f"{sel} is hidden")
+        for step in case.get("do", []):
+            if step[0] == "select":
+                await pg.select_option(step[1], step[2])
+            elif step[0] == "click":
+                await pg.click(step[1])
+            elif step[0] == "wait":
+                await pg.wait_for_timeout(step[1])
+            elif step[0] == "serial":   # until the firmware has printed this
+                await pg.wait_for_function(f"document.querySelector('#console').innerText.includes({json.dumps(step[1])})",
+                                           timeout=60000)
         if case.get("key"):
             k = pg.locator(f'[data-gpkey="{case["key"]}"]')
             await k.dispatch_event("pointerdown"); await pg.wait_for_timeout(1200)
@@ -65,6 +87,12 @@ async def run_case(pw, chrome, port, name, case) -> list:
         serial = await pg.inner_text("#console")
         if case.get("serial") and not re.search(case["serial"], serial):
             problems.append(f"serial lacks /{case['serial']}/: {serial[-200:]}")
+        events = await pg.inner_text("#events")
+        problems += [f"event log lacks {want!r}: {events[-300:]}" for want in case.get("events", []) if want not in events]
+        if case.get("serial_count"):
+            word, n = case["serial_count"]
+            if len(re.findall(rf"\b{word}\b", serial)) < n:
+                problems.append(f"serial has {word!r} fewer than {n} times: {serial[-300:]}")
         problems += [f"page error: {e}" for e in errs]
     finally:
         await b.close()
