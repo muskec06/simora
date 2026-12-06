@@ -23,4 +23,12 @@ pair() {   # pair <scenario> <twin> <step where the twin must fail>
 }
 [ -n "$RENODE" ] && { pair scenario-blackpill scenario-blackpill-fail 7; pair scenario-blackpill-mqtt scenario-blackpill-mqtt-fail 10; pair scenario-blackpill-tls scenario-blackpill-tls-fail 3; }
 [ -n "$QEMU_XTENSA" ] && { pair scenario-esp32 scenario-esp32-fail 7; pair scenario-esp32-mqtt scenario-esp32-mqtt-fail 10; }
+other_family() {   # other_family <scenario>: the same firmware against the other Quectel family must pass too
+  case "$1" in *tls*) from=ec200u to=eg91xn ;; *) from=eg91xn to=ec200u ;; esac
+  sed "s/family: $from/family: $to/" "$spike/sim/$1.yaml" > "$spike/sim/.family-$1.yaml"
+  python3 -m simora run "$spike/sim/.family-$1.yaml"
+  rm -f "$spike/sim/.family-$1.yaml"
+  echo "check: $1 passes with family $to too"
+}
+[ -n "$RENODE" ] && { other_family scenario-blackpill; other_family scenario-blackpill-mqtt; other_family scenario-blackpill-tls; }
 echo "check: PASS"
