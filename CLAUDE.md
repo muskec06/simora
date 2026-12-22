@@ -54,7 +54,7 @@ Do not scan the whole repo.
 
 ### Token discipline
 - Read files in a targeted way (`scripts/map.py <file>`, grep, line ranges); do not read a file twice.
-- Never read whole: `simora/web/index.html`, `schemas/scenario.schema.json`, `simora/engines/qemu-patches/`,
+- Never read whole: `schemas/scenario.schema.json`, `simora/engines/qemu-patches/`,
   `simora/chipdata/`, build output, report.json files (use grep or a short python one-liner).
 - Run commands quietly; long output goes to a file in /tmp, read only its last lines or the errors.
 - Final message to the user: at most 10 lines, Turkish: what was done, test status, commit hash, next step.

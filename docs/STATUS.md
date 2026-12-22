@@ -29,8 +29,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04-haiku-eval](steps/phase-4/04-haiku-eval.md) | done | eb012b3 |
 | [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | 118c968 |
 | [05b-split-app](steps/phase-4/05b-split-app.md) | done | eb012b3 |
-| [05c-split-live](steps/phase-4/05c-split-live.md) | pending | |
-| [05d-split-page](steps/phase-4/05d-split-page.md) | pending | |
+| [05c-split-live](steps/phase-4/05c-split-live.md) | done | 9a1bb1f |
+| [05d-split-page](steps/phase-4/05d-split-page.md) | done | HASHD |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
@@ -59,6 +59,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-4/05c-split-live and 05d-split-page — done (HASHD)
+- What exists: live.py (`LiveSession`: loop, start, stop), liveinput.py (user actions), livestate.py (what changed),
+  livesignal.py (edge decoding); simora/web/page/{css,js}/ joined into index.html by `serve.page()` (`@@include` lines)
+- live: 52 definitions identical to before; page: byte-identical to the old file; checks/web_page.py passes
+- Next step will use: scripts/scenarios.sh, docs/reports/TEMPLATE.md
+
 ### phase-4/04-haiku-eval and 05b-split-app — done (eb012b3)
 - What exists: docs/evals/2026-12-22-r26.md (12/12); app.py (server), appboards.py, appparts.py (`resolve_parts`),
   appsession.py (`session_file`, `bus_pins`), bench.py (`Bench`); old names still import from simora.app
@@ -73,9 +79,3 @@ States: pending · partial · done · skipped · deferred
 - All 31 definitions identical to before (`ast.dump`); 14 runs (7 scenarios with twins, both engines) gave the same step results
 - Next step will use: `python3 scripts/map.py simora/app.py`
 - Also (02): verino_examples.py never built a twin's own firmware env, so the cellular ESP32 twins could not run; fixed
-
-### phase-4/03-f411re-gps — done (660fdce)
-- What exists: checks/gps_pace.py (in checks/ci.sh), tests of `uart_clock()`, board key `uart_hz` in the schema
-- The scenario pair for the F411RE already existed in Verino and passes; the step file rested on older notes. Cause:
-  Renode's 8 MHz UART clock default, not host time (lessons.md, "GPS service")
-- Run: `. scripts/env.sh; python3 checks/gps_pace.py f411`

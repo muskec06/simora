@@ -20,7 +20,7 @@ import time
 import json
 from pathlib import Path
 from .build import BuildPool
-from .serve import WEB, Limits, _handle_client_message
+from .serve import Limits, _handle_client_message, page
 from .appboards import TEMPLATES, EXAMPLES, EXAMPLE_LIST, BOARDS, DEFAULT_PARTS, catalog, BOARD_PINS  # noqa: F401 (public names of this module)
 from .appparts import pin_id, resolve_parts  # noqa: F401 (public names of this module)
 from .appsession import SAFE_PATH, write_project, web_assets, wants_network, wants_ble, CAN_PLATFORMS, WORKBENCH_METER, BUS_PIN_BOARDS, BUS_PIN_NAMES, BUS_PIN_FROM, bus_pins, bus_taken, wants_buses, WORKBENCH_MODEM, bus_pin_source, server_port, session_file  # noqa: F401 (public names of this module)
@@ -173,7 +173,7 @@ def _page(connection, request):
     from websockets.http11 import Response
     if request.path.split("?")[0] not in ("/", "/index.html"):
         return Response(404, "Not Found", Headers([("Content-Length", "0")]), b"")
-    body = WEB.read_text().replace("<body>", '<body data-served="1" data-bench="1">', 1).encode()
+    body = page().replace("<body>", '<body data-served="1" data-bench="1">', 1).encode()
     return Response(200, "OK", Headers([("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
                                         ("Cache-Control", "no-store")]), body)
 

@@ -11,7 +11,7 @@ python -m simora live <session.yaml> --seconds 5 --set 3:sht.temperature_c=30   
 python -m simora serve <session.yaml> --port 8765 --watch GPIO2,PA5              # one session per connection
 ```
 
-`serve` also answers a plain HTTP GET of `/` with the live board page (`simora/web/index.html`), which
+`serve` also answers a plain HTTP GET of `/` with the live board page (`simora/web/index.html` with its parts in `simora/web/page/`, joined by the server), which
 connects back on the same port: open http://127.0.0.1:8765/. The same page replays a `session.jsonl`
 (open or drop the file, or `?replay=<url>`).
 

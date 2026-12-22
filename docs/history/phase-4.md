@@ -16,3 +16,9 @@
 - Decision: a checklist with a failing twin counts as `sim` evidence; report.json `models` now lists model names
   (it listed part names, which is where the wrong evidence came from)
 - Open: verino-drivers changes are on its branch claude/keen-archimedes-d0jabm, not on its main
+
+### phase-4/03-f411re-gps — done (660fdce)
+- What exists: checks/gps_pace.py (in checks/ci.sh), tests of `uart_clock()`, board key `uart_hz` in the schema
+- The scenario pair for the F411RE already existed in Verino and passes; the step file rested on older notes. Cause:
+  Renode's 8 MHz UART clock default, not host time (lessons.md, "GPS service")
+- Run: `. scripts/env.sh; python3 checks/gps_pace.py f411`

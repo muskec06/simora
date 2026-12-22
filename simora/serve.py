@@ -8,6 +8,7 @@ package (BSD licence): pip install websockets.
 """
 import asyncio
 import json
+import re
 import os
 import threading
 from pathlib import Path
@@ -168,6 +169,11 @@ async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: L
 WEB = Path(__file__).parent / "web" / "index.html"
 
 
+def page() -> str:
+    """The page as one file: each `@@include page/<file>` line of index.html replaced by that file's text."""
+    return re.sub(r"(?m)^@@include (\S+)\n", lambda m: (WEB.parent / m[1]).read_text(), WEB.read_text())
+
+
 def _page(connection, request):
     """Plain HTTP GET (no WebSocket upgrade): the live board page, which then connects back here."""
     if request.headers.get("Upgrade", "").lower() == "websocket":
@@ -176,7 +182,7 @@ def _page(connection, request):
     from websockets.http11 import Response
     if request.path.split("?")[0] not in ("/", "/index.html"):
         return Response(404, "Not Found", Headers([("Content-Length", "0")]), b"")
-    body = WEB.read_text().replace("<body>", '<body data-served="1">', 1).encode()
+    body = page().replace("<body>", '<body data-served="1">', 1).encode()
     return Response(200, "OK", Headers([("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
                                         ("Cache-Control", "no-store")]), body)
 
