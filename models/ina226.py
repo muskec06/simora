@@ -25,6 +25,8 @@ def _s16(v: int) -> int:
 
 
 class Ina226(RegisterDevice):
+    DEFAULTS = {"bus_v": 0.0, "shunt_mv": 0.0}
+
     def on_reset(self):
         self.r = {0: 0x4127, 5: 0, 6: 0, 7: 0}
         self.started = self.now
@@ -33,11 +35,11 @@ class Ina226(RegisterDevice):
         self._cur = 0
 
     def _shunt(self) -> int:
-        mv = max(-81.92, min(81.92, self.inputs.get("shunt_mv", 0.0)))
+        mv = max(-81.92, min(81.92, self.current_inputs()["shunt_mv"]))
         return round(mv * 400) & 0xFFFF   # 2.5 uV per digit
 
     def _bus(self) -> int:
-        return max(0, min(0x7FFF, round(self.inputs.get("bus_v", 0.0) / 0.00125)))
+        return max(0, min(0x7FFF, round(self.current_inputs()["bus_v"] / 0.00125)))
 
     def _converted(self) -> bool:
         c = self.r[0]

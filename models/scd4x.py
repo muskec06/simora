@@ -33,6 +33,8 @@ def word(v: int) -> bytes:
 
 
 class Scd4x(RegisterDevice):
+    DEFAULTS = {"co2_ppm": 400.0, "temperature_c": 25.0, "humidity_pct": 50.0}
+
     def on_reset(self):
         self.running = False
         self.next_at = 0.0
@@ -44,8 +46,8 @@ class Scd4x(RegisterDevice):
     def _tick(self):
         if self.running and not self.ready and self.now >= self.next_at:
             self.ready = True
-            self.sample = (self.inputs.get("co2_ppm", 400.0), self.inputs.get("temperature_c", 25.0),
-                           self.inputs.get("humidity_pct", 50.0))
+            self.sample = (self.current_inputs()["co2_ppm"], self.current_inputs()["temperature_c"],
+                           self.current_inputs()["humidity_pct"])
 
     def i2c_write(self, data: bytes):
         if len(data) < 2:

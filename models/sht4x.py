@@ -37,6 +37,8 @@ def word(v: int) -> bytes:
 
 
 class Sht4x(RegisterDevice):
+    DEFAULTS = {"temperature_c": 25.0, "humidity_pct": 50.0}
+
     def on_reset(self):
         self.frame = self.old = word(0) + word(0)
         self.ready_at = 0.0
@@ -48,8 +50,8 @@ class Sht4x(RegisterDevice):
         cmd = data[0]
         self._ri = 0
         if cmd in MEASURE:
-            t = max(-45.0, min(130.0, self.inputs.get("temperature_c", 25.0)))
-            h = max(0.0, min(100.0, self.inputs.get("humidity_pct", 50.0)))
+            t = max(-45.0, min(130.0, self.current_inputs()["temperature_c"]))
+            h = max(0.0, min(100.0, self.current_inputs()["humidity_pct"]))
             st = round((t + 45.0) * 65535 / 175.0)
             sh = min(65535, max(0, round((h + 6.0) * 65535 / 125.0)))
             self.old, self.frame = self.frame, word(st) + word(sh)

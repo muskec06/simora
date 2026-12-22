@@ -13,12 +13,14 @@ from simora.model import RegisterDevice  # noqa: E402
 
 
 class Max6675(RegisterDevice):
+    DEFAULTS = {"thermocouple_c": 0.0, "open": 0.0}
+
     def on_reset(self):
         self.spi_select()
 
     def word(self) -> int:
-        t = max(0, min(4095, round(self.inputs.get("thermocouple_c", 0.0) / 0.25)))
-        return t << 3 | (4 if self.inputs.get("open", 0) else 0)
+        t = max(0, min(4095, round(self.current_inputs()["thermocouple_c"] / 0.25)))
+        return t << 3 | (4 if self.current_inputs()["open"] else 0)
 
     def spi_select(self):
         self._frame = self.word().to_bytes(2, "big")

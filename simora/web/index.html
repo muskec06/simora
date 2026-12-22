@@ -85,7 +85,7 @@
         <button data-dock="page">Device page <span class="dot hidden" id="pageDot"></span></button>
         <div class="end" id="sigEnd"><span id="sigInfo">last 5 s</span>
           <span class="capctl hidden" id="capCtl" title="Logic analyzer: every edge of the watched pins for a window of device time">
-            <select id="capLen"><option value="0.01">10 ms</option><option value="0.1" selected>100 ms</option><option value="0.5">500 ms</option><option value="2">2 s</option></select>
+            <select id="capLen" aria-label="Capture length"><option value="0.01">10 ms</option><option value="0.1" selected>100 ms</option><option value="0.5">500 ms</option><option value="2">2 s</option></select>
             <button class="btn" id="capGo">Capture</button></span>
           <span class="capctl hidden" id="probeCtl" title="Voltmeter: mean, RMS, minimum and maximum of a pin over each slice, from the engine's records">
             <input id="probePin" list="probeList" size="8" placeholder="pin" aria-label="Pin to probe"><datalist id="probeList"></datalist>

@@ -23,6 +23,8 @@ SPS = (8, 16, 32, 64, 128, 250, 475, 860)
 
 
 class Ads1115(RegisterDevice):
+    DEFAULTS = {"ain0_mv": 0.0, "ain1_mv": 0.0, "ain2_mv": 0.0, "ain3_mv": 0.0}
+
     def on_reset(self):
         self.r = [0x0000, 0x8583, 0x8000, 0x7FFF]
         self.ptr = 0
@@ -33,7 +35,7 @@ class Ads1115(RegisterDevice):
         self._cur = 0
 
     def _input_mv(self, mux: int) -> float:
-        a = [self.inputs.get(f"ain{i}_mv", 0.0) for i in range(4)]
+        a = [self.current_inputs()[f"ain{i}_mv"] for i in range(4)]
         diff = ((0, 1), (0, 3), (1, 3), (2, 3))
         if mux < 4:
             return a[diff[mux][0]] - a[diff[mux][1]]

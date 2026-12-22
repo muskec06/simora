@@ -10,6 +10,9 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
   keypad    ESP32, 4x4 keypad: a held key shows "held 5" in the panel
   lte       BlackPill, Quectel modem (lte-telemetry): the LTE box shows; "No coverage" logs the user's change and
             the modem's pdpdeact, back to home the app is online again, "Drop connections" is logged
+  usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
+            stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
+            a reload and an example keep the code
 """
 import argparse, asyncio, json, os, shutil, socket, subprocess, sys, time
 from pathlib import Path
@@ -29,6 +32,7 @@ CASES = {
             "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
                         "LTE you → drop the open connections"],
             "serial_count": ["online", 2]},
+    "usability": {"task": "greenhouse-mux"},
 }
 
 
@@ -36,6 +40,75 @@ def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+async def usability(pw, chrome, port, name, case) -> list:
+    import re
+    task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
+    ref, problems, errs = task["reference"], [], []
+    audit = (ROOT / "checks" / "web_audit.js").read_text()
+    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+
+    def want(ok, text):
+        if not ok:
+            problems.append(text)
+    try:
+        pg = await b.new_page(viewport={"width": 1500, "height": 950})
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        want(await pg.is_disabled("#play") and await pg.is_disabled("#stop"), "pause or stop is enabled before a run")
+        if not await pg.evaluate("bench.catalog.assistant"):
+            want(await pg.is_disabled("#askBtn"), "Send is enabled without a model")
+
+        async def load(app):
+            await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(task['board'])}, false);
+                setCode({json.dumps(app)}); bench.parts = {json.dumps(ref['parts'])}; renderPartsEdit(); wireSoon(); }}""")
+        await load(ref["app"].replace("VR_APP() {", "VR_APP() {\n  int x = undefined_name;", 1))
+        line = ref["app"].splitlines().index(next(x for x in ref["app"].splitlines() if x.startswith("VR_APP()"))) + 2
+        await pg.click("#buildRun")
+        await pg.wait_for_function("document.querySelector('#buildlog .bad')", timeout=900000)
+        if await pg.locator("#buildlog [data-at]").count():
+            await pg.locator("#buildlog [data-at]").first.click(); await pg.wait_for_timeout(300)
+            at = await pg.evaluate("bench.cm.getCursor().line + 1")
+            want(at == line, f"the error opens line {at}, not {line}")
+            want(await pg.locator(".CodeMirror .errline").count(), "the error's line is not marked")
+        else:
+            problems.append("the compiler error is no link to its line")
+        await load(ref["app"])
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.hello && /IN [\\d.]+ OUT/.test(document.querySelector('#console').innerText)", timeout=900000)
+        want(not await pg.is_disabled("#stop"), "stop is disabled during a run")
+        reads = float(re.search(r"IN ([\d.]+) OUT", await pg.inner_text("#console")).group(1))
+        shows = await pg.evaluate("""() => { const s = document.querySelector('[data-part="inside"][data-input="temperature_c"]');
+            return [+s.value, s.parentElement.querySelector('[data-v]').textContent]; }""")
+        want(abs(shows[0] - reads) < 0.1 and shows[1] == f"{reads:g}", f"the firmware reads {reads}, the slider shows {shows}")
+        for w, h in ((1920, 1080), (1500, 950), (1280, 800), (1024, 768)):
+            await pg.set_viewport_size({"width": w, "height": h}); await pg.wait_for_timeout(400)
+            if w < 1180:   # one column: it takes the whole width
+                want(await pg.evaluate("document.querySelector('.p-stage').getBoundingClientRect().right > innerWidth - 30"), f"{w} px: the bench leaves the right side empty")
+            for side in (True, False):
+                await pg.evaluate(f"openDrawer({json.dumps(side)})"); await pg.wait_for_timeout(200)
+                problems += [f"{w} px{'' if side else ', panel closed'}: {p}" for p in await pg.evaluate(audit)]
+            if os.environ.get("SHOTS"):
+                await pg.evaluate("openDrawer(true)"); await pg.wait_for_timeout(200)
+                await pg.screenshot(path=f"{os.environ['SHOTS']}/{w}.png")
+        await pg.set_viewport_size({"width": 1500, "height": 950})
+        await pg.evaluate("showTab('code')")
+        mine = ref["app"] + "\n// mine\n"
+        await pg.evaluate(f"bench.cm.setValue({json.dumps(mine)})")
+        await pg.reload()
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        want(await pg.evaluate("code()") == mine, "a reload loses the code")
+        want(await pg.evaluate("bench.parts.length") == len(ref["parts"]), "a reload loses the parts")
+        await pg.select_option("#exampleSel", index=1)
+        if await pg.locator("#undoProject").count():
+            await pg.click("#undoProject")
+        want(await pg.evaluate("code()") == mine, "an example takes the code away for good")
+        problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
 
 
 async def run_case(pw, chrome, port, name, case) -> list:
@@ -118,7 +191,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await run_case(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await (usability if n == "usability" else run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

@@ -18,6 +18,8 @@ from simora.model import RegisterDevice  # noqa: E402
 
 
 class Bh1750(RegisterDevice):
+    DEFAULTS = {"lux": 0.0}
+
     def on_reset(self):
         self.on = False
         self.mode = None            # None, or (continuous, resolution 2 flag)
@@ -54,7 +56,7 @@ class Bh1750(RegisterDevice):
     def _count(self) -> int:
         if not self.on or self.cleared or self.mode is None:
             return 0
-        lux = max(0.0, self.inputs.get("lux", 0.0))
+        lux = max(0.0, self.current_inputs()["lux"])
         count = lux * 1.2 * self.mtreg / 69.0 * (2 if self.mode[1] else 1)
         return min(0xFFFF, round(count))
 

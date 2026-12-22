@@ -114,6 +114,8 @@ function buildGpioParts(box, gparts) {
     return row(g, '<span></span>', `<input type="range" min="0" max="400" value="200" data-gplux="${esc(g.name)}">`);   // log10 lux x100: 1..10 000
   }).join("");
   box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Parts</b> on GPIO pins<span class="badge">${gparts.length}</span></div>${html}</div>`);
+  for (const c of box.querySelectorAll(".gp input, .gp select, .gp [data-gpbtn], .gp [data-gptog]"))   // a name for screen readers
+    if (!c.hasAttribute("aria-label")) c.setAttribute("aria-label", [c.closest(".gp").dataset.gp, c.title || c.textContent.trim().slice(0, 12)].filter(Boolean).join(" "));
   const put = (name, value, text) => { send({ t: "part", name, value }); const v = $("gpv-" + name); if (v && text) v.textContent = text; };
   for (const b of box.querySelectorAll("[data-gpbtn]")) {
     const n = b.dataset.gpbtn, v = $("gpv-" + n); v.textContent = "released";

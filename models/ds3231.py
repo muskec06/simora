@@ -25,6 +25,8 @@ def _bin(v: int) -> int:
 
 
 class Ds3231(RegisterDevice):
+    DEFAULTS = {"temperature_c": 25.0}
+
     def on_reset(self):
         self.base = datetime(2000, 1, 1)
         self.base_now = self.now
@@ -49,7 +51,7 @@ class Ds3231(RegisterDevice):
         if addr <= 6 and addr == self.read_start:      # a new read of the time: refresh all seven registers
             self._load(self._current())
         if addr in (0x11, 0x12):
-            t = self.inputs.get("temperature_c", 25.0)
+            t = self.current_inputs()["temperature_c"]
             q = round(t * 4)
             return (q >> 2) & 0xFF if addr == 0x11 else (q & 3) << 6
         return self.regs[addr]

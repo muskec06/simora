@@ -26,6 +26,8 @@ def crc8(data: bytes) -> int:
 
 
 class Aht20(RegisterDevice):
+    DEFAULTS = {"temperature_c": 25.0, "humidity_pct": 50.0}
+
     def on_reset(self):
         self.calibrated = False
         self.pending = False
@@ -45,8 +47,8 @@ class Aht20(RegisterDevice):
         elif data[0] == 0xBE:
             self.calibrated = True
         elif data[0] == 0xAC:
-            t = max(-50.0, min(150.0, self.inputs.get("temperature_c", 25.0)))
-            h = max(0.0, min(100.0, self.inputs.get("humidity_pct", 50.0)))
+            t = max(-50.0, min(150.0, self.current_inputs()["temperature_c"]))
+            h = max(0.0, min(100.0, self.current_inputs()["humidity_pct"]))
             st = min(0xFFFFF, round((t + 50.0) / 200.0 * 1048576))
             sh = min(0xFFFFF, round(h / 100.0 * 1048576))
             body = bytes([self._status(), sh >> 12 & 0xFF, sh >> 4 & 0xFF, (sh & 0x0F) << 4 | st >> 16 & 0x0F,

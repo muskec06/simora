@@ -30,6 +30,8 @@ def name83(part: str) -> bytes:
 
 
 class SdCard(RegisterDevice):
+    DEFAULTS = {"present": 1.0}
+
     def on_reset(self):
         self.sec = {}           # LBA -> bytearray(512); absent = zeros
         self.idle = True
@@ -139,7 +141,7 @@ class SdCard(RegisterDevice):
         pass
 
     def present(self) -> bool:
-        return self.inputs.get("present", 1.0) >= 0.5
+        return self.current_inputs()["present"] >= 0.5
 
     def spi_exchange(self, b: int) -> int:
         if not self.present():

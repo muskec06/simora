@@ -21,6 +21,8 @@ SENS_MG = (0.244, 0.488, 0.976, 1.952)
 
 
 class Lis2dw12(RegisterDevice):
+    DEFAULTS = {"x_mg": 0.0, "y_mg": 0.0, "z_mg": 0.0}
+
     def on_reset(self):
         self.ready = False
         self._consumed = False
@@ -30,7 +32,7 @@ class Lis2dw12(RegisterDevice):
         low12 = (self.regs[CTRL1] & 0x0F) == 0
         out = bytearray()
         for axis in ("x_mg", "y_mg", "z_mg"):
-            digits = max(-8192, min(8191, round(self.inputs.get(axis, 0.0) / sens)))
+            digits = max(-8192, min(8191, round(self.current_inputs()[axis] / sens)))
             if low12:
                 digits &= ~3
             out += ((digits << 2) & 0xFFFF).to_bytes(2, "little")

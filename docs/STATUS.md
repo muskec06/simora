@@ -31,6 +31,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [05b-split-app](steps/phase-4/05b-split-app.md) | done | eb012b3 |
 | [05c-split-live](steps/phase-4/05c-split-live.md) | done | 9a1bb1f |
 | [05d-split-page](steps/phase-4/05d-split-page.md) | done | 18717e8 |
+| [05e-workbench-fixes](steps/phase-4/05e-workbench-fixes.md) | partial | affected scenarios running |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
@@ -58,6 +59,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-4/05e-workbench-fixes — partial
+- What exists: checks/web_page.py case `usability` with checks/web_audit.js (cut off, contrast, names); `DEFAULTS` of a
+  model class (what `current_inputs()` reports until an input is set); bench.js `savedProject`, `replacing`, `errorLines`
+- The new case failed on the old page on all six points; 5 of 5 page cases pass now
+- Run: `python3 checks/web_page.py --chrome <chrome> usability`; SHOTS=<folder> saves a screenshot per width
+- Open: the points under "Out of scope" in the step file
+- Left: scenarios of the changed models
+
 ### phase-4/05c-split-live and 05d-split-page — done (18717e8)
 - What exists: live.py (`LiveSession`: loop, start, stop), liveinput.py (user actions), livestate.py (what changed),
   livesignal.py (edge decoding); simora/web/page/{css,js}/ joined into index.html by `serve.page()` (`@@include` lines)
@@ -71,10 +80,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 checks/web_page.py --chrome <chrome>` (pip install playwright; in cloud sessions Chrome is under
   /opt/pw-browsers/chromium-*/chrome-linux64/chrome)
 - Decision: T-020, no OpenRouter from sessions
-
-### phase-4/05a-split-runner — done (118c968)
-- What exists: runner.py (Run: time, steps, report), runstart.py (board set-up), runexpect.py (expectations, hints),
-  devicehttp.py (HTTP and WebSocket requests), runtext.py (`_describe`), runutil.py (`seconds`, `QUANTUM`)
-- All 31 definitions identical to before (`ast.dump`); 14 runs (7 scenarios with twins, both engines) gave the same step results
-- Next step will use: `python3 scripts/map.py simora/app.py`
-- Also (02): verino_examples.py never built a twin's own firmware env, so the cellular ESP32 twins could not run; fixed

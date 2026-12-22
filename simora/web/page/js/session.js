@@ -26,7 +26,7 @@ function connectLive(url) {
   status(`Connecting to ${url} …`);
   try { ws = new WebSocket(url); } catch (e) { status(`Cannot connect: ${e.message}`); return; }
   ws.onopen = () => { mode = "live"; $("welcome").classList.add("hidden"); setMode("live", "Live"); status(`Connected to ${url}`);
-    $("play").disabled = false; $("stop").disabled = false; $("restart").disabled = true; $("scrub").disabled = true; setPlayIcon(true); };
+    $("restart").disabled = true; $("scrub").disabled = true; setPlayIcon(true); runButtons(); };
   ws.onmessage = (e) => { const m = JSON.parse(e.data);
     if (m.t === "catalog") { benchCatalog(m); return; }
     if (m.t === "build") { benchBuild(m); return; }
@@ -39,10 +39,11 @@ function connectLive(url) {
     if (m.t === "eval_progress") { evalProgress(m); return; }
     if (m.t === "hello") { if (S.hello) { S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true); } setMode("live", "Live"); }
     if (m.t === "error" && !S.hello) { buildLog(`<span class="bad">${esc(m.error)}</span>`); }
-    apply(m); if (m.t === "hello") title(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
+    apply(m); if (m.t === "hello") { title(); setPlayIcon(true); } if (m.t === "hello" || m.t === "end") runButtons(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
   ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); $("play").disabled = true; $("stop").disabled = true; } };
   ws.onerror = () => status(`No Simora server at ${url}`);
 }
+function runButtons() { $("play").disabled = $("stop").disabled = !S.hello || !!S.end; }   // live: only while a device runs
 function closeLive() { if (ws) { try { ws.close(); } catch {} ws = null; } }
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 

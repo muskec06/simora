@@ -72,7 +72,7 @@ function buildParts() {
       const step = (hi - lo) > 200 ? 1 : 0.1;
       const row = document.createElement("div"); row.className = "input";
       row.innerHTML = `<div class="row"><span>${esc(label(name))}</span><span class="val"><span data-v></span><small>${esc(spec.unit || "")}</small></span></div>
-        <input type="range" class="slider" min="${lo}" max="${hi}" step="${step}">`;
+        <input type="range" class="slider" min="${lo}" max="${hi}" step="${step}" aria-label="${esc(`${p.name} ${label(name)} ${spec.unit || ""}`.trim())}">`;
       const slider = row.querySelector("input"), out = row.querySelector("[data-v]");
       slider.dataset.part = p.name; slider.dataset.input = name;
       const v0 = S.inputs[p.name]?.[name];

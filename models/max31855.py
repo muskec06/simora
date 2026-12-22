@@ -15,13 +15,15 @@ from simora.model import RegisterDevice  # noqa: E402
 
 
 class Max31855(RegisterDevice):
+    DEFAULTS = {"thermocouple_c": 0.0, "internal_c": 25.0, "fault": 0.0}
+
     def on_reset(self):
         self.spi_select()
 
     def word(self) -> int:
-        tc = max(-8192, min(8191, round(self.inputs.get("thermocouple_c", 0.0) / 0.25))) & 0x3FFF
-        cj = max(-2048, min(2047, round(self.inputs.get("internal_c", 25.0) / 0.0625))) & 0xFFF
-        fault = int(self.inputs.get("fault", 0)) & 7
+        tc = max(-8192, min(8191, round(self.current_inputs()["thermocouple_c"] / 0.25))) & 0x3FFF
+        cj = max(-2048, min(2047, round(self.current_inputs()["internal_c"] / 0.0625))) & 0xFFF
+        fault = int(self.current_inputs()["fault"]) & 7
         return tc << 18 | (1 << 16 if fault else 0) | cj << 4 | fault
 
     def spi_select(self):

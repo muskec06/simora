@@ -14,8 +14,12 @@ function benchCatalog(m) {
   if (!bench.cm && window.CodeMirror) {
     bench.cm = CodeMirror.fromTextArea($("code"), { mode: "text/x-c++src", lineNumbers: true, indentUnit: 2, tabSize: 2, matchBrackets: true });
   }
-  selectBoard(m.boards[0].id, true); openDrawer(true);
+  const kept = savedProject();
+  if (kept) showProject(kept); else selectBoard(m.boards[0].id, true);
+  openDrawer(true);
   if (!m.assistant) { $("chatMsgs").innerHTML = '<div class="hint">The assistant needs a model. Start <span class="mono">simora app</span> with ANTHROPIC_API_KEY, MOONSHOT_API_KEY or OPENROUTER_API_KEY set; the keys stay on the server. You can still write the code under "Code and parts" and press Build &amp; run.</div>'; showTab("code"); }
+  $("askText").disabled = $("askBtn").disabled = !m.assistant;
+  if (kept) { showTab("code"); buildLog(`Your last project is back. "Starter project" above starts over.`); }
   $("title").textContent = "Workbench"; $("subtitle").textContent = "Write the app, choose parts, Build & run (Ctrl+Enter)"; setMode("live", "Ready");
 }
 function showTab(t) {
@@ -33,7 +37,31 @@ function chatMsg(m) {
   const d = document.createElement("div"); d.className = "msg " + m.role; d.textContent = m.text; box.appendChild(d); box.scrollTop = box.scrollHeight;
 }
 function benchProject(m) {   // the assistant wrote code and parts: show them
-  selectBoard(m.board, false); setFiles(m.files || {}); bench.parts = (m.parts || []).map(p => ({ ...p })); renderPartsEdit(); wireSoon();
+  replacing(() => showProject(m));
+}
+function showProject(p) {
+  selectBoard(p.board, false); setFiles(p.files || {}); bench.parts = (p.parts || []).map(q => ({ ...q })); renderPartsEdit(); wireSoon();
+}
+// The project stays in this browser: a reload brings it back (this tab's own first, else the last one saved).
+const KEEP = "simora.project";
+const project = () => ({ board: bench.board.id, files: projectFiles(), parts: bench.parts });
+function savedProject() {
+  for (const store of ["sessionStorage", "localStorage"]) {
+    try { const p = JSON.parse(window[store].getItem(KEEP)); if (p && p.files && bench.catalog.boards.some(b => b.id === p.board)) return p; } catch { /* storage off or damaged: start fresh */ }
+  }
+  return null;
+}
+function keepProject() {
+  if (!bench.board) return; const text = JSON.stringify(project()); if (text === bench.kept) return; bench.kept = text;
+  for (const store of ["sessionStorage", "localStorage"]) { try { window[store].setItem(KEEP, text); } catch { /* storage off or full */ } }
+}
+setInterval(() => { if (bench.catalog) keepProject(); }, 1000);
+addEventListener("pagehide", () => { if (bench.catalog) keepProject(); });
+function replacing(load) {   // a board, an example or the assistant puts another project in place: one step back
+  const old = bench.board ? project() : null; load();
+  if (!old || !old.files["src/app.cpp"].trim() || JSON.stringify(old) === JSON.stringify(project()) || bench.catalog.boards.some(b => b.template === old.files["src/app.cpp"])) return;
+  buildLog('Another project is in the editor. <button class="undo" id="undoProject">Bring the previous one back</button>');
+  $("undoProject").onclick = () => { showProject(old); buildLog("The previous project is back."); };
 }
 function ask() { const t = $("askText").value.trim(); if (!t) return; $("askText").value = ""; send({ t: "chat", text: t }); }
 $("askBtn").onclick = ask;
@@ -52,6 +80,7 @@ function openFile(f) {
   renderFileTabs();
 }
 function setFiles(files) {
+  bench.errAt = [];
   bench.files = { "src/app.cpp": "", ...files }; bench.docs = {}; bench.active = "src/app.cpp";
   if (bench.cm) { bench.docs["src/app.cpp"] = CodeMirror.Doc(bench.files["src/app.cpp"], MODE("src/app.cpp")); bench.cm.swapDoc(bench.docs["src/app.cpp"]); }
   else $("code").value = bench.files["src/app.cpp"];
@@ -294,18 +323,36 @@ function openDrawer(on) {   // the side panel: docked on wide screens, over the 
 }
 const sideFloats = () => matchMedia("(max-width: 1180px)").matches;
 function buildLog(html) { $("buildlog").innerHTML = html; }
+// "src/app.cpp:18:11: error: ..." -> a button that opens the file at that line; the lines are marked in the editor
+const ERR_AT = /^(?:\S*?\/)??((?:src|include|web)\/[\w./-]+):(\d+)(?::(\d+))?:/;
+function clearErrors() { for (const [doc, h] of bench.errAt || []) doc.removeLineClass(h, "wrap", "errline"); bench.errAt = []; }
+function goTo(file, line, col) {
+  openFile(file); showTab("code"); if (!bench.cm) return;
+  setTimeout(() => { const at = { line: line - 1, ch: Math.max(0, col - 1) }; bench.cm.refresh(); bench.cm.setCursor(at); bench.cm.scrollIntoView(at, 60); bench.cm.focus(); }, 30);
+}
+function errorLines(lines) {
+  return lines.map(l => {
+    const e = l.match(ERR_AT); if (!e || !(e[1] in bench.files)) return esc(l);
+    if (bench.cm && / error: /.test(l)) {
+      const doc = bench.docs[e[1]] ||= CodeMirror.Doc(bench.files[e[1]], MODE(e[1])), n = Math.min(+e[2], doc.lineCount()) - 1;
+      bench.errAt.push([doc, doc.addLineClass(n, "wrap", "errline")]);
+    }
+    return `<button data-at="${esc(e[1])}:${e[2]}:${e[3] || 1}" title="Go to this line">${esc(l)}</button>`;
+  }).join("\n");
+}
 function benchBuild(m) {
-  if (m.state === "running") { bench.building = true; $("buildRun").disabled = true; buildLog(`<span class="spin"></span>  Building for ${esc(m.board)} …`); return; }
+  if (m.state === "running") { clearErrors(); bench.building = true; $("buildRun").disabled = true; buildLog(`<span class="spin"></span>  Building for ${esc(m.board)} …`); return; }
   bench.building = false; $("buildRun").disabled = false;
   const head = m.ok ? `<span class="ok">Built in ${m.seconds} s</span> · ${m.compiled} files compiled${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
-  buildLog(head + (m.ok ? "" : "\n\n" + esc(((m.errors && m.errors.length ? m.errors : m.log_tail) || []).join("\n"))));
+  buildLog(head + (m.ok ? "" : "\n\n" + errorLines((m.errors && m.errors.length ? m.errors : m.log_tail) || [])));
+  for (const b of $("buildlog").querySelectorAll("[data-at]")) b.onclick = () => { const [f, l, c] = b.dataset.at.split(":"); goTo(f, +l, +c); };
   if (m.ok && !$("tabChat").classList.contains("hidden")) return;   // chatting: keep the drawer open
   if (m.ok && sideFloats()) setTimeout(() => openDrawer(false), 400);   // docked: the code stays in view
 }
 $("codeBtn").onclick = () => { if (!$("partsEdit").classList.contains("hidden") && !document.body.classList.contains("side-closed") && $("evalView").classList.contains("hidden")) openDrawer(false); else showTab("code"); };
 $("closeDrawer").onclick = () => openDrawer(false);
-$("boardSel").onchange = (e) => selectBoard(e.target.value, true);
-$("resetCode").onclick = () => selectBoard(bench.board.id, true);
+$("boardSel").onchange = (e) => replacing(() => selectBoard(e.target.value, true));
+$("resetCode").onclick = () => replacing(() => { bench.parts = (bench.catalog.parts || []).map(p => ({ ...p })); selectBoard(bench.board.id, true); });
 $("exampleSel").onchange = () => {   // an example: its code and parts on the current board (pins from the solver)
   const ex = (bench.catalog.examples || []).find(e => e.id === $("exampleSel").value); $("exampleSel").value = "";
   if (!ex) return;

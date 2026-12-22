@@ -22,3 +22,10 @@
 - The scenario pair for the F411RE already existed in Verino and passes; the step file rested on older notes. Cause:
   Renode's 8 MHz UART clock default, not host time (lessons.md, "GPS service")
 - Run: `. scripts/env.sh; python3 checks/gps_pace.py f411`
+
+### phase-4/05a-split-runner — done (118c968)
+- What exists: runner.py (Run: time, steps, report), runstart.py (board set-up), runexpect.py (expectations, hints),
+  devicehttp.py (HTTP and WebSocket requests), runtext.py (`_describe`), runutil.py (`seconds`, `QUANTUM`)
+- All 31 definitions identical to before (`ast.dump`); 14 runs (7 scenarios with twins, both engines) gave the same step results
+- Next step will use: `python3 scripts/map.py simora/app.py`
+- Also (02): verino_examples.py never built a twin's own firmware env, so the cellular ESP32 twins could not run; fixed

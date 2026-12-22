@@ -21,6 +21,8 @@ SPAD_INFO = 0x80 | 5      # aperture type, 5 SPADs (a model choice)
 
 
 class Vl53l0x(RegisterDevice):
+    DEFAULTS = {"distance_mm": 0.0}
+
     def __init__(self, spec: dict):
         super().__init__(spec)
         for a in range(256):
@@ -51,7 +53,7 @@ class Vl53l0x(RegisterDevice):
         p0 = self.pages[0]
         if self.ready_at is not None and self.now >= self.ready_at:
             self.ready_at = None
-            mm = round(self.current_inputs().get("distance_mm", 0))
+            mm = round(self.current_inputs()["distance_mm"])
             p0[RANGE:RANGE + 2] = mm.to_bytes(2, "big")
             p0[INTERRUPT_STATUS] = 0x04
 

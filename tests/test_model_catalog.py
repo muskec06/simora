@@ -21,3 +21,15 @@ def test_docs_table_is_current():
         pytest.skip("Verino is not checked out next to Simora (or VERINO_DIR): the Proven column would differ")
     doc = (ROOT / "docs" / "models.md").read_text()
     assert catalog_markdown(catalog()) in doc, "regenerate: python -m simora models --markdown"
+
+
+def test_every_input_reports_the_value_it_has_before_anyone_sets_it():
+    """The workbench puts its sliders there; a missing one stood at mid-range while the firmware read another value."""
+    from simora.model import catalog, load
+    for m in catalog():
+        model = load(m["name"])
+        now = model.current_inputs()
+        for name, spec in model.spec.get("inputs", {}).items():
+            assert name in now, f"{m['name']}.{name} has no default"
+            lo, hi = spec.get("range", [float("-inf"), float("inf")])
+            assert lo <= now[name] <= hi, f"{m['name']}.{name} = {now[name]} is outside {lo}..{hi}"

@@ -27,6 +27,8 @@ OUT_Z_H = 0x2D
 
 
 class Lis3dh(RegisterDevice):
+    DEFAULTS = {"x_mg": 0.0, "y_mg": 0.0, "z_mg": 0.0}
+
     def on_reset(self):
         self.ready = False
         self._consumed = False
@@ -45,7 +47,7 @@ class Lis3dh(RegisterDevice):
         en = self.regs[0x20] & 7
         out = bytearray()
         for i, axis in enumerate(("x_mg", "y_mg", "z_mg")):
-            digits = round(self.inputs.get(axis, 0.0) / sens) if en >> i & 1 else 0
+            digits = round(self.current_inputs()[axis] / sens) if en >> i & 1 else 0
             digits = max(-(1 << (bits - 1)), min((1 << (bits - 1)) - 1, digits))
             raw = (digits << (16 - bits)) & 0xFFFF
             out += raw.to_bytes(2, "little")

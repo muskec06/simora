@@ -25,6 +25,8 @@ G_MDPS = {0: 8.75, 1: 4.375, 2: 17.5, 4: 35.0, 6: 70.0}   # indexed by CTRL2_G b
 
 
 class Lsm6dso(RegisterDevice):
+    DEFAULTS = {"ax_mg": 0.0, "ay_mg": 0.0, "az_mg": 0.0, "gx_dps": 0.0, "gy_dps": 0.0, "gz_dps": 0.0}
+
     def on_reset(self):
         self.xl_ready = self.g_ready = False
         self._consumed = False
@@ -37,11 +39,11 @@ class Lsm6dso(RegisterDevice):
         if self.regs[CTRL1_XL] >> 4:
             sens = XL_MG[self.regs[CTRL1_XL] >> 2 & 3]
             self.regs[a["outx_l_a"]:a["outx_l_a"] + 6] = b"".join(
-                self._digits(self.inputs.get(k, 0.0), sens) for k in ("ax_mg", "ay_mg", "az_mg"))
+                self._digits(self.current_inputs()[k], sens) for k in ("ax_mg", "ay_mg", "az_mg"))
         if self.regs[CTRL2_G] >> 4:
             sens = G_MDPS.get(self.regs[CTRL2_G] >> 1 & 7, 8.75)
             self.regs[a["outx_l_g"]:a["outx_l_g"] + 6] = b"".join(
-                self._digits(self.inputs.get(k, 0.0) * 1000.0, sens) for k in ("gx_dps", "gy_dps", "gz_dps"))
+                self._digits(self.current_inputs()[k] * 1000.0, sens) for k in ("gx_dps", "gy_dps", "gz_dps"))
 
     def _update(self):
         self.regs[STATUS] = (1 if self.xl_ready else 0) | (2 if self.g_ready else 0)
