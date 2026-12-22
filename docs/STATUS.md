@@ -30,7 +30,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | 118c968 |
 | [05b-split-app](steps/phase-4/05b-split-app.md) | done | eb012b3 |
 | [05c-split-live](steps/phase-4/05c-split-live.md) | done | 9a1bb1f |
-| [05d-split-page](steps/phase-4/05d-split-page.md) | done | HASHD |
+| [05d-split-page](steps/phase-4/05d-split-page.md) | done | 18717e8 |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
@@ -59,7 +59,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-4/05c-split-live and 05d-split-page — done (HASHD)
+### phase-4/05c-split-live and 05d-split-page — done (18717e8)
 - What exists: live.py (`LiveSession`: loop, start, stop), liveinput.py (user actions), livestate.py (what changed),
   livesignal.py (edge decoding); simora/web/page/{css,js}/ joined into index.html by `serve.page()` (`@@include` lines)
 - live: 52 definitions identical to before; page: byte-identical to the old file; checks/web_page.py passes
