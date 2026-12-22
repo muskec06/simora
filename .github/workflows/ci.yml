@@ -1,5 +1,6 @@
 # On every push: scripts/check.sh. By hand (Actions > ci > Run workflow): the scenarios and their twins, which need
 # the private Verino repositories: secret CROSS_REPO_TOKEN with read access to verino and verino-drivers (T-019).
+# All of them: gh api -X POST repos/<owner>/simora/actions/workflows/ci.yml/dispatches -f ref=main
 name: ci
 on:
   push:
@@ -27,39 +28,71 @@ jobs:
       - run: bash scripts/setup.sh
       - run: bash scripts/check.sh
 
-  scenarios:
+  engines:   # builds or finds the engines once, for every part below
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    needs: check
-    timeout-minutes: 350
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-        with: {path: simora}
-      - uses: actions/checkout@v5
-        with: {repository: "${{ github.repository_owner }}/verino", path: verino, token: "${{ secrets.CROSS_REPO_TOKEN }}"}
-      - uses: actions/checkout@v5
-        with: {repository: "${{ github.repository_owner }}/verino-drivers", path: verino-drivers, token: "${{ secrets.CROSS_REPO_TOKEN }}"}
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - uses: actions/cache@v4
-        with:
-          path: ~/.platformio
-          key: pio-${{ hashFiles('verino/library.json', 'simora/spikes/*/platformio.ini') }}
-      - uses: actions/cache@v4
+        id: engines
         with:
           path: |
             ~/.cache/simora/renode
             ~/.cache/simora/qemu
-          key: engines-${{ env.RENODE_VERSION }}-${{ env.QEMU_TAG }}-${{ hashFiles('simora/simora/engines/qemu-patches/*', 'simora/simora/engines/qemu-build.sh') }}
-      - name: Engines
+          key: engines-24.04-${{ env.RENODE_VERSION }}-${{ env.QEMU_TAG }}-${{ hashFiles('simora/engines/qemu-patches/*', 'simora/engines/qemu-build.sh') }}
+      - if: steps.engines.outputs.cache-hit != 'true'
+        run: bash scripts/setup.sh engines
+
+  scenarios:   # all names in 8 parts; with names given, only the first part runs them
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    needs: [check, engines]
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.names != '' && '[0]' || '[0,1,2,3,4,5,6,7]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: simora}
+      - uses: actions/checkout@v5
+        with: {repository: "${{ github.repository_owner }}/verino", path: verino, token: "${{ secrets.CROSS_REPO_TOKEN }}", persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {repository: "${{ github.repository_owner }}/verino-drivers", path: verino-drivers, token: "${{ secrets.CROSS_REPO_TOKEN }}", persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/simora/renode
+            ~/.cache/simora/qemu
+          key: engines-24.04-${{ env.RENODE_VERSION }}-${{ env.QEMU_TAG }}-${{ hashFiles('simora/simora/engines/qemu-patches/*', 'simora/simora/engines/qemu-build.sh') }}
+          fail-on-cache-miss: true
+      - name: Engine libraries
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
-          bash simora/scripts/setup.sh engines
-      - run: bash simora/scripts/scenarios.sh $NAMES
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
+          bash simora/scripts/setup.sh
+      # The repository can be public while Verino is private: only result lines leave the job, no compiler output.
+      - name: Scenarios
         env:
           NAMES: ${{ inputs.names }}
+          PART: ${{ matrix.part }}
+          JOBS: 3
+        run: |
+          set +e
+          cd simora
+          [ -n "$NAMES" ] || NAMES=$(python3 scripts/parts.py "$PART" 8)
+          echo "names: $NAMES"
+          bash scripts/scenarios.sh $NAMES > /tmp/summary.log 2>&1; rc=$?
+          grep -E '^(ok|FAIL|skip) ' /tmp/simora-scenarios.log | tee /tmp/results.log
+          tail -1 /tmp/summary.log | grep '^scenarios:'
+          exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: scenario-log
-          path: /tmp/simora-scenarios.log
+          name: scenario-results-${{ matrix.part }}
+          path: /tmp/results.log

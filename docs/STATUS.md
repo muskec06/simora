@@ -50,7 +50,6 @@ States: pending · partial · done · skipped · deferred
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
 | QEMU bug reports in docs/upstream/ | owner files them |
 | S2-04 prices, S3-06 accounts, S3-07 launch, T-007 name check | owner: publishing decision |
-| Scenario job in GitHub Actions | owner: secret CROSS_REPO_TOKEN (T-019) |
 
 ## Tried and rejected (at most 5 lines)
 
