@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-5/01-workbench-rest](steps/phase-5/01-workbench-rest.md)
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-5/02-parity-kit](steps/phase-5/02-parity-kit.md)
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-22-phase-4-phase-end.md
 
 ## Phases
@@ -22,7 +22,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-workbench-rest](steps/phase-5/01-workbench-rest.md) | pending | |
+| [01-workbench-rest](steps/phase-5/01-workbench-rest.md) | done | 7095c01 |
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | pending | |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
@@ -50,6 +50,13 @@ States: pending · partial · done · skipped · deferred
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-5/01-workbench-rest — done (7095c01)
+- What exists: build.py `run_logged(cmd, cwd, timeout, progress)`, page message `build`/`progress` (step, compiled, first);
+  devices.js `hold(b, down, up)` (pointer, Space, Enter); evals.js `evalButton`; the wiring drawing fits or scrolls
+- checks/web_page.py: `usability` holds every point, the page before fails them; 5 of 5 cases pass
+- Next step will use: checks/hwcheck_sim.py, spikes/*/hwcheck.yaml, Verino's tools/hwcheck.py, `simora bom`
+- Open: with six or more parts the fitted wiring drawing is small; "Actual size" is the way to read it
 
 ### phase-4/02-full-regression and 06-phase4-gate — done (2b227ef)
 - What exists: .github/workflows/ci.yml (scenario run in 8 parts), scripts/parts.py; builds take turns
