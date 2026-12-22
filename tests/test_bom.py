@@ -20,6 +20,7 @@ def item(b, name):
     return [i for i in b["items"] if i["item"] == name]
 
 
+@pytest.mark.verino
 def test_board_parts_and_the_small_parts_the_bench_needs(bill):
     assert bill["items"][0]["item"] == "BlackPill F411 board"
     assert item(bill, "LED")[0]["parts"] == ["lamp"]
@@ -31,6 +32,7 @@ def test_board_parts_and_the_small_parts_the_bench_needs(bill):
     assert item(bill, "resistor 10 k")[0]["parts"] == ["climate"]        # DHT22 pull-up
 
 
+@pytest.mark.verino
 def test_wires_say_what_sits_in_the_line(bill):
     via = {(w["part"], w["pin"]): w["via"] for w in bill["wires"]}
     assert via[("lamp", "A")] == "330 ohm in series" and via[("lamp", "K")] == ""
@@ -39,6 +41,7 @@ def test_wires_say_what_sits_in_the_line(bill):
     assert {w["board"] for w in bill["wires"] if w["part"] == "env" and w["pin"] in ("SDA", "SCL")} == {"PB7", "PB6"}
 
 
+@pytest.mark.verino
 def test_csv_and_markdown(bill):
     rows = list(csv.DictReader(io.StringIO(bom.items_csv(bill))))
     assert rows[0]["item"] == "BlackPill F411 board" and sum(int(r["qty"]) for r in rows) == len(rows) - 2 + 9
@@ -55,6 +58,7 @@ def test_unknown_part_type_or_board_is_refused():
         bom.bill("nope", [])
 
 
+@pytest.mark.verino
 def test_mcp_tool():
     from simora.mcp import call_tool, tools
     assert "simora_bom" in [t["name"] for t in tools()]

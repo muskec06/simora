@@ -22,6 +22,7 @@ def test_roles_and_pin_check():
     assert gpioparts.check({"name": "mx", "type": "amux8", "pins": {"s0": "GPIO1"}})   # twin: pins missing
 
 
+@pytest.mark.verino
 def test_workbench_sig_on_an_adc_pin():
     w = resolve_parts("blackpill", [{"name": "mx", "type": "amux16"}])
     sig = next(x["board"] for x in w["wires"] if x["part"] == "mx" and x["pin"] == "SIG")

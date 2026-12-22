@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """74HC595 part (S3-09c). Expected values from TI's SN74HC595 function table: SRCLK rising shifts SER into QA,
 RCLK rising copies the shift register to QA..QH."""
+import pytest
 from simora.shiftreg import ShiftReg
 
 
@@ -42,6 +43,7 @@ def test_sevenseg_mapping_and_reversed_order():
     assert bad.state()["bits"] == "11110010" and bad.state()["char"] != "3"
 
 
+@pytest.mark.verino
 def test_part_check_and_wiring():
     from simora import bom, gpioparts
     assert gpioparts.check({"name": "d", "type": "shift595", "pin": "GPIO1", "params": {"drives": "lamps"}}).endswith(
@@ -54,6 +56,7 @@ def test_part_check_and_wiring():
     assert items["74HC595 shift register (DIP-16)"] == 1 and items["LED"] == 8 and items["resistor 330 ohm"] == 8
 
 
+@pytest.mark.verino
 def test_shift165_inputs_and_part():
     """74HC165 (TI SN74HC165): each input a switch to GND with a pull-up, so a closed switch reads 0 on its pin."""
     from simora import bom, gpioparts

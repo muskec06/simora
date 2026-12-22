@@ -25,6 +25,7 @@ def test_write_project_replaces_old_files(tmp_path):
     assert (tmp_path / "p/src/app.cpp").read_text() == "c" and not (tmp_path / "p/include/x.h").exists()
 
 
+@pytest.mark.verino
 def test_web_files_become_a_gzip_asset_header(tmp_path):
     import gzip, re
     page = "<!doctype html><title>Verino live</title>" + "<p>row</p>" * 50
@@ -117,6 +118,7 @@ def test_board_info_works_for_module_boards():
     assert not asyncio.run(Bench.tool_board_info(object.__new__(Bench), "nucleo_f411re"))["industrial"]["can"]
 
 
+@pytest.mark.verino
 def test_bus_examples_get_their_pins_on_every_listed_board():
     from simora.app import EXAMPLE_LIST, EXAMPLES, bus_pins, wants_buses, resolve_parts, pin_id
     for ex in [e for e in EXAMPLE_LIST if e["id"] in ("can_node", "modbus_meter")]:
@@ -130,6 +132,7 @@ def test_bus_examples_get_their_pins_on_every_listed_board():
                 {"can" if ex["id"] == "can_node" else "modbus"}, (ex["id"], b)
 
 
+@pytest.mark.verino
 def test_bus_pins_refuse_clashes_and_unknown_boards():
     from simora.app import bus_pins
     app = {"src/app.cpp": "vr::Can can{pins::CAN, 500000};"}
@@ -149,6 +152,7 @@ def test_i2c_pins_block_a_bus_only_when_i2c_is_used():
     assert 4 in bus_taken("esp32c3", resolve_parts("esp32c3", []), {"src/app.cpp": "vr::I2c bus{pins::I2C_SDA};"})
 
 
+@pytest.mark.verino
 def test_resolve_parts_leaves_the_callers_parts_alone():
     # the example list's parts are module constants: a W5500's chip select chosen for one board must not
     # stick to the next board (the F767's PF13 reached the Blue Pill, which has no PF13)
@@ -207,6 +211,7 @@ def test_press_on_a_button_part_goes_through_the_part_not_a_bare_drive():
     assert did == [("knob", 1, "press"), ("knob", 0, "press")] * 2
 
 
+@pytest.mark.verino
 def test_a_motor_gets_a_pin_per_driver_input_and_one_session_part():
     from simora.app import resolve_parts, session_file
     import yaml

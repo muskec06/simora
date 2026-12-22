@@ -2,6 +2,7 @@
 """TM1637 part. Expected values from the Titan Micro TM1637 datasheet: start = DIO falls with CLK high, stop =
 DIO rises with CLK high, bytes LSB first read on CLK rising, a ninth clock per byte for the ACK; 0x40 auto
 increment, 0x44 fixed address, 0xC0 + grid, 0x80 | 0x08 on | pulse width."""
+import pytest
 from simora.tm1637 import Tm1637
 
 FONT = {"0": 0x3F, "1": 0x06, "2": 0x5B, "3": 0x4F, "4": 0x66, "5": 0x6D, "6": 0x7D, "7": 0x07, "8": 0x7F, "9": 0x6F}
@@ -61,6 +62,7 @@ def test_broken_twins_show_garbage():
     assert show(Tm1637(), "1234", release_ack=False).state()["text"] != "1234"  # no ninth clock
 
 
+@pytest.mark.verino
 def test_part_check_and_wiring():
     from simora import bom, gpioparts
     assert gpioparts.roles({"type": "tm1637"}) == ("tm1637", {"clk": "out", "dio": "out"})

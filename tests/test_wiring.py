@@ -134,6 +134,7 @@ def test_ethernet_sessions_get_a_broker(tmp_path):
     assert "vr::net::W5500" in ex["w5500_mqtt"]["app"] and "blackpill" in ex["w5500_mqtt"]["boards"]
 
 
+@pytest.mark.verino
 def test_morpho_pins_get_a_note():
     from simora.app import resolve_parts
     w = resolve_parts("nucleo_l476rg", [{"name": "x", "type": "led", "pin": "PC10"}])
@@ -142,6 +143,7 @@ def test_morpho_pins_get_a_note():
     assert not any("morpho" in n for n in w["notes"])
 
 
+@pytest.mark.verino
 def test_spi_parts_are_wired():
     from simora.app import resolve_parts
     w = resolve_parts("blackpill", [{"name": "eth", "model": "w5500"}])

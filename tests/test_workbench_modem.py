@@ -8,6 +8,7 @@ SRC = ('#include <quectel.h>\n#include "pins.h"\nvr::Uart uart{pins::UART_MODEM,
        'VR_APP() {}\n')
 
 
+@pytest.mark.verino
 def test_modem_pins_come_from_the_buses_example_uart():
     lines = app.bus_pins("blackpill", {"src/app.cpp": SRC}, {})
     assert len(lines) == 1 and lines[0].startswith("constexpr vr::UartBus UART_MODEM{2, 0 * 16 + 2, 0 * 16 + 3}")

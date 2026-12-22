@@ -19,6 +19,7 @@ def test_mask_and_state():
         small.set("A", 1)
 
 
+@pytest.mark.verino
 def test_roles_and_wiring():
     assert roles({"layout": "4x3"}) == {"r1": "out", "r2": "out", "r3": "out", "r4": "out",
                                        "c1": "in_pull", "c2": "in_pull", "c3": "in_pull"}

@@ -276,7 +276,7 @@ def test_mqtt_open_connect_publish_subscribe_receive():
     m.out.clear()
     m.on_bytes(b"21.5")
     assert m.out.decode() == "\r\nOK\r\n"                     # no echo of the payload
-    assert "+QMTPUBEX: 0,0,0" in m.run(1.5)
+    assert "+QMTPUBEX: 0,0,0" in m.run(m.t + 0.5)
     for _ in range(100):
         if broker.messages:
             break
@@ -290,7 +290,7 @@ def test_mqtt_open_connect_publish_subscribe_receive():
     m.at('AT+QMTUNS=0,2,"cmd/#"')
     assert "+QMTUNS: 0,2,0" in settle(m, 2.5, "+QMTUNS")
     assert m.at("AT+QMTDISC=0") == "\r\nOK\r\n"
-    assert "+QMTDISC: 0,0" in m.run(3.0)
+    assert "+QMTDISC: 0,0" in m.run(m.t + 0.5)
 
 
 def test_mqtt_buffer_mode_and_v311():
@@ -329,7 +329,7 @@ def test_mqtt_open_results_and_network_loss():
     assert "+QMTSTAT: 0,1" in m.out.decode()
     m.at("AT+QIDEACT=1")
     m.at('AT+QMTOPEN=1,"b",1883')
-    assert "+QMTOPEN: 1,3" in m.run(1.6)                         # no PDP context
+    assert "+QMTOPEN: 1,3" in m.run(m.t + 0.3)                         # no PDP context
 
 
 def test_dropped_flows_are_silent_for_qos0_and_time_out_for_qos1():
@@ -342,7 +342,7 @@ def test_dropped_flows_are_silent_for_qos0_and_time_out_for_qos1():
     m.set(drop_flows=True)
     m.at('AT+QMTPUBEX=0,0,0,0,"t",1')
     m.on_bytes(b"x")
-    out = m.run(2.0)
+    out = m.run(m.t + 1.3)
     assert "+QMTPUBEX: 0,0,0" in out                         # QoS 0: "sent", nothing arrives, nothing is said
     threading.Event().wait(0.1)
     assert len(broker.messages) == n_before
