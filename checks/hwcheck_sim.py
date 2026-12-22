@@ -9,6 +9,7 @@ A checklist that the simulated firmware cannot pass would fail on the board for 
 also have `sim/run-fail.json` (a broken app, `sim/broken.cpp`) whose log must fail the same checklist.
 
     python checks/hwcheck_sim.py [spike ...]      # default: every spike with both files
+    python checks/hwcheck_sim.py --record tm1637  # also write it as `sim` evidence of the checklist's drivers
 """
 import importlib.util
 import json
@@ -20,7 +21,11 @@ from pathlib import Path
 
 import yaml
 
+import driver_evidence
+
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from simora import __version__  # noqa: E402
 
 
 def hwcheck_module():
@@ -40,9 +45,22 @@ def serial_of(answer: dict) -> list[str]:
     return lines
 
 
+def keep(name: str) -> None:
+    spike = ROOT / "spikes" / name
+    job = json.loads((spike / "sim" / "run.json").read_text())
+    models = {}
+    for p in job["parts"]:
+        if p.get("model"):
+            models[p["model"]] = str(yaml.safe_load((ROOT / "models" / f"{p['model']}.yaml").read_text())["version"])
+    for d in yaml.safe_load((spike / "hwcheck.yaml").read_text())["drivers"]:
+        driver_evidence.record(d, {"engine": "Renode" if job["board"] == "blackpill" else "QEMU", "board": job["board"],
+                                   "checklist": True, "simora": __version__, "models": models, "example": name})
+
+
 def main():
     hw = hwcheck_module()
-    names = sys.argv[1:] or sorted(p.parent.name for p in ROOT.glob("spikes/*/hwcheck.yaml")
+    args = [a for a in sys.argv[1:] if a != "--record"]
+    names = args or sorted(p.parent.name for p in ROOT.glob("spikes/*/hwcheck.yaml")
                                    if (p.parent / "sim" / "run.json").exists())
     out = Path(tempfile.mkdtemp(prefix="simora-hwcheck-"))
     failed = []
@@ -77,6 +95,13 @@ def main():
                 print(f"        {c['name']}: {c['detail']} {c['evidence'][:2]}")
         if not ok:
             failed.append(label)
+    if "--record" in sys.argv:
+        twins = {n for n, f, _ in runs if f == "run-fail.json"}
+        for n in names:
+            if n in twins and n not in failed and f"{n} twin" not in failed:
+                keep(n)
+            else:
+                print(f"not recorded: {n} (needs a pass and a failing twin)")
     print(f"logs: {out}")
     print("FAIL: " + ", ".join(failed) if failed else "all passed")
     sys.exit(1 if failed else 0)

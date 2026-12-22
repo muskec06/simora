@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-4/01-driver-evidence](steps/phase-4/01-driver-evidence.md)
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-4/02-full-regression](steps/phase-4/02-full-regression.md)
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** none in the new format (older ones: docs/history/reports-2026-12.md)
 
 ## Phases
@@ -23,7 +23,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [00-restructure](steps/phase-4/00-restructure.md) | done | 10d91a0, da88ceb |
-| [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | pending | |
+| [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | see the handoff note |
 | [02-full-regression](steps/phase-4/02-full-regression.md) | pending | |
 | [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | pending | |
 | [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | |
@@ -35,7 +35,7 @@ States: pending · partial · done · skipped · deferred
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
-- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 40 device models, 38 twin-checked, none against hardware.
+- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 40 device models, 39 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 45 evaluation tasks (docs/evals/README.md).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -55,6 +55,15 @@ States: pending · partial · done · skipped · deferred
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-4/01-driver-evidence — done
+- What exists: checks/driver_evidence.py (`check`, `record`), checks/hwcheck_sim.py --record, spikes/expanders (MCP23008,
+  PCA9555, MCP23S17; BlackPill and ESP32-C3), broken twins for the tm1637, keypad and shift165 checklists
+- Next step will use: `JOBS=3 bash scripts/scenarios.sh <names>`, checks/ci.sh
+- Run: `python3 checks/driver_evidence.py`
+- Decision: a checklist with a failing twin counts as `sim` evidence; report.json `models` now lists model names
+  (it listed part names, which is where the wrong evidence came from)
+- Open: verino-drivers changes are on its branch claude/keen-archimedes-d0jabm, not on its main
 
 ### phase-4/00-restructure — done (da88ceb)
 - What exists: scripts/{setup,check,scenarios,env}.sh, scripts/{map,progress}.py, LICENSE, NOTICE.md, docs/steps/phase-4/

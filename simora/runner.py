@@ -1169,7 +1169,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
             r.udp_net.close()
     report.update(engine=getattr(r, "engine_version", None), **({"displays": displays} if displays else {}), board=r.board.get("name"),
                   time_virtual_s=round(r.vt, 3), time_wall_s=round(time.time() - wall, 2),
-                  models={k: m.spec.get("version") for k, m in r.models.items()},
+                  models={m.spec.get("name", k): m.spec.get("version") for k, m in r.models.items()},
                   proof=run_proof(r.models),
                   **({"timing_violations": tv} if (tv := {k: m.dropped for k, m in r.models.items()
                                                           if getattr(m, "dropped", 0)}) else {}),

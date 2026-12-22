@@ -346,6 +346,18 @@ def test_driver_evidence_flags_a_missing_scenario(tmp_path):
         {"example": "nowhere", "scenario": "scenario.yaml", "models": {}}]}}))
     assert any("not found" in p for p in mod.check(tmp_path, tmp_path))
 
+    def problems(name, entry):   # real spikes, a made-up drivers repository
+        f = tmp_path / name / "drivers" / name / "library.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"verino": {"level": "sim", "sim": [entry] if entry else []}}))
+        return mod.check(tmp_path / name, tmp_path)
+    dht = {"example": "gpio-dht", "scenario": "scenario-esp32.yaml"}
+    assert problems("dht", {**dht, "models": {"dht22": "0.1.0"}}) == []
+    assert problems("dht", {**dht, "models": {"room": "0.1.0"}}) == ["dht: model 'room' missing"]   # a part's name
+    assert problems("tm1637", {"example": "tm1637", "checklist": True}) == []
+    assert problems("motor", {"example": "motor", "checklist": True})   # that spike has no failing twin
+    assert problems("tm1637", None) == ["tm1637: level sim without sim evidence"]
+
 
 def test_imxrt_adc_pads():
     from simora.engines.renode import imxrt_adc

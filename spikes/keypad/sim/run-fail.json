@@ -1,0 +1,14 @@
+{
+ "board": "esp32",
+ "app_file": "spikes/keypad/sim/broken.cpp",
+ "parts": [{"name": "pad", "type": "keypad"}],
+ "actions": [{"wait": 1},
+             {"part_input": {"part": "pad", "input": "5", "value": 1}}, {"wait": 0.2},
+             {"part_input": {"part": "pad", "input": "5", "value": 0}}, {"wait": 0.2},
+             {"part_input": {"part": "pad", "input": "#", "value": 1}}, {"wait": 0.2},
+             {"part_input": {"part": "pad", "input": "#", "value": 0}}, {"wait": 0.2},
+             {"part_input": {"part": "pad", "input": "A", "value": 1}}, {"wait": 0.2},
+             {"part_input": {"part": "pad", "input": "A", "value": 0}}, {"wait": 0.2},
+             {"part_input": {"part": "pad", "input": "1", "value": 1}}, {"wait": 0.2},
+             {"part_input": {"part": "pad", "input": "1", "value": 0}}, {"wait": 6}]
+}

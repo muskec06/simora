@@ -1,0 +1,48 @@
+// Simora firmware: three I/O expanders, each with an input (pin 1, a button to GND) and an output (pin 0, a lamp).
+// On every change of an input it prints "<chip> down|up" and drives that chip's lamp: on while the button is down.
+#include <verino.h>
+#include <mcp23008.h>
+#include <mcp23s17.h>
+#include <pca9555.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 4, 5};
+constexpr vr::SpiBus kSpi{2, 6, 7, 2};
+constexpr vr::PinId kCs = 10;
+#else
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};          // PB7 SDA, PB6 SCL
+constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};   // PA5 SCK, PA7 MOSI, PA6 MISO
+constexpr vr::PinId kCs = 0 * 16 + 4;                          // PA4
+#endif
+vr::I2c i2c{kI2c};
+vr::Spi spi{kSpi};
+Mcp23008 a{i2c, 0x20};
+Pca9555 b{i2c, 0x21};
+Mcp23s17 c{spi, kCs};
+
+template <class Chip>
+void follow(Chip& chip, int& last) {
+  const auto level = chip.read(1);
+  if (!level || int(*level) == last) return;
+  last = *level;
+  chip.write(0, !*level);
+  vr::log::info("%s %s", Chip::kName, *level ? "up" : "down");
+}
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(a) || !vr::begin(b) || !vr::begin(c)) vr::log::fatal("an expander is missing");
+  a.mode(0, Mcp23008::Mode::Output);
+  a.mode(1, Mcp23008::Mode::InputPullup);
+  b.mode(0, Pca9555::Mode::Output);
+  c.mode(0, Mcp23s17::Mode::Output);
+  c.mode(1, Mcp23s17::Mode::InputPullup);
+  int la = -1, lb = -1, lc = -1;
+  for (;;) {
+    follow(a, la);
+    follow(b, lb);
+    follow(c, lc);
+    vr::delay_ms(5);
+  }
+}
