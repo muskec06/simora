@@ -10,6 +10,7 @@ engine that is not set up (RENODE, QEMU_XTENSA) are skipped and listed.
 Spikes build against VERINO_DIR and VERINO_DRIVERS_DIR (default: ../verino-drivers). --slim keeps only the
 flash images and ELF of each ESP-IDF build once its example is done (a full run fills a small disk otherwise).
 """
+import fcntl
 import json
 import os
 import re
@@ -31,12 +32,21 @@ def run(scenario: Path, out: Path) -> dict:
     return json.loads((out / "report.json").read_text())
 
 
+def build(cmd: list, cwd: Path, lock: Path) -> bool:
+    """One build at a time across processes: two first builds would install the same PlatformIO packages into each
+    other (scripts/scenarios.sh JOBS=3 on a new machine). A build uses every core anyway; the runs stay parallel."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL).returncode == 0
+
+
 def main(names) -> int:
     verino = Path(os.environ.get("VERINO_DIR", ROOT.parent / "verino")).resolve()
     os.environ.setdefault("VERINO_DIR", str(verino))
     os.environ.setdefault("VERINO_DRIVERS_DIR", str((ROOT.parent / "verino-drivers").resolve()))
     tmp = Path(os.environ.get("TMPDIR", "/tmp")) / "simora-verino-check"
-    failures, skipped, built = [], [], set()
+    failures, skipped, built = [], [], {}
     for sim in sorted(verino.glob("examples/*/sim")) + sorted(ROOT.glob("spikes/*/sim")):
         ex = sim.parent
         if names and ex.name not in names:
@@ -64,6 +74,7 @@ def main(names) -> int:
             # the firmware, the twin's (often an env of its own), and images the scenario serves (services.http routes with file: .pio/build/<env>/...)
             files = [sc["firmware"], yaml.safe_load(twin.read_text())["firmware"]] + [r["file"] for r in sc.get("services", {}).get("http", {}).get("routes", [])
                                         if "/.pio/build/" in "/" + r.get("file", "")]
+            unbuilt = []
             for f in files:
                 env = Path(f).parts[-2]
                 if (ex, env) not in built:
@@ -74,14 +85,17 @@ def main(names) -> int:
                                 if line.startswith("#") and (m := re.search(r"Build first:\s*python -m simora (build .+)$", line))
                                 and Path(m.group(1).split("--out", 1)[-1].strip().split()[0]).name == env), None)
                     if cmd:
-                        subprocess.run([sys.executable, "-m", "simora", *cmd.split()], cwd=ROOT, check=True,
-                                       stdout=subprocess.DEVNULL)
+                        built[ex, env] = build([sys.executable, "-m", "simora", *cmd.split()], ROOT, tmp / "build.lock")
                     elif f"[env:{env}]" in ini:
-                        subprocess.run(["pio", "run", "-s", "-e", env], cwd=ex, check=True)
-                    elif not (sim / f).resolve().exists():
-                        print(f"FAIL {ex.name}/{scen.stem}: {f} is not built and {env} is no env of platformio.ini")
-                        failures.append(f"{ex.name}/{scen.stem}")
-                    built.add((ex, env))
+                        built[ex, env] = build(["pio", "run", "-s", "-e", env], ex, tmp / "build.lock")
+                    else:   # no env of platformio.ini: the file has to be there already
+                        built[ex, env] = (sim / f).resolve().exists()
+                if not built[ex, env]:
+                    unbuilt.append(env)
+            if unbuilt:
+                print(f"FAIL {label}: no firmware from {', '.join(dict.fromkeys(unbuilt))}")
+                failures.append(label)
+                continue
             m = re.search(r"at step (\d+)", twin.read_text().splitlines()[0])
             step = int(m.group(1)) if m else None   # a twin without the note only has to fail
             good, bad = run(scen, tmp / label), run(twin, tmp / f"{label}-fail")
