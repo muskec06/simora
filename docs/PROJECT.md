@@ -175,8 +175,8 @@ deferred (T-014).
 | 1 | Core | formats, runner, report, first models, Verino's `sim` level (history/phase-1.md) | done |
 | 2 | Engines and CI | STM32 and ESP32 families, buses, services, sleep, DMA (history/phase-2.md) | done |
 | 3 | Workbench | live sessions, web page, assistant, parts, modem (history/phase-3.md) | done but for what waits |
-| 4 | Consolidation | everything green in one command, known bugs, smaller modules (steps/phase-4/) | active |
-| 5 | Hardware parity | the same firmware on boards and in Simora, models raised to hardware-compared | planned, needs boards |
+| 4 | Consolidation | everything green in one command, known bugs, smaller modules (history/phase-4.md) | done |
+| 5 | Hardware parity | the same firmware on boards and in Simora, models raised to hardware-compared (steps/phase-5/) | active; the runs need boards |
 | 6 | Product | accounts, plans, hosting, launch (old S3-06, S3-07) | deferred (T-014) |
 
 ## 10. Risks

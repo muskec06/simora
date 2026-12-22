@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-4/02-full-regression](steps/phase-4/02-full-regression.md)
-**Report counter:** 5/4 (interim report due) finished steps (interim report at 4; phase report at phase end)
-**Last report:** none in the new format (older ones: docs/history/reports-2026-12.md)
+**Next step:** [phase-5/01-workbench-rest](steps/phase-5/01-workbench-rest.md)
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-22-phase-4-phase-end.md
 
 ## Phases
 
@@ -14,25 +14,17 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 1 | Core: formats, runner, report | done |
 | 2 | Engines, buses, services | done |
 | 3 | Workbench, assistant, modem | done; the rest is under "Waiting" |
-| 4 | Consolidation | active |
-| 5 | Hardware parity | planned, needs boards |
+| 4 | Consolidation | done |
+| 5 | Hardware parity | active; 03 needs boards |
 | 6 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 4 — Consolidation
+## Phase 5 — Hardware parity
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [00-restructure](steps/phase-4/00-restructure.md) | done | 10d91a0, da88ceb |
-| [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
-| [02-full-regression](steps/phase-4/02-full-regression.md) | partial | running |
-| [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | 660fdce |
-| [04-haiku-eval](steps/phase-4/04-haiku-eval.md) | done | eb012b3 |
-| [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | 118c968 |
-| [05b-split-app](steps/phase-4/05b-split-app.md) | done | eb012b3 |
-| [05c-split-live](steps/phase-4/05c-split-live.md) | done | 9a1bb1f |
-| [05d-split-page](steps/phase-4/05d-split-page.md) | done | 18717e8 |
-| [05e-workbench-fixes](steps/phase-4/05e-workbench-fixes.md) | partial | affected scenarios running |
-| [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
+| [01-workbench-rest](steps/phase-5/01-workbench-rest.md) | pending | |
+| [02-parity-kit](steps/phase-5/02-parity-kit.md) | pending | |
+| [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
 States: pending · partial · done · skipped · deferred
 
@@ -59,24 +51,17 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-4/05e-workbench-fixes — partial
+### phase-4/02-full-regression and 06-phase4-gate — done (2b227ef)
+- What exists: .github/workflows/ci.yml (scenario run in 8 parts), scripts/parts.py; builds take turns
+  (`build()` in checks/verino_examples.py), a failed build is named and does not stop its example
+- 327 of 327 pairs at bc3d6d7 in 41 minutes; the 74 pairs of the models changed later (52face0) passed here
+- The rest of checks/ci.sh passed: modem, STM32 DMA, GDB, GPS, 22 board checklists; not run: the LabWired pairs
+- Run: `gh api -X POST repos/<owner>/simora/actions/workflows/ci.yml/dispatches -f ref=main`
+- Next step will use: checks/web_page.py (`usability`), checks/web_audit.js
+
+### phase-4/05e-workbench-fixes — done (52face0)
 - What exists: checks/web_page.py case `usability` with checks/web_audit.js (cut off, contrast, names); `DEFAULTS` of a
   model class (what `current_inputs()` reports until an input is set); bench.js `savedProject`, `replacing`, `errorLines`
 - The new case failed on the old page on all six points; 5 of 5 page cases pass now
 - Run: `python3 checks/web_page.py --chrome <chrome> usability`; SHOTS=<folder> saves a screenshot per width
-- Open: the points under "Out of scope" in the step file
-- Left: scenarios of the changed models
-
-### phase-4/05c-split-live and 05d-split-page — done (18717e8)
-- What exists: live.py (`LiveSession`: loop, start, stop), liveinput.py (user actions), livestate.py (what changed),
-  livesignal.py (edge decoding); simora/web/page/{css,js}/ joined into index.html by `serve.page()` (`@@include` lines)
-- live: 52 definitions identical to before; page: byte-identical to the old file; checks/web_page.py passes
-- Next step will use: scripts/scenarios.sh, docs/reports/TEMPLATE.md
-
-### phase-4/04-haiku-eval and 05b-split-app — done (eb012b3)
-- What exists: docs/evals/2026-12-22-r26.md (12/12); app.py (server), appboards.py, appparts.py (`resolve_parts`),
-  appsession.py (`session_file`, `bus_pins`), bench.py (`Bench`); old names still import from simora.app
-- 34 definitions identical to before; checks/web_page.py passes 4 cases
-- Run: `python3 checks/web_page.py --chrome <chrome>` (pip install playwright; in cloud sessions Chrome is under
-  /opt/pw-browsers/chromium-*/chrome-linux64/chrome)
-- Decision: T-020, no OpenRouter from sessions
+- Open: the points under "Out of scope" in the step file, now phase-5/01
