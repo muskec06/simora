@@ -1,0 +1,113 @@
+Simora: the ESP32-S3 cores run at the frequency the SYSTEM registers select. They stayed at 40 MHz, so CCOUNT, and with
+it every busy-wait (esp_rom_delay_us), ran four times slow for firmware at 160 MHz. The PLL reports its calibration done.
+
+--- a/include/hw/xtensa/esp32s3_clk.h
++++ b/include/hw/xtensa/esp32s3_clk.h
+@@ -12,6 +12,7 @@
+ #include "hw/hw.h"
+ #include "hw/sysbus.h"
+ #include "hw/registerfields.h"
++#include "hw/clock.h"
+ 
+ #define TYPE_ESP32S3_CLOCK "esp32s3.soc.clk"
+ #define ESP32S3_CLOCK(obj) OBJECT_CHECK(ESP32S3ClockState, (obj), TYPE_ESP32S3_CLOCK)
+@@ -39,6 +40,7 @@
+ */
+ #define ESP32S3_PERIOD_SEL_80       0
+ #define ESP32S3_PERIOD_SEL_160      1
++#define ESP32S3_PERIOD_SEL_240      2
+ 
+ 
+ typedef struct ESP32S3ClockState {
+@@ -48,6 +50,7 @@
+     /* Registers for clocks configuration and frequency dividers */
+     uint32_t cpuperconf;
+     uint32_t sysclk;
++    Clock *cpu_clk[2];   /* Simora: the cores' clocks (CCOUNT), set by the machine */
+ 
+ 
+     /* IRQs for crosscore interrupts */
+--- a/hw/xtensa/esp32s3_clk.c
++++ b/hw/xtensa/esp32s3_clk.c
+@@ -41,6 +41,35 @@
+     }
+ }
+ 
++/* Simora: the cores run (CCOUNT counts) at the frequency the registers select, ESP32-S3 TRM "Reset and Clock":
++ * the PLL gives 80, 160 or 240 MHz (CPUPERIOD_SEL), the crystal and RC_FAST go through PRE_DIV_CNT + 1. */
++static void esp32s3_cpu_clock_update(ESP32S3ClockState *s)
++{
++    const uint32_t div = FIELD_EX32(s->sysclk, SYSTEM_SYSCLK_CONF, PRE_DIV_CNT) + 1;
++    uint32_t hz;
++
++    switch (FIELD_EX32(s->sysclk, SYSTEM_SYSCLK_CONF, SOC_CLK_SEL)) {
++    case ESP32S3_CLK_SEL_PLL:
++        switch (FIELD_EX32(s->cpuperconf, SYSTEM_CPU_PER_CONF, CPUPERIOD_SEL)) {
++        case ESP32S3_PERIOD_SEL_80: hz = 80000000; break;
++        case ESP32S3_PERIOD_SEL_160: hz = 160000000; break;
++        default: hz = 240000000; break;
++        }
++        break;
++    case ESP32S3_CLK_SEL_RCFAST:
++        hz = 17500000 / div;
++        break;
++    default:
++        hz = 40000000 / div;
++        break;
++    }
++    for (int i = 0; i < 2; i++) {
++        if (s->cpu_clk[i]) {
++            clock_update_hz(s->cpu_clk[i], hz);
++        }
++    }
++}
++
+ static uint32_t esp32s3_clock_get_ext_dev_enc_dec_ctrl(ESP32S3ClockState *s)
+ {
+     return s->sys_ext_dev_enc_dec_ctrl;
+@@ -88,6 +117,15 @@
+         case A_SYSTEM_CORE_1_CONTROL_1_REG:
+                 s->app_cpu_addr = (uint32_t)value;
+             break;
++        case A_SYSTEM_CPU_PER_CONF:
++            s->cpuperconf = value;
++            esp32s3_cpu_clock_update(s);
++            break;
++        case A_SYSTEM_SYSCLK_CONF:   /* CLK_XTAL_FREQ is read only */
++            s->sysclk = (value & ~R_SYSTEM_SYSCLK_CONF_CLK_XTAL_FREQ_MASK) |
++                        (s->sysclk & R_SYSTEM_SYSCLK_CONF_CLK_XTAL_FREQ_MASK);
++            esp32s3_cpu_clock_update(s);
++            break;
+         case A_SYSTEM_CPU_INTR_FROM_CPU_0:
+         case A_SYSTEM_CPU_INTR_FROM_CPU_1:
+         case A_SYSTEM_CPU_INTR_FROM_CPU_2:
+@@ -123,6 +161,7 @@
+     /* Divider for PLL clock and APB  frequency */
+     s->cpuperconf = (ESP32S3_PERIOD_SEL_80 << R_SYSTEM_CPU_PER_CONF_CPUPERIOD_SEL_SHIFT) |
+                     (ESP32S3_FREQ_SEL_PLL_480 << R_SYSTEM_CPU_PER_CONF_PLL_FREQ_SEL_SHIFT);
++    esp32s3_cpu_clock_update(s);
+ 
+     /* Initialize the IRQs */
+     s->levels = 0;
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -504,6 +504,9 @@
+ 
+ static uint64_t esp32s3_io_read(void *opaque, hwaddr addr, unsigned int size)
+ {
++    if (ESP32S3_IO_START_ADDR + addr == 0x6000e040) {   /* Simora: I2C_MST_ANA_CONF0: the PLL is calibrated at once */
++        return BIT(24);                                 /* I2C_MST_BBPLL_CAL_DONE */
++    }
+ #if ESP32S3_IO_WARNING
+     warn_report("[ESP32-S3] Unsupported read to $%08lx, size = %i\n", ESP32S3_IO_START_ADDR + addr, size);
+ #endif
+@@ -789,6 +792,9 @@
+ 
+     /* System clock realization */
+     {
++        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++            ss->clock.cpu_clk[i] = ss->cpu[i].clock;   /* Simora */
++        }
+         sysbus_realize(SYS_BUS_DEVICE(&ss->clock), &error_fatal);
+         MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ss->clock), 0);
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_SYSTEM_BASE, mr, 0);

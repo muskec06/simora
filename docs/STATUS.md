@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/01-driver-matrix](steps/phase-6/01-driver-matrix.md); phase-5/03 as soon as a board is there
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/02-c6-engine](steps/phase-6/02-c6-engine.md) (asks the owner first); phase-5/03 as soon as a board is there
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-22-phase-4-phase-end.md
 
 ## Phases
@@ -31,7 +31,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | partial | |
+| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | HASH0 |
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | pending | asks the owner |
 | [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
 | [04-new-drivers](steps/phase-6/04-new-drivers.md) | pending | |
@@ -64,6 +64,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/01-driver-matrix — done (HASH0)
+- What exists: checks/driver_evidence.py (`record-all [spike]`, `matrix`, `family()`), checks/driver_gaps.yaml (reasons),
+  "also" boards in spikes/*/sim/run.json; 38 drivers on Xtensa, RISC-V, F4 and two more STM32 families, but ws2812
+- Engine faults found: F103 pins ignored open drain (PinParts.cs `WatchMode`); the S3's cores stayed at 40 MHz, so
+  busy-waits ran four times long (qemu-patches/0010; docs/upstream/espressif-qemu-s3-cpu-clock.md)
+- Workbench: without an I2C part a small chip's I2C pins are free (a keypad fits the ESP32-C3)
+- Run: `python3 checks/driver_evidence.py matrix`; next step will use: simora/engines/qemu.py, qemu-build.sh
+- Open: ws2812 has no STM32 backend (candidate for 6/04)
+
 ### phase-5/02-parity-kit — done (96ef452)
 - What exists: parity/ (app, parts.yaml with tolerances and sources, one folder per board), checks/parity.py
   (`run`, `compare`, `dry`, `wiring`; `parse()`, `compare()`, `judge()`); no board has been involved
@@ -79,11 +88,3 @@ States: pending · partial · done · skipped · deferred
 - checks/web_page.py: `usability` holds every point, the page before fails them; 5 of 5 cases pass
 - Next step will use: checks/hwcheck_sim.py, spikes/*/hwcheck.yaml, Verino's tools/hwcheck.py, `simora bom`
 - Open: with six or more parts the fitted wiring drawing is small; "Actual size" is the way to read it
-
-### phase-4/02-full-regression and 06-phase4-gate — done (2b227ef)
-- What exists: .github/workflows/ci.yml (scenario run in 8 parts), scripts/parts.py; builds take turns
-  (`build()` in checks/verino_examples.py), a failed build is named and does not stop its example
-- 327 of 327 pairs at bc3d6d7 in 41 minutes; the 74 pairs of the models changed later (52face0) passed here
-- The rest of checks/ci.sh passed: modem, STM32 DMA, GDB, GPS, 22 board checklists; not run: the LabWired pairs
-- Run: `gh api -X POST repos/<owner>/simora/actions/workflows/ci.yml/dispatches -f ref=main`
-- Next step will use: checks/web_page.py (`usability`), checks/web_audit.js

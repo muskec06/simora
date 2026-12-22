@@ -417,6 +417,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   interrupt line QEMU had left unconnected.
 - QOM: the parent object must be the first member of a state struct; a flag put before it broke the machine
   silently (QEMU died at the first GPIO access).
+- A clock that does not follow its registers hides behind tolerant code (6/01): the cores stayed at 40 MHz, so a
+  busy-wait took four times as long at 160 MHz. Buses, timers and a DHT's 1 ms pulse worked; 1-Wire's 15 us slots did not.
+  With the registers kept, ESP-IDF took its real PLL path and waited for I2C_MST_BBPLL_CAL_DONE (0x6000E040 bit 24).
 
 ## ESP32-S3 buses (2026-11-21, S2-19)
 - Compare register maps field by field before writing a model: the S3 I2C differs from the ESP32's only in

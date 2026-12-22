@@ -66,3 +66,11 @@ Report: docs/reports/2026-12-22-phase-4-phase-end.md
 - The new case failed on the old page on all six points; 5 of 5 page cases pass now
 - Run: `python3 checks/web_page.py --chrome <chrome> usability`; SHOTS=<folder> saves a screenshot per width
 - Open: the points under "Out of scope" in the step file, now phase-5/01
+
+### phase-4/02-full-regression and 06-phase4-gate — done (2b227ef)
+- What exists: .github/workflows/ci.yml (scenario run in 8 parts), scripts/parts.py; builds take turns
+  (`build()` in checks/verino_examples.py), a failed build is named and does not stop its example
+- 327 of 327 pairs at bc3d6d7 in 41 minutes; the 74 pairs of the models changed later (52face0) passed here
+- The rest of checks/ci.sh passed: modem, STM32 DMA, GDB, GPS, 22 board checklists; not run: the LabWired pairs
+- Run: `gh api -X POST repos/<owner>/simora/actions/workflows/ci.yml/dispatches -f ref=main`
+- Next step will use: checks/web_page.py (`usability`), checks/web_audit.js
