@@ -406,7 +406,7 @@ class Recorder:
         self.msgs = []
 
     def __call__(self, m: dict):
-        if m.get("t") in self.KEEP:
+        if m.get("t") in self.KEEP and m.get("state") != "progress":
             self.msgs.append(m)
 
 

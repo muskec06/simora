@@ -156,7 +156,7 @@
       <div class="body">
         <p class="note">Each model gets the same requests in the assistant. The simulator grades the result: it drives the parts the model chose and reads the pins and the serial output.</p>
         <h3>Models</h3><div class="opts" id="evModels"></div>
-        <h3>Tasks</h3><div class="opts" id="evTasks"></div>
+        <h3>Tasks <button class="btn quiet" id="evAll" title="Select all tasks or none">all</button></h3><div class="opts" id="evTasks"></div>
         <label class="budget">Stop after <input type="number" id="evMax" min="0.1" max="50" step="0.5" value="3"> USD spent</label>
         <button class="btn primary" id="evRun">Run evaluation</button>
         <div class="evlog hidden" id="evLog"></div>
@@ -174,6 +174,7 @@
     <table class="captab" id="capTab"></table>
   </div>
 </div>
+<div class="narrow" role="note">The workbench needs a window at least 1024 px wide.</div>
 <footer><span id="status">Ready</span><span class="right" id="foot">protocol 1</span></footer>
 
 <div class="drop" id="drop">Drop a session.jsonl recording</div>

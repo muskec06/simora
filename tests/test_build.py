@@ -1,6 +1,10 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Build slots (S3-03): syncing a project into a slot keeps unchanged files untouched."""
 import os
+import subprocess
+import time
+
+import pytest
 
 from simora.build import project_files, sync
 
@@ -48,3 +52,20 @@ def test_compiler_errors_are_found_above_the_summary_and_deduplicated():
                     + ["========== 1 failed, 0 succeeded in 00:00:02.0 =========="])
     assert compiler_errors(log) == ["src/app.cpp:50:44: error: 'ETH_CS' is not a member of 'pins'",
                                     "    50 |   vr::net::W5500{spi, pins::ETH_CS}"]
+
+
+def test_run_logged_reports_steps_and_keeps_both_streams(tmp_path):
+    from simora.build import compiler_errors, run_logged
+    seen = []
+    script = "echo Reading; echo Compiling a.o; echo 'a.c:1:2: error: no' >&2; echo Compiling b.o; echo Linking x.elf; exit 3"
+    code, log = run_logged(["sh", "-c", script], tmp_path, 10, lambda step, n: seen.append((step, n)))
+    assert code == 3 and log.count("Compiling ") == 2 and compiler_errors(log) == ["a.c:1:2: error: no"]
+    assert seen[:2] == [("prepare", 0), ("compile", 1)] and seen[-1] == ("link", 2)
+
+
+def test_run_logged_ends_a_build_and_its_children_at_the_time_limit(tmp_path):
+    from simora.build import run_logged
+    t0 = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_logged(["sh", "-c", "sleep 30 & sleep 30"], tmp_path, 0.5)
+    assert time.monotonic() - t0 < 10

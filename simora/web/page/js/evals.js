@@ -8,16 +8,26 @@ $("railEval").onclick = () => showEval($("evalView").classList.contains("hidden"
 function evalState(m) {
   ev.state = m;
   const models = m.models || [];
-  const pick = models.some(x => x.set === "affordable") ? (x) => x.set === "affordable" : () => true;   // the low-priced set first
+  const kept = (id) => { const all = [...document.querySelectorAll(`#${id} input[value]`)]; return all.length ? all.filter(i => i.checked).map(i => i.value) : null; };
+  const hadModels = kept("evModels"), hadTasks = kept("evTasks") || [];   // the state comes again on every visit: keep the choice
+  const pick = hadModels ? (x) => hadModels.includes(x.id) : models.some(x => x.set === "affordable") ? (x) => x.set === "affordable" : () => true;   // the low-priced set first
   $("evModels").innerHTML = models.length ? models.map(x => `<label title="USD per million tokens, in / out"><input type="checkbox" value="${esc(x.id)}"${pick(x) ? " checked" : ""}> ${esc(x.label.replace(" (OpenRouter)", ""))}<small>$${x.price[0]} / $${x.price[1]}</small></label>`).join("")
     : '<p class="note">No model key on this server. Start <code>simora app</code> with ANTHROPIC_API_KEY, MOONSHOT_API_KEY or OPENROUTER_API_KEY set (any of them); the page never sees the keys.</p>';
-  $("evTasks").innerHTML = (m.tasks || []).map(x => `<label><input type="checkbox" value="${esc(x.id)}" checked> ${esc(x.title)}<small>${esc(x.board)}</small></label>`).join("");
-  $("evRun").disabled = !models.length || ev.running;
+  $("evTasks").innerHTML = (m.tasks || []).map(x => `<label><input type="checkbox" value="${esc(x.id)}"${hadTasks.includes(x.id) ? " checked" : ""}> ${esc(x.title)}<small>${esc(x.board)}</small></label>`).join("");
+  evalButton();
   renderEval(m.doc);
 }
+const evalPick = (id) => [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+function evalButton() {   // nothing runs, or costs, that was not chosen: the button says how much it starts
+  const n = evalPick("evModels").length * evalPick("evTasks").length, all = document.querySelectorAll("#evTasks input").length;
+  $("evRun").disabled = !n || ev.running;
+  $("evRun").textContent = n ? `Run ${n} evaluation${n > 1 ? "s" : ""}, stop at $${+$("evMax").value || 3}` : "Choose models and tasks";
+  $("evAll").textContent = all && evalPick("evTasks").length === all ? "none" : "all";
+}
+for (const id of ["evModels", "evTasks", "evMax"]) $(id).addEventListener("input", evalButton);
+$("evAll").onclick = () => { const on = $("evAll").textContent === "all"; for (const i of document.querySelectorAll("#evTasks input")) i.checked = on; evalButton(); };
 $("evRun").onclick = () => {
-  const pick = (id) => [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
-  const models = pick("evModels"), tasks = pick("evTasks");
+  const models = evalPick("evModels"), tasks = evalPick("evTasks");
   if (!models.length || !tasks.length) return;
   ev.running = true; $("evRun").disabled = true; $("evLog").classList.remove("hidden");
   $("evLog").textContent = `${models.length} model(s) × ${tasks.length} task(s): each run builds and simulates, so this takes minutes.\n`;
@@ -25,7 +35,7 @@ $("evRun").onclick = () => {
 };
 function evalProgress(m) {
   const log = $("evLog"); log.classList.remove("hidden"); log.textContent += m.text + "\n"; log.scrollTop = log.scrollHeight;
-  if (m.done) { ev.running = false; $("evRun").disabled = !(ev.state?.models || []).length; }
+  if (m.done) { ev.running = false; evalButton(); }
 }
 const pct = (x) => `${Math.round(100 * x)} %`;
 function renderEval(doc) {

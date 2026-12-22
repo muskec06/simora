@@ -117,11 +117,16 @@ function buildGpioParts(box, gparts) {
   for (const c of box.querySelectorAll(".gp input, .gp select, .gp [data-gpbtn], .gp [data-gptog]"))   // a name for screen readers
     if (!c.hasAttribute("aria-label")) c.setAttribute("aria-label", [c.closest(".gp").dataset.gp, c.title || c.textContent.trim().slice(0, 12)].filter(Boolean).join(" "));
   const put = (name, value, text) => { send({ t: "part", name, value }); const v = $("gpv-" + name); if (v && text) v.textContent = text; };
+  const hold = (b, down, up) => {   // held while the pointer, Space or Enter is down
+    const on = (e) => { e.preventDefault(); if (b.classList.contains("down")) return; b.classList.add("down"); down(); };
+    const off = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); up(); };
+    const key = (e) => e.key === " " || e.key === "Enter";
+    b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off);
+    b.addEventListener("keydown", (e) => { if (key(e) && !e.ctrlKey && !e.metaKey) on(e); }); b.addEventListener("keyup", (e) => { if (key(e)) off(); }); b.addEventListener("blur", off);
+  };
   for (const b of box.querySelectorAll("[data-gpbtn]")) {
     const n = b.dataset.gpbtn, v = $("gpv-" + n); v.textContent = "released";
-    const down = (e) => { e.preventDefault(); b.classList.add("down"); put(n, 1, "pressed"); };
-    const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); put(n, 0, "released"); };
-    b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
+    hold(b, () => put(n, 1, "pressed"), () => put(n, 0, "released"));
   }
   for (const b of box.querySelectorAll("[data-gptog]")) {
     const n = b.dataset.gptog; $("gpv-" + n).textContent = "still";
@@ -139,9 +144,7 @@ function buildGpioParts(box, gparts) {
   }
   for (const b of box.querySelectorAll("[data-gpkey]")) {   // a keypad key: held while the pointer is down
     const i = b.dataset.gpkey.indexOf(":"), n = b.dataset.gpkey.slice(0, i), k = b.dataset.gpkey.slice(i + 1);
-    const down = (e) => { e.preventDefault(); b.classList.add("down"); say(n, k, 1); };
-    const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); say(n, k, 0); };
-    b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
+    hold(b, () => say(n, k, 1), () => say(n, k, 0));
   }
   for (const r of box.querySelectorAll("[data-gpamv]")) {   // an analog multiplexer channel: volts on the picked channel
     const n = r.dataset.gpamv, ch = box.querySelector(`[data-gpamch="${CSS.escape(n)}"]`);
@@ -157,9 +160,7 @@ function buildGpioParts(box, gparts) {
   }
   for (const b of box.querySelectorAll("[data-gpsw]")) {
     const n = b.dataset.gpsw;
-    const down = (e) => { e.preventDefault(); b.classList.add("down"); say(n, "press", 1); };
-    const up = () => { if (!b.classList.contains("down")) return; b.classList.remove("down"); say(n, "press", 0); };
-    b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
+    hold(b, () => say(n, "press", 1), () => say(n, "press", 0));
   }
   for (const r of box.querySelectorAll("[data-gpamb]")) {
     const n = r.dataset.gpamb;

@@ -18,7 +18,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -100,6 +102,47 @@ def compiler_errors(log: str, limit: int = 12) -> list:
                 break
     return out
 
+
+def run_logged(cmd: list, cwd: Path, timeout: float, progress=None) -> tuple:
+    """Runs cmd; returns (exit code, stdout + stderr). progress(step, files compiled) is called while it runs, at
+    most twice a second and at every new step: "prepare" (configuration), "compile", "link"."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
+                         env=dict(os.environ, PYTHONUNBUFFERED="1"),   # else the lines arrive in blocks
+                         start_new_session=True)   # its compilers end with it: they hold the pipes open
+
+    def kill():
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    err = []
+    side = threading.Thread(target=lambda: err.extend(p.stderr), daemon=True)
+    side.start()
+    timer = threading.Timer(timeout, kill)
+    timer.start()
+    out, n, step, told, t0 = [], 0, "prepare", 0.0, time.monotonic()
+    try:
+        if progress:
+            progress(step, 0)
+        for line in p.stdout:
+            out.append(line)
+            n += "Compiling " in line
+            now = "compile" if "Compiling " in line else "link" if line.startswith("Linking ") else step
+            if progress and (now != step or (now == "compile" and time.monotonic() - told > 0.5)):
+                told = time.monotonic()
+                progress(now, n)
+            step = now
+        p.wait()
+        side.join(10)
+    finally:
+        timer.cancel()
+        if p.poll() is None:
+            kill()
+    if p.returncode < 0 and time.monotonic() - t0 >= timeout:
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    return p.returncode, "".join(out) + "".join(err)
+
+
 class BuildPool:
     def __init__(self, root: Path | None = None, slots: int = 2):
         self.root, self.slots = (root or default_root()), slots
@@ -140,7 +183,7 @@ class BuildPool:
             time.sleep(0.5)
 
     def build(self, project: Path, env: str, out: Path | None = None, timeout: float = 900,
-              slot_index: int | None = None, base: Path | None = None) -> dict:
+              slot_index: int | None = None, base: Path | None = None, progress=None) -> dict:
         project = project.resolve()
         project_id = hashlib.sha1(str(project).encode()).hexdigest()[:12]
         slot, fd = self._slot(env, project_id, slot_index)
@@ -149,10 +192,11 @@ class BuildPool:
             synced = sync(project, slot, base)
             (slot / ".simora-project").write_text(project_id)
             (slot / ".simora-used").write_text(str(time.time()))
-            p = subprocess.run(["pio", "run", "-e", env], cwd=slot, capture_output=True, text=True, timeout=timeout)
-            log = p.stdout + p.stderr
             build_dir = slot / ".pio" / "build" / env
-            result = {"ok": p.returncode == 0, "env": env, "slot": str(slot), "seconds": round(time.time() - t0, 1),
+            first = not (build_dir / "firmware.elf").exists()   # the framework too: minutes instead of seconds
+            code, log = run_logged(["pio", "run", "-e", env], slot, timeout,
+                                   progress and (lambda step, n: progress(step, n, first)))
+            result = {"ok": code == 0, "env": env, "slot": str(slot), "seconds": round(time.time() - t0, 1),
                       "synced": synced, "size": [m.group(0) for m in SIZE.finditer(log)],
                       "compiled": log.count("Compiling "), "log_tail": log.strip().splitlines()[-15:],
                       "errors": compiler_errors(log)}

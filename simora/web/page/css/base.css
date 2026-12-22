@@ -90,7 +90,7 @@ body:not(.has-bench) .rail, body:not(.has-bench) .side { visibility: hidden; }
 .wiring .wl { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
 .wchip { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line2); background: var(--well); color: var(--muted); }
 .wchip b { color: var(--text); font-weight: 500; } .wchip.ob { border-style: dashed; }
-.wiring .wn { font-size: 11px; color: var(--warn); margin-top: 4px; }
+.wiring .wn { font-size: 11.5px; line-height: 1.5; color: var(--muted); margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--line2); }
 .wiring details { margin-top: 6px; } .wiring summary { cursor: pointer; color: var(--muted); font-size: 11.5px; }
 .wiring pre { font-family: var(--mono); font-size: 11px; color: var(--text); background: var(--well); border: 1px solid var(--line); border-radius: 5px; padding: 8px; overflow: auto; max-height: 180px; margin: 6px 0 0; }
 .editor { flex: 1; min-height: 0; position: relative; }

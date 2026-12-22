@@ -53,7 +53,8 @@ class Bench:
             write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
             r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else ""),
-                                        self.out / "firmware", base=BASE)
+                                        self.out / "firmware", base=BASE, progress=lambda step, n, first: self.put(
+                                            {"t": "build", "state": "progress", "step": step, "compiled": n, "first": first}))
             self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
                       "compiled": r["compiled"], "log_tail": r["log_tail"][-12:], "errors": r.get("errors") or []})
             if not r["ok"]:

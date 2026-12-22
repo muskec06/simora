@@ -185,10 +185,11 @@ let wireTimer = null;
 function wireSoon() { clearTimeout(wireTimer); wireTimer = setTimeout(() => send({ t: "wire", board: bench.board.id, parts: bench.parts }), 250); }
 function wiringHtml(w) {
   const chips = w.gpio.filter(g => !MULTI.includes(g.type)).map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? (g.kind ? SIMPLE[g.kind] + " · " + g.role : "driver input") : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin || (g.via ? `${g.via.part}.${g.via.pin}` : "?"))}</span>`).join("");
-  return `<div class="wl">${chips}</div>${(w.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}` +
+  return `<div class="wl">${chips}</div>${(w.notes || []).length ? `<details class="wns"${bench.notesOpen ? " open" : ""}><summary>${w.notes.length} wiring note${w.notes.length > 1 ? "s" : ""} for the real board</summary>${w.notes.map(n => `<div class="wn">${esc(n)}</div>`).join("")}</details>` : ""}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
 }
 // parts and wiring list (S3-09b): the server builds it from the same parts; the page only saves it
+document.addEventListener("toggle", (e) => { if (e.target.matches?.(".wns")) bench.notesOpen = e.target.open; }, true);
 let bomWant = null;
 document.querySelectorAll("[data-bom]").forEach(b => b.onclick = () => {
   if (!bench.board) return; bomWant = b.dataset.bom; send({ t: "bom", board: bench.board.id, parts: bench.parts || [] });
@@ -311,9 +312,13 @@ function drawWiring() {
       <text x="${q.side ? x - 11 : x + 11}" y="${q.y + 3.5}" text-anchor="${q.side ? "end" : "start"}" fill="${net ? "#e4e7eb" : "#7f9a90"}" font-family="IBM Plex Mono, monospace" font-size="9.5">${esc(q.label)}</text>`;
   }
   const onb = w.gpio.filter(q => q.onboard).map(q => `${q.name} ${q.pin}`).join(" · ");
-  const W = bx0 + bw + 150 + 148;
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${maxY + 10}" aria-label="Wiring">${wires}${b}${g}</svg>
-    <div class="wfoot">${Object.entries(NET_COLOR).map(([n, c]) => `<span><i style="background:${c}"></i>${n === "SIG" ? "signal" : n}</span>`).join("")}${onb ? `<span style="margin-left:auto">on the board: ${esc(onb)}</span>` : ""}</div>`;
+  // only the sides and the height in use; the whole drawing fits the panel, "Actual size" scrolls it
+  const left = parts.some(p => !p.side) ? 0 : bx0 - 30 - (cross ? 24 + cross * 5 : 0), right = parts.some(p => p.side) ? bx0 + bw + 150 + 148 : bx0 + bw + 30 + (cross ? 24 + cross * 5 : 0);
+  const up = Math.max(0, top - 14 - cross * 5), W = right - left, tall = maxY + 10 - up;
+  box.classList.toggle("big", !!bench.wireBig);
+  box.innerHTML = `<svg viewBox="${left} ${up} ${W} ${tall}" style="--w:${W}px;--h:${tall}px" aria-label="Wiring">${wires}${b}${g}</svg>
+    <div class="wfoot"><button class="btn" id="wireSize">${bench.wireBig ? "Fit the panel" : "Actual size"}</button>${Object.entries(NET_COLOR).map(([n, c]) => `<span><i style="background:${c}"></i>${n === "SIG" ? "signal" : n}</span>`).join("")}${onb ? `<span style="margin-left:auto">on the board: ${esc(onb)}</span>` : ""}</div>`;
+  $("wireSize").onclick = () => { bench.wireBig = !bench.wireBig; drawWiring(); };
 }
 function openDrawer(on) {   // the side panel: docked on wide screens, over the bench on narrow ones
   document.body.classList.toggle("side-closed", !on);
@@ -323,6 +328,13 @@ function openDrawer(on) {   // the side panel: docked on wide screens, over the 
 }
 const sideFloats = () => matchMedia("(max-width: 1180px)").matches;
 function buildLog(html) { $("buildlog").innerHTML = html; }
+const STEP = { prepare: "preparing", compile: "compiling", link: "linking" };
+function buildProgress() {   // the server sends steps and counts; the seconds run here
+  const b = bench.run; if (!b || !bench.building) return;
+  buildLog(`<span class="spin"></span>  Building for ${esc(b.board)}: ${STEP[b.step] || "starting"}${b.compiled ? ` · ${b.compiled} files` : ""} · ${Math.round((performance.now() - b.t0) / 1000)} s`
+    + (b.first ? "\nThe first build for a board also compiles its framework and takes a few minutes; later ones take seconds." : ""));
+}
+setInterval(buildProgress, 1000);
 // "src/app.cpp:18:11: error: ..." -> a button that opens the file at that line; the lines are marked in the editor
 const ERR_AT = /^(?:\S*?\/)??((?:src|include|web)\/[\w./-]+):(\d+)(?::(\d+))?:/;
 function clearErrors() { for (const [doc, h] of bench.errAt || []) doc.removeLineClass(h, "wrap", "errline"); bench.errAt = []; }
@@ -341,7 +353,8 @@ function errorLines(lines) {
   }).join("\n");
 }
 function benchBuild(m) {
-  if (m.state === "running") { clearErrors(); bench.building = true; $("buildRun").disabled = true; buildLog(`<span class="spin"></span>  Building for ${esc(m.board)} …`); return; }
+  if (m.state === "running") { clearErrors(); bench.building = true; bench.run = { board: m.board, t0: performance.now() }; $("buildRun").disabled = true; buildProgress(); return; }
+  if (m.state === "progress") { Object.assign(bench.run ||= { board: bench.board.id, t0: performance.now() }, m); bench.building = true; buildProgress(); return; }
   bench.building = false; $("buildRun").disabled = false;
   const head = m.ok ? `<span class="ok">Built in ${m.seconds} s</span> · ${m.compiled} files compiled${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
   buildLog(head + (m.ok ? "" : "\n\n" + errorLines((m.errors && m.errors.length ? m.errors : m.log_tail) || [])));

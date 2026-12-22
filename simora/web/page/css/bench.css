@@ -22,9 +22,12 @@
 }
 #platform { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .instruments { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
-.wiring-view { padding: 14px 18px; overflow: auto; }
-.wiring-view svg { width: 100%; height: auto; display: block; min-width: 560px; }
-.wiring-view .wfoot { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px; }
+.wiring-view { flex: 1; min-height: 0; padding: 10px 14px; display: flex; flex-direction: column; }
+.wiring-view svg { flex: 1; min-height: 0; width: 100%; display: block; }
+.wiring-view.big { overflow: auto; display: block; }
+.wiring-view.big svg { width: max(100%, var(--w)); height: auto; }
+.wiring-view .wfoot .btn { height: 24px; font: 500 11.5px var(--sans); }
+.wiring-view .wfoot { flex: none; align-items: center; display: flex; gap: 4px 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px; }
 .wiring-view .wfoot i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 .wire { fill: none; stroke-width: 2.2; stroke-linecap: round; opacity: .9; }
 .wire:hover { stroke-width: 3.4; opacity: 1; }
@@ -203,4 +206,6 @@ footer .right { margin-left: auto; }
   .p-stage { min-height: 560px; }
   .transport .scrub, .transport .seg { display: none; }
 }
+.narrow { display: none; }
+@media (max-width: 1023px) { body.has-bench .narrow { display: block; position: fixed; left: 0; right: 0; bottom: 24px; z-index: 8; padding: 7px 14px; background: var(--raised); border-top: 1px solid var(--accent); font-size: 12.5px; } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } * { transition: none !important; } }

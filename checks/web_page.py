@@ -12,7 +12,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             the modem's pdpdeact, back to home the app is online again, "Drop connections" is logged
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
-            a reload and an example keep the code
+            a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
+            chosen beforehand, pin labels are readable, the wiring drawing fits, Space holds a button
 """
 import argparse, asyncio, json, os, shutil, socket, subprocess, sys, time
 from pathlib import Path
@@ -66,8 +67,12 @@ async def usability(pw, chrome, port, name, case) -> list:
                 setCode({json.dumps(app)}); bench.parts = {json.dumps(ref['parts'])}; renderPartsEdit(); wireSoon(); }}""")
         await load(ref["app"].replace("VR_APP() {", "VR_APP() {\n  int x = undefined_name;", 1))
         line = ref["app"].splitlines().index(next(x for x in ref["app"].splitlines() if x.startswith("VR_APP()"))) + 2
+        await pg.evaluate("""() => { window.told = []; new MutationObserver(() => told.push(document.querySelector('#buildlog').innerText))
+            .observe(document.querySelector('#buildlog'), { childList: true, subtree: true, characterData: true }); }""")
         await pg.click("#buildRun")
         await pg.wait_for_function("document.querySelector('#buildlog .bad')", timeout=900000)
+        told = " | ".join(await pg.evaluate("told"))
+        want(re.search(r"compiling · \d+ files · \d+ s", told), f"the build does not tell its step: {told[:200]}")
         if await pg.locator("#buildlog [data-at]").count():
             await pg.locator("#buildlog [data-at]").first.click(); await pg.wait_for_timeout(300)
             at = await pg.evaluate("bench.cm.getCursor().line + 1")
@@ -83,6 +88,14 @@ async def usability(pw, chrome, port, name, case) -> list:
         shows = await pg.evaluate("""() => { const s = document.querySelector('[data-part="inside"][data-input="temperature_c"]');
             return [+s.value, s.parentElement.querySelector('[data-v]').textContent]; }""")
         want(abs(shows[0] - reads) < 0.1 and shows[1] == f"{reads:g}", f"the firmware reads {reads}, the slider shows {shows}")
+        hold = pg.locator('[data-gpbtn="manual"]')
+        await hold.focus(); await pg.keyboard.down("Space"); await pg.wait_for_timeout(300)
+        held = await pg.inner_text("#gpv-manual")
+        await pg.keyboard.up("Space"); await pg.wait_for_timeout(300)
+        want((held, await pg.inner_text("#gpv-manual")) == ("pressed", "released"), f"Space does not hold a button ({held})")
+        alarm = await pg.evaluate("""() => { const d = document.createElement('i'); d.style.color = 'var(--warn)'; document.body.append(d);
+            const warn = getComputedStyle(d).color; d.remove(); return [...document.querySelectorAll('.wn')].filter(e => getComputedStyle(e).color === warn).length; }""")
+        want(not alarm, f"{alarm} wiring notes look like errors")
         for w, h in ((1920, 1080), (1500, 950), (1280, 800), (1024, 768)):
             await pg.set_viewport_size({"width": w, "height": h}); await pg.wait_for_timeout(400)
             if w < 1180:   # one column: it takes the whole width
@@ -90,10 +103,29 @@ async def usability(pw, chrome, port, name, case) -> list:
             for side in (True, False):
                 await pg.evaluate(f"openDrawer({json.dumps(side)})"); await pg.wait_for_timeout(200)
                 problems += [f"{w} px{'' if side else ', panel closed'}: {p}" for p in await pg.evaluate(audit)]
+            small = await pg.evaluate("""() => { const s = document.querySelector('#board'), k = s.getScreenCTM().a;
+                return Math.min(...[...s.querySelectorAll('text')].map(t => k * parseFloat(getComputedStyle(t).fontSize))); }""")
+            want(small >= 9, f"{w} px: board labels are {small:.1f} px high")
+            await pg.evaluate("openDrawer(true)"); await pg.evaluate("document.querySelector('[data-v=\"wiring\"]').click()"); await pg.wait_for_timeout(200)
+            fits = await pg.evaluate("""() => { const a = document.querySelector('#wiringView svg').getBoundingClientRect(), b = document.querySelector('.stage').getBoundingClientRect();
+                return a.bottom <= b.bottom + 1 && a.right <= b.right + 1; }""")
+            want(fits, f"{w} px: the wiring drawing does not fit its panel")
+            if os.environ.get("SHOTS"):
+                await pg.screenshot(path=f"{os.environ['SHOTS']}/{w}-wiring.png")
+            await pg.evaluate("document.querySelector('[data-v=\"board\"]').click()")
             if os.environ.get("SHOTS"):
                 await pg.evaluate("openDrawer(true)"); await pg.wait_for_timeout(200)
                 await pg.screenshot(path=f"{os.environ['SHOTS']}/{w}.png")
+        await pg.set_viewport_size({"width": 900, "height": 768}); await pg.wait_for_timeout(200)
+        want(await pg.locator(".narrow").count() and await pg.is_visible(".narrow"), "900 px: no word that the window is too narrow")
         await pg.set_viewport_size({"width": 1500, "height": 950})
+        await pg.evaluate("""() => { showEval(true); evalState({ models: [{ id: 'm', label: 'M', price: [1, 2], set: 'affordable' }],
+            tasks: [{ id: 'a', title: 'A', board: 'esp32' }, { id: 'b', title: 'B', board: 'esp32' }] }); }""")
+        want(not await pg.locator("#evTasks input:checked").count() and await pg.is_disabled("#evRun"), "evaluation tasks are chosen beforehand")
+        await pg.evaluate("document.querySelectorAll('#evTasks input').forEach(i => { if (!i.checked) i.click(); })")
+        want("2 evaluations" in await pg.inner_text("#evRun") and "$3" in await pg.inner_text("#evRun"), "the button does not say what it starts")
+        if os.environ.get("SHOTS"):
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/evals.png")
         await pg.evaluate("showTab('code')")
         mine = ref["app"] + "\n// mine\n"
         await pg.evaluate(f"bench.cm.setValue({json.dumps(mine)})")
@@ -152,9 +184,13 @@ async def run_case(pw, chrome, port, name, case) -> list:
                                            timeout=60000)
         if case.get("key"):
             k = pg.locator(f'[data-gpkey="{case["key"]}"]')
-            await k.dispatch_event("pointerdown"); await pg.wait_for_timeout(1200)
-            if case["held"] not in await panel():
-                problems.append(f"panel while held lacks {case['held']!r}")
+            await k.dispatch_event("pointerdown")
+            for _ in range(50):   # the simulation runs behind on a loaded machine
+                if case["held"] in (text := await panel()):
+                    break
+                await pg.wait_for_timeout(200)
+            else:
+                problems.append(f"panel while held lacks {case['held']!r}: {text[-200:]}")
             await k.dispatch_event("pointerup")
         text = await panel()
         problems += [f"panel lacks {want!r}: {text[-200:]}" for want in case.get("panel", []) if want not in text]
