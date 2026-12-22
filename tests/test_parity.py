@@ -98,6 +98,9 @@ def test_the_firmware_uses_the_kits_pins():
 
 @pytest.mark.parametrize("board", parity.BOARDS)
 def test_the_wiring_files_are_current(board):   # else: python checks/parity.py wiring
+    from simora import hwcatalog
+    if not hwcatalog.verino_dir():
+        pytest.skip("the pin solver is Verino's (VERINO_DIR)")
     for name, text in parity.wiring_files(board).items():
         assert (ROOT / "parity" / board / name).read_text() == text
 
