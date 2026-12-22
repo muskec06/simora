@@ -1,0 +1,311 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""Expectations of a step: found or not, and the hint when it is not (a part of runner.Run)."""
+import re
+
+from .services.mqtt import topic_matches
+
+
+class Expectations:
+    def _dac(self, name: str):
+        """(last, min, max) mV of a DAC pin over the step window (the value held when it began counts), or None."""
+        ev = [(mv, at) for p, mv, at in self.dac_events if p == name]
+        before = [mv for mv, at in ev if at < self._pin_since - 1e-9]
+        vals = before[-1:] + [mv for mv, at in ev if at >= self._pin_since - 1e-9]
+        return (vals[-1], min(vals), max(vals)) if vals else None
+
+    def _pwm(self, name: str):
+        """(duty %, Hz) of the last full period of a pin since the step began, or None."""
+        ev = [(lv, at) for pin, lv, at, prev in self.pin_events
+              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+        rises = [i for i, (lv, _) in enumerate(ev) if lv == 1]
+        for a, b in zip(reversed(rises[:-1]), reversed(rises[1:])):
+            falls = [at for lv, at in ev[a + 1:b] if lv == 0]
+            if falls:
+                period = ev[b][1] - ev[a][1]
+                if period > 0:
+                    return 100.0 * (falls[0] - ev[a][1]) / period, 1.0 / period
+            break
+        return None
+
+    def _ws2812(self, name: str):
+        """The last complete WS2812 frame on a pin since the step began: bytes as sent (GRB per LED), or None.
+        A bit is a high pulse (1: longer than 0.55 us); a frame ends with the line low for 50 us or more."""
+        ev = [(lv, at) for pin, lv, at, prev in self.pin_events
+              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+        frames, bits, rise, last = [], [], None, None
+        for lv, at in ev:
+            if lv == 1:
+                if last is not None and at - last >= 50e-6 and bits:
+                    frames.append(bits)
+                    bits = []
+                rise = at
+            elif rise is not None:
+                bits.append(1 if at - rise > 0.55e-6 else 0)
+                last, rise = at, None
+        if bits and last is not None and self.vt - last >= 50e-6 and rise is None:
+            frames.append(bits)
+        for f in reversed(frames):
+            if len(f) % 8 == 0:
+                return bytes(int("".join(map(str, f[i:i + 8])), 2) for i in range(0, len(f), 8))
+        return None
+
+    @staticmethod
+    def _ws2812_leds(frame: bytes) -> list:
+        return [f"#{frame[i + 1]:02x}{frame[i]:02x}{frame[i + 2]:02x}" for i in range(0, len(frame) - 2, 3)]
+
+    def _expect(self, e: dict, mark: int, tmark: int):
+        """Returns (found, detail) for an expectation over output since the step started."""
+        if "uart" in e:
+            rx = re.compile(e["uart"])
+            for at, line in self.uart[mark:]:
+                if rx.search(line):
+                    return True, {"at_s": at, "line": line}
+            return False, None
+        if "i2c" in e:
+            spec = e["i2c"]
+            srv = self.parts[spec["device"]]
+            want = "W %02X " % srv.address + " ".join(f"{b:02X}" for b in spec["write"])
+            for at, line in srv.trace if spec.get("any_time", True) else srv.trace[tmark:]:
+                if line == want or line.startswith(want + " "):
+                    return True, {"at_s": at, "line": line}
+            return False, None
+        if "display" in e:
+            want = e["display"]
+            m = self.models[want["device"]]
+            lit = m.lit(want.get("region"))
+            lo, hi = want.get("lit", {}).get("min", 0), want.get("lit", {}).get("max", float("inf"))
+            ok = (("powered" not in want or m.on == want["powered"]) and lo <= lit <= hi
+                  and ("sha256" not in want or m.bitmap_sha256() == want["sha256"])
+                  and ("text" not in want or (hasattr(m, "text") and re.search(want["text"], m.text()) is not None))
+                  and ("backlight" not in want or getattr(m, "backlight", None) == want["backlight"]))
+            if ok and ("text" in want or "backlight" in want):
+                return True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {m.text()!r}"}
+            return (True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {lit} lit pixels"}) if ok else (False, None)
+        if "spi" in e:
+            spec = e["spi"]
+            want = "T " + " ".join(f"{b:02X}" for b in spec["write"])
+            part = self.parts[spec["device"]]
+            for at, line in part.trace if spec.get("any_time", True) else part.trace[tmark:]:
+                if line == want or line.startswith(want + " "):
+                    return True, {"at_s": at, "line": line}
+            return False, None
+        if "pwm" in e:
+            m = self._pwm(e["pwm"]["pin"])
+            if m:
+                duty, hz = m
+                lo, hi = e["pwm"].get("duty", [0, 100])
+                flo, fhi = e["pwm"].get("hz", [0, float("inf")])
+                if lo - 1e-9 <= duty <= hi + 1e-9 and flo <= hz <= fhi:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{e['pwm']['pin']} {duty:.1f} % {hz:.1f} Hz"}
+            return False, None
+        if "dac" in e:
+            d = e["dac"]
+            m = self._dac(d["pin"])
+            if m:
+                ok = all(d[key][0] - 1e-9 <= v <= d[key][1] + 1e-9
+                         for key, v in zip(("mv", "min", "max"), m) if key in d)
+                if ok:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{d['pin']} {m[0]} mV (min {m[1]}, max {m[2]})"}
+            return False, None
+        if "ws2812" in e:
+            w = e["ws2812"]
+            f = self._ws2812(w["pin"])
+            if f is not None:
+                leds = self._ws2812_leds(f)
+                if leds == [c.lower() for c in w["leds"]]:
+                    return True, {"at_s": round(self.vt, 3), "line": f"{w['pin']} " + " ".join(leds)}
+            return False, None
+        if "pin" in e:
+            want = e["pin"]
+            name = want["name"]
+            if "level" in want and self.pin_level.get(name) == want["level"] and not e.get("new", False):
+                return True, {"at_s": round(self.vt, 3), "line": f"{name} = {want['level']}"}
+            since = self._pin_since   # by time, not by list position: QEMU may stop a few ms after a
+            for pin, level, at, prev in self.pin_events:   # slice end, and outputs from then belong later
+                if pin != name or at < since - 1e-9:
+                    continue
+                if "level" in want and level == want["level"]:
+                    return True, {"at_s": round(at, 3), "line": f"{name} = {level}"}
+                edge = want.get("edge")
+                if edge and prev is not None and prev != level and (
+                        edge == "any" or (edge == "rising") == (level == 1)):
+                    return True, {"at_s": round(at, 3), "line": f"{name} {'rising' if level else 'falling'}"}
+            return False, None
+        if "http" in e:
+            want = e["http"]
+            for q in self.services["http"].requests[mark:]:
+                if ((not want.get("method") or q["method"] == want["method"])
+                        and re.search(want.get("path", ""), q["path"]) and re.search(want.get("body", ""), q["body"])):
+                    return True, {"at_s": q["at_s"], "line": f"{q['method']} {q['path']} -> {q['status']}"}
+            return False, None
+        if "mqtt" in e:
+            want = e["mqtt"]
+            for m in self.services["mqtt"].messages[mark:]:
+                if topic_matches(want["topic"], m["topic"]) and re.search(want.get("payload", ""), m["payload"]):
+                    return True, {"at_s": m["at_s"], "line": f"{m['topic']} {m['payload']}"}
+            return False, None
+        if "can" in e:
+            want = e["can"]
+            for f in self.services["can"].frames[mark:]:
+                if f["dir"] == "rx" and f["id"] == want["id"] and f["ext"] == want.get("ext", f["ext"]) \
+                        and f["data"][:len(want.get("data", []))] == want.get("data", []):
+                    return True, {"at_s": f["at_s"], "line": f"{f['id']:x} " + " ".join(f"{b:02x}" for b in f["data"])}
+            return False, None
+        if "file" in e:
+            want = e["file"]
+            with self.parts[want["device"]].lock:
+                data = self.models[want["device"]].read_file(want["path"])
+            if want.get("missing"):
+                ok = data is None
+            else:
+                ok = data is not None and re.search(want.get("contains", ""), data.decode(errors="replace")) is not None
+            return (True, {"at_s": round(self.vt, 3), "line": f"{want['path']}: " + ("missing" if data is None
+                    else f"{len(data)} bytes")}) if ok else (False, None)
+        if "gps" in e:
+            for ev in self.services["gps"].events[mark:]:
+                if ev["kind"] == "rx" and re.search(e["gps"]["received"], ev["text"]):
+                    return True, {"at_s": ev["at_s"], "line": ev["text"]}
+            return False, None
+        if "modem" in e:   # sent: a command line from the firmware; urc / net: what the modem reported or did
+            want = e["modem"]
+            for ev in self.services["modem"].events[mark:]:
+                for key, kind in (("sent", "cmd"), ("urc", "urc"), ("net", "net")):
+                    if key in want and ev["kind"] == kind and re.search(want[key], ev["text"]):
+                        return True, {"at_s": ev["at_s"], "line": ev["text"]}
+            return False, None
+        if "modbus" in e:
+            want = e["modbus"]
+            for ev in self.services["modbus"].events[mark:]:
+                if ev.get("device") != want["device"]:
+                    continue
+                if (("read" in want and ev["kind"] == "read" and ev["table"] == want["read"])
+                        or ("write" in want and ev["kind"] == "write" and ev["table"] == want["write"])
+                        or ("exception" in want and ev["kind"] == "exception" and ev["code"] == want["exception"])) \
+                        and want.get("addr", ev.get("addr")) == ev.get("addr") \
+                        and ("value" not in want or (ev.get("values") or [None])[0] == want["value"]):
+                    return True, {"at_s": ev["at_s"], "line": " ".join(f"{k}={v}" for k, v in ev.items() if k != "at_s")}
+            return False, None
+        if "ble" in e:
+            want = e["ble"]
+            for ev in self.services["ble"].events[mark:]:
+                k = ev["kind"]
+                if ("advertising" in want and k == "advertising" and re.search(want["advertising"], ev["name"])) \
+                        or ("ready" in want and k == "ready") or ("disconnected" in want and k == "disconnected") \
+                        or ("refused" in want and k == "refused") \
+                        or ("notify" in want and k == "notify" and re.search(want["notify"], ev["data"])
+                            and want.get("char", ev["char"]) == ev["char"]):
+                    return True, {"at_s": ev["at_s"], "line": f"{k} " + str({x: y for x, y in ev.items() if x not in ("at_s", "kind")})}
+            return False, None
+        if "espnow" in e:
+            want = e["espnow"]
+            for p in self.services["espnow"].packets[mark:]:
+                if (not want.get("to") or p["to"] == want["to"].lower()) and re.search(want.get("data", ""), p["data"]):
+                    return True, {"at_s": p["at_s"], "line": f"{p['to']} {p['data']}" + (" (acked)" if p["acked"] else "")}
+            return False, None
+        raise ValueError(f"unknown expectation: {e}")
+
+    def _hint(self, e: dict) -> str:
+        fatal = [l for _, l in self.uart if l.startswith("[F]")]
+        if fatal:
+            return f"the firmware stopped with a fatal error: {fatal[-1]}"
+        if "uart" in e:
+            if not self.uart:
+                return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
+            return f"pattern {e['uart']!r} not seen; last line: {self.uart[-1][1]!r}"
+        if "pwm" in e:
+            m = self._pwm(e["pwm"]["pin"])
+            if not m:
+                return (f"no full PWM period on {e['pwm']['pin']} since the step began (no output, a constant level, or no "
+                        "timer output on this pin; Renode before 1.17 does not route STM32F4 timer channels to pins)")
+            return f"measured {m[0]:.1f} % at {m[1]:.1f} Hz on {e['pwm']['pin']}"
+        if "dac" in e:
+            m = self._dac(e["dac"]["pin"])
+            if not m:
+                return f"no DAC output on {e['dac']['pin']} (GPIO25 / GPIO26 of a qemu esp32 board, written by the firmware)"
+            return f"{e['dac']['pin']}: last {m[0]} mV, min {m[1]}, max {m[2]} since the step began"
+        if "ws2812" in e:
+            w = e["ws2812"]
+            f = self._ws2812(w["pin"])
+            if f is None:
+                return (f"no complete WS2812 frame on {w['pin']} since the step began (no RMT output on this pin, or "
+                        "the line did not stay low 50 us after the last bit)")
+            return f"last frame on {w['pin']}: " + " ".join(self._ws2812_leds(f))
+        if "pin" in e:
+            name = e["pin"]["name"]
+            seen = [(lv, at) for pin, lv, at, _ in self.pin_events if pin == name]
+            if not seen:
+                return f"the firmware never drove {name} (not an output, or another pin in the firmware)"
+            return f"{name} changes: " + ", ".join(f"{lv} at {at:g} s" for lv, at in seen[-6:])
+        if "http" in e:
+            reqs = self.services["http"].requests
+            if not reqs:
+                return "no request reached the HTTP stub (the device must use 10.0.2.100:80; is the network up?)"
+            return "requests seen: " + "; ".join(f"{q['method']} {q['path']} -> {q['status']}" for q in reqs[-5:])
+        if "mqtt" in e:
+            b = self.services["mqtt"]
+            if not b.messages:
+                return f"no client published (clients connected: {len(b.clients)}; broker at 10.0.2.100:1883)"
+            return "messages seen: " + "; ".join(f"{m['topic']}={m['payload']}" for m in b.messages[-5:])
+        if "ble" in e:
+            evs = self.services["ble"].events
+            if not evs:
+                return ("the BLE controller saw no advertising (did the firmware start NimBLE over UART1? sdkconfig: "
+                        "CONFIG_BT_CONTROLLER_DISABLED, CONFIG_BT_NIMBLE_TRANSPORT_UART, port 1)")
+            return "BLE events: " + "; ".join(f"{v['kind']} {v.get('name', v.get('data', ''))}".strip() for v in evs[-6:])
+        if "can" in e:
+            fr = [f for f in self.services["can"].frames if f["dir"] == "rx"]
+            if not fr:
+                return ("no CAN frame from the device (" + ("bridge connected" if self.services["can"].sock else
+                        "the CAN bridge never connected") + ")")
+            return "frames from the device: " + "; ".join(f"{f['id']:x} " + " ".join(f"{b:02x}" for b in f["data"])
+                                                          for f in fr[-6:])
+        if "file" in e:
+            want = e["file"]
+            with self.parts[want["device"]].lock:
+                data = self.models[want["device"]].read_file(want["path"])
+            if data is None:
+                return f"{want['path']} is not on {want['device']} (8.3 names; did the firmware close or sync it?)"
+            text = data.decode(errors="replace")
+            return f"{want['path']}: {len(data)} bytes, ends {text[-80:]!r}"
+        if "modem" in e:
+            evs = self.services["modem"].events
+            cmds = [ev["text"] for ev in evs if ev["kind"] == "cmd"]
+            notes = [ev["text"] for ev in evs if ev["kind"] == "note"]
+            return ((f"no AT command reached the modem on UART{self.services['modem'].uart}" if not cmds
+                     else "last commands: " + "; ".join(cmds[-6:])) + ("; " + "; ".join(notes[-3:]) if notes else ""))
+        if "gps" in e:
+            rx = [ev["text"] for ev in self.services["gps"].events if ev["kind"] == "rx"]
+            return ("nothing from the firmware reached the GPS on UART" + str(self.services["gps"].uart)
+                    if not rx else "lines from the firmware: " + "; ".join(rx[-5:]))
+        if "modbus" in e:
+            evs = self.services["modbus"].events
+            if not evs:
+                return (f"no Modbus request reached the devices on UART{self.services['modbus'].uart} (right UART "
+                        "and baud? frames with a bad CRC are listed as kind=crc)")
+            return "Modbus: " + "; ".join(" ".join(f"{k}={v}" for k, v in ev.items() if k != "at_s") for ev in evs[-5:])
+        if "espnow" in e:
+            n = self.services["espnow"]
+            if not n.packets:
+                return ("no ESP-NOW packet from the device" + ("" if n.device else
+                        " (it never started ESP-NOW: no hello on 10.0.2.100:7700)"))
+            return "packets seen: " + "; ".join(f"{p['to']}={p['data']}" for p in n.packets[-5:])
+        if "display" in e:
+            want, m = e["display"], self.models[e["display"]["device"]]
+            shown = f"{'on' if m.on else 'off'}, {m.lit(want.get('region'))} lit pixels"
+            if hasattr(m, "text"):
+                shown = f"{'on' if m.on else 'off'}, backlight {'on' if m.backlight else 'off'}, text {m.text()!r}"
+            if "sha256" in want and m.bitmap_sha256() != want["sha256"]:
+                shown += f", picture sha256 {m.bitmap_sha256()[:16]}... (wanted {want['sha256'][:16]}...)"
+            return f"{want['device']} shows: {shown}; the firmware may not have written it yet, or wrote another picture"
+        if "spi" in e:
+            part = self.parts[e["spi"]["device"]]
+            cycles = [l.split(" > ")[0][2:] for _, l in part.trace]
+            if not cycles:
+                return (f"no chip-select cycle on {part.cs} reached {part.name} (the firmware never pulled "
+                        f"{part.cs} low, or it drives another pin)")
+            return "cycles seen (MOSI): " + "; ".join(sorted(set(cycles))[:8])
+        if "i2c" in e:
+            srv = self.parts[e["i2c"]["device"]]
+            writes = sorted({l for _, l in srv.trace if l.startswith("W ")})
+            return "writes seen: " + ("; ".join(writes) if writes else "none (the firmware never wrote to this device)")
+        return ""

@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-4/02-full-regression](steps/phase-4/02-full-regression.md)
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** none in the new format (older ones: docs/history/reports-2026-12.md)
 
 ## Phases
@@ -24,10 +24,13 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [00-restructure](steps/phase-4/00-restructure.md) | done | 10d91a0, da88ceb |
 | [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
-| [02-full-regression](steps/phase-4/02-full-regression.md) | pending | |
+| [02-full-regression](steps/phase-4/02-full-regression.md) | partial | running |
 | [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | 660fdce |
-| [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | |
-| [05-split-large-modules](steps/phase-4/05-split-large-modules.md) | pending | |
+| [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | owner: go-ahead for up to 3 USD |
+| [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | HASH05 |
+| [05b-split-app](steps/phase-4/05b-split-app.md) | pending | |
+| [05c-split-live](steps/phase-4/05c-split-live.md) | pending | |
+| [05d-split-page](steps/phase-4/05d-split-page.md) | pending | |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
@@ -56,6 +59,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-4/05a-split-runner — done (HASH05)
+- What exists: runner.py (Run: time, steps, report), runstart.py (board set-up), runexpect.py (expectations, hints),
+  devicehttp.py (HTTP and WebSocket requests), runtext.py (`_describe`), runutil.py (`seconds`, `QUANTUM`)
+- All 31 definitions identical to before (`ast.dump`); 14 runs (7 scenarios with twins, both engines) gave the same step results
+- Next step will use: `python3 scripts/map.py simora/app.py`
+- Also (02): verino_examples.py never built a twin's own firmware env, so the cellular ESP32 twins could not run; fixed
+
 ### phase-4/03-f411re-gps — done (660fdce)
 - What exists: checks/gps_pace.py (in checks/ci.sh), tests of `uart_clock()`, board key `uart_hz` in the schema
 - The scenario pair for the F411RE already existed in Verino and passes; the step file rested on older notes. Cause:
@@ -70,11 +80,3 @@ States: pending · partial · done · skipped · deferred
 - Decision: a checklist with a failing twin counts as `sim` evidence; report.json `models` now lists model names
   (it listed part names, which is where the wrong evidence came from)
 - Open: verino-drivers changes are on its branch claude/keen-archimedes-d0jabm, not on its main
-
-### phase-4/00-restructure — done (da88ceb)
-- What exists: scripts/{setup,check,scenarios,env}.sh, scripts/{map,progress}.py, LICENSE, NOTICE.md, docs/steps/phase-4/
-- Next step will use: checks/driver_evidence.py, ../verino-drivers/drivers/*/library.json (`verino.sim[]`)
-- Run: `bash scripts/check.sh`
-- Decision: T-015 (proprietary licence), T-018 (layout), T-019 (CI)
-- Open: found on the fresh machine: PlatformIO now ships esptool 5 as `tool-esptool`, so no ESP32 scenario started
-  (fixed, tests/test_esptool.py). i2c-env ran on 8 boards; a full regression was started, see 02

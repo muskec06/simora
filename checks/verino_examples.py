@@ -61,8 +61,8 @@ def main(names) -> int:
             if not os.environ.get(var):
                 skipped.append(f"{label} ({var} not set)")
                 continue
-            # the firmware, and images the scenario serves (services.http routes with file: .pio/build/<env>/...)
-            files = [sc["firmware"]] + [r["file"] for r in sc.get("services", {}).get("http", {}).get("routes", [])
+            # the firmware, the twin's (often an env of its own), and images the scenario serves (services.http routes with file: .pio/build/<env>/...)
+            files = [sc["firmware"], yaml.safe_load(twin.read_text())["firmware"]] + [r["file"] for r in sc.get("services", {}).get("http", {}).get("routes", [])
                                         if "/.pio/build/" in "/" + r.get("file", "")]
             for f in files:
                 env = Path(f).parts[-2]
