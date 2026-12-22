@@ -27,7 +27,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-full-regression](steps/phase-4/02-full-regression.md) | partial | running |
 | [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | 660fdce |
 | [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | owner: go-ahead for up to 3 USD |
-| [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | HASH05 |
+| [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | 118c968 |
 | [05b-split-app](steps/phase-4/05b-split-app.md) | pending | |
 | [05c-split-live](steps/phase-4/05c-split-live.md) | pending | |
 | [05d-split-page](steps/phase-4/05d-split-page.md) | pending | |
@@ -59,7 +59,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-4/05a-split-runner — done (HASH05)
+### phase-4/05a-split-runner — done (118c968)
 - What exists: runner.py (Run: time, steps, report), runstart.py (board set-up), runexpect.py (expectations, hints),
   devicehttp.py (HTTP and WebSocket requests), runtext.py (`_describe`), runutil.py (`seconds`, `QUANTUM`)
 - All 31 definitions identical to before (`ast.dump`); 14 runs (7 scenarios with twins, both engines) gave the same step results
