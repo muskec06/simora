@@ -12,6 +12,7 @@ end to end, see below).
   with real hardware yet; never write that it has.
 - Engines are separate processes; no engine source is copied into this repository (T-003).
 - One device model serves every engine (T-004). Models are strict about datasheet timing by default (T-016).
+- Never call OpenRouter from a session, even if its key works (T-020): evaluate models with `simora.subeval`.
 - No secrets, no large binaries. The repository may be public at times: never commit vendor documents that are
   not public (Quectel notes), customer firmware, or source of the private Verino repositories.
 

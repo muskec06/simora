@@ -26,7 +26,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
 | [02-full-regression](steps/phase-4/02-full-regression.md) | partial | running |
 | [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | 660fdce |
-| [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | owner: go-ahead for up to 3 USD |
+| [04-haiku-eval](steps/phase-4/04-haiku-eval.md) | partial | round 26 running |
 | [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | 118c968 |
 | [05b-split-app](steps/phase-4/05b-split-app.md) | pending | |
 | [05c-split-live](steps/phase-4/05c-split-live.md) | pending | |
