@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-4/02-full-regression](steps/phase-4/02-full-regression.md)
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** none in the new format (older ones: docs/history/reports-2026-12.md)
 
 ## Phases
@@ -25,7 +25,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [00-restructure](steps/phase-4/00-restructure.md) | done | 10d91a0, da88ceb |
 | [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
 | [02-full-regression](steps/phase-4/02-full-regression.md) | pending | |
-| [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | pending | |
+| [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | the cause was already fixed (S2-65); check added |
 | [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | |
 | [05-split-large-modules](steps/phase-4/05-split-large-modules.md) | pending | |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
@@ -55,6 +55,12 @@ States: pending · partial · done · skipped · deferred
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-4/03-f411re-gps — done
+- What exists: checks/gps_pace.py (in checks/ci.sh), tests of `uart_clock()`, board key `uart_hz` in the schema
+- The scenario pair for the F411RE already existed in Verino and passes; the step file rested on older notes. Cause:
+  Renode's 8 MHz UART clock default, not host time (lessons.md, "GPS service")
+- Run: `. scripts/env.sh; python3 checks/gps_pace.py f411`
 
 ### phase-4/01-driver-evidence — done (4593076)
 - What exists: checks/driver_evidence.py (`check`, `record`), checks/hwcheck_sim.py --record, spikes/expanders (MCP23008,

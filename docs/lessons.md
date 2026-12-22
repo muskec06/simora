@@ -527,6 +527,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A module that talks on its own needs a time hook: the runner calls `tick(vt)` of the GPS service after every slice, and sentences go out when their virtual time has passed, so a firmware's `read_line` sees whole lines on its own schedule.
 - A command the firmware sends at start-up is logged before the scenario's first expectation finishes; check it with `new: false`.
 
+- Renode's `UART.STM32_UART` takes its baud rate from BRR and `frequency`, 8 MHz unless set: 9600 baud at a 100 MHz bus
+  became 767 baud and each fix came later than the last (it looked like delivery by host time; it was not).
+  `uart_clock()` sets it from `uart_hz` or `systick_hz`; `checks/gps_pace.py` fails when it is wrong (2026-12-22: F411RE,
+  F401RE, F446RE and BlackPill print every fix within 300 ms of its second, also on a loaded machine).
+
 ## PCNT and the GPIO input matrix (2026-11-27, S2-34)
 - The ESP32 routes a peripheral input through `GPIO_FUNCx_IN_SEL_CFG` (0x130 + 4 x signal): bits 5:0 pin, 0x30 constant low, 0x38 constant high, bit 6 invert. PCNT signals are 39 + 4 x unit + channel (pulse input) and 41 + 4 x unit + channel (control input). Every input starts on constant low, or an unconfigured unit would count pin 0.
 - Scripted pin edges run ahead of the expectations: the runner hands them to QEMU with their time, so a log line they cause can appear before the next `expect` starts. Use `new: false` for it, and start the scripted edges after the app's first report.

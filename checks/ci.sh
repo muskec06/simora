@@ -14,6 +14,7 @@ sh spikes/bme280/check.sh
 [ -f spikes/i2c-env/.pio/build/esp32c3/firmware.elf ] && python3 checks/gdb_slices.py spikes/i2c-env/sim/scenario-esp32c3.yaml
 [ -n "$RENODE" ] && [ -f spikes/i2c-sht4x-early/.pio/build/blackpill/firmware.elf ] && \
   python3 checks/gdb_slices.py spikes/i2c-sht4x-early/sim/scenario-blackpill.yaml
+[ -n "$RENODE" ] && [ -n "$VERINO_DIR" ] && python3 checks/gps_pace.py   # service bytes arrive on virtual time
 # board checklists against the simulated firmware (S3-04c); needs Verino's tools/hwcheck.py
 [ -n "$VERINO_DIR" ] && python3 checks/hwcheck_sim.py
 python3 -c "import playwright" 2>/dev/null && command -v google-chrome >/dev/null && python3 checks/web_page.py   # the page, with builds

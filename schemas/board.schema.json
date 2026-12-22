@@ -76,6 +76,11 @@
       "minimum": 1000,
       "description": "renode: clock of the STM32 timers, fixed when the platform is made (default 10000000; Verino's F411 setup runs them at 100000000)"
     },
+    "uart_hz": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "STM32: the clock of the UARTs, from which the baud rate is computed (default: systick_hz)"
+    },
     "timer_hz_apb2": {
       "type": "integer",
       "minimum": 1000,

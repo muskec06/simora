@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The platform copy renode.py loads: Simora's models and clocks put into Renode's files."""
-from simora.engines.renode import platform_copy
+from simora.engines.renode import platform_copy, uart_clock
 
 G0 = """exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40021800
     numberOfOutputLines: 34
@@ -85,3 +85,18 @@ def test_a_warm_machine_is_used_only_for_the_same_platform(tmp_path):
         assert sent[0] == 'mach rem "simora"' and not eng.preloaded_platform
     finally:
         renode.POOL = old
+
+
+def test_uarts_get_the_clock_of_the_baud_divider():
+    """Without `frequency` Renode takes 8 MHz, and 9600 baud at a 100 MHz bus becomes 767 baud (checks/gps_pace.py)."""
+    src = "usart1: UART.STM32_UART @ sysbus <0x40011000, +0x100>\n    -> nvic@37\n"
+    assert uart_clock(src, {"systick_hz": 100000000}).splitlines()[1] == "    frequency: 100000000"
+    assert "frequency: 50000000" in uart_clock(src, {"systick_hz": 100000000, "uart_hz": 50000000})
+    assert "frequency: 180000000" in uart_clock(src, {})
+    own = src.replace("\n    ->", "\n    frequency: 42\n    ->")
+    assert uart_clock(own, {"systick_hz": 100000000}) == own
+
+
+def test_uart_hz_is_a_board_key():
+    from simora.check import schema_problems
+    assert schema_problems({"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1", "uart_hz": 8000000}, "board") == []
