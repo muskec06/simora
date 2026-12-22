@@ -26,9 +26,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
 | [02-full-regression](steps/phase-4/02-full-regression.md) | partial | running |
 | [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | 660fdce |
-| [04-haiku-eval](steps/phase-4/04-haiku-eval.md) | done | HASH4 |
+| [04-haiku-eval](steps/phase-4/04-haiku-eval.md) | done | eb012b3 |
 | [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | 118c968 |
-| [05b-split-app](steps/phase-4/05b-split-app.md) | done | HASH4 |
+| [05b-split-app](steps/phase-4/05b-split-app.md) | done | eb012b3 |
 | [05c-split-live](steps/phase-4/05c-split-live.md) | pending | |
 | [05d-split-page](steps/phase-4/05d-split-page.md) | pending | |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
@@ -59,7 +59,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-4/04-haiku-eval and 05b-split-app — done (HASH4)
+### phase-4/04-haiku-eval and 05b-split-app — done (eb012b3)
 - What exists: docs/evals/2026-12-22-r26.md (12/12); app.py (server), appboards.py, appparts.py (`resolve_parts`),
   appsession.py (`session_file`, `bus_pins`), bench.py (`Bench`); old names still import from simora.app
 - 34 definitions identical to before; checks/web_page.py passes 4 cases
