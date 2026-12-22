@@ -31,7 +31,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | HASH0 |
+| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | pending | asks the owner |
 | [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
 | [04-new-drivers](steps/phase-6/04-new-drivers.md) | pending | |
@@ -64,7 +64,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/01-driver-matrix — done (HASH0)
+### phase-6/01-driver-matrix — done (2d697a4)
 - What exists: checks/driver_evidence.py (`record-all [spike]`, `matrix`, `family()`), checks/driver_gaps.yaml (reasons),
   "also" boards in spikes/*/sim/run.json; 38 drivers on Xtensa, RISC-V, F4 and two more STM32 families, but ws2812
 - Engine faults found: F103 pins ignored open drain (PinParts.cs `WatchMode`); the S3's cores stayed at 40 MHz, so
