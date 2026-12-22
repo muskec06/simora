@@ -11,3 +11,7 @@ spikes/*/sdkconfig.*
 spikes/imxrt1064/out/
 hwcheck-out/
 eval-results/
+parity/out/
+parity/app/CMakeLists.txt
+parity/app/src/CMakeLists.txt
+parity/app/sdkconfig.*

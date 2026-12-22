@@ -59,3 +59,10 @@ Report: docs/reports/2026-12-22-phase-4-phase-end.md
 - Run: `python3 checks/web_page.py --chrome <chrome>` (pip install playwright; in cloud sessions Chrome is under
   /opt/pw-browsers/chromium-*/chrome-linux64/chrome)
 - Decision: T-020, no OpenRouter from sessions
+
+### phase-4/05e-workbench-fixes — done (52face0)
+- What exists: checks/web_page.py case `usability` with checks/web_audit.js (cut off, contrast, names); `DEFAULTS` of a
+  model class (what `current_inputs()` reports until an input is set); bench.js `savedProject`, `replacing`, `errorLines`
+- The new case failed on the old page on all six points; 5 of 5 page cases pass now
+- Run: `python3 checks/web_page.py --chrome <chrome> usability`; SHOTS=<folder> saves a screenshot per width
+- Open: the points under "Out of scope" in the step file, now phase-5/01

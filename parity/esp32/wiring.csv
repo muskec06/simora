@@ -1,0 +1,19 @@
+part,part pin,board pin,net,in the line
+bmp280,VCC,3V3,3V3,
+bmp280,GND,GND,GND,
+bmp280,SCL,GPIO22,SCL,
+bmp280,SDA,GPIO21,SDA,
+mpu6050,VCC,3V3,3V3,
+mpu6050,GND,GND,GND,
+mpu6050,SCL,GPIO22,SCL,
+mpu6050,SDA,GPIO21,SDA,
+dht22,VCC,3V3,3V3,
+dht22,DATA,GPIO16,SIG,10 k pull-up to 3V3
+dht22,GND,GND,GND,
+ds18b20,VCC,3V3,3V3,
+ds18b20,DATA,GPIO17,SIG,4.7 k pull-up to 3V3
+ds18b20,GND,GND,GND,
+hcsr04,VCC,5V,5V,
+hcsr04,TRIG,GPIO18,SIG,
+hcsr04,ECHO,GPIO19,SIG,1 k / 2 k divider (5 V echo)
+hcsr04,GND,GND,GND,

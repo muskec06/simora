@@ -1,0 +1,12 @@
+# Parity kit: BlackPill F411CE (parity/README.md). `parts` is also the input of `simora bom`, which writes the files beside this one.
+# The DHT22 is not on PB2 (the pin solver's first choice): that is BOOT1, and the pull-up would keep the USB loader from starting.
+env: blackpill
+console: "a USB-serial adapter: its RX to PA9, GND to GND, 115200 baud"
+upload: "ST-LINK on the SWD header, or --env blackpill_dfu over the USB socket (hold BOOT0, press NRST)"
+sim: {engine: renode, platform: "stm32:STM32F411CE", uart: usart1, systick_hz: 100000000, timer_hz: 100000000, i2c: i2c1}
+parts:
+  - {name: bmp280, model: bmp280, address: 0x76}
+  - {name: mpu6050, model: mpu6050, address: 0x68}
+  - {name: dht22, model: dht22, pin: PB0}
+  - {name: ds18b20, model: ds18b20, pin: PA4}
+  - {name: hcsr04, model: hcsr04, pins: {trig: PB12, echo: PB14}}

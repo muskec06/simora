@@ -1,0 +1,11 @@
+# Parity kit: ESP32-C3 DevKitM (parity/README.md). `parts` is also the input of `simora bom`, which writes the files beside this one.
+env: esp32c3
+console: "the USB socket of a board with a USB-serial chip (DevKitM-1); the log is on UART0, not on the C3's own USB"
+upload: "USB; hold BOOT when the upload does not start"
+sim: {engine: qemu, machine: esp32c3, i2c: i2c0}
+parts:
+  - {name: bmp280, model: bmp280, address: 0x76}
+  - {name: mpu6050, model: mpu6050, address: 0x68}
+  - {name: dht22, model: dht22, pin: GPIO10}
+  - {name: ds18b20, model: ds18b20, pin: GPIO3}
+  - {name: hcsr04, model: hcsr04, pins: {trig: GPIO0, echo: GPIO1}}

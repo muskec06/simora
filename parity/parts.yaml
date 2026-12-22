@@ -1,0 +1,53 @@
+# The parts of the parity kit: what Simora's model is given, and how far a board may be from it.
+# Every number comes from the named datasheet or from the stated arithmetic, never from a measurement.
+#   inputs: model input -> {ref: <what the person measured>, times: <factor>} or a constant
+#   values: quantity in the log -> {ref or is: the reference, within: [[amount, why], ...], relative: [[share, why], ...]}
+#           The reference's own uncertainty ("22.5+-0.5") is added. Without a reference a value is "not compared".
+#   times:  quantity -> {max: microseconds, source}; both sides must keep it
+bmp280:
+  what: "BMP280 module, SDO to GND (address 0x76)"
+  bus: i2c
+  address: 0x76
+  inputs: {temperature_c: {ref: temperature_c}, pressure_pa: {ref: pressure_hpa, times: 100}}
+  values:
+    temperature_c: {ref: temperature_c, within: [[1.0, "BST-BMP280-DS001 table 2: absolute accuracy, 0..65 C"]]}
+    pressure_hpa: {ref: pressure_hpa, within: [[1.0, "BST-BMP280-DS001 table 2: absolute accuracy, 0..65 C (typical)"]]}
+  times:
+    busy_us: {max: 6450, source: "BST-BMP280-DS001 table 13: longest measurement at x1 / x1 is 6.4 ms, rounded to 0.1 ms"}
+mpu6050:
+  what: "MPU-6050 module, AD0 to GND (address 0x68), lying still, component side up"
+  bus: i2c
+  address: 0x68
+  inputs: {ax_mg: 0, ay_mg: 0, az_mg: 1000, gx_dps: 0, gy_dps: 0, gz_dps: 0}
+  values:
+    ax_mg: &flat {is: 0, within: [[50, "PS-MPU-6000A 6.2: zero-g output, X and Y"], [20, "6.2: cross-axis 2 % of 1 g"],
+                                  [17.5, "table level within 1 degree: 1000 mg x sin 1"]]}
+    ay_mg: *flat
+    az_mg: {is: 1000, within: [[80, "PS-MPU-6000A 6.2: zero-g output, Z"], [30, "6.2: calibration tolerance 3 % of 1 g"]]}
+    gx_dps: &still {is: 0, within: [[20, "PS-MPU-6000A 6.1: initial zero-rate output"]]}
+    gy_dps: *still
+    gz_dps: *still
+dht22:
+  what: "DHT22 / AM2302"
+  bus: pin
+  inputs: {temperature_c: {ref: temperature_c}, humidity_pct: {ref: humidity_pct}}
+  values:
+    temperature_c: {ref: temperature_c, within: [[0.5, "Aosong DHT22 datasheet, section 3"]]}
+    humidity_pct: {ref: humidity_pct, within: [[5, "Aosong DHT22 datasheet, section 3 (maximum)"]]}
+ds18b20:
+  what: "DS18B20, three wires"
+  bus: pin
+  inputs: {temperature_c: {ref: temperature_c}}
+  values:
+    temperature_c: {ref: temperature_c, within: [[0.5, "DS18B20 datasheet: thermometer error, -10..85 C"]]}
+  times:
+    busy_us: {max: 750000, source: "DS18B20 datasheet: tCONV, 12 bit"}
+hcsr04:
+  what: "HC-SR04, 5 V, facing a flat hard surface"
+  bus: pin
+  inputs: {distance_cm: {ref: distance_cm}}
+  values:
+    distance_cm:
+      ref: distance_cm
+      within: [[0.3, "Elecfreaks HC-SR04 datasheet: ranging accuracy 3 mm"]]
+      relative: [[0.027, "the driver and the model use 340 m/s; sound does 349 m/s at 30 C: 331.3 x sqrt(303.15 / 273.15)"]]

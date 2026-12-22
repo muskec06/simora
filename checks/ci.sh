@@ -17,5 +17,6 @@ sh spikes/bme280/check.sh
 [ -n "$RENODE" ] && [ -n "$VERINO_DIR" ] && python3 checks/gps_pace.py   # service bytes arrive on virtual time
 # board checklists against the simulated firmware (S3-04c); needs Verino's tools/hwcheck.py
 [ -n "$VERINO_DIR" ] && python3 checks/hwcheck_sim.py
+[ -n "$VERINO_DRIVERS_DIR" ] && python3 checks/parity.py dry   # the parity kit with Simora in the place of the board (phase-5/02)
 python3 -c "import playwright" 2>/dev/null && command -v google-chrome >/dev/null && python3 checks/web_page.py   # the page, with builds
 echo "ci: PASS"

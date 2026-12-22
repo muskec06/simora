@@ -31,6 +31,7 @@ class ScenarioError(ValueError):
 
 class Run(BoardSetup, Expectations, DeviceRequests):
     def __init__(self, scenario: Path, out: Path, exe: str | None = None):
+        out = out.resolve()   # the engines run in folders of their own
         self.path = scenario.resolve()
         self.base = self.path.parent
         self.sc, self.board, problems = check(self.path)

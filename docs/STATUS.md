@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-5/02-parity-kit](steps/phase-5/02-parity-kit.md)
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/01-driver-matrix](steps/phase-6/01-driver-matrix.md); phase-5/03 as soon as a board is there
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-22-phase-4-phase-end.md
 
 ## Phases
@@ -15,16 +15,28 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 2 | Engines, buses, services | done |
 | 3 | Workbench, assistant, modem | done; the rest is under "Waiting" |
 | 4 | Consolidation | done |
-| 5 | Hardware parity | active; 03 needs boards |
-| 6 | Product (accounts, plans, launch) | deferred (T-014) |
+| 5 | Hardware parity | 03 waits for boards |
+| 6 | MCU and driver range | active |
+| 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 5 — Hardware parity
 
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-workbench-rest](steps/phase-5/01-workbench-rest.md) | done | 7095c01 |
-| [02-parity-kit](steps/phase-5/02-parity-kit.md) | pending | |
+| [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | HASH |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
+
+## Phase 6 — MCU and driver range
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | pending | |
+| [02-c6-engine](steps/phase-6/02-c6-engine.md) | pending | asks the owner |
+| [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
+| [04-new-drivers](steps/phase-6/04-new-drivers.md) | pending | |
+| [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
+| [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
 
@@ -33,6 +45,7 @@ States: pending · partial · done · skipped · deferred
 - Engines: QEMU (ESP32, S3, C3) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 40 device models, 39 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 45 evaluation tasks (docs/evals/README.md).
+- Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
 ## Waiting (not steps yet)
@@ -51,6 +64,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-5/02-parity-kit — done (HASH)
+- What exists: parity/ (app, parts.yaml with tolerances and sources, one folder per board), checks/parity.py
+  (`run`, `compare`, `dry`, `wiring`; `parse()`, `compare()`, `judge()`); no board has been involved
+- Dry run on the three boards: 27 quantities equal; both twins report exactly their own fault
+- Run: `python3 checks/parity.py dry [board]`; at a board: parity/README.md
+- Fixed on the way: `simora run --out <relative>` with single-wire parts on Renode; a race in `run_logged`'s time limit
+- Open: Verino keeps 8 I2C addresses per bus on the ESP32, later ones fail as Invalid; a Renode board without
+  `timer_hz` runs its timers at 10 MHz without a word; the pin solver offers BlackPill PB2 (BOOT1) for pull-up parts
+
 ### phase-5/01-workbench-rest — done (7095c01)
 - What exists: build.py `run_logged(cmd, cwd, timeout, progress)`, page message `build`/`progress` (step, compiled, first);
   devices.js `hold(b, down, up)` (pointer, Space, Enter); evals.js `evalButton`; the wiring drawing fits or scrolls
@@ -65,10 +87,3 @@ States: pending · partial · done · skipped · deferred
 - The rest of checks/ci.sh passed: modem, STM32 DMA, GDB, GPS, 22 board checklists; not run: the LabWired pairs
 - Run: `gh api -X POST repos/<owner>/simora/actions/workflows/ci.yml/dispatches -f ref=main`
 - Next step will use: checks/web_page.py (`usability`), checks/web_audit.js
-
-### phase-4/05e-workbench-fixes — done (52face0)
-- What exists: checks/web_page.py case `usability` with checks/web_audit.js (cut off, contrast, names); `DEFAULTS` of a
-  model class (what `current_inputs()` reports until an input is set); bench.js `savedProject`, `replacing`, `errorLines`
-- The new case failed on the old page on all six points; 5 of 5 page cases pass now
-- Run: `python3 checks/web_page.py --chrome <chrome> usability`; SHOTS=<folder> saves a screenshot per width
-- Open: the points under "Out of scope" in the step file, now phase-5/01

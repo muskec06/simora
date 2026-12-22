@@ -1,0 +1,14 @@
+# What Verino's tools/hwcheck.py checks in any log of the parity firmware (checks/parity.py does the comparison).
+name: parity
+seconds: 60          # a run takes about 25 s and starts again: a whole one fits even without a reset at the start
+drivers: []          # no driver is raised from here: parity is recorded by phase-5/03
+expect:
+  - name: a whole run
+    line: 'PAR done'
+forbid:
+  - '\[E\]'
+  - 'task_wdt'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'

@@ -1,0 +1,11 @@
+# Parity kit: ESP32 DevKit (parity/README.md). `parts` is also the input of `simora bom`, which writes the files beside this one.
+env: esp32
+console: "the board's USB socket"
+upload: "USB; hold BOOT when the upload does not start"
+sim: {engine: qemu, machine: esp32, i2c: i2c0}
+parts:
+  - {name: bmp280, model: bmp280, address: 0x76}
+  - {name: mpu6050, model: mpu6050, address: 0x68}
+  - {name: dht22, model: dht22, pin: GPIO16}
+  - {name: ds18b20, model: ds18b20, pin: GPIO17}
+  - {name: hcsr04, model: hcsr04, pins: {trig: GPIO18, echo: GPIO19}}

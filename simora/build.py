@@ -110,6 +110,12 @@ def run_logged(cmd: list, cwd: Path, timeout: float, progress=None) -> tuple:
                          env=dict(os.environ, PYTHONUNBUFFERED="1"),   # else the lines arrive in blocks
                          start_new_session=True)   # its compilers end with it: they hold the pipes open
 
+    late = threading.Event()   # set by the timer, not worked out from the clock: the two start at different instants
+
+    def end():
+        late.set()
+        kill()
+
     def kill():
         try:
             os.killpg(p.pid, signal.SIGKILL)
@@ -118,9 +124,9 @@ def run_logged(cmd: list, cwd: Path, timeout: float, progress=None) -> tuple:
     err = []
     side = threading.Thread(target=lambda: err.extend(p.stderr), daemon=True)
     side.start()
-    timer = threading.Timer(timeout, kill)
+    timer = threading.Timer(timeout, end)
     timer.start()
-    out, n, step, told, t0 = [], 0, "prepare", 0.0, time.monotonic()
+    out, n, step, told = [], 0, "prepare", 0.0
     try:
         if progress:
             progress(step, 0)
@@ -138,7 +144,7 @@ def run_logged(cmd: list, cwd: Path, timeout: float, progress=None) -> tuple:
         timer.cancel()
         if p.poll() is None:
             kill()
-    if p.returncode < 0 and time.monotonic() - t0 >= timeout:
+    if p.returncode < 0 and late.is_set():
         raise subprocess.TimeoutExpired(cmd, timeout)
     return p.returncode, "".join(out) + "".join(err)
 
