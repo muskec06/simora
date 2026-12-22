@@ -23,7 +23,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [00-restructure](steps/phase-4/00-restructure.md) | done | 10d91a0, da88ceb |
-| [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | see the handoff note |
+| [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
 | [02-full-regression](steps/phase-4/02-full-regression.md) | pending | |
 | [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | pending | |
 | [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | |
@@ -56,7 +56,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-4/01-driver-evidence — done
+### phase-4/01-driver-evidence — done (4593076)
 - What exists: checks/driver_evidence.py (`check`, `record`), checks/hwcheck_sim.py --record, spikes/expanders (MCP23008,
   PCA9555, MCP23S17; BlackPill and ESP32-C3), broken twins for the tm1637, keypad and shift165 checklists
 - Next step will use: `JOBS=3 bash scripts/scenarios.sh <names>`, checks/ci.sh
