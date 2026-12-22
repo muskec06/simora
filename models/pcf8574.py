@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """PCF8574 / PCF8574A behaviour (NXP datasheet rev. 5, sections 8.1 to 8.3).
 
 Quasi-bidirectional port: one data byte written after the address sets the output latch (power-on: 0xFF);

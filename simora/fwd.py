@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Connects QEMU's guestfwd to a runner service: `guestfwd=tcp:10.0.2.100:80-cmd:python3 fwd.py 127.0.0.1 PORT`.
 QEMU starts this once per guest connection with the connection on stdin/stdout; it pipes both ways to
 the service until either side closes. Keeps the guest's address fixed while the host port is free."""

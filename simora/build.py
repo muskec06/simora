@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Fast firmware builds for live sessions (S3-03): a pool of fixed build directories.
 
 PlatformIO and ESP-IDF build trees record absolute paths: a copied tree builds again from scratch (measured

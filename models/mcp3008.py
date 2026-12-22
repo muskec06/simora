@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MCP3008 behaviour (Microchip DS21295D), modelled clock by clock so any framing works: the 8-bit segments
 of figure 6-1, a 5-bit command in one byte with the start bit elsewhere, or 24 clocks in one go.
 

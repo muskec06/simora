@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Simple parts on one GPIO pin (Simora plan S3-04b step 3): no bus, no registers.
 
 Outputs (the firmware drives them): led, relay, buzzer, servo, fan, fan4 (with a tachometer), motor and stepper (several pins:

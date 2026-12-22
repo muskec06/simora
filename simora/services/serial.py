@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A byte stream between a device UART and a model in the runner (S2-15).
 
 QEMU connects an ESP32 UART (a `-serial chardev:socket`) to the link's listening port; Renode offers a server

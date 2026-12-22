@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SSD1306 model: control bytes, addressing modes, orientation, inverse/all-on/off, hash and PNG."""
 import sys
 from pathlib import Path

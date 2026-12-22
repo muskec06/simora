@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A small MQTT 3.1.1 (and 3.1) broker for scenarios: CONNECT, UNSUBSCRIBE, SUBSCRIBE (+ and # filters), PUBLISH QoS 0/1, PINGREQ,
 DISCONNECT. Records every PUBLISH from a client with virtual time, and lets the runner publish to the
 device (send step). Retained messages are kept per topic. No auth, no QoS 2, no persistence."""

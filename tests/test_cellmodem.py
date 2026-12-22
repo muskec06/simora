@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The Quectel modem model (S3-11a) driven byte by byte, as a firmware would."""
 import socket
 import threading

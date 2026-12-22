@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """TM1637 LED display driver as a gpio part, from the Titan Micro TM1637 datasheet (two-wire interface):
 
   start:  DIO falls while CLK is high          stop: DIO rises while CLK is high

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """BME280 behaviour (registers in bme280.yaml; Bosch BST-BME280-DS002, double-precision compensation,
 section 8.1).
 

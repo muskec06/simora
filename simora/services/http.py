@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """HTTP stub: answers configured routes, 404 otherwise, and records every request with virtual time."""
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

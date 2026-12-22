@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32F1 reset and clock control (RCC, RM0008 chapter 7), for Renode. stm32f103.repl has no RCC model
 // (only a tag on CR and an SVD file it downloads at start-up), so HAL_RCC_OscConfig waited for HSERDY / PLLRDY
 // and the clock switch status never followed. renode.py loads this file with `include @Stm32F1Rcc.cs` and puts

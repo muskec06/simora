@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32 general-purpose timer for Renode with the slave modes the stock STM32_Timer leaves out. A thin
 // subclass: every register and every other mode is the stock timer's. Loaded with `include @Stm32Timer.cs`
 // and used in place of Timers.STM32_Timer (same constructor properties):

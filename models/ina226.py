@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """INA226 behaviour (TI SBOS547A).
 
 16-bit registers, big endian, pointer byte first: 00h configuration (reset 4127h; bit 15 resets), 01h shunt

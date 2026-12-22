@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: single-wire sensors on Renode GPIO pins, the counterpart of the QEMU GPIO patch (hw/gpio/esp32_gpio.c:
 // wave_check, echo_check, ow_edge). Loaded with `include @PinParts.cs`; created and wired in one platform
 // description. It sits at an unused bus address only so the monitor can name it (`sysbus.tzpins ArmWave ...`):

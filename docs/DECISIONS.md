@@ -1,0 +1,27 @@
+# Lasting decisions
+
+Every session reads this. One line: `T-NNN | date | step | decision | reason`.
+A changed decision is not deleted; append "→ changed by T-MMM". `D-NNN` in the code means a Verino decision
+(`../verino/docs/design/decisions.yaml`).
+
+| No | Date | Step | Decision | Reason |
+| --- | --- | --- | --- | --- |
+| T-001 | 2026-11 | design | Separate repository and product; Verino uses it only through the CLI and the report format | the sim can serve every framework; Verino's repo stays small and permissive |
+| T-002 | 2026-11 | design | Engines are reused behind an adapter: Renode, Espressif QEMU, LabWired are candidates; S0 picks | a CPU core plus peripherals is years of work that already exists |
+| T-003 | 2026-11 | design | Engines run as separate processes, spoken to over their own protocol (monitor, socket, gdb) | keeps a GPL engine (QEMU) out of Simora's own code |
+| T-004 | 2026-11 | design | Device models are register files with behaviour hooks, described in YAML and written in C++ or Python; one model serves every engine through the adapter | models are the product's lasting value; they must not be tied to one engine |
+| T-005 | 2026-11 | design | Open core (permissive licence, Apache-2.0 planned) + paid hosted service → changed by T-015 | builds a model community and lets Verino use it; matches how the market pays (PROJECT.md section 8) |
+| T-006 | 2026-11 | design | AI agents first: every command has a JSON output, failures say what to change, an MCP server wraps the CLI | the product is used by agents as much as by people |
+| T-007 | 2026-11 | design | Name chosen: Simora (2026-11-27, was Tezgah); trademarks and domains are checked before publishing | "simulator for AI agents" names are crowded (PROJECT.md section 7) |
+| T-008 | 2026-11 | design | Hardware test rig (HIL) stays in Verino for now; Simora only reads its results for model parity | the rig needs boards and wiring; the sim does not |
+| T-009 | 2026-11 | design | ESP32 runs on Espressif QEMU with Simora's patch (I2C bridge, run control) | S0: the only engine tried that boots unmodified ESP-IDF 6.1 (docs/history/s0-findings.md) |
+| T-010 | 2026-11 | design | STM32 runs on Renode for now; LabWired is the second choice | S0: both run Verino's STM32 build; Renode ran it ~11x faster (6x counting start-up) |
+| T-011 | 2026-11 | design | LabWired is treated as rival and as a source: S1 tries to read its MIT device files | it has 131 device models; writing them again is waste |
+| T-012 | 2026-11 | design | ESP32 networking is simulated through QEMU's Ethernet (open_eth), not Wi-Fi; Verino hides the bring-up behind one call | QEMU has no Wi-Fi radio; everything above esp_netif is the same code (docs/network.md) |
+| T-013 | 2026-11-29 | S3 | Professionals first; first MCUs ESP32, ESP32-C3, BlackPill F411; the simulation runs on the server, the browser only draws | owner's choice; native engines are faster than browser builds |
+| T-014 | 2026-12-03 | S3 | Not published for now; accounts, plans and launch (S3-06, S3-07) deferred | owner's choice |
+| T-015 | 2026-12-22 | restructure | Proprietary, all rights reserved (LICENSE); no open-source licence; third-party parts in NOTICE.md | the repository is public only for a while; an open licence given once cannot be taken back, this can still be opened later |
+| T-016 | 2026-11-30 | S3-04c | Models enforce datasheet timing by default; `lenient: true` turns it off per board | a driver that passes must not rely on what the simulation forgives |
+| T-017 | 2026-12-02 | S3-05 | The workbench assistant defaults to Haiku 5.5 | passes every evaluation task at the lowest cost (docs/pricing-inputs.md) |
+| T-018 | 2026-12-22 | restructure | Repository layout as in the owner's other projects: CLAUDE.md rules, STATUS, DECISIONS, one step file per step, history not read | few tokens per session; any session can continue |
+| T-019 | 2026-12-22 | restructure | CI runs `scripts/check.sh` on push; the scenario job starts by hand only and needs the secret CROSS_REPO_TOKEN | scenarios need the private Verino repositories; a nightly run would spend paid minutes once the repository is private |

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The workbench assistant's tools as a command (S3-06): `simora tool <name> <args.json>`.
 
 An agent that is not running inside the workbench (another coding agent, a model under test through its
@@ -20,7 +21,6 @@ and returns the serial lines after each one. The answer is JSON on stdout; every
 """
 import asyncio
 import json
-import sys
 import time
 from pathlib import Path
 

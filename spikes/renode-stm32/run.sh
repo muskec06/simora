@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Builds tests/renode and runs it on Renode's STM32F4 model. Needs a Renode portable build:
 #   RENODE=/path/to/renode_1.17.0_portable/renode sh tests/renode/run.sh
 # Prints the RENODE lines; exit status 0 when every check passed.

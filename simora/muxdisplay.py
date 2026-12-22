@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A multiplexed 4-digit 7-segment display driven straight from the pins (plan S3-09h): segments a..g and dp are
 shared, and each digit's common pin d1..d4 turns that digit on. The firmware lights one digit at a time and goes
 round fast enough for the eye to see all four. Decoded from the pin changes in the engine's order, like the

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32F4 DMA1/DMA2 (RM0383 chapter 9) for Renode, in place of Renode's STM32DMA, which moves a
 // memory-to-peripheral block at once when the stream is enabled and so runs ahead of the peripheral (Verino's
 // SPI DMA lost its received bytes, its UART receive ring never filled). Here a stream moves an item only when

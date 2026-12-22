@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """BH1750 behaviour (ROHM BH1750FVI rev. D).
 
 Instructions: 00h power down, 01h power on, 03h reset of the data register (only while powered), 10h/11h/13h

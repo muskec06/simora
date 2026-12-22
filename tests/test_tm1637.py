@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """TM1637 part. Expected values from the Titan Micro TM1637 datasheet: start = DIO falls with CLK high, stop =
 DIO rises with CLK high, bytes LSB first read on CLK rising, a ninth clock per byte for the ACK; 0x40 auto
 increment, 0x44 fixed address, 0xC0 + grid, 0x80 | 0x08 on | pulse width."""

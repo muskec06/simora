@@ -1,4 +1,4 @@
-# S0-05: the ESP-IDF 6.1 build on LabWired 0.26.0 ESP32: crashes at step 19 725 (expected, see docs/s0-findings.md).
+# S0-05: the ESP-IDF 6.1 build on LabWired 0.26.0 ESP32: crashes at step 19 725 (expected, see docs/history/s0-findings.md).
 schema_version: "1.0"
 inputs:
   firmware: "../.pio/build/qemu_esp32/firmware.elf"

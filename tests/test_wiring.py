@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Workbench parts -> pins (S3-04b step 4): modules, simple parts, Verino's pin solver, include/pins.h."""
 import pytest
 

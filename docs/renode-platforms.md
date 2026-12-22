@@ -75,7 +75,7 @@ the models; the result is as good as the model coverage of that family.
 - Suggested order: F103 and G0 (Renode files exist; fill SPI/RCC/FDCAN gaps), then a stm32-data generator,
   then nRF52840 if Verino grows a Nordic backend.
 - Update (S2-20): G071 done. stm32g0.repl needed a real RCC model (Stm32G0Rcc.cs), the IWDG reset flags at the
-  G0 offsets and its EXTI links kept on pins that also feed timers; see docs/plan/S2.md.
+  G0 offsets and its EXTI links kept on pins that also feed timers; see docs/history/phase-2.md.
 - Update (S2-21): F103 done. stm32f103.repl needed an RCC model, the IWDG, SPI units, a FLASH_ACR that reads back
   and the bit-band aliases, and its SVD download removed. F1's remapped pins (no AF numbers) are handled in
   Verino's generator and backend, not in Renode.

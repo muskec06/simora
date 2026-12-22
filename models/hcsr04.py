@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """HC-SR04 behaviour (Elecfreaks HC-SR04 datasheet).
 
 A high trigger of at least 10 us starts a measurement: the module sends an 8-cycle 40 kHz burst (8 x 25 us =

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """models/bme280.py on the host: the reference values of Verino's native driver test, the inverse
 compensation, and the I2C register behaviour the Renode spike relies on."""
 import sys

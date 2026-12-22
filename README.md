@@ -1,25 +1,23 @@
 # Simora
 
-_Formerly Tezgah._
+Runs unchanged firmware on a simulated board (microcontroller plus sensors, displays, buses and network), drives it with
+a scenario file and writes a machine-readable report. Built for CI and for AI coding agents; ESP32, ESP32-S3 and ESP32-C3
+run on Espressif's QEMU, STM32 and i.MX RT on Renode. A local web workbench (`simora app`) edits, builds and runs live.
 
-Run unchanged firmware on a simulated board — microcontroller plus sensors, displays and buses — drive it
-with a scenario file and get a machine-readable report. Built for CI and for AI coding agents; works with
-any framework (Arduino, ESP-IDF, STM32Cube, Zephyr, Rust). Grew out of [Verino](../verino)'s phase C.
-
-Early stage (S0). What runs today, with Renode 1.17.0 (STM32; PWM and DMA need 1.17, 1.15.3 runs the rest), Espressif QEMU with Simora's patch (ESP32,
-build it with `sh simora/engines/qemu-build.sh`) and a Verino checkout:
+Nothing has been compared with real hardware yet; `docs/models.md` says how far each device model is proven.
 
 ```sh
-export RENODE=/path/to/renode QEMU_XTENSA=/path/to/qemu-system-xtensa VERINO_DIR=../verino VERINO_DRIVERS_DIR=../verino-drivers
-sh spikes/bme280/check.sh          # builds the firmware; per engine a passing and a failing scenario
-python3 checks/verino_examples.py  # every scenario in Verino's examples and spikes/*/sim, each with its twin
-python -m simora check spikes/bme280/scenario.yaml # validate a scenario (schemas/)
-python -m simora run spikes/bme280/scenario.yaml   # report in spikes/bme280/.simora/
+bash scripts/setup.sh engines        # Python packages, Renode, patched QEMU
+. scripts/env.sh                     # paths; expects ../verino and ../verino-drivers
+bash scripts/check.sh                # lint and unit tests
+bash scripts/scenarios.sh i2c-env    # one spike on every board, each scenario with its failing twin
+python -m simora app                 # the workbench
 ```
 
-- Design: [docs/design.md](docs/design.md)
-- Lessons from Verino: [docs/lessons.md](docs/lessons.md)
-- More STM32 chips and other Arm vendors on Renode (research): [docs/renode-platforms.md](docs/renode-platforms.md);
-  STM32 boards use platforms generated from stm32-data: `platform: stm32:STM32F411CE` (`python -m simora.stm32gen --list`)
-- Plan: [docs/plan/S0.md](docs/plan/S0.md) · status: [STATUS.md](STATUS.md)
-- First spike: [spikes/renode-stm32](spikes/renode-stm32) (needs `VERINO_DIR` and `RENODE`)
+Development: rules in [CLAUDE.md](CLAUDE.md), state in [docs/STATUS.md](docs/STATUS.md), design in
+[docs/PROJECT.md](docs/PROJECT.md).
+
+## License
+
+Copyright (C) 2026 Mustafa Keceli. All rights reserved. This is not open-source software: no right to use, copy,
+modify or distribute it is granted. See [LICENSE](LICENSE); third-party parts are listed in [NOTICE.md](NOTICE.md).

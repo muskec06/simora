@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32F1 RTC (RM0008 chapter 18: a 32-bit counter with an alarm) for Renode, which has none for the F1.
 // renode.py loads this file with `include @Stm32F1Rtc.cs`; the generated platform has
 //   rtc: Timers.SimoraStm32F1Rtc @ sysbus 0x40002800

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Stepper motors (Simora plan S3-04, motor parts step 2): position from the driver's inputs, no torque.
 
 Drivers (each from its datasheet):

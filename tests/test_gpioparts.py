@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Simple GPIO parts (S3-04b step 3): pin activity -> state, user action -> level or volts."""
 import pytest
 

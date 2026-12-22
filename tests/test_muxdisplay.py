@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Multiplexed 4-digit display: each digit shows the pattern that lasts longest in its on-time (common cathode,
 digits on low, so the firmware writes the segments then pulls one digit low)."""
 from simora.muxdisplay import MuxDisplay, check, params

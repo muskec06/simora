@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """74HC595 shift register as a gpio part (plan S3-09c), from TI's SN74HC595 datasheet (function table):
 
   SRCLK rising: the shift register moves one stage, QA <- SER, QB <- QA, ..., QH <- QG (QH' is QH)

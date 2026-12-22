@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """WebSocket server for live sessions (S3-02, first slice).
 
 `python -m simora serve <session.yaml> [--port 8765]` listens on 127.0.0.1 only. Each connection starts a

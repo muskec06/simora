@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32F4 power controller (RM0383 chapter 5) with STANDBY for Renode. Renode's STM32_PWR keeps the
 // registers but has no low-power modes: a STANDBY entry (PDDS + SLEEPDEEP + WFI) left the core in WFI, and
 // the next SysTick woke it as from a plain sleep, so vr::sleep::deep() returned. renode.py loads this file

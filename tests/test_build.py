@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Build slots (S3-03): syncing a project into a slot keeps unchanged files untouched."""
 import os
 

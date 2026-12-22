@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Analog multiplexer part (simora/amux.py) and its checks; the engine side runs in spikes/amux."""
 import pytest
 

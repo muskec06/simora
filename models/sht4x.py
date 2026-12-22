@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SHT4x behaviour (Sensirion SHT4x datasheet v6.6).
 
 8-bit commands: 0xFD measures at high precision, 0xF6 medium, 0xE0 low, 0x89 reads the serial number, 0x94

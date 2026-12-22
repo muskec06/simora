@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """BLE for simulated ESP32s (S2-13): a controller model on the far end of NimBLE's UART HCI, and a phone.
 
 QEMU emulates no radio. Verino's simulation build turns the ESP32's BLE controller off and lets ESP-IDF's

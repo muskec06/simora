@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Check a spike's board checklist (hwcheck.yaml) against the same firmware in the simulator (plan S3-04c).
 
 For every spike with both `hwcheck.yaml` and `sim/run.json`: build and run the app through the workbench tools

@@ -1,6 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # What .github/workflows/ci.yml does, on one machine: unit tests, then every scenario with its failing twin
-# for the engines that are set up (source /home/claude/tz-env.sh, or set RENODE / QEMU_XTENSA / VERINO_DIR).
+# for the engines that are set up (. scripts/env.sh, or set RENODE / QEMU_XTENSA / VERINO_DIR).
 set -e
 cd "$(dirname "$0")/.."
 python3 -m pytest tests -q

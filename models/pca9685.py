@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """PCA9685 behaviour (NXP PCA9685 rev. 4).
 
 Registers as the datasheet's table 4 for the 16 channels, MODE1, MODE2 and PRE_SCALE. PRE_SCALE is writable only

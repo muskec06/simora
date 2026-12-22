@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Ethernet frames to the scenario's services (S2-11): the network behind a W5500 in MACRAW mode.
 
 ESP-IDF's W5500 driver runs the chip as a raw Ethernet MAC (socket 0, MACRAW) and lwIP on the ESP32 does

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32G0 reset and clock control (RCC, RM0444 chapter 5), for Renode. stm32g0.repl has a Python stub
 // that answers PLLCFGR, the enable registers and CSR with the clock-switch status, so HAL_RCC_GetSysClockFreq
 // computed 0 Hz after a PLL start (and SystemCoreClock, the SysTick reload and every baud rate with it).

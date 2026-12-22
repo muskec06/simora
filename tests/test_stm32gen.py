@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Platforms generated from stm32-data (simora/stm32gen.py, S2-22)."""
 import re
 

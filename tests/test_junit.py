@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """JUnit XML (simora/junit.py) from a run report, eval results and a selftest."""
 from xml.etree import ElementTree as ET
 

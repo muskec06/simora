@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Device models: a register file described in YAML plus behaviour hooks in Python.
 
 A model file `models/<name>.yaml` lists the registers (address, size, reset value, access), the bus

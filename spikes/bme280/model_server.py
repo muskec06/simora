@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Simora S0-02: serves one I2C device model to Renode's SimoraSocketI2C over TCP.
 
     python model_server.py --port 5555 --trace trace.log

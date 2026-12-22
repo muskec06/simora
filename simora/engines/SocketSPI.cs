@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora S1-03: an SPI peripheral for Renode that forwards the bytes of one SPI bus to the device models in
 // another process over TCP, with the chip-select pins the firmware drives. Renode's STM32 SPI holds one
 // peripheral per bus and has no chip select of its own (firmware drives CS as a GPIO), so this peripheral

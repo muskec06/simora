@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Boards and breakout modules from Verino's chipdata (Simora plan S3-04b).
 
 Verino owns the facts (chipdata/boards, chipdata/modules, each with its source); Simora only offers what

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The platform copy renode.py loads: Simora's models and clocks put into Renode's files."""
 from simora.engines.renode import platform_copy
 

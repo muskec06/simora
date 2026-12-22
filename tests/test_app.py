@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Workbench (S3-05): what the client may send, and the session file built from it."""
 import pytest
 import yaml
@@ -85,7 +86,7 @@ def test_server_apps_get_their_port_served(tmp_path):
 
 
 def test_industrial_buses_come_from_the_source():
-    from simora.app import wants_buses, session_file
+    from simora.app import wants_buses
     can = {"src/app.cpp": "vr::Can can{vr::CanBus{0, 4, 5}, 500000};"}
     mb = {"src/app.cpp": "vr::Uart uart{vr::UartBus{1, 7, 8}, 9600};\nvr::Rs485 bus{uart, 10};\nvr::modbus::Master mb{bus};"}
     assert wants_buses("esp32c3", can) == {"can": {}}

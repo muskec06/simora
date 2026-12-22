@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """TCA9548A model, the router for parts behind it, the bridge's write-address question and the board checks."""
 import socket
 

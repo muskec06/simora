@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Pin names in scenarios: STM32 boards on Renode use PA0..PH15, ESP32 on QEMU uses GPIO0..GPIO39."""
 import re
 

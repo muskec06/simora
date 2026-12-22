@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: records GPIO output changes with virtual time, for scenario expectations on pins.
 // Loaded with `include @GpioWatch.cs`; created and wired in one platform description (a peripheral at
 // `@ none` cannot be named from the monitor or from a later description):

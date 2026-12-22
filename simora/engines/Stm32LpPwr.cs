@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32L4 and STM32G0 power controller (RM0351 and RM0444 chapter 5: the same CR1..SCR layout) with
 // STANDBY for Renode. The L4 platform had PWR as plain memory and G0 none: a STANDBY entry (CR1.LPMS = 011 + SLEEPDEEP + WFI) left the core in WFI, and the next SysTick woke
 // it as from a plain sleep, so vr::sleep::deep() returned. STOP works on WFI as in Renode (clocks are not modelled). renode.py loads this file

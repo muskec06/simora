@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """DS3231 behaviour (DS3231 datasheet).
 
 The time registers are BCD (hours in 24 h mode; bit 6 set = 12 h mode with AM/PM in bit 5), the century bit 7 of

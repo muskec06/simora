@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """DHT22 (AM2302) and DHT11 behaviour: the frame a sensor sends after the host's start signal.
 
 Single-bus timing (Aosong AM2302 datasheet): the host holds the line low for at least 1 ms (DHT11: 18 ms) and

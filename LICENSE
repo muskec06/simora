@@ -1,0 +1,26 @@
+Simora - Proprietary License
+Copyright (C) 2026 Mustafa Keceli. All rights reserved.
+
+1. Ownership. This repository and everything in it (source code, device models, scenarios, schemas,
+   evaluation tasks, web page, documentation; together "the Software") belongs to the copyright holder,
+   except for the third-party material listed in NOTICE.md, which stays under its own license.
+
+2. No license. No right to use, run, copy, modify, merge, publish, distribute, sublicense, sell, host, offer
+   as a service, or create derivative works of the Software is granted, expressly or by implication, without
+   prior written permission from the copyright holder. This includes using the Software, in whole or in
+   part, to build a competing product or as training data for machine-learning models.
+
+3. Public visibility is not a license. If the Software can be viewed in a public repository, that
+   visibility grants nothing beyond what the hosting service's terms require (on GitHub: viewing the
+   repository and forking it within GitHub). A copy or fork made while the repository was public stays
+   subject to this license after the repository becomes private.
+
+4. Written licenses. Use under other terms needs a separate written agreement with the copyright holder.
+   Contact: https://github.com/muskec06
+
+5. Names. "Simora" and its logo may not be used for other products or services.
+
+6. No warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NONINFRINGEMENT. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM,
+   DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.

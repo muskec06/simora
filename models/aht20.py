@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """AHT20 behaviour (Aosong AHT20 V1.0).
 
 Status byte: bit 7 busy, bit 3 calibration enabled (clear at power-up, set by the initialise command BEh 08h 00h). A trigger (ACh 33h 00h)

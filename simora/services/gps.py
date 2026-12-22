@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """An NMEA GPS receiver on a UART (S2-33): the runner plays the module a firmware's GPS reader talks to.
 
 Scenario:

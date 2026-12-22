@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """simora subeval brief|grade <task> <dir>: a model under test run as a coding subagent (no API key).
 
 brief writes <dir>/brief.md: the workbench assistant's system prompt, its tools (without a task's
@@ -19,7 +20,7 @@ def brief(task: dict, d: Path) -> str:
                       for t in tools_for(task.get("hide_params", ())))
     return f"""You are the workbench assistant of Simora, a simulator for small embedded devices. Do the user's request
 below with ONLY these tools, called as a shell command (run each from {ROOT}, after
-`. /home/claude/tz-env.sh; export PYTHONPATH={ROOT}`):
+`. {ROOT}/scripts/env.sh`):
 
   python -m simora tool --work {d}/work <tool name> @<args.json>
 

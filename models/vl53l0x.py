@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """VL53L0X behaviour, derived from the register use of Pololu vl53l0x-arduino (see vl53l0x.yaml).
 
 Every byte address not listed in the yaml is a plain read/write register, per page (0xFF selects the page;

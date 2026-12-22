@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A Quectel LTE modem on a UART (S3-11): the runner plays the module a firmware's AT driver talks to.
 
 Scenario:

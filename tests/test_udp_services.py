@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """UDP services (S2-02): frames, SNTP and DNS answers, without QEMU."""
 import socket
 import struct

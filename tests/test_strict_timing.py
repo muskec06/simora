@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Strict timing of the older I2C models (S3-04c): a read before the datasheet's measurement time gets the
 previous result or a busy flag; the same read after the time gets the new one."""
 from simora import model

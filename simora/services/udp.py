@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """UDP services (S2-02): SNTP and DNS answered by the runner; DHCP for the W5500 part (S2-08).
 
 Services register a handler per (address, port) in a UdpHandlers table. Two ways reach the table:
@@ -17,7 +18,7 @@ import socket
 import struct
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 
 from . import GUEST_IP
 

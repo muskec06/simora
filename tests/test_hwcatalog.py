@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Boards and modules from Verino's chipdata, filtered to what Simora simulates (S3-04b)."""
 import pytest
 

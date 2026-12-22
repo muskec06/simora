@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """LIS3DH model: scaling per range and mode, data-ready flag and line, auto-increment bit, read-ahead safety."""
 import sys
 from pathlib import Path

@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Builds Espressif's QEMU (ESP32) with Simora's patch: an I2C bridge to external device models, exact
 # virtual-time run control, a GPIO register model with interrupts and a pin channel, SPI DMA with a bridge, and a CAN bus bridge for the TWAI. Result: $DIR/qemu/build/qemu-system-xtensa (export it as QEMU_XTENSA).
 #   sh simora/engines/qemu-build.sh [DIR]      (default DIR: ~/.cache/simora)

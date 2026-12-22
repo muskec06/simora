@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The workbench's AI assistant (S3-05): turns a request in plain words into a Verino app, parts and a
 running simulation, using the same tools a person has in the page.
 

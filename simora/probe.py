@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Voltmeter on a pin (plan S3-09a): what a probe on the pin reads over one slice of virtual time.
 
 The values come from the engine's own records, never from what the page shows:

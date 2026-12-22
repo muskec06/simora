@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The workbench's LTE modem (S3-11d): found from the app's source like the Modbus meter."""
 import pytest
 

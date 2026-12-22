@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Wait for a debugger on an engine's GDB port (simora run --gdb, plan S3-08e)."""
 import sys
 import time

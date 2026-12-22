@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """W5500 behaviour (WIZnet datasheet v1.1.0): SPI frames, common registers, 8 sockets with their buffers.
 
 SPI frame (section 2.2): address (2 bytes), control byte (BSB[4:0] block, RWB, OM[1:0]), then data while chip

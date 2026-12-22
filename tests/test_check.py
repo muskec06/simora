@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Scenario check: every kind of mistake is reported once, with its place and what to change."""
 import copy
 import json
@@ -280,7 +281,7 @@ def test_pwm_measured_from_pin_edges(tmp_path):
     r = Run.__new__(Run)
     r._pin_since = 0.0
     # 1 kHz, 25 % high, starting low
-    ev, prev = [], 0
+    ev = []
     for k in range(4):
         t = 0.001 * k
         ev += [("PB10", 1, t, 0), ("PB10", 0, t + 0.00025, 1)]

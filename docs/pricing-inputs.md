@@ -6,7 +6,7 @@ and the assistant (model tokens). The build service is a third, small one.
 
 ## Simulator: host CPU per live session
 
-From `docs/plan/S3.md` (2-vCPU host, `realtime: true`, spike `i2c-env`, Renode over stdin/stdout pipes):
+From `docs/history/phase-3.md` (2-vCPU host, `realtime: true`, spike `i2c-env`, Renode over stdin/stdout pipes):
 
 | Board | Engine | CPU per virtual second | Memory | Start to first output |
 |---|---|---|---|---|

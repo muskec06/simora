@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Renode platform descriptions for STM32 chips, generated from stm32-data (S2-22).
 
 Renode's models follow an IP block version, not a chip, so a chip's platform can be put together from its

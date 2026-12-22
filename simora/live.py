@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Live sessions (S3-02): firmware on a simulated board in real time, streamed as state events.
 
 A session is a scenario file without steps (board, firmware, parts); its run advances in short slices with

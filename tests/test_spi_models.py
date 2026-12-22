@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SPI models and the bus server: routing by chip select, framing-independent devices, traces."""
 import sys
 from pathlib import Path

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """PCA9555 (NXP) / TCA9555 (TI) behaviour: 16-bit I2C I/O expander with a command byte.
 
 Registers (command byte 0..7): input port 0/1, output port 0/1 (power-on 0xFF), polarity inversion 0/1 (0x00),

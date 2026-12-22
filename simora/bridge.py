@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Serves a device model to an engine's socket peripheral (protocol in engines/SocketI2C.cs) and keeps
 a trace of bus transactions in Verino's replay-script syntax, each tagged with virtual time."""
 import socket

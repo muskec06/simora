@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """W5500 MACRAW + EthNet (S2-11): raw frames from the device answered like slirp: ARP, DHCP, TCP proxy."""
 import socket
 import struct

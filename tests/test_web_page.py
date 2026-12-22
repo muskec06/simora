@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The workbench page loads and its parts editor offers the S3-10 controls (headless Chrome, no build).
 The build-and-run cases are in checks/web_page.py. Skipped without playwright or Chrome."""
 import asyncio, json, os, shutil, socket, subprocess, sys, time

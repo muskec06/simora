@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Evaluations of the workbench assistant (S3-06): the same request to several models, each graded by
 the simulator, not by reading the answer.
 

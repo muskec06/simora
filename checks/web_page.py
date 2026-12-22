@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The workbench page in a headless browser, with builds: python checks/web_page.py [--chrome PATH] [names].
 
 Starts `simora app` on a free port and drives the page as a person would: parts in the editor, Build & run,

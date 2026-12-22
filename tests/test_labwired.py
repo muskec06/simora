@@ -1,8 +1,8 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """LabWired's BME280 device file (MIT, (c) 2026 Andrii Shylenko) read through simora.labwired must decode,
 with Bosch's compensation formulas, to the same measurements as Simora's own model."""
 import struct
 import pytest
-from pathlib import Path
 from simora import labwired
 from simora.model import load as mload
 

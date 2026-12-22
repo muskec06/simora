@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Live session helpers (S3-02): PWM summary, display packing, client messages."""
 import json
 
@@ -161,11 +162,11 @@ def test_serial_link_takes_a_new_terminal_after_a_wake():
 
         def on_bytes(self, data):
             self.got += data
+    link = Link()
     for n in range(2):   # Renode serves: the link connects, the engine ends, a new terminal after the wake
         srv = socket.socket()
         srv.bind(("127.0.0.1", 0))
         srv.listen(1)
-        link = Link() if n == 0 else link
         link.connect(srv.getsockname()[1])
         c, _ = srv.accept()
         c.sendall(b"ab")

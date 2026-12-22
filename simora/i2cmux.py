@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Parts behind a TCA9548A I2C switch (models/tca9548a.py).
 
 The engines attach one bridge per bus address, so every part behind a switch is served through a Router at its

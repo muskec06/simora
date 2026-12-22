@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: i.MX RT watchdog WDOG1 and the SRC reset status register, for Renode (Verino's vr::reset_reason and
 // vr::watchdog on the MIMXRT1064). Renode's platform has WDOG1..3 as a Python ticker stub and SRC only as a tag,
 // so a watchdog could neither bite nor leave a reason behind. renode.py loads this file with `include @ImxrtWdog.cs`,

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Every device model states its fidelity, and docs/models.md is the current table."""
 from pathlib import Path
 

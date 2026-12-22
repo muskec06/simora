@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """I/O expanders: interrupt outputs of the chip models and the pin helpers in simora/expanders.py."""
 import pytest
 

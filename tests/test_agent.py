@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The assistant's loop (S3-05) with a scripted model and fake tools: tool calls, results, replies."""
 import asyncio
 

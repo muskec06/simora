@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Reads LabWired's declarative I2C device files (MIT, github.com/w1ne/labwired-core, configs/devices/*.yaml)
 as Simora device models: `model: labwired.bme280` loads <devices dir>/bme280.yaml.
 

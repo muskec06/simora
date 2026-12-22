@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SD card in SPI mode (SD Physical Layer Simplified Specification 9.10, chapter 7) with a FAT16 volume.
 
 The card is SDHC (block addressing, CCS = 1), 64 MiB, formatted at reset as a FAT16 "super floppy" (boot

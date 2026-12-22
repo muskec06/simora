@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Workbench server (S3-05, first slice): edit the app, build it, run it live, in one page.
 
     python -m simora app [--port 8765] [--max-sessions 4]
@@ -62,7 +63,7 @@ EXAMPLE_LIST = [
      "boards": ["esp32c3", "esp32", "blackpill", "nucleo_l476rg", "nucleo_g071rb", "bluepill_f103c8"]},
 ]
 
-# The boards of the first release (docs/plan/S3.md): build env of simora/buildbase, simulated board, I2C bus
+# The boards of the first release (docs/history/phase-3.md): build env of simora/buildbase, simulated board, I2C bus
 # name the parts use, and the pins the page traces and offers as buttons.
 BOARDS = {
     "esp32c3": {"label": "ESP32-C3 DevKitM", "env": "esp32c3", "board": {"engine": "qemu", "machine": "esp32c3"},

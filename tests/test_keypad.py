@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Key matrix part: which keys are held, the mask the engines take (bit r * columns + c) and the pin roles."""
 import pytest
 

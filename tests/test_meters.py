@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """ADS1115 and INA219 models: register protocol, scaling, byte-wise reads."""
 import sys
 from pathlib import Path

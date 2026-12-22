@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SCD40/SCD41 behaviour (Sensirion SCD4x datasheet v1.6, sections 3.5 to 3.9).
 
 16-bit commands, MSB first, every word followed by CRC-8 (polynomial 0x31, init 0xFF). Periodic mode:

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The Renode log cap: past SIMORA_ENGINE_LOG_MB only errors are logged (a firmware fault loop filled the disk)."""
 from simora.engines import renode
 

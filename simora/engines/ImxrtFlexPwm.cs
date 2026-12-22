@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: i.MX RT FlexPWM for Renode 1.17, whose IMXRT_PWM is a register stub without counters or outputs.
 // The engine removes the stub and loads, for PWM1..4,
 //   pwm1: Timers.SimoraImxrtFlexPwm @ sysbus 0x403DC000

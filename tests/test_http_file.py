@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """services.http routes with file: answer with the file's bytes (OTA images)."""
 import urllib.request
 from simora.services.http import HttpStub

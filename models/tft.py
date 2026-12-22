@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SPI TFT controllers with the MIPI DCS command set: Sitronix ST7789V and Ilitek ILI9341 (both 240 x 320 RAM).
 
 Each byte arrives with the D/C pin (dc_pin in the board part): low = command, high = parameter or pixel data.

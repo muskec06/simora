@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """simora run <scenario.yaml> [--out DIR]: exit 0 pass, 1 fail, 2 error (setup or engine).
 simora check <scenario.yaml>: exit 0 if the scenario is valid, 2 with one line per problem.
 simora models [--json | --markdown]: the device models and what each simulates (fidelity)."""
@@ -177,7 +178,6 @@ def main(argv=None) -> int:
 
 
 def _live(a) -> int:
-    import threading
     from .live import LiveSession
     out = a.out or a.session.resolve().parent / ".simora" / f"live-{a.session.stem}"
     sess = LiveSession(a.session.resolve(), out, watch=[w for w in a.watch.split(",") if w])

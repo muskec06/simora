@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Scenario check: JSON Schema (schemas/) plus what a schema cannot say.
 
 Each problem is one line that names the place ("steps[2].set.bme280.temperature_c") and what to change,

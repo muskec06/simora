@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32F1, STM32L4 and STM32G0 ADC1 for Renode (it has no F1 or L4 ADC, and its G0 model does not keep the
 // sampling-time bits the HAL reads back). Loaded with `include @Stm32Adc.cs`:
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x40012400       layout: "f1"   (RM0008 chapter 11)

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 import pytest
 """BH1750, INA226, MCP4725 and PCA9685 models."""
 import sys

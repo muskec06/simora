@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32L4 reset and clock control (RCC, RM0351 chapter 6), for Renode, which has no L4 RCC model. Put in
 // generated L4 platforms (simora/stm32gen.py):
 //   rcc: Miscellaneous.SimoraStm32L4Rcc @ sysbus 0x40021000

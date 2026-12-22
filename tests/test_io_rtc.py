@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MCP23017 and DS3231 models: pin read-back, byte-wise reads, a clock that follows virtual time."""
 import sys
 from pathlib import Path

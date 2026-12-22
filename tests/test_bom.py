@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Parts and wiring list (S3-09b). Values: the rules in simora/bom.py and the parts' own parameters."""
 import csv
 import io

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Scenario runner: firmware + board + timeline of stimuli and expectations -> report.json.
 
 Virtual time advances in small slices (QUANTUM) through the engine's monitor, so each expectation is
@@ -11,7 +12,6 @@ import threading
 import time
 from pathlib import Path
 
-import yaml
 
 from . import __version__, model
 from .check import FORMAT, check

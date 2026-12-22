@@ -1,8 +1,8 @@
-# Simora — design
+# Simora — Project Document
 
-Status: draft 0.1, 2026-11-20. Name: "Simora" (chosen 2026-11-27, formerly the codename "Tezgah"). It is both the
-project and the planned commercial name; the trademark and domain check (T-007) is still open and must be done
-before the first publication.
+> Design, architecture, formats, market. Written 2026-11-20 as the S0 design draft; not read end to end, grep the
+> section. Current truth where they differ: DECISIONS.md, then STATUS.md. "Simora" was the codename "Tezgah" before
+> 2026-11-27; the trademark and domain check (T-007) is open.
 
 ## 1. What it is
 
@@ -21,7 +21,7 @@ alike.
 2. One scenario format and one report format for every chip and every engine.
 3. Device models are register-level, small and written once; a model can be generated from a register
    description and checked against real hardware.
-4. The open core is useful alone; money comes from a hosted service around it (section 8).
+4. Money comes from a hosted service around the simulator (section 8; proprietary since T-015).
 
 ### Non-goals (for now)
 
@@ -34,20 +34,7 @@ alike.
 
 ## 2. Decisions
 
-| Id | Decision | Why |
-|---|---|---|
-| T-001 | Separate repository and product; Verino uses it only through the CLI and the report format | the sim can serve every framework; Verino's repo stays small and permissive |
-| T-002 | Engines are reused behind an adapter: Renode, Espressif QEMU, LabWired are candidates; S0 picks | a CPU core plus peripherals is years of work that already exists |
-| T-003 | Engines run as separate processes, spoken to over their own protocol (monitor, socket, gdb) | keeps a GPL engine (QEMU) out of Simora's own code |
-| T-004 | Device models are register files with behaviour hooks, described in YAML and written in C++ or Python; one model serves every engine through the adapter | models are the product's lasting value; they must not be tied to one engine |
-| T-005 | Open core (permissive licence, Apache-2.0 planned) + paid hosted service | builds a model community and lets Verino use it; matches how the market pays (section 8) |
-| T-006 | AI agents first: every command has a JSON output, failures say what to change, an MCP server wraps the CLI | the product is used by agents as much as by people |
-| T-007 | Name chosen: Simora (2026-11-27, was Tezgah); trademarks and domains are checked before publishing | "simulator for AI agents" names are crowded (section 7) |
-| T-008 | Hardware test rig (HIL) stays in Verino for now; Simora only reads its results for model parity | the rig needs boards and wiring; the sim does not |
-| T-009 | ESP32 runs on Espressif QEMU with Simora's patch (I2C bridge, run control) | S0: the only engine tried that boots unmodified ESP-IDF 6.1 (docs/s0-findings.md) |
-| T-010 | STM32 runs on Renode for now; LabWired is the second choice | S0: both run Verino's STM32 build; Renode ran it ~11x faster (6x counting start-up) |
-| T-011 | LabWired is treated as rival and as a source: S1 tries to read its MIT device files | it has 131 device models; writing them again is waste |
-| T-012 | ESP32 networking is simulated through QEMU's Ethernet (open_eth), not Wi-Fi; Verino hides the bring-up behind one call | QEMU has no Wi-Fi radio; everything above esp_netif is the same code (docs/network.md) |
+Moved to [DECISIONS.md](DECISIONS.md) (T-001 …).
 
 ## 3. Architecture
 
@@ -162,12 +149,15 @@ from what the others lack:
 3. **STM32 and ESP32 with one scenario**, including CubeMX projects (Verino already imports them).
 4. **Local first.** The open CLI runs fully offline; the paid service adds speed and scale, not lock-in.
 
-S0 result (docs/s0-findings.md): LabWired runs Verino's STM32 firmware with its own BME280 model but not
+S0 result (docs/history/s0-findings.md): LabWired runs Verino's STM32 firmware with its own BME280 model but not
 the ESP-IDF build; it is far ahead in chips and devices. The realistic edge is narrower: unmodified ESP-IDF
 on QEMU with bus-level models, the same scenario on STM32, models checked on hardware. Recommendation:
 S1–S2 as open infrastructure for Verino, decide on paid parts at the end of S2 with usage data.
 
 ## 8. Business model (to validate, not to build yet)
+
+The open-core split below is the 2026-11 draft; the licence is proprietary since 2026-12-22 (T-015) and publishing is
+deferred (T-014).
 
 - Free and open: CLI, model format, basic models, scenario runner, local MCP server.
 - Paid: hosted parallel runs for CI (minutes per seat), private model packs, team dashboard with run
@@ -177,14 +167,17 @@ S1–S2 as open infrastructure for Verino, decide on paid parts at the end of S2
 - Measure before building the paid side: GitHub stars and issues on the open core, CI usage by the Verino
   driver repo, a waitlist page.
 
-## 9. Roadmap
+## 9. Phases
 
-| Stage | Content | Exit |
-|---|---|---|
-| S0 spike | Renode STM32 + external BME280 model; ESP32 on QEMU + the same model; LabWired tried on the same app; engine choice recorded | one model file passes the same scenario on two engines, or the reason it cannot |
-| S1 core | formats fixed, `simora run`, JSON report, models: BME280, SSD1306, LIS3DH, button, LED; Verino `sim` level wired | Verino driver examples reach `sim` in CI |
-| S2 CI | GitHub Action, MCP server, run history; public name chosen; first publication (needs the maintainer's approval) | the Verino driver repo re-checks every driver nightly |
-| S3 product | hosted runner, paid plans, maybe browser view | first paying users |
+| Phase | Name | Content | State |
+| --- | --- | --- | --- |
+| 0 | Spike | engines tried and chosen, first model on two engines (history/phase-0.md) | done |
+| 1 | Core | formats, runner, report, first models, Verino's `sim` level (history/phase-1.md) | done |
+| 2 | Engines and CI | STM32 and ESP32 families, buses, services, sleep, DMA (history/phase-2.md) | done |
+| 3 | Workbench | live sessions, web page, assistant, parts, modem (history/phase-3.md) | done but for what waits |
+| 4 | Consolidation | everything green in one command, known bugs, smaller modules (steps/phase-4/) | active |
+| 5 | Hardware parity | the same firmware on boards and in Simora, models raised to hardware-compared | planned, needs boards |
+| 6 | Product | accounts, plans, hosting, launch (old S3-06, S3-07) | deferred (T-014) |
 
 ## 10. Risks
 

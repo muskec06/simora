@@ -1,3 +1,5 @@
+.venv/
+.ruff_cache/
 .pio/
 __pycache__/
 .pytest_cache/

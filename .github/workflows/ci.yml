@@ -1,75 +1,65 @@
-# Simora CI (S1-08). Not run anywhere yet: nothing is published; checks/ci.sh is the same thing on a desk.
-# Verino and verino-drivers are checked out next to Simora (repository names are placeholders until they are public).
+# On every push: scripts/check.sh. By hand (Actions > ci > Run workflow): the scenarios and their twins, which need
+# the private Verino repositories: secret CROSS_REPO_TOKEN with read access to verino and verino-drivers (T-019).
 name: ci
 on:
   push:
-  pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "17 2 * * *"   # nightly: every scenario and its twin on the default branch, plus the driver evidence check
+    inputs:
+      names:
+        description: "example or spike names, empty = all"
+        default: ""
+
+permissions:
+  contents: read
 
 env:
   RENODE_VERSION: 1.17.0
   QEMU_TAG: esp-develop-9.2.2-20260417
 
 jobs:
-  unit:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install pytest pyyaml jsonschema
-      - run: python -m pytest tests -q
+      - run: bash scripts/setup.sh
+      - run: bash scripts/check.sh
 
   scenarios:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    needs: unit
-    timeout-minutes: 60
+    needs: check
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with: {path: simora}
       - uses: actions/checkout@v4
-        with: {repository: "${{ github.repository_owner }}/verino", path: verino, token: "${{ secrets.CROSS_REPO_TOKEN || github.token }}"}
+        with: {repository: "${{ github.repository_owner }}/verino", path: verino, token: "${{ secrets.CROSS_REPO_TOKEN }}"}
       - uses: actions/checkout@v4
-        with: {repository: "${{ github.repository_owner }}/verino-drivers", path: verino-drivers, token: "${{ secrets.CROSS_REPO_TOKEN || github.token }}"}
+        with: {repository: "${{ github.repository_owner }}/verino-drivers", path: verino-drivers, token: "${{ secrets.CROSS_REPO_TOKEN }}"}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install platformio pyyaml jsonschema pytest
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
           key: pio-${{ hashFiles('verino/library.json', 'simora/spikes/*/platformio.ini') }}
-      - name: Renode portable
-        run: |
-          curl -sSL -o renode.tar.gz "https://github.com/renode/renode/releases/download/v${RENODE_VERSION}/renode-${RENODE_VERSION}.linux-portable.tar.gz"
-          mkdir -p "$RUNNER_TEMP/renode" && tar xzf renode.tar.gz -C "$RUNNER_TEMP/renode" --strip-components=1
-          echo "RENODE=$RUNNER_TEMP/renode/renode" >> "$GITHUB_ENV"
-      - name: QEMU build cache (Espressif QEMU + Simora patch)
-        id: qemu
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
-          path: ~/.cache/simora
-          key: qemu-${{ env.QEMU_TAG }}-${{ hashFiles('simora/simora/engines/qemu-patches/*', 'simora/simora/engines/qemu-build.sh') }}
-      - name: Build QEMU
-        if: steps.qemu.outputs.cache-hit != 'true'
+          path: |
+            ~/.cache/simora/renode
+            ~/.cache/simora/qemu
+          key: engines-${{ env.RENODE_VERSION }}-${{ env.QEMU_TAG }}-${{ hashFiles('simora/simora/engines/qemu-patches/*', 'simora/simora/engines/qemu-build.sh') }}
+      - name: Engines
         run: |
-          sudo apt-get update && sudo apt-get install -y build-essential pkg-config libglib2.0-dev libpixman-1-dev \
-            libslirp-dev libgcrypt20-dev flex bison python3-venv ninja-build
-          sh simora/simora/engines/qemu-build.sh
-      - name: Scenarios and their failing twins
-        working-directory: simora
-        run: |
-          export QEMU_XTENSA="$HOME/.cache/simora/qemu/build/qemu-system-xtensa"
-          export VERINO_DIR="$GITHUB_WORKSPACE/verino" VERINO_DRIVERS_DIR="$GITHUB_WORKSPACE/verino-drivers"
-          python3 checks/driver_evidence.py
-          python3 checks/verino_examples.py
-          for s in spikes/bme280 ; do sh $s/check.sh; done
-          DMA=1 sh spikes/renode-stm32/run.sh
+          sudo apt-get update -qq && sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
+          bash simora/scripts/setup.sh engines
+      - run: bash simora/scripts/scenarios.sh $NAMES
+        env:
+          NAMES: ${{ inputs.names }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simora-reports
-          path: |
-            simora/**/.simora/**/report.json
-            simora/**/.simora/**/*.png
+          name: scenario-log
+          path: /tmp/simora-scenarios.log

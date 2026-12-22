@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """CPU seconds used by an engine process and its children (Linux /proc), for cost per session (S3-01)."""
 import os
 from pathlib import Path

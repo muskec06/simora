@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32F4 ADC1 (RM0383 chapter 11) for Renode, which has no F4 ADC. Loaded with
 // `include @Stm32F4Adc.cs` and placed over ADC1 and its common registers:
 //   adc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000

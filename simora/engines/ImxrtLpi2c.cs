@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: i.MX RT LPI2C master for Renode 1.17, which has no LPI2C model. Loaded with `include @ImxrtLpi2c.cs`
 // and placed by renode.py in a platform description:
 //   lpi2c1: I2C.SimoraImxrtLpi2c @ sysbus 0x403F0000

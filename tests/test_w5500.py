@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """W5500 model (S2-08): SPI frames, registers, TCP to a service, UDP to the handlers, DHCP, link input."""
 import socket
 import struct

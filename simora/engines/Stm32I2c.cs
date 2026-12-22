@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: the STM32 I2C master of the F1/F4/L1 family (RM0383 chapter 18, RM0008 chapter 26) for Renode, in place
 // of Renode's STM32F1_I2C. Loaded with `include @Stm32I2c.cs`; renode.py puts it in the platform description:
 //   i2c1: I2C.SimoraStm32I2c @ sysbus 0x40005400

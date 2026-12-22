@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32 channel DMA (the "BDMA" block of STM32F1 RM0008 ch. 13, STM32G0 RM0444 ch. 10, STM32L4 RM0351
 // ch. 11) for Renode. Renode's STM32G0DMA moves a whole block when a channel is enabled, ahead of the
 // peripheral; as in Stm32F4Dma.cs a channel here moves an item only when its peripheral asks. The request is

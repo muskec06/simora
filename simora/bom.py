@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Parts and wiring list (plan S3-09b): what to buy and how to wire a workbench board on the bench.
 
 From the same parts the workbench simulates (`app.resolve_parts`): the board, each part (a vendor module, a

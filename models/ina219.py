@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """INA219 behaviour (TI SBOS448G).
 
 Registers (16 bit, big endian, pointer byte first): 0 configuration (reset 0x399F; bit 15 resets the chip),

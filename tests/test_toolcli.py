@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The workbench tools as a command (simora/toolcli.py): tools that need the running device say how to get it."""
 import json
 

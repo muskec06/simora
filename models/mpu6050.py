@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MPU-6050 behaviour (InvenSense RM-MPU-6000A-00).
 
 Power-on: PWR_MGMT_1 = 40h (SLEEP), WHO_AM_I = 68h whatever AD0 is (section 3, 4.32). While SLEEP is set the outputs

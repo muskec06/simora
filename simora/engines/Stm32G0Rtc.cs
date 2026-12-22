@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32G0 RTC (RM0444 chapter 27, "v3": ICSR, SR, SCR) for Renode, which ships only the F4 layout
 // (STM32F4_RTC). renode.py loads this file with `include @Stm32G0Rtc.cs`; the generated platform has
 //   rtc: Timers.SimoraStm32G0Rtc @ sysbus 0x40002800

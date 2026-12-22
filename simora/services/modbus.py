@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Modbus RTU devices on a UART (S2-15): the runner plays the slaves a firmware's Modbus master talks to.
 
 Scenario:

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """ADS1115 behaviour (TI SBAS444).
 
 Four 16-bit registers behind a pointer byte (0 conversion, 1 config, 2 Lo_thresh, 3 Hi_thresh), big endian.

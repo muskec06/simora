@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MCP23017 / MCP23S17 (Microchip DS20001952C) and MCP23008 (DS21919) behaviour, IOCON.BANK = 0.
 
 The register set is the same for one port (MCP23008, addresses 00h..0Ah) and two (MCP23017, A and B

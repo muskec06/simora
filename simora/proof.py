@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """How far each device model is proven (plan S3-08a): the evidence in the repository, not a claim.
 
 Tiers, lowest to highest:

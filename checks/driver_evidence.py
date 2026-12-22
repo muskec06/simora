@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Checks the `sim` evidence of every driver in verino-drivers against the scenarios in this checkout.
 
 For each drivers/<name>/library.json with verino.level == "sim": every verino.sim[] entry must name an example

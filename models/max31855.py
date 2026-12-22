@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MAX31855 behaviour (Maxim/Analog Devices rev. 6, table 2).
 
 Chip select falling latches a 32-bit word and the part shifts it out MSB first, whatever MOSI carries: D31..D18

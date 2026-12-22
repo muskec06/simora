@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Analog multiplexers on the workbench (plan S3-10d): TI CD74HC4067 (16 channels, S0..S3) and the 74HC4051
 (8 channels, S0..S2). The firmware drives the select pins; the channel they name connects its C pin (Y on the
 4051) to the common SIG pin (Z), which goes to one ADC input. The voltages on the channels are the part's

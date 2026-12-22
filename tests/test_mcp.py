@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The local MCP server (simora/mcp.py) over real stdio: handshake, tool list, calls, errors."""
 import json
 import subprocess
@@ -15,13 +16,19 @@ def _talk(msgs, tmp_path):
 
 
 def test_handshake_tools_and_calls(tmp_path):
+    fw = tmp_path / ".pio/build/esp32c3/firmware.elf"   # the check wants a firmware file; nothing builds one here
+    fw.parent.mkdir(parents=True)
+    fw.write_bytes(b"")
+    scenario = tmp_path / "sim" / "scenario.yaml"
+    scenario.parent.mkdir()
+    scenario.write_text((ROOT / "spikes/i2c-env/sim/scenario-esp32c3.yaml").read_text())
     out = _talk([
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "simora_models", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-         "params": {"name": "simora_check", "arguments": {"scenario": "spikes/i2c-env/sim/scenario-esp32c3.yaml"}}},
+         "params": {"name": "simora_check", "arguments": {"scenario": str(scenario)}}},
         {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "nope", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 6, "method": "resources/list"},
         {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "board_info", "arguments": {"board": "esp32c3"}}},

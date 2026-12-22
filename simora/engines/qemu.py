@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """QEMU engine adapter (Espressif's QEMU with Simora's patches): ESP32 firmware, device models over a socket.
 
 Needs a QEMU built from Espressif's fork with Simora's patch (engines/qemu-patches/0001-simora.patch):
@@ -96,7 +97,10 @@ def esptool() -> list:
     for d in sorted(pio.glob("tool-esptoolpy*")):
         if (d / "esptool.py").exists():
             return ["python3", str(d / "esptool.py")]
-    raise EngineError("esptool not found: set SIMORA_ESPTOOL or install PlatformIO's tool-esptoolpy")
+    exe = pio / "tool-esptool" / "esptool"   # espressif32 platforms from late 2026 ship esptool 5 as a program
+    if exe.exists():
+        return [str(exe)]
+    raise EngineError("esptool not found: set SIMORA_ESPTOOL or build an ESP32 firmware with PlatformIO first")
 
 
 def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:

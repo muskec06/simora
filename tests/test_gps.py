@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 from simora.services.gps import GpsReceiver, checksum, dm, sentence
 
 

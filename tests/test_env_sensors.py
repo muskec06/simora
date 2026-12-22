@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SHT3x and AHT20 models: command protocol, CRC, scaling, byte-wise reads."""
 import sys
 from pathlib import Path

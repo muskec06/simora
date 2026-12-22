@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: i.MX RT FlexCAN controller (classic CAN, message buffers at 0x80 in the 16-byte layout) for Renode, which
 // has no FlexCAN model. It implements ICAN, so CanBridge.cs can attach it to the runner's CAN service (renode.py loads
 // this file with `include @ImxrtFlexCan.cs` and adds `can1: CAN.SimoraImxrtFlexCan @ sysbus 0x401D0000` with

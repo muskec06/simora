@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """74HC595 part (S3-09c). Expected values from TI's SN74HC595 function table: SRCLK rising shifts SER into QA,
 RCLK rising copies the shift register to QA..QH."""
 from simora.shiftreg import ShiftReg

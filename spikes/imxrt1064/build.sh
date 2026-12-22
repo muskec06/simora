@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Builds spikes/imxrt1064 into .pio-less ./out/firmware.elf. Needs MCUX_SDK_DIR (a checkout of
 # nxp-mcuxpresso/mcux-sdk with devices/MIMXRT1064), CMSIS_DIR (CMSIS/Core/Include) and arm-none-eabi-gcc.
 set -e

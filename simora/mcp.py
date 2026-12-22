@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """`simora mcp`: a local MCP server on stdio (design T-006, plan S3-08c), for a coding agent on this machine.
 
 It speaks the Model Context Protocol's JSON-RPC over stdin/stdout (one message per line) and offers:

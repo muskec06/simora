@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora S0-02: an I2C peripheral for Renode that forwards every transaction to a device model in
 // another process over TCP (one line per request, one line per answer). Loaded with
 //   include @SocketI2C.cs

@@ -1,0 +1,6 @@
+# Real errors only (syntax, undefined names, unused imports); style is not checked.
+target-version = "py312"
+line-length = 120
+extend-exclude = ["spikes/*/.pio"]
+[lint]
+select = ["E9", "F"]

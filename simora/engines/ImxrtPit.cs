@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: i.MX RT Periodic Interrupt Timer (PIT), for Renode (Verino's vr::AnalogStream on the MIMXRT1064 takes one
 // sample per PIT interrupt). Renode's platform has the PIT only as an address tag. renode.py loads this file with
 // `include @ImxrtPit.cs` and adds

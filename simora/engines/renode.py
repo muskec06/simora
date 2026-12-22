@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Renode engine adapter: starts Renode with its monitor on a TCP port and drives it command by command.
 
 Lessons (docs/lessons.md): the monitor speaks telnet. It opens with DO BINARY, WILL ECHO, WILL SGA,

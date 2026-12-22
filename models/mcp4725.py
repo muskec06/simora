@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MCP4725 behaviour (Microchip DS22039D).
 
 Writes: two bytes are the fast mode (C2 C1 = 00, PD1 PD0, D11..D8, then D7..D0) and set the DAC register;

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A brushed DC motor behind an H-bridge driver (Simora plan S3-04, motor parts): no electrics, no torque.
 
 The firmware drives the driver's inputs (levels or PWM); the bridge's truth table turns them into an average

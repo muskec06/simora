@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SHT3x behaviour (Sensirion SHT3x-DIS v7).
 
 16-bit commands, MSB first. Single shot (2400h, 240Bh, 2416h without and 2C06h, 2C0Dh, 2C10h with clock

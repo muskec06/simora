@@ -1,0 +1,8 @@
+# Needed to run and test Simora. Licenses: MIT, BSD or Apache-2.0 only (CLAUDE.md, "Licence").
+pyyaml
+jsonschema
+websockets
+pytest
+pytest-xdist
+ruff
+platformio

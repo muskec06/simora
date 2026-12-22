@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The other nodes on a CAN bus (S2-17): the runner sends, receives and acknowledges classic CAN frames.
 
 QEMU: the ESP32's TWAI joins a CAN bus whose other client is Simora's bridge (patch hw/misc/simora_can.c), which

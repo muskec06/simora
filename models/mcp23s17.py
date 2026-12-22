@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MCP23S17 behaviour: the MCP23017 register set (models/mcp23017.py) behind the SPI framing of DS20001952C
 3.2.3 and 3.3.2. With CS low the first byte is the opcode 0100 A2 A1 A0 R/W, the second the register address,
 then data bytes, the address incrementing. The opcode's A2..A0 must match the address pins (input `hw_address`)

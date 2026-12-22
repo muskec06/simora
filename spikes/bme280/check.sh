@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Check per engine that is set up (Renode: STM32, RENODE; QEMU: ESP32, QEMU_XTENSA, see
 # simora/engines/qemu-build.sh): first the bridge probe (reads of 1..5 bytes, S1-02), then the scenario;
 # each must pass (exit 0) and its twin must fail (exit 1) at the step named.

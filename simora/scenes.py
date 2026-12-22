@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Small physical scenes the firmware controls (Simora plan S3-04, motor parts step 3): no electrics.
 
 tank  A water tank with a pump the firmware switches (a relay or MOSFET on the PUMP pin; PWM runs it at that

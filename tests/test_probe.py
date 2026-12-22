@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Voltmeter on a pin (S3-09a): the expected values are the formulas in simora/probe.py, worked by hand."""
 import math
 

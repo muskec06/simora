@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Runner logic without an engine: durations, step names, expectations and hints."""
 import re
 import sys

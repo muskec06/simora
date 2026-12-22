@@ -9,7 +9,7 @@ JSON-RPC, one message per line). Local only: no network listener, no hosted endp
 claude mcp add simora -- env PYTHONPATH=/path/to/simora QEMU_XTENSA=... RENODE=... python -m simora mcp
 ```
 
-Use the same engine variables `simora run` needs (`tz-env.sh` sets them on the development machine).
+Use the same engine variables `simora run` needs (`. scripts/env.sh` sets them).
 Builds and sessions go to `~/.cache/simora/mcp` (`--work` to change it).
 
 ## Tools

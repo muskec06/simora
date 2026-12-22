@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """MAX6675 behaviour (Maxim rev. 2, figure 1b).
 
 Chip select falling latches a 16-bit word and the part shifts it out MSB first: D15 dummy 0, D14..D3 temperature

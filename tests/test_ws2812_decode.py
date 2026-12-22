@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """WS2812 frames decoded from pin edges (runner._ws2812)."""
 from simora.runner import Run
 

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """JUnit XML for CI (plan S3-08d): `simora run --junit FILE` and `simora eval --junit FILE`.
 
 A scenario is a test suite and each step a test case (a failed step carries its hint, an engine error is one

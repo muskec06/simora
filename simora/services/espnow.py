@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """ESP-NOW for simulated ESP32s (S2-12). QEMU emulates no Wi-Fi radio, so Verino's simulation build carries
 ESP-NOW packets as UDP datagrams over QEMU's emulated Ethernet to this service at 10.0.2.100:7700 (Verino
 verino_espnow.h, decision D-054). The runner plays the other ESP-NOW devices.

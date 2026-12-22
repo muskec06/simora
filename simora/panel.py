@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Panel parts on several pins (Simora plan S3-04, small inputs): a joystick, a rotary encoder, a 7-segment digit.
 
 joystick  A two-axis thumb joystick module (KY-023 style): two potentiometers, X and Y, to ADC pins

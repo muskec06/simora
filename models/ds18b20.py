@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """DS18B20 behaviour: the ROM and what a conversion measures; the QEMU GPIO model (hw/gpio/esp32_gpio.c, ow_edge)
 runs the 1-Wire slots and commands in virtual time.
 

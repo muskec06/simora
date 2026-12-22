@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Key matrix (membrane keypad) as a gpio part (plan S3-09g): 4 rows and 4 columns (`layout: 4x4`, keys
 123A 456B 789C *0#D) or 4 rows and 3 columns (`layout: 4x3`, keys 123 456 789 *0#). A pressed key joins its row
 and column, so a line the firmware drives low pulls the other end low; the other lines stay at the firmware's

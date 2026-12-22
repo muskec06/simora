@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """HX711 behaviour (Avia Semiconductor HX711 datasheet) with a load cell on channel A.
 
 Full-scale differential input is +-0.5 x AVDD / gain and the output is 24-bit two's complement, so an input of

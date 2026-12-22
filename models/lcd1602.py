@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """16x2 HD44780 LCD behind a PCF8574 backpack.
 
 Backpack: each byte written to the PCF8574 sets its port: P0 RS, P1 RW, P2 E, P3 backlight, P4-P7 D4-D7.

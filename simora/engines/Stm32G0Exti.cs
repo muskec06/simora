@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32G0 EXTI (RM0444 chapter 13) for Renode. Renode's stm32g0.repl places the F4 EXTI model
 // there, whose registers do not match the G0 (its own comment says so): STM32Cube's HAL then sets edges in
 // what the model takes for IMR, and no GPIO interrupt reaches the NVIC. renode.py loads this file with

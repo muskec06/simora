@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32 flash controller for F1 (FPEC, RM0008 chapter 3), G0 and L4 (RM0444 chapter 3, RM0351 chapter 3),
 // for Renode. The platforms had FLASH as plain memory (F1, L4) or Renode's STM32F4_FlashController (G0), which
 // cannot erase their pages, so vr::Settings had nowhere to keep values. renode.py loads this file with

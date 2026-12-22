@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: STM32 independent watchdog (IWDG, RM0383 chapter 18) and the reset flags in RCC->CSR, for Renode.
 // Renode's STM32_IndependentWatchdog restarts the machine, but its STM32F4_RCC keeps CSR's reset flags as they
 // were at power-on, so firmware could not tell a watchdog or software restart from a power-on (Verino's

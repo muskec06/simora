@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """HX711 model. Expected codes from the datasheet: full scale +-0.5 AVDD / gain, 24-bit two's complement
 (800000h..7FFFFFh); a load cell of S mV/V excited from AVDD gives S x 1e-3 x AVDD x load / capacity."""
 import sys

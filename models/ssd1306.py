@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """SSD1306 behaviour (datasheet rev 1.1): I2C control bytes, the command set a driver uses, GDDRAM with the
 three addressing modes, segment remap, COM scan direction, inverse, all-on, display on/off and contrast.
 

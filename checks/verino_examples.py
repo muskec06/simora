@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Runs every simulation scenario of Verino's examples and of Simora's own spikes, each with its failing twin.
 
 For each examples/<name>/sim/<scenario>.yaml (Verino) or spikes/<name>/sim/<scenario>.yaml (Simora) with a <scenario>-fail.yaml next to it: build the firmware the

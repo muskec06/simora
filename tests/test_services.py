@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Scenario network services on the host: HTTP stub routes and records; MQTT broker connects, routes,
 acknowledges QoS 1, keeps retained messages and records what clients publish."""
 import socket

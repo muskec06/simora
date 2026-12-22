@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """W25Q32JV behaviour (Winbond datasheet rev. H, section 8): standard-SPI instructions only.
 
 Implemented: 9Fh JEDEC ID (EF 40 16), 90h manufacturer/device ID (EF 15), ABh release power-down /

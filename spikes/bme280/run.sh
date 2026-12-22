@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Simora S0-02: builds the firmware, starts the BME280 model, runs Renode, checks the output.
 #   VERINO_DIR=... VERINO_DRIVERS_DIR=... RENODE=.../renode sh run.sh
 # Pass: the first readings are the model's reference values (25.08 C), and after the script sets

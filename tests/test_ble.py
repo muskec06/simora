@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """BLE controller model (S2-13): HCI answers NimBLE depends on, advertising name, the phone's first steps."""
 import socket
 import struct

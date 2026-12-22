@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """LSM6DSO behaviour (ST DS12140, driver constants from lsm6dso_reg.c).
 
 Output: acceleration in 0.061 / 0.488 / 0.244 / 0.122 mg per digit for FS_XL 0 (2 g), 1 (16 g), 2 (4 g), 3 (8 g);

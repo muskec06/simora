@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Quectel modem spike (S3-11b/c), per engine that is set up: each scenario must pass (exit 0) and its twin, built
 # with -DSIM_BROKEN, must fail (exit 1) at the step named: HTTP at step 7 (online again after the network
 # returned), TLS at step 3 (the reply: the twin trusts the old CA), MQTT at step 10 (the command after the reconnect: the twin does not subscribe again).

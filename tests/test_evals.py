@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Evaluation checks (S3-06) on a fake session: parts by type, the model's own parts first, levels, serial;
 plus the per-model summary. The selftest (`simora eval --selftest`) runs the real tasks on the engines."""
 import asyncio

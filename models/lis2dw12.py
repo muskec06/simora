@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """LIS2DW12 behaviour (ST DS12020, driver constants from lis2dw12_reg.c).
 
 Output: the input acceleration is scaled by 0.244 mg per digit at +-2 g (x2 for 4, 8 and 16 g) and left-justified

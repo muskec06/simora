@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """TCA9548A behaviour (TI SCPS207, 8.3 and 8.6).
 
 The control register has no address: a write's data byte sets it (bit n connects channel n; several bits may be

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Proof tiers (simora/proof.py): read from spikes and eval tasks, never claimed by hand."""
 from pathlib import Path
 

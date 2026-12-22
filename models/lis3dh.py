@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """LIS3DH behaviour (ST DS11486 rev 2).
 
 Output: the input acceleration is scaled by the sensitivity of the selected full scale and resolution

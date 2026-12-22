@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: a bridge between a Renode CAN controller (ICAN, e.g. STMCAN) and the runner's CAN service
 // (services/can.py) over TCP. renode.py loads this file with `include @CanBridge.cs`, adds
 //   tzcan: CAN.SimoraCanBridge @ sysbus <0x5F000000, +0x10>

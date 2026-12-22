@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Simple parts on an I/O expander's pins instead of the board's (plan S3-10a): {"name": "lamp", "type": "led",
 "on": "io.GPA0"} puts an LED on pin GPA0 of the MCP23017 part `io`. The session reads the expander model's own
 state every slice (the firmware talks to the chip over I2C as before) and turns it into the part's state; an input

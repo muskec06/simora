@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Check that a debugger and Simora's time slices do not get in each other's way (plan S3-08e).
 
 Starts a scenario's board through Simora's runner (QEMU or Renode) and drives the engine's GDB server directly (a minimal GDB remote protocol client), so the timing of
