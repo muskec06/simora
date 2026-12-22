@@ -6,10 +6,14 @@
 #include <pca9555.h>
 
 namespace {
-#if defined(ESP_PLATFORM)
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
 constexpr vr::I2cBus kI2c{0, 4, 5};
 constexpr vr::SpiBus kSpi{2, 6, 7, 2};
 constexpr vr::PinId kCs = 10;
+#elif defined(ESP_PLATFORM)
+constexpr vr::I2cBus kI2c{0, 21, 22};
+constexpr vr::SpiBus kSpi{3, 18, 23, 19};   // VSPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19
+constexpr vr::PinId kCs = 5;
 #else
 constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};          // PB7 SDA, PB6 SCL
 constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};   // PA5 SCK, PA7 MOSI, PA6 MISO

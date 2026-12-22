@@ -1,0 +1,17 @@
+# MPU-6050 at 0x69 on i2c1. Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill-f103c8-i2c-mpu6050
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
+  parts:
+    - {name: imu, model: mpu6050, bus: i2c1, address: 0x69, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 100, gy_dps: 0, gz_dps: -20, temperature_c: 25}}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'MPU 0 500 1000 100000 0 -20000 25.0', within: 3s}
+  - at: 4s
+    set: {imu: {az_mg: -250, gx_dps: -50}}
+  - expect: {uart: 'MPU 0 500 -250 -50000 0 -20000 25.0', within: 2s}
+  - expect: {uart: 'MPU 0 500 -250 -50000 0 -20000 25.0', within: 1s, new: false}

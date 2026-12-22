@@ -30,3 +30,17 @@ def test_roles_and_wiring():
     assert {i["item"] for i in b["items"]} >= {"membrane keypad 4x4"}
     cols = [w["board"] for w in b["wires"] if w["part"] == "pad" and w["pin"].startswith("C")]
     assert len(cols) == 4 and not {f"GPIO{n}" for n in range(34, 40)} & set(cols)   # no input-only pins (no pull-up)
+
+
+def test_keypad_takes_the_i2c_pins_of_a_small_chip_only_when_no_part_needs_them():
+    from simora import hwcatalog
+    from simora.appparts import resolve_parts
+    if hwcatalog.verino_dir() is None:
+        pytest.skip("needs Verino")
+    pad = {"name": "pad", "type": "keypad"}
+    w = resolve_parts("esp32c3", [pad])
+    pins = [g["pin"] for g in w["gpio"] if not g.get("onboard")]
+    assert len(set(pins)) == 8 and {"GPIO4", "GPIO5"} <= set(pins) and "I2C_SDA" not in w["pins_h"]
+    assert "I2C_SDA = 21;" in resolve_parts("esp32", [pad])["pins_h"]   # enough pins: I2C keeps its own
+    with pytest.raises(ValueError, match="no free pin"):
+        resolve_parts("esp32c3", [pad, {"name": "env", "model": "bme280", "address": 0x76}])

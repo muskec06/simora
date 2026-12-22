@@ -9,16 +9,24 @@ models/, and the entry is one of
 
     python3 checks/driver_evidence.py                                             # check
     python3 checks/driver_evidence.py record DRIVER[,DRIVER] SCENARIO.yaml ...    # run each with its twin, record
+    python3 checks/driver_evidence.py record-all [SPIKE ...]   # every pair of the spikes that already are evidence
+    python3 checks/driver_evidence.py matrix                   # which chip families each driver has run on
+record-all needs the firmware built (scripts/scenarios.sh <spike>). The matrix asks for an Xtensa ESP32, a RISC-V
+ESP32, an STM32F4 and two more STM32 families per driver; checks/driver_gaps.yaml holds the reason for each gap.
 VERINO_DIR and VERINO_DRIVERS_DIR default to the checkouts next to this one. A record is written only when the
 scenario passes and its twin fails; `hwcheck_sim.py --record` does the same for checklists.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 VERINO = Path(os.environ.get("VERINO_DIR", ROOT.parent / "verino")).resolve()
@@ -78,22 +86,109 @@ def run(scenario: Path) -> dict:
     return json.loads((out / "report.json").read_text())
 
 
+FAMILIES = {"xtensa": r"esp32(dev|s3)?", "riscv": r"esp32c3", "f4": r"blackpill|nucleo-f4\d\d\w*", "f1": r"bluepill-f103c8|f103",
+            "g0": r"nucleo-g071rb|g071", "l4": r"nucleo-l4\w+|l476", "f7": r"nucleo-f767zi|f767"}
+MORE_STM32 = ("f1", "g0", "l4", "f7")
+
+
+def family(board: str) -> str | None:
+    """The chip family of an evidence entry's board: a workbench id or a scenario's "<board>-<example>"."""
+    name = (board or "").replace("_", "-")
+    return next((f for f, rx in FAMILIES.items() if re.match(rf"({rx})(-|$)", name)), None)
+
+
+def matrix(drivers: Path = DRIVERS) -> dict:
+    """{driver: families its evidence covers}, for the drivers at `sim`."""
+    out = {}
+    for lib in sorted(drivers.glob("drivers/*/library.json")):
+        v = json.loads(lib.read_text()).get("verino", {})
+        if v.get("level") == "sim":
+            out[lib.parent.name] = {f for e in v.get("sim", []) if (f := family(e.get("board")))}
+    return out
+
+
+def gaps(cover: dict, reasons: dict) -> list:
+    """What the matrix lacks without a written reason, and reasons that are no longer needed."""
+    out = []
+    for name, have in cover.items():
+        lack = {f for f in ("xtensa", "riscv", "f4") if f not in have}
+        if len(have & set(MORE_STM32)) < 2:
+            lack.add("more-stm32")
+        given = set(reasons.get(name) or {})
+        out += [f"{name}: no evidence on {f}" for f in sorted(lack - given)]
+        out += [f"{name}: checks/driver_gaps.yaml excuses {f}, but the evidence is there" for f in sorted(given - lack)]
+    return out + [f"{n}: in checks/driver_gaps.yaml, but not a driver at sim" for n in sorted(set(reasons) - set(cover))]
+
+
+def show_matrix() -> int:
+    cover = matrix()
+    reasons = yaml.safe_load((ROOT / "checks" / "driver_gaps.yaml").read_text()) or {}
+    print(f"{'driver':12s} " + " ".join(f"{f:6s}" for f in FAMILIES))
+    for name, have in cover.items():
+        print(f"{name:12s} " + " ".join(f"{'yes' if f in have else '-':6s}" for f in FAMILIES))
+    problems = gaps(cover, reasons)
+    for p in problems:
+        print("GAP", p)
+    excused = sum(len(v) for v in reasons.values())
+    print(f"driver matrix: {len(cover)} drivers, {len(problems)} open gaps, {excused} with a reason")
+    return 1 if problems else 0
+
+
+def models_of(sc: Path) -> list:
+    return sorted({p["model"] for p in yaml.safe_load(sc.read_text())["board"].get("parts") or [] if p.get("model")})
+
+
+def record_all(names: list) -> int:
+    """Runs every scenario pair of the spikes that are evidence already, and records it for the drivers with
+    evidence there on the same device models."""
+    users = {}   # spike -> {driver: the sets of models its evidence there has}
+    for lib in sorted(DRIVERS.glob("drivers/*/library.json")):
+        for e in json.loads(lib.read_text()).get("verino", {}).get("sim", []):
+            if e.get("scenario") and (ROOT / "spikes" / e["example"]).is_dir():
+                users.setdefault(e["example"], {}).setdefault(lib.parent.name, []).append(sorted(e.get("models", {})))
+    if set(names) - set(users):
+        sys.exit(f"no evidence comes from {', '.join(sorted(set(names) - set(users)))}")
+    jobs = []
+    for n in names or sorted(users):
+        for sc in sorted((ROOT / "spikes" / n / "sim").glob("scenario*.yaml")):
+            if sc.stem.endswith("-fail") or not sc.with_name(sc.stem + "-fail.yaml").exists():
+                continue
+            drivers = [d for d, sets in users[n].items() if models_of(sc) in sets]
+            if drivers:
+                jobs.append((drivers, sc))
+    failed = 0
+    with ThreadPoolExecutor(3) as pool:
+        for (d, sc), r in zip(jobs, pool.map(lambda j: pair(j[1]), jobs)):
+            failed += keep_pair(d, sc, *r)
+    print(f"driver evidence: {len(jobs)} pairs, {failed} failed")
+    return 1 if failed else 0
+
+
+def pair(sc: Path) -> tuple:
+    return run(sc), run(sc.with_name(sc.stem + "-fail.yaml"))
+
+
+def keep_pair(names: list, sc: Path, good: dict, twin: dict) -> bool:
+    """Records a pair that did what it must; True when it did not."""
+    ok = good["result"] == "pass" and twin["result"] == "fail"
+    print(f"{'ok  ' if ok else 'FAIL'} {sc.parent.parent.name}/{sc.stem}: {good['result']}, twin {twin['result']}", flush=True)
+    for n in names if ok else ():
+        record(n, {"engine": good["engine"].split(",")[0].strip(), "board": good.get("board"), "scenario": sc.name,
+                   "simora": good["simora"], "models": good.get("models", {}), "example": sc.parent.parent.name})
+    return not ok
+
+
 def record_scenarios(names: list, scenarios: list) -> int:
-    bad = 0
-    for sc in (Path(s).resolve() for s in scenarios):
-        good, twin = run(sc), run(sc.with_name(sc.stem + "-fail.yaml"))
-        ok = good["result"] == "pass" and twin["result"] == "fail"
-        print(f"{'ok  ' if ok else 'FAIL'} {sc.parent.parent.name}/{sc.stem}: {good['result']}, twin {twin['result']}")
-        bad += not ok
-        for n in names if ok else ():
-            record(n, {"engine": good["engine"].split(",")[0].strip(), "board": good.get("board"), "scenario": sc.name,
-                       "simora": good["simora"], "models": good.get("models", {}), "example": sc.parent.parent.name})
-    return 1 if bad else 0
+    return 1 if sum(keep_pair(names, sc, *pair(sc)) for sc in (Path(x).resolve() for x in scenarios)) else 0
 
 
 def main() -> int:
     if sys.argv[1:2] == ["record"]:
         return record_scenarios(sys.argv[2].split(","), sys.argv[3:])
+    if sys.argv[1:2] == ["record-all"]:
+        return record_all(sys.argv[2:])
+    if sys.argv[1:2] == ["matrix"]:
+        return show_matrix()
     problems = check(DRIVERS, VERINO)
     for p in problems:
         print("FAIL", p)

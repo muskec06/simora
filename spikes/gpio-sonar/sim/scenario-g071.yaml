@@ -1,0 +1,15 @@
+# HC-SR04: trigger PA4, echo PA5. Build first: pio run -e nucleo_g071rb
+board:
+  name: nucleo-g071rb-gpio-sonar
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+  systick_hz: 64000000              # Verino runs the G071 at 64 MHz
+  parts:
+    - {name: sonar, model: hcsr04, bus: pin, pins: {trig: PA4, echo: PA5}, set: {distance_cm: 150}}
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'SONAR 150.0', within: 2s}
+  - set: {sonar: {distance_cm: 12.5}}
+  - expect: {uart: 'SONAR 12.5', within: 1s}

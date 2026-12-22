@@ -1,0 +1,17 @@
+# Twin that must FAIL at step 4 (two 40 x 40 squares light 3200 pixels, never 3201).
+# ST7789 240 x 240 on spi1, CS PA4, D/C PB0. Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-spi-tft
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000              # Verino runs the L476 at 80 MHz
+  parts:
+    - {name: tft, model: st7789, bus: spi1, cs: PA4, dc: PB0}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 3201, max: 3201}}, within: 0.5s}

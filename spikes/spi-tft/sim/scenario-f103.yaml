@@ -1,0 +1,16 @@
+# ST7789 240 x 240 on spi1, CS PA4, D/C PB0. Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill-f103c8-spi-tft
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
+  parts:
+    - {name: tft, model: st7789, bus: spi1, cs: PA4, dc: PB0}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 3200, max: 3200}}, within: 0.5s}

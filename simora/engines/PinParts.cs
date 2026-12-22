@@ -306,8 +306,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // Renode's STM32 GPIO port knows neither a release by switching to input (single-wire drivers) nor open
-        // drain: watch the port's MODER (offset 0) and OTYPER (4) for input i's pin, and give IDR (0x10) the line
-        // level: push-pull output = ODR, open drain = ODR and the sensor, input = the sensor (pull-up idle).
+        // drain: watch the port's mode registers for input i's pin, and give IDR the line level: push-pull
+        // output = ODR, open drain = ODR and the sensor, input = the sensor (pull-up idle).
+        // MODER (offset 0), OTYPER (4), IDR (0x10), ODR (0x14); on the F1 (RM0008 9.2) CRL and CRH (0, 4) hold four
+        // bits per pin, MODE (0 = input) and CNF (output: bit 0 open drain, bit 1 alternate function), IDR is 8, ODR 0xC.
         public void WatchMode(int i, string port, int pin)
         {
             IPeripheral per;
@@ -316,37 +318,51 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 throw new ArgumentException("no peripheral " + port);
             }
             var bus = (IBusPeripheral)per;
+            var f1 = per.GetType().Name == "STM32F1GPIOPort";
             var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
             pins[i].PortPin = pin;
-            machine.SystemBus.AddWatchpointHook(b, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
-            {
-                lock(sync)
-                {
-                    pins[i].Output = ((value >> (2 * pin)) & 3) == 1 ? 1 : 0;
-                    if(pins[i].Output == 1)   // ODR written while the pin was an input reached no connection:
-                    {                          // take it from the port (an open-drain pin is set high before)
-                        pins[i].Odr = (int)((machine.SystemBus.ReadDoubleWord(b + 0x14) >> pin) & 1);
-                    }
-                    Update(i);
-                }
-            });
             Port port_;
             if(!ports.TryGetValue(bus, out port_))
             {
                 ports[bus] = port_ = new Port();
-                // Renode's port does not keep OTYPER (reads give 0, so a read-modify-write for another pin would
-                // clear ours): keep it here and answer its reads too.
-                machine.SystemBus.AddWatchpointHook(b + 4, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+                if(!f1)
                 {
-                    lock(sync)
+                    // Renode's port does not keep OTYPER (reads give 0, so a read-modify-write for another pin would
+                    // clear ours): keep it here and answer its reads too.
+                    machine.SystemBus.AddWatchpointHook(b + 4, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
                     {
-                        port_.Otyper = (uint)value;
-                    }
-                });
+                        lock(sync)
+                        {
+                            port_.Otyper = (uint)value;
+                        }
+                    });
+                }
                 machine.SystemBus.SetHookAfterPeripheralRead<uint>(bus, (value, offset) =>
-                    offset == 0x10 ? Idr(port_, value) : offset == 4 ? port_.Otyper : value);
+                    offset == (f1 ? 0x8 : 0x10) ? Idr(port_, value) : offset == 4 && !f1 ? port_.Otyper : value);
             }
             port_.Inputs.Add(i);
+            var modeAt = b + (ulong)(f1 && pin > 7 ? 4 : 0);
+            machine.SystemBus.AddWatchpointHook(modeAt, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+            {
+                lock(sync)
+                {
+                    if(f1)
+                    {
+                        var cfg = (value >> (4 * (pin & 7))) & 0xF;
+                        pins[i].Output = (cfg & 3) != 0 && (cfg & 8) == 0 ? 1 : 0;
+                        port_.Otyper = (cfg & 4) != 0 ? port_.Otyper | (1u << pin) : port_.Otyper & ~(1u << pin);
+                    }
+                    else
+                    {
+                        pins[i].Output = ((value >> (2 * pin)) & 3) == 1 ? 1 : 0;
+                    }
+                    if(pins[i].Output == 1)   // ODR written while the pin was an input reached no connection:
+                    {                          // take it from the port (an open-drain pin is set high before)
+                        pins[i].Odr = (int)((machine.SystemBus.ReadDoubleWord(b + (ulong)(f1 ? 0xC : 0x14)) >> pin) & 1);
+                    }
+                    Update(i);
+                }
+            });
         }
 
         private uint Idr(Port port, uint value)

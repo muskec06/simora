@@ -1,0 +1,13 @@
+# HC-SR04: trigger GPIO4, echo GPIO5. Build first: python -m simora build spikes/gpio-sonar -e esp32s3 --base --out spikes/gpio-sonar/.pio/build/esp32s3
+board:
+  name: esp32s3-gpio-sonar
+  engine: qemu
+  machine: esp32s3
+  parts:
+    - {name: sonar, model: hcsr04, bus: pin, pins: {trig: GPIO4, echo: GPIO5}, set: {distance_cm: 150}}
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'SONAR 150.0', within: 2s}
+  - set: {sonar: {distance_cm: 12.5}}
+  - expect: {uart: 'SONAR 12.5', within: 1s}

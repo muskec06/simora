@@ -1,0 +1,15 @@
+# HC-SR04: trigger PA4, echo PA5. Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill-f103c8-gpio-sonar
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
+  parts:
+    - {name: sonar, model: hcsr04, bus: pin, pins: {trig: PA4, echo: PA5}, set: {distance_cm: 150}}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'SONAR 150.0', within: 2s}
+  - set: {sonar: {distance_cm: 12.5}}
+  - expect: {uart: 'SONAR 12.5', within: 1s}

@@ -1,0 +1,16 @@
+# Twin that must FAIL at step 3 (a BMP280 never reports humidity).
+# BMP280 at 0x77 on i2c1. Build first: python -m simora build spikes/i2c-bmp280 -e nucleo_g071rb --base --out spikes/i2c-bmp280/.pio/build/nucleo_g071rb
+board:
+  name: nucleo-g071rb-i2c-bmp280
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+  systick_hz: 64000000              # Verino runs the G071 at 64 MHz
+  parts:
+    - {name: baro, model: bmp280, bus: i2c1, address: 0x77, set: {temperature_c: 18.4, pressure_pa: 101325}}
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'BMP 18.4 1013.2 no', within: 3s}
+  - set: {baro: {temperature_c: 21.5, pressure_pa: 95000}}
+  - expect: {uart: 'BMP 21.5 950.0 yes', within: 2s}

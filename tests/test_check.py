@@ -359,6 +359,22 @@ def test_driver_evidence_flags_a_missing_scenario(tmp_path):
     assert problems("tm1637", None) == ["tm1637: level sim without sim evidence"]
 
 
+def test_driver_matrix_wants_every_family_or_a_reason():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "checks"))
+    import driver_evidence as mod
+    boards = {"esp32-oled": "xtensa", "esp32s3-accel": "xtensa", "esp32dev-weather": "xtensa", "esp32": "xtensa", "esp32c3-spi": "riscv",
+              "esp32c3": "riscv", "blackpill": "f4", "blackpill-spi": "f4", "nucleo_g071rb": "g0", "nucleo-l476rg-spi": "l4",
+              "bluepill_f103c8": "f1", "nucleo-f767zi-i2c-env": "f7", "mimxrt1064-evk-spi": None, "esp32c6": None, None: None}
+    assert {b: mod.family(b) for b in boards} == boards
+    full = {"xtensa", "riscv", "f4", "g0", "l4"}
+    assert mod.gaps({"a": full}, {}) == []
+    assert mod.gaps({"a": full - {"l4"}}, {}) == ["a: no evidence on more-stm32"]
+    assert mod.gaps({"a": full - {"riscv"}}, {"a": {"riscv": "why"}}) == []
+    assert len(mod.gaps({"a": full}, {"a": {"riscv": "why"}, "b": {"f4": "why"}})) == 2   # reasons nobody needs
+
+
 def test_imxrt_adc_pads():
     from simora.engines.renode import imxrt_adc
     assert imxrt_adc("GPIO1_IO27") == (1, 0)      # GPIO_AD_B1_11, ADC1 channel 0

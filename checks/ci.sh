@@ -6,6 +6,7 @@ set -e
 cd "$(dirname "$0")/.."
 python3 -m pytest tests -q
 python3 checks/driver_evidence.py
+[ -n "$VERINO_DRIVERS_DIR" ] && python3 checks/driver_evidence.py matrix   # every driver on every chip family, or the reason
 python3 checks/verino_examples.py
 sh spikes/bme280/check.sh
 [ -n "$VERINO_DRIVERS_DIR" ] && sh spikes/cellular/check.sh   # Quectel modem model + driver (S3-11b)

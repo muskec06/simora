@@ -1,0 +1,16 @@
+# LCD1602 (PCF8574 backpack) at 0x27 on i2c1. Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill-f103c8-i2c-lcd
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
+  parts:
+    - {name: lcd, model: lcd1602, bus: i2c1, address: 0x27}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'LCD 2', within: 5s}
+  - expect: {display: {device: lcd, text: "^Hello, Simora!  \\ncount 2 "}, within: 0.5s}
+  - expect: {uart: 'LCD 3', within: 2s}
+  - expect: {display: {device: lcd, backlight: false, text: 'count 3'}, within: 0.5s}

@@ -440,7 +440,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   log lines (three feeds 600 ms apart arrived in 0.2 s) and then by tracing the peripheral accesses.
 - When firmware and model disagree, check the reference manual before changing either: BSRR on an input pin is
   ignored only by the model, so the firmware change (ODR) had to stay correct on the chip.
-
+- The F1 port has no MODER and OTYPER: MODE and CNF sit together in CRL/CRH, IDR is at 8, ODR at 0xC. Until 2026-12-22
+  the single-wire parts skipped the F1's mode registers, so an open-drain pin read its own ODR and a DS18B20 never
+  answered; drivers that release the line by switching to input (DHT, HX711) worked without it. `WatchMode` knows both.
 
 ## STM32 platforms from stm32-data (2026-11-21, S2-22)
 - Renode's models follow IP versions, so a chip is its peripheral list plus a small rule set per family; the

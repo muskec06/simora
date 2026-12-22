@@ -326,7 +326,7 @@ class Renode:
                 repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
             (out / "pins.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'pins.repl'}")
-            if not getattr(self, "imxrt", False) and family != "f1":   # MODER ports: releasing = switching to input
+            if not getattr(self, "imxrt", False):   # releasing a line = switching to input, or open drain
                 for name, i in self.pin_index.items():
                     port, n = parse(name, "renode")
                     self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")

@@ -6,7 +6,8 @@ For every spike with both `hwcheck.yaml` and `sim/run.json`: build and run the a
 write the serial log to `<out>/<spike>.log` and grade it with Verino's `tools/hwcheck.py` (its `evaluate`,
 the same code that grades a board's log). Manual items are for the person at the board and are not graded.
 A checklist that the simulated firmware cannot pass would fail on the board for the wrong reason. A spike may
-also have `sim/run-fail.json` (a broken app, `sim/broken.cpp`) whose log must fail the same checklist.
+also have `sim/run-fail.json` (a broken app, `sim/broken.cpp`) whose log must fail the same checklist. "also" in
+run.json names further workbench boards: both files run there too, on the pins the solver picks for that board.
 
     python checks/hwcheck_sim.py [spike ...]      # default: every spike with both files
     python checks/hwcheck_sim.py --record tm1637  # also write it as `sim` evidence of the checklist's drivers
@@ -17,6 +18,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -45,7 +47,8 @@ def serial_of(answer: dict) -> list[str]:
     return lines
 
 
-def keep(name: str) -> None:
+def keep(name: str, board: str) -> None:
+    from simora.appboards import BOARDS
     spike = ROOT / "spikes" / name
     job = json.loads((spike / "sim" / "run.json").read_text())
     models = {}
@@ -53,8 +56,48 @@ def keep(name: str) -> None:
         if p.get("model"):
             models[p["model"]] = str(yaml.safe_load((ROOT / "models" / f"{p['model']}.yaml").read_text())["version"])
     for d in yaml.safe_load((spike / "hwcheck.yaml").read_text())["drivers"]:
-        driver_evidence.record(d, {"engine": "Renode" if job["board"] == "blackpill" else "QEMU", "board": job["board"],
+        driver_evidence.record(d, {"engine": "QEMU" if BOARDS[board]["env"].startswith("esp") else "Renode", "board": board,
                                    "checklist": True, "simora": __version__, "models": models, "example": name})
+
+
+def jobs_of(name: str) -> list:
+    """(spike, board, file, must it pass) for every board of the checklist, with the twin where there is one."""
+    sim = ROOT / "spikes" / name / "sim"
+    job = json.loads((sim / "run.json").read_text())
+    files = [("run.json", True)] + [("run-fail.json", False)] * (sim / "run-fail.json").exists()
+    return [(name, board, f, ok) for board in [job["board"], *job.get("also", [])] for f, ok in files]
+
+
+def one(hw, out: Path, name: str, board: str, run_file: str, should_pass: bool) -> tuple:
+    """(label, ok, lines to print)"""
+    spike = ROOT / "spikes" / name
+    spec = yaml.safe_load((spike / "hwcheck.yaml").read_text())
+    label = f"{name} {board}" + ("" if should_pass else " twin")
+    job = json.loads((spike / "sim" / run_file).read_text())
+    job.pop("also", None)
+    jf = out / f"{label.replace(' ', '-')}.json"
+    jf.write_text(json.dumps({**job, "board": board}))
+    r = subprocess.run([sys.executable, "-m", "simora", "tool", "build_and_run", f"@{jf}",
+                        "--work", str(out / f"work-{label.replace(' ', '-')}")], cwd=ROOT, capture_output=True, text=True,
+                       env=dict(os.environ, PYTHONPATH=str(ROOT)))
+    try:
+        answer = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        answer = {"error": (r.stderr or r.stdout)[-400:]}
+    if not answer.get("ok"):
+        return label, False, [f"FAIL  {label}: build or run: {str(answer.get('error') or answer)[:300]}"]
+    log = "\n".join(serial_of(answer)) + "\n"
+    (out / f"{label.replace(' ', '-')}.log").write_text(log)
+    checks = hw.evaluate(spec, log)
+    bad = [c for c in checks if not c["ok"]]
+    ok = not bad if should_pass else bool(bad)
+    what = (f"{len(checks) - len(bad)}/{len(checks)} checks, {len(log.splitlines())} lines, "
+            f"{len(spec.get('manual', []))} manual items for the board" if should_pass else
+            f"fails as it must: {', '.join(c['name'] for c in bad)}" if bad else "passes, but must fail")
+    lines = [f"{'ok  ' if ok else 'FAIL'}  {label}: {what}"]
+    if should_pass:
+        lines += [f"        {c['name']}: {c['detail']} {c['evidence'][:2]}" for c in bad]
+    return label, ok, lines
 
 
 def main():
@@ -63,45 +106,20 @@ def main():
     names = args or sorted(p.parent.name for p in ROOT.glob("spikes/*/hwcheck.yaml")
                                    if (p.parent / "sim" / "run.json").exists())
     out = Path(tempfile.mkdtemp(prefix="simora-hwcheck-"))
-    failed = []
-    runs = [(n, "run.json", True) for n in names] + \
-           [(n, "run-fail.json", False) for n in names if (ROOT / "spikes" / n / "sim" / "run-fail.json").exists()]
-    for name, run_file, should_pass in runs:
-        spike = ROOT / "spikes" / name
-        spec = yaml.safe_load((spike / "hwcheck.yaml").read_text())
-        label = name if should_pass else f"{name} twin"
-        r = subprocess.run([sys.executable, "-m", "simora", "tool", "build_and_run", f"@{spike / 'sim' / run_file}",
-                            "--work", str(out / "work")], cwd=ROOT, capture_output=True, text=True,
-                           env=dict(os.environ, PYTHONPATH=str(ROOT)))
-        try:
-            answer = json.loads(r.stdout)
-        except json.JSONDecodeError:
-            answer = {"error": (r.stderr or r.stdout)[-400:]}
-        if not answer.get("ok"):
-            print(f"FAIL  {label}: build or run: {str(answer.get('error') or answer)[:300]}")
-            failed.append(label)
-            continue
-        log = "\n".join(serial_of(answer)) + "\n"
-        (out / f"{label.replace(' ', '-')}.log").write_text(log)
-        checks = hw.evaluate(spec, log)
-        bad = [c for c in checks if not c["ok"]]
-        ok = not bad if should_pass else bool(bad)
-        what = (f"{len(checks) - len(bad)}/{len(checks)} checks, {len(log.splitlines())} lines, "
-                f"{len(spec.get('manual', []))} manual items for the board" if should_pass else
-                f"fails as it must: {', '.join(c['name'] for c in bad)}" if bad else "passes, but must fail")
-        print(f"{'ok  ' if ok else 'FAIL'}  {label}: {what}")
-        if should_pass:
-            for c in bad:
-                print(f"        {c['name']}: {c['detail']} {c['evidence'][:2]}")
-        if not ok:
-            failed.append(label)
+    jobs = [j for n in names for j in jobs_of(n)]
+    good = {}
+    with ThreadPoolExecutor(3) as pool:
+        for j, (label, ok, lines) in zip(jobs, pool.map(lambda j: one(hw, out, *j), jobs)):
+            print("\n".join(lines), flush=True)
+            good[j] = (label, ok)
+    failed = [label for label, ok in good.values() if not ok]
     if "--record" in sys.argv:
-        twins = {n for n, f, _ in runs if f == "run-fail.json"}
-        for n in names:
-            if n in twins and n not in failed and f"{n} twin" not in failed:
-                keep(n)
+        for n, board in dict.fromkeys(j[:2] for j in jobs):
+            runs = [ok for j, (_, ok) in good.items() if j[:2] == (n, board)]
+            if len(runs) == 2 and all(runs):
+                keep(n, board)
             else:
-                print(f"not recorded: {n} (needs a pass and a failing twin)")
+                print(f"not recorded: {n} {board} (needs a pass and a failing twin)")
     print(f"logs: {out}")
     print("FAIL: " + ", ".join(failed) if failed else "all passed")
     sys.exit(1 if failed else 0)

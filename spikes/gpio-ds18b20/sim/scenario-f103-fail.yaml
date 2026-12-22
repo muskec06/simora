@@ -1,0 +1,17 @@
+# Twin that must FAIL at step 4 (the reading is -10.06, never -10.25).
+# DS18B20 on PA4 (1-Wire). Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill-f103c8-gpio-ds18b20
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ROM 285a1c4e00000057', within: 3s}           # the model's ROM, CRC included
+  - expect: {uart: 'DS18B20 23.50', within: 3s}
+  - set: {probe: {temperature_c: -10.0625}}
+  - expect: {uart: 'DS18B20 -10.25', within: 3s}

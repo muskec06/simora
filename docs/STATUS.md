@@ -31,7 +31,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | pending | |
+| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | partial | |
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | pending | asks the owner |
 | [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
 | [04-new-drivers](steps/phase-6/04-new-drivers.md) | pending | |
