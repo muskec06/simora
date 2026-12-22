@@ -24,7 +24,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-workbench-rest](steps/phase-5/01-workbench-rest.md) | done | 7095c01 |
-| [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | HASH |
+| [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
 ## Phase 6 — MCU and driver range
@@ -64,7 +64,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-5/02-parity-kit — done (HASH)
+### phase-5/02-parity-kit — done (96ef452)
 - What exists: parity/ (app, parts.yaml with tolerances and sources, one folder per board), checks/parity.py
   (`run`, `compare`, `dry`, `wiring`; `parse()`, `compare()`, `judge()`); no board has been involved
 - Dry run on the three boards: 27 quantities equal; both twins report exactly their own fault
