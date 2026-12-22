@@ -154,10 +154,12 @@ def main():
         reply = rsp.packet(2)
         expect(reply is not None and reply[:3] in ("T02", "S02"), f"Ctrl-C between slices answered ({reply!r})")
         pc_before = rsp.ask(pc)   # RISC-V pc is register 32
-        # Renode runs free under GDB (no slices): its clock may be a little ahead of Simora's, so ask for more
-        sl = Slice(r, 0.5)
+        # Renode runs free under GDB (no slices): while this check waited for packets its clock went ahead of
+        # Simora's, by more than 0.5 s on a loaded machine. A slice up to there ends at once: ask for more
+        ahead = max(0.0, engine.virtual_time() - r.vt) if arm else 0.0
+        sl = Slice(r, ahead + 0.5)
         sl.join(1.0)
-        expect(sl.is_alive(), "the next slice waits while GDB holds the CPU")
+        expect(sl.is_alive(), f"the next slice waits while GDB holds the CPU (engine {ahead:.2f} s ahead)")
         expect(rsp.ask(pc) == pc_before, "the CPU stood still while held")
         rsp.send("c")
         sl.join(10)
