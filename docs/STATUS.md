@@ -71,7 +71,7 @@ States: pending · partial · done · skipped · deferred
   busy-waits ran four times long (qemu-patches/0010; docs/upstream/espressif-qemu-s3-cpu-clock.md)
 - Workbench: without an I2C part a small chip's I2C pins are free (a keypad fits the ESP32-C3)
 - Run: `python3 checks/driver_evidence.py matrix`; next step will use: simora/engines/qemu.py, qemu-build.sh
-- Open: ws2812 has no STM32 backend (candidate for 6/04)
+- 366 of 366 pairs passed in Actions at c14abb4. Open: ws2812 has no STM32 backend (candidate for 6/04)
 
 ### phase-5/02-parity-kit — done (96ef452)
 - What exists: parity/ (app, parts.yaml with tolerances and sources, one folder per board), checks/parity.py
