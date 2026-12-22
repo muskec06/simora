@@ -25,7 +25,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [00-restructure](steps/phase-4/00-restructure.md) | done | 10d91a0, da88ceb |
 | [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
 | [02-full-regression](steps/phase-4/02-full-regression.md) | pending | |
-| [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | the cause was already fixed (S2-65); check added |
+| [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | 660fdce |
 | [04-glm-eval](steps/phase-4/04-glm-eval.md) | pending | |
 | [05-split-large-modules](steps/phase-4/05-split-large-modules.md) | pending | |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
@@ -56,7 +56,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-4/03-f411re-gps — done
+### phase-4/03-f411re-gps — done (660fdce)
 - What exists: checks/gps_pace.py (in checks/ci.sh), tests of `uart_clock()`, board key `uart_hz` in the schema
 - The scenario pair for the F411RE already existed in Verino and passes; the step file rested on older notes. Cause:
   Renode's 8 MHz UART clock default, not host time (lessons.md, "GPS service")
