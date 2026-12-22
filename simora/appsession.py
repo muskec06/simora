@@ -1,0 +1,208 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""A project's files and the session scenario they need: network, BLE, CAN, Modbus, modem."""
+import re
+from pathlib import Path
+
+import yaml
+
+from .appboards import BOARDS
+from .appparts import pin_id
+
+
+SAFE_PATH = re.compile(r"^(src|include|web)/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$")
+
+
+def write_project(files: dict, dest: Path):
+    """The client's src/, include/ and web/ files into dest (anything else, or a path with "..", is refused).
+    web/ files are gzip-compressed into include/web_assets.h here with Verino's tools/web_assets.py (the build's
+    pre-script would do the same; doing it here keeps the header in the project, so an unchanged page does not
+    rebuild the app)."""
+    if not files or "src/app.cpp" not in files:
+        raise ValueError("a project needs src/app.cpp")
+    for rel, text in files.items():
+        if not SAFE_PATH.match(rel) or ".." in rel.split("/"):
+            raise ValueError(f"file {rel!r}: only src/..., include/... and web/... names are taken")
+        if not isinstance(text, str) or len(text) > 512_000:
+            raise ValueError(f"file {rel!r}: text up to 500 KB")
+    if dest.exists():
+        for p in sorted(dest.rglob("*"), reverse=True):
+            p.unlink() if p.is_file() else p.rmdir()
+    for rel, text in files.items():
+        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+        (dest / rel).write_text(text)
+    if any(rel.startswith("web/") for rel in files):
+        web_assets(dest)
+
+
+def web_assets(project: Path):
+    import importlib.util
+    import os
+    tool = Path(os.environ.get("VERINO_DIR", "")) / "tools" / "web_assets.py"
+    if not tool.is_file():
+        raise ValueError("web/ files need VERINO_DIR with tools/web_assets.py")
+    spec = importlib.util.spec_from_file_location("verino_web_assets", tool)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    try:
+        (project / "include").mkdir(exist_ok=True)
+        (project / "include" / "web_assets.h").write_text(mod.header(project / "web"))
+    except ValueError as ex:
+        raise ValueError(f"web/: {ex}")
+
+
+def wants_network(board_id: str, files: dict, parts: list) -> bool:
+    """An app that uses vr::net on an ESP board without a W5500: QEMU's Ethernet stands in for Wi-Fi, so the
+    build takes the <env>_net variant (sdkconfig.net) and the session gets QEMU's NAT and the broker."""
+    from .check import ETHERNET_MODELS
+    app = (files or {}).get("src/app.cpp", "")
+    return (BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::net::" in app
+            and not any(p.get("model") in ETHERNET_MODELS for p in parts))
+
+
+def wants_ble(board_id: str, files: dict) -> bool:
+    """An app that uses vr::ble on an ESP board: the <env>_ble build (NimBLE over UART1 HCI) and the session's
+    BLE controller model, which the page drives as the phone."""
+    return BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::ble::" in (files or {}).get("src/app.cpp", "")
+
+
+# Boards whose CAN controller Simora has run a scenario on (Verino's can example): QEMU's TWAI on the ESP32,
+# S3 and C3; Renode's STMCAN on these STM32 platforms. Others have no CAN controller (F411, F401, G071) or no
+# checked one yet.
+CAN_PLATFORMS = {"stm32:STM32F446RE", "stm32:STM32F103C8", "stm32:STM32L476RG"}
+
+
+# The Modbus slave the workbench puts on the app's RS-485 UART: Verino's modbus example's energy meter
+# (input 0 voltage in 0.1 V, input 1 frequency in 0.1 Hz, holding 16 sample period, coil 0 alarm relay).
+WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "holding": {"start": 16, "values": [0]},
+                   "coils": {"start": 0, "values": [0]}}
+
+
+# Workbench board -> the board folder of Verino's can and modbus examples, whose pins.h name the CAN and RS-485
+# pins with their source. Module boards are not listed: their pinouts differ from the DevKit's.
+BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
+                  "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
+                  "nucleo_g071rb": "nucleo_g071rb"}
+BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus", "UART_MODEM": "buses"}
+BUS_PIN_FROM = {"UART_MODEM": "UART_GPS"}   # the LTE modem takes the UART that the buses example gives its GPS
+
+
+def bus_pins(board_id: str, files: dict, taken: dict) -> list:
+    """pins.h lines for the bus pins the app names (pins::CAN, pins::UART_RS485, pins::RS485_DE), copied from
+    Verino's example for this board. `taken` maps PinId -> part name; a clash or a board without data raises."""
+    from .hwcatalog import verino_dir
+    app = (files or {}).get("src/app.cpp", "")
+    wanted = [n for n in BUS_PIN_NAMES if re.search(rf"\bpins::{n}\b", app)]
+    if not wanted:
+        return []
+    root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
+    out = []
+    for name in wanted:
+        src = root and folder and root / "examples" / BUS_PIN_NAMES[name] / "boards" / folder / "pins.h"
+        m = src and src.is_file() and re.search(rf"^constexpr vr::\w+ {BUS_PIN_FROM.get(name, name)}\s*(?:=\s*([^;]+)|\{{([^}}]*)\}});.*$",
+                                                 src.read_text(), re.M)
+        if not m:
+            raise ValueError(f"pins::{name}: the workbench has no {dict(can='CAN', buses='modem UART').get(BUS_PIN_NAMES[name], 'RS-485')} "
+                             f"pins for {BOARDS[board_id]['label']}; write them in app.cpp (vr::CanBus / vr::UartBus{{N, tx, rx}})")
+        nums = [m.group(1)] if m.group(1) else m.group(2).split(",")[1:]   # a PinId, or a bus's tx and rx
+        for e in nums:
+            if not re.fullmatch(r"[\d\s*+]+", e):
+                raise ValueError(f"pins::{name}: cannot read {e!r} in {src}")
+            pid = eval(e)   # digits, * and + only (checked above)
+            if pid in taken:
+                raise ValueError(f"pins::{name} needs pin {pid}, which {taken[pid]} uses; move that part")
+            taken[pid] = f"pins::{name}"
+        line = m.group(0).replace(f" {BUS_PIN_FROM[name]}", f" {name}", 1) if name in BUS_PIN_FROM else m.group(0)
+        out.append(line + "   // from Verino's " + BUS_PIN_NAMES[name] + " example" +
+                   (f" ({BUS_PIN_FROM[name]})" if name in BUS_PIN_FROM else ""))
+    return out
+
+
+def bus_taken(board_id: str, wiring: dict, files: dict) -> dict:
+    """PinId -> user of the pins a bus pin must not take: the user's parts, and the I2C pins when an I2C part
+    or the app uses I2C. The board's own LEDs and buttons are left out: Verino's examples share them, as a
+    real board does."""
+    taken = {pin_id(g["pin"]): g["name"] for g in wiring["gpio"] if not g.get("onboard") and g.get("pin")}
+    if any(q.get("bus") is None or str(q["bus"]).startswith("i2c") for q in wiring["bus"]) \
+            or re.search(r"\bpins::I2C_|\bvr::I2c\b", (files or {}).get("src/app.cpp", "")):
+        taken.update({pin_id(p): "the I2C bus" for p in BOARDS[board_id]["i2c_pins"]})
+    return taken
+
+
+def wants_buses(board_id: str, files: dict) -> dict:
+    """Industrial services the app's source asks for: `can` for a vr::Can, `modbus` (the workbench meter on the
+    UART of its first vr::UartBus{N, ...}) for a vr::modbus::Master. Raises ValueError on a board without CAN."""
+    import re
+    app = (files or {}).get("src/app.cpp", "")
+    b = BOARDS[board_id]["board"]
+    out = {}
+    if re.search(r"\bvr::Can\s+\w+", app):
+        if b["engine"] != "qemu" and b.get("platform") not in CAN_PLATFORMS:
+            raise ValueError(f"{BOARDS[board_id]['label']} has no CAN controller in Simora; CAN runs on the ESP32 "
+                             "boards and the Nucleo-F446RE, Nucleo-L476RG and Blue Pill")
+        out["can"] = {}
+    if "vr::modbus::Master" in app:
+        m = re.search(r"UartBus\s*\{\s*(\d+)", app) or re.search(r"UartBus UART_RS485\{\s*(\d+)", (files or {}).get("include/pins.h", ""))
+        if not m:
+            raise ValueError("vr::modbus::Master: give its vr::Uart a vr::UartBus{N, tx, rx} in app.cpp, so the "
+                             "workbench knows where to put the meter")
+        out["modbus"] = {"uart": int(m.group(1)), "devices": {"meter": dict(WORKBENCH_METER)}}
+    if re.search(r"\bQuectel\s+\w+\s*[{(]", app):   # verino-drivers quectel: the workbench's LTE modem on its UART
+        m = re.search(r"UART_MODEM\s*\{\s*(\d+)", (files or {}).get("include/pins.h", "")) or \
+            (None if "pins::UART_MODEM" in app else re.search(r"UartBus\s*\{\s*(\d+)", app))
+        if not m and "pins::UART_MODEM" in app:
+            m = re.search(r"UART_GPS\{\s*(\d+)", (bus_pin_source(board_id) or ""))
+        if not m:
+            raise ValueError("Quectel modem: open its vr::Uart on pins::UART_MODEM (or a vr::UartBus{N, tx, rx}), so the "
+                             "workbench knows where to put the modem")
+        out["modem"] = dict(WORKBENCH_MODEM, uart=int(m.group(1)))
+    return out
+
+
+# The modem the workbench puts on the app's UART: an EG915N (S3-11), SIM ready, registered 2 s after power-up,
+# APN "internet" (others are refused, as a real network would).
+WORKBENCH_MODEM = {"family": "eg91xn", "apn": "internet", "register_s": 2,
+                   "files": ["UFS:ca.pem"], "tls": {"ca": "UFS:ca.pem"}}   # TLS on 443/8883, verified by UFS:ca.pem
+
+
+def bus_pin_source(board_id: str) -> str | None:
+    from .hwcatalog import verino_dir
+    root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
+    f = root and folder and root / "examples" / "buses" / "boards" / folder / "pins.h"
+    return f.read_text() if f and f.is_file() else None
+
+
+def server_port(files: dict) -> int | None:
+    """The port of the app's vr::net::TcpServer or vr::net::WebServer (its begin(N) call), or None: the session
+    forwards it."""
+    import re
+    app = (files or {}).get("src/app.cpp", "")
+    m = re.search(r"vr::net::(?:TcpServer|WebServer)\s+(\w+)", app)
+    if not m:
+        return None
+    b = re.search(rf"\b{m.group(1)}\.begin\(\s*(\d+)", app)
+    return int(b.group(1)) if b else 80
+
+
+def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None,
+                 network: bool = False, ble: bool = False, serve: int | None = None, buses: dict | None = None) -> Path:
+    b = BOARDS[board_id]
+    board = dict(b["board"], name=f"workbench-{board_id}")
+    if network:
+        board["network"] = "user"
+    board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
+    if gpio:
+        board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "pins", "params", "via") if k in g} for g in gpio
+                               if not g["type"].startswith("_")]
+    spec = {"board": board, "firmware": str(firmware), "live": True}
+    from .check import ETHERNET_MODELS
+    if network or "modem" in (buses or {}) or any(p.get("model") in ETHERNET_MODELS for p in parts):   # broker, HTTP stub
+        spec["services"] = {"mqtt": {}, "http": {"routes": []}}   # the page sets the stub's answers
+    if ble:
+        spec.setdefault("services", {})["ble"] = {}
+    for name, svc in (buses or {}).items():   # can, modbus: the page plays the other nodes
+        spec.setdefault("services", {})[name] = svc
+    if serve and (network or any(p.get("model") in ETHERNET_MODELS for p in parts)):
+        board["serve"] = [serve]
+    path = dest / "session.yaml"
+    path.write_text(yaml.safe_dump(spec, sort_keys=False))
+    return path

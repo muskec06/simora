@@ -1,0 +1,351 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""One browser connection: its build, its live session and the assistant's tools on them."""
+import asyncio
+import re
+import threading
+import time
+from pathlib import Path
+
+
+from .build import BASE, BuildPool
+from .live import LiveSession
+from .appboards import BOARDS, BOARD_PINS, DEFAULT_PARTS, TEMPLATES
+from .appparts import resolve_parts
+from .appsession import BUS_PIN_BOARDS, CAN_PLATFORMS, bus_pins, bus_taken, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
+
+
+class Bench:
+    """One browser connection: its build, its live session, its assistant. The page's messages and the
+    assistant's tools use the same methods, so the model can do only what the user can."""
+
+    def __init__(self, out: Path, pool: BuildPool, put):
+        # absolute: the session file names its firmware relative to itself, and a relative work folder (simora
+        # eval's default --out eval-results) made it point into a folder that does not exist ("not built")
+        self.out, self.pool, self.put = Path(out).resolve(), pool, put
+        self.sess = self.thread = None
+        self.busy = asyncio.Lock()
+
+    async def stop_session(self):
+        if self.sess:
+            self.sess.stop()
+            await asyncio.to_thread(self.thread.join, 30)
+            self.sess = self.thread = None
+
+    async def build_run(self, board_id: str, files: dict, parts: list | None, watch=None) -> dict:
+        async with self.busy:
+            await self.stop_session()
+            if board_id not in BOARDS:
+                return {"ok": False, "error": f"unknown board {board_id!r}; boards: {', '.join(BOARDS)}"}
+            wiring = resolve_parts(board_id, DEFAULT_PARTS if parts is None else parts)
+            self.put(dict(wiring, t="wiring", board=board_id))
+            files = dict(files or {})
+            net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)
+            if net and ble:
+                return {"ok": False, "error": "the workbench runs vr::net or vr::ble in one app, not both yet"}
+            try:
+                taken = bus_taken(board_id, wiring, files)
+                extra = bus_pins(board_id, files, taken)
+                files["include/pins.h"] = wiring["pins_h"].replace("}  // namespace pins", "\n".join(extra + ["}  // namespace pins"]), 1) \
+                    if extra else wiring["pins_h"]
+                buses = wants_buses(board_id, files)
+            except ValueError as e:
+                return {"ok": False, "error": str(e)}
+            write_project(files, self.out / "project")   # ValueError for files it does not take
+            self.put({"t": "build", "state": "running", "board": board_id})
+            r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else ""),
+                                        self.out / "firmware", base=BASE)
+            self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
+                      "compiled": r["compiled"], "log_tail": r["log_tail"][-12:], "errors": r.get("errors") or []})
+            if not r["ok"]:
+                res = {"ok": False, "errors": r.get("errors") or [], "build_log_tail": r["log_tail"][-10:]}
+                if any("is not a member of 'pins'" in e for e in res["errors"]):   # names come from the parts
+                    res["pins_h_names"] = re.findall(r"constexpr\s+[\w:]+\s+(\w+)\s*=", files["include/pins.h"])
+                    res["hint"] = ("pins.h names come from the part names: a part named eth gives ETH_CS, env gives "
+                                   "ENV_ADDR. Use one of pins_h_names, or rename the part.")
+                return res
+            spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
+                                network=net, ble=ble, serve=server_port(files), buses=buses)
+            sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
+            sess.listeners.append(self.put)
+            self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
+            self.thread.start()
+            return {"ok": True, "build_seconds": r["seconds"], "size": r["size"]}
+
+    async def wait_vt(self, seconds: float):
+        """Waits until the session's firmware has run `seconds` more (or ended); returns its new UART lines."""
+        if not self.sess:
+            return []
+        r = self.sess.run
+        n0, deadline = len(r.uart), r.vt + seconds
+        for _ in range(int(seconds * 40) + 200):
+            if r.vt >= deadline or not self.thread.is_alive():
+                break
+            await asyncio.sleep(0.05)
+        return [line for _, line in r.uart[n0:]]
+
+    # --- the assistant's tools (agent.TOOLS) ---
+    async def tool_board_info(self, board: str):
+        b = BOARDS[board]
+        return {"board": board, "label": b["label"], "i2c_bus": b["i2c"], "traced_pins": b["watch"],
+                "pins": BOARD_PINS[board], "starter_app": (TEMPLATES / f"{b.get('template', board)}.cpp").read_text(),
+                "industrial": {
+                    "can": (b["board"]["engine"] == "qemu" or b["board"].get("platform") in CAN_PLATFORMS) and
+                           "vr::Can on a vr::CanBus{N, tx, rx} in app.cpp: the user's page is the other node",
+                    "modbus": "vr::modbus::Master over vr::Rs485{uart, pins::RS485_DE} on vr::Uart uart{pins::UART_RS485, 9600} "
+                              "(pins.h has both when the app includes verino_modbus.h): "
+                              "an energy meter answers as unit 1 (input 0 voltage 0.1 V, input 1 frequency 0.1 Hz, "
+                              "holding 16 sample period ms, coil 0 alarm); the user changes its registers",
+                    "modem": BUS_PIN_BOARDS.get(board) and
+                             "LTE modem (Quectel EG915N): vr::Uart uart{pins::UART_MODEM, 115200}; Quectel modem{uart}; "
+                             "(#include <quectel.h>, driver_api quectel). SIM ready, registers about 2 s after power-up, "
+                             "APN \"internet\"; its TCP and MQTT clients reach the session's HTTP stub and MQTT broker "
+                             "(any host name, ports 80 and 1883; with TLS 443 and 8883, the server CA is the module file UFS:ca.pem). "
+                             "modem_set changes the network (none: coverage lost)."}}
+
+    async def tool_list_models(self):
+        from .model import catalog as model_catalog, load
+
+        def defaults(name):   # the value each input has until the user or set_input changes it
+            try:
+                return {k: round(v, 3) for k, v in load(name).current_inputs().items()}
+            except Exception:   # noqa: BLE001 - a model that cannot start without its bus still lists
+                return {}
+        return [{**{k: m[k] for k in ("name", "bus", "inputs", "modelled", "not_modelled")},
+                 **({"defaults": d} if (d := defaults(m["name"])) else {})} for m in model_catalog()]
+
+    async def tool_driver_api(self, name: str):
+        from .agent import driver_header
+        return driver_header(name)
+
+    async def tool_list_modules(self):
+        from .hwcatalog import modules
+        return [{k: m[k] for k in ("id", "name", "model", "bus", "address", "address_options")} for m in modules()]
+
+    async def tool_wire(self, board: str, parts: list):
+        if board not in BOARDS:
+            return f"error: unknown board {board!r}"
+        w = resolve_parts(board, parts)
+        return {"pins_h": w["pins_h"], "notes": w["notes"]}
+
+    async def tool_part_input(self, part: str, value: float, input: str | None = None):
+        if not self.sess:
+            return "error: no session running"
+        try:
+            self.sess.part(part, value, input)
+        except KeyError as ex:
+            return f"error: {ex.args[0]}"
+        return {"serial_next_1s": await self.wait_vt(1.0), **self.motor_states()}
+
+    def motor_states(self) -> dict:
+        """The running motors and steppers as the page shows them, for the assistant's tool results."""
+        ms = getattr(self.sess, "_motors", None) or {}
+        ss = getattr(self.sess, "_steppers", None) or {}
+        ts = getattr(self.sess, "_tanks", None) or {}
+        rs = getattr(self.sess, "_rooms", None) or {}
+        segs = getattr(self.sess, "_seg_sent", None) or {}
+        srs = getattr(self.sess, "_shiftregs", None) or {}
+        tms = getattr(self.sess, "_tm1637", None) or {}
+        sis = getattr(self.sess, "_shiftins", None) or {}
+        kps = getattr(self.sess, "_keypads", None) or {}
+        mxs = getattr(self.sess, "_muxes", None) or {}
+        ams = getattr(self.sess, "_amuxes", None) or {}
+        vias = getattr(self.sess, "_via_sent", None) or {}
+        vt = getattr(getattr(self.sess, "run", None), "vt", 0)
+        return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
+                **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
+                **({"tanks": {n: x.state() for n, x in ts.items()}} if ts else {}),
+                **({"rooms": {n: x.state() for n, x in rs.items()}} if rs else {}),
+                **({"displays": dict(segs)} if segs else {}),
+                **({"shift_registers": {n: x.state() for n, x in srs.items()}} if srs else {}),
+                **({"tm1637": {n: x.state() for n, x in tms.items()}} if tms else {}),
+                **({"shift_inputs": {n: x.state() for n, x in sis.items()}} if sis else {}),
+                **({"keypads": {n: x.state() for n, x in kps.items()}} if kps else {}),
+                **({"mux_displays": {n: x.state() for n, x in mxs.items()}} if mxs else {}),
+                **({"expander_parts": dict(vias)} if vias else {}),
+                **({"analog_muxes": {n: x.state() for n, x in ams.items()}} if ams else {})}
+
+    async def tool_build_and_run(self, board: str, app_cpp: str, parts: list, web: dict | None = None):
+        files = {"src/app.cpp": app_cpp, **{k if k.startswith("web/") else "web/" + k.lstrip("/"): v
+                                           for k, v in (web or {}).items()}}
+        self.put({"t": "project", "board": board, "files": files, "parts": parts})
+        res = await self.build_run(board, files, parts)
+        if res.get("ok"):
+            res["serial_first_3s"] = await self.wait_vt(3.0)
+            res.update(self.motor_states())
+            if self.sess and self.sess.error:
+                res["session_error"] = self.sess.error
+            faults = self.bus_faults()
+            if faults:
+                res["memory_faults"] = faults
+                self.put({"t": "error", "error": faults["hint"]})   # the user sees what the assistant sees
+        return res
+
+    def _source_line(self, pc: str) -> str | None:
+        """The function (and file:line when the build has debug info) of a program counter, via PlatformIO's
+        arm-none-eabi-addr2line; None when it cannot tell."""
+        import glob
+        import subprocess
+        elf = self.out / "firmware" / "firmware.elf"
+        tools = sorted(glob.glob(str(Path.home() / ".platformio/packages/toolchain-gccarmnoneeabi*/bin/arm-none-eabi-addr2line")))
+        if not elf.exists() or not tools:
+            return None
+        try:
+            out = subprocess.run([tools[-1], "-f", "-C", "-e", str(elf), pc], capture_output=True, text=True,
+                                 timeout=10).stdout.splitlines()
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        func = out[0].strip() if out else ""
+        where = out[1].strip() if len(out) > 1 else ""
+        if func in ("", "??"):
+            return None
+        if func == "vr_app_main()":
+            func = "VR_APP()"
+        path, _, line = where.partition(":")
+        line = line.split()[0] if line else "?"
+        return f"in {func}" + (f" ({Path(path).name}:{line})" if path and line != "?" else "")
+
+    def bus_faults(self) -> dict | None:
+        """Accesses to unmapped memory so far in the running session, with a hint the assistant can act on."""
+        eng = getattr(getattr(self.sess, "run", None), "engine", None)
+        f = eng.bus_faults() if eng and hasattr(eng, "bus_faults") else None
+        if f:
+            where = self._source_line(f["first"]["pc"])
+            if where:
+                f["first"]["source"] = where
+            f["hint"] = (f"the firmware accessed memory where the board has nothing {f['count']} times (first: "
+                         f"{f['first']['access']} at {f['first']['address']}, pc {f['first']['pc']}"
+                         f"{', ' + where if where else ''}): a bad pointer, "
+                         "an index past the end of an array, or a buffer overrun. On the chip this is a bus fault "
+                         "(HardFault) that stops the program.")
+        return f
+
+    async def tool_set_input(self, part: str, input: str, value: float):
+        if not self.sess:
+            return "error: no session running"
+        self.sess.set(part, input, value)
+        return {"serial_next_2s": await self.wait_vt(2.0)}
+
+    async def tool_press(self, pin: str = "", part: str = "", bounce_ms: float = 0):
+        """Presses a button part by name (its active level, as the user's click does) or, for a pin with no
+        part on it, drives the pin low for 0.3 s. A pin that belongs to a button part goes through the part: a
+        bare drive would fight the part's own level, and the press was lost (found by a Sonnet eval agent)."""
+        if not self.sess:
+            return "error: no session running"
+        key = part or pin
+        gpio = getattr(self.sess, "gpio", {}) or {}
+        btn = next((g["name"] for g in gpio.values() if g.get("type") == "button"
+                    and key in (g.get("name"), g.get("pin"))), None)
+        sw = next((g["name"] for g in gpio.values() if g.get("type") in ("joystick", "encoder")   # their switch
+                   and key in (g.get("name"), (g.get("pins") or {}).get("sw"))), None)
+        if btn or sw:
+            b = f"bounce:{float(bounce_ms)}" if btn and bounce_ms else None   # a real switch's contact bounce
+            self.sess.part(btn or sw, 1, b if btn else "press")
+            held = await self.wait_vt(0.3)   # a falling-edge handler prints while the button is still held
+            self.sess.part(btn or sw, 0, b if btn else "press")
+        else:
+            if part:
+                return f"error: no button part named {part!r} (parts: {', '.join(gpio) or 'none'})"
+            self.sess.drive(pin, 0)
+            held = await self.wait_vt(0.3)
+            self.sess.drive(pin, 1)
+        return {"serial_next_1s": held + await self.wait_vt(1.0), **self.motor_states()}   # what the press changed
+
+    async def device_http(self, path: str, method: str = "GET", body: str = "", port: int = 80) -> dict:
+        """A browser's request to the server on the running device (gzip asked and undone); the firmware keeps
+        running while it is answered. {"status", "body", "encoding"} or {"error"}."""
+        import socket
+        from .runner import _http_parts
+        served = getattr(self.sess.run, "served", {}) or {}
+        if port not in served:
+            return {"error": f"the device serves no port {port} (the app starts no web server, or this board has no network)"}
+        box = {}
+
+        def go():
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and "raw" not in box:
+                try:
+                    with socket.create_connection(("127.0.0.1", served[port]), timeout=5) as s:
+                        s.sendall(f"{method} {path} HTTP/1.0\r\nHost: device\r\nAccept-Encoding: gzip\r\n"
+                                  f"Content-Length: {len(body.encode())}\r\n\r\n{body}".encode())
+                        data = b""
+                        while chunk := s.recv(4096):
+                            data += chunk
+                    if data:
+                        box["raw"] = data
+                except OSError:
+                    time.sleep(0.3)
+        th = threading.Thread(target=go, daemon=True)
+        th.start()
+        while th.is_alive():
+            await self.wait_vt(0.1)
+        if "raw" not in box:
+            return {"error": f"no answer to {method} {path} on port {port}"}
+        head, text, enc = _http_parts(box["raw"])
+        return {"status": int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0, "body": text[:4000],
+                **({"encoding": enc} if enc else {})}
+
+    async def tool_http(self, path: str, method: str = "GET", body: str = ""):
+        if not self.sess:
+            return "error: no session running"
+        return await self.device_http(path, method.upper(), body)
+
+    async def tool_mqtt_publish(self, topic: str, payload: str):
+        if not self.sess:
+            return "error: no session running"
+        broker = self.sess.run.services.get("mqtt")
+        if not broker:
+            return "error: no MQTT broker in this session (the app starts no network)"
+        mark = len(broker.messages)
+        self.sess.mqtt(topic, str(payload))
+        lines = await self.wait_vt(1.5)
+        return {"serial_next_1.5s": lines, "device_published": [
+            {"topic": m["topic"], "payload": str(m["payload"])[:200]} for m in broker.messages[mark:] if m["client"] != "user"][-20:]}
+
+    async def tool_mqtt_messages(self, last: int = 20):
+        if not self.sess:
+            return "error: no session running"
+        broker = self.sess.run.services.get("mqtt")
+        if not broker:
+            return "error: no MQTT broker in this session (the app starts no network)"
+        return [{"at_s": round(m["at_s"], 2), "client": m["client"], "topic": m["topic"], "payload": str(m["payload"])[:200]}
+                for m in broker.messages[-int(last):]]
+
+    async def tool_modem_set(self, network: str = "", sim: str = "", csq: int | None = None, drop_flows: bool = False):
+        """The mobile network around the LTE modem: home / roaming / denied / none (coverage lost), the SIM
+        (ready / absent), the signal (AT+CSQ 0..31), drop_flows (the carrier's NAT forgets the open connections)."""
+        if not self.sess:
+            return "error: no session running"
+        if "modem" not in self.sess.run.services:
+            return "error: no LTE modem in this session (the app has no Quectel object)"
+        kw = {k: v for k, v in (("network", network), ("sim", sim)) if v}
+        if csq is not None:
+            kw["csq"] = int(csq)
+        if drop_flows:
+            kw["drop_flows"] = True
+        if not kw:
+            return "error: give network, sim or csq"
+        self.sess.modem(**kw)
+        return {"serial_next_2s": await self.wait_vt(2.0)}
+
+    async def tool_modbus_set(self, table: str, start: int, values: list):
+        if not self.sess:
+            return "error: no session running"
+        mb = self.sess.run.services.get("modbus")
+        if not mb:
+            return "error: no Modbus bus in this session"
+        self.sess.modbus(sorted(mb.devices)[0], table, int(start), values)
+        return {"serial_next_2s": await self.wait_vt(2.0)}
+
+    async def tool_modbus_read(self, table: str, start: int = 0, count: int = 8):
+        if not self.sess:
+            return "error: no session running"
+        mb = self.sess.run.services.get("modbus")
+        if not mb:
+            return "error: no Modbus bus in this session"
+        dev = mb.devices[sorted(mb.devices)[0]]
+        return {str(a): dev.tables[table].get(a) for a in range(int(start), int(start) + int(count))}
+
+    async def tool_read_serial(self, lines: int = 30):
+        if not self.sess:
+            return "error: no session running"
+        return [line for _, line in self.sess.run.uart[-max(1, min(int(lines), 200)):]]

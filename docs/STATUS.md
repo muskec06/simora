@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-4/02-full-regression](steps/phase-4/02-full-regression.md)
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 5/4 (interim report due) finished steps (interim report at 4; phase report at phase end)
 **Last report:** none in the new format (older ones: docs/history/reports-2026-12.md)
 
 ## Phases
@@ -26,9 +26,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-driver-evidence](steps/phase-4/01-driver-evidence.md) | done | 4593076 |
 | [02-full-regression](steps/phase-4/02-full-regression.md) | partial | running |
 | [03-f411re-gps](steps/phase-4/03-f411re-gps.md) | done | 660fdce |
-| [04-haiku-eval](steps/phase-4/04-haiku-eval.md) | partial | round 26 running |
+| [04-haiku-eval](steps/phase-4/04-haiku-eval.md) | done | HASH4 |
 | [05a-split-runner](steps/phase-4/05a-split-runner.md) | done | 118c968 |
-| [05b-split-app](steps/phase-4/05b-split-app.md) | pending | |
+| [05b-split-app](steps/phase-4/05b-split-app.md) | done | HASH4 |
 | [05c-split-live](steps/phase-4/05c-split-live.md) | pending | |
 | [05d-split-page](steps/phase-4/05d-split-page.md) | pending | |
 | [06-phase4-gate](steps/phase-4/06-phase4-gate.md) | pending | |
@@ -59,6 +59,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-4/04-haiku-eval and 05b-split-app — done (HASH4)
+- What exists: docs/evals/2026-12-22-r26.md (12/12); app.py (server), appboards.py, appparts.py (`resolve_parts`),
+  appsession.py (`session_file`, `bus_pins`), bench.py (`Bench`); old names still import from simora.app
+- 34 definitions identical to before; checks/web_page.py passes 4 cases
+- Run: `python3 checks/web_page.py --chrome <chrome>` (pip install playwright; in cloud sessions Chrome is under
+  /opt/pw-browsers/chromium-*/chrome-linux64/chrome)
+- Decision: T-020, no OpenRouter from sessions
+
 ### phase-4/05a-split-runner — done (118c968)
 - What exists: runner.py (Run: time, steps, report), runstart.py (board set-up), runexpect.py (expectations, hints),
   devicehttp.py (HTTP and WebSocket requests), runtext.py (`_describe`), runutil.py (`seconds`, `QUANTUM`)
@@ -71,12 +79,3 @@ States: pending · partial · done · skipped · deferred
 - The scenario pair for the F411RE already existed in Verino and passes; the step file rested on older notes. Cause:
   Renode's 8 MHz UART clock default, not host time (lessons.md, "GPS service")
 - Run: `. scripts/env.sh; python3 checks/gps_pace.py f411`
-
-### phase-4/01-driver-evidence — done (4593076)
-- What exists: checks/driver_evidence.py (`check`, `record`), checks/hwcheck_sim.py --record, spikes/expanders (MCP23008,
-  PCA9555, MCP23S17; BlackPill and ESP32-C3), broken twins for the tm1637, keypad and shift165 checklists
-- Next step will use: `JOBS=3 bash scripts/scenarios.sh <names>`, checks/ci.sh
-- Run: `python3 checks/driver_evidence.py`
-- Decision: a checklist with a failing twin counts as `sim` evidence; report.json `models` now lists model names
-  (it listed part names, which is where the wrong evidence came from)
-- Open: verino-drivers changes are on its branch claude/keen-archimedes-d0jabm, not on its main
