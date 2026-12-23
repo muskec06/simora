@@ -17,7 +17,7 @@ The ESP32-C6 is now a board like the ESP32-C3 for the user: engine, pin sensors,
 | Metric | Value | Previous |
 | --- | --- | --- |
 | Unit tests | 530 passed, 6 skipped | 507 passed, 6 skipped |
-| Scenarios and twins that behave as they must | full run 51282311978 still going |  375 of 375 pairs |
+| Scenarios and twins that behave as they must | 404 of 404 pairs (run 51282311978) | 375 of 375 pairs |
 | Drivers with evidence on the ESP32-C6 | 37 of 39 | 0 |
 | Evaluation tasks (reference passes, broken app fails) | 47 | 45 |
 | Models twin-checked / hardware-compared | 41 of 42 / 0 | 41 of 42 / 0 |
