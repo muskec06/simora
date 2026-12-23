@@ -499,6 +499,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - stm32-data lists the G474's memory twice, one bank first. Parts leave the factory with DBANK = 1, so the import takes the
   two-bank layout; with one bank a page erase in bank 2 cleared bank 1 and nothing complained (settings-stress found it).
 - G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.
+  Verino's pin solver offered PA4 all the same until 6/07: a checklist with three analog inputs (ntc-stick) found it, examples with one did not.
 
 ## i.MX RT1064 ADC (2026-12-23, 6/06c)
 

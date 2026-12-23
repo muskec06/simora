@@ -1,0 +1,31 @@
+# 6/04c: touch panel calibrated by three touches (c071); twin that must fail: the pen lands beside the point. Build first: scripts/scenarios.sh touch
+board:
+  name: nucleo-c071rb-touch
+  engine: renode
+  platform: stm32:STM32C071RB
+  uart: usart2
+  systick_hz: 48000000
+  parts:
+    - {name: pen, model: xpt2046, bus: spi1, cs: PA4, lines: {penirq: PB1}}
+firmware: ../.pio/build/nucleo_c071rb/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'TOUCH TARGET 1', within: 2s}
+  - set: {pen: {pen: "10,10"}}
+  - expect: {uart: 'RAW (669|670|671|672|673|674|675) (3421|3422|3423|3424|3425|3426|3427)', within: 500ms}   # 10 %, 10 % of the screen: plate shares x 4096
+  - set: {pen: {pen: ""}}
+  - expect: {uart: 'TOUCH TARGET 2', within: 500ms}
+  - set: {pen: {pen: "90,50"}}
+  - expect: {uart: 'RAW (3421|3422|3423|3424|3425|3426|3427) (2045|2046|2047|2048|2049|2050|2051)', within: 500ms}   # 90 %, 50 % of the screen: plate shares x 4096
+  - set: {pen: {pen: ""}}
+  - expect: {uart: 'TOUCH TARGET 3', within: 500ms}
+  - set: {pen: {pen: "50,90"}}
+  - expect: {uart: 'RAW (2045|2046|2047|2048|2049|2050|2051) (669|670|671|672|673|674|675)', within: 500ms}   # 50 %, 90 % of the screen: plate shares x 4096
+  - set: {pen: {pen: ""}}
+  - expect: {uart: 'CALIBRATED', within: 500ms}
+  - set: {pen: {pen: "30,75"}}   # not where the screen was touched
+  - expect: {uart: 'AT (59|60|61) (239|240|241), 5[0-9]{2} ohm', within: 500ms}
+  - set: {pen: {pen: ""}}
+  - expect: {uart: 'LIFTED', within: 500ms}
+  - set: {pen: {contact_ohm: 30000, pen: "50,50"}}     # too light for PENIRQ (21 kilohms)
+  - expect: {uart: 'AT ', within: 300ms, absent: true}

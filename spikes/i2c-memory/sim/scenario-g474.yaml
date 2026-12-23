@@ -1,0 +1,25 @@
+# 24LC256 EEPROM and MB85RC256V FRAM on i2c1: write cycles, a restart, write protection. Build first: pio run -e nucleo_g474re
+# 100 bytes from 0020h touch three pages (32 + 64 + 4 bytes): three write cycles of 5 ms (DS20001203Y, TWC); the FRAM
+# needs less than one cycle.
+board:
+  name: nucleo-g474re-i2c-memory
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: fram, model: mb85rc256v, bus: i2c1, address: 0x51}
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'EEPROM boot 1', within: 3s}
+  - expect: {i2c: {device: eeprom, write: [0x7F, 0xF8, 0x4F, 0x4E, 0x52, 0x56, 0x01, 0x00, 0x00, 0x00]}}
+  - expect: {uart: 'EEPROM 100 bytes 1[5-9] ms ok', within: 1s, new: false}
+  - expect: {uart: 'FRAM 100 bytes [0-4] ms ok', within: 1s, new: false}
+  - expect: {uart: 'EEPROM boot 2', within: 3s}
+  - expect: {uart: 'SAVE \d+ ok', within: 2s}
+  - set: {eeprom: {wp: 1}}
+  - expect: {uart: 'SAVE \d+ lost', within: 2s}
+  - set: {eeprom: {wp: 0}}
+  - expect: {uart: 'SAVE \d+ ok', within: 2s}

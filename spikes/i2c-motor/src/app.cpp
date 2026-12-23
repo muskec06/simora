@@ -13,6 +13,9 @@ constexpr vr::PinId kFault = 27;
 #elif defined(VR_BACKEND_NRF52)
 constexpr vr::I2cBus kI2c{0, 26, 27};   // TWIM0: SDA P0.26, SCL P0.27
 constexpr vr::PinId kFault = 1 * 32 + 10;   // P1.10
+#elif defined(STM32G4xx)
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 9, 1 * 16 + 8};   // PB9 SDA, PB8 SCL (I2C1 has no SCL on PB6 here)
+constexpr vr::PinId kFault = 1 * 16 + 1;                // PB1
 #else
 constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
 constexpr vr::PinId kFault = 1 * 16 + 1;                // PB1

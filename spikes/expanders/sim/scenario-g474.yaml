@@ -1,0 +1,27 @@
+# MCP23008, PCA9555 and MCP23S17: button on pin 1, lamp on pin 0 of each. Build first: pio run -e nucleo_g474re
+board:
+  name: nucleo-g474re-expanders
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+  parts:
+    - {name: small, model: mcp23008, bus: i2c1, address: 0x20}
+    - {name: wide, model: pca9555, bus: i2c1, address: 0x21}
+    - {name: fast, model: mcp23s17, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'MCP23S17 up', within: 3s}
+  - at: 3s
+    set: {small: {gp: 0xFD}}                               # pin 1 to GND
+  - expect: {uart: 'MCP23008 down', within: 500ms}
+  - expect: {i2c: {device: small, write: [0x0A, 0x01]}, within: 500ms}            # OLAT: lamp on
+  - set: {wide: {port0: 0xFD}}
+  - expect: {uart: 'PCA9555 down', within: 500ms}
+  - expect: {i2c: {device: wide, write: [0x02, 0x01, 0x00]}, within: 500ms}       # output port 0
+  - set: {fast: {gpa: 0xFD}}
+  - expect: {uart: 'MCP23S17 down', within: 500ms}
+  - expect: {spi: {device: fast, write: [0x40, 0x14, 0x01, 0x00]}, within: 500ms}   # OLATA/B
+  - set: {small: {gp: 0xFF}}
+  - expect: {uart: 'MCP23008 up', within: 500ms}

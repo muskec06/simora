@@ -1,6 +1,6 @@
 {
  "board": "esp32c3",
- "also": ["esp32c6", "nrf52840_dk"],
+ "also": ["esp32c6", "nrf52840_dk", "nucleo_g474re", "nucleo_c071rb"],
  "app_file": "spikes/ntc-stick/src/app.cpp",
  "parts": [
   {

@@ -16,6 +16,8 @@ constexpr vr::I2cBus kI2c{0, 21, 22};
 constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1
 #elif defined(VR_BACKEND_NRF52)
 constexpr vr::I2cBus kI2c{0, 26, 27};   // TWIM0: SDA P0.26, SCL P0.27
+#elif defined(STM32G4xx)
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 9, 1 * 16 + 8};   // PB9 SDA, PB8 SCL (I2C1 has no SCL on PB6 here)
 #else
 constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
 #endif

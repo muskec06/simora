@@ -20,6 +20,9 @@ constexpr vr::PinId kInt1 = 3;           // GPIO1_IO03
 #elif defined(VR_BACKEND_NRF52)
 constexpr vr::I2cBus kI2c{0, 26, 27};   // TWIM0: SDA P0.26, SCL P0.27
 constexpr vr::PinId kInt1 = 1 * 32 + 3;   // P1.03
+#elif defined(STM32G4xx)
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 9, 1 * 16 + 8};   // PB9 SDA, PB8 SCL (I2C1 has no SCL on PB6 here)
+constexpr vr::PinId kInt1 = 3;                           // PA3 (EXTI line 3, port A: Renode only models port A)
 #else
 constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
 constexpr vr::PinId kInt1 = 3;                           // PA3 (EXTI line 3, port A: Renode only models port A)

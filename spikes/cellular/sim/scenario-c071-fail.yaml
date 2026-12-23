@@ -1,0 +1,24 @@
+# Twin that must FAIL: the broken firmware never reconnects after the network comes back.
+# Build first: pio run -e nucleo_c071rb_broken (in spikes/cellular)
+board:
+  name: nucleo-c071rb-cellular
+  engine: renode
+  platform: stm32:STM32C071RB
+  uart: usart2
+  systick_hz: 48000000
+firmware: ../.pio/build/nucleo_c071rb_broken/firmware.elf
+timeout: 40s
+services:
+  http:
+    routes:
+      - {method: GET, path: /ping, body: "pong\n"}
+  modem: {uart: 1, family: eg91xn, apn: internet, register_s: 2}
+steps:
+  - expect: {uart: 'online, csq 20', within: 8s}
+  - expect: {uart: 'reply 1: HTTP/1\.\d 200', within: 5s}
+  - expect: {modem: {sent: '^AT\+QIRD=0,'}, new: false}
+  - modem: {network: none}
+  - expect: {uart: 'network lost, reconnecting', within: 5s}
+  - modem: {network: home}
+  - expect: {uart: 'online, csq 20', within: 10s}
+  - expect: {uart: 'reply \d+: HTTP/1\.\d 200', within: 5s}

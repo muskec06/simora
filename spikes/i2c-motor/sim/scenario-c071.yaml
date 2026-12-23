@@ -1,0 +1,25 @@
+# 6/04d: a DRV8830 motor driver, speed and stall (c071). Build first: scripts/scenarios.sh i2c-motor
+board:
+  name: nucleo-c071rb-i2c-motor
+  engine: renode
+  platform: stm32:STM32C071RB
+  uart: usart2
+  systick_hz: 48000000
+  parts:
+    - {name: drive, model: drv8830, bus: i2c1, address: 0x60, lines: {faultn: PB1}}
+firmware: ../.pio/build/nucleo_c071rb/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'FORWARD', within: 2s}
+  - expect: {motor: {device: drive, rpm: [195, 201], mode: forward}, within: 900ms}   # 200 rpm at 5 V x 4.98 V (VSET 3Eh)
+  - expect: {uart: 'BRAKE', within: 2300ms}
+  - expect: {motor: {device: drive, rpm: [0, 3], mode: brake}, within: 590ms}
+  - expect: {uart: 'REVERSE', within: 700ms}
+  - expect: {motor: {device: drive, rpm: [-82, -77], mode: reverse}, within: 750ms}    # 2.01 V (VSET 19h)
+  - expect: {uart: 'FORWARD', within: 1500ms}
+  - set: {drive: {load: 1}}        # the shaft is held: 0.91 A, the limit, and after 275 ms the fault
+  - expect: {uart: 'FAULT current 1 short 0 hot 0 supply 0', within: 600ms}
+  - expect: {motor: {device: drive, rpm: [0, 1], mode: coast}, within: 290ms}
+  - set: {drive: {load: 0}}
+  - expect: {uart: 'RETRY', within: 500ms}
+  - expect: {motor: {device: drive, rpm: [195, 201], mode: forward}, within: 900ms}

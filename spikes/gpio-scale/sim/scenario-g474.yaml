@@ -1,0 +1,21 @@
+# HX711: PD_SCK PA4, DOUT PA5. Build first: pio run -e nucleo_g474re
+# Codes from the model's formula (models/hx711.py): 2.5 kg of a 5 kg, 1.0 mV/V cell at gain 128 reads
+# 0.5e-3 x 2 x 128 x 2^23 = 1073741.8 -> 1073742, at gain 64 536871; -0.4 kg reads -171799.
+board:
+  name: nucleo-g474re-gpio-scale
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+  parts:
+    - {name: scale, model: hx711, bus: pin, pins: {sck: PA4, dout: PA5}}
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'RAW 0$', within: 1s}
+  - set: {scale: {load_kg: 2.5}}
+  - expect: {uart: 'RAW 1073742', within: 300ms}
+  - expect: {uart: 'LOAD 2500 g', within: 300ms}
+  - expect: {uart: 'RAW64 536871', within: 2s}   # every tenth read: 27 pulses, then 400 ms to settle
+  - set: {scale: {load_kg: -0.4}}
+  - expect: {uart: 'RAW -171799', within: 700ms}   # back to gain 128: settles again

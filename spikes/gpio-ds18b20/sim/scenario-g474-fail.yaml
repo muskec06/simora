@@ -1,0 +1,17 @@
+# Twin that must FAIL at step 4 (the reading is -10.06, never -10.25).
+# DS18B20 on PA4 (1-Wire). Build first: pio run -e nucleo_g474re
+board:
+  name: nucleo-g474re-gpio-ds18b20
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ROM 285a1c4e00000057', within: 3s}           # the model's ROM, CRC included
+  - expect: {uart: 'DS18B20 23.50', within: 3s}
+  - set: {probe: {temperature_c: -10.0625}}
+  - expect: {uart: 'DS18B20 -10.25', within: 3s}
