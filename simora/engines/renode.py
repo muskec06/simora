@@ -22,6 +22,7 @@ ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
 NRF_SERIAL = Path(__file__).with_name("NrfSerial.cs")
+NRF_UART = Path(__file__).with_name("NrfUart.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
@@ -258,6 +259,7 @@ class Renode:
         nrf = name == "nrf52840.repl"
         if nrf:
             self._include(NRF_SERIAL)
+            self._include(NRF_UART)
             self._include(NRF_POWER)
         self._machine(platform, exe)
         if nrf:
@@ -398,7 +400,8 @@ class Renode:
             self.cmd(self._can_attach)
         self._serials = []
         for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
-            kind = "lpuart" if board["uart"].startswith("lpuart") else "usart"   # i.MX RT: LPUARTn
+            # i.MX RT: LPUARTn; nRF52: uart0 and uart1 (STM32 counts from 1)
+            kind = "lpuart" if board["uart"].startswith("lpuart") else "uart" if board["uart"] in ("uart0", "uart1") else "usart"
             if f"{kind}{n}" == board["uart"]:
                 raise EngineError(f"{kind}{n} is the console (board.uart): put the service on another UART")
             self._serials.append((f"{kind}{n}", link))
@@ -853,12 +856,10 @@ def platform_copy(text: str, name: str, board: dict) -> str:
             lines.append(line)
         text = "\n".join(lines) + "\n"
     if name == "nrf52840.repl":
-        # The SVD download goes (no network here), and the FICR tags (Simora's model below). A UART unit is either the plain UART or the
-        # one with DMA (UARTE) in Renode, both on the chip: UART0 plain (the console), UART1 with DMA.
+        # The SVD download goes (no network here), and the FICR tags (Simora's model below).
         text = re.sub(r"(?m)^sysbus:\n\s+init:\n(?:[ \t]+\S.*\n)*", "", text)
-        text = re.sub(r"(uart0: UART\.NRF52840_UART @ sysbus 0x40002000\s+easyDMA: )true", r"\1false", text)
-        # Simora's serial units (I2C and SPI, with and without DMA), POWER with CLOCK, flash controller, FICR and UICR
-        text = re.sub(r"(?m)^(twi[01]|spi2|clock): .*\n(?:[ \t]+\S.*\n)*", "", text)
+        # Simora's serial units (UART, I2C and SPI, with and without DMA), POWER with CLOCK, flash controller, FICR and UICR
+        text = re.sub(r"(?m)^(uart[01]|twi[01]|spi2|clock): .*\n(?:[ \t]+\S.*\n)*", "", text)
         text += NRF52840_UNITS
     if name == "stm32f103.repl":
         # The platform downloads an SVD file at start-up (no network here) and only tags RCC_CR: Simora's RCC
@@ -895,6 +896,8 @@ NRF52840_UNITS = "\n" + "".join(
     for n, unit, at, irq, opts in ((0, "i2c0", 0x40003000, 3, "twi: true"), (1, "i2c1", 0x40004000, 4, "twi: true"),
                                    (2, "serial2", 0x40023000, 35, "twi: false"),
                                    (3, "serial3", 0x4002F000, 47, "twi: false\n    fast: true"))) + (
+    "uart0: UART.SimoraNrfUart @ sysbus 0x40002000\n    -> nvic@2\n\n"
+    "uart1: UART.SimoraNrfUart @ sysbus 0x40028000\n    plain: false\n    -> nvic@40\n\n"
     "clock: Miscellaneous.SimoraNrfPower @ sysbus 0x40000000\n    -> nvic@0\n\n"
     "nvmc: Miscellaneous.SimoraNrfNvmc @ sysbus 0x4001E000\n\n"
     "ficr: Miscellaneous.SimoraNrfInfo @ sysbus 0x10000000\n")

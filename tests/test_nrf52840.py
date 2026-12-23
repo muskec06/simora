@@ -44,8 +44,9 @@ sysbus:
         Tag <0x10000000, 0x10000FFF> "FICR"
 """, "nrf52840.repl", {})
     assert "http" not in text and "sysbus:" not in text and "Tag" not in text      # nothing is downloaded
-    assert "0x40002000\n    easyDMA: false" in text and "0x40028000\n    easyDMA: true" in text
-    for own in ("NRF52840_I2C", "NRF52840_SPI", "NRF_CLOCK"):                      # Simora's models in their place
+    assert "uart0: UART.SimoraNrfUart @ sysbus 0x40002000\n    -> nvic@2" in text
+    assert "uart1: UART.SimoraNrfUart @ sysbus 0x40028000\n    plain: false\n    -> nvic@40" in text   # UARTE1 has no UART
+    for own in ("NRF52840_UART", "NRF52840_I2C", "NRF52840_SPI", "NRF_CLOCK"):                      # Simora's models in their place
         assert own not in text
     units = re.findall(r"(\w+): I2C\.SimoraNrfSerial @ sysbus (\w+)\n    spi: (\w+)\n(?:    \w+: \w+\n)+    -> nvic@(\d+)", text)
     assert units == [("i2c0", "0x40003000", "spi0", "3"), ("i2c1", "0x40004000", "spi1", "4"),

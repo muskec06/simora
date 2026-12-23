@@ -64,3 +64,12 @@
 - Run: `bash scripts/scenarios.sh touch`
 - Decision: the pen is given in percent of the screen, so it fits any display; the panel's plate values are assumed
 - Open: the CI of verino-drivers starts no jobs (since 2026-12-05 at least): its checks run only by hand
+
+### phase-6/04d-motor-driver — done (dfe4b60)
+- What exists: verino-drivers `drv8830` (`drive_mv`, `faults()`; d1fbe85), models/drv8830.py (`motor_state()`: rpm, mode, amps,
+  fault), scenario check `expect: {motor: …}` (runexpect.py), `_chip_motors` (live.py), page `chipMotors`, spikes/i2c-motor
+  (7 boards), task belt-jam
+- Next step will use: spikes/i2c-motor/platformio.ini as the pattern for one more board env
+- Run: `bash scripts/scenarios.sh i2c-motor`
+- Decision: a chip that drives a motor owns the motor (`motor_state()` of its model); motor values are assumed
+- Open: TMC2209 not done; the drivers' CI still starts no jobs

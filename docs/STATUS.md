@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) (needs a push to verino; without it 06); phase-5/03 as soon as a board is there
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md); phase-5/03 as soon as a board is there
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim-3.md
 
 ## Phases
@@ -42,7 +42,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
 | [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | f88a96f |
 | [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
-| [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | pending | needs a push to verino |
+| [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | done | HASH |
 | [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
@@ -62,6 +62,7 @@ States: pending · partial · done · skipped · deferred
 | --- | --- |
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
+| verino branch `claude/nrf52840-backend` into its main (05c) | owner's word |
 | QEMU bug reports in docs/upstream/ | owner files them |
 | S2-04 prices, S3-06 accounts, S3-07 launch, T-007 name check | owner: publishing decision |
 
@@ -71,6 +72,14 @@ States: pending · partial · done · skipped · deferred
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-6/05c-nrf52840-backend — done (HASH)
+- What exists: verino branch `claude/nrf52840-backend` (src/backends/nrf52.cpp, chipdata/nordic, seven examples with `nrf52840_dk` and
+  scenario pairs, change note 0022), simora/engines/NrfUart.cs (`SimoraNrfUart`), GPS and other serial services on `uart1`
+- Next step will use: environment `nrf52840_dk`, console `uart0`, TIMER4 and RTC2 taken by Verino, `NRF52840_UNITS` for new models
+- Run: in verino/examples/weather `pio run -e nrf52840_dk`, then `python3 -m simora run ../verino/examples/weather/sim/scenario-nrf52840.yaml`
+- Open: the owner merges the branch into verino's main; only then can Simora's own spikes get the board (CI uses verino main);
+  verino's CI starts no jobs; receive overrun and PPI not measured
 
 ### phase-6/05b-nrf52840-models — done (ff08cc9)
 - What exists: simora/engines/NrfSerial.cs (`SimoraNrfSerial`: TWI, TWIM, SPI, SPIM by ENABLE), NrfPower.cs (`SimoraNrfPower`,
@@ -87,12 +96,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
 - Decision: T-024 (units with DMA)
 - Open: UART reception and PPI not measured; the spike is not in scripts/scenarios.sh (no PlatformIO project)
-
-### phase-6/04d-motor-driver — done (dfe4b60)
-- What exists: verino-drivers `drv8830` (`drive_mv`, `faults()`; d1fbe85), models/drv8830.py (`motor_state()`: rpm, mode, amps,
-  fault), scenario check `expect: {motor: …}` (runexpect.py), `_chip_motors` (live.py), page `chipMotors`, spikes/i2c-motor
-  (7 boards), task belt-jam
-- Next step will use: spikes/i2c-motor/platformio.ini as the pattern for one more board env
-- Run: `bash scripts/scenarios.sh i2c-motor`
-- Decision: a chip that drives a motor owns the motor (`motor_state()` of its model); motor values are assumed
-- Open: TMC2209 not done; the drivers' CI still starts no jobs
