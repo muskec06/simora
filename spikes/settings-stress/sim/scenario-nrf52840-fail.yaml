@@ -1,0 +1,11 @@
+# Fails on purpose (the twin of scenario-nrf52840.yaml): the stress count is one too high, at step 2.
+board:
+  name: nrf52840-settings-stress
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3001', within: 55s, new: false}

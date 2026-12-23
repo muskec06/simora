@@ -10,6 +10,9 @@ constexpr vr::PinId kFault = 3;
 #elif defined(ESP_PLATFORM)
 constexpr vr::I2cBus kI2c{0, 21, 22};
 constexpr vr::PinId kFault = 27;
+#elif defined(VR_BACKEND_NRF52)
+constexpr vr::I2cBus kI2c{0, 26, 27};   // TWIM0: SDA P0.26, SCL P0.27
+constexpr vr::PinId kFault = 1 * 32 + 10;   // P1.10
 #else
 constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // PB7 SDA, PB6 SCL
 constexpr vr::PinId kFault = 1 * 16 + 1;                // PB1

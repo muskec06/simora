@@ -1,0 +1,16 @@
+# Twin that must FAIL at step 4 (two 40 x 40 squares light 3200 pixels, never 3201).
+# ST7789 240 x 240 on spi3, CS P1.12, D/C P1.11. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-spi-tft
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: tft, model: st7789, bus: spi3, cs: P1.12, dc: P1.11}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 3201, max: 3201}}, within: 0.5s}

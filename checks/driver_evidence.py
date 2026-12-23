@@ -9,7 +9,8 @@ models/, and the entry is one of
 
     python3 checks/driver_evidence.py                                             # check
     python3 checks/driver_evidence.py record DRIVER[,DRIVER] SCENARIO.yaml ...    # run each with its twin, record
-    python3 checks/driver_evidence.py record-all [SPIKE ...]   # every pair of the spikes that already are evidence
+    python3 checks/driver_evidence.py record-all [--board nrf52840] [SPIKE ...]   # every pair of the spikes that already
+                                     # are evidence; with --board only the scenarios named scenario-<board>.yaml
     python3 checks/driver_evidence.py matrix                   # which chip families each driver has run on
 record-all needs the firmware built (scripts/scenarios.sh <spike>). The matrix asks for an Xtensa ESP32, a RISC-V
 ESP32, an STM32F4 and two more STM32 families per driver; checks/driver_gaps.yaml holds the reason for each gap.
@@ -138,7 +139,7 @@ def models_of(sc: Path) -> list:
     return sorted({p["model"] for p in yaml.safe_load(sc.read_text())["board"].get("parts") or [] if p.get("model")})
 
 
-def record_all(names: list) -> int:
+def record_all(names: list, board: str | None = None) -> int:
     """Runs every scenario pair of the spikes that are evidence already, and records it for the drivers with
     evidence there on the same device models."""
     users = {}   # spike -> {driver: the sets of models its evidence there has}
@@ -153,9 +154,13 @@ def record_all(names: list) -> int:
         for sc in sorted((ROOT / "spikes" / n / "sim").glob("scenario*.yaml")):
             if sc.stem.endswith("-fail") or not sc.with_name(sc.stem + "-fail.yaml").exists():
                 continue
+            if board and sc.stem != f"scenario-{board}":
+                continue
             drivers = [d for d, sets in users[n].items() if models_of(sc) in sets]
             if drivers:
                 jobs.append((drivers, sc))
+    if not jobs:
+        sys.exit(f"nothing to run for board {board}")
     failed = 0
     with ThreadPoolExecutor(3) as pool:
         for (d, sc), r in zip(jobs, pool.map(lambda j: pair(j[1]), jobs)):
@@ -186,7 +191,10 @@ def main() -> int:
     if sys.argv[1:2] == ["record"]:
         return record_scenarios(sys.argv[2].split(","), sys.argv[3:])
     if sys.argv[1:2] == ["record-all"]:
-        return record_all(sys.argv[2:])
+        args = sys.argv[2:]
+        if args[:1] == ["--board"]:
+            return record_all(args[2:], args[1])
+        return record_all(args)
     if sys.argv[1:2] == ["matrix"]:
         return show_matrix()
     problems = check(DRIVERS, VERINO)

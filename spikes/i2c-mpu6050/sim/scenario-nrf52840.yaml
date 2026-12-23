@@ -1,0 +1,16 @@
+# MPU-6050 at 0x69 on i2c0. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-i2c-mpu6050
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: imu, model: mpu6050, bus: i2c0, address: 0x69, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 100, gy_dps: 0, gz_dps: -20, temperature_c: 25}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'MPU 0 500 1000 100000 0 -20000 25.0', within: 3s}
+  - at: 4s
+    set: {imu: {az_mg: -250, gx_dps: -50}}
+  - expect: {uart: 'MPU 0 500 -250 -50000 0 -20000 25.0', within: 2s}
+  - expect: {uart: 'MPU 0 500 -250 -50000 0 -20000 25.0', within: 1s, new: false}

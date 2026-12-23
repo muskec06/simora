@@ -22,6 +22,9 @@ constexpr vr::PinId kCs = 10, kDc = 2;
 #elif defined(ESP_PLATFORM)
 constexpr vr::SpiBus kSpi{3, 18, 23, vr::kNoPin};
 constexpr vr::PinId kCs = 5, kDc = 2;
+#elif defined(VR_BACKEND_NRF52)
+constexpr vr::SpiBus kSpi{3, 1 * 32 + 15, 1 * 32 + 13, vr::kNoPin};   // SPIM3: SCK P1.15, MOSI P1.13
+constexpr vr::PinId kCs = 1 * 32 + 12, kDc = 1 * 32 + 11;   // P1.12, P1.11
 #else
 constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, vr::kNoPin};   // SPI1: SCK PA5, MOSI PA7
 constexpr vr::PinId kCs = 0 * 16 + 4, kDc = 1 * 16 + 0;               // PA4, PB0

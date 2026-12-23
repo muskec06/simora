@@ -1,0 +1,13 @@
+# Twin that must FAIL at step 1: it expects the early read to get a result. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-sht4x-early
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: rh, model: sht4x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'EARLY \d+', within: 2s}
+  - expect: {uart: 'LATE 23.5', within: 1s}

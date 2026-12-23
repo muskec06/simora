@@ -1,0 +1,22 @@
+# MAX31855 and MAX6675 on spi3. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-spi-thermo
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: tc, model: max31855, bus: spi3, cs: P1.12, set: {thermocouple_c: 123.25, internal_c: 25.5}}
+    - {name: kt, model: max6675, bus: spi3, cs: P1.11, set: {thermocouple_c: 300.25}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 9s
+steps:
+  - expect: {uart: 'TC 123.25 C int 25.50 C', within: 3s}
+  - expect: {uart: 'K 300.25 C', within: 1s, new: false}
+  - at: 3s
+    set: {tc: {thermocouple_c: -20.5, internal_c: 30.0}, kt: {thermocouple_c: 1000.0}}
+  - expect: {uart: 'TC -20.50 C int 30.00 C', within: 2s}
+  - expect: {uart: 'K 1000.00 C', within: 1s, new: false}
+  - at: 6s
+    set: {tc: {fault: 4}, kt: {open: 1}}
+  - expect: {uart: 'TC fault 4', within: 2s}
+  - expect: {uart: 'K open', within: 1s, new: false}

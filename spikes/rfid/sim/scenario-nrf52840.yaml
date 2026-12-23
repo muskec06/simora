@@ -1,0 +1,20 @@
+# 6/04b: RFID reader with a 4 and a 7 byte card (nrf52840). Build first: scripts/scenarios.sh rfid
+board:
+  name: nrf52840-rfid
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: reader, model: mfrc522, bus: spi3, cs: P1.12}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'RFID ready 92', within: 2s}
+  - expect: {uart: 'NO CARD after 1[0-9]{3} us', within: 500ms, new: false}   # the reader's timer: 1 ms after the request
+  - set: {reader: {card: "04A1B2C3"}}                # a MIFARE Classic 1K
+  - expect: {uart: 'CARD 04A1B2C3 atqa 0004 sak 08', within: 500ms}
+  - expect: {spi: {device: reader, write: [0x12, 0x50, 0x00, 0x57, 0xCD]}, within: 500ms}   # HLTA with its CRC_A
+  - set: {reader: {card: ""}}
+  - expect: {uart: 'GONE', within: 500ms}
+  - set: {reader: {card: "04112233445566"}}          # an NTAG21x: two cascade levels
+  - expect: {uart: 'CARD 04112233445566 atqa 0044 sak 00', within: 500ms}

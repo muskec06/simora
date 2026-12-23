@@ -14,6 +14,10 @@ constexpr vr::PinId kCs = 10;
 constexpr vr::I2cBus kI2c{0, 21, 22};
 constexpr vr::SpiBus kSpi{3, 18, 23, 19};   // VSPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19
 constexpr vr::PinId kCs = 5;
+#elif defined(VR_BACKEND_NRF52)
+constexpr vr::I2cBus kI2c{0, 26, 27};   // TWIM0: SDA P0.26, SCL P0.27
+constexpr vr::SpiBus kSpi{3, 1 * 32 + 15, 1 * 32 + 13, 1 * 32 + 14};   // SPIM3: SCK P1.15, MOSI P1.13, MISO P1.14
+constexpr vr::PinId kCs = 1 * 32 + 12;   // P1.12
 #else
 constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};          // PB7 SDA, PB6 SCL
 constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};   // PA5 SCK, PA7 MOSI, PA6 MISO
