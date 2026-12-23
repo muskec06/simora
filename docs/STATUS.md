@@ -76,6 +76,7 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: pins.c modes (a letter per sensor in `part_on_input`), `pin_sensors(board)`
 - Run: `bash scripts/scenarios.sh gpio-dht gpio-ds18b20 gpio-sonar cellular`
 - Decision: HX711 and 74HC165 are refused on the C6 (docs/limits.md); keypad, multiplexer, TM1637 moved to 03c
+- Open: gpio-dht/scenario-esp32s3 (QEMU, not touched here) failed once locally, the DHT22 read at 2.1 s gave "none"; 24 repeats passed, cause unknown
 
 ### phase-6/03a-esp32c6-engine — done (582ee05)
 - What exists: simora/engines/espemu.py (`EspEmu`, `claims()`), board fields `engine: esp-emu`, `machine: esp32c6`,
