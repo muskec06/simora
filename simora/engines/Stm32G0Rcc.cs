@@ -9,6 +9,9 @@
 // enabled: CR HSIRDY = HSION, HSERDY = HSEON, PLLRDY = PLLON; CFGR SWS follows SW; BDCR LSERDY = LSEON; CSR
 // LSIRDY = LSION. CSR's reset flags read PWRRSTF + PINRSTF after power-on; RMVF clears them.
 // Not modelled: clock security, the MCO, interrupts (CIER/CIFR/CICR), peripheral resets (xRSTR do nothing).
+//
+// STM32C0 (`c0: true`, RM0490 chapter 6): the same map without PLLCFGR, HSI48 with a divider in CR (reset / 4), CSR1 (LSE, RTC)
+// and CSR2 (LSI, reset flags) at the offsets of BDCR and CSR. The divider is kept, not applied: clocks come from the platform.
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
 
@@ -16,8 +19,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class SimoraStm32G0Rcc : IDoubleWordPeripheral, IKnownSize
     {
-        public SimoraStm32G0Rcc(IMachine machine)
+        public SimoraStm32G0Rcc(IMachine machine, bool c0 = false)
         {
+            this.c0 = c0;
             Reset();
         }
 
@@ -26,6 +30,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Reset()
         {
             regs = new uint[0x100];
+            if(c0)
+            {
+                regs[Cr / 4] = 0x00001540;                 // HSION, HSIRDY, HSIDIV / 4 (12 MHz), HSIKERDIV / 3
+                regs[Csr / 4] = (1u << 27) | (1u << 26);   // CSR2: PWRRSTF, PINRSTF
+                return;
+            }
             regs[Cr / 4] = 0x00000500;       // HSION, HSIRDY
             regs[Icscr / 4] = 0x00000040;
             regs[Pllcfgr / 4] = 0x00001000;  // PLLN = 16
@@ -42,8 +52,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
                 case Cr:
-                    v &= ~((1u << 10) | (1u << 17) | (1u << 25));
-                    v |= ((v >> 8) & 1) << 10 | ((v >> 16) & 1) << 17 | ((v >> 24) & 1) << 25;
+                    v &= ~((1u << 10) | (1u << 17) | (c0 ? 1u << 23 : 1u << 25));
+                    v |= ((v >> 8) & 1) << 10 | ((v >> 16) & 1) << 17
+                         | (c0 ? ((v >> 22) & 1) << 23 : ((v >> 24) & 1) << 25);   // C0: HSIUSB48RDY, G0: PLLRDY
                     break;
                 case Cfgr:
                     v = (v & ~(7u << 3)) | (v & 7) << 3;
@@ -73,6 +84,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             regs[offset / 4] = value;
         }
 
+        private readonly bool c0;
         private uint[] regs;
         private const long Cr = 0x00, Icscr = 0x04, Cfgr = 0x08, Pllcfgr = 0x0C, Bdcr = 0x5C, Csr = 0x60;
     }

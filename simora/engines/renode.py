@@ -233,6 +233,7 @@ class Renode:
         if family:   # Simora's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC, STM32_I2C),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
+                       "c0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "g4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
@@ -246,7 +247,7 @@ class Renode:
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
             platform.write_text(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board))
-            self.adc = family in ("f4", "f1", "l4", "g0", "g4")
+            self.adc = family in ("f4", "f1", "l4", "g0", "g4", "c0")
             self.family = family
         elif name in HAND_FILES or name == "nrf52840.repl" or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
@@ -395,6 +396,8 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         elif getattr(self, "family", None) in ("l4", "g0", "g4"):   # RM0351, RM0444, RM0440: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
+        elif getattr(self, "family", None) == "c0":   # stm32c0xx_ll_adc.h: VREFINT_CAL at 0x1FFF756A, VDDA = 3.0 V
+            self.cmd(f"sysbus WriteWord 0x1FFF756A {round(VREFINT_V / 3.0 * 4095)}")
         self.uart_name = board["uart"]
         self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
@@ -940,6 +943,9 @@ L4_ADC = {"PA0": 5, "PA1": 6, "PA2": 7, "PA3": 8, "PA4": 9, "PA5": 10, "PA6": 11
 # G4 (STM32G474) ADC1 inputs, from stm32-data's pin list (PA4-PA7 are on ADC2, which is not modelled).
 G4_ADC = {"PA0": 1, "PA1": 2, "PA2": 3, "PA3": 4, "PB0": 15, "PB1": 12, "PB11": 14, "PB12": 11, "PB14": 5,
           "PC0": 6, "PC1": 7, "PC2": 8, "PC3": 9, "PF0": 10}
+# C0 (STM32C071) ADC1 inputs, from stm32-data's pin list.
+C0_ADC = {**{f"PA{n}": n for n in range(9)}, "PA13": 13, "PA14": 14, "PB0": 17, "PB1": 18, "PB2": 19, "PB10": 20, "PB11": 21,
+          "PB12": 22, "PC4": 11, "PC5": 12}
 
 
 # i.MX RT1062/1064 pad to FlexPWM output: GPIO<n>_IO<bit> -> (module, submodule, "A"|"B"). Source: Teensy 4 core,
@@ -970,11 +976,13 @@ NRF52_AIN = {2: 0, 3: 1, 4: 2, 5: 3, 28: 4, 29: 5, 30: 6, 31: 7}
 
 
 def adc_channel(pin: str, family: str = "f4"):
-    """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC; G4: G4_ADC."""
+    """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC; G4: G4_ADC; C0: C0_ADC."""
     if family == "l4":
         return L4_ADC.get(pin)
     if family == "g4":
         return G4_ADC.get(pin)
+    if family == "c0":
+        return C0_ADC.get(pin)
     if family == "nrf52":
         from ..pins import parse
         port, n = parse(pin, "renode") or (None, 0)

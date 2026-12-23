@@ -155,6 +155,22 @@ def test_g474():
     assert "series: STM32Series.G0" in block(text, "spi1") and "SimoraStm32I2cV2" in block(text, "i2c4")
 
 
+def test_c071():
+    """The G0 rules without a PLL: RCC reset values, 5 DMA channels, 6-bit pages, no RTC (it has no wake-up timer)."""
+    text = generate("STM32C071RB", systick_hz=48000000)
+    assert "// simora-family: c0" in text and family_of("stm32:STM32C071RB") == "c0"
+    assert "SimoraStm32G0Rcc" in block(text, "rcc") and "c0: true" in block(text, "rcc") and "g0: true" in block(text, "iwdg")
+    assert "SimoraStm32G0Exti" in block(text, "exti") and "channels: 5" in block(text, "dma1")
+    assert "pnbBits: 6" in block(text, "flash_controller") and "size: 0x6000" in block(text, "sram")
+    assert 'layout: "c0"' in block(text, "adc1") and "rtc:" not in text and "timer15:" not in text
+
+
+def test_c0_adc_pins():
+    from simora.engines.renode import adc_channel
+    assert adc_channel("PA8", "c0") == 8 and adc_channel("PB0", "c0") == 17 and adc_channel("PC5", "c0") == 12
+    assert adc_channel("PA9", "c0") is None and adc_channel("PC0", "c0") is None
+
+
 def test_g4_adc_pins():
     from simora.engines.renode import G4_ADC, adc_channel
     assert adc_channel("PA1", "g4") == 2 and adc_channel("PB1", "g4") == 12

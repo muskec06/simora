@@ -500,6 +500,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   two-bank layout; with one bank a page erase in bank 2 cleared bank 1 and nothing complained (settings-stress found it).
 - G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.
 
+## STM32C0 from rules (2026-12-23, 6/06b)
+
+- The C071 is the G0 without a PLL: the same EXTI, DMAMUX, GPIO and ADC registers. CSR1 and CSR2 sit where the G0 has BDCR and CSR.
+- It starts at HSI48 / 4: the firmware must raise the flash latency before it changes HSIDIV, because the core runs from HSI.
+- ADC: VREFINT is channel 10 and the temperature sensor 9, in the middle of the pins' numbers; inputs go up to 22.
+- The RTC has no wake-up timer, so the platform leaves it out: a model would let firmware use a timer the chip does not have.
+
 ## L4 sleep (2026-11-27, S2-26)
 - The L4 RTC has the F4 register layout, so Renode's `STM32F4_RTC` serves it unchanged; only the EXTI lines differ
   (alarm 18, wake-up 20). Check a register map before writing a model: the PWR model was the only new piece.

@@ -13,7 +13,7 @@
 //   l4: CR.ADCAL finishes at once, ADEN sets ISR.ADRDY, ADDIS clears both, ADSTART converts (SQR1 SQ1) and sets ISR.EOC and
 //       EOS; DEEPPWD and ADVREGEN are kept as written. Channels: 0 VREFINT (CCR.VREFEN), 17 temperature (CCR.TSEN); G4: 18 and 16.
 //   g0: as l4 (no DEEPPWD), the channel is SQ1 (the low nibble of CHSELR) when CFGR1.CHSELRMOD is set, else the lowest set bit of CHSELR, ISR.CCRDY is set after every
-//       configuration write, ADCAL also sets ISR.EOCAL. Channels: 12 temperature (CCR.TSEN), 13 VREFINT (CCR.VREFEN).
+//       configuration write, ADCAL also sets ISR.EOCAL. Channels: 12 temperature (CCR.TSEN), 13 VREFINT (CCR.VREFEN); C0 (`c0`): 9 and 10, inputs up to 22.
 // F1 only: with CR2.EXTTRIG and EXTSEL = 100 (TIM3_TRGO) one conversion per update event of TIM3 (the period from its PSC and
 // ARR, the clock from TimerHz); the channel DMA reads DR as 16 bit (Stm32ChannelDma.cs asks when CR2.DMA and SR.EOC).
 // L4 and G0: with CFGR.EXTEN != 0 ADSTART arms the ADC instead of converting; EXTSEL = TIM3_TRGO (L4 and G4 0100, G0 011) or TIM2_TRGO
@@ -33,7 +33,8 @@ namespace Antmicro.Renode.Peripherals.Analog
     {
         public SimoraStm32Adc(IMachine machine, string layout = "f1")
         {
-            g0 = layout == "g0";
+            c0 = layout == "c0";
+            g0 = layout == "g0" || c0;
             g4 = layout == "g4";
             l4 = layout == "l4" || g0 || g4;
             this.machine = machine;
@@ -73,7 +74,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             smpr = chselr = cfgr2 = 0;
             if(l4 && !g0) { cr = DeepPwd; }
             Array.Clear(volts_, 0, volts_.Length);
-            int ts = g0 ? 12 : l4 && !g4 ? 17 : 16, vref = g0 ? 13 : g4 ? 18 : l4 ? 0 : 17;
+            int ts = c0 ? 9 : g0 ? 12 : l4 && !g4 ? 17 : 16, vref = c0 ? 10 : g0 ? 13 : g4 ? 18 : l4 ? 0 : 17;
             volts_[ts] = 0.76;     // temperature sensor at 25 C (V25, datasheet typical)
             volts_[vref] = l4 ? 1.21 : 1.20;   // VREFINT typical (F1 datasheet 1.20 V, which Verino assumes: no factory reading)
             IRQ.Unset();
@@ -278,8 +279,8 @@ namespace Antmicro.Renode.Peripherals.Analog
         private void ConvertL4()
         {
             var channel = (int)((sqr1 >> 6) & 0x1F);
-            var vref = g0 ? 13 : g4 ? 18 : 0;
-            var ts = g0 ? 12 : g4 ? 16 : 17;
+            var vref = c0 ? 10 : g0 ? 13 : g4 ? 18 : 0;
+            var ts = c0 ? 9 : g0 ? 12 : g4 ? 16 : 17;
             if(g0 && (cfgr & (1u << 21)) != 0)   // CHSELRMOD = 1: SQ1 is the low nibble of CHSELR
             {
                 channel = (int)(chselr & 0xF);
@@ -287,7 +288,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             else if(g0)
             {
                 channel = 0;
-                while(channel < 19 && (chselr & (1u << channel)) == 0)
+                while(channel < volts_.Length && (chselr & (1u << channel)) == 0)
                 {
                     channel++;
                 }
@@ -321,9 +322,9 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly LimitTimer poll;
         private bool running, armed;
         private uint count;
-        private readonly bool l4, g0, g4;
+        private readonly bool l4, g0, g4, c0;
         private uint smpr, chselr, cfgr2;
         private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr3, dr, ccr;
-        private readonly double[] volts_ = new double[19];
+        private readonly double[] volts_ = new double[23];
     }
 }

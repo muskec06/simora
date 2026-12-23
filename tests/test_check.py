@@ -365,7 +365,7 @@ def test_driver_matrix_wants_every_family_or_a_reason():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "checks"))
     import driver_evidence as mod
     boards = {"esp32-oled": "xtensa", "esp32s3-accel": "xtensa", "esp32dev-weather": "xtensa", "esp32": "xtensa", "esp32c3-spi": "riscv",
-              "esp32c3": "riscv", "blackpill": "f4", "blackpill-spi": "f4", "nucleo_g071rb": "g0", "nucleo-g474re-i2c-air": "g4", "nucleo-l476rg-spi": "l4",
+              "esp32c3": "riscv", "blackpill": "f4", "blackpill-spi": "f4", "nucleo_g071rb": "g0", "nucleo-g474re-i2c-air": "g4", "nucleo-c071rb-i2c-air": "c0", "nucleo-l476rg-spi": "l4",
               "bluepill_f103c8": "f1", "nucleo-f767zi-i2c-env": "f7", "mimxrt1064-evk-spi": None, "esp32c6": "c6", None: None}
     assert {b: mod.family(b) for b in boards} == boards
     full = {"xtensa", "riscv", "f4", "g0", "l4"}

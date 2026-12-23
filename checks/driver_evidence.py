@@ -88,8 +88,8 @@ def run(scenario: Path) -> dict:
 
 
 FAMILIES = {"xtensa": r"esp32(dev|s3)?", "riscv": r"esp32c3", "c6": r"esp32c6", "f4": r"blackpill|nucleo-f4\d\d\w*", "f1": r"bluepill-f103c8|f103",
-            "g0": r"nucleo-g071rb|g071", "g4": r"nucleo-g474re|g474", "l4": r"nucleo-l4\w+|l476", "f7": r"nucleo-f767zi|f767", "nrf": r"nrf52840"}
-MORE_STM32 = ("f1", "g0", "g4", "l4", "f7")
+            "g0": r"nucleo-g071rb|g071", "g4": r"nucleo-g474re|g474", "c0": r"nucleo-c071rb|c071", "l4": r"nucleo-l4\w+|l476", "f7": r"nucleo-f767zi|f767", "nrf": r"nrf52840"}
+MORE_STM32 = ("c0", "f1", "g0", "g4", "l4", "f7")
 
 
 def family(board: str) -> str | None:
