@@ -48,7 +48,7 @@ the same data), the clock tree, and for F1 the older GPIO/AFIO register model.
 Renode has platform files and peripheral models for several families:
 
 - Nordic nRF52840: UART(E), SPI, TWI (I2C), GPIO + GPIOTE, RTC, timers, watchdog, PPI, radio (BLE/802.15.4).
-  The best-covered non-ST family. Missing: SAADC, PWM, QSPI.
+  The best-covered non-ST family. Missing: I2C with DMA, SAADC, PWM and more, measured in docs/nrf52840.md.
 - Renesas RA2E1, RA2L1, RA4M1 (Arduino Uno R4), RA6M5, RA8M1: GPIO, SCI, IIC, AGT, GPT, ICU.
 - NXP: i.MX RT1064, RT500, RT700 (GPIO, LPSPI, ADC, FlexSPI, PWM), Kinetis K6x (UART, Ethernet), S32K118 /
   S32K388 (LPUART, LPI2C, timers, FlexIO, Ethernet).

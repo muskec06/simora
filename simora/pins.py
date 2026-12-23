@@ -1,11 +1,14 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Pin names in scenarios: STM32 boards on Renode use PA0..PH15, ESP32 on QEMU uses GPIO0..GPIO39,
-ESP32-C6 on esp-emu GPIO0..GPIO30."""
+ESP32-C6 on esp-emu GPIO0..GPIO30, nRF52840 on Renode P0.00..P1.15."""
 import re
 
 STM32 = re.compile(r"^P([A-H])([0-9]|1[0-5])$")
 IMXRT = re.compile(r"^GPIO([1-9]|10)_IO(0?[0-9]|[12][0-9]|3[01])$")   # i.MX RT: GPIO5_IO00
 ESP32 = re.compile(r"^GPIO([0-9]|[1-3][0-9])$")
+
+
+NRF52 = re.compile(r"^P(?:(0)\.(0?[0-9]|[12][0-9]|3[01])|(1)\.(0?[0-9]|1[0-5]))$")   # nRF52840: P0.13, P1.02
 
 
 def parse(name: str, engine: str):
@@ -14,6 +17,9 @@ def parse(name: str, engine: str):
         m = STM32.match(name)
         if m:
             return (m.group(1), int(m.group(2)))
+        m = NRF52.match(name)
+        if m:
+            return ("nrf" + (m.group(1) or m.group(3)), int(m.group(2) or m.group(4)))
         m = IMXRT.match(name)
         return ("rt" + m.group(1), int(m.group(2))) if m else None
     if engine == "qemu":
@@ -26,4 +32,4 @@ def parse(name: str, engine: str):
 
 
 def example(engine: str) -> str:
-    return {"renode": "PA0..PH15, GPIO1_IO00..GPIO5_IO31", "qemu": "GPIO0..GPIO39", "esp-emu": "GPIO0..GPIO30"}.get(engine, "?")
+    return {"renode": "PA0..PH15, GPIO1_IO00..GPIO5_IO31, P0.00..P1.15", "qemu": "GPIO0..GPIO39", "esp-emu": "GPIO0..GPIO30"}.get(engine, "?")

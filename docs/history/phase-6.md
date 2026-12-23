@@ -47,3 +47,11 @@
 - Run: `python3 checks/hwcheck_sim.py keypad tm1637 amux`
 - Open: the C6 evidence in verino-drivers is on its branch, its main needs the owner's word; Verino's examples have no C6
   env (push to verino needs it too); motor and stepper spikes lock GPIO6, which is I2C on the C6; W5500 on the C6 has no scenario pair
+
+### phase-6/04b-rfid — done (3635f16)
+- What exists: verino-drivers `mfrc522` (`Mfrc522::read(Find)`, `result()`; 0c6549c), models/mfrc522.py
+  (`Card`), text inputs (`model.input_value`, `type: uid`), page control `cardRow`, spikes/rfid (7 boards), task card-access
+- Next step will use: models/mfrc522.yaml and spikes/rfid as the pattern; `lines:` of a model for an interrupt pin
+- Run: `bash scripts/scenarios.sh rfid`
+- Decision: two cards at once are reported, not sorted out; a UID in YAML must be quoted (`simora check` says so)
+- Open: a BlackPill session that polls the reader every 20 ms runs at about half of real time

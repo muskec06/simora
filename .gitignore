@@ -10,6 +10,7 @@ spikes/*/src/CMakeLists.txt
 spikes/*/sdkconfig.*
 !spikes/*/sdkconfig.defaults
 spikes/imxrt1064/out/
+spikes/nrf52840/out/
 hwcheck-out/
 eval-results/
 parity/out/

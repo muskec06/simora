@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/05-nrf52840](steps/phase-6/05-nrf52840.md); phase-5/03 as soon as a board is there
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-23-phase-6-interim-2.md
+**Next step:** [phase-6/05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md); phase-5/03 as soon as a board is there
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-23-phase-6-interim-3.md
 
 ## Phases
 
@@ -40,7 +40,10 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
 | [04c-touch](steps/phase-6/04c-touch.md) | done | 5f0d369 |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
-| [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
+| [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | HASH |
+| [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | pending | |
+| [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | pending | needs a push to verino |
+| [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
@@ -69,6 +72,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/05a-nrf52840-gaps — done (HASH)
+- What exists: docs/nrf52840.md (works, missing, sizes), spikes/nrf52840 (build.sh, main.c, scenario pair), pins `P0.13`
+  (pins.py), nrf52840.repl in `platform_copy` (renode.py)
+- Next step will use: `platform_copy` to put Simora's models in; simora/engines/ImxrtLpi2c.cs as the pattern for TWIM
+- Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
+- Decision: T-024 (units with DMA)
+- Open: UART reception and PPI not measured; the spike is not in scripts/scenarios.sh (no PlatformIO project)
+
 ### phase-6/04d-motor-driver — done (dfe4b60)
 - What exists: verino-drivers `drv8830` (`drive_mv`, `faults()`; d1fbe85), models/drv8830.py (`motor_state()`: rpm, mode, amps,
   fault), scenario check `expect: {motor: …}` (runexpect.py), `_chip_motors` (live.py), page `chipMotors`, spikes/i2c-motor
@@ -86,11 +97,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh touch`
 - Decision: the pen is given in percent of the screen, so it fits any display; the panel's plate values are assumed
 - Open: the CI of verino-drivers starts no jobs (since 2026-12-05 at least): its checks run only by hand
-
-### phase-6/04b-rfid — done (3635f16)
-- What exists: verino-drivers `mfrc522` (`Mfrc522::read(Find)`, `result()`; 0c6549c), models/mfrc522.py
-  (`Card`), text inputs (`model.input_value`, `type: uid`), page control `cardRow`, spikes/rfid (7 boards), task card-access
-- Next step will use: models/mfrc522.yaml and spikes/rfid as the pattern; `lines:` of a model for an interrupt pin
-- Run: `bash scripts/scenarios.sh rfid`
-- Decision: two cards at once are reported, not sorted out; a UID in YAML must be quoted (`simora check` says so)
-- Open: a BlackPill session that polls the reader every 20 ms runs at about half of real time

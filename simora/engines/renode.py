@@ -53,8 +53,9 @@ PIN_PARTS = Path(__file__).with_name("PinParts.cs")
 
 
 def gpio_ref(port: str) -> str:
-    """Peripheral name of a GPIO port: gpioPortA on STM32, gpio5 on the i.MX RT (pins.parse gives \"rt5\")."""
-    return f"gpio{port[2:]}" if port.startswith("rt") else f"gpioPort{port}"
+    """Peripheral name of a GPIO port: gpioPortA on STM32, gpio5 on the i.MX RT, gpio0 on the nRF52840
+    (pins.parse gives \"rt5\", \"nrf0\")."""
+    return f"gpio{port[-1]}" if port.startswith(("rt", "nrf")) else f"gpioPort{port}"
 
 
 def spawn_renode(exe: str, stderr):
@@ -242,7 +243,7 @@ class Renode:
             platform.write_text(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board))
             self.adc = family in ("f4", "f1", "l4", "g0")
             self.family = family
-        elif name in HAND_FILES or board.get("timer_hz") or board.get("systick_hz"):
+        elif name in HAND_FILES or name == "nrf52840.repl" or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
@@ -842,6 +843,13 @@ def platform_copy(text: str, name: str, board: dict) -> str:
                 line = f"{m.group(1)}{m.group(2)} -> {m.group(3)} | exti@{G0_GPIO_BASE + 16 * port + int(m.group(2))}"
             lines.append(line)
         text = "\n".join(lines) + "\n"
+    if name == "nrf52840.repl":
+        # The SVD download goes (no network here), the register tags stay. A UART unit is either the plain UART or the
+        # one with DMA (UARTE) in Renode, both on the chip: UART0 plain (the console), UART1 with DMA.
+        text = re.sub(r"(?m)^\s+ApplySVD @https?:.*\n", "", text)
+        text = re.sub(r"(?m)^twi([01]): ", r"i2c\1: ", text)   # bus names of the board format
+        text = re.sub(r"(uart0: UART\.NRF52840_UART @ sysbus 0x40002000\s+easyDMA: )true", r"\1false", text)
+        text = text.replace("SPI.NRF52840_SPI @ sysbus 0x40023000\n", "SPI.NRF52840_SPI @ sysbus 0x40023000\n    easyDMA: true\n")
     if name == "stm32f103.repl":
         # The platform downloads an SVD file at start-up (no network here) and only tags RCC_CR: Simora's RCC
         # and IWDG instead, the two SPI units it leaves out (the F4 SPI model: the F1 SPI has the same registers)
