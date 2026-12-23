@@ -13,7 +13,11 @@
 // RESUME. SPIM transfers take bytes x 8 clocks and end with one event. EasyDMA reaches the data RAM only: a buffer in
 // flash is an error in the log and goes out as zeros (the chip: undefined, "may result in a HardFault").
 // Not modelled: the slave modes, NACK of a data byte by the part, clock stretching by a part, SPIM3's CSN and DCX pins,
-// bus time between STOP and the next START, pins shared between units (PSEL only has to be connected).
+// bus time between STOP and the next START, pins shared between units.
+// Set-up (Strict; off with the board's `lenient: true`): a task needs ENABLE, a transfer its PSEL pins, and SPIM also the
+// GPIO direction of SCK and MOSI as output and MISO as input, as the specification demands before the unit is enabled. For
+// TWIM it demands the GPIO settings only for the time the unit is off, so they are not asked here. What is missing goes to
+// the log as "chip setup: i2c0 lacks SCL" (as in ChipSetup.cs) and from there to the report.
 using System;
 using System.Collections.Generic;
 using Antmicro.Renode.Core;
@@ -44,6 +48,7 @@ namespace Antmicro.Renode.Peripherals.I2C
     {
         public SimoraNrfSerial(IMachine machine, SPI.SimoraNrfSpiBus spi, bool twi = true, bool fast = false) : base(machine)
         {
+            this.machine = machine;
             bus = machine.SystemBus;
             this.spi = spi;
             this.twi = twi;
@@ -57,6 +62,7 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         public long Size { get { return 0x1000; } }
         public GPIO IRQ { get; private set; }
+        public bool Strict { get; set; } = true;
         public event Action<uint> EventTriggered;
 
         public override void Reset()
@@ -152,6 +158,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             if(mode == Off)
             {
                 this.Log(LogLevel.Warning, "task 0x{0:X} on a disabled unit", offset);
+                Lacks((offset <= 0x008 || offset == 0x01C || offset == 0x020) ? "ENABLE" : "", "i2c");
                 return;
             }
             if(mode == Spi)
@@ -232,12 +239,8 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private void AddressDone()
         {
-            var connected = (regs[0x508 / 4] >> 31) == 0 && (regs[0x50C / 4] >> 31) == 0;
-            if(!connected)
-            {
-                this.Log(LogLevel.Error, "transfer with PSEL.SCL or PSEL.SDA not connected");
-            }
-            if(!connected || !TryGetByAddress((int)(regs[Address / 4] & 0x7F), out target)
+            var lacks = (Open(0x508) ? "SCL " : "") + (Open(0x50C) ? "SDA" : "");
+            if(Lacks(lacks.Trim(), "i2c") != "" || !TryGetByAddress((int)(regs[Address / 4] & 0x7F), out target)
                || !Accepts(target, reading ? "AcceptsRead" : "AcceptsWrite"))
             {
                 target = null;
@@ -405,7 +408,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             answer = new byte[count];
             for(var i = 0; i < length; i++)
             {
-                var b = part == null ? (byte)0 : part.Transmit(i < send ? bytes[i] : (byte)regs[Orc / 4]);
+                var b = SpiByte(part, i < send ? bytes[i] : (byte)regs[Orc / 4]);
                 if(i < count)
                 {
                     answer[i] = b;
@@ -483,7 +486,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             var part = SpiPart();
             var data = txd.Dequeue();
-            var b = part == null ? (byte)0 : part.Transmit(data);
+            var b = SpiByte(part, data);
             step = Step.Idle;
             rxd.Enqueue(b);
             if(txd.Count > 0)
@@ -512,12 +515,47 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private ISPIPeripheral SpiPart()
         {
-            if((regs[0x508 / 4] >> 31) != 0)
+            var lacks = (Wrong(0x508, true) ? "SCK " : "") + (Wrong(0x50C, true) ? "MOSI " : "") + (Wrong(0x510, false) ? "MISO" : "");
+            spiLacks = Lacks(lacks.Trim(), "spi");
+            return spiLacks.Contains("SCK") ? null : spi.Part;
+        }
+
+        // A byte each way; a line that is not connected floats high for the part and reads 0 for the unit (assumed).
+        private byte SpiByte(ISPIPeripheral part, byte b)
+        {
+            var got = part == null ? (byte)0 : part.Transmit(spiLacks.Contains("MOSI") ? (byte)0xFF : b);
+            return spiLacks.Contains("MISO") ? (byte)0 : got;
+        }
+
+        private bool Open(long psel)
+        {
+            return (regs[psel / 4] >> 31) != 0;
+        }
+
+        // The pin of this PSEL register is not connected, or its GPIO direction (PIN_CNF bit 0) is not the one demanded.
+        private bool Wrong(long psel, bool output)
+        {
+            var pin = regs[psel / 4] & 0x3F;
+            return Open(psel) || ((bus.ReadDoubleWord(PinCnf + 0x300 * (pin >> 5) + 4 * (pin & 31)) & 1) != 0) != output;
+        }
+
+        // Gives back what counts as missing (nothing when lenient); one line in the log when that changes.
+        private string Lacks(string what, string kind)
+        {
+            if(!Strict)
             {
-                this.Log(LogLevel.Error, "SPI transfer with PSEL.SCK not connected");
-                return null;
+                return "";
             }
-            return spi.Part;
+            if(what != said)
+            {
+                said = what;
+                if(what != "")
+                {
+                    var name = machine.GetLocalName(this);
+                    this.Log(LogLevel.Warning, "chip setup: {0}{1} lacks {2}", kind, name.Substring(name.Length - 1), what);
+                }
+            }
+            return what;
         }
 
         private double SpiHz()
@@ -637,10 +675,13 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const long Shorts = 0x200, ErrorSrc = 0x4C4, Enable = 0x500, RxdByte = 0x518, TxdByte = 0x51C, Frequency = 0x524;
         private const long RxPtr = 0x534, RxMax = 0x538, RxAmount = 0x53C, RxList = 0x540;
         private const long TxPtr = 0x544, TxMax = 0x548, TxAmount = 0x54C, TxList = 0x550, Address = 0x588, Orc = 0x5C0;
+        private const ulong PinCnf = 0x50000700;                 // P0; P1 is 0x300 further
         private const uint RamStart = 0x20000000, RamEnd = 0x20040000;
         private const long TicksPerSecond = 16000000;
 
+        private readonly IMachine machine;
         private readonly IBusController bus;
+        private string said = "", spiLacks = "";
         private readonly SPI.SimoraNrfSpiBus spi;
         private readonly bool twi, fast;
         private readonly LimitTimer timer;

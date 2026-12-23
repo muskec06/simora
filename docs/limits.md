@@ -15,7 +15,9 @@ result looks wrong; not at session start.
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
 - Chip setup (ChipSetup.cs): on the generated STM32 platforms an I2C or SPI unit without its pins or its clock enable bit reaches no
   part. The chip would time out or hang where this answers with a NACK or 0xFF. Not checked: UART, PWM, ADC, GPIO port clocks,
-  open drain and pull-ups; the F767, nRF52840 and the ESP32 family (docs/steps/phase-8).
+  open drain and pull-ups; the F767 and the ESP32 family (docs/steps/phase-8).
+- nRF52840 chip setup: TWIM, SPIM and UARTE need ENABLE and their PSEL pins, SPIM also the GPIO direction of its pins. Not checked: drive
+  strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
   FlexPWM, FlexCAN, ADC, GPIO) work without; the root clocks are assumed, not derived from the clock tree.
 - STM32C0: no RTC, USB or `vr::sleep`; the Nucleo-C071RB has no morpho map on the workbench.

@@ -35,6 +35,7 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public long Size { get { return 0x1000; } }
         public GPIO IRQ { get; private set; }
+        public bool Strict { get; set; } = true;     // false (lenient board): PSEL is not asked
         public event Action<uint> EventTriggered;
         public override Bits StopBits { get { return (config & 0x10) != 0 ? Bits.Two : Bits.One; } }
         public override Parity ParityBit { get { return (config & 0xE) == 0xE ? Parity.Even : Parity.None; } }
@@ -148,10 +149,16 @@ namespace Antmicro.Renode.Peripherals.UART
             psel[n] = value;
         }
 
+        private void Lacks(string what)                  // for the report, as in ChipSetup.cs
+        {
+            this.Log(LogLevel.Warning, "chip setup: {0} lacks {1}", machine.GetLocalName(this), what);
+        }
+
         private void StartTx()
         {
-            if(enable == 0 || psel[1] >> 31 != 0)
+            if(enable == 0 || (Strict && psel[1] >> 31 != 0))
             {
+                Lacks(enable == 0 ? "ENABLE" : "TXD");
                 this.Log(LogLevel.Error, "Simora: STARTTX without {0}", enable == 0 ? "ENABLE" : "a TXD pin (PSEL.TXD)");
                 return;
             }
@@ -208,8 +215,9 @@ namespace Antmicro.Renode.Peripherals.UART
 
         private void StartRx()
         {
-            if(enable == 0 || psel[3] >> 31 != 0)
+            if(enable == 0 || (Strict && psel[3] >> 31 != 0))
             {
+                Lacks(enable == 0 ? "ENABLE" : "RXD");
                 this.Log(LogLevel.Error, "Simora: STARTRX without {0}", enable == 0 ? "ENABLE" : "an RXD pin (PSEL.RXD)");
                 return;
             }

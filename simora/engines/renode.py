@@ -274,6 +274,9 @@ class Renode:
         self._machine(platform, exe)
         if nrf:
             self.cmd("sysbus.clock Attach")
+            if board.get("lenient"):   # units work without their pins (NrfSerial.cs, NrfUart.cs)
+                for unit in ("i2c0", "i2c1", "serial2", "serial3", "uart0", "uart1"):
+                    self.cmd(f"sysbus.{unit} Strict false")
         self.imxrt = "imxrt" in name
         if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5
             repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))

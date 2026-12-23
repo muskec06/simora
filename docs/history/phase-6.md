@@ -163,3 +163,10 @@
 - Run: `bash scripts/scenarios.sh imxrt-pads`
 - Decision: step 07 added (drivers on G4 and C0): the phase's goal is every driver on every family
 - Open: Verino does not write the pad multiplexer, so a real EVK needs that first (Verino C-65); no CAN on this workbench board
+
+### phase-6/07-drivers-g4-c0 — done (a07c81f)
+- What exists: `nucleo_g474re` and `nucleo_c071rb` in 24 bus spikes and 10 checklists; evidence for 41 of 42 drivers on both (not
+  ws2812: ESP32 only) on verino-drivers' main (d92c161); Verino's pin solver hands out ADC1 inputs only (586015a)
+- Next step will use: `python3 checks/driver_evidence.py matrix`
+- Run: `bash scripts/scenarios.sh accel rfid`
+- Open: full set on Actions: 532 of 532 pairs ok (run 51358439484); net_time on the ESP32-C3 failed once before, cause not found

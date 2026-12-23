@@ -1,6 +1,7 @@
-// Is a bus dead when the chip is not set up for it? (STM32, i.MX RT1064) The app reads a BMP280's chip ID over I2C1 and a W25Q32's
+// Is a bus dead when the chip is not set up for it? (STM32, i.MX RT1064, nRF52840) The app reads a BMP280's chip ID over I2C1 and a W25Q32's
 // JEDEC ID over SPI1, then breaks one thing at a time in the registers, reads again and repairs it: SCL (then SCK) back
-// to an input, the unit's clock enable bit cleared, on the i.MX RT also SDA's input select on another pad. On a chip every broken read fails; "DEAD" is the right answer.
+// to an input, the unit's clock enable bit cleared, on the i.MX RT also SDA's input select on another pad. On the
+// nRF52840 "no-clock" is ENABLE = 0 for I2C and SCK's GPIO direction for SPI. On a chip every broken read fails; "DEAD" is the right answer.
 // Prints "<bus> <stage> <ok|DEAD>".
 #include <verino.h>
 #if defined(STM32F1)
@@ -15,12 +16,39 @@
 #include <stm32l4xx_hal.h>
 #elif defined(STM32C0)
 #include <stm32c0xx_hal.h>
+#elif defined(NRF52840_XXAA)
+#include <nrf.h>
 #else
 #include <fsl_device_registers.h>
 #define IMXRT
 #endif
 
-#if defined(IMXRT)
+#if defined(NRF52840_XXAA)
+vr::I2c i2c{{0, 26, 27}};                    // TWIM0: SDA P0.26, SCL P0.27
+vr::I2cDevice baro{i2c, 0x77};
+vr::Spi spi{{3, 32 + 15, 32 + 13, 32 + 14}};   // SPIM3: SCK P1.15, MOSI P1.13, MISO P1.14
+constexpr vr::PinId kCs = 32 + 12;
+// PSEL may change only while the unit is off. The SPIM is off between transfers (the backend turns it on for each).
+uint32_t scl_pin(uint32_t pin) {
+  uint32_t was = NRF_TWIM0->PSEL.SCL;
+  NRF_TWIM0->ENABLE = 0;
+  NRF_TWIM0->PSEL.SCL = pin;
+  NRF_TWIM0->ENABLE = 6;
+  return was;
+}
+uint32_t sck_pin(uint32_t pin) {
+  uint32_t was = NRF_SPIM3->PSEL.SCK;
+  NRF_SPIM3->PSEL.SCK = pin;
+  return was;
+}
+#define NO_SCL() scl_pin(0xFFFFFFFF)
+#define SCL_BACK(was) scl_pin(was)
+#define NO_SCK() sck_pin(0xFFFFFFFF)
+#define SCK_BACK(was) sck_pin(was)
+#define I2C_CLOCK(on) NRF_TWIM0->ENABLE = (on) ? 6 : 0
+#define SPI_CLOCK(on) (on) ? (NRF_P1->DIRSET = 1u << 15) : (NRF_P1->DIRCLR = 1u << 15)   // SCK's GPIO direction
+#elif defined(IMXRT)
+constexpr vr::PinId kCs = 4;                // GPIO1_IO04
 vr::I2c i2c{{1, 17, 16}};                   // LPI2C1 on GPIO_AD_B1_01 and 00
 vr::I2cDevice baro{i2c, 0x77};
 vr::Spi spi{{1, 64 + 12, 64 + 14, 64 + 15}};   // LPSPI1 on GPIO_SD_B0_00, 02 and 03
@@ -39,6 +67,7 @@ uint32_t to_input(volatile uint32_t& pad) {
 #define I2C_CLOCK(on) CCM->CCGR2 = (CCM->CCGR2 & ~CCM_CCGR2_CG3_MASK) | CCM_CCGR2_CG3((on) ? 3 : 0)
 #define SPI_CLOCK(on) CCM->CCGR1 = (CCM->CCGR1 & ~CCM_CCGR1_CG0_MASK) | CCM_CCGR1_CG0((on) ? 3 : 0)
 #else
+constexpr vr::PinId kCs = 4;   // PA4
 #if defined(STM32G4) || defined(STM32F1)
 constexpr unsigned kScl = 8, kSda = 9;   // G4: I2C1 has no SCL on PB6; F1: the remapped pins, so AFIO_MAPR counts too
 #else
@@ -76,7 +105,7 @@ void restore(GPIO_TypeDef* g, unsigned pin, uint32_t was) {
 #define I2C_CLOCK(on) do { if (on) __HAL_RCC_I2C1_CLK_ENABLE(); else __HAL_RCC_I2C1_CLK_DISABLE(); } while (0)
 #define SPI_CLOCK(on) do { if (on) __HAL_RCC_SPI1_CLK_ENABLE(); else __HAL_RCC_SPI1_CLK_DISABLE(); } while (0)
 #endif
-vr::SpiDevice flash{spi, 4, 1000000};   // CS: PA4, GPIO1_IO04
+vr::SpiDevice flash{spi, kCs, 1000000};
 
 void i2c_check(const char* stage) {
   uint8_t id = 0;

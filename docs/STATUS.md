@@ -36,7 +36,7 @@ Phase 6 steps: docs/history/phase-6.md.
 | --- | --- | --- |
 | [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | done | 941dc3c |
 | [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | done | 8ca2169 |
-| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | pending | |
+| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | partial | HASH |
 | [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | pending | |
 | [05-esp32-pins](steps/phase-8/05-esp32-pins.md) | pending | |
 | [06-loose-ends](steps/phase-8/06-loose-ends.md) | pending | |
@@ -67,6 +67,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-8/03-nrf52840-psel — partial (HASH)
+- What exists: `Strict`, `Lacks()` and the GPIO direction check in NrfSerial.cs, `Strict` in NrfUart.cs, chip-setup on the nRF52840.
+- Measured first: ENABLE and PSEL.SCL/SCK were already enforced; only SCK's GPIO direction got through. TWIM and UARTE pins are not
+  checked in GPIO, as Nordic demands those settings only while the unit is off.
+- Next step will use: chip-setup's `NO_SCL()`-style macros (one block per family) and `Renode.setup_faults()`.
+- Run: `bash scripts/scenarios.sh chip-setup`.
+- Left: the full set on this commit (every nRF52840 pair), then main.
+
 ### phase-8/02-rt1064-pads — done (8ca2169)
 - What exists: `simora/imxrtgen.py` (`bus_needs("lpi2c1")`), ImxrtRegs.cs (IOMUXC and CCGR read back), chipdata/nxp, chip-setup on
   the RT1064. Verino note 0026: `pad_route()` in mcuxpresso.cpp, tables in mcuxpresso_pads.h.
@@ -81,10 +89,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh chip-setup`; full set in Actions run 51382214087: 538 of 538 pairs.
 - Decision: T-025 (on by default, `lenient: true` turns it off).
 - Open: the docs/models.md header is not covered by a test; `models --markdown` prints the table only.
-
-### phase-6/07-drivers-g4-c0 — done (a07c81f)
-- What exists: `nucleo_g474re` and `nucleo_c071rb` in 24 bus spikes and 10 checklists; evidence for 41 of 42 drivers on both (not
-  ws2812: ESP32 only) on verino-drivers' main (d92c161); Verino's pin solver hands out ADC1 inputs only (586015a)
-- Next step will use: `python3 checks/driver_evidence.py matrix`
-- Run: `bash scripts/scenarios.sh accel rfid`
-- Open: full set on Actions: 532 of 532 pairs ok (run 51358439484); net_time on the ESP32-C3 failed once before, cause not found

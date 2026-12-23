@@ -245,4 +245,5 @@ def test_setup_faults_reach_the_hint(tmp_path):
         return run._hint({"uart": "ok"})
     assert hint("i2c1 lacks SCL", "i2c1 lacks SCL SDA").endswith("; chip setup: i2c1: no pin carries SCL, SDA")
     assert hint("spi1 lacks SCK clock").endswith("; chip setup: spi1: the unit's clock is off")
+    assert hint("i2c0 lacks ENABLE").endswith("; chip setup: i2c0: the unit is not enabled")   # nRF52840
     assert "chip setup" not in hint() and "chip setup" not in hint("spi1 lacks MISO")

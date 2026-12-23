@@ -1,0 +1,23 @@
+# Twin that must FAIL at step 2: with `lenient: true` the bridges ask nothing of the chip setup and the read without SCL works.
+board:
+  name: nrf52840-chip-setup
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  lenient: true
+  parts:
+    - {name: baro, model: bmp280, bus: i2c0, address: 0x77}
+    - {name: flash, model: w25q32, bus: spi3, cs: P1.12}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'I2C start ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-scl DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C scl-back ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI start ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-sck DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI sck-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI clock-back ok', within: 1s, new: false}
