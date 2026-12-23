@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-8/03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md); phase-5/03 as soon as a board is there
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-8/04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) (full run open), then 04b; phase-5/03 as soon as a board is there
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-phase-end.md
 
 ## Phases
@@ -36,8 +36,9 @@ Phase 6 steps: docs/history/phase-6.md.
 | --- | --- | --- |
 | [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | done | 941dc3c |
 | [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | done | 8ca2169 |
-| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | partial | 2524284 |
-| [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | pending | |
+| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | done | 2524284 |
+| [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | partial | 7b0714a |
+| [04b-stm32f767-setup](steps/phase-8/04b-stm32f767-setup.md) | pending | |
 | [05-esp32-pins](steps/phase-8/05-esp32-pins.md) | pending | |
 | [06-loose-ends](steps/phase-8/06-loose-ends.md) | pending | |
 
@@ -67,13 +68,22 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-8/03-nrf52840-psel — partial (2524284)
+### phase-8/04-stm32-more-units — partial (7b0714a)
+- What exists: ClockGate.cs (`stm32gen.clock_gates`), UartPins.cs (in front of the console and the service UARTs), `AnalogPins` on both
+  ADC models (`stm32gen.analog_pins`), `Renode._strict_stm32`; chip-setup stages GPIO, ADC, UART, PWM and a hibernated pair;
+  `absent` for pwm expectations; `compile_models` before scenarios.sh runs several engines.
+- Measured first: all but PWM passed before, on six lines.
+- Next step will use: `_strict_stm32(chip, platform, uarts)`; the F767 has a hand-written platform and is step 04b.
+- Run: `bash scripts/scenarios.sh chip-setup`.
+- Left: the full set on this commit (Actions run 51407357955), then main.
+
+### phase-8/03-nrf52840-psel — done (2524284)
 - What exists: `Strict`, `Lacks()` and the GPIO direction check in NrfSerial.cs, `Strict` in NrfUart.cs, chip-setup on the nRF52840.
 - Measured first: ENABLE and PSEL.SCL/SCK were already enforced; only SCK's GPIO direction got through. TWIM and UARTE pins are not
   checked in GPIO, as Nordic demands those settings only while the unit is off.
 - Next step will use: chip-setup's `NO_SCL()`-style macros (one block per family) and `Renode.setup_faults()`.
 - Run: `bash scripts/scenarios.sh chip-setup`.
-- Left: the full set on this commit (every nRF52840 pair), then main.
+- Full set: Actions run 51398028694, every pair ok.
 
 ### phase-8/02-rt1064-pads — done (8ca2169)
 - What exists: `simora/imxrtgen.py` (`bus_needs("lpi2c1")`), ImxrtRegs.cs (IOMUXC and CCGR read back), chipdata/nxp, chip-setup on
@@ -81,11 +91,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `needs(bus, bridge)` in renode.py (one branch per family), ChipSetup.cs.
 - Run: `bash scripts/scenarios.sh chip-setup`; all 27 RT1064 pairs ran here, today's firmware without pads failed first.
 - Open: LPUART, PWM, CAN, ADC and GPIO pads are written by Verino but not checked by Simora; the clock tree is assumed.
-
-### phase-8/01-stm32-bus-setup — done (941dc3c)
-- What exists: `simora/engines/ChipSetup.cs` (`Missing(needs)`), `Needs(bus, text)` on SocketI2C.cs and SocketSPI.cs,
-  `stm32gen.bus_needs(chip, bus)`, `Renode.setup_faults()` (the hint), Stm32F1Afio.cs, spike chip-setup (six lines).
-- Next step will use: the needs format `label:addr,mask,value&...|...;...` (header of ChipSetup.cs).
-- Run: `bash scripts/scenarios.sh chip-setup`; full set in Actions run 51382214087: 538 of 538 pairs.
-- Decision: T-025 (on by default, `lenient: true` turns it off).
-- Open: the docs/models.md header is not covered by a test; `models --markdown` prints the table only.

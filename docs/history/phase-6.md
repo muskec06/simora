@@ -170,3 +170,11 @@
 - Next step will use: `python3 checks/driver_evidence.py matrix`
 - Run: `bash scripts/scenarios.sh accel rfid`
 - Open: full set on Actions: 532 of 532 pairs ok (run 51358439484); net_time on the ESP32-C3 failed once before, cause not found
+
+### phase-8/01-stm32-bus-setup — done (941dc3c)
+- What exists: `simora/engines/ChipSetup.cs` (`Missing(needs)`), `Needs(bus, text)` on SocketI2C.cs and SocketSPI.cs,
+  `stm32gen.bus_needs(chip, bus)`, `Renode.setup_faults()` (the hint), Stm32F1Afio.cs, spike chip-setup (six lines).
+- Next step will use: the needs format `label:addr,mask,value&...|...;...` (header of ChipSetup.cs).
+- Run: `bash scripts/scenarios.sh chip-setup`; full set in Actions run 51382214087: 538 of 538 pairs.
+- Decision: T-025 (on by default, `lenient: true` turns it off).
+- Open: the docs/models.md header is not covered by a test; `models --markdown` prints the table only.
