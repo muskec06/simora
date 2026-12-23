@@ -96,3 +96,9 @@
 - Next step will use: environment `nrf52840_dk`, console `uart0`, TIMER4 and RTC2 taken by Verino, `NRF52840_UNITS` for new models
 - Run: in verino/examples/weather `pio run -e nrf52840_dk`, then `python3 -m simora run ../verino/examples/weather/sim/scenario-nrf52840.yaml`
 - Open: verino's CI starts no jobs (billing); receive overrun and PPI not measured
+
+### phase-6/05d-nrf52840-analog — done (53ef380)
+- What exists: simora/engines/NrfAnalog.cs (`SimoraNrfSaadc` as `adc1`, `SimoraNrfPwm` as `pwm0`..`pwm3`), `NRF52_AIN` (renode.py),
+  spikes/pwm-hz with `nrf52840_dk`; `AnalogIn` and `Pwm` on verino's main, examples/analog there
+- Next step will use: `analog:` steps on P0.02..P0.05 and P0.28..P0.31, `expect: {pwm: …}` on any pin, Verino's `nrf52840_dk`
+- Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
