@@ -35,7 +35,7 @@ Phase 6 steps: docs/history/phase-6.md.
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | done | 941dc3c |
-| [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | done | HASH |
+| [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | done | 8ca2169 |
 | [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | pending | |
 | [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | pending | |
 | [05-esp32-pins](steps/phase-8/05-esp32-pins.md) | pending | |
@@ -67,7 +67,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-8/02-rt1064-pads — done (HASH)
+### phase-8/02-rt1064-pads — done (8ca2169)
 - What exists: `simora/imxrtgen.py` (`bus_needs("lpi2c1")`), ImxrtRegs.cs (IOMUXC and CCGR read back), chipdata/nxp, chip-setup on
   the RT1064. Verino note 0026: `pad_route()` in mcuxpresso.cpp, tables in mcuxpresso_pads.h.
 - Next step will use: `needs(bus, bridge)` in renode.py (one branch per family), ChipSetup.cs.
