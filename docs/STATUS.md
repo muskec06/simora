@@ -49,7 +49,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [06a-stm32g4](steps/phase-6/06a-stm32g4.md) (06 split) | done | 968cc07 |
 | [06b-stm32c0](steps/phase-6/06b-stm32c0.md) | done | 8721152 |
 | [06c-imxrt1064-workbench](steps/phase-6/06c-imxrt1064-workbench.md) | done | 65e01ca |
-| [07-drivers-g4-c0](steps/phase-6/07-drivers-g4-c0.md) | pending | |
+| [07-drivers-g4-c0](steps/phase-6/07-drivers-g4-c0.md) | partial | a07c81f |
 
 States: pending · partial · done · skipped · deferred
 
@@ -77,6 +77,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/07-drivers-g4-c0 — partial (a07c81f)
+- What exists: `nucleo_g474re` and `nucleo_c071rb` in 24 bus spikes and 10 checklists; evidence for 41 of 42 drivers on both (not
+  ws2812: ESP32 only) on verino-drivers' main (d92c161); Verino's pin solver hands out ADC1 inputs only (586015a)
+- Next step will use: `python3 checks/driver_evidence.py matrix`
+- Run: `bash scripts/scenarios.sh accel rfid`
+- Left: the full set on Actions (started after this note), then the phase-end report
+
 ### phase-6/06c-imxrt1064-workbench — done (65e01ca)
 - What exists: board `mimxrt1064_evk` (appboards.py), template, simora/engines/ImxrtAdc.cs (`SimoraImxrtAdc`), spikes/imxrt-pads; on
   Verino's main (0fca9d6): tools/pins_imxrt.py, board and pad data, W5500 for `vr::net`
@@ -91,11 +98,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `BOARDS` and `BOARD_PINS` (appboards.py) as for `nrf52840_dk`, for the RT1064
 - Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
 - Open: no RTC, no driver evidence on the C0
-
-### phase-6/06a-stm32g4 — done (968cc07)
-- What exists: rules `g4` (stm32gen.py), `g4: true` on `SimoraStm32L4Rcc`, ADC layout `g4`, `G4_ADC` (renode.py), board `nucleo_g474re`;
-  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; on Verino's main (36bd49a) with six example pairs
-- Next step will use: `python -m simora.stm32gen --import STM32C071RB.json`, Verino commit 36bd49a as the pattern
-- Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
-- Decision: step 06 split into 06a, 06b (C0) and 06c (RT1064 on the workbench)
-- Open: no driver evidence on the G4 yet

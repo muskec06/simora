@@ -116,3 +116,11 @@
 - Next step will use: the same pattern (generate from the `l476` pairs) for a G4 and a C0 board
 - Run: `bash scripts/scenarios.sh accel rfid`
 - Open: full set on Actions (run 51334068469): 462 of 463 pairs ok; net_time on the ESP32-C3 failed once, passed 8 of 8 here, cause not found; run 51344183992 repeats the set
+
+### phase-6/06a-stm32g4 — done (968cc07)
+- What exists: rules `g4` (stm32gen.py), `g4: true` on `SimoraStm32L4Rcc`, ADC layout `g4`, `G4_ADC` (renode.py), board `nucleo_g474re`;
+  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; on Verino's main (36bd49a) with six example pairs
+- Next step will use: `python -m simora.stm32gen --import STM32C071RB.json`, Verino commit 36bd49a as the pattern
+- Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
+- Decision: step 06 split into 06a, 06b (C0) and 06c (RT1064 on the workbench)
+- Open: no driver evidence on the G4 yet
