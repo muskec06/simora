@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/04c-touch](steps/phase-6/04c-touch.md); phase-5/03 as soon as a board is there
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/04d-motor-driver](steps/phase-6/04d-motor-driver.md); phase-5/03 as soon as a board is there
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim-2.md
 
 ## Phases
@@ -38,7 +38,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | 2379be3 |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
-| [04c-touch](steps/phase-6/04c-touch.md) | pending | |
+| [04c-touch](steps/phase-6/04c-touch.md) | done | HASH |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | pending | |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
@@ -48,8 +48,8 @@ States: pending · partial · done · skipped · deferred
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
-- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 43 device models, 42 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 48 evaluation tasks (docs/evals/README.md).
+- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 44 device models, 43 twin-checked, none against hardware.
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 49 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -69,6 +69,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/04c-touch — done (HASH)
+- What exists: verino-drivers `xpt2046` (`Xpt2046::read()`, `Calibration::from`; branch only, eefb3d4), models/xpt2046.py,
+  `type: point` inputs, page `bindPen`/`syncPen` (state.js), D/C pin of colour displays in the workbench (`_dc`,
+  appparts.py), task check `pixel`, spikes/touch (7 boards), task touch-lamp
+- Next step will use: spikes/touch as the pattern; simora/motors.py for a motor behind a driver chip
+- Run: `bash scripts/scenarios.sh touch`
+- Decision: the pen is given in percent of the screen, so it fits any display; the panel's plate values are assumed
+- Open: Simora's main waits for the drivers' merge, as for 04b
+
 ### phase-6/04b-rfid — done (3635f16)
 - What exists: verino-drivers `mfrc522` (`Mfrc522::read(Find)`, `result()`; branch only, 0c6549c), models/mfrc522.py
   (`Card`), text inputs (`model.input_value`, `type: uid`), page control `cardRow`, spikes/rfid (7 boards), task card-access
@@ -86,12 +95,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 checks/hwcheck_sim.py keypad tm1637 amux`
 - Open: the C6 evidence in verino-drivers is on its branch, its main needs the owner's word; Verino's examples have no C6
   env (push to verino needs it too); motor and stepper spikes lock GPIO6, which is I2C on the C6; W5500 on the C6 has no scenario pair
-
-### phase-6/03b-esp32c6-pins — done (767c45a)
-- What exists: simora/engines/esp-part/pins.c → pins.wasm (`sh simora/engines/esp-part/build.sh`, needs clang), run by
-  the emulator as a part; `EspEmu.arm_wave|arm_echo|arm_onewire`, `_tell_part`, `_serve_uart`; `board.buses.uart1: {tx, rx}`
-- 5 pairs on the C6: gpio-dht (2), gpio-ds18b20, gpio-sonar, cellular; tests/test_esp_part.py runs the module in Node
-- Next step will use: pins.c modes (a letter per sensor in `part_on_input`), `pin_sensors(board)`
-- Run: `bash scripts/scenarios.sh gpio-dht gpio-ds18b20 gpio-sonar cellular`
-- Decision: HX711 and 74HC165 are refused on the C6 (docs/limits.md); keypad, multiplexer, TM1637 moved to 03c
-- Open: gpio-dht/scenario-esp32s3 (QEMU, not touched here) failed once locally, the DHT22 read at 2.1 s gave "none"; 24 repeats passed, cause unknown

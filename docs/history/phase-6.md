@@ -29,3 +29,12 @@
 - Run: `bash scripts/setup.sh esp-emu`, then `bash scripts/scenarios.sh spi ws2812 i2c-memory`
 - Decision: `buses` is required where parts are: the emulator finds a part by its pads, so wrong pins fail as on a board
 - Open: Verino's examples have no C6 env (push to verino needs the owner's word)
+
+### phase-6/03b-esp32c6-pins — done (767c45a)
+- What exists: simora/engines/esp-part/pins.c → pins.wasm (`sh simora/engines/esp-part/build.sh`, needs clang), run by
+  the emulator as a part; `EspEmu.arm_wave|arm_echo|arm_onewire`, `_tell_part`, `_serve_uart`; `board.buses.uart1: {tx, rx}`
+- 5 pairs on the C6: gpio-dht (2), gpio-ds18b20, gpio-sonar, cellular; tests/test_esp_part.py runs the module in Node
+- Next step will use: pins.c modes (a letter per sensor in `part_on_input`), `pin_sensors(board)`
+- Run: `bash scripts/scenarios.sh gpio-dht gpio-ds18b20 gpio-sonar cellular`
+- Decision: HX711 and 74HC165 are refused on the C6 (docs/limits.md); keypad, multiplexer, TM1637 moved to 03c
+- Open: gpio-dht/scenario-esp32s3 (QEMU, not touched here) failed once locally, the DHT22 read at 2.1 s gave "none"; 24 repeats passed, cause unknown

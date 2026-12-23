@@ -15,13 +15,13 @@
 .board-wrap { flex: 1 1 auto; min-height: 220px; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(290px, 1.15fr); gap: 14px; padding: 14px; align-items: stretch; }
 .board-svg { width: 100%; height: 100%; min-height: 0; display: block; }
 .p-stage { container-type: inline-size; }
+#platform { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.instruments { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
 @container (max-width: 520px) {   /* a narrow stage: the board above its parts, one scroll for both */
-  .board-wrap { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .board-wrap { flex-shrink: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .board-svg { height: 230px; }
   .instruments { overflow: visible; }
 }
-#platform { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.instruments { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
 .wiring-view { flex: 1; min-height: 0; padding: 10px 14px; display: flex; flex-direction: column; }
 .wiring-view svg { flex: 1; min-height: 0; width: 100%; display: block; }
 .wiring-view.big { overflow: auto; display: block; }
@@ -92,6 +92,9 @@ input[type=range].slider:disabled { opacity: .55; }
 .cardctl input:focus { border-color: var(--accent); }
 .cardctl input:invalid { border-color: var(--warn); }
 .cardctl input:disabled { opacity: .7; }
+.tft.touch, .penpad { cursor: crosshair; touch-action: none; user-select: none; }
+.penpad { position: relative; height: 96px; margin-top: 4px; border: 1px solid var(--line2); border-radius: 5px; background: var(--well); overflow: hidden; }
+.penpad i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); pointer-events: none; }
 .fid { border-top: 1px solid var(--line); padding: 7px 11px 9px; font-size: 11.5px; color: var(--muted); }
 .fid summary { cursor: pointer; color: var(--faint); list-style: none; display: flex; align-items: center; gap: 6px; }
 .fid summary::-webkit-details-marker { display: none; }

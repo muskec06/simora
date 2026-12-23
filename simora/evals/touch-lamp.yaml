@@ -1,0 +1,106 @@
+title: Lamp button on a touch display
+board: blackpill
+level: hard
+prompt: |
+  An ILI9341 colour display (240 x 320) with an XPT2046 touch panel over it, both on SPI, and an LED as the lamp. Draw a
+  button: a filled rectangle 100 wide and 80 high with its top left corner at x 70, y 120, red while the lamp is off and
+  green while it is on; the rest of the screen stays black. Each touch of the button switches the lamp once, however long
+  it lasts, and prints "LAMP ON" or "LAMP OFF". Touches outside the button do nothing.
+timeout_s: 1200
+checks:
+  - has: {model: ili9341}
+  - has: {model: xpt2046}
+  - wait: 1.5
+  - is_off: {type: led}
+  - {pixel: {model: ili9341}, at: [120, 160], rgb: [255, 0, 0]}
+  - {pixel: {model: ili9341}, at: [20, 20], rgb: [0, 0, 0]}
+  - set: {model: xpt2046, input: pen, value: "10,10"}
+    then: 0.4
+  - is_off: {type: led}
+  - set: {model: xpt2046, input: pen, value: ""}
+    then: 0.4
+  - set: {model: xpt2046, input: pen, value: "50,50"}
+    then: 0.6
+  - serial: 'LAMP ON'
+  - is_on: {type: led}
+  - {pixel: {model: ili9341}, at: [120, 160], rgb: [0, 255, 0]}
+  - set: {model: xpt2046, input: pen, value: ""}
+    then: 0.4
+  - is_on: {type: led}
+  - set: {model: xpt2046, input: pen, value: "65,60"}
+    then: 0.6
+  - is_off: {type: led}
+  - {pixel: {model: ili9341}, at: [165, 195], rgb: [255, 0, 0]}
+reference:
+  parts: [{name: screen, model: ili9341}, {name: panel, model: xpt2046}, {name: lamp, type: led}]
+  app: |
+    #include <verino.h>
+    #include <tft.h>
+    #include <xpt2046.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+    vr::Spi spi{kSpi};
+    Tft tft{spi, pins::SCREEN_CS, pins::SCREEN_DC, Tft::Model::ili9341_240x320};
+    Xpt2046 touch{spi, pins::PANEL_CS};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    constexpr int kX = 70, kY = 120, kW = 100, kH = 80;
+    }  // namespace
+
+    VR_APP() {
+      lamp.low();
+      if (!vr::begin(tft, touch)) vr::log::fatal("display or touch panel missing");
+      const Xpt2046::Raw raw[3] = {{672, 3424}, {3424, 2048}, {2048, 672}};
+      const Xpt2046::Point screen[3] = {{24, 32}, {216, 160}, {120, 288}};
+      if (const auto c = Xpt2046::Calibration::from(raw, screen)) touch.calibrate(*c);
+      bool on = false, down = false;
+      tft.fill_rect(kX, kY, kW, kH, Tft::rgb565(255, 0, 0));
+      for (;;) {
+        const auto t = touch.read();
+        if (t && !down && t->x >= kX && t->x < kX + kW && t->y >= kY && t->y < kY + kH) {
+          on = !on;
+          lamp.write(on);
+          tft.fill_rect(kX, kY, kW, kH, on ? Tft::rgb565(0, 255, 0) : Tft::rgb565(255, 0, 0));
+          vr::log::info("LAMP %s", on ? "ON" : "OFF");
+        }
+        down = t.has_value();
+        vr::delay_ms(20);
+      }
+    }
+# Broken: a touch anywhere switches the lamp.
+broken: |
+  #include <verino.h>
+  #include <tft.h>
+  #include <xpt2046.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+  vr::Spi spi{kSpi};
+  Tft tft{spi, pins::SCREEN_CS, pins::SCREEN_DC, Tft::Model::ili9341_240x320};
+  Xpt2046 touch{spi, pins::PANEL_CS};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  constexpr int kX = 70, kY = 120, kW = 100, kH = 80;
+  }  // namespace
+
+  VR_APP() {
+    lamp.low();
+    if (!vr::begin(tft, touch)) vr::log::fatal("display or touch panel missing");
+    const Xpt2046::Raw raw[3] = {{672, 3424}, {3424, 2048}, {2048, 672}};
+    const Xpt2046::Point screen[3] = {{24, 32}, {216, 160}, {120, 288}};
+    if (const auto c = Xpt2046::Calibration::from(raw, screen)) touch.calibrate(*c);
+    bool on = false, down = false;
+    tft.fill_rect(kX, kY, kW, kH, Tft::rgb565(255, 0, 0));
+    for (;;) {
+      const auto t = touch.read();
+      if (t && !down) {
+        on = !on;
+        lamp.write(on);
+        tft.fill_rect(kX, kY, kW, kH, on ? Tft::rgb565(0, 255, 0) : Tft::rgb565(255, 0, 0));
+        vr::log::info("LAMP %s", on ? "ON" : "OFF");
+      }
+      down = t.has_value();
+      vr::delay_ms(20);
+    }
+  }

@@ -101,7 +101,7 @@ def module_problem(m: dict, buses: dict) -> str | None:
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "fan": "pwm", "button": "input_pull",
         "pir": "input", "pot": "adc", "ldr": "adc", "ntc": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
         "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input", "_mpin": "input_pull", "_int": "input_pull",   # a motor driver's or a scene's pins; an expander's INT
-        "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs"}   # SPI parts
+        "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs", "_dc": "output"}   # SPI parts
 
 
 def _pins_module():
@@ -208,8 +208,8 @@ def _simple_nets(g: dict, supply: str) -> dict:
         return {"VCC": "3V3", "SCK": "SIG"}
     if t == "_dout":
         return {"DT": "SIG", "GND": "GND"}
-    if t == "_int":                        # an I/O expander's interrupt output (MCP23017: INTA)
-        return {"INTA" if g.get("model") in ("mcp23017", "mcp23s17") else "INT": "SIG"}
+    if t == "_int":                        # an interrupt output (MCP23017: INTA)
+        return {{"mcp23017": "INTA", "mcp23s17": "INTA", "xpt2046": "PENIRQ"}.get(g.get("model"), "INT"): "SIG"}
     to = p.get("ldr_to", p.get("ntc_to"))   # ldr or ntc: the sensing element and its fixed resistor as one divider
     return {"+": "3V3" if to == "vref" else "GND", "OUT": "SIG", "-": "GND" if to == "vref" else "3V3"}
 
@@ -254,6 +254,9 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         if p["model"] not in ("st7789", "ili9341"):   # the displays here are written to only
             lines.append(("MISO", spi.get("miso"), "SIG"))
         lines.append(("CS", cs, "SIG"))
+        dc = next((g["pin"] for g in gpio if g["type"] == "_dc" and g.get("of") == p["name"]), None)
+        if dc:   # a colour display: its driver resets it by command, the backlight is always on
+            lines += [("D/C", dc, "SIG"), ("RESET", "3V3", "3V3"), ("LED", "3V3", "3V3")]
         if p["model"] == "mfrc522":   # NRSTPD low is the hard power-down (data sheet 8.6.1)
             lines.append(("RST", "3V3", "3V3"))
         out += [{"part": p["name"], "pin": label, "board": board, "net": net} for label, board, net in lines if board]
@@ -295,7 +298,7 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
             if g["driver"] == "tb6612":   # STBY high: the bridge is on (TB6612FNG datasheet)
                 out.append({"part": g["of"], "pin": "STBY", "board": "3V3", "net": "3V3"})
     for g in gpio:
-        if g.get("onboard") or g["type"].startswith(("_spi", "_cs", "_m")):
+        if g.get("onboard") or g["type"].startswith(("_spi", "_cs", "_dc", "_m")):
             continue
         for label, net in _simple_nets(g, supply5).items():
             board = f"{g['via']['part']} {g['via']['pin']}" if g.get("via") else g["pin"]   # an expander's pin

@@ -1,0 +1,19 @@
+# XPT2046 resistive touch controller. Source: Xptek XPT2046 data sheet (2007.5): control byte (tables 1, 2, 6 to 8),
+# conversion timing (figures 12 to 16), PENIRQ output, pressure measurement (equations 3 and 4).
+name: xpt2046
+version: 0.1.0
+fidelity:
+  modelled: "control byte, 12 and 8 bit conversions bit by bit (24, 16 and 15 clocks per conversion), X, Y, Z1 and Z2 of a resistive panel with contact resistance, differential and single-ended reference, power-down bits, PENIRQ (also low while it measures)"
+  timing: "conversions follow the clock count; the clock rate is not checked"
+  not_modelled: ["battery, temperature and auxiliary inputs (read 0)", "internal 2.5 V reference", "acquisition time and settling of the panel", "droop of a conversion slower than 1.6 ms", "position without a touch (floating on a chip; 0 here)"]
+bus:
+  spi: {mode: 0, max_hz: 2000000}   # 3 clocks of acquisition, 1.5 us at least
+inputs:
+  pen: {type: point}                # "x,y" in percent of the screen from its top left corner; "" lifts the pen
+  contact_ohm: {unit: ohm, range: [50, 100000]}   # a firm touch some hundred ohms, a light one some thousand
+  noise: {unit: LSB, range: [0, 100]}             # each conversion is off by up to this much
+lines:
+  penirq: {description: "PENIRQ: low while the panel is touched (PD0 = 0), and during every X, Y and Z measurement"}
+# The panel is not in the data sheet. Assumed: plates of 350 and 550 ohms, active area 8 to 92 % of each plate, Y upside down.
+panel: {x_ohm: 350, y_ohm: 550, x: [0.08, 0.92], y: [0.92, 0.08]}
+behaviour: xpt2046.py:Xpt2046

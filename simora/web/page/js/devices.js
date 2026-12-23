@@ -31,6 +31,7 @@ function buildDevices() {
     const d = S.tfts[name];
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>${esc(name)}</b> ${d.width}×${d.height} TFT<span class="badge" id="tftst-${esc(name)}">on</span></div>
       <div class="tft-frame"><img class="tft" id="tft-${esc(name)}" width="${d.width}" height="${d.height}" alt="${esc(name)} screen"></div></div>`);
+    bindPen($("tft-" + name));
   }
   for (const name of Object.keys(S.lcds)) {
     const cells = (r) => Array.from({ length: 16 }, (_, i) => `<span id="lcd-${esc(name)}-${r}-${i}"></span>`).join("");

@@ -97,6 +97,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         for q in spi_parts:
             gpio.append({"name": f"{q['name']}_cs", "type": "_cs", "of": q["name"], "model": q["model"], "role": "cs",
                          **({"pin": q["cs"]} if q.get("cs") else {})})
+            if "dc" in (mbus[q["model"]].get("spi") or {}):   # a colour display's data/command pin
+                gpio.append({"name": f"{q['name']}_dc", "type": "_dc", "of": q["name"], "model": q["model"], "role": "dc",
+                             **({"pin": q["dc"]} if q.get("dc") else {})})
     for q in bus:   # behind a TCA9548A: "mux.2" or {part, channel}
         if isinstance(q.get("mux"), str):
             m = re.fullmatch(r"([a-z][a-z0-9_]*)\.([0-7])", q["mux"])
@@ -249,6 +252,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
             q["bus"], q["cs"] = f"spi{spi_port}", g["pin"]
+        elif g["type"] == "_dc":
+            next(x for x in bus if x["name"] == g["of"])["dc"] = g["pin"]
         elif g.get("of") and g["type"] not in ("_mout", "_mpwm", "_madc", "_min", "_mpin"):   # an HC-SR04 or HX711 pin (motors: above)
             q = next((x for x in bus if x["name"] == g["of"]), None)
             if q is None:
@@ -284,6 +289,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                          "own pull-up is weak); it goes low when an input changes and a read of the port releases it")
         elif g["type"] == "_int" and g["model"] == "mcp23008":
             notes.append(f"{g['of']}: INT goes active when an enabled input changes; read_port() or captured() clears it")
+        elif g["type"] == "_int" and g["model"] == "xpt2046":
+            notes.append(f"{g['of']}: PENIRQ is low while the panel is touched, and during every measurement: ignore its "
+                         "edges while the driver reads")
         elif g["type"] == "_int":
             notes.append(f"{g['of']}: INTA shows port A's interrupts; call interrupt_output(true, ...) (IOCON.MIRROR) "
                          "for port B's on the same pin; read_port() or captured() clears them")

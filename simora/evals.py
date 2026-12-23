@@ -135,6 +135,14 @@ class Check:
             ok = any(s is want for s in states.values())
             now = ", ".join(f"{n} {self.word(s)}" for n, s in states.items()) or "none"
             return ok, f"{sel['type']} should be {'on' if want else 'off'}: {now}"
+        if "pixel" in c:   # {pixel: {model: ili9341}, at: [x, y], rgb: [r, g, b]}: a colour display shows it (16-bit colour)
+            names = self.find(c["pixel"])
+            if not names:
+                return False, f"no {self.what(c['pixel'])} part"
+            x, y = c["at"]
+            with self.sess.run.parts[names[0]].lock:
+                got = list(self.sess.run.models[names[0]].rgb_rows()[y][3 * x:3 * x + 3])
+            return all(abs(a - b) <= 8 for a, b in zip(got, c["rgb"])), f"{names[0]} at {x},{y} should be {c['rgb']}: {got}"
         if "lit" in c or "dark" in c:   # {lit|dark: {type: led}, for: s}: lit = on or blinking; dark = never on
             want_lit = "lit" in c
             sel = c["lit"] if want_lit else c["dark"]

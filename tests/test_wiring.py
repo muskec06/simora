@@ -124,6 +124,20 @@ def test_spi_parts_get_a_bus_and_a_chip_select(board, bus, clk):
         resolve_parts(board, [{"name": "eth", "model": "w5500", "cs": BOARDS[board]["i2c_pins"][0]}])
 
 
+@need_verino
+@pytest.mark.parametrize("board", ["blackpill", "esp32", "esp32c3", "esp32c6"])
+def test_a_colour_display_with_a_touch_panel(board):
+    w = resolve_parts(board, [{"name": "screen", "model": "ili9341"}, {"name": "panel", "model": "xpt2046", "int": True}])
+    screen, panel = w["bus"]
+    pins = {g["name"]: g["pin"] for g in w["gpio"]}
+    assert screen["dc"] == pins["screen_dc"] and panel["lines"] == {"penirq": pins["panel_int"]}
+    assert screen["bus"] == panel["bus"] and len({screen["cs"], panel["cs"], screen["dc"], pins["panel_int"]}) == 4
+    assert "SCREEN_DC = " in w["pins_h"] and "PANEL_INT = " in w["pins_h"]
+    got = {(x["part"], x["pin"]): x["board"] for x in w["wires"]}
+    assert got[("screen", "D/C")] == screen["dc"] and got[("panel", "PENIRQ")] == pins["panel_int"]
+    assert got[("panel", "MISO")] == pins["spi_miso"] and ("panel", "D/C") not in got
+
+
 def test_ethernet_sessions_get_a_broker(tmp_path):
     from simora.app import session_file, catalog
     import yaml

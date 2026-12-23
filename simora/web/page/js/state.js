@@ -69,6 +69,7 @@ function buildParts() {
     el.innerHTML = `<header><b>${esc(p.name)}</b><span class="model">${esc(p.model)}</span><span class="badge">${esc(p.bus || "")}</span></header>`;
     for (const [name, spec] of Object.entries(p.inputs || {})) {
       if (spec.type === "uid") { el.appendChild(cardRow(p.name, name, spec)); continue; }
+      if (spec.type === "point") { el.appendChild(penRow(p.name, name)); continue; }
       const [lo, hi] = spec.range || [0, 100];
       const step = (hi - lo) > 200 ? 1 : 0.1;
       const row = document.createElement("div"); row.className = "input";
@@ -115,7 +116,52 @@ function syncCard(uid) {
   uid.disabled = !!v || mode !== "live" || !!S.end;
   btn.disabled = mode !== "live" || !!S.end || (!v && !uid.checkValidity());
 }
+// ---------- touch panel ----------
+// The pen follows the pointer on the display (or on the pad in the parts rack), in percent of the screen. A click can be
+// shorter than one slice of device time, so the pen stays down for at least 0.1 s of it before it lifts.
+const PEN_MIN_S = 0.1;
+const pen = { at: null, sent: "", since: 0, up: false };
+function penPart() {   // the first part with a point input: [part, input]
+  for (const p of S.hello?.parts || []) for (const [n, s] of Object.entries(p.inputs || {})) if (s.type === "point") return [p.name, n];
+  return null;
+}
+function bindPen(el, part = null) {
+  const target = () => part || penPart(), can = () => mode === "live" && !S.end && target();
+  const at = (e) => { const r = el.getBoundingClientRect(), pc = (v, lo, size) => Math.min(100, Math.max(0, 100 * (v - lo) / size)).toFixed(1);
+    return `${pc(e.clientX, r.left + el.clientLeft, el.clientWidth)},${pc(e.clientY, r.top + el.clientTop, el.clientHeight)}`; };
+  el.draggable = false;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button || !can()) return;
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    Object.assign(pen, { at: at(e), since: S.vt, up: false, target: target() }); syncPen();
+  });
+  el.addEventListener("pointermove", (e) => { if (pen.at && !pen.up && el.hasPointerCapture(e.pointerId)) { pen.at = at(e); dirty = true; } });
+  for (const t of ["pointerup", "pointercancel"]) el.addEventListener(t, () => { if (pen.at) { pen.up = true; dirty = true; } });
+}
+function syncPen() {
+  if (pen.at) {
+    if (S.end || mode !== "live") { pen.at = null; pen.sent = ""; }
+    else if (pen.up && pen.sent === pen.at && S.vt - pen.since >= PEN_MIN_S) { pen.at = null; pen.sent = ""; send({ t: "set", part: pen.target[0], input: pen.target[1], value: "" }); }
+    else if (pen.sent !== pen.at) { pen.sent = pen.at; send({ t: "set", part: pen.target[0], input: pen.target[1], value: pen.at }); }
+  }
+  for (const img of document.querySelectorAll("img.tft")) img.classList.toggle("touch", mode === "live" && !S.end && !!penPart());
+  for (const pad of document.querySelectorAll(".penpad")) {
+    const v = S.inputs[pad.dataset.part]?.[pad.dataset.input], dot = pad.firstElementChild;
+    dot.hidden = !v;
+    if (v) { const [x, y] = v.split(","); dot.style.left = x + "%"; dot.style.top = y + "%"; }
+    pad.closest(".input").querySelector("[data-v]").textContent = v ? v.replace(",", " %, ") + " %" : "not touched";
+  }
+}
+function penRow(part, name) {
+  const row = document.createElement("div"); row.className = "input";
+  row.innerHTML = `<div class="row"><span>${esc(label(name))}</span><span class="val" data-v></span></div>
+    <div class="penpad" title="Press here or on the display to touch the panel"><i hidden></i></div>`;
+  const pad = row.querySelector(".penpad"); pad.dataset.part = part; pad.dataset.input = name;
+  bindPen(pad, [part, name]);
+  return row;
+}
 function syncSliders() {
+  syncPen();
   document.querySelectorAll("input.cardUid").forEach(syncCard);
   for (const s of document.querySelectorAll("input.slider")) {
     const v = S.inputs[s.dataset.part]?.[s.dataset.input];

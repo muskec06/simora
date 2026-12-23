@@ -16,7 +16,17 @@ MODELS = Path(__file__).resolve().parents[1] / "models"
 
 def input_value(spec: dict, name: str, value):
     """The value of a model's input as the model takes it, or ValueError: a number in its range, or for `type: uid`
-    a card's UID in hex ("" for none), given as text: YAML reads 04112233 as a number."""
+    a card's UID in hex ("" for none), given as text: YAML reads 04112233 as a number. `type: point` is a touch, "x,y"
+    in percent of the screen ("" for none)."""
+    if spec.get("type") == "point":
+        try:
+            at = [float(v) for v in value.split(",")] if value.strip() else []
+        except (AttributeError, ValueError):
+            at = [-1.0]
+        if len(at) not in (0, 2) or not all(0 <= v <= 100 for v in at):
+            raise ValueError(f'{name}: {value!r} is not a point: "x,y" in percent of the screen from its top left corner, '
+                             'e.g. "25,50", or "" for no touch')
+        return ",".join(f"{v:.6g}" for v in at)
     if spec.get("type") == "uid":
         sizes = spec["bytes"]
         text = "".join(c for c in value if c not in " :-").upper() if isinstance(value, str) else None

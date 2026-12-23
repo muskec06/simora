@@ -101,7 +101,15 @@ Memory chips that keep their data (I2C, 32 KiB, address 0x50..0x57): model eepro
 wait), both with #include <eeprom24.h>, class Eeprom24. A contactless card reader (RC522): {name, model:
 "mfrc522"} on SPI, pins.h <NAME>_CS, #include <mfrc522.h>, Mfrc522 reader(spi, pins::<NAME>_CS): reader.read() -> optional
 Card (hex(buf), size, ==), it finds a card that stays again and again; set_input input "card" value "04A1B2C3" (a 4 or
-7 byte UID in hex) puts a card on it, "" takes it away. Two chips with the
+7 byte UID in hex) puts a card on it, "" takes it away. Colour displays on SPI: {name, model: "ili9341"} (240x320) or
+"st7789" (240x240), pins.h <NAME>_CS and <NAME>_DC, #include <tft.h>, Tft tft(spi, pins::<NAME>_CS, pins::<NAME>_DC,
+Tft::Model::ili9341_240x320 or st7789_240x240): fill_rect(x, y, w, h, Tft::rgb565(r, g, b)), fill_screen(color),
+draw_rgb565(x, y, w, h, pixels); it has no font. A resistive touch panel over it: {name, model: "xpt2046"} on the same SPI
+bus, pins.h <NAME>_CS, #include <xpt2046.h>, Xpt2046 touch(spi, pins::<NAME>_CS): read() -> optional Touch (x, y in
+pixels after calibrate()); "int": true wires PENIRQ (pins.h <NAME>_INT, low while touched). The simulated panel on the
+ili9341: Xpt2046::Calibration::from({{672, 3424}, {3424, 2048}, {2048, 672}}, {{24, 32}, {216, 160}, {120, 288}}) (raw
+points, screen points: three-element arrays), a real one needs its own values. set_input input "pen" value "x,y" in
+percent of the screen from the top left ("50,50" is the middle) touches it, "" lifts the pen. Two chips with the
 same fixed address go behind a TCA9548A I2C multiplexer {name: "mux", model: "tca9548a", address: 0x70}: each chip
 part gets "mux": "mux.<channel 0..7>" (pins.h <NAME>_CH); call mux.select(pins::<NAME>_CH) (#include <tca9548a.h>)
 before begin() and before every read of that chip; with no channel selected nothing answers. An analog multiplexer
@@ -145,7 +153,7 @@ TOOLS = [
              "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"},
              "on": {"type": "string", "description": "an I/O expander's pin instead of a board pin, e.g. io.GPA0"},
-             "int": {"type": "boolean", "description": "pcf8574 or mcp23017: wire its INT to a board pin (pins.h <NAME>_INT)"},
+             "int": {"type": "boolean", "description": "an I/O expander or the xpt2046: wire its INT to a board pin (pins.h <NAME>_INT)"},
              "mux": {"type": "string", "description": "an I2C chip behind a tca9548a part: <mux part>.<channel 0..7>, e.g. mux.2"}},
              "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",
@@ -163,7 +171,7 @@ TOOLS = [
                       "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},
-                                                       "value": {"type": ["number", "string"], "description": "a number; for the mfrc522's card its UID in hex, \"\" takes the card away"}}, "required": ["part", "input", "value"]}},
+                                                       "value": {"type": ["number", "string"], "description": "a number; for the mfrc522's card its UID in hex, \"\" takes the card away; for the xpt2046's pen \"x,y\" in percent of the screen, \"\" lifts it"}}, "required": ["part", "input", "value"]}},
     {"name": "press", "description": "Presses a button for 0.3 s in the running session: give the button part's name (part), or a pin with no part on it (pin, driven low then high, e.g. the board's own KEY). Returns the serial output after it.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "pin": {"type": "string"},
                                                        "bounce_ms": {"type": "number", "description": "contact bounce of a real switch on press and release, e.g. 5 (default 0: clean edges)"}}}},
