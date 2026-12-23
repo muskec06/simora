@@ -33,7 +33,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | done | b2178bc |
-| [03a-esp32c6-engine](steps/phase-6/03a-esp32c6-engine.md) (03 split) | done | COMMIT |
+| [03a-esp32c6-engine](steps/phase-6/03a-esp32c6-engine.md) (03 split) | done | 582ee05 |
 | [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | pending | |
 | [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | pending | |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
@@ -69,7 +69,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/03a-esp32c6-engine — done (COMMIT)
+### phase-6/03a-esp32c6-engine — done (582ee05)
 - What exists: simora/engines/espemu.py (`EspEmu`, `claims()`), board fields `engine: esp-emu`, `machine: esp32c6`,
   `buses` (pads per bus), tests/test_espemu.py, scenario-esp32c6*.yaml in 20 spikes (24 pairs), env `esp32c6` in the build base
 - Next step will use: `EspEmu._events`, `_drive_at(pin, level, chip_ns)`; the `arm_*` methods of engines/qemu.py
