@@ -272,3 +272,13 @@ def test_setup_faults_reach_the_hint(tmp_path):
     assert hint("spi1 lacks SCK clock").endswith("; chip setup: spi1: the unit's clock is off")
     assert hint("i2c0 lacks ENABLE").endswith("; chip setup: i2c0: the unit is not enabled")   # nRF52840
     assert "chip setup" not in hint() and "chip setup" not in hint("spi1 lacks MISO")
+
+
+def test_qemu_setup_faults(tmp_path):
+    from types import SimpleNamespace
+    from simora.engines.qemu import Qemu
+    log = tmp_path / "qemu.log"
+    log.write_text("simora: chip setup: i2c0 lacks SCL\nother\nsimora: chip setup: spi3 lacks SCK MOSI\nsimora: chip setup: i2c0 lacks SDA\n")
+    e = Qemu.__new__(Qemu)
+    e.log = SimpleNamespace(name=str(log))
+    assert e.setup_faults() == [("i2c0", "SDA"), ("spi3", "SCK MOSI")]

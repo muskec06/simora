@@ -16,6 +16,7 @@ The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and f
 """
 import hashlib
 import os
+import re
 import shutil
 import socket
 import struct
@@ -210,6 +211,8 @@ class Qemu:
         env = dict(os.environ, SIMORA_CAN_PORT=str(can.port)) if can else None   # TWAI to services/can.py
         if board.get("pwm_summary"):   # LEDC reports duty and period instead of every edge (live sessions)
             env = dict(env or os.environ, SIMORA_PWM_SUMMARY="1")
+        if board.get("lenient"):   # I2C and SPI do not ask whether their signals reach pins (patch 0012)
+            env = dict(env or os.environ, SIMORA_LENIENT_SETUP="1")
         self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT, env=env)
         try:
             self.sock, _ = ls.accept()
@@ -243,6 +246,14 @@ class Qemu:
         self.analog_events = []   # (pin, volts, at_s) put on ADC inputs (simora/probe.py)
         self.clock = 0.0   # QEMU's own virtual time at the last stop (timed inputs must land after it)
         self.max_overshoot_s = 0.0
+
+    def setup_faults(self) -> list:
+        """What the last bus transfers found on no pin (patch 0012): [("i2c0", "SCL"), ...], one per bus."""
+        try:
+            text = Path(self.log.name).read_text(errors="replace")
+        except (AttributeError, OSError):
+            return []
+        return list(dict(re.findall(r"^simora: chip setup: (\w+) lacks ([\w ]+)", text, re.M)).items())
 
     def _wait_for_gdb(self):
         """Before the first slice: wait until a debugger is connected to the GDB port (the firmware has not

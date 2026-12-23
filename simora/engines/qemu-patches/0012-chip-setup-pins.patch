@@ -1,0 +1,306 @@
+Simora chip setup on the ESP32, S3 and C3: an I2C or SPI signal that reaches no pin does not work.
+- I2C asks for SCL (matrix output) and SDA (matrix output and input on one pin with its input enabled); without them
+  every address is refused. SPI asks for CLK, MOSI and MISO through the matrix or on the unit's IO_MUX pins: without CLK
+  nothing is sent and FFh comes back, without MOSI the part sees 0, without MISO the unit reads FFh.
+- One log line per change ("simora: chip setup: i2c0 lacks SCL"); SIMORA_LENIENT_SETUP turns the check off.
+- GPIO34 to 39 of the ESP32 have no output driver.
+- HSPI's CS0 is matrix signal 11 (was 15), and a unit's own chip select idles high, so its first transaction selects.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -12,7 +12,8 @@
+  * gpio driver uses. Pins have an external level (default 0) that a test sets over the chardev
+  * "simora-gpio" ("I <pin> <0|1> [<virtual ns>]", answered "A"); output changes of enabled pins go out as
+  * "O <pin> <0|1> <virtual ns>".
+- * IO_MUX (pulls, drive strength) and the matrix routing to peripherals are not modelled.
++ * The I2C and SPI models ask here whether their signals reach pins (esp32_gpio_lacks: matrix, IO_MUX function
++ * and input enable). Pulls and drive strength are not modelled.
+  */
+ 
+ #include "qemu/osdep.h"
+@@ -28,6 +29,7 @@
+ #include "hw/gpio/esp32_gpio.h"
+ #include "chardev/char.h"
+ #include "chardev/char-fe.h"
++#include "exec/address-spaces.h"
+ 
+ #define NPINS 49   /* the ESP32 has GPIO0..39; the extra ones are never driven there */
+ #define LO(m) ((uint32_t)(m))
+@@ -622,6 +624,72 @@
+     }
+ }
+ 
++
++/* Simora chip setup: IO_MUX register of a pin (ESP32 TRM, IO_MUX register summary; the S3 and C3 are linear). */
++static uint32_t iomux_of(Esp32GpioState *s, int pin)
++{
++    static const uint8_t off[40] = {
++        0x44, 0x88, 0x40, 0x84, 0x48, 0x6c, 0x60, 0x64, 0x68, 0x54, 0x58, 0x5c, 0x34, 0x38, 0x30, 0x3c, 0x4c, 0x50,
++        0x70, 0x74, 0x78, 0x7c, 0x80, 0x8c, 0x90, 0x24, 0x28, 0x2c, 0, 0, 0, 0, 0x1c, 0x20, 0x14, 0x18, 0x04, 0x08,
++        0x0c, 0x10 };
++    uint32_t v = 0;
++    if (!s->s3 && (pin >= 40 || !off[pin])) {
++        return 0;
++    }
++    address_space_read(&address_space_memory, s->s3 ? 0x60009000 + 4 + 4 * pin : 0x3ff49000 + off[pin],
++                       MEMTXATTRS_UNSPECIFIED, &v, 4);
++    return le32_to_cpu(v);
++}
++
++/* Which of a bus's signals reach no pin, as bits (0: all do, or the check is off: SIMORA_LENIENT_SETUP). A signal is
++ * there on its IO_MUX pin (MCU_SEL = func), or through the matrix: an output on a pin whose FUNC_OUT_SEL picks it, an
++ * input from a pin with its input enabled (FUN_IE); with both, on the same pin. The pin's MCU_SEL must be GPIO. */
++uint32_t esp32_gpio_lacks(const Esp32BusSignal *sig, int n)
++{
++    static int lenient = -1;
++    Esp32GpioState *s = tz_gpio_dev ? tz_gpio_dev : tz_gpio;
++    if (lenient < 0) {
++        lenient = getenv("SIMORA_LENIENT_SETUP") != NULL;
++    }
++    if (lenient || !s) {
++        return 0;
++    }
++    bool c3 = object_dynamic_cast(OBJECT(s), "esp32c3.gpio") != NULL;   /* narrower matrix fields than the S3's */
++    int npins = c3 ? 22 : s->s3 ? NPINS : 40;
++    uint32_t gpio_func = s->s3 ? 1 : 2, lacks = 0;
++    for (int k = 0; k < n; k++) {
++        bool ok = sig[k].pin >= 0 && ((iomux_of(s, sig[k].pin) >> 12) & 7) == sig[k].func;
++        uint32_t in = sig[k].in >= 0 ? tz_func_in[sig[k].in & 255] : 0;
++        int in_pin = in & (c3 ? 0x1f : 0x3f);
++        bool in_ok = sig[k].in < 0 || (((in >> (c3 ? 6 : 7)) & 1) && in_pin < npins && ((iomux_of(s, in_pin) >> 9) & 1));
++        for (int i = 0; i < npins && !ok && in_ok; i++) {
++            if (sig[k].in >= 0 && i != in_pin) {
++                continue;
++            }
++            ok = ((iomux_of(s, i) >> 12) & 7) == gpio_func &&
++                 (sig[k].out < 0 || ((s->func_out[i] & (c3 ? 0xff : 0x1ff)) == (uint32_t)sig[k].out && (s->s3 || i < 34)));
++        }
++        lacks |= ok ? 0 : 1u << k;
++    }
++    return lacks;
++}
++
++/* One line in the log when what a bus lacks changes ("simora: chip setup: i2c0 lacks SCL"); *said keeps the last. */
++void esp32_gpio_say_lacks(const char *bus, const Esp32BusSignal *sig, int n, uint32_t lacks, uint32_t *said)
++{
++    if (lacks && lacks != *said) {
++        fprintf(stderr, "simora: chip setup: %s lacks", bus);
++        for (int k = 0; k < n; k++) {
++            if (lacks >> k & 1) {
++                fprintf(stderr, " %s", sig[k].name);
++            }
++        }
++        fprintf(stderr, "\n");
++        fflush(stderr);
++    }
++    *said = lacks;
++}
++
+ static void amux_update(Esp32GpioState *s);
+ 
+ /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
+@@ -631,6 +699,9 @@
+     for (int i = 0; i < NPINS; i++) {
+         before[i] = level_of(s, i);
+     }
++    if (!s->s3) {   /* Simora: GPIO34 to 39 have no output driver (ESP32 TRM, IO_MUX) */
++        enable &= (1ULL << 34) - 1;
++    }
+     uint64_t old_out = s->out, old_en = s->enable;
+     s->out = out;
+     s->enable = enable;
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -4,6 +4,8 @@
+ #include "qemu/error-report.h"
+ #include "hw/i2c/esp32_i2c.h"
+ #include "hw/irq.h"
++#include "hw/boards.h"
++#include "hw/gpio/esp32_gpio.h"
+ 
+ static void esp32_i2c_do_transaction(Esp32I2CState * s);
+ static void esp32_i2c_update_irq(Esp32I2CState * s);
+@@ -202,6 +204,23 @@
+     }
+ }
+ 
++/* Simora: SCL and SDA must be on pins, or nothing answers (a real unit would time out). Signals: gpio_sig_map.h of each chip. */
++static bool tz_bus_ready(Esp32I2CState *s)
++{
++    static const Esp32BusSignal sigs[3][2][2] = {
++        {{{"SCL", 29, -1, -1, 0}, {"SDA", 30, 30, -1, 0}}, {{"SCL", 95, -1, -1, 0}, {"SDA", 96, 96, -1, 0}}},   /* ESP32 */
++        {{{"SCL", 89, -1, -1, 0}, {"SDA", 90, 90, -1, 0}}, {{"SCL", 91, -1, -1, 0}, {"SDA", 92, 92, -1, 0}}},   /* S3 */
++        {{{"SCL", 53, -1, -1, 0}, {"SDA", 54, 54, -1, 0}}, {{"SCL", 53, -1, -1, 0}, {"SDA", 54, 54, -1, 0}}},   /* C3: one unit */
++    };
++    static uint32_t said[2];
++    const char *id = object_get_canonical_path_component(OBJECT(s));
++    int unit = id && g_str_has_suffix(id, "1") ? 1 : 0;
++    const Esp32BusSignal *sig = sigs[!s->s3 ? 0 : object_dynamic_cast(qdev_get_machine(), "esp32c3-machine") ? 2 : 1][unit];
++    uint32_t lacks = esp32_gpio_lacks(sig, 2);
++    esp32_gpio_say_lacks(unit ? "i2c1" : "i2c0", sig, 2, lacks, &said[unit]);
++    return !lacks;
++}
++
+ static void esp32_i2c_do_transaction(Esp32I2CState * s)
+ {
+     bool stop_or_end = false;
+@@ -220,7 +239,7 @@
+                     uint8_t data = fifo8_pop(&s->tx_fifo);
+                     uint8_t addr = data >> 1;
+                     uint8_t is_read = data & 0x1;
+-                    if (i2c_start_transfer(s->bus, addr, is_read) != 0) {
++                    if (!tz_bus_ready(s) || i2c_start_transfer(s->bus, addr, is_read) != 0) {
+                         /* NACK */
+                         if (FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN)
+                             && FIELD_EX32(cmd, I2C_CMD, ACK_EXP) == 0) {
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -227,7 +227,7 @@
+ }
+ 
+ /* Exchanges n bytes with the model process: tx out (NULL: zeros), rx in (NULL: dropped). */
+-static void tz_exchange(Esp32SpiState *s, const uint8_t *tx, uint8_t *rx, int n)
++static void tz_exchange_raw(Esp32SpiState *s, const uint8_t *tx, uint8_t *rx, int n)
+ {
+     if (n <= 0) {
+         return;
+@@ -285,6 +285,41 @@
+     }
+ }
+ 
++/* The same through the pins (chip setup, esp32_gpio_lacks): without CLK nothing happens, without MOSI the part sees 0,
++ * without MISO the unit reads 0xFF. A missing data line is reported only when it lost something. */
++static void tz_exchange(Esp32SpiState *s, const uint8_t *tx, uint8_t *rx, int n)
++{
++    static const Esp32BusSignal sigs[2][3] = {
++        {{"SCK", 8, -1, 14, 1}, {"MOSI", 10, -1, 13, 1}, {"MISO", -1, 9, 12, 1}},      /* HSPI */
++        {{"SCK", 63, -1, 18, 1}, {"MOSI", 65, -1, 23, 1}, {"MISO", -1, 64, 19, 1}},    /* VSPI */
++    };
++    static uint32_t said[2];
++    if (n <= 0 || s->tz_host < 2 || s->tz_host > 3) {
++        tz_exchange_raw(s, tx, rx, n);
++        return;
++    }
++    const Esp32BusSignal *sig = sigs[s->tz_host - 2];
++    uint32_t lacks = esp32_gpio_lacks(sig, 3), lost = lacks & 1;
++    if (s->user_reg & (1u << 16)) {   /* USER.SIO: three wires, data comes back on MOSI */
++        lacks &= ~4u;
++    }
++    for (int i = 0; i < n && tx && (lacks & 2); i++) {
++        lost |= tx[i] ? 2 : 0;
++    }
++    if (lacks & 1) {
++        if (rx) {
++            memset(rx, 0xFF, n);
++        }
++    } else {
++        tz_exchange_raw(s, (lacks & 2) ? NULL : tx, rx, n);
++        for (int i = 0; i < n && rx && (lacks & 4); i++) {
++            lost |= rx[i] && rx[i] != 0xFF ? 4 : 0;
++            rx[i] = 0xFF;
++        }
++    }
++    esp32_gpio_say_lacks(s->tz_host == 2 ? "spi2" : "spi3", sig, 3, lost, &said[s->tz_host - 2]);
++}
++
+ /* One phase on the bus: to the Simora bridge, or byte by byte to the SSI devices. */
+ static void esp32_spi_phase(Esp32SpiState *s, const uint8_t *tx, uint8_t *rx, int n)
+ {
+@@ -341,11 +376,11 @@
+  * Simora: hardware chip select. ESP-IDF's spi_master drives CS from the SPI unit (spics_io_num): the pin's
+  * FUNC_OUT_SEL picks the unit's CSx signal and its GPIO level never changes. While a transaction runs, each
+  * enabled CS line (PIN.CSx_DIS clear) is reported low on the bridge for the pins that output its signal,
+- * as a GPIO-driven chip select is. Signals (ESP32 TRM, GPIO matrix): HSPI CS0..2 = 15, 61, 62; VSPI = 68..70.
++ * as a GPIO-driven chip select is. Signals (ESP32 TRM, GPIO matrix): HSPI CS0..2 = 11, 61, 62; VSPI = 68..70.
+  */
+ static void tz_hw_cs(Esp32SpiState *s, int level)
+ {
+-    static const int sig[4][3] = {{-1, -1, -1}, {-1, -1, -1}, {15, 61, 62}, {68, 69, 70}};
++    static const int sig[4][3] = {{-1, -1, -1}, {-1, -1, -1}, {11, 61, 62}, {68, 69, 70}};
+     /* CS0 on its own IO_MUX pin (HSPI GPIO15, VSPI GPIO5) skips the matrix: ESP-IDF sets that pin's
+      * IO_MUX MCU_SEL (bits 14:12) to function 1 instead. */
+     static const int native_pin[4] = {-1, -1, 15, 5};
+@@ -367,6 +402,9 @@
+             }
+         }
+         for (int k = 0; k < n; k++) {
++            if (!level) {   /* the unit holds its CS high between transactions: the first one has a falling edge too */
++                tz_pin_hook(pins[k], 1);
++            }
+             tz_pin_hook(pins[k], level);
+         }
+     }
+--- a/hw/ssi/simora_esp32s3_gpspi.c
++++ b/hw/ssi/simora_esp32s3_gpspi.c
+@@ -93,7 +93,7 @@
+ }
+ 
+ /* One phase: n bytes out (NULL: zeros) and in (NULL: dropped); 0xFF comes back when nothing listens. */
+-static void phase(TzEsp32s3GpspiState *s, const uint8_t *tx, uint8_t *rx, int n)
++static void phase_raw(TzEsp32s3GpspiState *s, const uint8_t *tx, uint8_t *rx, int n)
+ {
+     if (n <= 0) {
+         return;
+@@ -155,6 +155,42 @@
+ /* The C3 sets this: its FSPICSx matrix signals are 68..73 and CS0 sits on GPIO10 as IO_MUX function 2. */
+ int tz_gpspi_c3;
+ 
++/* The same through the pins (chip setup, esp32_gpio_lacks): without CLK nothing happens, without MOSI the part sees 0,
++ * without MISO the unit reads 0xFF. A missing data line is reported only when it lost something. */
++static void phase(TzEsp32s3GpspiState *s, const uint8_t *tx, uint8_t *rx, int n)
++{
++    static const Esp32BusSignal sigs[3][3] = {
++        {{"SCK", 101, -1, 12, 4}, {"MOSI", 103, -1, 11, 4}, {"MISO", -1, 102, 13, 4}},   /* S3 GP-SPI2 */
++        {{"SCK", 66, -1, -1, 0}, {"MOSI", 68, -1, -1, 0}, {"MISO", -1, 67, -1, 0}},      /* S3 GP-SPI3: matrix only */
++        {{"SCK", 63, -1, 6, 2}, {"MOSI", 65, -1, 7, 2}, {"MISO", -1, 64, 2, 2}},         /* C3 GP-SPI2 */
++    };
++    static uint32_t said[2];
++    if (n <= 0 || !s->tz) {
++        phase_raw(s, tx, rx, n);
++        return;
++    }
++    const Esp32BusSignal *sig = sigs[tz_gpspi_c3 ? 2 : s->host - 2];
++    uint32_t lacks = esp32_gpio_lacks(sig, 3), lost = lacks & 1;
++    if (s->regs[R_USER / 4] & (1u << 17)) {   /* USER.SIO: three wires, data comes back on MOSI */
++        lacks &= ~4u;
++    }
++    for (int i = 0; i < n && tx && (lacks & 2); i++) {
++        lost |= tx[i] ? 2 : 0;
++    }
++    if (lacks & 1) {
++        if (rx) {
++            memset(rx, 0xFF, n);
++        }
++    } else {
++        phase_raw(s, (lacks & 2) ? NULL : tx, rx, n);
++        for (int i = 0; i < n && rx && (lacks & 4); i++) {
++            lost |= rx[i] && rx[i] != 0xFF ? 4 : 0;
++            rx[i] = 0xFF;
++        }
++    }
++    esp32_gpio_say_lacks(s->host == 2 ? "spi2" : "spi3", sig, 3, lost, &said[s->host - 2]);
++}
++
+ static void hw_cs(TzEsp32s3GpspiState *s, int level)
+ {
+     static const int sig2s3[6] = {110, 111, 112, 113, 114, 115};
+@@ -179,6 +215,9 @@
+             }
+         }
+         for (int k = 0; k < n; k++) {
++            if (!level) {   /* the unit holds its CS high between transactions: the first one has a falling edge too */
++                tz_pin_hook(pins[k], 1);
++            }
+             tz_pin_hook(pins[k], level);
+         }
+     }
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -93,3 +93,7 @@
+ int esp32_gpio_signal_level(int sig);
+ /* Simora: the pins whose FUNC_OUT_SEL selects this peripheral output signal (at most max); their count. */
+ int esp32_gpio_pins_of_signal(int signal, int *pins, int max);
++/* Simora chip setup: a bus signal's matrix numbers (-1: no such direction) and its IO_MUX pin and function (-1: none) */
++typedef struct { const char *name; int out, in, pin; uint32_t func; } Esp32BusSignal;
++uint32_t esp32_gpio_lacks(const Esp32BusSignal *sig, int n);
++void esp32_gpio_say_lacks(const char *bus, const Esp32BusSignal *sig, int n, uint32_t lacks, uint32_t *said);

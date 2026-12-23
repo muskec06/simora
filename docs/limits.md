@@ -17,7 +17,11 @@ result looks wrong; not at session start.
   RTC and the flash controller), an I2C, SPI or UART signal needs its pin, an ADC pin must be in analog mode (a real chip often still
   converts; the reference manuals demand it). The chip would time out or hang where a bus answers with a NACK or 0xFF. A unit
   whose clock goes off while it runs keeps running. Not checked: port E of the G0B1 (no enable bit in stm32-data), open drain and pull-ups, low-power clock
-  gating, the ESP32 family.
+  gating.
+- ESP32, S3 and C3 chip setup (QEMU patch 0012): I2C needs SCL and SDA on pins through the GPIO matrix, SPI its clock and data lines through
+  the matrix or on the IO_MUX pins, inputs their input enable; GPIO34 to 39 of the ESP32 drive nothing. Forgiven: I2C without
+  pull-ups (measured; the chip's own are weak and a scenario does not say whether the board has resistors, so check the
+  schematic). Not checked: an I2C pin that is not open drain, a unit's clock gate, UART and TWAI pins, the ESP32-C6 (closed emulator).
 - nRF52840 chip setup: TWIM, SPIM and UARTE need ENABLE and their PSEL pins, SPIM also the GPIO direction of its pins. Not checked: drive
   strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
@@ -29,8 +33,8 @@ result looks wrong; not at session start.
   rate); the 74HC595 does
   not model OE/SRCLR as pins, setup/hold times or QH' cascading. The TM1637's key scan is not modelled (its ACK is
   answered on both engines: QEMU patch 0004, PinParts.cs).
-- i.MX RT: conversions take no time and only software triggers are modelled (ImxrtAdc.cs); ws2812 not on the RT. Verino does
-  not write the pad multiplexer yet, so its firmware runs here but not on a real EVK. No CAN on the workbench for this board.
+- i.MX RT: conversions take no time and only software triggers are modelled (ImxrtAdc.cs); ws2812 not on the RT. Verino
+  routes its pads since its change note 0026; no EVK has run it. No CAN on the workbench for this board.
 - Modem model: from Quectel's notes and the maintainer's EC200U firmware, not from a board. The EG91xN SSL and
   GNSS notes are not public (asked for); open question for a board: does QIACT work after pdpdeact without
   QIDEACT (round 23)?

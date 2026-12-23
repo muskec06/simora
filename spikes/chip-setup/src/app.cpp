@@ -1,8 +1,10 @@
-// Is a bus dead when the chip is not set up for it? (STM32, i.MX RT1064, nRF52840) The app reads a BMP280's chip ID over I2C1 and a W25Q32's
+// Is a bus dead when the chip is not set up for it? (STM32, i.MX RT1064, nRF52840, ESP32) The app reads a BMP280's chip ID over I2C1 and a W25Q32's
 // JEDEC ID over SPI1, then breaks one thing at a time in the registers, reads again and repairs it: SCL (then SCK) back
 // to an input, the unit's clock enable bit cleared (STM32 also: a GPIO port without its clock, an ADC pin that is not analog,
 // the console's TX pin as input), on the i.MX RT also SDA's input select on another pad. On the
 // nRF52840 "no-clock" is ENABLE = 0 for I2C and SCK's GPIO direction for SPI. On a chip every broken read fails; "DEAD" is the right answer.
+// On the ESP32, S3 and C3 a pin leaves its unit in the GPIO matrix and IO_MUX (SCL, SCK, MOSI) or SDA comes in from another pin; the
+// ESP32 also drives the input-only GPIO34 and uses SPI2's own chip select.
 // Prints "<bus> <stage> <ok|DEAD>".
 #include <verino.h>
 #if defined(STM32F1)
@@ -19,6 +21,12 @@
 #include <stm32f7xx_hal.h>
 #elif defined(STM32C0)
 #include <stm32c0xx_hal.h>
+#elif defined(ESP_PLATFORM)
+#include <driver/spi_master.h>
+#include <soc/gpio_periph.h>
+#include <soc/gpio_reg.h>
+#include <soc/gpio_sig_map.h>
+#include <soc/io_mux_reg.h>
 #elif defined(NRF52840_XXAA)
 #include <nrf.h>
 #else
@@ -26,7 +34,33 @@
 #define IMXRT
 #endif
 
-#if defined(NRF52840_XXAA)
+#if defined(ESP_PLATFORM)
+#if defined(CONFIG_IDF_TARGET_ESP32)
+constexpr vr::PinId kSda = 21, kScl = 22, kCs = 4, kSck = 18, kMiso = 19, kMosi = 23;   // SPI3 on its IO_MUX pins
+vr::Spi spi{{3, kSck, kMosi, kMiso}};
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+constexpr vr::PinId kSda = 8, kScl = 9, kCs = 10, kSck = 5, kMiso = 6, kMosi = 7;       // SPI2 through the matrix
+vr::Spi spi{{2, kSck, kMosi, kMiso}};
+#else
+constexpr vr::PinId kSda = 5, kScl = 4, kCs = 10, kSck = 6, kMiso = 2, kMosi = 7;       // C3: SPI2 on its IO_MUX pins
+vr::Spi spi{{2, kSck, kMosi, kMiso}};
+#endif
+vr::I2c i2c{{0, kSda, kScl}};
+vr::I2cDevice baro{i2c, 0x77};
+// Takes a pin off its unit, as a second driver that claims the pin does: the matrix output becomes the plain GPIO and the
+// IO_MUX function the GPIO one. Two registers, so both come back.
+struct PadWas { uint32_t matrix, mux; };
+PadWas off_unit(unsigned pin) {
+  PadWas was{REG_READ(GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * pin), REG_READ(GPIO_PIN_MUX_REG[pin])};
+  REG_WRITE(GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * pin, SIG_GPIO_OUT_IDX);
+  PIN_FUNC_SELECT(GPIO_PIN_MUX_REG[pin], PIN_FUNC_GPIO);
+  return was;
+}
+void on_unit(unsigned pin, PadWas was) {
+  REG_WRITE(GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * pin, was.matrix);
+  REG_WRITE(GPIO_PIN_MUX_REG[pin], was.mux);
+}
+#elif defined(NRF52840_XXAA)
 vr::I2c i2c{{0, 26, 27}};                    // TWIM0: SDA P0.26, SCL P0.27
 vr::I2cDevice baro{i2c, 0x77};
 vr::Spi spi{{3, 32 + 15, 32 + 13, 32 + 14}};   // SPIM3: SCK P1.15, MOSI P1.13, MISO P1.14
@@ -151,6 +185,62 @@ void spi_check(const char* stage) {
   vr::log::info("SPI %s %s", stage, ok ? "ok" : "DEAD");
 }
 
+#if defined(ESP_PLATFORM)
+#if defined(CONFIG_IDF_TARGET_ESP32)
+// GPIO34 has no output driver: enabling and setting it does nothing. (The driver refuses it; registers do not.)
+void input_only_check() {
+  REG_WRITE(GPIO_ENABLE1_W1TS_REG, 1u << 2);
+  REG_WRITE(GPIO_OUT1_W1TS_REG, 1u << 2);
+  vr::log::info("GPIO input-only %s", (REG_READ(GPIO_IN1_REG) & (1u << 2)) ? "ok" : "DEAD");
+}
+// SPI2's own chip select 0 through the matrix (GPIO27, not its IO_MUX pin GPIO15).
+void hspi_check() {
+  spi_bus_config_t bus = {};
+  bus.sclk_io_num = 25; bus.mosi_io_num = 26; bus.miso_io_num = 33; bus.quadwp_io_num = -1; bus.quadhd_io_num = -1;
+  spi_device_interface_config_t dev = {};
+  dev.clock_speed_hz = 1000000; dev.spics_io_num = 27; dev.queue_size = 1;
+  spi_device_handle_t h;
+  spi_transaction_t t = {};
+  t.flags = SPI_TRANS_USE_TXDATA | SPI_TRANS_USE_RXDATA;
+  t.length = 32; t.tx_data[0] = 0x9F;
+  bool ok = spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO) == ESP_OK && spi_bus_add_device(SPI2_HOST, &dev, &h) == ESP_OK &&
+            spi_device_polling_transmit(h, &t) == ESP_OK && t.rx_data[1] == 0xEF && t.rx_data[2] == 0x40;
+  vr::log::info("SPI2 hw-cs %s", ok ? "ok" : "DEAD");
+}
+#endif
+
+VR_APP() {
+  vr::delay_ms(20);
+  i2c_check("start");
+  PadWas was = off_unit(kScl);
+  i2c_check("no-scl");
+  on_unit(kScl, was);
+  i2c_check("scl-back");
+  uint32_t in = REG_READ(GPIO_FUNC0_IN_SEL_CFG_REG + 4 * I2CEXT0_SDA_IN_IDX);
+  REG_WRITE(GPIO_FUNC0_IN_SEL_CFG_REG + 4 * I2CEXT0_SDA_IN_IDX, 0x80 | kCs);   // SDA in from another pin
+  i2c_check("no-select");
+  REG_WRITE(GPIO_FUNC0_IN_SEL_CFG_REG + 4 * I2CEXT0_SDA_IN_IDX, in);
+  i2c_check("select-back");
+  REG_CLR_BIT(GPIO_PIN_MUX_REG[kSda], FUN_PU);   // no pull-ups in the chip: fine on a board with resistors, which the
+  REG_CLR_BIT(GPIO_PIN_MUX_REG[kScl], FUN_PU);   // simulator assumes (docs/limits.md)
+  i2c_check("no-pullup");
+  spi_check("start");
+  was = off_unit(kSck);
+  spi_check("no-sck");
+  on_unit(kSck, was);
+  spi_check("sck-back");
+  was = off_unit(kMosi);
+  spi_check("no-mosi");
+  on_unit(kMosi, was);
+  spi_check("mosi-back");
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  input_only_check();
+  hspi_check();
+#endif
+  vr::log::info("DONE");
+  for (;;) vr::delay_ms(1000);
+}
+#else
 VR_APP() {
   vr::delay_ms(20);
   i2c_check("start");
@@ -220,3 +310,4 @@ VR_APP() {
   vr::log::info("DONE");
   for (;;) vr::delay_ms(1000);
 }
+#endif

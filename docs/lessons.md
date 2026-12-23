@@ -501,7 +501,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.
   Verino's pin solver offered PA4 all the same until 6/07: a checklist with three analog inputs (ntc-stick) found it, examples with one did not.
 
-## Chip setup checks (2026-12-23, 8/01 to 8/04)
+## Chip setup checks (2026-12-23, 8/01 to 8/05)
 
 - Renode's I2C and SPI units work whatever the pins and the RCC enable bits say: on six STM32 lines a sensor answered with SCL
   as an input and with the unit's clock off (spikes/chip-setup). ChipSetup.cs asks the registers before a transfer.
@@ -520,6 +520,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   assembly, the compiler cache keeps one, and the other's snapshot names a missing assembly. Renode reads the cache's list at its
   start, so a lock around `include` changed nothing. `compile_models` fills the cache first (scenarios.sh calls it; 21 s cold, 4 s warm).
 - SocketSPI took a lock on its connection, which is null after Load until the first byte: a chip select ended the simulation.
+- ESP32, S3, C3 (8/05): I2C and SPI worked with SCL, SDA, SCK or MOSI on no pin, and GPIO34 could be driven. Patch 0012 asks the GPIO matrix and
+  IO_MUX (`esp32_gpio_lacks`). IO_MUX registers are in no order on the ESP32 (table), linear on the S3 and C3; the C3's matrix fields are narrower
+  than the S3's (input 5 bits, enable bit 6, output 8 bits).
+- The first hardware chip select of HSPI found two old bugs: CS0 is signal 11, not 15, and the unit's CS never idled high, so the bus server
+  (which ignores a select before the first high) lost the first transaction.
 - Steps that expect several lines printed in the same millisecond need `new: false`: the first step takes the whole batch.
 
 ## i.MX RT1064 ADC (2026-12-23, 6/06c)

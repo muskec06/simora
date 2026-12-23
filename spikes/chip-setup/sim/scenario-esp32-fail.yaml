@@ -1,0 +1,26 @@
+# Twin that must FAIL at step 2: with `lenient: true` QEMU's buses ask nothing of the GPIO matrix and the read without SCL works.
+# Build first: pio run -e esp32
+board:
+  name: esp32-chip-setup
+  engine: qemu
+  lenient: true
+  parts:
+    - {name: baro, model: bmp280, bus: i2c0, address: 0x77}
+    - {name: flash, model: w25q32, bus: spi3, cs: GPIO4}
+    - {name: flash2, model: w25q32, bus: spi2, cs: GPIO27}
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'I2C start ok', within: 3s, new: false}
+  - expect: {uart: 'I2C no-scl DEAD', within: 3s, new: false}
+  - expect: {uart: 'I2C scl-back ok', within: 3s, new: false}
+  - expect: {uart: 'I2C no-select DEAD', within: 3s, new: false}
+  - expect: {uart: 'I2C select-back ok', within: 3s, new: false}
+  - expect: {uart: 'I2C no-pullup ok', within: 3s, new: false}   # a board with pull-up resistors is assumed
+  - expect: {uart: 'SPI start ok', within: 3s, new: false}
+  - expect: {uart: 'SPI no-sck DEAD', within: 3s, new: false}
+  - expect: {uart: 'SPI sck-back ok', within: 3s, new: false}
+  - expect: {uart: 'SPI no-mosi DEAD', within: 3s, new: false}
+  - expect: {uart: 'SPI mosi-back ok', within: 3s, new: false}
+  - expect: {uart: 'GPIO input-only DEAD', within: 3s, new: false}
+  - expect: {uart: 'SPI2 hw-cs ok', within: 3s, new: false}

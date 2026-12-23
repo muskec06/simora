@@ -1,0 +1,23 @@
+# Bus and pin setup on the ESP32-C3 (QEMU): what a real chip would not do must not work here either.
+# Build first: pio run -e esp32c3
+board:
+  name: esp32c3-chip-setup
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: baro, model: bmp280, bus: i2c0, address: 0x77}
+    - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'I2C start ok', within: 3s, new: false}
+  - expect: {uart: 'I2C no-scl DEAD', within: 3s, new: false}
+  - expect: {uart: 'I2C scl-back ok', within: 3s, new: false}
+  - expect: {uart: 'I2C no-select DEAD', within: 3s, new: false}
+  - expect: {uart: 'I2C select-back ok', within: 3s, new: false}
+  - expect: {uart: 'I2C no-pullup ok', within: 3s, new: false}   # a board with pull-up resistors is assumed
+  - expect: {uart: 'SPI start ok', within: 3s, new: false}
+  - expect: {uart: 'SPI no-sck DEAD', within: 3s, new: false}
+  - expect: {uart: 'SPI sck-back ok', within: 3s, new: false}
+  - expect: {uart: 'SPI no-mosi DEAD', within: 3s, new: false}
+  - expect: {uart: 'SPI mosi-back ok', within: 3s, new: false}
