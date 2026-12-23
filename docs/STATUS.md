@@ -36,7 +36,7 @@ Phase 6 steps: docs/history/phase-6.md.
 | --- | --- | --- |
 | [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | done | 941dc3c |
 | [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | done | 8ca2169 |
-| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | partial | HASH |
+| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | partial | 2524284 |
 | [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | pending | |
 | [05-esp32-pins](steps/phase-8/05-esp32-pins.md) | pending | |
 | [06-loose-ends](steps/phase-8/06-loose-ends.md) | pending | |
@@ -67,7 +67,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-8/03-nrf52840-psel — partial (HASH)
+### phase-8/03-nrf52840-psel — partial (2524284)
 - What exists: `Strict`, `Lacks()` and the GPIO direction check in NrfSerial.cs, `Strict` in NrfUart.cs, chip-setup on the nRF52840.
 - Measured first: ENABLE and PSEL.SCL/SCK were already enforced; only SCK's GPIO direction got through. TWIM and UARTE pins are not
   checked in GPIO, as Nordic demands those settings only while the unit is off.
