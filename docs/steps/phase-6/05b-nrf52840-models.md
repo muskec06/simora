@@ -10,3 +10,6 @@
 **Done when:** the probe scenario passes with these lines "ok", its twin fails.
 
 **Out of scope:** SAADC, PWM, QSPI, USB, BLE; Verino.
+
+**Result (2026-12-23):** done. NrfSerial.cs (four units: TWI, TWIM, SPI, SPIM) and NrfPower.cs (POWER with CLOCK, NVMC, FICR,
+UICR), loaded for `nrf52840.repl`. Open "gap" lines: SAADC, PWM, TEMP, QSPI. Limits: docs/nrf52840.md.

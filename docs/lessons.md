@@ -617,3 +617,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   Output), so firmware with an edge interrupt on it sees its own reads. A click in the page can start and end inside one
   slice of device time: the page holds the pen for 0.1 s of it.
 - A UID in YAML needs quotes: `04112233` is an octal number. `simora check` refuses anything but text.
+
+## nRF52840 on Renode (6/05b)
+- A machine reset makes Renode's GPIO ports forget the levels driven from outside: a pin held high reads as open, and the
+  next drive to low is no edge (the port thinks it is low already). NrfPower.cs keeps them (`Leaving`, `Restore` in the reset
+  macro). The STM32 ports were not checked for this.
+- The monitor's `macro` takes several commands in one string, separated by `;`.
+- Firmware that polls a register for tens of milliseconds costs 10 to 20 s of host time (the 85 ms page erase). The chip
+  halts the CPU there: halting it in the model is right and fast.
+- When a probe's line fails, the scenario stops driving pins, so later lines fail too: look at the first gap only.

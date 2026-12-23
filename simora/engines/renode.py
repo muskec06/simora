@@ -21,6 +21,8 @@ PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
 SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
+NRF_SERIAL = Path(__file__).with_name("NrfSerial.cs")
+NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
 IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
@@ -253,7 +255,13 @@ class Renode:
             text = uart_clock(platform_copy(text, name, board), board)
             platform = out / name
             platform.write_text(text)
+        nrf = name == "nrf52840.repl"
+        if nrf:
+            self._include(NRF_SERIAL)
+            self._include(NRF_POWER)
         self._machine(platform, exe)
+        if nrf:
+            self.cmd("sysbus.clock Attach")
         self.imxrt = "imxrt" in name
         if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5
             repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
@@ -365,7 +373,8 @@ class Renode:
         # A software reset (NVIC SYSRESETREQ) runs the machine's "reset" macro: without one the CPU restarts from
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
-        self.cmd(f'macro reset "sysbus LoadELF @{firmware}"')
+        after = "; sysbus.clock Restore" if nrf else ""   # pin levels from outside: NrfPower.cs
+        self.cmd(f'macro reset "sysbus LoadELF @{firmware}{after}"')
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
         if self.gdb_port:   # Renode's own GDB server; run_for then runs the emulation free (_follow)
             self.cmd(f"machine StartGdbServer {self.gdb_port} false")
@@ -844,12 +853,13 @@ def platform_copy(text: str, name: str, board: dict) -> str:
             lines.append(line)
         text = "\n".join(lines) + "\n"
     if name == "nrf52840.repl":
-        # The SVD download goes (no network here), the register tags stay. A UART unit is either the plain UART or the
+        # The SVD download goes (no network here), and the FICR tags (Simora's model below). A UART unit is either the plain UART or the
         # one with DMA (UARTE) in Renode, both on the chip: UART0 plain (the console), UART1 with DMA.
-        text = re.sub(r"(?m)^\s+ApplySVD @https?:.*\n", "", text)
-        text = re.sub(r"(?m)^twi([01]): ", r"i2c\1: ", text)   # bus names of the board format
+        text = re.sub(r"(?m)^sysbus:\n\s+init:\n(?:[ \t]+\S.*\n)*", "", text)
         text = re.sub(r"(uart0: UART\.NRF52840_UART @ sysbus 0x40002000\s+easyDMA: )true", r"\1false", text)
-        text = text.replace("SPI.NRF52840_SPI @ sysbus 0x40023000\n", "SPI.NRF52840_SPI @ sysbus 0x40023000\n    easyDMA: true\n")
+        # Simora's serial units (I2C and SPI, with and without DMA), POWER with CLOCK, flash controller, FICR and UICR
+        text = re.sub(r"(?m)^(twi[01]|spi2|clock): .*\n(?:[ \t]+\S.*\n)*", "", text)
+        text += NRF52840_UNITS
     if name == "stm32f103.repl":
         # The platform downloads an SVD file at start-up (no network here) and only tags RCC_CR: Simora's RCC
         # and IWDG instead, the two SPI units it leaves out (the F4 SPI model: the F1 SPI has the same registers)
@@ -876,6 +886,18 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         # core clock the firmware runs at (G0 after reset: HSI 16 MHz; L1: MSI 2.097 MHz).
         text = re.sub(r"(?m)^(\s+systickFrequency:\s*)\d+\s*$", rf"\g<1>{int(board['systick_hz'])}", text)
     return text
+
+
+# Units 0 and 1 are I2C or SPI by their ENABLE register (one address, one interrupt), 2 and 3 SPI only (NrfSerial.cs).
+NRF52840_UNITS = "\n" + "".join(
+    f"spi{n}: SPI.SimoraNrfSpiBus @ sysbus {0xDFFE0000 + 0x1000 * n:#x}\n\n"
+    f"{unit}: I2C.SimoraNrfSerial @ sysbus {at:#x}\n    spi: spi{n}\n    {opts}\n    -> nvic@{irq}\n\n"
+    for n, unit, at, irq, opts in ((0, "i2c0", 0x40003000, 3, "twi: true"), (1, "i2c1", 0x40004000, 4, "twi: true"),
+                                   (2, "serial2", 0x40023000, 35, "twi: false"),
+                                   (3, "serial3", 0x4002F000, 47, "twi: false\n    fast: true"))) + (
+    "clock: Miscellaneous.SimoraNrfPower @ sysbus 0x40000000\n    -> nvic@0\n\n"
+    "nvmc: Miscellaneous.SimoraNrfNvmc @ sysbus 0x4001E000\n\n"
+    "ficr: Miscellaneous.SimoraNrfInfo @ sysbus 0x10000000\n")
 
 
 # L4 (STM32L476) ADC1 input of a pin: RM0351 / datasheet alternate-function table (single-ended, ADC1).

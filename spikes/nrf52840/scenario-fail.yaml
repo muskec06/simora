@@ -1,6 +1,6 @@
-# 6/05a twin that must fail: the sensor is at another address.
-# Build first: spikes/nrf52840/build.sh. The "gap" lines are what Renode 1.17 lacks: docs/nrf52840.md; a line that turns
-# "ok" with a new Renode or a model of Simora's own fails here and is then moved up.
+# 6/05b twin that must fail: the sensor is at another address.
+# Build first: spikes/nrf52840/build.sh. The "gap" lines are what is still missing (6/05d and later): docs/nrf52840.md; a
+# line that turns "ok" with a new Renode or a model of Simora's own fails here and is then moved up.
 board:
   name: nrf52840-probe
   engine: renode
@@ -9,25 +9,45 @@ board:
   parts:
     - {name: bme280, model: bme280, bus: i2c0, address: 0x77}
     - {name: reader, model: mfrc522, bus: spi2, cs: P0.16}
+    - {name: reader0, model: mfrc522, bus: spi0, cs: P0.18}
+    - {name: reader1, model: mfrc522, bus: spi1, cs: P0.20}
+    - {name: reader3, model: mfrc522, bus: spi3, cs: P0.22}
 firmware: out/firmware.elf
 timeout: 20s
 steps:
   - drive: {P0.11: 1}
   - expect: {uart: 'press 1', within: 3s}
   - expect: {uart: 'sleep_rtc_us ok', within: 1s, new: false}
+  - expect: {uart: 'ficr_deviceid ok', within: 1s, new: false}
+  - expect: {uart: 'nvmc_erase ok', within: 1s, new: false}
+  - expect: {uart: 'nvmc_time_us ok', within: 1s, new: false}
   - expect: {uart: 'twi_read1 ok 00000060', within: 1s, new: false}
   - expect: {uart: 'twi_read6 ok', within: 1s, new: false}
   - expect: {uart: 'twi_write ok', within: 1s, new: false}
   - expect: {uart: 'twi_nack ok', within: 1s, new: false}
   - expect: {uart: 'twi_after_nack ok', within: 1s, new: false}
   - expect: {uart: 'twi_irq ok', within: 1s, new: false}
+  - expect: {uart: 'twi_time_us ok', within: 1s, new: false}
+  - expect: {uart: 'twim_dma ok 00000060', within: 1s, new: false}
+  - expect: {uart: 'twim_read6 ok', within: 1s, new: false}
+  - expect: {uart: 'twim_time_us ok', within: 1s, new: false}
+  - expect: {uart: 'twim_write ok', within: 1s, new: false}
+  - expect: {uart: 'twim_nack ok', within: 1s, new: false}
+  - expect: {uart: 'twim_suspend ok', within: 1s, new: false}
+  - expect: {uart: 'twim_irq ok', within: 1s, new: false}
+  - expect: {uart: 'dma_flash ok', within: 1s, new: false}
   - expect: {uart: 'spim_dma ok 00ff9200', within: 1s, new: false}
   - expect: {uart: 'spim_irq ok', within: 1s, new: false}
+  - expect: {uart: 'spim0_dma ok', within: 1s, new: false}
+  - expect: {uart: 'spim1_dma ok', within: 1s, new: false}
+  - expect: {uart: 'spim3_dma ok', within: 1s, new: false}
+  - expect: {uart: 'spim_time_us ok', within: 1s, new: false}
+  - expect: {uart: 'spi1_nodma ok', within: 1s, new: false}
   - expect: {uart: 'uarte_dma ok', within: 1s, new: false}
   - expect: {uart: 'gpio_p1 ok', within: 1s, new: false}
   - expect: {uart: 'pull_up ok', within: 1s, new: false}
   - drive: {P0.11: 0}
-  - expect: {uart: 'gpiote_first_edge gap', within: 1s}
+  - expect: {uart: 'gpiote_first_edge ok', within: 1s}
   - drive: {P0.11: 1}
   - expect: {uart: 'press 2', within: 1s}
   - drive: {P0.11: 0}
@@ -36,17 +56,20 @@ steps:
   - expect: {uart: 'press 3', within: 1s}
   - drive: {P0.11: 0}
   - expect: {uart: 'gpiote_port ok', within: 1s}
-  - expect: {uart: 'end', within: 3s}
-  - expect: {uart: 'ficr_deviceid gap', within: 1s, new: false}
-  - expect: {uart: 'nvmc_erase gap', within: 1s, new: false}
-  - expect: {uart: 'twi_time_us gap', within: 1s, new: false}
-  - expect: {uart: 'twim_dma gap', within: 1s, new: false}
-  - expect: {uart: 'spi1_nodma gap', within: 1s, new: false}
+  - drive: {P0.11: 1}
+  - expect: {uart: 'system off', within: 2s}
+  - expect: {uart: 'system_off gap', absent: true, within: 300ms}
+  - drive: {P0.11: 0}
+  - expect: {uart: 'end', within: 1s}
+  - expect: {uart: 'gpregret ok', within: 1s, new: false}
+  - expect: {uart: 'reset_software ok', within: 1s, new: false}
+  - expect: {uart: 'gpregret_software ok', within: 1s, new: false}
+  - expect: {uart: 'reset_watchdog ok', within: 1s, new: false}
+  - expect: {uart: 'gpregret_watchdog ok', within: 1s, new: false}
+  - expect: {uart: 'wake_system_off ok 00010000', within: 1s, new: false}
+  - expect: {uart: 'gpregret_off ok', within: 1s, new: false}
+  - expect: {uart: 'ram_off ok', within: 1s, new: false}
   - expect: {uart: 'saadc gap', within: 1s, new: false}
   - expect: {uart: 'pwm gap', within: 1s, new: false}
   - expect: {uart: 'temp gap', within: 1s, new: false}
   - expect: {uart: 'qspi gap', within: 1s, new: false}
-  - expect: {uart: 'gpregret gap', within: 1s, new: false}
-  - expect: {uart: 'reset_software gap', within: 1s, new: false}
-  - expect: {uart: 'reset_watchdog gap', within: 1s, new: false}
-  - expect: {uart: 'system_off gap', within: 1s, new: false}

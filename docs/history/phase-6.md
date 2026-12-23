@@ -55,3 +55,12 @@
 - Run: `bash scripts/scenarios.sh rfid`
 - Decision: two cards at once are reported, not sorted out; a UID in YAML must be quoted (`simora check` says so)
 - Open: a BlackPill session that polls the reader every 20 ms runs at about half of real time
+
+### phase-6/04c-touch — done (5f0d369)
+- What exists: verino-drivers `xpt2046` (`Xpt2046::read()`, `Calibration::from`; eefb3d4), models/xpt2046.py,
+  `type: point` inputs, page `bindPen`/`syncPen` (state.js), D/C pin of colour displays in the workbench (`_dc`,
+  appparts.py), task check `pixel`, spikes/touch (7 boards), task touch-lamp
+- Next step will use: spikes/touch as the pattern; simora/motors.py for a motor behind a driver chip
+- Run: `bash scripts/scenarios.sh touch`
+- Decision: the pen is given in percent of the screen, so it fits any display; the panel's plate values are assumed
+- Open: the CI of verino-drivers starts no jobs (since 2026-12-05 at least): its checks run only by hand

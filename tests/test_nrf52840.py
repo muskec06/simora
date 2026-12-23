@@ -1,9 +1,14 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """nRF52840 on Renode (phase 6/05): pin names and the platform file Simora loads."""
+import re
+from pathlib import Path
+
 import pytest
 
 from simora.engines.renode import gpio_ref, platform_copy
 from simora.pins import parse
+
+SPIKE = Path(__file__).parents[1] / "spikes" / "nrf52840"
 
 
 @pytest.mark.parametrize("name, want", [("P0.00", ("nrf0", 0)), ("P0.31", ("nrf0", 31)), ("P1.02", ("nrf1", 2)),
@@ -27,6 +32,9 @@ uart1: UART.NRF52840_UART @ sysbus 0x40028000
 twi0: I2C.NRF52840_I2C @ sysbus 0x40003000
     -> nvic@0x3
 
+clock: Miscellaneous.NRF_CLOCK @ sysbus 0x40000000
+    -> nvic@0
+
 spi2: SPI.NRF52840_SPI @ sysbus 0x40023000
     -> nvic@0x23
 
@@ -35,6 +43,20 @@ sysbus:
         ApplySVD @https://example.com/NRF52840.svd.gz
         Tag <0x10000000, 0x10000FFF> "FICR"
 """, "nrf52840.repl", {})
-    assert "http" not in text and "Tag <0x10000000" in text          # nothing is downloaded, the tags stay
+    assert "http" not in text and "sysbus:" not in text and "Tag" not in text      # nothing is downloaded
     assert "0x40002000\n    easyDMA: false" in text and "0x40028000\n    easyDMA: true" in text
-    assert "\ni2c0: I2C.NRF52840_I2C" in text and "0x40023000\n    easyDMA: true\n    -> nvic@0x23" in text
+    for own in ("NRF52840_I2C", "NRF52840_SPI", "NRF_CLOCK"):                      # Simora's models in their place
+        assert own not in text
+    units = re.findall(r"(\w+): I2C\.SimoraNrfSerial @ sysbus (\w+)\n    spi: (\w+)\n(?:    \w+: \w+\n)+    -> nvic@(\d+)", text)
+    assert units == [("i2c0", "0x40003000", "spi0", "3"), ("i2c1", "0x40004000", "spi1", "4"),
+                     ("serial2", "0x40023000", "spi2", "35"), ("serial3", "0x4002f000", "spi3", "47")]
+    addresses = re.findall(r"@ sysbus (\w+)", text)
+    assert len(addresses) == len({int(a, 16) for a in addresses})
+
+
+def test_probe_twin():
+    good, bad = ((SPIKE / n).read_text().splitlines()[1:] for n in ("scenario.yaml", "scenario-fail.yaml"))
+    assert [(a, b) for a, b in zip(good, bad, strict=True) if a != b] == [
+        ("    - {name: bme280, model: bme280, bus: i2c0, address: 0x76}", "    - {name: bme280, model: bme280, bus: i2c0, address: 0x77}")]
+    printed = set(re.findall(r'(?:result|say)\("(\w+)', (SPIKE / "main.c").read_text()))
+    assert set(re.findall(r"uart: '(\w+) (?:ok|gap)", "\n".join(good))) <= printed

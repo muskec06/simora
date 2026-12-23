@@ -1,7 +1,8 @@
 /* Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
  * Simora 6/05a: what of the nRF52840 works in Renode. Registers only, sequences from the nRF52840 Product Specification
- * (v1.7); every wait has an end, so a missing peripheral prints "gap" instead of hanging. One line per check:
- * "<name> ok ..." or "<name> gap ...". P0.26 SDA, P0.27 SCL; P0.13 MOSI, P0.14 SCK, P0.15 MISO, P0.16 CS; P0.11 input. */
+ * (v1.1); every wait has an end, so a missing peripheral prints "gap" instead of hanging. One line per check:
+ * "<name> ok ..." or "<name> gap ...". P0.26 SDA, P0.27 SCL; P0.13 MOSI, P0.14 SCK, P0.15 MISO,
+ * chip selects P0.16 (unit 2), P0.18 (0), P0.20 (1), P0.22 (3); P0.11 input. */
 #include <stdint.h>
 #include <string.h>
 #include "nrf.h"
@@ -45,6 +46,12 @@ static int until(volatile uint32_t *event, uint32_t limit_us) {
 }
 
 /* --- TWI, the I2C master without DMA --- */
+static int twi_failed(NRF_TWI_Type *t) {         /* the master waits for STOP after a NACK, and START for STOPPED */
+  const int code = -(int)(0x100 | t->ERRORSRC);
+  t->TASKS_STOP = 1;
+  until(&t->EVENTS_STOPPED, 2000);
+  return code;
+}
 static int twi_read(uint8_t addr, uint8_t reg, uint8_t *b, int n) {
   NRF_TWI_Type *t = NRF_TWI0;
   t->ADDRESS = addr;
@@ -53,7 +60,7 @@ static int twi_read(uint8_t addr, uint8_t reg, uint8_t *b, int n) {
   t->SHORTS = 0;
   t->TASKS_STARTTX = 1;
   t->TXD = reg;
-  if (!until(&t->EVENTS_TXDSENT, 2000) || t->EVENTS_ERROR) { t->TASKS_STOP = 1; return -(int)(0x100 | t->ERRORSRC); }
+  if (!until(&t->EVENTS_TXDSENT, 2000) || t->EVENTS_ERROR) return twi_failed(t);
   t->SHORTS = n == 1 ? TWI_SHORTS_BB_STOP_Msk : TWI_SHORTS_BB_SUSPEND_Msk;
   t->TASKS_STARTRX = 1;
   for (int i = 0; i < n; ++i) {
@@ -75,7 +82,7 @@ static int twi_write(uint8_t addr, const uint8_t *b, int n) {
   for (int i = 0; i < n; ++i) {
     t->EVENTS_TXDSENT = 0;
     t->TXD = b[i];
-    if (!until(&t->EVENTS_TXDSENT, 2000) || t->EVENTS_ERROR) { t->TASKS_STOP = 1; return -(int)(0x100 | t->ERRORSRC); }
+    if (!until(&t->EVENTS_TXDSENT, 2000) || t->EVENTS_ERROR) return twi_failed(t);
   }
   t->TASKS_STOP = 1;
   return until(&t->EVENTS_STOPPED, 2000) ? n : -0x300;
@@ -89,41 +96,89 @@ void SPIM0_SPIS0_TWIM0_TWIS0_SPI0_TWI0_IRQHandler(void) {
 
 /* --- TWIM and SPIM, the masters with DMA --- */
 static uint8_t dma_tx[8], dma_rx[8];
-static int twim_read(uint8_t addr, uint8_t reg, int n) {
-  NRF_TWIM_Type *t = NRF_TWIM1;
+static void twim_begin(uint8_t addr) {
+  NRF_TWIM_Type *t = NRF_TWIM0;
+  t->ENABLE = 0;
   t->PSEL.SDA = 26; t->PSEL.SCL = 27;
   t->FREQUENCY = TWIM_FREQUENCY_FREQUENCY_K400;
   t->ENABLE = TWIM_ENABLE_ENABLE_Enabled;
   t->ADDRESS = addr;
+  t->SHORTS = 0;
+  t->ERRORSRC = 7;
+  t->EVENTS_STOPPED = t->EVENTS_ERROR = t->EVENTS_LASTTX = t->EVENTS_LASTRX = t->EVENTS_SUSPENDED = 0;
+}
+static int twim_read(uint8_t addr, uint8_t reg, int n) {
+  NRF_TWIM_Type *t = NRF_TWIM0;
+  twim_begin(addr);
   dma_tx[0] = reg;
   t->TXD.PTR = (uint32_t)dma_tx; t->TXD.MAXCNT = 1;
   t->RXD.PTR = (uint32_t)dma_rx; t->RXD.MAXCNT = (uint32_t)n;
   t->SHORTS = TWIM_SHORTS_LASTTX_STARTRX_Msk | TWIM_SHORTS_LASTRX_STOP_Msk;
-  t->EVENTS_STOPPED = t->EVENTS_ERROR = 0;
   t->TASKS_STARTTX = 1;
   return until(&t->EVENTS_STOPPED, 3000) && t->RXD.AMOUNT == (uint32_t)n;
 }
+static int twim_write(uint8_t addr, const uint8_t *b, int n) {
+  NRF_TWIM_Type *t = NRF_TWIM0;
+  twim_begin(addr);
+  t->TXD.PTR = (uint32_t)b; t->TXD.MAXCNT = (uint32_t)n;
+  t->SHORTS = TWIM_SHORTS_LASTTX_STOP_Msk;
+  t->TASKS_STARTTX = 1;
+  return until(&t->EVENTS_STOPPED, 3000) && t->TXD.AMOUNT == (uint32_t)n;
+}
+static uint32_t twim_nack(void) {                /* 1 ERROR, 2 ANACK, 4 no STOPPED before the STOP task, 8 after it */
+  NRF_TWIM_Type *t = NRF_TWIM0;
+  twim_begin(0x50);
+  t->TXD.PTR = (uint32_t)dma_tx; t->TXD.MAXCNT = 1;
+  t->SHORTS = TWIM_SHORTS_LASTTX_STOP_Msk;
+  t->TASKS_STARTTX = 1;
+  uint32_t r = until(&t->EVENTS_ERROR, 1000) ? 1 : 0;
+  if (t->ERRORSRC == TWIM_ERRORSRC_ANACK_Msk) r |= 2;
+  if (!until(&t->EVENTS_STOPPED, 1000)) r |= 4;
+  t->TASKS_STOP = 1;
+  if (until(&t->EVENTS_STOPPED, 1000)) r |= 8;
+  return r;
+}
+static uint32_t twim_suspend(void) {             /* write in two buffers with SUSPEND between them, one transfer */
+  NRF_TWIM_Type *t = NRF_TWIM0;
+  twim_begin(0x76);
+  dma_tx[0] = 0xF5; dma_tx[1] = 0x40;
+  t->TXD.PTR = (uint32_t)dma_tx; t->TXD.MAXCNT = 2;
+  t->SHORTS = TWIM_SHORTS_LASTTX_SUSPEND_Msk;
+  t->TASKS_STARTTX = 1;
+  uint32_t r = until(&t->EVENTS_SUSPENDED, 1000) ? 1 : 0;
+  t->TASKS_STOP = 1;                             /* "cannot get stopped while suspended" */
+  if (!until(&t->EVENTS_STOPPED, 1000)) r |= 2;
+  t->TASKS_RESUME = 1;
+  if (until(&t->EVENTS_STOPPED, 1000)) r |= 4;
+  return r;
+}
 static volatile uint32_t spim_irqs;
 void SPIM2_SPIS2_SPI2_IRQHandler(void) { NRF_SPIM2->EVENTS_END = 0; (void)NRF_SPIM2->EVENTS_END; ++spim_irqs; }
-static uint32_t spim(uint32_t first, int n, int irq) {
-  NRF_SPIM_Type *s = NRF_SPIM2;
+static uint32_t spim(NRF_SPIM_Type *s, int cs, const uint8_t *from, int n, int irq) {
   s->PSEL.SCK = 14; s->PSEL.MOSI = 13; s->PSEL.MISO = 15;
   s->FREQUENCY = SPIM_FREQUENCY_FREQUENCY_M4;
   s->CONFIG = 0;
+  s->ORC = 0;
+  s->SHORTS = 0;
   s->ENABLE = SPIM_ENABLE_ENABLE_Enabled;
-  memset(dma_tx, 0, sizeof dma_tx); memset(dma_rx, 0, sizeof dma_rx);
-  dma_tx[0] = (uint8_t)first;
-  s->TXD.PTR = (uint32_t)dma_tx; s->TXD.MAXCNT = (uint32_t)n;
+  memset(dma_rx, 0, sizeof dma_rx);
+  s->TXD.PTR = (uint32_t)from; s->TXD.MAXCNT = 1;             /* the rest of the bytes is ORC */
   s->RXD.PTR = (uint32_t)dma_rx; s->RXD.MAXCNT = (uint32_t)n;
   s->EVENTS_END = 0;
   spim_irqs = 0;
   s->INTENCLR = 0xFFFFFFFF;
   if (irq) { s->INTENSET = SPIM_INTENSET_END_Msk; NVIC_EnableIRQ(SPIM2_SPIS2_SPI2_IRQn); }
-  NRF_P0->OUTCLR = 1u << 16;
+  NRF_P0->OUTCLR = 1u << cs;
   s->TASKS_START = 1;
   const int ok = until(irq ? &spim_irqs : &s->EVENTS_END, 3000);
-  NRF_P0->OUTSET = 1u << 16;
-  return ok ? (uint32_t)dma_rx[0] << 16 | (uint32_t)dma_rx[1] << 8 | dma_rx[2] : 0xFFFFFFFF;
+  NRF_P0->OUTSET = 1u << cs;
+  s->ENABLE = 0;
+  return ok && s->RXD.AMOUNT == (uint32_t)n ? (uint32_t)dma_rx[0] << 16 | (uint32_t)dma_rx[1] << 8 | dma_rx[2] : 0xFFFFFFFF;
+}
+static uint8_t spi_byte(NRF_SPI_Type *s, uint8_t v) {
+  s->EVENTS_READY = 0;
+  s->TXD = v;
+  return until(&s->EVENTS_READY, 2000) ? (uint8_t)s->RXD : 0xFF;
 }
 
 void GPIOTE_IRQHandler(void) {
@@ -132,13 +187,17 @@ void GPIOTE_IRQHandler(void) {
   __DSB();
 }
 
-/* after a reset: what RESETREAS says (0 on power up; 4 software, 2 watchdog, 0x10000 wake from System OFF by a pin) */
+/* after a reset: what RESETREAS says (4 software, 2 watchdog, 0x10000 wake from System OFF by a pin) and what GPREGRET
+ * kept (all but the watchdog keep it). The stage is in RAM section 5 of slave 8, LOST in section 4: only 5 is retained. */
 #define STAGE (*(volatile uint32_t *)0x2003E000)
+#define LOST (*(volatile uint32_t *)0x20030000)
 #define MAGIC 0x5A5A0000u
 static void after_reset(uint32_t reason) {
-  const uint32_t stage = STAGE & 0xFFFF;
+  const uint32_t stage = STAGE & 0xFFFF, kept = NRF_POWER->GPREGRET;
+  NRF_POWER->GPREGRET = 0xA5;
   if (stage == 1) {
     result("reset_software", reason == 4, reason);
+    result("gpregret_software", kept == 0xA5, kept);
     STAGE = MAGIC | 2;
     NRF_WDT->CRV = 3276;       /* 100 ms */
     NRF_WDT->RREN = 1;
@@ -148,7 +207,10 @@ static void after_reset(uint32_t reason) {
   }
   if (stage <= 2) {
     result("reset_watchdog", reason == 2, reason);
+    result("gpregret_watchdog", kept == 0, kept);
     STAGE = MAGIC | 3;
+    LOST = MAGIC;
+    NRF_POWER->RAM[8].POWERSET = 1u << (16 + 5);
     NRF_P0->PIN_CNF[11] = 0xC | 3u << 16;
     say("system off\n");
     NRF_POWER->SYSTEMOFF = 1;
@@ -156,6 +218,8 @@ static void after_reset(uint32_t reason) {
     say("system_off gap: the CPU runs on\n");
   } else {
     result("wake_system_off", reason == 0x10000, reason);
+    result("gpregret_off", kept == 0xA5, kept);
+    result("ram_off", LOST != MAGIC, LOST);
   }
   STAGE = 0;
   say("end\n");
@@ -191,14 +255,19 @@ int main(void) {
 
   /* memory the chip has and the simulation may not */
   result("ficr_deviceid", NRF_FICR->INFO.PART == 0x52840, NRF_FICR->INFO.PART);
-  uint32_t *page = (uint32_t *)0xFE000;
+  volatile uint32_t *page = (volatile uint32_t *)0xFE000;
+  NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen;
+  page[1] = 0x12345678;
   NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Een;
+  t0 = us();
   NRF_NVMC->ERASEPAGE = (uint32_t)page;
-  const int ready = until((volatile uint32_t *)&NRF_NVMC->READY, 3000);
+  const int ready = until((volatile uint32_t *)&NRF_NVMC->READY, 200000);
+  t0 = us() - t0;              /* 85 ms */
   NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen;
   page[0] = 0x5A5A1234;
   NRF_NVMC->CONFIG = 0;
   result("nvmc_erase", ready && page[1] == 0xFFFFFFFF && page[0] == 0x5A5A1234, page[1]);
+  result("nvmc_time_us", t0 >= 85000 && t0 < 86000, t0);
 
   /* I2C */
   NRF_P0->PIN_CNF[26] = NRF_P0->PIN_CNF[27] = 0xC | 6u << 8;   /* pull-up, S0D1 */
@@ -219,6 +288,7 @@ int main(void) {
   result("twi_nack", r == -(0x100 | TWI_ERRORSRC_ANACK_Msk), (uint32_t)-r);
   r = twi_read(0x76, 0xD0, b, 1);
   result("twi_after_nack", r == 1 && b[0] == 0x60, r == 1 ? b[0] : (uint32_t)r);
+  NRF_TWI0->EVENTS_TXDSENT = NRF_TWI0->EVENTS_ERROR = NRF_TWI0->EVENTS_STOPPED = 0;
   NRF_TWI0->INTENSET = TWI_INTENSET_TXDSENT_Msk | TWI_INTENSET_ERROR_Msk | TWI_INTENSET_STOPPED_Msk;
   NVIC_EnableIRQ(SPIM0_SPIS0_TWIM0_TWIS0_SPI0_TWI0_IRQn);
   NRF_TWI0->ADDRESS = 0x76;
@@ -232,22 +302,74 @@ int main(void) {
   t0 = us();
   twi_read(0x76, 0x88, cal, 6);
   t0 = us() - t0;              /* 9 clocks x (address, register, address, 6 data) + starts: 207 us at 400 kHz */
-  result("twi_time_us", t0 > 190, t0);
+  result("twi_time_us", t0 > 205 && t0 < 260, t0);
+  NRF_TWI0->SHORTS = 0;
+  NVIC_DisableIRQ(SPIM0_SPIS0_TWIM0_TWIS0_SPI0_TWI0_IRQn);
+
+  /* the same unit as TWIM */
   result("twim_dma", twim_read(0x76, 0xD0, 1) && dma_rx[0] == 0x60, dma_rx[0]);
+  t0 = us();
+  const int six = twim_read(0x76, 0x88, 6);
+  t0 = us() - t0;
+  result("twim_read6", six && !memcmp(dma_rx, cal, 6), (uint32_t)dma_rx[0] << 24 | (uint32_t)dma_rx[1] << 16 | (uint32_t)dma_rx[4] << 8 | dma_rx[5]);
+  result("twim_time_us", t0 > 205 && t0 < 260, t0);
+  dma_tx[0] = 0xF5; dma_tx[1] = 0x20;
+  const int wrote = twim_write(0x76, dma_tx, 2);
+  result("twim_write", wrote && twim_read(0x76, 0xF5, 1) && dma_rx[0] == 0x20, dma_rx[0]);
+  uint32_t v = twim_nack();
+  result("twim_nack", v == 15, v);
+  v = twim_suspend();
+  result("twim_suspend", v == 7 && twim_read(0x76, 0xF5, 1) && dma_rx[0] == 0x40, v);
+  NRF_TWI0->EVENTS_TXDSENT = NRF_TWI0->EVENTS_ERROR = 0;     /* the handler looks at the TWI's events too */
+  NRF_TWIM0->EVENTS_STOPPED = 0;
+  (void)NRF_TWIM0->EVENTS_STOPPED;
+  NVIC_ClearPendingIRQ(SPIM0_SPIS0_TWIM0_TWIS0_SPI0_TWI0_IRQn);
+  twi_irqs = 0;
+  NRF_TWIM0->INTENSET = TWIM_INTENSET_STOPPED_Msk;
+  NVIC_EnableIRQ(SPIM0_SPIS0_TWIM0_TWIS0_SPI0_TWI0_IRQn);
+  twim_read(0x76, 0xD0, 1);    /* STOPPED is cleared by the interrupt */
+  result("twim_irq", twi_irqs == 4 && dma_rx[0] == 0x60, twi_irqs);
+  NRF_TWIM0->INTENCLR = 0xFFFFFFFF;
+  static const uint8_t in_flash[2] = {0xF5, 0x60};
+  twim_write(0x76, in_flash, 2);                     /* EasyDMA does not reach the flash: the register keeps 40h */
+  result("dma_flash", twim_read(0x76, 0xF5, 1) && dma_rx[0] == 0x40, dma_rx[0]);
+  NRF_TWIM0->ENABLE = 0;
 
   /* SPI: an MFRC522 answers a read of register 37h (EEh) with its version 92h */
-  NRF_P0->OUTSET = 1u << 16;
-  NRF_P0->DIRSET = 1u << 16 | 1u << 13 | 1u << 14;
-  uint32_t v = spim(0xEE, 2, 0);
+  const uint32_t selects = 1u << 16 | 1u << 18 | 1u << 20 | 1u << 22;
+  NRF_P0->OUTSET = selects;
+  NRF_P0->DIRSET = selects | 1u << 13 | 1u << 14;
+  dma_tx[0] = 0xEE;
+  v = spim(NRF_SPIM2, 16, dma_tx, 2, 0);
   result("spim_dma", (v >> 8 & 0xFF) == 0x92, v);
-  v = spim(0xEE, 2, 1);
+  v = spim(NRF_SPIM2, 16, dma_tx, 2, 1);
   result("spim_irq", (v >> 8 & 0xFF) == 0x92 && spim_irqs == 1, spim_irqs);
+  v = spim(NRF_SPIM0, 18, dma_tx, 2, 0);             /* the unit that was the I2C master */
+  result("spim0_dma", (v >> 8 & 0xFF) == 0x92, v);
+  v = spim(NRF_SPIM1, 20, dma_tx, 2, 0);
+  result("spim1_dma", (v >> 8 & 0xFF) == 0x92, v);
+  v = spim(NRF_SPIM3, 22, dma_tx, 2, 0);
+  result("spim3_dma", (v >> 8 & 0xFF) == 0x92, v);
+  NRF_SPIM2->FREQUENCY = SPIM_FREQUENCY_FREQUENCY_K125;
+  NRF_SPIM2->ENABLE = SPIM_ENABLE_ENABLE_Enabled;
+  NRF_SPIM2->INTENCLR = 0xFFFFFFFF;
+  NRF_SPIM2->TXD.MAXCNT = 8;
+  NRF_SPIM2->EVENTS_END = 0;
+  t0 = us();
+  NRF_SPIM2->TASKS_START = 1;
+  until(&NRF_SPIM2->EVENTS_END, 3000);
+  t0 = us() - t0;              /* no chip select; 64 clocks of 8 us = 512 us */
+  result("spim_time_us", t0 >= 512 && t0 < 540, t0);
+  NRF_SPIM2->ENABLE = 0;
   NRF_SPI1->PSEL.SCK = 14; NRF_SPI1->PSEL.MOSI = 13; NRF_SPI1->PSEL.MISO = 15;
-  NRF_TWIM1->ENABLE = 0;
+  NRF_SPI1->FREQUENCY = SPI_FREQUENCY_FREQUENCY_M4;
+  NRF_SPI1->CONFIG = 0;
   NRF_SPI1->ENABLE = SPI_ENABLE_ENABLE_Enabled;
-  NRF_SPI1->EVENTS_READY = 0;
-  NRF_SPI1->TXD = 0x55;
-  result("spi1_nodma", until(&NRF_SPI1->EVENTS_READY, 2000), 0);
+  NRF_P0->OUTCLR = 1u << 20;
+  spi_byte(NRF_SPI1, 0xEE);
+  v = spi_byte(NRF_SPI1, 0);
+  NRF_P0->OUTSET = 1u << 20;
+  result("spi1_nodma", v == 0x92, v);
   NRF_SPI1->ENABLE = 0;
 
   /* the UART with DMA */
@@ -317,9 +439,9 @@ int main(void) {
   result("gpiote_port", port_events >= 1, port_events);
   NRF_GPIOTE->INTENCLR = 1u << 31;
 
-  /* resets: GPREGRET survives them all on the chip; the stage is in RAM, which the reset keeps too */
-  NRF_POWER->GPREGRET = 1;
-  result("gpregret", NRF_POWER->GPREGRET == 1, NRF_POWER->GPREGRET);
+  /* resets */
+  NRF_POWER->GPREGRET = 0xA5;
+  result("gpregret", NRF_POWER->GPREGRET == 0xA5, NRF_POWER->GPREGRET);
   STAGE = MAGIC | 1;
   say("software reset\n");
   NVIC_SystemReset();
