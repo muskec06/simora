@@ -30,7 +30,7 @@ tests had missed, in engine models, in Verino's pin solver and in the checks.
 ## Risks and open points
 - Nothing has been compared with hardware → 5/03; every number above is simulation only.
 - net_time on the ESP32-C3 failed once (run 51334068469) and passed in the full run since; cause not found.
-- Driver evidence is thin on the F7 (5 drivers) and lacks 4 drivers on the L4 and 2 on the C6; the matrix does not count the RT1064.
+- Driver evidence is thin on the F7 (4 drivers) and lacks 4 drivers on the L4 and 2 on the C6; the matrix does not count the RT1064.
 - One Actions runner was lost in run 51344183992 without a result; the same part passed in the next run.
 - Verino's RT1064 backend does not write the pad multiplexer: no use on a real EVK yet → Verino plan C-65.
 
