@@ -7,6 +7,8 @@ answering at once cuts start-up from ~16 s to ~3.5 s. A command sent before the 
 start, so the client waits for a prompt after every command. Errors come back as text, so every answer
 is checked for them.
 """
+import fcntl
+import hashlib
 import os
 import re
 import select
@@ -75,6 +77,35 @@ def spawn_renode(exe: str, stderr):
     return proc
 
 
+def models_ready(exe: str) -> None:
+    """compile_models once per Renode and set of models, for servers whose sessions may start at the same time: the first caller
+    compiles, the others wait. A stamp in Simora's cache remembers it, so later starts cost nothing."""
+    digest = hashlib.sha256(f"{Path(exe).resolve()} {Path(exe).stat().st_mtime_ns}".encode())
+    for p in sorted(Path(__file__).parent.glob("*.cs")):
+        digest.update(p.read_bytes())
+    stamp = renode_config().with_name("models.stamp")
+    with open(stamp.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not stamp.exists() or stamp.read_text() != digest.hexdigest():
+            if compile_models(exe):   # a failure shows up again, with its message, when a session includes the model
+                stamp.write_text(digest.hexdigest())
+
+
+def keep_exti(repl: str) -> str:
+    """Renode's stm32f746.repl connects every pin to SYSCFG, then names the timer pins again for their input captures. A later
+    connection replaces the first, so those pins had no EXTI line: the SYSCFG connection joins them here."""
+    ports = {m[1]: int(m[2]) for m in re.finditer(r"^gpioPort([A-K]): .*\n(?:    .*\n)*?    \[0-\d+\] -> syscfg#(\d+)@", repl, re.M)}
+    out, port = [], None
+    for ln in repl.split("\n"):
+        if ln[:1].strip():
+            m = re.match(r"gpioPort([A-K]):$", ln)
+            port = ports.get(m[1]) if m else None
+        elif port is not None and (m := re.match(r"    (\d+) -> (timer.*)$", ln)):
+            ln = f"    {m[1]} -> syscfg#{port}@{m[1]} | {m[2]}"
+        out.append(ln)
+    return "\n".join(out)
+
+
 def compile_models(exe: str) -> bool:
     """Every C# model into Renode's compiler cache (21 s the first time, 4 s after that). Two Renodes that compile the same new
     model at once keep different assemblies and only one is cached; a snapshot of the other never loads ("incompatible").
@@ -103,6 +134,7 @@ class RenodePool:
 
     def _refill(self):
         def go():
+            models_ready(self.exe)
             proc = spawn_renode(self.exe, subprocess.DEVNULL)
             buf, deadline = b"", time.time() + 60
             while time.time() < deadline and proc.poll() is None:
@@ -274,7 +306,7 @@ class Renode:
                 src = Path(exe).resolve().parent / src
             text = src.read_text()
             for inc in re.findall(r'^using "(platforms/[^"]+)"\s*$', text, re.M):   # Renode's own file, read here
-                text = text.replace(f'using "{inc}"', (Path(exe).resolve().parent / inc).read_text())
+                text = text.replace(f'using "{inc}"', keep_exti((Path(exe).resolve().parent / inc).read_text()))
             text = uart_clock(platform_copy(text, name, board), board)
             platform = out / name
             platform.write_text(text)
@@ -504,6 +536,8 @@ class Renode:
         if self.pipe:
             self.log = open(log_path, "w")
             warm = POOL.take(exe) if POOL else None
+            if POOL and warm is None:
+                models_ready(exe)
             if warm:   # a Renode already started and at its first prompt (live sessions, S3-02)
                 self.proc = warm
             else:

@@ -1,6 +1,6 @@
 {
  "board": "esp32c3",
- "also": ["esp32", "esp32c6", "blackpill", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "nucleo_g474re", "nucleo_c071rb"],
+ "also": ["esp32", "esp32c6", "blackpill", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "nucleo_g474re", "nucleo_c071rb", "nucleo_l476rg", "nucleo_f767zi"],
  "app_file": "spikes/tm1637/src/app.cpp",
  "parts": [{"name": "clock", "type": "tm1637"}],
  "actions": [{"wait": 12}]

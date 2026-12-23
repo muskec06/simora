@@ -369,9 +369,9 @@ def test_driver_matrix_wants_every_family_or_a_reason():
               "esp32c3": "riscv", "blackpill": "f4", "blackpill-spi": "f4", "nucleo_g071rb": "g0", "nucleo-g474re-i2c-air": "g4", "nucleo-c071rb-i2c-air": "c0", "nucleo-l476rg-spi": "l4",
               "bluepill_f103c8": "f1", "nucleo-f767zi-i2c-env": "f7", "mimxrt1064-evk-spi": None, "esp32c6": "c6", None: None}
     assert {b: mod.family(b) for b in boards} == boards
-    full = {"xtensa", "riscv", "f4", "g0", "l4"}
+    full = {"xtensa", "riscv", "c6", "f4", "f7", "l4", "nrf"}
     assert mod.gaps({"a": full}, {}) == []
-    assert mod.gaps({"a": full - {"l4"}}, {}) == ["a: no evidence on more-stm32"]
+    assert mod.gaps({"a": full - {"l4"}}, {}) == ["a: no evidence on l4", "a: no evidence on more-stm32"]
     assert mod.gaps({"a": full - {"riscv"}}, {"a": {"riscv": "why"}}) == []
     assert len(mod.gaps({"a": full}, {"a": {"riscv": "why"}, "b": {"f4": "why"}})) == 2   # reasons nobody needs
 

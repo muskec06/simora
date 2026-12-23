@@ -1,0 +1,16 @@
+# LCD1602 (PCF8574 backpack) at 0x27 on i2c1. Build first: pio run -e nucleo_f767zi
+board:
+  name: nucleo-f767zi-i2c-lcd
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+  systick_hz: 216000000             # Verino runs the F767 at 216 MHz
+  parts:
+    - {name: lcd, model: lcd1602, bus: i2c1, address: 0x27}
+firmware: ../.pio/build/nucleo_f767zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'LCD 2', within: 5s}
+  - expect: {display: {device: lcd, text: "^Hello, Simora!  \\ncount 2 "}, within: 0.5s}
+  - expect: {uart: 'LCD 3', within: 2s}
+  - expect: {display: {device: lcd, backlight: false, text: 'count 3'}, within: 0.5s}

@@ -1,0 +1,22 @@
+# ADS1115 and INA219 on I2C1 (BlackPill, Renode). Build first: pio run -e nucleo_f767zi
+board:
+  name: nucleo-f767zi-i2c-meter
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+  systick_hz: 216000000
+  parts:
+    - {name: adc, model: ads1115, bus: i2c1, address: 0x48, set: {ain0_mv: 1650, ain1_mv: 800, ain2_mv: 3300}}
+    - {name: shunt, model: ina219, bus: i2c1, address: 0x40, set: {bus_v: 12.0, shunt_mv: 25.0}}
+firmware: ../.pio/build/nucleo_f767zi/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'AIN0 1650 mV', within: 3s}
+  - expect: {uart: 'AIN1 800 mV', within: 1s, new: false}
+  - expect: {uart: 'AIN2 3300 mV', within: 1s, new: false}
+  - expect: {uart: 'AIN3 0 mV', within: 1s, new: false}
+  - expect: {uart: 'INA 12.000 V 250.0 mA 3000.0 mW', within: 1s, new: false}
+  - at: 3s
+    set: {adc: {ain0_mv: 2500}, shunt: {bus_v: 5.0, shunt_mv: -10.0}}
+  - expect: {uart: 'AIN0 2500 mV', within: 2s}
+  - expect: {uart: 'INA 5.000 V -100.0 mA -500.0 mW', within: 1s, new: false}

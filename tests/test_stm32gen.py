@@ -282,3 +282,23 @@ def test_qemu_setup_faults(tmp_path):
     e = Qemu.__new__(Qemu)
     e.log = SimpleNamespace(name=str(log))
     assert e.setup_faults() == [("i2c0", "SDA"), ("spi3", "SCK MOSI")]
+
+
+def test_timer_pins_keep_their_exti_line():
+    from simora.engines.renode import keep_exti
+    repl = ("gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x40020000, +0x400>\n    numberOfAFs: 16\n    [0-15] -> syscfg#0@[0-15]\n\n"
+            "timer2: x\n    3 -> dma@1\n\ngpioPortA:\n    3 -> timer2@03 | timer5@03\n")
+    got = keep_exti(repl)
+    assert "    3 -> syscfg#0@3 | timer2@03 | timer5@03\n" in got and "    3 -> dma@1\n" in got
+
+
+def test_models_compile_once(tmp_path, monkeypatch):
+    from simora.engines import renode
+    calls = []
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(renode, "compile_models", lambda exe: calls.append(exe) or len(calls) > 1)
+    exe = tmp_path / "renode"
+    exe.write_text("")
+    for _ in range(3):   # the first fails and is tried again, the second is remembered
+        renode.models_ready(str(exe))
+    assert len(calls) == 2

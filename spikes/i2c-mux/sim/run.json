@@ -1,6 +1,6 @@
 {
  "board": "esp32c3",
- "also": ["esp32c6", "esp32", "blackpill", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "nucleo_g474re", "nucleo_c071rb"],
+ "also": ["esp32c6", "esp32", "blackpill", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "nucleo_g474re", "nucleo_c071rb", "nucleo_l476rg", "nucleo_f767zi"],
  "app_file": "spikes/i2c-mux/src/app.cpp",
  "parts": [{"name": "mux", "model": "tca9548a", "address": 112},
            {"name": "inside", "model": "sht3x", "address": 68, "mux": "mux.0", "set": {"temperature_c": 21.5}},

@@ -13,7 +13,7 @@ models/, and the entry is one of
                                      # are evidence; with --board only the scenarios named scenario-<board>.yaml
     python3 checks/driver_evidence.py matrix                   # which chip families each driver has run on
 record-all needs the firmware built (scripts/scenarios.sh <spike>). The matrix asks for an Xtensa ESP32, a RISC-V
-ESP32, an STM32F4 and two more STM32 families per driver; checks/driver_gaps.yaml holds the reason for each gap.
+ESP32, the C6, the STM32F4, L4 and F7, two more STM32 families and the nRF52840 per driver; checks/driver_gaps.yaml holds the reason for each gap.
 VERINO_DIR and VERINO_DRIVERS_DIR default to the checkouts next to this one. A record is written only when the
 scenario passes and its twin fails; `hwcheck_sim.py --record` does the same for checklists.
 """
@@ -112,7 +112,7 @@ def gaps(cover: dict, reasons: dict) -> list:
     """What the matrix lacks without a written reason, and reasons that are no longer needed."""
     out = []
     for name, have in cover.items():
-        lack = {f for f in ("xtensa", "riscv", "f4") if f not in have}
+        lack = {f for f in ("xtensa", "riscv", "c6", "f4", "l4", "f7", "nrf") if f not in have}
         if len(have & set(MORE_STM32)) < 2:
             lack.add("more-stm32")
         given = set(reasons.get(name) or {})

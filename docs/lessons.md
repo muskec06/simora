@@ -527,6 +527,18 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (which ignores a select before the first high) lost the first transaction.
 - Steps that expect several lines printed in the same millisecond need `new: false`: the first step takes the whole batch.
 
+## Rare failures and the F767 (2026-12-23, 8/06)
+
+- A scenario that fails once in 50: run it 48 times, 8 at a time, each with its own `--out`, and compare the failed report with a good one.
+- net_time (1 in 48): ESP-IDF's SNTP client waits 0 to 5 s at random before its first query. Near 0 its line lands in the same 0.1 s slice as
+  the line before, and `expect` wants a new line. A line that may come with the one before it needs `new: false`.
+- gpio-dht on the S3 (9 of 1000 reads): the driver's fault. `set_mode()` took 81 us to release the line, then a tick interrupt could come before
+  interrupts went off: 155 us, and the response low ends at 110 us. A chip can do the same. Release an open-drain pin after `NoIrq`, as DS18B20 does.
+  The first guess (QEMU's 100 us slices of the other core) was wrong: a probe that logged each pulse width showed it at once.
+- F767, two faults that no scenario had met: Renode's stm32f746.repl names the timer pins twice and the second connection drops EXTI
+  (`keep_exti`; the G0 had the same), and Stm32F4Dma.cs did not know the F7's USART registers, so a DMA receive ring stayed empty.
+- `models_ready` compiles the C# models once per Renode and model set, before a server's first session; others wait at a file lock.
+
 ## i.MX RT1064 ADC (2026-12-23, 6/06c)
 
 - Renode 1.17's IMXRT_ADC writes a result to the data register numbered like the channel, not like the trigger. Software reads are

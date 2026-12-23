@@ -6,6 +6,7 @@
 // system bus, for the peripheral PAR points at:
 //   SPI1..5  DR: TX when CR2.TXDMAEN and SR.TXE, RX when CR2.RXDMAEN and SR.RXNE
 //   USART1/2/3/6 DR: TX when CR3.DMAT and SR.TXE, RX when CR3.DMAR and SR.RXNE
+//   USART1/2/3/6, UART4/5/7/8 of the STM32F7 TDR / RDR: TX when CR3.DMAT and ISR.TXE, RX when CR3.DMAR and ISR.RXNE
 //   ADC1 DR: when CR2.DMA and SR.EOC
 // Other peripherals (memory-to-peripheral) move at once, memory-to-memory moves at once. Normal and circular
 // mode, NDTR counting down, PINC/MINC, PSIZE/MSIZE, HTIF/TCIF with their interrupts, LIFCR/HIFCR, EN cleared at
@@ -187,6 +188,15 @@ namespace Antmicro.Renode.Peripherals.DMA
                     return toPeripheral ? (cr3 & 0x80) != 0 && (sr & 0x80) != 0 : (cr3 & 0x40) != 0 && (sr & 0x20) != 0;
                 }
             }
+            foreach(var b in F7UsartBases)
+            {
+                if(par == b + 0x24 || par == b + 0x28)
+                {
+                    var cr3 = bus.ReadDoubleWord(b + 0x08);
+                    var isr = bus.ReadDoubleWord(b + 0x1C);
+                    return toPeripheral ? (cr3 & 0x80) != 0 && (isr & 0x80) != 0 : (cr3 & 0x40) != 0 && (isr & 0x20) != 0;
+                }
+            }
             if(par == 0x4001204C)   // ADC1 DR
             {
                 return !toPeripheral && (bus.ReadDoubleWord(0x40012008) & 0x100) != 0 && (bus.ReadDoubleWord(0x40012000) & 2) != 0;
@@ -252,6 +262,7 @@ namespace Antmicro.Renode.Peripherals.DMA
         private static readonly int[] Shift = { 0, 6, 16, 22 };
         private static readonly uint[] SpiBases = { 0x40013000, 0x40003800, 0x40003C00, 0x40013400, 0x40015000 };
         private static readonly uint[] UsartBases = { 0x40011000, 0x40004400, 0x40004800, 0x40011400 };
+        private static readonly uint[] F7UsartBases = { 0x40011000, 0x40004400, 0x40004800, 0x40011400, 0x40004C00, 0x40005000, 0x40007800, 0x40007C00 };
         private readonly IMachine machine;
         private readonly Stream[] streams = new Stream[8];
         private readonly LimitTimer tick;
