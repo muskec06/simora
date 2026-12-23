@@ -37,7 +37,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | done | 767c45a |
 | [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | 2379be3 |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
-| [04b-rfid](steps/phase-6/04b-rfid.md) | done | HASH |
+| [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
 | [04c-touch](steps/phase-6/04c-touch.md) | pending | |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | pending | |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
@@ -69,7 +69,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/04b-rfid — done (HASH)
+### phase-6/04b-rfid — done (3635f16)
 - What exists: verino-drivers `mfrc522` (`Mfrc522::read(Find)`, `result()`; branch only, 0c6549c), models/mfrc522.py
   (`Card`), text inputs (`model.input_value`, `type: uid`), page control `cardRow`, spikes/rfid (7 boards), task card-access
 - Next step will use: models/mfrc522.yaml and spikes/rfid as the pattern; `lines:` of a model for an interrupt pin
