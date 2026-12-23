@@ -148,3 +148,10 @@
 | [06b-stm32c0](../steps/phase-6/06b-stm32c0.md) | done | 8721152 |
 | [06c-imxrt1064-workbench](../steps/phase-6/06c-imxrt1064-workbench.md) | done | 65e01ca |
 | [07-drivers-g4-c0](../steps/phase-6/07-drivers-g4-c0.md) | done | a07c81f |
+
+### phase-6/06b-stm32c0 — done (8721152)
+- What exists: rules `c0` (stm32gen.py), `c0: true` on `SimoraStm32G0Rcc`, ADC layout `c0`, `C0_ADC` (renode.py), board `nucleo_c071rb`;
+  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; on Verino's main (d89d736) with six example pairs
+- Next step will use: `BOARDS` and `BOARD_PINS` (appboards.py) as for `nrf52840_dk`, for the RT1064
+- Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
+- Open: no RTC, no driver evidence on the C0

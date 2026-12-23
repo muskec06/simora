@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-8/01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) (full run), then 02; phase-5/03 as soon as a board is there
+**Next step:** [phase-8/02-rt1064-pads](steps/phase-8/02-rt1064-pads.md); phase-5/03 as soon as a board is there
 **Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-phase-end.md
 
@@ -34,7 +34,7 @@ Phase 6 steps: docs/history/phase-6.md.
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | partial | |
+| [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | done | 941dc3c |
 | [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | pending | |
 | [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | pending | |
 | [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | pending | |
@@ -67,6 +67,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-8/01-stm32-bus-setup — done (941dc3c)
+- What exists: `simora/engines/ChipSetup.cs` (`Missing(needs)`), `Needs(bus, text)` on SocketI2C.cs and SocketSPI.cs,
+  `stm32gen.bus_needs(chip, bus)`, `Renode.setup_faults()` (the hint), Stm32F1Afio.cs, spike chip-setup (six lines).
+- Next step will use: the needs format `label:addr,mask,value&...|...;...` (header of ChipSetup.cs).
+- Run: `bash scripts/scenarios.sh chip-setup`; full set in Actions run 51382214087: 538 of 538 pairs.
+- Decision: T-025 (on by default, `lenient: true` turns it off).
+- Open: the docs/models.md header is not covered by a test; `models --markdown` prints the table only.
+
 ### phase-6/07-drivers-g4-c0 — done (a07c81f)
 - What exists: `nucleo_g474re` and `nucleo_c071rb` in 24 bus spikes and 10 checklists; evidence for 41 of 42 drivers on both (not
   ws2812: ESP32 only) on verino-drivers' main (d92c161); Verino's pin solver hands out ADC1 inputs only (586015a)
@@ -81,10 +89,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh imxrt-pads`
 - Decision: step 07 added (drivers on G4 and C0): the phase's goal is every driver on every family
 - Open: Verino does not write the pad multiplexer, so a real EVK needs that first (Verino C-65); no CAN on this workbench board
-
-### phase-6/06b-stm32c0 — done (8721152)
-- What exists: rules `c0` (stm32gen.py), `c0: true` on `SimoraStm32G0Rcc`, ADC layout `c0`, `C0_ADC` (renode.py), board `nucleo_c071rb`;
-  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; on Verino's main (d89d736) with six example pairs
-- Next step will use: `BOARDS` and `BOARD_PINS` (appboards.py) as for `nrf52840_dk`, for the RT1064
-- Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
-- Open: no RTC, no driver evidence on the C0
