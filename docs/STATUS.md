@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
 | [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | done | d833526 |
 | [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) (05d split) | done | 53ef380 |
-| [05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md) | done | HASH |
+| [05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md) | done | 9db04b1 |
 | [05f-nrf52840-drivers](steps/phase-6/05f-nrf52840-drivers.md) (05e split) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
@@ -75,7 +75,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/05e-nrf52840-workbench — done (HASH)
+### phase-6/05e-nrf52840-workbench — done (9db04b1)
 - What exists: board `nrf52840_dk` (appboards.py), template, evals/fan-knob, `WatchNrf` (PinParts.cs), `Renode.driven`,
   `pwm_ended` (livesignal.py); on verino's branch `claude/nrf52840-backend`: tools/pins_nrf52.py, board data, W5500
 - Next step will use: `checks/hwcheck_sim.py --board nrf52840_dk <example>`; the `l476` scenario pairs as the pattern

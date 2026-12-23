@@ -10,7 +10,7 @@ Verino has a backend with buses, timers, ADC, PWM and Ethernet over a W5500. Its
 | 6/05b models | ff08cc9 | TWIM, SPIM, clock, flash controller, FICR for the nRF52840 |
 | 6/05c backend | d833526 | Verino's nRF52 backend, UARTE model, examples with twins |
 | 6/05d analog | 53ef380 | SAADC and PWM models; `AnalogIn` and `Pwm` in Verino |
-| 6/05e workbench | HASH | board, pin solver, template, one task; two display errors of the live session fixed |
+| 6/05e workbench | 9db04b1 | board, pin solver, template, one task; two display errors of the live session fixed |
 
 ## Measurements
 | Metric | Value | Previous |
