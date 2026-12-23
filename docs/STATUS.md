@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-5/03-first-boards](steps/phase-5/03-first-boards.md), as soon as a board is there; nothing else is planned (phase 7 is deferred)
+**Next step:** [phase-8/01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) (full run), then 02; phase-5/03 as soon as a board is there
 **Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-phase-end.md
 
@@ -17,6 +17,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 4 | Consolidation | done |
 | 5 | Hardware parity | 03 waits for boards |
 | 6 | MCU and driver range | done |
+| 8 | Strict chip setup, loose ends | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 5 — Hardware parity
@@ -28,6 +29,17 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
 Phase 6 steps: docs/history/phase-6.md.
+
+## Phase 8 — Strict chip setup, loose ends (T-025)
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | partial | |
+| [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | pending | |
+| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | pending | |
+| [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | pending | |
+| [05-esp32-pins](steps/phase-8/05-esp32-pins.md) | pending | |
+| [06-loose-ends](steps/phase-8/06-loose-ends.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
 

@@ -346,7 +346,7 @@
     },
     "lenient": {
       "type": "boolean",
-      "description": "models skip their datasheet timing (conversion times, busy periods); default false: strict, as the parts behave on a board"
+      "description": "models skip their datasheet timing (conversion times, busy periods) and buses work without their pins and clock set up; default false: strict, as the parts behave on a board"
     }
   },
   "allOf": [

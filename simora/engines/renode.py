@@ -26,6 +26,7 @@ NRF_UART = Path(__file__).with_name("NrfUart.cs")
 NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
+CHIP_SETUP = Path(__file__).resolve().parent / "ChipSetup.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
 IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
@@ -35,6 +36,7 @@ STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
 STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
 STM32G0_RCC = Path(__file__).with_name("Stm32G0Rcc.cs")
 STM32F1_RCC = Path(__file__).with_name("Stm32F1Rcc.cs")
+STM32F1_AFIO = Path(__file__).with_name("Stm32F1Afio.cs")
 STM32L4_RCC = Path(__file__).with_name("Stm32L4Rcc.cs")
 # Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
 SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
@@ -228,14 +230,14 @@ class Renode:
         if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
             platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
-        from ..stm32gen import HAND_FILES, family_of, generate
+        from ..stm32gen import HAND_FILES, bus_needs, family_of, generate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
         if family:   # Simora's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC, STM32_I2C),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "c0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
-                       "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
+                       "f1": (STM32F1_RCC, STM32F1_AFIO, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "g4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "f7": (STM32F4_DMA, STM32_I2C_V2)}[family]:
@@ -355,6 +357,13 @@ class Renode:
                 for name, i in self.pin_index.items():
                     port, n = parse(name, "renode")
                     self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
+        def needs(bus: str, bridge: str):   # a bus without its pins or its clock reaches no part (strict boards, ChipSetup.cs)
+            if generated and not board.get("lenient") and (text := bus_needs(str(board["platform"])[6:], bus)):
+                if not getattr(self, "_setup", False):
+                    self._include(CHIP_SETUP)
+                    self.cmd('machine LoadPlatformDescriptionFromString "chipSetup: Miscellaneous.SimoraChipSetup @ sysbus 0xDFFD0000"')
+                    self._setup = True
+                self.cmd(f'{bridge} Needs "{bus}" "{text}"')
         for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
             names = list(srv.by_cs) + [d for d in srv.by_dc if d not in srv.by_cs]   # D/C pins of displays too
             at = f"{bus} 0" if bus.startswith("lpspi") else bus   # LPSPI registers children by address (chip select number)
@@ -367,6 +376,7 @@ class Renode:
                 repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
             (out / f"{bus}.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
+            needs(bus, f"sysbus.{bus}.tz{bus}")
         # Renode's STM32F1_I2C serves a multi-byte read from one slave Read: the bridge reads ahead. Simora's
         # SimoraStm32I2c (F1, F4 and generated v1 platforms) and SimoraStm32I2cV2 (G0, F7, L4...) ask for each byte, so
         # they must get exactly one.
@@ -380,6 +390,7 @@ class Renode:
             # "tzp_" keeps a part's name off the platform's own peripherals (a part called "rtc" next to the STM32 RTC)
             self.cmd(f'machine LoadPlatformDescriptionFromString "tzp_{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
+            needs(p["bus"], f"sysbus.{p['bus']}.tzp_{p['name']}")
         self.cmd(f"sysbus LoadELF @{firmware}")
         for periph in os.environ.get("SIMORA_RENODE_NOISY", "").split():   # debugging: every access of these in renode.log
             self.cmd(f"logLevel -1 sysbus.{periph}")
@@ -757,6 +768,15 @@ class Renode:
             if self.proc.poll() is not None:
                 raise EngineError(f"Renode exited (code {self.proc.returncode})")
             time.sleep(self.FOLLOW_POLL_S)
+
+    def setup_faults(self) -> list:
+        """What the last bus transfers lacked in the chip's setup (ChipSetup.cs): [("i2c1", "SCL"), ...], one per bus."""
+        path = getattr(self, "_log_path", None)
+        try:
+            text = Path(path).read_text(errors="replace") if path else ""
+        except OSError:
+            return []
+        return list(dict(re.findall(r"chip setup: (\w+) lacks ([\w ]+)", text)).items())
 
     def bus_faults(self) -> dict | None:
         """Firmware accesses to addresses where the board has nothing (a bad pointer, an index past an array):

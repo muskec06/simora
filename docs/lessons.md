@@ -501,6 +501,15 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.
   Verino's pin solver offered PA4 all the same until 6/07: a checklist with three analog inputs (ntc-stick) found it, examples with one did not.
 
+## Chip setup checks (2026-12-23, 8/01)
+
+- Renode's I2C and SPI units work whatever the pins and the RCC enable bits say: on six STM32 lines a sensor answered with SCL
+  as an input and with the unit's clock off (spikes/chip-setup). ChipSetup.cs asks the registers before a transfer.
+- An included .cs that comes from the compiler cache is loaded only when a platform names one of its types. A static helper class
+  was found on the first run and missing on the second; as a registered peripheral it is always there.
+- Renode's STM32F1AFIO drops the remap bits of I2C1, SPI1 and the USARTs. Stm32F1Afio.cs in front of it keeps AFIO_MAPR.
+- Steps that expect several lines printed in the same millisecond need `new: false`: the first step takes the whole batch.
+
 ## i.MX RT1064 ADC (2026-12-23, 6/06c)
 
 - Renode 1.17's IMXRT_ADC writes a result to the data register numbered like the channel, not like the trigger. Software reads are

@@ -1,0 +1,23 @@
+# A bus without its pin or its clock is dead (6 stages per bus, see src/app.cpp). Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill-f103c8-chip-setup
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000
+  parts:
+    - {name: baro, model: bmp280, bus: i2c1, address: 0x77}
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'I2C start ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-scl DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C scl-back ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI start ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-sck DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI sck-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI clock-back ok', within: 1s, new: false}

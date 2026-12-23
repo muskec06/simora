@@ -12,7 +12,8 @@ a connection made earlier (docs/lessons.md).
 
 Use in a scenario:   board: {platform: "stm32:STM32F103C8", ...}
 Print one:           python -m simora.stm32gen STM32F103C8
-Import chip files:   python -m simora.stm32gen --import STM32F103C8.json ...   (downloaded stm32-data chip files)
+Import chip files:   python -m simora.stm32gen --import --registers DIR STM32F103C8.json ...   (downloaded stm32-data chip files;
+                     DIR holds registers/rcc_<version>.json of its RCC, and afio_f1.json for an F1)
 """
 import argparse
 import json
@@ -219,9 +220,10 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
         w.add("syscfg", f"Miscellaneous.STM32_SYSCFG @ sysbus {periph['SYSCFG']['address']:#x}")
         w.link("syscfg", "[0-15]", "exti@[0-15]")
     if fam == "f1":
-        w.add("afio", f"GPIOPort.STM32F1AFIO @ sysbus {periph['AFIO']['address']:#x}",
+        w.add("afio", "GPIOPort.STM32F1AFIO @ sysbus 0xDFFC0000",   # behind SimoraStm32F1Afio, which keeps MAPR
               f"gpioPorts: [{', '.join(f'gpioPort{p}' for p in ports)}]")
         w.link("afio", "[0-15]", "exti@[0-15]")
+        w.add("afioRegs", f"Miscellaneous.SimoraStm32F1Afio @ sysbus {periph['AFIO']['address']:#x}", "inner: afio")
 
     # Serial buses.
     for name, p in sorted(periph.items(), key=lambda kv: kv[1]["address"]):
@@ -330,7 +332,51 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
     return head + w.text()
 
 
-def import_chip(src: Path) -> Path:
+SIGNALS = {"i2c": ("SCL", "SDA"), "spi": ("SCK", "MOSI", "MISO")}
+
+
+def bus_needs(chip: str, bus: str) -> str:
+    """What the firmware must have set up before `bus` (i2c1, spi1) reaches a pin, for ChipSetup.cs: each signal on one of
+    its pins (alternate function mode and number; F1: an alternate function output, and the unit's remap value), and
+    the unit's clock enable bit. MISO on the F1 is a plain input: nothing to ask. "" for a bus the data lacks."""
+    d = load(chip)
+    periph = {p["name"]: p for p in d["peripherals"]}
+    p = periph.get(bus.upper())
+    if not p or "enable" not in p:
+        return ""
+    f1 = FAMILIES[d["family"]] == "f1"
+    out = []
+    for sig in SIGNALS[p["kind"]]:
+        if f1 and sig == "MISO":
+            continue
+        alts = []
+        for pin, s, af in p["pins"]:
+            port = periph.get(f"GPIO{pin[1]}")
+            if s != sig or not port:
+                continue
+            base, n = port["address"], int(pin[2:])
+            if f1:   # CRL/CRH, 4 bits a pin: CNF bit 1 = alternate function, MODE != 0 = output
+                at, sh = base + 4 * (n // 8), 4 * (n % 8)
+                remap = [f"&{periph['AFIO']['address'] + 4:x},{((1 << size) - 1) << bit:x},{v << bit:x}"
+                         for bit, size, v, pins in p.get("remap", []) if pin in pins] or [""]
+                alts += [f"{at:x},{8 << sh:x},{8 << sh:x}&{at:x},{3 << sh:x},!0{r}" for r in remap]
+            else:    # MODER = 2 and the AF number in AFRL/AFRH
+                afr = base + 0x20 + 4 * (n // 8)
+                alts.append(f"{base:x},{3 << 2 * n:x},{2 << 2 * n:x}&{afr:x},{15 << 4 * (n % 8):x},{af << 4 * (n % 8):x}")
+        out.append(f"{sig}:{'|'.join(alts)}")
+    offset, bit = p["enable"]
+    out.append(f"clock:{periph['RCC']['address'] + offset:x},{1 << bit:x},{1 << bit:x}")
+    return ";".join(out)
+
+
+def _field(regs: dict, block: str, register: str, field: str) -> tuple:
+    """(offset, bit, size) of a register field in a stm32-data register file."""
+    r = next(i for i in regs[f"block/{block}"]["items"] if i["name"] == register)
+    f = next(f for f in regs[f"fieldset/{r['fieldset']}"]["fields"] if f["name"] == field)
+    return r["byte_offset"], f["bit_offset"], f["bit_size"]
+
+
+def import_chip(src: Path, registers: Path) -> Path:
     """Keep the parts of a stm32-data chip file the generator uses."""
     d = json.loads(src.read_text())
     core = d["cores"][0]
@@ -340,6 +386,8 @@ def import_chip(src: Path) -> Path:
            "nvic_priority_bits": core.get("nvic_priority_bits") or 4,
            "memory": [{k: m[k] for k in ("name", "kind", "address", "size")} for m in memory],
            "interrupts": {i["name"]: i["number"] for i in core["interrupts"]}, "peripherals": []}
+    rcc = next(p["registers"]["version"] for p in core["peripherals"] if p["name"] == "RCC")
+    rcc_regs = json.loads((registers / f"rcc_{rcc}.json").read_text())
     for p in core["peripherals"]:
         if "address" not in p:
             continue
@@ -351,6 +399,13 @@ def import_chip(src: Path) -> Path:
             q["irqs"] = irqs
         if r.get("kind") == "timer":
             q["pins"] = [[x["pin"], x["signal"], x.get("af")] for x in p.get("pins", [])]
+        if r.get("kind") in SIGNALS:
+            q["pins"] = [[x["pin"], x["signal"], x.get("af")] for x in p.get("pins", []) if x["signal"] in SIGNALS[r["kind"]]]
+            if en := (p.get("rcc") or {}).get("enable"):
+                q["enable"] = list(_field(rcc_regs, "RCC", en["register"], en["field"])[:2])
+            if af := p.get("afio"):
+                _, bit, size = _field(json.loads((registers / "afio_f1.json").read_text()), "AFIO", af["register"], af["field"])
+                q["remap"] = [[bit, size, v["value"], v["pins"]] for v in af["values"]]
         out["peripherals"].append(q)
     DATA.mkdir(parents=True, exist_ok=True)
     dst = DATA / f"{d['name']}.json"
@@ -362,6 +417,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m simora.stm32gen", description=__doc__.split("\n\n")[0])
     ap.add_argument("chip", nargs="*", help="chip name (STM32F103C8), or stm32-data chip files with --import")
     ap.add_argument("--import", dest="imp", action="store_true", help="import stm32-data chip files")
+    ap.add_argument("--registers", type=Path, help="with --import: stm32-data register files")
     ap.add_argument("--list", action="store_true", help="list the chips there is data for")
     ap.add_argument("--timer-hz", type=int)
     ap.add_argument("--systick-hz", type=int)
@@ -371,7 +427,7 @@ def main(argv=None) -> int:
         return 0
     if a.imp:
         for f in a.chip:
-            print(import_chip(Path(f)))
+            print(import_chip(Path(f), a.registers or Path(f).parent))
         return 0
     try:
         for c in a.chip:

@@ -213,6 +213,12 @@ class Expectations:
         raise ValueError(f"unknown expectation: {e}")
 
     def _hint(self, e: dict) -> str:
+        faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
+        setup = "; ".join(f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else f"no pin carries {lacks.replace(' ', ', ')}")
+                          for bus, lacks in faults if lacks != "MISO")   # a write-only part needs no MISO
+        return self._hint_of(e) + (f"; chip setup: {setup}" if setup else "")
+
+    def _hint_of(self, e: dict) -> str:
         fatal = [l for _, l in self.uart if l.startswith("[F]")]
         if fatal:
             return f"the firmware stopped with a fatal error: {fatal[-1]}"

@@ -212,3 +212,37 @@ def test_timer_hz_apb2_splits_the_timer_clock():
         return int(re.search(rf"{name}: Timers\.SimoraStm32Timer.*?frequency: (\d+)", text, re.S).group(1))
     assert freq("timer2") == 50000000     # APB1
     assert freq("timer1") == 100000000    # APB2
+
+
+def test_bus_needs():
+    from simora.stm32gen import SIGNALS, bus_needs, chips, load
+    # F411 I2C1: SCL on PB6 or PB8, AF4 (DS10314 table 9); RCC_APB1ENR (0x40) bit 21 (RM0383 6.3.11)
+    scl, sda, clock = bus_needs("STM32F411CE", "i2c1").split(";")
+    pin, af = 6, 4
+    assert scl.split("|")[0] == f"SCL:40020400,{3 << 2 * pin:x},{2 << 2 * pin:x}&40020420,{15 << 4 * pin:x},{af << 4 * pin:x}"
+    assert len(scl.split("|")) == 2 and clock == f"clock:{0x40023800 + 0x40:x},{1 << 21:x},{1 << 21:x}"
+    # F103: PB6 without I2C1_REMAP, PB8 with it (AFIO_MAPR bit 1, RM0008 9.4.2); MISO is a plain input
+    a, b = bus_needs("STM32F103C8", "i2c1").split(";")[0].split("|")
+    assert a.endswith("&40010004,2,0") and b.endswith("&40010004,2,2") and "40010c04" in b
+    assert "MISO" not in bus_needs("STM32F103C8", "spi1") and "MISO" in bus_needs("STM32F411CE", "spi1")
+    assert bus_needs("STM32F411CE", "i2c9") == ""
+    for c in chips():   # every I2C and SPI unit has a pin for every signal
+        for p in load(c)["peripherals"]:
+            if p["kind"] in SIGNALS and p["name"][:3] in ("I2C", "SPI"):
+                assert ":;" not in bus_needs(c, p["name"].lower()), (c, p["name"])
+
+
+def test_setup_faults_reach_the_hint(tmp_path):
+    from simora.engines.renode import Renode
+    from simora.runexpect import Expectations
+    log = tmp_path / "renode.log"
+    run = Expectations.__new__(Expectations)
+    run.engine = Renode.__new__(Renode)
+    run.engine._log_path, run.uart = log, [(0.1, "[I] no answer")]
+
+    def hint(*lines):
+        log.write_text("".join(f"[WARNING] x: chip setup: {ln}\n" for ln in lines))
+        return run._hint({"uart": "ok"})
+    assert hint("i2c1 lacks SCL", "i2c1 lacks SCL SDA").endswith("; chip setup: i2c1: no pin carries SCL, SDA")
+    assert hint("spi1 lacks SCK clock").endswith("; chip setup: spi1: the unit's clock is off")
+    assert "chip setup" not in hint() and "chip setup" not in hint("spi1 lacks MISO")

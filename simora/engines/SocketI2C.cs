@@ -44,13 +44,28 @@ namespace Antmicro.Renode.Peripherals.I2C
             writer = new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" };
         }
 
+        // From the monitor: what the chip needs for this bus (ChipSetup.cs has the format).
+        public void Needs(string busName, string text)
+        {
+            bus = busName;
+            needs = text;
+        }
+
         public void Write(byte[] data)
         {
+            if(Missing() != "")
+            {
+                return;
+            }
             Ask("W " + string.Join(" ", data.Select(b => b.ToString("X2"))));
         }
 
         public byte[] Read(int count = 1)
         {
+            if(Missing() != "")
+            {
+                return Enumerable.Repeat((byte)0xFF, count).ToArray();
+            }
             var answer = Ask("R " + Math.Max(count, readAhead).ToString(CultureInfo.InvariantCulture));
             return answer.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
                          .Select(h => Convert.ToByte(h, 16)).ToArray();
@@ -60,13 +75,13 @@ namespace Antmicro.Renode.Peripherals.I2C
         // assembly) at the address phase of a read: a model that is still measuring refuses it (SHT4x).
         public bool AcceptsRead()
         {
-            return Ask("A") != "NACK";
+            return Missing() == "" && Ask("A") != "NACK";
         }
 
         // The same at the address phase of a write: a part behind a closed TCA9548A channel refuses it.
         public bool AcceptsWrite()
         {
-            return Ask("S") != "NACK";
+            return Missing() == "" && Ask("S") != "NACK";
         }
 
         public void FinishTransmission()
@@ -107,6 +122,34 @@ namespace Antmicro.Renode.Peripherals.I2C
             return answer.Substring(0, at);
         }
 
+        // ChipSetup.cs, another assembly: what the chip lacks for this bus ("" when it is ready or nothing was asked).
+        private string Missing()
+        {
+            if(string.IsNullOrEmpty(needs))
+            {
+                return "";
+            }
+            if(machine == null)
+            {
+                EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+            }
+            if(setup == null)
+            {
+                machine.TryGetByName("sysbus.chipSetup", out setup);
+                missing = setup.GetType().GetMethod("Missing");
+            }
+            var lacks = (string)missing.Invoke(setup, new object[] { needs });
+            if(lacks != said)
+            {
+                said = lacks;
+                if(lacks != "")
+                {
+                    this.Log(LogLevel.Warning, "chip setup: {0} lacks {1}", bus, lacks);
+                }
+            }
+            return lacks;
+        }
+
         // Each line ends with " @<virtual ns>" so models can hold their datasheet timing (strict models).
         private string Ask(string line)
         {
@@ -135,6 +178,11 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
+        private string needs = "", bus = "", said = "";
+        [Transient]
+        private IPeripheral setup;
+        [Transient]
+        private System.Reflection.MethodInfo missing;
         [Transient]
         private IMachine machine;
         private readonly int readAhead;

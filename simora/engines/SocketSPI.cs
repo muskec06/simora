@@ -16,6 +16,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using Antmicro.Migrant;
 using Antmicro.Renode.Core;
@@ -58,16 +59,40 @@ namespace Antmicro.Renode.Peripherals.SPI
                     return;
                 }
                 last[number] = value ? 1 : 0;
+                ask = true;
                 writer.WriteLine(Stamp("C " + pins[number] + " " + last[number]));
             }
         }
 
+        // From the monitor: what the chip needs for this bus (ChipSetup.cs has the format).
+        public void Needs(string busName, string text)
+        {
+            bus = busName;
+            needs = text;
+        }
+
         public byte Transmit(byte data)
         {
+            if(ask)                                      // once per chip-select cycle, not per byte
+            {
+                ask = false;
+                lacks = Missing();
+            }
+            if(lacks != "")
+            {
+                if(lacks.Contains("SCK") || lacks.Contains("clock"))
+                {
+                    return 0xFF;                         // no clock edge reaches the device
+                }
+                if(lacks.Contains("MOSI"))
+                {
+                    data = 0xFF;                         // the line floats
+                }
+            }
             var answer = Ask("X " + data.ToString("X2"));
             try
             {
-                return Convert.ToByte(answer.Trim(), 16);
+                return lacks.Contains("MISO") ? (byte)0xFF : Convert.ToByte(answer.Trim(), 16);
             }
             catch(FormatException)
             {
@@ -84,6 +109,34 @@ namespace Antmicro.Renode.Peripherals.SPI
         public void Reset()
         {
             Ask("RESET");
+        }
+
+        // ChipSetup.cs, another assembly: what the chip lacks for this bus ("" when it is ready or nothing was asked).
+        private string Missing()
+        {
+            if(string.IsNullOrEmpty(needs))
+            {
+                return "";
+            }
+            if(machine == null)
+            {
+                EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+            }
+            if(setup == null)
+            {
+                machine.TryGetByName("sysbus.chipSetup", out setup);
+                missing = setup.GetType().GetMethod("Missing");
+            }
+            var lack = (string)missing.Invoke(setup, new object[] { needs });
+            if(lack != said)
+            {
+                said = lack;
+                if(lack != "")
+                {
+                    this.Log(LogLevel.Warning, "chip setup: {0} lacks {1}", bus, lack);
+                }
+            }
+            return lack;
         }
 
         private string Ask(string line)
@@ -141,6 +194,12 @@ namespace Antmicro.Renode.Peripherals.SPI
             return line + " @" + ((long)machine.LocalTimeSource.ElapsedVirtualTime.TotalMicroseconds * 1000).ToString(CultureInfo.InvariantCulture);
         }
 
+        private string needs = "", bus = "", said = "", lacks = "";
+        private bool ask = true;
+        [Transient]
+        private IPeripheral setup;
+        [Transient]
+        private System.Reflection.MethodInfo missing;
         [Transient]
         private IMachine machine;
         private readonly string[] pins;
