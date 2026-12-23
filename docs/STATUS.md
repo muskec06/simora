@@ -35,7 +35,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | done | b2178bc |
 | [03a-esp32c6-engine](steps/phase-6/03a-esp32c6-engine.md) (03 split) | done | 582ee05 |
 | [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | done | 767c45a |
-| [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | HASH |
+| [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | 2379be3 |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | pending | |
 | [04c-touch](steps/phase-6/04c-touch.md) | pending | |
@@ -69,7 +69,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/03c-esp32c6-workbench — done (HASH)
+### phase-6/03c-esp32c6-workbench — done (2379be3)
 - What exists: workbench board `esp32c6` (web/templates/esp32c6.cpp), appsession.py (`check_engine`, `session_pads`,
   `_solved_bus_pins`), pins.c modes K, A, T (`arm_keypad|arm_amux|arm_tm1637`), W5500 on the C6 (espemu.py `CS_STANDS`)
 - Tasks aquarium-heater and door-code; driver matrix has a C6 column: 37 of 39 drivers, HX711 and 74HC165 refused
