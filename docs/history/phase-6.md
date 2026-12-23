@@ -155,3 +155,11 @@
 - Next step will use: `BOARDS` and `BOARD_PINS` (appboards.py) as for `nrf52840_dk`, for the RT1064
 - Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
 - Open: no RTC, no driver evidence on the C0
+
+### phase-6/06c-imxrt1064-workbench — done (65e01ca)
+- What exists: board `mimxrt1064_evk` (appboards.py), template, simora/engines/ImxrtAdc.cs (`SimoraImxrtAdc`), spikes/imxrt-pads; on
+  Verino's main (0fca9d6): tools/pins_imxrt.py, board and pad data, W5500 for `vr::net`
+- Next step will use: the `l476` scenario pairs and `driver_evidence.py record-all --board`, as in 05f
+- Run: `bash scripts/scenarios.sh imxrt-pads`
+- Decision: step 07 added (drivers on G4 and C0): the phase's goal is every driver on every family
+- Open: Verino does not write the pad multiplexer, so a real EVK needs that first (Verino C-65); no CAN on this workbench board

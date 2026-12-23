@@ -1,0 +1,24 @@
+# A bus without its pin or its clock is dead (6 stages per bus, see src/app.cpp). Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-chip-setup
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: baro, model: bmp280, bus: lpi2c1, address: 0x77}
+    - {name: flash, model: w25q32, bus: lpspi1, cs: GPIO1_IO04}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'I2C start ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-scl DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C scl-back ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-select DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C select-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI start ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-sck DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI sck-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI clock-back ok', within: 1s, new: false}

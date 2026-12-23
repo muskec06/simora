@@ -27,6 +27,7 @@ NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
 CHIP_SETUP = Path(__file__).resolve().parent / "ChipSetup.cs"
+IMXRT_REGS = Path(__file__).resolve().parent / "ImxrtRegs.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
 IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
@@ -230,6 +231,7 @@ class Renode:
         if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
             platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
+        from .. import imxrtgen
         from ..stm32gen import HAND_FILES, bus_needs, family_of, generate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
@@ -277,6 +279,12 @@ class Renode:
             repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
             (out / "imxrt-gpio-irq.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-gpio-irq.repl'}")
+            self._include(IMXRT_REGS)   # the pad multiplexer and the clock gates keep what the firmware writes
+            self.cmd("sysbus Unregister sysbus.iomuxc")
+            (out / "imxrt-regs.repl").write_text("".join(
+                f"\n{name}: Miscellaneous.SimoraImxrtRegs @ sysbus {base}\n    size: {size}\n    resetValue: {reset}\n" for name, base, size, reset in
+                (("iomuxc", "0x401F8000", "0x4000", "0"), ("ccgr", "0x400FC068", "0x20", "0xFFFFFFFF"))))
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-regs.repl'}")
             self._include(IMXRT_LPI2C)   # Renode has no LPI2C model; LPI2C1..4 at 0x403F0000 + 0x4000 n, IRQs 28..31
             self._include(IMXRT_FLEXPWM)   # the platform's IMXRT_PWM is a stub: replace it (FlexPWM1..4)
             for i in range(1, 5):
@@ -358,7 +366,9 @@ class Renode:
                     port, n = parse(name, "renode")
                     self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
         def needs(bus: str, bridge: str):   # a bus without its pins or its clock reaches no part (strict boards, ChipSetup.cs)
-            if generated and not board.get("lenient") and (text := bus_needs(str(board["platform"])[6:], bus)):
+            text = (bus_needs(str(board["platform"])[6:], bus) if generated else
+                    imxrtgen.bus_needs(bus) if getattr(self, "imxrt", False) else "")
+            if text and not board.get("lenient"):
                 if not getattr(self, "_setup", False):
                     self._include(CHIP_SETUP)
                     self.cmd('machine LoadPlatformDescriptionFromString "chipSetup: Miscellaneous.SimoraChipSetup @ sysbus 0xDFFD0000"')

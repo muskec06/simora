@@ -1,6 +1,6 @@
-// Is a bus dead when the chip is not set up for it? (STM32) The app reads a BMP280's chip ID over I2C1 and a W25Q32's
+// Is a bus dead when the chip is not set up for it? (STM32, i.MX RT1064) The app reads a BMP280's chip ID over I2C1 and a W25Q32's
 // JEDEC ID over SPI1, then breaks one thing at a time in the registers, reads again and repairs it: SCL (then SCK) back
-// to an input, the unit's clock enable bit cleared. On a chip every broken read fails; "DEAD" is the right answer.
+// to an input, the unit's clock enable bit cleared, on the i.MX RT also SDA's input select on another pad. On a chip every broken read fails; "DEAD" is the right answer.
 // Prints "<bus> <stage> <ok|DEAD>".
 #include <verino.h>
 #if defined(STM32F1)
@@ -15,8 +15,30 @@
 #include <stm32l4xx_hal.h>
 #elif defined(STM32C0)
 #include <stm32c0xx_hal.h>
+#else
+#include <fsl_device_registers.h>
+#define IMXRT
 #endif
 
+#if defined(IMXRT)
+vr::I2c i2c{{1, 17, 16}};                   // LPI2C1 on GPIO_AD_B1_01 and 00
+vr::I2cDevice baro{i2c, 0x77};
+vr::Spi spi{{1, 64 + 12, 64 + 14, 64 + 15}};   // LPSPI1 on GPIO_SD_B0_00, 02 and 03
+#define SCL_PAD IOMUXC->SW_MUX_CTL_PAD[kIOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B1_00]
+#define SCK_PAD IOMUXC->SW_MUX_CTL_PAD[kIOMUXC_SW_MUX_CTL_PAD_GPIO_SD_B0_00]
+#define SDA_SELECT IOMUXC->SELECT_INPUT[kIOMUXC_LPI2C1_SDA_SELECT_INPUT]
+uint32_t to_input(volatile uint32_t& pad) {
+  uint32_t was = pad;
+  pad = 5;   // ALT5: GPIO
+  return was;
+}
+#define NO_SCL() to_input(SCL_PAD)
+#define SCL_BACK(was) SCL_PAD = was
+#define NO_SCK() to_input(SCK_PAD)
+#define SCK_BACK(was) SCK_PAD = was
+#define I2C_CLOCK(on) CCM->CCGR2 = (CCM->CCGR2 & ~CCM_CCGR2_CG3_MASK) | CCM_CCGR2_CG3((on) ? 3 : 0)
+#define SPI_CLOCK(on) CCM->CCGR1 = (CCM->CCGR1 & ~CCM_CCGR1_CG0_MASK) | CCM_CCGR1_CG0((on) ? 3 : 0)
+#else
 #if defined(STM32G4) || defined(STM32F1)
 constexpr unsigned kScl = 8, kSda = 9;   // G4: I2C1 has no SCL on PB6; F1: the remapped pins, so AFIO_MAPR counts too
 #else
@@ -25,7 +47,6 @@ constexpr unsigned kScl = 6, kSda = 7;
 vr::I2c i2c{{1, 16 + kSda, 16 + kScl}};
 vr::I2cDevice baro{i2c, 0x77};
 vr::Spi spi{{1, 5, 7, 6}};   // PA5 SCK, PA7 MOSI, PA6 MISO
-vr::SpiDevice flash{spi, 4, 1000000};
 
 // Makes a pin an input and gives back what it was.
 uint32_t to_input(GPIO_TypeDef* g, unsigned pin) {
@@ -48,6 +69,14 @@ void restore(GPIO_TypeDef* g, unsigned pin, uint32_t was) {
   g->MODER = was;
 #endif
 }
+#define NO_SCL() to_input(GPIOB, kScl)
+#define SCL_BACK(was) restore(GPIOB, kScl, was)
+#define NO_SCK() to_input(GPIOA, 5)
+#define SCK_BACK(was) restore(GPIOA, 5, was)
+#define I2C_CLOCK(on) do { if (on) __HAL_RCC_I2C1_CLK_ENABLE(); else __HAL_RCC_I2C1_CLK_DISABLE(); } while (0)
+#define SPI_CLOCK(on) do { if (on) __HAL_RCC_SPI1_CLK_ENABLE(); else __HAL_RCC_SPI1_CLK_DISABLE(); } while (0)
+#endif
+vr::SpiDevice flash{spi, 4, 1000000};   // CS: PA4, GPIO1_IO04
 
 void i2c_check(const char* stage) {
   uint8_t id = 0;
@@ -64,22 +93,29 @@ void spi_check(const char* stage) {
 VR_APP() {
   vr::delay_ms(20);
   i2c_check("start");
-  uint32_t was = to_input(GPIOB, kScl);
+  uint32_t was = NO_SCL();
   i2c_check("no-scl");
-  restore(GPIOB, kScl, was);
+  SCL_BACK(was);
   i2c_check("scl-back");
-  __HAL_RCC_I2C1_CLK_DISABLE();
+  I2C_CLOCK(false);
   i2c_check("no-clock");
-  __HAL_RCC_I2C1_CLK_ENABLE();
+  I2C_CLOCK(true);
   i2c_check("clock-back");
+#if defined(IMXRT)
+  was = SDA_SELECT;
+  SDA_SELECT = 0;   // SDA in from GPIO_SD_B1_05
+  i2c_check("no-select");
+  SDA_SELECT = was;
+  i2c_check("select-back");
+#endif
   spi_check("start");
-  was = to_input(GPIOA, 5);
+  was = NO_SCK();
   spi_check("no-sck");
-  restore(GPIOA, 5, was);
+  SCK_BACK(was);
   spi_check("sck-back");
-  __HAL_RCC_SPI1_CLK_DISABLE();
+  SPI_CLOCK(false);
   spi_check("no-clock");
-  __HAL_RCC_SPI1_CLK_ENABLE();
+  SPI_CLOCK(true);
   spi_check("clock-back");
   vr::log::info("DONE");
   for (;;) vr::delay_ms(1000);

@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-8/02-rt1064-pads](steps/phase-8/02-rt1064-pads.md); phase-5/03 as soon as a board is there
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-8/03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md); phase-5/03 as soon as a board is there
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-phase-end.md
 
 ## Phases
@@ -35,7 +35,7 @@ Phase 6 steps: docs/history/phase-6.md.
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | done | 941dc3c |
-| [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | pending | |
+| [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | done | HASH |
 | [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | pending | |
 | [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | pending | |
 | [05-esp32-pins](steps/phase-8/05-esp32-pins.md) | pending | |
@@ -67,6 +67,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-8/02-rt1064-pads — done (HASH)
+- What exists: `simora/imxrtgen.py` (`bus_needs("lpi2c1")`), ImxrtRegs.cs (IOMUXC and CCGR read back), chipdata/nxp, chip-setup on
+  the RT1064. Verino note 0026: `pad_route()` in mcuxpresso.cpp, tables in mcuxpresso_pads.h.
+- Next step will use: `needs(bus, bridge)` in renode.py (one branch per family), ChipSetup.cs.
+- Run: `bash scripts/scenarios.sh chip-setup`; all 27 RT1064 pairs ran here, today's firmware without pads failed first.
+- Open: LPUART, PWM, CAN, ADC and GPIO pads are written by Verino but not checked by Simora; the clock tree is assumed.
+
 ### phase-8/01-stm32-bus-setup — done (941dc3c)
 - What exists: `simora/engines/ChipSetup.cs` (`Missing(needs)`), `Needs(bus, text)` on SocketI2C.cs and SocketSPI.cs,
   `stm32gen.bus_needs(chip, bus)`, `Renode.setup_faults()` (the hint), Stm32F1Afio.cs, spike chip-setup (six lines).
@@ -81,11 +88,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `python3 checks/driver_evidence.py matrix`
 - Run: `bash scripts/scenarios.sh accel rfid`
 - Open: full set on Actions: 532 of 532 pairs ok (run 51358439484); net_time on the ESP32-C3 failed once before, cause not found
-
-### phase-6/06c-imxrt1064-workbench — done (65e01ca)
-- What exists: board `mimxrt1064_evk` (appboards.py), template, simora/engines/ImxrtAdc.cs (`SimoraImxrtAdc`), spikes/imxrt-pads; on
-  Verino's main (0fca9d6): tools/pins_imxrt.py, board and pad data, W5500 for `vr::net`
-- Next step will use: the `l476` scenario pairs and `driver_evidence.py record-all --board`, as in 05f
-- Run: `bash scripts/scenarios.sh imxrt-pads`
-- Decision: step 07 added (drivers on G4 and C0): the phase's goal is every driver on every family
-- Open: Verino does not write the pad multiplexer, so a real EVK needs that first (Verino C-65); no CAN on this workbench board

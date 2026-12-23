@@ -9,6 +9,7 @@ The material below is not covered by that license.
 | --- | --- | --- |
 | `simora/engines/qemu-patches/*.patch` | changes to Espressif's QEMU (github.com/espressif/qemu) | GPL-2.0-or-later for the files Simora adds; changes to existing QEMU files under each file's own license (GPL-2.0 for QEMU as a whole) |
 | `simora/chipdata/stm32/*.json` | extracts of embassy-rs/stm32-data-generated, revision in `UPSTREAM.md` there | Apache-2.0 or MIT |
+| `simora/chipdata/nxp/*.json` | extract of zephyrproject-rtos/hal_nxp pin data, revision in `UPSTREAM.md` there | Apache-2.0 |
 | `models/vl53l0x.*` | register use of Pololu vl53l0x-arduino, itself based on ST's VL53L0X API | MIT (Pololu) and BSD-3-Clause (ST), text below |
 
 ## Used, not included
