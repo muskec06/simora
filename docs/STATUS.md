@@ -38,7 +38,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | 2379be3 |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
-| [04c-touch](steps/phase-6/04c-touch.md) | done | HASH |
+| [04c-touch](steps/phase-6/04c-touch.md) | done | 5f0d369 |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | pending | |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
@@ -69,7 +69,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/04c-touch — done (HASH)
+### phase-6/04c-touch — done (5f0d369)
 - What exists: verino-drivers `xpt2046` (`Xpt2046::read()`, `Calibration::from`; branch only, eefb3d4), models/xpt2046.py,
   `type: point` inputs, page `bindPen`/`syncPen` (state.js), D/C pin of colour displays in the workbench (`_dc`,
   appparts.py), task check `pixel`, spikes/touch (7 boards), task touch-lamp
