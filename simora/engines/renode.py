@@ -44,6 +44,7 @@ STM32_ADC = Path(__file__).with_name("Stm32Adc.cs")
 STM32F1_RTC = Path(__file__).with_name("Stm32F1Rtc.cs")
 STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
 STM32_I2C = Path(__file__).resolve().parent / "Stm32I2c.cs"   # the I2C v1 master (F1, F4, L1) in place of STM32F1_I2C
+STM32_I2C_V2 = Path(__file__).with_name("Stm32I2cV2.cs")   # the I2C v2 master (F7, G0, L4...) in place of STM32F7_I2C
 STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
 STM32_TIMER = Path(__file__).with_name("Stm32Timer.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
@@ -226,15 +227,16 @@ class Renode:
         generated = str(platform).startswith("stm32:")
         if family:   # Simora's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC, STM32_I2C),
-                       "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC),
+                       "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "f1": (STM32F1_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
-                       "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC),
-                       "f7": (STM32F4_DMA,)}[family]:
+                       "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
+                       "f7": (STM32F4_DMA, STM32_I2C_V2)}[family]:
                 if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             self._include(STM32_TIMER)   # timers with encoder and external clock modes
             self._include(STM32_I2C)     # I2C v1 units are SimoraStm32I2c
+            self._include(STM32_I2C_V2)  # and v2 units SimoraStm32I2cV2
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
             platform.write_text(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board))
@@ -343,7 +345,7 @@ class Renode:
             (out / f"{bus}.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
         # Renode's STM32F1_I2C serves a multi-byte read from one slave Read: the bridge reads ahead. Simora's
-        # SimoraStm32I2c (F1, F4 and generated v1 platforms) and STM32F7_I2C (G0, F7, L0...) ask for each byte, so
+        # SimoraStm32I2c (F1, F4 and generated v1 platforms) and SimoraStm32I2cV2 (G0, F7, L4...) ask for each byte, so
         # they must get exactly one.
         pfile = Path(platform) if Path(platform).is_absolute() else Path(exe).resolve().parent / platform
         read_ahead = 32 if not pfile.exists() or "I2C.STM32F1_I2C" in pfile.read_text() else 1
@@ -811,6 +813,8 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
     if name in ("stm32f4.repl", "stm32f103.repl"):   # Simora's I2C v1 master: byte-wise reads, read-address NACK
         text = text.replace("I2C.STM32F1_I2C @", "I2C.SimoraStm32I2c @")
+    if name in ("stm32g0.repl", "stm32f767.repl"):   # Simora's I2C v2 master: a device may refuse its address
+        text = text.replace("I2C.STM32F7_I2C @", "I2C.SimoraStm32I2cV2 @")
     if name == "stm32f4.repl":
         text = text.replace("DMA.STM32DMA", "DMA.SimoraStm32F4Dma")
         text = text.replace("Miscellaneous.STM32_PWR @", "Miscellaneous.SimoraStm32F4Pwr @")

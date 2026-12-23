@@ -30,7 +30,8 @@ class Router:
         return [(n, m) for n, m, mux, ch in self.children if mux.active >> ch & 1]
 
     def i2c_write_nack(self) -> bool:
-        return not self.selected()
+        sel = self.selected()
+        return not sel or all(m.i2c_write_nack() for _, m in sel)
 
     def i2c_read_nack(self) -> bool:
         sel = self.selected()

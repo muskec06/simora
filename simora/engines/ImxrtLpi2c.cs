@@ -7,7 +7,8 @@
 // Master only, command FIFO as the reference manual describes it: MTDR commands 0 transmit, 1 receive (DATA + 1
 // bytes), 2 discard, 3 STOP, 4 START with address and R/W bit. Writes are handed to the child when the next START,
 // a receive or the STOP arrives (a combined transfer shows up as Write then Read, as on the STM32 controllers);
-// the STOP calls FinishTransmission. An address nobody answers sets NDF and drops the commands until STOP.
+// the STOP calls FinishTransmission. An address nobody answers, or whose device refuses it now
+// (`AcceptsRead()` / `AcceptsWrite()`, SimoraSocketI2C), sets NDF and drops the commands until STOP.
 // Not modelled: timing (MCCR, prescaler: every transaction takes no virtual time), clock stretching, arbitration,
 // 10-bit addresses, high-speed mode, DMA, the slave, MFCR watermarks (TDF is always set, RDF while bytes wait),
 // the FIFO depth (4 words on the chip, unlimited here) and the pin timeout.
@@ -164,7 +165,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 busy = true;
                 var address = data >> 1;
                 reading = (data & 1) != 0;
-                if(!TryGetByAddress(address, out target))
+                if(!TryGetByAddress(address, out target) || !Accepts(target, reading ? "AcceptsRead" : "AcceptsWrite"))
                 {
                     target = null;
                     flags |= 1u << 10;                    // NDF
@@ -184,6 +185,12 @@ namespace Antmicro.Renode.Peripherals.I2C
                 target.Write(pending.ToArray());
             }
             pending.Clear();
+        }
+
+        private static bool Accepts(II2CPeripheral device, string name)
+        {
+            var method = device.GetType().GetMethod(name, Type.EmptyTypes);
+            return method == null || (bool)method.Invoke(device, null);
         }
 
         private void ResetTransfer()

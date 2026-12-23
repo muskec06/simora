@@ -97,7 +97,7 @@ def test_g071():
     assert "    1 -> exti@65 | timer2@1" in block(text, "gpioPortA")   # PA1: EXTI input and TIM2_CH2
     assert "modeResetValue: 0xebffffff" in block(text, "gpioPortA")
     assert "STM32F7_USART" in block(text, "usart1") and "frequency: 64000000" in block(text, "usart1")
-    assert "STM32F7_I2C" in block(text, "i2c1")
+    assert "SimoraStm32I2cV2" in block(text, "i2c1")
     # USART3, USART4 and LPUART1 share line 29
     assert "IRQ -> nvicInput29@0" in block(text, "usart3") and "IRQ -> nvicInput29@1" in block(text, "usart4")
     assert "series: STM32Series.G0" in block(text, "spi2")
@@ -135,7 +135,7 @@ def test_l476():
     assert "STM32_SYSCFG" in block(text, "syscfg") and "    0 -> syscfg#0@0 | timer2@0 | timer5@0" in text
     assert "modeResetValue: 0xabffffff" in block(text, "gpioPortA")
     assert "series: STM32Series.G0" in block(text, "spi1") and "STM32F7_USART" in block(text, "uart4")
-    assert "STM32F7_I2C" in block(text, "i2c1") and "STMCAN" in block(text, "can1")
+    assert "SimoraStm32I2cV2" in block(text, "i2c1") and "STMCAN" in block(text, "can1")
     assert "BreakInterrupt -> nvicInput24@0" in block(text, "timer1") and "IRQ -> nvicInput24@1" in block(text, "timer15")
     assert "bitbandPeripherals" in text
 

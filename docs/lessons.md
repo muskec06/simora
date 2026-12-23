@@ -581,3 +581,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   SocketI2C/SocketSPI ApplyLines). One press now counts once on both engines (S3-10e).
 - Parts on expander pins have no board pin: anything that looks a part up by `pin` (eval `on()`, the page's
   hello, the wiring list) needs the `via` case.
+
+## I2C memories: an address refused, a long write (2026-12-23, phase-6/04a)
+- Renode's `STM32F7_I2C` (G0, L4, F7) and Simora's own LPI2C never asked the device whether it takes its address, so
+  acknowledge polling ended at once and an early SHT4x read got data. The class is sealed: engines/Stm32I2cV2.cs
+  replaces it. ST's HAL writes TXDR before START (keep the byte), and `I2C_WaitOnSTOPFlagUntilTimeout` takes
+  STOPF seen before NACKF for success: STOPF may only show at the next read of ISR, as the STOP follows the NACK.
+- QEMU's bridge cut a write after 64 bytes (patch 0011). No display or sensor model minded; an EEPROM page did.
+- A device with its own memory must not lose it in `reset()`: engines send RESET when the board restarts.

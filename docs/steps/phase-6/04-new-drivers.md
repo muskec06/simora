@@ -5,7 +5,7 @@ controller, a DC motor driver chip with a register interface or a current-contro
 
 **To do**
 - One part each; pick by availability and by a public datasheet. Models strict about datasheet timing (T-016).
-- Too big for one session: split per part (04a, 04b, ...).
+- Split per part: 04a I2C memory, 04b RFID reader, 04c touch controller, 04d motor driver chip.
 
 **Done when:** each driver is at `sim` on two families, with a failing twin.
 

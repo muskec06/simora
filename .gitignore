@@ -4,6 +4,7 @@
 __pycache__/
 .pytest_cache/
 .simora/
+.simora-tool/
 spikes/*/CMakeLists.txt
 spikes/*/src/CMakeLists.txt
 spikes/*/sdkconfig.*

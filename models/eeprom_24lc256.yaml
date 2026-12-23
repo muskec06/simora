@@ -1,0 +1,12 @@
+# 24LC256 32 KiB EEPROM, I2C. Source: Microchip DS20001203Y (24AA256/24LC256/24FC256).
+name: eeprom_24lc256
+version: 0.1.0
+fidelity:
+  modelled: "byte and page write with wrap in the 64-byte page, acknowledge polling, write protect pin, sequential read, content kept over a reset"
+  timing: "write cycle 5 ms, the datasheet's maximum (strict: no acknowledge meanwhile)"
+  not_modelled: ["endurance", "supply failure during a write cycle"]
+bus:
+  i2c: {addresses: [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57]}
+inputs:
+  wp: {range: [0, 1]}
+behaviour: eeprom_24lc256.py:Eeprom24lc256

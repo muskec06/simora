@@ -1,0 +1,94 @@
+Simora: an I2C write reaches the device model as one write whatever its length. The bridge cut it after 64 bytes, so a
+64-byte EEPROM page (66 bytes with its address) arrived as two writes, the second one starting with data.
+
+--- a/hw/i2c/simora_i2c_bridge.c
++++ b/hw/i2c/simora_i2c_bridge.c
+@@ -33,13 +33,10 @@
+ #define TYPE_SIMORA_I2C_BRIDGE "simora-i2c-bridge"
+ OBJECT_DECLARE_SIMPLE_TYPE(SimoraI2CBridge, SIMORA_I2C_BRIDGE)
+ 
+-#define TX_MAX 64
+-
+ struct SimoraI2CBridge {
+     I2CSlave parent_obj;
+     CharBackend chr;
+-    uint8_t tx[TX_MAX];
+-    int tx_len;
++    GByteArray *tx;               /* the write in progress, one "W" line at its end whatever its length */
+     bool connected_ok;
+ };
+ 
+@@ -47,9 +44,9 @@
+ /* Use nodelay=on on the socket chardev: one round trip per byte read, ~44 ms each with Nagle. */
+ static bool bridge_ask(SimoraI2CBridge *s, const char *line, char *ans, size_t ans_size)
+ {
+-    char buf[256];
+     /* " @<virtual ns>": the model keeps its datasheet timing (Simora strict models) */
+-    int len = snprintf(buf, sizeof(buf), "%s @%" PRId64 "\n", line, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    g_autofree char *buf = g_strdup_printf("%s @%" PRId64 "\n", line, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    int len = strlen(buf);
+     if (qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, len) != len) {
+         qemu_log_mask(LOG_GUEST_ERROR, "simora-i2c-bridge: model not reachable\n");
+         return false;
+@@ -81,16 +78,16 @@
+ 
+ static void bridge_flush_write(SimoraI2CBridge *s)
+ {
+-    if (s->tx_len == 0) {
++    if (s->tx->len == 0) {
+         return;
+     }
+-    char line[8 + 3 * TX_MAX], ans[16];
+-    int p = snprintf(line, sizeof(line), "W");
+-    for (int i = 0; i < s->tx_len; i++) {
+-        p += snprintf(line + p, sizeof(line) - p, " %02X", s->tx[i]);
++    char ans[16];
++    g_autoptr(GString) line = g_string_new("W");
++    for (guint i = 0; i < s->tx->len; i++) {
++        g_string_append_printf(line, " %02X", s->tx->data[i]);
+     }
+-    s->tx_len = 0;
+-    bridge_ask(s, line, ans, sizeof(ans));
++    g_byte_array_set_size(s->tx, 0);
++    bridge_ask(s, line->str, ans, sizeof(ans));
+ }
+ 
+ static int bridge_event(I2CSlave *i2c, enum i2c_event event)
+@@ -125,10 +122,7 @@
+ static int bridge_send(I2CSlave *i2c, uint8_t data)
+ {
+     SimoraI2CBridge *s = SIMORA_I2C_BRIDGE(i2c);
+-    if (s->tx_len == TX_MAX) {
+-        bridge_flush_write(s);
+-    }
+-    s->tx[s->tx_len++] = data;
++    g_byte_array_append(s->tx, &data, 1);
+     return 0;                     /* ACK */
+ }
+ 
+@@ -142,6 +136,16 @@
+     return (uint8_t)strtoul(ans, NULL, 16);
+ }
+ 
++static void bridge_init(Object *obj)
++{
++    SIMORA_I2C_BRIDGE(obj)->tx = g_byte_array_new();
++}
++
++static void bridge_finalize(Object *obj)
++{
++    g_byte_array_unref(SIMORA_I2C_BRIDGE(obj)->tx);
++}
++
+ static Property bridge_properties[] = {
+     DEFINE_PROP_CHR("chardev", SimoraI2CBridge, chr),
+     DEFINE_PROP_END_OF_LIST(),
+@@ -162,6 +166,8 @@
+     .name = TYPE_SIMORA_I2C_BRIDGE,
+     .parent = TYPE_I2C_SLAVE,
+     .instance_size = sizeof(SimoraI2CBridge),
++    .instance_init = bridge_init,
++    .instance_finalize = bridge_finalize,
+     .class_init = bridge_class_init,
+ };
+ 

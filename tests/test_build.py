@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from simora import build
 from simora.build import project_files, sync
 
 
@@ -69,3 +70,13 @@ def test_run_logged_ends_a_build_and_its_children_at_the_time_limit(tmp_path):
     with pytest.raises(subprocess.TimeoutExpired):
         run_logged(["sh", "-c", "sleep 30 & sleep 30"], tmp_path, 0.5)
     assert time.monotonic() - t0 < 10
+
+
+def test_a_driver_the_clone_does_not_have_is_left_out(tmp_path, monkeypatch):
+    (tmp_path / "drivers" / "bme280").mkdir(parents=True)
+    monkeypatch.setenv("VERINO_DRIVERS_DIR", str(tmp_path))
+    line = "  symlink://${{sysenv.VERINO_DRIVERS_DIR}}/drivers/{}\n"
+    ini = "[env]\nlib_deps =\n" + line.format("bme280") + line.format("eeprom24") + "lib_ldf_mode = off\n"
+    assert build.present_drivers(ini) == ini.replace(line.format("eeprom24"), "")
+    monkeypatch.delenv("VERINO_DRIVERS_DIR")
+    assert build.present_drivers(ini) == ini

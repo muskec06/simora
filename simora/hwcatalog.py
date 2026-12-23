@@ -67,7 +67,7 @@ def modules() -> list:
     for name, bus in buses.items():
         kind = next(iter(bus), None)
         addrs = (bus.get("i2c") or {}).get("addresses") or []
-        out.append({"id": f"generic_{name}", "name": f"{name.upper()} breakout", "vendor": None, "model": name,
+        out.append({"id": f"generic_{name}", "name": f"{name.upper().replace('_', ' ')} breakout", "vendor": None, "model": name,
                     "bus": kind, "address": addrs[0] if addrs else None,
                     "address_options": {a: "per the board" for a in addrs[1:]}, "pins": None, "signals": {},
                     "supply": None})

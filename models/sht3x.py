@@ -5,8 +5,8 @@
 stretching) latches the inputs and answers the next read with temperature and humidity, each word followed by
 CRC-8 (polynomial 0x31, init 0xFF); F32Dh reads the status word, 3041h clears it, 30A2h resets, 3093h breaks.
 T = -45 + 175 * S_T / 65535 and RH = 100 * S_RH / 65535. Strict timing (the default): a single shot without clock
-stretching takes its maximum duration (high 15.5 ms, medium 6.5 ms, low 4.5 ms); a read before that is NACKed on
-QEMU (ESP boards); Renode's bridge cannot NACK, so there the read gets the previous frame.
+stretching takes its maximum duration (high 15.5 ms, medium 6.5 ms, low 4.5 ms); a read before that is NACKed at
+its address; on an engine that cannot, it gets the previous frame.
 With clock stretching the part holds the bus until the result is ready, so those reads always get it. Periodic
 mode (2130h etc.), ART, the heater and the alert pins are NOT modelled.
 """

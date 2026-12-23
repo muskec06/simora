@@ -231,7 +231,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             w.add(low, f"SPI.STM32SPI @ sysbus {p['address']:#x}", f"series: STM32Series.{'G0' if fam in ('g0', 'l4') else 'F4'}")
             w.irq(low, "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "i2c":
-            w.add(low, f"I2C.{'SimoraStm32I2c' if ver == 'v1' else 'STM32F7_I2C'} @ sysbus {p['address']:#x}")
+            w.add(low, f"I2C.{'SimoraStm32I2c' if ver == 'v1' else 'SimoraStm32I2cV2'} @ sysbus {p['address']:#x}")
             w.irq(low, "EventInterrupt", irq_of(p, "EV"))
             if ver == "v1":
                 w.irq(low, "ErrorInterrupt", irq_of(p, "ER"))

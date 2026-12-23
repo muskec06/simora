@@ -1,6 +1,6 @@
 // Simora firmware: an SHT4x read too early, on purpose. Once a second: measure at high precision (FDh, 8.3 ms at
 // most), read at once ("EARLY nack" when the part refuses the read, or "EARLY <raw T>"), then wait 10 ms and read
-// again ("LATE <t C>"). A strict model NACKs the early read on QEMU and on Renode (BlackPill), as the chip does.
+// again ("LATE <t C>"). A strict model NACKs the early read on every engine, as the chip does.
 #include <verino.h>
 
 namespace {
@@ -8,8 +8,10 @@ namespace {
 constexpr vr::I2cBus kI2c{0, 4, 5};
 #elif defined(ESP_PLATFORM)
 constexpr vr::I2cBus kI2c{0, 21, 22};
+#elif defined(VR_BACKEND_MCUX)
+constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1
 #else
-constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // BlackPill I2C1: PB7 SDA, PB6 SCL
+constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // STM32 I2C1: PB7 SDA, PB6 SCL
 #endif
 vr::I2c i2c{kI2c};
 constexpr uint8_t kAddr = 0x44;

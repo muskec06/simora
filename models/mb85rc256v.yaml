@@ -1,0 +1,12 @@
+# MB85RC256V 32 KiB FRAM, I2C. Source: Fujitsu DS501-00017-3v0-E.
+name: mb85rc256v
+version: 0.1.0
+fidelity:
+  modelled: "byte and sequential write and read with roll-over, write protect pin, content kept over a reset"
+  timing: "none needed: the part writes without a wait"
+  not_modelled: ["Device ID command", "endurance"]
+bus:
+  i2c: {addresses: [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57]}
+inputs:
+  wp: {range: [0, 1]}
+behaviour: mb85rc256v.py:Mb85rc256v

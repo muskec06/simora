@@ -2,9 +2,9 @@
 name: sht4x
 version: 0.1.0
 fidelity:
-  modelled: "measure, serial and reset commands, CRC-8, measurement duration (strict: an early read is NACKed at its address, as the part does; on engines where a device cannot refuse a read it gets the previous result)"
+  modelled: "measure, serial and reset commands, CRC-8, measurement duration (strict: an early read is NACKed at its address, as the part does)"
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
-  not_modelled: ["NACK of an early read on STM32 boards with the I2C v2 unit (G0, F7, L0, L4: Renode's STM32F7_I2C); QEMU, STM32 F1/F4 and i.MX RT boards NACK it", "heater effect"]
+  not_modelled: ["heater effect"]
 bus:
   i2c: {addresses: [0x44, 0x45, 0x46]}
 inputs:

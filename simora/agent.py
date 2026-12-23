@@ -97,7 +97,8 @@ them but the pca9685 wires its INT (mcp23017/mcp23s17: INTA) to a board pin, pin
 it with vr::InputPullup, low means a pin changed; pcf8574/pca9555: reading the port releases it, so compare with
 the last value you read (edges, not levels); mcp23017/mcp23s17/mcp23008: interrupt(pin, Irq::Change)
 per input, interrupt_output(true, false) so INTA shows port B too, then flags() and captured() (which clears it).
-Two chips with the
+Memory chips that keep their data (I2C, 32 KiB, address 0x50..0x57): model eeprom_24lc256 or mb85rc256v (FRAM, no write
+wait), both with #include <eeprom24.h>, class Eeprom24. Two chips with the
 same fixed address go behind a TCA9548A I2C multiplexer {name: "mux", model: "tca9548a", address: 0x70}: each chip
 part gets "mux": "mux.<channel 0..7>" (pins.h <NAME>_CH); call mux.select(pins::<NAME>_CH) (#include <tca9548a.h>)
 before begin() and before every read of that chip; with no channel selected nothing answers. An analog multiplexer

@@ -1,0 +1,294 @@
+// Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+// Simora: the STM32 I2C v2 master (F0/F3/F7/G0/L4..., RM0444 chapter 32, RM0351 chapter 39) for Renode, in place of
+// Renode's STM32F7_I2C. Loaded with `include @Stm32I2cV2.cs`; renode.py and stm32gen.py put it in the platform:
+//   i2c1: I2C.SimoraStm32I2cV2 @ sysbus 0x40005400
+//       EventInterrupt -> nvic@23
+// Why: Renode's model (a sealed class) acknowledges every address that has a device, so an EEPROM busy with its
+// write cycle, a sensor still measuring and a part behind a closed multiplexer channel all answered. This one asks a
+// child that has `AcceptsRead()` / `AcceptsWrite()` (SimoraSocketI2C) at the address phase; a refusal sets NACKF
+// and, since the master sends a STOP by itself then, STOPF at the next look (ST's HAL takes both at once for success).
+// NBYTES bytes are asked from the device at once (the master fixes the count, so the device sees the same reads);
+// written bytes go to the device as one write at a STOP or a repeated START, RELOAD blocks joined.
+// Not modelled: timing (TIMINGR: a transfer takes no virtual time), clock stretching, arbitration, 10-bit
+// addresses, the slave mode, SMBus, PEC, DMA requests, data-byte NACKs from a device (only the address phase). STOPF or
+// TC of a read comes after the firmware took the last byte, on the chip when that byte arrived.
+using System;
+using System.Collections.Generic;
+using Antmicro.Renode.Core;
+using Antmicro.Renode.Core.Structure;
+using Antmicro.Renode.Logging;
+using Antmicro.Renode.Peripherals.Bus;
+
+namespace Antmicro.Renode.Peripherals.I2C
+{
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord)]
+    public class SimoraStm32I2cV2 : SimpleContainer<II2CPeripheral>, IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraStm32I2cV2(IMachine machine) : base(machine)
+        {
+            EventInterrupt = new GPIO();
+            ErrorInterrupt = new GPIO();
+            Reset();
+        }
+
+        public long Size { get { return 0x400; } }
+        public GPIO EventInterrupt { get; private set; }
+        public GPIO ErrorInterrupt { get; private set; }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            switch(offset)
+            {
+            case 0x00: return cr1;
+            case 0x04: return cr2;
+            case 0x08: return oar1;
+            case 0x0C: return oar2;
+            case 0x10: return timing;
+            case 0x14: return timeout;
+            case 0x18:
+                var isr = Isr();
+                if(stopAfterNack)                        // the STOP follows the NACK on the wire: firmware sees NACKF first
+                {
+                    stopAfterNack = false;
+                    flags |= Stopf;
+                    UpdateIrq();
+                }
+                return isr;
+            case 0x24: return ReadData();
+            default: return 0;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            switch(offset)
+            {
+            case 0x00:
+                cr1 = value & 0x00FFFFFF;
+                if((cr1 & 1) == 0)                       // PE = 0: a software reset of the state and the flags
+                {
+                    Release();
+                    flags = 0;
+                    txdr = null;
+                }
+                break;
+            case 0x04: WriteCr2(value); break;
+            case 0x08: oar1 = value & 0x87FF; break;
+            case 0x0C: oar2 = value & 0x87FE; break;
+            case 0x10: timing = value; break;
+            case 0x14: timeout = value; break;
+            case 0x18:
+                if((value & 1) != 0)                     // TXE written 1: flushes the transmit register
+                {
+                    txdr = null;
+                }
+                break;
+            case 0x1C: flags &= ~(value & (Nackf | Stopf)); break;
+            case 0x28:
+                txdr = (byte)value;                      // before START too: the HAL preloads the first byte
+                Transmit();
+                break;
+            }
+            UpdateIrq();
+        }
+
+        public override void Reset()
+        {
+            cr1 = cr2 = oar1 = oar2 = timing = timeout = flags = 0;
+            txdr = null;
+            Release();
+            EventInterrupt.Unset();
+            ErrorInterrupt.Unset();
+        }
+
+        private void WriteCr2(uint value)
+        {
+            cr2 = value & ~(Start | Stop | NackBit);     // START, STOP and NACK read 0 once done
+            if((cr1 & 1) == 0)
+            {
+                return;
+            }
+            if((value & Start) != 0)
+            {
+                StartTransfer();
+            }
+            else if((value & Stop) != 0)
+            {
+                if(busy)
+                {
+                    Finish();
+                }
+            }
+            else if((flags & Tcr) != 0 && NBytes > 0)    // the next block of a RELOAD transfer
+            {
+                flags &= ~Tcr;
+                BeginBlock();
+            }
+        }
+
+        private void StartTransfer()
+        {
+            FlushWrite();                                // a repeated START ends the write before it
+            flags &= ~(Tc | Tcr);
+            received.Clear();
+            busy = true;
+            reading = (cr2 & (1u << 10)) != 0;
+            var address = (int)(cr2 >> 1 & 0x7F);
+            if(!TryGetByAddress(address, out target))
+            {
+                target = null;
+                this.Log(LogLevel.Debug, "no device acknowledges address 0x{0:X2}", address);
+            }
+            else if(!Accepts(target, reading ? "AcceptsRead" : "AcceptsWrite"))
+            {
+                target = null;
+            }
+            if(target == null)
+            {
+                flags |= Nackf;                          // NACK: the master sends the STOP itself
+                Release();
+                stopAfterNack = true;
+                return;
+            }
+            BeginBlock();
+        }
+
+        private void BeginBlock()
+        {
+            remaining = NBytes;
+            if(remaining == 0)
+            {
+                EndBlock();
+            }
+            else if(reading)
+            {
+                var data = target.Read(remaining);
+                for(var i = 0; i < remaining; i++)
+                {
+                    received.Enqueue(i < data.Length ? data[i] : (byte)0xFF);
+                }
+            }
+            else
+            {
+                Transmit();
+            }
+        }
+
+        private void EndBlock()
+        {
+            if((cr2 & Reload) != 0)
+            {
+                flags |= Tcr;
+            }
+            else if((cr2 & AutoEnd) != 0)
+            {
+                Finish();
+            }
+            else
+            {
+                flags |= Tc;
+            }
+        }
+
+        private uint ReadData()
+        {
+            if(received.Count > 0)
+            {
+                rxdr = received.Dequeue();
+                remaining--;
+                if(remaining == 0)
+                {
+                    EndBlock();
+                }
+                UpdateIrq();
+            }
+            return rxdr;
+        }
+
+        private void Transmit()
+        {
+            if(!Transmitting || txdr == null)
+            {
+                return;
+            }
+            written.Add(txdr.Value);
+            txdr = null;
+            remaining--;
+            if(remaining == 0)
+            {
+                EndBlock();
+            }
+        }
+
+        private void Finish()                            // STOP on the bus
+        {
+            FlushWrite();
+            if(target != null)
+            {
+                target.FinishTransmission();
+            }
+            flags &= ~(Tc | Tcr);
+            flags |= Stopf;
+            Release();
+        }
+
+        private void FlushWrite()
+        {
+            if(target != null && written.Count > 0)
+            {
+                target.Write(written.ToArray());
+            }
+            written.Clear();
+        }
+
+        private void Release()
+        {
+            busy = false;
+            stopAfterNack = false;
+            target = null;
+            remaining = 0;
+            written.Clear();
+            received.Clear();
+        }
+
+        private uint Isr()
+        {
+            var s = flags;
+            if(txdr == null) s |= 1u;                    // TXE
+            if(Transmitting) s |= Txis;
+            if(received.Count > 0) s |= Rxne;
+            if(busy) s |= 1u << 15;
+            return s;
+        }
+
+        private void UpdateIrq()
+        {
+            var s = Isr();
+            // CR1: TXIE 1, RXIE 2, NACKIE 4, STOPIE 5, TCIE 6 (TC and TCR) sit at the bits of their flags
+            var on = (s & cr1 & (Txis | Rxne | Nackf | Stopf | Tc)) != 0 || ((s & Tcr) != 0 && (cr1 & Tc) != 0)
+                || (stopAfterNack && (cr1 & Stopf) != 0);
+            EventInterrupt.Set(on);
+        }
+
+        private static bool Accepts(II2CPeripheral device, string name)
+        {
+            var method = device.GetType().GetMethod(name, Type.EmptyTypes);
+            return method == null || (bool)method.Invoke(device, null);
+        }
+
+        private bool Transmitting { get { return busy && !reading && target != null && remaining > 0; } }
+        private int NBytes { get { return (int)(cr2 >> 16 & 0xFF); } }
+
+        private const uint Txis = 1u << 1, Rxne = 1u << 2, Nackf = 1u << 4, Stopf = 1u << 5, Tc = 1u << 6, Tcr = 1u << 7;
+        private const uint Start = 1u << 13, Stop = 1u << 14, NackBit = 1u << 15, Reload = 1u << 24, AutoEnd = 1u << 25;
+
+        private uint cr1, cr2, oar1, oar2, timing, timeout, flags;
+        private bool busy, reading, stopAfterNack;
+        private int remaining;
+        private byte rxdr;
+        private byte? txdr;
+        private II2CPeripheral target;
+        private readonly List<byte> written = new List<byte>();
+        private readonly Queue<byte> received = new Queue<byte>();
+    }
+}

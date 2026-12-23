@@ -60,6 +60,17 @@ def overlay(project: Path, base: Path | None) -> dict:
     return files
 
 
+def present_drivers(ini: str) -> str:
+    """The base's platformio.ini without the drivers this verino-drivers clone does not have: one missing directory
+    would fail every build, not only the apps that use that driver."""
+    root = os.environ.get("VERINO_DRIVERS_DIR")
+    if not root:
+        return ini
+    rx = re.compile(r"^\s*symlink://\$\{sysenv\.VERINO_DRIVERS_DIR\}/(\S+)\s*$")
+    return "".join(line for line in ini.splitlines(keepends=True)
+                   if not (m := rx.match(line)) or (Path(root) / m.group(1)).is_dir())
+
+
 def sync(project: Path, slot: Path, base: Path | None = None) -> dict:
     """Makes slot hold exactly those files (outside .pio; the build's own sdkconfig.<env> stays); returns
     counts of written and removed."""
@@ -70,6 +81,8 @@ def sync(project: Path, slot: Path, base: Path | None = None) -> dict:
     for rel, p in src.items():
         dst = slot / rel
         data = p.read_bytes()
+        if base is not None and rel == "platformio.ini":
+            data = present_drivers(data.decode()).encode()
         if dst.exists() and dst.read_bytes() == data:
             continue   # same content: keep its time, the build does not see a change
         dst.parent.mkdir(parents=True, exist_ok=True)

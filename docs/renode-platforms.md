@@ -31,7 +31,7 @@ chips, so a generator can emit a `.repl` per chip:
 
 - usart v1 → STM32_UART; usart v2+/lpuart → STM32F7_USART
 - gpio v1 (F1) → STM32F1GPIOPort + STM32F1AFIO; gpio v2 → STM32_GPIOPort
-- i2c v1 → STM32F1_I2C (F1, F2, F4); i2c v2 → STM32F7_I2C
+- i2c v1 → STM32F1_I2C (F1, F2, F4); i2c v2 → STM32F7_I2C (Simora: SimoraStm32I2cV2, engines/Stm32I2cV2.cs)
 - spi v1/v2/v3 → STM32SPI; spi v4+ (H7, U5) → STM32H7_SPI
 - timer → STM32_Timer; iwdg → STM32_IndependentWatchdog; bxcan → STMCAN; fdcan → STM32_FDCAN
 - rcc → the family's model where one exists (F0, F4, H7, L0, L5, WBA); otherwise a register stub that keeps

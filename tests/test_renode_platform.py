@@ -52,7 +52,7 @@ def test_i2c_v1_is_simoras():   # byte-wise reads and read-address NACK (Stm32I2
     i2c = "i2c1: I2C.STM32F1_I2C @ sysbus 0x40005400\n"
     for name in ("stm32f4.repl", "stm32f103.repl"):
         assert platform_copy(i2c, name, {}).startswith("i2c1: I2C.SimoraStm32I2c @ sysbus 0x40005400\n")
-    assert "STM32F7_I2C" in platform_copy("i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400\n", "stm32g0.repl", {})
+    assert "SimoraStm32I2cV2" in platform_copy("i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400\n", "stm32g0.repl", {})
 
 
 def test_f4_iwdg_with_reset_flags():

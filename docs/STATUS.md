@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/02-c6-engine](steps/phase-6/02-c6-engine.md) (needs the esp-emu binary from the owner; without it: 6/04); phase-5/03 as soon as a board is there
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-22-phase-4-phase-end.md
+**Next step:** [phase-6/04b-rfid](steps/phase-6/04b-rfid.md); 6/02 goes on when the owner has put the esp-emu file in (see "Waiting"); phase-5/03 as soon as a board is there
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-23-phase-6-interim.md
 
 ## Phases
 
@@ -34,7 +34,10 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | partial | waits for the esp-emu binary |
 | [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
-| [04-new-drivers](steps/phase-6/04-new-drivers.md) | pending | |
+| [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | HASH |
+| [04b-rfid](steps/phase-6/04b-rfid.md) | pending | |
+| [04c-touch](steps/phase-6/04c-touch.md) | pending | |
+| [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | pending | |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
@@ -43,7 +46,7 @@ States: pending · partial · done · skipped · deferred
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
-- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 40 device models, 39 twin-checked, none against hardware.
+- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 42 device models, 41 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 45 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
@@ -52,6 +55,7 @@ States: pending · partial · done · skipped · deferred
 
 | Item | Waits for |
 | --- | --- |
+| 6/02: `esp-emu-<version>-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS` (github.com/espressif/esp-emulator, releases) | owner uploads them; remind after 6/04 |
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
 | QEMU bug reports in docs/upstream/ | owner files them |
@@ -63,6 +67,15 @@ States: pending · partial · done · skipped · deferred
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-6/04a-i2c-memory — done (HASH)
+- What exists: verino-drivers `eeprom24` (class `Eeprom24`, chips `k24lc256`, `kMb85rc256v`; branch claude/keen-archimedes-d0jabm,
+  not on its main yet), simora/i2cmem.py (`I2cMemory`), models eeprom_24lc256 and mb85rc256v, spikes/i2c-memory (six boards)
+- Engines: engines/Stm32I2cV2.cs (G0, L4, F7), ImxrtLpi2c.cs and qemu-patches/0011: a device can refuse its address
+  everywhere, a write arrives whole; SHT4x's early read is NACKed on G0, L4 and i.MX RT too
+- Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern for an SPI part with twins
+- Run: `bash scripts/scenarios.sh i2c-memory i2c-sht4x-early`; Actions: `-f drivers_ref=<verino-drivers branch>`
+- Open: the workbench leaves out drivers the clone does not have, so `eeprom24` shows there after the driver merge
 
 ### phase-6/02-c6-engine — partial
 - What exists: measurements in the step file; nothing installed, no engine changed
@@ -79,12 +92,3 @@ States: pending · partial · done · skipped · deferred
 - Workbench: without an I2C part a small chip's I2C pins are free (a keypad fits the ESP32-C3)
 - Run: `python3 checks/driver_evidence.py matrix`; next step will use: simora/engines/qemu.py, qemu-build.sh
 - 366 of 366 pairs passed in Actions at c14abb4. Open: ws2812 has no STM32 backend (candidate for 6/04)
-
-### phase-5/02-parity-kit — done (96ef452)
-- What exists: parity/ (app, parts.yaml with tolerances and sources, one folder per board), checks/parity.py
-  (`run`, `compare`, `dry`, `wiring`; `parse()`, `compare()`, `judge()`); no board has been involved
-- Dry run on the three boards: 27 quantities equal; both twins report exactly their own fault
-- Run: `python3 checks/parity.py dry [board]`; at a board: parity/README.md
-- Fixed on the way: `simora run --out <relative>` with single-wire parts on Renode; a race in `run_logged`'s time limit
-- Open: Verino keeps 8 I2C addresses per bus on the ESP32, later ones fail as Invalid; a Renode board without
-  `timer_hz` runs its timers at 10 MHz without a word; the pin solver offers BlackPill PB2 (BOOT1) for pull-up parts
