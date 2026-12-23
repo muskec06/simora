@@ -34,7 +34,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | partial | waits for the esp-emu binary |
 | [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
-| [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | HASH |
+| [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | pending | |
 | [04c-touch](steps/phase-6/04c-touch.md) | pending | |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | pending | |
@@ -68,7 +68,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/04a-i2c-memory — done (HASH)
+### phase-6/04a-i2c-memory — done (79f0af3)
 - What exists: verino-drivers `eeprom24` (class `Eeprom24`, chips `k24lc256`, `kMb85rc256v`; branch claude/keen-archimedes-d0jabm,
   not on its main yet), simora/i2cmem.py (`I2cMemory`), models eeprom_24lc256 and mb85rc256v, spikes/i2c-memory (six boards)
 - Engines: engines/Stm32I2cV2.cs (G0, L4, F7), ImxrtLpi2c.cs and qemu-patches/0011: a device can refuse its address
