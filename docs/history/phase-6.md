@@ -185,3 +185,20 @@
 - Next step will use: `needs(bus, bridge)` in renode.py (one branch per family), ChipSetup.cs.
 - Run: `bash scripts/scenarios.sh chip-setup`; all 27 RT1064 pairs ran here, today's firmware without pads failed first.
 - Open: LPUART, PWM, CAN, ADC and GPIO pads are written by Verino but not checked by Simora; the clock tree is assumed.
+
+### phase-8/04-stm32-more-units — done (7b0714a)
+- What exists: ClockGate.cs (`stm32gen.clock_gates`), UartPins.cs (in front of the console and the service UARTs), `AnalogPins` on both
+  ADC models (`stm32gen.analog_pins`), `Renode._strict_stm32`; chip-setup stages GPIO, ADC, UART, PWM and a hibernated pair;
+  `absent` for pwm expectations; `compile_models` before scenarios.sh runs several engines.
+- Measured first: all but PWM passed before, on six lines.
+- Run: `bash scripts/scenarios.sh chip-setup`.
+- Full set: Actions run 51407357955, 535 of 541 pairs; the six others were chip-setup twins that failed where they should, but whose
+  first comment line named the old step number. Corrected, and all ten chip-setup pairs ran again here.
+
+### phase-8/03-nrf52840-psel — done (2524284)
+- What exists: `Strict`, `Lacks()` and the GPIO direction check in NrfSerial.cs, `Strict` in NrfUart.cs, chip-setup on the nRF52840.
+- Measured first: ENABLE and PSEL.SCL/SCK were already enforced; only SCK's GPIO direction got through. TWIM and UARTE pins are not
+  checked in GPIO, as Nordic demands those settings only while the unit is off.
+- Next step will use: chip-setup's `NO_SCL()`-style macros (one block per family) and `Renode.setup_faults()`.
+- Run: `bash scripts/scenarios.sh chip-setup`.
+- Full set: Actions run 51398028694, every pair ok.
