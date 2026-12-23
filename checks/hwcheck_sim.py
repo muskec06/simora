@@ -56,7 +56,7 @@ def keep(name: str, board: str) -> None:
         if p.get("model"):
             models[p["model"]] = str(yaml.safe_load((ROOT / "models" / f"{p['model']}.yaml").read_text())["version"])
     for d in yaml.safe_load((spike / "hwcheck.yaml").read_text())["drivers"]:
-        driver_evidence.record(d, {"engine": "QEMU" if BOARDS[board]["env"].startswith("esp") else "Renode", "board": board,
+        driver_evidence.record(d, {"engine": {"qemu": "QEMU", "esp-emu": "esp-emu", "renode": "Renode"}[BOARDS[board]["board"]["engine"]], "board": board,
                                    "checklist": True, "simora": __version__, "models": models, "example": name})
 
 

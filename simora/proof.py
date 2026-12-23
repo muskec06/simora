@@ -26,7 +26,7 @@ def verino_root() -> Path | None:
         if d and (Path(d) / "examples").is_dir():
             return Path(d)
     return None
-EVAL_ENGINE = {"blackpill": "renode"}   # eval boards; every other eval board is an ESP32 on QEMU
+EVAL_ENGINE = {"blackpill": "renode", "esp32c6": "esp-emu"}   # every other eval board is an ESP32 on QEMU
 
 
 def _models_of(board: dict) -> set:

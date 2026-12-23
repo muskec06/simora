@@ -15,4 +15,9 @@
 
 **Done when:** a template builds and runs live on the C6 in the workbench; the matrix has a C6 column.
 
+**Result:** the C6 is a workbench board: template, live session in real time, wiring drawing, W5500 and Modbus examples,
+and a message before the build when esp-emu is missing or a part cannot work on it. Keypad, multiplexer and TM1637 are
+part-module modes. 37 of 39 drivers have a passing run and a failing twin on the C6. Not done: a C6 env in Verino's
+examples (owner's word).
+
 **Out of scope:** Thread, Zigbee, Wi-Fi 6 features.

@@ -1,5 +1,6 @@
 {
  "board": "esp32",
+ "also": ["esp32c6"],
  "app_file": "spikes/mux4/src/app.cpp",
  "parts": [{"name": "disp", "type": "sevenseg4"}],
  "actions": [{"wait": 12}]

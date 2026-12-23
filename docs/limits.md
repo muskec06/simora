@@ -7,8 +7,8 @@ result looks wrong; not at session start.
   ADC2 arbiter, eFuse ADC calibration not modelled.
 - ESP32-C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
-  up to 1 ms late; services on UART1 only; no workbench yet, nor what only it wires (keypad, analog multiplexer,
-  TM1637; phase-6/03c); no CAN, network or radio; with several parts on one SPI bus the firmware must drive chip select as a GPIO.
+  up to 1 ms late; services on UART1 only; no CAN or radio, network only through a W5500; with several parts on one SPI
+  bus the firmware must drive chip select as a GPIO. The W5500 example is run by hand, no scenario pair holds it yet.
 - Renode: fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
 - Keypads model no bounce or ghosting; the multiplexed display does not judge flicker (it reports the refresh

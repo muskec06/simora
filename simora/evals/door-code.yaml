@@ -1,0 +1,169 @@
+title: Door code on a keypad with the ESP32-C6
+board: esp32c6
+level: medium
+prompt: |
+  A 4x4 membrane keypad (part type keypad; keys 123A, 456B, 789C, *0#D, rows then columns) and a relay for a door
+  lock. The code is 2580, ended with #. The right code opens the relay (on) for 3 seconds, then it locks again; any
+  other entry, also a longer one that starts with the code, prints "wrong code" and leaves it locked.
+timeout_s: 1200
+checks:
+  - has: {type: keypad}
+  - has: {type: relay}
+  - input: {type: keypad, what: "2", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "2", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "5", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "5", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "8", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "8", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "1", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "1", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "#", value: 1}
+    then: 0.15
+  - serial: 'wrong code'
+  - input: {type: keypad, what: "#", value: 0}
+    then: 0.15
+  - is_off: {type: relay}
+  - input: {type: keypad, what: "2", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "2", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "5", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "5", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "8", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "8", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "0", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "0", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "#", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "#", value: 0}
+    then: 0.15
+  - is_on: {type: relay}
+  - wait: 4
+  - is_off: {type: relay}
+  - input: {type: keypad, what: "2", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "2", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "5", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "5", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "8", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "8", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "0", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "0", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "4", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "4", value: 0}
+    then: 0.15
+  - input: {type: keypad, what: "#", value: 1}
+    then: 0.15
+  - input: {type: keypad, what: "#", value: 0}
+    then: 0.15
+  - is_off: {type: relay}
+reference:
+  parts: [{name: pad, type: keypad}, {name: door, type: relay}]
+  app: |
+    #include <verino.h>
+    #include <keypad.h>
+    #include <cstring>
+    #include "pins.h"
+    namespace {
+    Keypad4x4 pad{pins::PAD_R1, pins::PAD_R2, pins::PAD_R3, pins::PAD_R4,
+                  pins::PAD_C1, pins::PAD_C2, pins::PAD_C3, pins::PAD_C4};
+    vr::Pin door{pins::DOOR, vr::Output};
+    constexpr char kCode[] = "2580";
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(pad)) vr::log::fatal("keypad pins");
+      char typed[5] = "";
+      int n = 0;
+      uint32_t opened = 0;
+      bool open = false;
+      for (;;) {
+        if (const char k = pad.read()) {
+          if (k == '#') {
+            typed[n < 4 ? n : 4] = 0;
+            if (n == 4 && !std::strcmp(typed, kCode)) {
+              open = true;
+              opened = vr::millis();
+              door.high();
+              vr::log::info("open");
+            } else {
+              vr::log::info("wrong code");
+            }
+            n = 0;
+          } else {
+            if (n < 4) typed[n] = k;
+            if (n < 5) ++n;   // five keys are never the code
+          }
+        }
+        if (open && vr::millis() - opened >= 3000) {
+          open = false;
+          door.low();
+          vr::log::info("locked");
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: compares only the first four keys, so 25804 opens the door.
+broken: |
+  #include <verino.h>
+  #include <keypad.h>
+  #include <cstring>
+  #include "pins.h"
+  namespace {
+  Keypad4x4 pad{pins::PAD_R1, pins::PAD_R2, pins::PAD_R3, pins::PAD_R4,
+                pins::PAD_C1, pins::PAD_C2, pins::PAD_C3, pins::PAD_C4};
+  vr::Pin door{pins::DOOR, vr::Output};
+  constexpr char kCode[] = "2580";
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(pad)) vr::log::fatal("keypad pins");
+    char typed[5] = "";
+    int n = 0;
+    uint32_t opened = 0;
+    bool open = false;
+    for (;;) {
+      if (const char k = pad.read()) {
+        if (k == '#') {
+          if (n >= 4 && !std::strncmp(typed, kCode, 4)) {
+            open = true;
+            opened = vr::millis();
+            door.high();
+            vr::log::info("open");
+          } else {
+            vr::log::info("wrong code");
+          }
+          n = 0;
+        } else {
+          if (n < 4) typed[n] = k;
+          if (n < 5) ++n;   // five keys are never the code
+        }
+      }
+      if (open && vr::millis() - opened >= 3000) {
+        open = false;
+        door.low();
+        vr::log::info("locked");
+      }
+      vr::delay_ms(5);
+    }
+  }

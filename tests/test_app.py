@@ -1,5 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Workbench (S3-05): what the client may send, and the session file built from it."""
+import re
+
 import pytest
 import yaml
 
@@ -126,7 +128,7 @@ def test_bus_examples_get_their_pins_on_every_listed_board():
         for b in ex["boards"]:
             w = resolve_parts(b, ex["parts"])
             lines = bus_pins(b, {"src/app.cpp": app}, {pin_id(g["pin"]): g["name"] for g in w["gpio"] if not g.get("onboard")})
-            assert lines and all("from Verino's" in ln for ln in lines), (ex["id"], b)
+            assert lines and all("Verino's" in ln for ln in lines), (ex["id"], b)
             pins_h = w["pins_h"].replace("}  // namespace pins", "\n".join(lines + ["}  // namespace pins"]))
             assert set(wants_buses(b, {"src/app.cpp": app, "include/pins.h": pins_h})) == \
                 {"can" if ex["id"] == "can_node" else "modbus"}, (ex["id"], b)
@@ -228,3 +230,40 @@ def test_a_motor_gets_a_pin_per_driver_input_and_one_session_part():
         spec = yaml.safe_load(session_file("esp32c3", [], Path("fw.elf"), Path(d), gpio=w["gpio"]).read_text())
     gp = [g for g in spec["board"]["gpio_parts"] if g["type"] == "motor"]
     assert gp and gp[0]["pins"] == m[0]["pins"]
+
+
+@pytest.mark.verino
+def test_esp32c6_session_names_the_pads_of_each_bus(tmp_path):
+    from simora.app import bus_pins, bus_taken, resolve_parts
+    from simora.appsession import check_engine
+    app = {"src/app.cpp": "#include <verino_modbus.h>\nvr::Uart uart{pins::UART_RS485, 9600}; pins::RS485_DE; vr::modbus::Master m{bus};"}
+    w = resolve_parts("esp32c6", [{"name": "env", "model": "bme280", "address": 0x76}, {"name": "eth", "model": "w5500"}])
+    taken = bus_taken("esp32c6", w, app)
+    lines = bus_pins("esp32c6", app, dict(taken))
+    nums = [int(n) for n in re.findall(r"\d+", "".join(line.split("//")[0].split("{")[-1].split("=")[-1] for line in lines))]
+    assert nums[0] == 1 and not set(nums[1:]) & set(taken)      # UART1, on pins nobody uses
+    files = {**app, "include/pins.h": "\n".join(lines)}
+    board = yaml.safe_load(session_file("esp32c6", w["bus"], tmp_path / "fw.elf", tmp_path, w["gpio"],
+                                        files=files).read_text())["board"]
+    pins = {g["type"]: g["pin"] for g in w["gpio"]}
+    assert board["buses"] == {"i2c0": {"sda": "GPIO6", "scl": "GPIO7"},
+                              "spi2": {"sck": pins["_spi_clk"], "mosi": pins["_spi_mosi"], "miso": pins["_spi_miso"]},
+                              "uart1": {"tx": f"GPIO{nums[1]}", "rx": f"GPIO{nums[2]}"}}
+    check_engine("esp32c6", {"src/app.cpp": "vr::net::x"}, w)   # a W5500 carries the network
+    none = resolve_parts("esp32c6", [])
+    for text, parts, why in (("vr::net::x", [], "Wi-Fi"), ("vr::ble::x", [], "BLE"),
+                             ("", [{"name": "sr", "type": "shift165"}], "faster"), ("", [{"name": "cell", "model": "hx711"}], "faster")):
+        with pytest.raises(ValueError, match=why):
+            check_engine("esp32c6", {"src/app.cpp": text}, resolve_parts("esp32c6", parts))
+        if not parts:
+            check_engine("esp32c3", {"src/app.cpp": text}, none)
+
+
+def test_esp32c6_without_the_emulator_says_so_before_a_build(tmp_path, monkeypatch):
+    import asyncio
+
+    from simora.bench import Bench
+    monkeypatch.delenv("ESP_EMU", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))          # not installed
+    r = asyncio.run(Bench(tmp_path, None, lambda m: None).build_run("esp32c6", {"src/app.cpp": "x"}, []))
+    assert not r["ok"] and "install Espressif's esp-emulator" in r["error"]

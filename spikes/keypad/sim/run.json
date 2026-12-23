@@ -1,6 +1,6 @@
 {
  "board": "esp32",
- "also": ["esp32c3", "blackpill", "nucleo_g071rb", "bluepill_f103c8"],
+ "also": ["esp32c3", "esp32c6", "blackpill", "nucleo_g071rb", "bluepill_f103c8"],
  "app_file": "spikes/keypad/src/app.cpp",
  "parts": [{"name": "pad", "type": "keypad"}],
  "actions": [{"wait": 1},

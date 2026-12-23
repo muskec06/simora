@@ -1,5 +1,6 @@
 {
  "board": "blackpill",
+ "also": ["esp32c6"],
  "app_file": "spikes/panel/src/app.cpp",
  "parts": [
   {

@@ -27,12 +27,21 @@ def model_buses() -> dict:
     return out
 
 
+# What Verino's board file does not have yet (its own entries win). Source: ESP32-C6-DevKitC-1 v1.2 user guide
+# (Espressif), "Header Block" J1 and J3 from pin 1 (pin 16, not connected, left out) and "Description of Components".
+BOARD_EXTRA = {"esp32-c6-devkitc-1": {
+    "header": {"J1": ["3V3", "RST", 4, 5, 6, 7, 0, 1, 8, 10, 11, 2, 3, "5V", "GND"],
+               "J3": ["GND", "TX:16", "RX:17", 15, 23, 22, 21, 20, 19, 18, 9, "GND", 13, 12, "GND"]},
+    "onboard": [{"pin": 8, "part": "ws2812", "name": "RGB LED"},
+                {"pin": 9, "part": "button", "active": "low", "name": "BOOT"}]}}
+
+
 def board_data(verino_board: str) -> dict | None:
     root = verino_dir()
     f = root and root / "chipdata" / "boards" / f"{verino_board}.yaml"
     if not f or not f.exists():
         return None
-    b = yaml.safe_load(f.read_text())
+    b = {**BOARD_EXTRA.get(verino_board, {}), **yaml.safe_load(f.read_text())}
     return {"verino": verino_board, "header": b.get("header") or {}, "labels": b.get("labels") or {},
             "onboard": b.get("onboard") or [], "taken": {str(k): v for k, v in (b.get("taken") or {}).items()},
             "morpho": b.get("morpho") or {}}

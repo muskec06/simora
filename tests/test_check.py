@@ -366,7 +366,7 @@ def test_driver_matrix_wants_every_family_or_a_reason():
     import driver_evidence as mod
     boards = {"esp32-oled": "xtensa", "esp32s3-accel": "xtensa", "esp32dev-weather": "xtensa", "esp32": "xtensa", "esp32c3-spi": "riscv",
               "esp32c3": "riscv", "blackpill": "f4", "blackpill-spi": "f4", "nucleo_g071rb": "g0", "nucleo-l476rg-spi": "l4",
-              "bluepill_f103c8": "f1", "nucleo-f767zi-i2c-env": "f7", "mimxrt1064-evk-spi": None, "esp32c6": None, None: None}
+              "bluepill_f103c8": "f1", "nucleo-f767zi-i2c-env": "f7", "mimxrt1064-evk-spi": None, "esp32c6": "c6", None: None}
     assert {b: mod.family(b) for b in boards} == boards
     full = {"xtensa", "riscv", "f4", "g0", "l4"}
     assert mod.gaps({"a": full}, {}) == []

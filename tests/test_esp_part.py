@@ -13,8 +13,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simora import check, model  # noqa: E402
 from simora.engines import espemu  # noqa: E402
-from simora.engines.espemu import EspEmu, fields, num, packed, pin_sensors, sub  # noqa: E402
+from simora.engines.espemu import EspEmu, fields, gpio_parts, num, packed, pin_sensors, sub  # noqa: E402
 from simora.engines.renode import EngineError  # noqa: E402
+from simora.keypad import Keypad  # noqa: E402
 
 PART = Path(espemu.__file__).with_name("esp-part")
 NODE = shutil.which("node")
@@ -167,6 +168,62 @@ def test_ds18b20_counts_slots_between_a_one_and_a_zero():
     w.low(30_000)
     _, out = w.run()
     assert b"v\x12\x011" in out[-1][0]
+
+
+def levels(out: list) -> dict:
+    """{pin: level} of the GpioDrives of one step."""
+    return {d.get(1, 0): d.get(2, 0) for m in out if 6 in fields(m) for d in [fields(fields(m)[6])]}
+
+
+@needs_node
+def test_keypad_joins_the_held_keys_row_and_column():
+    kp = Keypad()
+    kp.set("6", 1)                                           # row 2, column 3
+    rows, cols = [10, 11, 18, 19], [20, 21, 22, 23]
+    pins = {str(i): p for i, p in enumerate(rows + cols)}
+    high = sum(1 << p for p in rows + cols)
+    names = [[f"GPIO{p}" for p in side] for side in (rows, cols)]
+    out = play([config(**pins), command("arm_keypad", 0, *names, kp.mask()), ["pins", high, 0],
+                *[["pins", high & ~(1 << r), 1000 * (i + 1)] for i, r in enumerate(rows)],
+                ["pins", high & ~(1 << 22), 9000]])
+    seen, held = [], {}
+    for step in out[2:]:
+        held.update(levels(step))
+        seen.append({p for p, v in held.items() if not v})
+    assert seen == [set(), set(), {22}, set(), set(), {11}]  # its row pulls its column, and the other way round
+
+
+@needs_node
+def test_multiplexer_puts_the_selected_channel_on_sig():
+    sel, volts = [10, 11, 18], [0.1 * (i + 1) for i in range(8)]
+    out = play([config(**{str(i): p for i, p in enumerate(sel)}, E=3),
+                command("arm_amux", 0, [f"GPIO{p}" for p in sel], "GPIO3", volts),
+                *[["pins", sum(1 << p for i, p in enumerate(sel) if ch >> i & 1), 1000 * ch] for ch in range(8)]])
+    said = [fields(fields(step[0])[13]) for step in out[2:]]
+    assert said == [{1: 3, 2: round(v * 1000)} for v in volts]
+
+
+@needs_node
+def test_tm1637_acknowledges_the_ninth_clock():
+    clk, dio = 1 << 18, 1 << 19
+    seq = [clk | dio, clk, 0]                                # start: DIO falls while CLK is high
+    for _ in range(8):
+        seq += [dio, dio | clk, dio]                         # eight ones
+    seq += [dio | clk, dio]                                  # the ninth clock, DIO let go
+    out = play([config(**{"0": 18, "1": 19}), command("arm_tm1637", "GPIO18", "GPIO19"),
+                *[["pins", v, 5000 * i] for i, v in enumerate(seq)]])[2:]
+    said = [(i, levels(step)[19]) for i, step in enumerate(out) if step]
+    assert said == [(len(seq) - 3, 0), (len(seq) - 1, 1)]    # low from the 8th falling clock to the 9th
+
+
+def test_workbench_parts_get_their_pins_in_order():
+    pad = {"name": "k", "type": "keypad", "pins": {"c1": "GPIO20", "r1": "GPIO10", "r2": "GPIO11", "c2": "GPIO21"}}
+    mux = {"name": "m", "type": "amux8", "pins": {"s0": "GPIO1", "s1": "GPIO2", "s2": "GPIO4", "sig": "GPIO3"}}
+    lamp = {"name": "l", "type": "led", "pin": "GPIO5"}
+    assert gpio_parts({"gpio_parts": [pad, mux, lamp]}) == {10: {"0": 10, "1": 11, "2": 20, "3": 21},
+                                                            1: {"0": 1, "1": 2, "2": 4, "E": 3}}
+    with pytest.raises(EngineError, match="faster"):
+        gpio_parts({"gpio_parts": [{"name": "s", "type": "shift165", "pins": {"clk": "GPIO1"}}]})
 
 
 def test_clocked_sensors_are_refused():

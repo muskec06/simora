@@ -14,3 +14,10 @@
 - Workbench: without an I2C part a small chip's I2C pins are free (a keypad fits the ESP32-C3)
 - Run: `python3 checks/driver_evidence.py matrix`; next step will use: simora/engines/qemu.py, qemu-build.sh
 - 366 of 366 pairs passed in Actions at c14abb4. Open: ws2812 has no STM32 backend (candidate for 6/04)
+
+### phase-6/04a-i2c-memory — done (79f0af3)
+- What exists: verino-drivers `eeprom24` (class `Eeprom24`, chips `k24lc256`, `kMb85rc256v`; on its main since 4ba7181), simora/i2cmem.py (`I2cMemory`), models eeprom_24lc256 and mb85rc256v, spikes/i2c-memory (six boards)
+- Engines: engines/Stm32I2cV2.cs (G0, L4, F7), ImxrtLpi2c.cs and qemu-patches/0011: a device can refuse its address
+  everywhere, a write arrives whole; SHT4x's early read is NACKed on G0, L4 and i.MX RT too
+- Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern for an SPI part with twins
+- Run: `bash scripts/scenarios.sh i2c-memory i2c-sht4x-early`

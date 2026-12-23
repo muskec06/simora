@@ -127,7 +127,7 @@ Verino is not Arduino; these mistakes cost the most builds in tests:
 
 TOOLS = [
     {"name": "board_info", "description": "Pins, I2C bus, pins the page traces, and the starter app of a board.",
-     "input_schema": {"type": "object", "properties": {"board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]}},
+     "input_schema": {"type": "object", "properties": {"board": {"type": "string", "enum": ["esp32c3", "esp32", "esp32c6", "blackpill"]}},
                       "required": ["board"]}},
     {"name": "list_models", "description": "Sensor and device models Simora simulates (each has a Verino driver of the same name), with their inputs, the inputs' values until they are set (defaults), and what they simulate.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -135,7 +135,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "build_and_run", "description": "Builds src/app.cpp for the board and runs it live with the parts on the board's I2C bus. Returns the build result and the first seconds of serial output. Replaces the running session and the code in the user's editor.",
      "input_schema": {"type": "object", "properties": {
-         "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
+         "board": {"type": "string", "enum": ["esp32c3", "esp32", "esp32c6", "blackpill"]},
          "app_cpp": {"type": "string"},
          "parts": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "model": {"type": "string"}, "module": {"type": "string"},
@@ -152,7 +152,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "wire", "description": "Chooses pins for the parts with Verino's pin solver and returns include/pins.h (the names to use in the app) and notes. build_and_run writes the same pins.h.",
      "input_schema": {"type": "object", "properties": {
-         "board": {"type": "string", "enum": ["esp32c3", "esp32", "blackpill"]},
+         "board": {"type": "string", "enum": ["esp32c3", "esp32", "esp32c6", "blackpill"]},
          "parts": {"type": "array", "items": {"type": "object"}}}, "required": ["board", "parts"]}},
     {"name": "part_input", "description": "Acts on a simple part in the running session: button or pir 1/0, pot 0..1, ldr lux, ntc temperature in C, motor load 0..1 (of its stall load), tank drain 0..1, room outside temperature in C; a joystick's input x or y -1..1 or press 1/0; an encoder's input turn (detents, negative counter-clockwise) or press 1/0; a keypad's input is the key itself (\"7\", \"#\") with 1 to hold it and 0 to let go; a 74HC165's input a..h with 1 for a closed switch, or byte for all eight (bit 0 = A). Returns the serial output after it and the state of the parts (motors, displays, keypads, shift registers).",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "value": {"type": "number"},

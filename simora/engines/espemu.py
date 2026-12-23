@@ -27,6 +27,7 @@ from .renode import EngineError
 
 GPIOS = {"esp32c6": 31}   # GPIO0..GPIO30
 PINS_WASM = Path(__file__).with_name("esp-part") / "pins.wasm"
+CS_STANDS = 30_000      # ns a chip select stands low before a transfer when the SPI controller drives it
 UART_STEP = 1_000_000   # ns between two stops while a UART service is on the board
 LINES = {"i2c": ("sda", "scl"), "spi": ("sck", "mosi", "miso")}
 
@@ -147,6 +148,22 @@ def pin_sensors(board: dict) -> dict:
     return out
 
 
+def gpio_parts(board: dict) -> dict:
+    """{first pin: the pins of its part} for the workbench's key matrices, analog multiplexers and TM1637 displays."""
+    out = {}
+    for g in board.get("gpio_parts", []):
+        pins = {role: parse(pin, "esp-emu") for role, pin in (g.get("pins") or {}).items()}
+        if g["type"] == "shift165":
+            raise EngineError(f"{g['name']}: a 74HC165 is not on esp-emu boards (its clock is faster than the emulator "
+                              "hands a pin change to a part, 2 to 7 us)")
+        if g["type"] not in ("keypad", "amux16", "amux8", "tm1637"):
+            continue
+        kinds = {"tm1637": ("clk", "dio"), "keypad": ("r", "c")}.get(g["type"], ("s",))   # rows, then columns
+        order = [pins[r] for k in kinds for r in sorted(pins) if r.startswith(k) and r != "sig"]
+        out[order[0]] = {**{str(i): p for i, p in enumerate(order)}, **({"E": pins["sig"]} if "sig" in pins else {})}
+    return out
+
+
 class UartOut:
     """What a UART service sends (services/serial.py calls sendall, from any thread), kept until the chip stands still."""
 
@@ -217,10 +234,11 @@ class EspEmu:
         self._waiting, self._reset_at = False, None   # events before a chip reset in this slice
         self._queue, self._n = [], 0                  # timed inputs not sent yet: (ns, n, gpio, level)
         self._events, self._pwm, self._open_reads = [], [], {}
-        self._level = {}
+        self._level, self._cs_fell = {}, {}           # chip selects: the only edge so far (ns), None once it rose
         self.sock, self.links, self.spi = None, {}, {}
         self._control, self._seen, self._waves, self._violations = None, {}, [], []
         self._sensors = pin_sensors(board)            # data or trigger pin -> its part's pins
+        self._pin_parts = {**self._sensors, **gpio_parts(board)}
         self._uart = (serials or {}).get(1)
         self._uart_in, self._uart_out = bytearray(), UartOut()
         self.log, self._raw = open(out / "esp-emu.log", "w"), open(self._raw_path, "wb")
@@ -254,7 +272,7 @@ class EspEmu:
             while not self._waiting:        # it stands where the registration reached it: a few instructions of ROM
                 self._message(*self._recv())
             self._granted = self._chip
-            if self._sensors:
+            if self._pin_parts:
                 self._control = self._connect(control)
                 self._control_f = self._control.makefile("rw", newline="\n")
             if self._uart:
@@ -406,6 +424,12 @@ class EspEmu:
         """A chip select or data/command pin of an SPI bus changed: the bus server hears it, in order."""
         if self._level.get(pin) == level:
             return
+        if level and self._chip < 1_000_000:   # power-up or a chip reset let the pin go: nothing known about it
+            self._cs_fell.pop(pin, None)
+        elif level:                     # the firmware drives this chip select itself: the controller never shows an edge
+            self._cs_fell[pin] = None
+        elif pin not in self._cs_fell:
+            self._cs_fell[pin] = ns
         for link, selects, dcs in self.spi.values():
             if pin in selects or pin in dcs:
                 self._level[pin] = level
@@ -418,19 +442,23 @@ class EspEmu:
         levels = t.get(5, 0)            # every pin as this transfer was clocked
         for pin in selects + dcs:
             self._select(pin, levels >> pin & 1, ns)
-        own = all(levels >> pin & 1 for pin in selects)   # no pin is low: the controller drives chip select itself
-        if own and len(selects) > 1:
+        # The controller drives chip select itself when no pin is low, or (its pin then stands low from the moment the
+        # driver took it) when the only edge so far came long before this transfer; a GPIO falls just before it.
+        low = [pin for pin in selects if not levels >> pin & 1]
+        stands = [pin for pin in low if (fell := self._cs_fell.get(pin)) is not None and ns - fell >= CS_STANDS]
+        own = stands or ([] if low else selects)
+        if len(own) > 1:
             raise EngineError("esp-emu: the firmware lets the SPI controller drive chip select; with several parts on "
                               "one bus Simora cannot tell which one is meant (drive chip select as a GPIO)")
         if own:
-            link.tell(f"C GPIO{selects[0]} 1", ns)
-            link.tell(f"C GPIO{selects[0]} 0", ns)
+            link.tell(f"C GPIO{own[0]} 1", ns)
+            link.tell(f"C GPIO{own[0]} 0", ns)
         head = b"".join(fields(t[k]).get(3, b"") for k in (6, 7) if k in t) + bytes(t.get(8, 0) // 8)
         tx, n = t.get(3, b""), t.get(4, 0)
         out = head + tx + bytes(max(0, n - len(tx)))
         got = bytes.fromhex(self._ask(link, "X " + out.hex(" "), ns)) if out else b""
         if own and not t.get(12):       # not SPI_TRANS_CS_KEEP_ACTIVE
-            link.tell(f"C GPIO{selects[0]} 1", ns)
+            link.tell(f"C GPIO{own[0]} 1", ns)
         return got[len(head):len(head) + n]
 
     def _serve_uart(self):
@@ -446,21 +474,21 @@ class EspEmu:
 
     # --- pin sensors: parts inside the emulator (esp-part/pins.c) ---
     def _part_args(self, out: Path, control: int) -> list:
-        if not self._sensors:
+        if not self._pin_parts:
             return []
         shutil.copy(PINS_WASM, out / "pins.wasm")
         (out / "esp-parts.json").write_text(json.dumps({"parts": {
-            f"p{pin}": {"module": "pins.wasm", "pins": pins} for pin, pins in self._sensors.items()}}))
+            f"p{pin}": {"module": "pins.wasm", "pins": pins} for pin, pins in self._pin_parts.items()}}))
         return ["--cosim-board", str(out / "esp-parts.json"), "--control-tcp", f"127.0.0.1:{control}"]
 
     def _tell_part(self, pin: int, command: str) -> str:
-        if pin not in self._sensors:
-            raise EngineError(f"no pin sensor on GPIO{pin}")
+        if pin not in self._pin_parts:
+            raise EngineError(f"no pin part on GPIO{pin}")
         self._control_f.write(f"part p{pin} {command}\n")
         self._control_f.flush()
         answer = self._control_f.readline().strip()
         if not answer.startswith("ok"):
-            raise EngineError(f"esp-emu: pin sensor on GPIO{pin}: {answer or 'the control socket closed'}")
+            raise EngineError(f"esp-emu: part on GPIO{pin}: {answer or 'the control socket closed'}")
         return answer[2:].strip()
 
     def arm_wave(self, name: str, f: dict):
@@ -476,6 +504,15 @@ class EspEmu:
     def arm_onewire(self, name: str, o: dict):
         self._tell_part(parse(name, "esp-emu"), f"input O,{o['rom'].hex()},{int(o['temp16'])},{o['th']},{o['tl']},"
                                                 f"{o['cfg']},{1 if o['strict'] else 0}")
+
+    def arm_keypad(self, slot: int, rows: list, cols: list, pressed: int):
+        self._tell_part(parse(rows[0], "esp-emu"), f"input K,{len(rows)},{len(cols)},{int(pressed)}")
+
+    def arm_amux(self, slot: int, sel: list, sig: str, volts: list):
+        self._tell_part(parse(sel[0], "esp-emu"), f"input A,{len(sel)}," + ",".join(str(round(v * 1000)) for v in volts))
+
+    def arm_tm1637(self, clk: str, dio: str):
+        self._tell_part(parse(clk, "esp-emu"), "input T")
 
     def _read_sensors(self):
         """Frames sent and slots out of spec since the last slice, from what each part shows."""

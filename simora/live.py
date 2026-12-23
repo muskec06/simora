@@ -24,7 +24,7 @@ class LiveSession(LiveInputs, LiveChanges):
         self.run.realtime = True
         self.hibernate_s = None   # paused this long (s): the engine goes to disk (Renode), the server sets it
         self.hibernated = False
-        if self.run.board.get("engine") == "qemu":
+        if self.run.board.get("engine") in ("qemu", "esp-emu"):
             self.run.board.setdefault("pwm_summary", True)   # duty and period, not every edge
         from . import gpioparts
         self.gpio = {g["name"]: g for g in self.run.board.get("gpio_parts", [])}

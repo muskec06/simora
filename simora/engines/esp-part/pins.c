@@ -6,7 +6,11 @@
 //   W,<min_low>,<wait>,<resp_low>,<resp_high>,<bit_low>,<high0>,<high1>,<end_low>,<nbits>,<hex>   single-wire frame (DHT)
 //   E,<min_high>,<delay>,<width>                                                                    echo pulse (HC-SR04)
 //   O,<rom hex16>,<temp 1/16 C>,<th>,<tl>,<cfg>,<strict>                                            DS18B20 (1-Wire)
-// Pins: "D" the data or trigger pin, "E" the echo pin. All times in ns. Build: sh build.sh
+//   K,<rows>,<cols>,<held keys, bit row * cols + col>                                               key matrix
+//   A,<select pins>,<mV of channel 0>,...                                                           analog multiplexer
+//   T                                                                                               TM1637 (its ACK)
+// Pins: "D" the data or trigger pin, "E" the echo pin or a multiplexer's SIG; "0".."15" the rows then the
+// columns, the selects, or CLK then DIO. All times in ns. Build: sh build.sh
 typedef unsigned char u8;
 typedef unsigned u32;
 typedef unsigned long long u64;
@@ -17,6 +21,7 @@ typedef long long i64;
 static u8 buf[2600];
 static int pin_d = -1, pin_e = -1, mode;          // mode: 0, 'W', 'E' or 'O'
 static int level = 1, idle_sent;                  // the chip's side of pin_d; the echo pin's resting level was sent
+static int pins[16], npins;                       // the numbered pins of K, A and T
 static i64 since, last_now;                       // when pin_d last changed; the clock at the last call
 
 static int play_pin;                              // the answer the next poll hands over
@@ -30,6 +35,11 @@ static i64 wave_at;
 static i64 min_ns, wait_ns, resp_low, resp_high, bit_low, high0, high1, end_low, width;
 static int nbits;
 static u8 bits[8];
+
+static u64 chip = ~0ull, want = ~0ull, said = ~0ull;   // levels the chip drives; levels this part holds and last sent
+static int rows, cols, selects, mv[16], mv_said = -1;
+static u64 held;
+static int frame, clocks;
 
 enum { IDLE, ROM, MATCH, FUNC, TX, WRITE, BUSY, ONES };
 static struct {
@@ -90,19 +100,29 @@ EXPORT(part_configure) void part_configure(int len)   // PartConfig.pins: map en
         int n = (int)read_varint(&p);
         const u8 *stop = p + n;
         if (key >> 3 == 1) {
-            char name = 0;
+            int name = 0;
             int gpio = 0;
             while (p < stop) {
                 u32 k = (u32)read_varint(&p);
                 if (k == (1 << 3 | 2)) {
                     int m = (int)read_varint(&p);
-                    name = (char)p[0];
+                    name = p[0];
+                    if (name >= '0' && name <= '9') {
+                        for (name = 0; m > 0; m--) {
+                            name = name * 10 + (*p++ - '0');
+                        }
+                    }
                     p += m;
                 } else {
                     gpio = (int)read_varint(&p);
                 }
             }
-            *(name == 'E' ? &pin_e : &pin_d) = gpio;
+            if (name < 16) {
+                pins[name] = gpio;
+                npins = name >= npins ? name + 1 : npins;
+            } else {
+                *(name == 'E' ? &pin_e : &pin_d) = gpio;
+            }
         }
         p = stop;
     }
@@ -110,7 +130,22 @@ EXPORT(part_configure) void part_configure(int len)   // PartConfig.pins: map en
 
 EXPORT(part_register) int part_register(void)
 {
-    static u8 claim[32], outer[40];
+    static u8 claim[32], outer[48], analog[8];
+    if (npins) {                                  // the pins it may drive, and every transition of all of them
+        u64 all = 0;
+        for (int i = 0; i < npins; i++) {
+            all |= 1ull << pins[i];
+        }
+        u8 *q = num(num(claim, 1, pin_e >= 0 ? 0 : all), 2, all);
+        int n = (int)(sub(outer, 1, claim, (int)(q - claim)) - outer);
+        u8 *p = sub(num(buf, 1, 1), 2, (const u8 *)"simora-pins", 11);
+        p = sub(p, 3, outer, n);
+        if (pin_e >= 0) {                         // an analog multiplexer: SIG is an ADC pad
+            n = (int)(sub(outer, 5, analog, (int)(num(analog, 1, (u32)pin_e) - analog)) - outer);
+            p = sub(p, 3, outer, n);
+        }
+        return (int)(p - buf);
+    }
     u8 *q = num(claim, 1, 1ull << (pin_e >= 0 ? pin_e : pin_d));   // drives
     q = num(q, 2, 1ull << pin_d);                                  // every transition
     int n = (int)(sub(outer, 1, claim, (int)(q - claim)) - outer);
@@ -266,8 +301,72 @@ static void ow_edge(i64 now)
     }
 }
 
+static void set(int pin, int high)
+{
+    want = high ? want | 1ull << pin : want & ~(1ull << pin);
+}
+
+// A pressed key joins its row and column: a pin the chip drives low pulls the other end low. An undriven pin reads
+// high here, so both scan directions work. No ghosting through several keys and no bounce, as on the other engines.
+static void keys(void)
+{
+    for (int i = 0; i < npins; i++) {
+        set(pins[i], 1);
+    }
+    for (int k = 0; k < rows * cols; k++) {
+        int r = pins[k / cols], c = pins[rows + k % cols];
+        if (held >> k & 1) {
+            if (!(chip >> r & 1)) {
+                set(c, 0);
+            }
+            if (!(chip >> c & 1)) {
+                set(r, 0);
+            }
+        }
+    }
+}
+
+// TM1637: DIO falling while CLK is high starts a frame, rising stops it; DIO is held low from the 8th to the 9th
+// falling clock of every byte (the CLK fall after the start is not a clock of the first byte)
+static void tm_edge(u64 before)
+{
+    int clk = pins[0], dio = pins[1];
+    int c0 = (int)(before >> clk & 1), c1 = (int)(chip >> clk & 1);
+    int d1 = (int)(chip >> dio & 1);
+    if (d1 != (int)(before >> dio & 1) && c0 && c1) {
+        frame = !d1, clocks = -1;
+        if (!frame) {
+            set(dio, 1);
+        }
+    } else if (frame && c0 && !c1) {
+        clocks = (clocks + 1) % 9;
+        if (clocks == 8 || clocks == 0) {
+            set(dio, clocks == 0);
+        }
+    }
+}
+
+static int channel(void)
+{
+    int ch = 0;
+    for (int i = 0; i < selects; i++) {
+        ch |= (int)(chip >> pins[i] & 1) << i;
+    }
+    return ch;
+}
+
 EXPORT(part_on_pins) void part_on_pins(i64 levels, i64 now)
 {
+    if (npins) {
+        u64 before = chip;
+        chip = (u64)levels;
+        if (mode == 'K') {
+            keys();
+        } else if (mode == 'T') {
+            tm_edge(before);
+        }
+        return;
+    }
     int l = (int)(levels >> pin_d & 1);
     if (now < last_now) {                         // the chip restarted its clock; the sensor carries on
         if (ow.conv_end) {
@@ -295,6 +394,22 @@ EXPORT(part_poll) int part_poll(i64 now)
     static u8 body[2 * 64 * 5 + 64], w[2 * 64 * 5 + 20];
     if (now >= last_now) {
         last_now = now;
+    }
+    if (npins) {
+        if (mode == 'A' && mv[channel()] != mv_said) {
+            mv_said = mv[channel()];
+            int n = (int)(num(num(body, 1, (u32)pin_e), 2, (u32)mv_said) - body);
+            return (int)(sub(num(buf, 1, (u64)now), 13, body, n) - buf);
+        }
+        for (int i = 0; i < npins; i++) {
+            u64 bit = 1ull << pins[i];
+            if ((want ^ said) & bit) {
+                said ^= bit;
+                int n = (int)(num(num(body, 1, (u32)pins[i]), 2, !!(want & bit)) - body);
+                return (int)(sub(num(buf, 1, (u64)now), 6, body, n) - buf);
+            }
+        }
+        return 0;
     }
     if (pin_e >= 0 && !idle_sent) {               // an echo output rests low
         idle_sent = 1;
@@ -344,7 +459,7 @@ static void hexes(u8 *out, int n)                 // the next hex word, left-ali
 EXPORT(part_on_input) void part_on_input(int len)
 {
     int first = !mode;
-    if (len < 2 || buf[1] != ',') {
+    if (len < 1 || (len > 1 && buf[1] != ',')) {
         return;
     }
     at = buf + 1, stop = buf + len;
@@ -356,6 +471,18 @@ EXPORT(part_on_input) void part_on_input(int len)
         hexes(bits, 8);
     } else if (mode == 'E') {
         min_ns = number(), wait_ns = number(), width = number();
+    } else if (mode == 'K') {
+        rows = (int)number(), cols = (int)number(), held = (u64)number();
+        if (rows + cols != npins) {
+            mode = 0;                             // not this board's matrix
+            return;
+        }
+        keys();
+    } else if (mode == 'A') {
+        selects = (int)number();
+        for (int i = 0; i < 1 << selects && i < 16; i++) {
+            mv[i] = (int)number();
+        }
     } else if (mode == 'O') {
         hexes(ow.rom, 8);
         ow.temp_next = (int)number();

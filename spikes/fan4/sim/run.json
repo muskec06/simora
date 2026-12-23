@@ -1,5 +1,6 @@
 {
  "board": "esp32c3",
+ "also": ["esp32c6"],
  "app_file": "spikes/fan4/src/app.cpp",
  "parts": [
   {

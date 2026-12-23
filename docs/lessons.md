@@ -603,5 +603,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Host time runs while an edge crosses the socket, so an answer due within microseconds must come from a part module
   (`--cosim-board`, WebAssembly, no imports): engines/esp-part/pins.c. Measured from the firmware's write to the read
   that sees the answer (1200 edges, 160 MHz): 2.1 us at best, 2.7 us on average, 6.9 us at worst.
+- A chip select the SPI controller drives itself (`spics_io_num` = pin, the W5500 driver) goes low once when the driver
+  takes the pad and `pin_levels` keeps showing it low: no edge frames a transfer. The adapter takes a pin whose only edge
+  is 30 us or older as the controller's and frames every transfer itself (`CS_STANDS`); a GPIO falls just before its transfer.
 - A part's own drive does not come back as an edge of the pin it watches while the chip releases it (DHT, DS18B20).
 - `part NAME input` words may hold commas, not spaces; `part NAME state` prints the PartState values as `name=value`.

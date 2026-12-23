@@ -8,10 +8,12 @@ from pathlib import Path
 
 
 from .build import BASE, BuildPool
+from .engines import espemu
+from .engines.renode import EngineError
 from .live import LiveSession
 from .appboards import BOARDS, BOARD_PINS, DEFAULT_PARTS, TEMPLATES
 from .appparts import resolve_parts
-from .appsession import BUS_PIN_BOARDS, CAN_PLATFORMS, bus_pins, bus_taken, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
+from .appsession import BUS_PIN_BOARDS, CAN_PLATFORMS, SOLVED_BUS_BOARDS, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
 
 
 class Bench:
@@ -39,6 +41,12 @@ class Bench:
             wiring = resolve_parts(board_id, DEFAULT_PARTS if parts is None else parts)
             self.put(dict(wiring, t="wiring", board=board_id))
             files = dict(files or {})
+            try:
+                if BOARDS[board_id]["board"]["engine"] == "esp-emu":   # installed by the user: say so before a build
+                    espemu.default_exe()
+                check_engine(board_id, files, wiring)
+            except (ValueError, EngineError) as e:
+                return {"ok": False, "error": str(e)}
             net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)
             if net and ble:
                 return {"ok": False, "error": "the workbench runs vr::net or vr::ble in one app, not both yet"}
@@ -65,7 +73,7 @@ class Bench:
                                    "ENV_ADDR. Use one of pins_h_names, or rename the part.")
                 return res
             spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
-                                network=net, ble=ble, serve=server_port(files), buses=buses)
+                                network=net, ble=ble, serve=server_port(files), buses=buses, files=files)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
@@ -96,7 +104,7 @@ class Bench:
                               "(pins.h has both when the app includes verino_modbus.h): "
                               "an energy meter answers as unit 1 (input 0 voltage 0.1 V, input 1 frequency 0.1 Hz, "
                               "holding 16 sample period ms, coil 0 alarm); the user changes its registers",
-                    "modem": BUS_PIN_BOARDS.get(board) and
+                    "modem": (board in SOLVED_BUS_BOARDS or BUS_PIN_BOARDS.get(board)) and
                              "LTE modem (Quectel EG915N): vr::Uart uart{pins::UART_MODEM, 115200}; Quectel modem{uart}; "
                              "(#include <quectel.h>, driver_api quectel). SIM ready, registers about 2 s after power-up, "
                              "APN \"internet\"; its TCP and MQTT clients reach the session's HTTP stub and MQTT broker "

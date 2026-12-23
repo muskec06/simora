@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md); phase-5/03 as soon as a board is there
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-23-phase-6-interim.md
+**Next step:** [phase-6/04b-rfid](steps/phase-6/04b-rfid.md); phase-5/03 as soon as a board is there
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-23-phase-6-interim-2.md
 
 ## Phases
 
@@ -35,7 +35,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | done | b2178bc |
 | [03a-esp32c6-engine](steps/phase-6/03a-esp32c6-engine.md) (03 split) | done | 582ee05 |
 | [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | done | 767c45a |
-| [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | pending | |
+| [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | HASH |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | pending | |
 | [04c-touch](steps/phase-6/04c-touch.md) | pending | |
@@ -49,7 +49,7 @@ States: pending · partial · done · skipped · deferred
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 42 device models, 41 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 45 evaluation tasks (docs/evals/README.md).
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 47 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -69,6 +69,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/03c-esp32c6-workbench — done (HASH)
+- What exists: workbench board `esp32c6` (web/templates/esp32c6.cpp), appsession.py (`check_engine`, `session_pads`,
+  `_solved_bus_pins`), pins.c modes K, A, T (`arm_keypad|arm_amux|arm_tm1637`), W5500 on the C6 (espemu.py `CS_STANDS`)
+- Tasks aquarium-heater and door-code; driver matrix has a C6 column: 37 of 39 drivers, HX711 and 74HC165 refused
+- Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern; record the C6 with `driver_evidence.py`
+- Run: `python3 checks/hwcheck_sim.py keypad tm1637 amux`
+- Open: the C6 evidence in verino-drivers is on its branch, its main needs the owner's word; Verino's examples have no C6
+  env (push to verino needs it too); motor and stepper spikes lock GPIO6, which is I2C on the C6; W5500 on the C6 has no scenario pair
+
 ### phase-6/03b-esp32c6-pins — done (767c45a)
 - What exists: simora/engines/esp-part/pins.c → pins.wasm (`sh simora/engines/esp-part/build.sh`, needs clang), run by
   the emulator as a part; `EspEmu.arm_wave|arm_echo|arm_onewire`, `_tell_part`, `_serve_uart`; `board.buses.uart1: {tx, rx}`
@@ -85,10 +94,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/setup.sh esp-emu`, then `bash scripts/scenarios.sh spi ws2812 i2c-memory`
 - Decision: `buses` is required where parts are: the emulator finds a part by its pads, so wrong pins fail as on a board
 - Open: Verino's examples have no C6 env (push to verino needs the owner's word)
-
-### phase-6/04a-i2c-memory — done (79f0af3)
-- What exists: verino-drivers `eeprom24` (class `Eeprom24`, chips `k24lc256`, `kMb85rc256v`; on its main since 4ba7181), simora/i2cmem.py (`I2cMemory`), models eeprom_24lc256 and mb85rc256v, spikes/i2c-memory (six boards)
-- Engines: engines/Stm32I2cV2.cs (G0, L4, F7), ImxrtLpi2c.cs and qemu-patches/0011: a device can refuse its address
-  everywhere, a write arrives whole; SHT4x's early read is NACKed on G0, L4 and i.MX RT too
-- Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern for an SPI part with twins
-- Run: `bash scripts/scenarios.sh i2c-memory i2c-sht4x-early`

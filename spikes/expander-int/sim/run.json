@@ -1,5 +1,6 @@
 {
  "board": "esp32c3",
+ "also": ["esp32c6"],
  "app_file": "spikes/expander-int/src/app.cpp",
  "parts": [{"name": "io", "model": "mcp23017", "address": 32, "int": true},
            {"name": "lamp", "type": "led", "on": "io.GPA0"}, {"name": "key", "type": "button", "on": "io.GPB0"}],

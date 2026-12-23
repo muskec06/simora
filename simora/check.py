@@ -321,7 +321,7 @@ def _esp_emu(board: dict, services: dict) -> list:
         return ["board.machine: esp32c6 runs on engine esp-emu, and esp-emu runs only esp32c6"]
     if board.get("engine") != "esp-emu":
         return ["board.buses: only for esp-emu boards"] if "buses" in board else []
-    out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "network", "psram_mb", "psram_octal", "icount", "serve")
+    out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "network", "psram_mb", "psram_octal", "icount")
            if k in board]
     out += [f"services.{k}: not on esp-emu boards yet" for k in ("can", "ble", "espnow") if k in services]
     for k in ("gps", "modem", "modbus"):

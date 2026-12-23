@@ -77,6 +77,7 @@ def rig(tmp_path):
     e.now, e.max_overshoot_s, e.analog_events = 0.0, 0.0, []
     e._base = e._chip = e._granted = e._n = 0
     e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
+    e._cs_fell = {}
     e.sock, e.proc = ours, Proc()
     e._sensors, e._uart, e._control, e._uart_in, e._uart_out = {}, None, None, bytearray(), UartOut()
     e.log = e._raw = open(tmp_path / "log", "w")
@@ -145,6 +146,31 @@ def test_spi_write_then_read_in_one_select(rig):
     e._message("", {1: 20, 7: num(1, 2) + sub(3, num(1, 2) + num(4, 3))})
     r = fields(hear(emu)[8])
     assert (r[1], r[3], r[4]) == (2, bytes.fromhex("EF4016"), 2)                      # W25Q32JV JEDEC ID
+
+
+def test_spi_chip_select_of_the_controller(rig):
+    """The controller's own chip select stands low from the driver's start: every transfer is a frame of its own."""
+    e, emu, _ = rig
+
+    def jedec(ns, level):                                   # command byte and answer in two transfers
+        e._message("", {1: ns, 7: num(1, 1) + sub(3, num(1, 2) + sub(3, b"\x9F") + num(4, 4) + num(5, level << 18))})
+        return fields(hear(emu)[8])[3][1:]
+
+    def edge(ns, level):
+        e._message("", {1: ns, 3: num(1, 18) + num(2, level)})
+
+    jid = bytes.fromhex("EF4016")
+    e._select(18, 1, 0)
+    edge(5_000_000, 0)
+    assert [jedec(t, 0) for t in (5_100_000, 5_200_000, 5_300_000)] == [jid] * 3
+    e._message("SIM/RESET", {1: 0, 9: b""})
+    edge(10, 1)                                             # the reset lets the pin go; the driver takes it again
+    edge(5_000_000, 0)
+    assert [jedec(t, 0) for t in (5_100_000, 5_200_000)] == [jid] * 2
+    edge(6_000_000, 1)                                      # an edge: from here the firmware drives it
+    edge(6_100_000, 0)
+    assert jedec(6_200_000, 0) == jid
+    assert jedec(6_300_000, 0) != jid                       # twin: still the same frame, so no new command
 
 
 def test_spi_full_duplex_keeps_the_length(rig):

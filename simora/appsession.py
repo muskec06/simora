@@ -82,6 +82,7 @@ WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "hol
 BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
                   "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
                   "nucleo_g071rb": "nucleo_g071rb"}
+SOLVED_BUS_BOARDS = {"esp32c6"}   # no pins.h in Verino's examples: its pin solver picks them (_solved_bus_pins)
 BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus", "UART_MODEM": "buses"}
 BUS_PIN_FROM = {"UART_MODEM": "UART_GPS"}   # the LTE modem takes the UART that the buses example gives its GPS
 
@@ -94,6 +95,8 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
     wanted = [n for n in BUS_PIN_NAMES if re.search(rf"\bpins::{n}\b", app)]
     if not wanted:
         return []
+    if board_id in SOLVED_BUS_BOARDS:
+        return _solved_bus_pins(board_id, wanted, taken)
     root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
     out = []
     for name in wanted:
@@ -117,6 +120,66 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
     return out
 
 
+def _solved_bus_pins(board_id: str, wanted: list, taken: dict) -> list:
+    """bus_pins for a board Verino's examples have no pins.h for: its pin solver picks free pins from the board file."""
+    from . import hwcatalog
+    if "CAN" in wanted:
+        raise ValueError(f"pins::CAN: {BOARDS[board_id]['label']} has no CAN in Simora yet")
+    if {"UART_MODEM", "UART_RS485"} <= set(wanted):
+        raise ValueError(f"{BOARDS[board_id]['label']}: the modem and RS-485 both need UART1; use one of them")
+    pins = hwcatalog._pins_module()
+    devices = [{"name": f"taken_{p}", "role": "output", "gpio": p} for p in taken]
+    if uart := next((n for n in wanted if n.startswith("UART")), None):
+        devices += [{"name": "tx", "role": "uart_tx"}, {"name": "rx", "role": "uart_rx"}]
+    if "RS485_DE" in wanted:
+        devices.append({"name": "de", "role": "output"})
+    try:
+        got = {a.name: a for a in pins.solve(pins.load_board(BOARDS[board_id]["verino"]), devices, wifi=False)}
+    except SystemExit as e:
+        raise ValueError(str(e)) from None
+    taken.update({got[k].gpio: f"pins::{uart}" for k in ("tx", "rx") if k in got})
+    why = "   // chosen by Verino's pin solver"
+    out = [f"constexpr vr::UartBus {uart}{{{got['tx'].port}, {got['tx'].gpio}, {got['rx'].gpio}}};{why}"] if uart else []
+    if "de" in got:
+        taken[got["de"].gpio] = "pins::RS485_DE"
+        out.append(f"constexpr vr::PinId RS485_DE = {got['de'].gpio};{why}")
+    return out
+
+
+def check_engine(board_id: str, files: dict, wiring: dict):
+    """Raises ValueError for what the board's engine cannot run, before the build: on the ESP32-C6 a radio, CAN and
+    the parts that are clocked faster than esp-emulator hands a pin change to a part (docs/limits.md)."""
+    if BOARDS[board_id]["board"]["engine"] != "esp-emu":
+        return
+    from .check import ETHERNET_MODELS
+    label, app = BOARDS[board_id]["label"], (files or {}).get("src/app.cpp", "")
+    if "vr::ble::" in app:
+        raise ValueError(f"{label}: BLE is not simulated on this board; the ESP32, S3 and C3 boards have it")
+    if "vr::net::" in app and not any(p.get("model") in ETHERNET_MODELS for p in wiring["bus"]):
+        raise ValueError(f"{label}: Wi-Fi is not simulated on this board; add a W5500 or use an ESP32, S3 or C3 board")
+    fast = [p["name"] for p in wiring["bus"] if "sck" in (p.get("pins") or {})] + \
+           [g["name"] for g in wiring["gpio"] if g["type"] == "shift165"]
+    if fast:
+        raise ValueError(f"{label}: {', '.join(fast)}: an HX711 or 74HC165 is clocked faster than this board's engine "
+                         "hands a pin change to a part; use another board for it")
+
+
+def session_pads(board_id: str, parts: list, gpio: list, files: dict) -> dict:
+    """The pads of each bus, which esp-emulator finds parts by: I2C from the board, SPI from the wiring, UART1 from
+    the app's vr::UartBus{1, tx, rx}."""
+    out = {}
+    if any(str(p.get("bus") or BOARDS[board_id]["i2c"]).startswith("i2c") for p in parts):
+        out[BOARDS[board_id]["i2c"]] = dict(zip(("sda", "scl"), BOARDS[board_id]["i2c_pins"]))
+    lines = {role: g["pin"] for g in gpio or [] for role, t in
+             (("sck", "_spi_clk"), ("mosi", "_spi_mosi"), ("miso", "_spi_miso")) if g["type"] == t}
+    for bus in {p["bus"] for p in parts if str(p.get("bus")).startswith("spi")}:
+        out[bus] = lines
+    text = (files or {}).get("src/app.cpp", "") + (files or {}).get("include/pins.h", "")
+    if m := re.search(r"UartBus\s*\w*\s*\{\s*1\s*,\s*(\d+)\s*,\s*(\d+)", text):
+        out["uart1"] = {"tx": f"GPIO{m.group(1)}", "rx": f"GPIO{m.group(2)}"}
+    return out
+
+
 def bus_taken(board_id: str, wiring: dict, files: dict) -> dict:
     """PinId -> user of the pins a bus pin must not take: the user's parts, and the I2C pins when an I2C part
     or the app uses I2C. The board's own LEDs and buttons are left out: Verino's examples share them, as a
@@ -137,8 +200,8 @@ def wants_buses(board_id: str, files: dict) -> dict:
     out = {}
     if re.search(r"\bvr::Can\s+\w+", app):
         if b["engine"] != "qemu" and b.get("platform") not in CAN_PLATFORMS:
-            raise ValueError(f"{BOARDS[board_id]['label']} has no CAN controller in Simora; CAN runs on the ESP32 "
-                             "boards and the Nucleo-F446RE, Nucleo-L476RG and Blue Pill")
+            raise ValueError(f"{BOARDS[board_id]['label']} has no CAN controller in Simora; CAN runs on the ESP32, "
+                             "S3 and C3 boards and the Nucleo-F446RE, Nucleo-L476RG and Blue Pill")
         out["can"] = {}
     if "vr::modbus::Master" in app:
         m = re.search(r"UartBus\s*\{\s*(\d+)", app) or re.search(r"UartBus UART_RS485\{\s*(\d+)", (files or {}).get("include/pins.h", ""))
@@ -184,12 +247,15 @@ def server_port(files: dict) -> int | None:
 
 
 def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None,
-                 network: bool = False, ble: bool = False, serve: int | None = None, buses: dict | None = None) -> Path:
+                 network: bool = False, ble: bool = False, serve: int | None = None, buses: dict | None = None,
+                 files: dict | None = None) -> Path:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
     if network:
         board["network"] = "user"
     board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
+    if board["engine"] == "esp-emu" and (pads := session_pads(board_id, board["parts"], gpio, files)):
+        board["buses"] = pads
     if gpio:
         board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "pins", "params", "via") if k in g} for g in gpio
                                if not g["type"].startswith("_")]

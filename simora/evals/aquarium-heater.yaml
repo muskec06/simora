@@ -1,0 +1,80 @@
+title: Aquarium heater with a DS18B20 on the ESP32-C6
+board: esp32c6
+level: medium
+prompt: |
+  An aquarium: a DS18B20 water probe (1-Wire) and a relay for the heater. Heat below 24 C, stop above 26 C, and
+  keep the relay as it is in between. Print the water temperature every two seconds.
+timeout_s: 1200
+checks:
+  - has: {model: ds18b20}
+  - has: {type: relay}
+  - set: {model: ds18b20, input: temperature_c, value: 22.5}
+    then: 5
+  - serial: '22\.5'
+  - is_on: {type: relay}
+  - set: {model: ds18b20, input: temperature_c, value: 25.5}
+    then: 5
+  - is_on: {type: relay}
+  - set: {model: ds18b20, input: temperature_c, value: 27}
+    then: 5
+  - is_off: {type: relay}
+  - set: {model: ds18b20, input: temperature_c, value: 24.5}
+    then: 5
+  - is_off: {type: relay}
+reference:
+  parts: [{name: probe, model: ds18b20}, {name: heater, type: relay}]
+  app: |
+    #include <verino.h>
+    #include <ds18b20.h>
+    #include "pins.h"
+    namespace {
+    Ds18b20 probe{pins::PROBE};
+    vr::Pin heater{pins::HEATER, vr::Output};
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(probe)) vr::log::fatal("DS18B20 missing");
+      vr::Every tick{2000};
+      bool on = false;
+      for (;;) {
+        if (tick) {
+          if (auto m = probe.read()) {
+            const float t = m->temperature_c;
+            if (t < 24.0f) on = true; else if (t > 26.0f) on = false;
+            heater.write(on);
+            vr::log::info("water %.2f C heater %s", t, on ? "on" : "off");
+          } else {
+            heater.low();   // no reading: do not heat blind
+            vr::log::warn("probe does not answer");
+          }
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: one threshold at 25 C, so the heater goes off inside the band where it must stay as it is.
+broken: |
+  #include <verino.h>
+  #include <ds18b20.h>
+  #include "pins.h"
+  namespace {
+  Ds18b20 probe{pins::PROBE};
+  vr::Pin heater{pins::HEATER, vr::Output};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(probe)) vr::log::fatal("DS18B20 missing");
+    vr::Every tick{2000};
+    bool on = false;
+    for (;;) {
+      if (tick) {
+        if (auto m = probe.read()) {
+          const float t = m->temperature_c;
+          on = t < 25.0f;
+          heater.write(on);
+          vr::log::info("water %.2f C heater %s", t, on ? "on" : "off");
+        } else {
+          heater.low();   // no reading: do not heat blind
+          vr::log::warn("probe does not answer");
+        }
+      }
+      vr::delay_ms(5);
+    }
+  }
