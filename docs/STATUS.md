@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/02-c6-engine](steps/phase-6/02-c6-engine.md) (asks the owner first); phase-5/03 as soon as a board is there
+**Next step:** [phase-6/02-c6-engine](steps/phase-6/02-c6-engine.md) (needs the esp-emu binary from the owner; without it: 6/04); phase-5/03 as soon as a board is there
 **Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-22-phase-4-phase-end.md
 
@@ -32,7 +32,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
-| [02-c6-engine](steps/phase-6/02-c6-engine.md) | pending | asks the owner |
+| [02-c6-engine](steps/phase-6/02-c6-engine.md) | partial | waits for the esp-emu binary |
 | [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
 | [04-new-drivers](steps/phase-6/04-new-drivers.md) | pending | |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
@@ -64,6 +64,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/02-c6-engine — partial
+- What exists: measurements in the step file; nothing installed, no engine changed
+- QEMU: our patches meet four changed files (mostly the GPIO model), and six C6 devices are missing
+- esp-emulator on paper: TCP device protocol and time grants fit Simora's models; nothing of it has been run
+- Left: the owner puts esp-emu-<version>-x86_64-unknown-linux-gnu.tar.gz and SHA256SUMS into the session; the same
+  firmware on both; the decision in DECISIONS.md
+
 ### phase-6/01-driver-matrix — done (2d697a4)
 - What exists: checks/driver_evidence.py (`record-all [spike]`, `matrix`, `family()`), checks/driver_gaps.yaml (reasons),
   "also" boards in spikes/*/sim/run.json; 38 drivers on Xtensa, RISC-V, F4 and two more STM32 families, but ws2812
@@ -81,10 +88,3 @@ States: pending · partial · done · skipped · deferred
 - Fixed on the way: `simora run --out <relative>` with single-wire parts on Renode; a race in `run_logged`'s time limit
 - Open: Verino keeps 8 I2C addresses per bus on the ESP32, later ones fail as Invalid; a Renode board without
   `timer_hz` runs its timers at 10 MHz without a word; the pin solver offers BlackPill PB2 (BOOT1) for pull-up parts
-
-### phase-5/01-workbench-rest — done (7095c01)
-- What exists: build.py `run_logged(cmd, cwd, timeout, progress)`, page message `build`/`progress` (step, compiled, first);
-  devices.js `hold(b, down, up)` (pointer, Space, Enter); evals.js `evalButton`; the wiring drawing fits or scrolls
-- checks/web_page.py: `usability` holds every point, the page before fails them; 5 of 5 cases pass
-- Next step will use: checks/hwcheck_sim.py, spikes/*/hwcheck.yaml, Verino's tools/hwcheck.py, `simora bom`
-- Open: with six or more parts the fitted wiring drawing is small; "Actual size" is the way to read it
