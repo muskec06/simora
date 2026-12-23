@@ -148,6 +148,7 @@ class Bench:
     def motor_states(self) -> dict:
         """The running motors and steppers as the page shows them, for the assistant's tool results."""
         ms = getattr(self.sess, "_motors", None) or {}
+        cms = getattr(self.sess, "_chip_motors", None) or {}
         ss = getattr(self.sess, "_steppers", None) or {}
         ts = getattr(self.sess, "_tanks", None) or {}
         rs = getattr(self.sess, "_rooms", None) or {}
@@ -160,7 +161,7 @@ class Bench:
         ams = getattr(self.sess, "_amuxes", None) or {}
         vias = getattr(self.sess, "_via_sent", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
-        return {**({"motors": {n: m.state() for n, m in ms.items()}} if ms else {}),
+        return {**({"motors": {n: cms[n].motor_state() if n in cms else m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
                 **({"tanks": {n: x.state() for n, x in ts.items()}} if ts else {}),
                 **({"rooms": {n: x.state() for n, x in rs.items()}} if rs else {}),

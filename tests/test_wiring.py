@@ -165,3 +165,12 @@ def test_spi_parts_are_wired():
     assert got == {"VCC": "3V3", "GND": "GND", "SCK": "PA5", "MOSI": "PA7", "MISO": "PA6", "CS": "PB2"}
     w = resolve_parts("blackpill", [{"name": "tft", "model": "st7789"}])   # twin: a display is written only
     assert "MISO" not in {x["pin"] for x in w["wires"] if x["part"] == "tft"}
+
+
+@need_verino
+def test_a_motor_driver_chip_wires_its_fault_line():
+    w = resolve_parts("blackpill", [{"name": "belt", "model": "drv8830", "int": True}])
+    pin = next(g["pin"] for g in w["gpio"] if g["name"] == "belt_int")
+    assert w["bus"][0]["lines"] == {"faultn": pin} and "BELT_INT = " in w["pins_h"]
+    assert {(x["part"], x["pin"]): x["board"] for x in w["wires"]}[("belt", "FAULTn")] == pin
+    assert any("FAULTn is open drain" in n for n in w["notes"]) and any("feeds the motor" in n for n in w["notes"])

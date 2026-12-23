@@ -387,3 +387,15 @@ def test_psram_board_fields():
     assert schema_problems({"engine": "qemu", "machine": "esp32s3", "psram_mb": 8, "psram_octal": True}, "board") == []
     assert schema_problems({"engine": "qemu", "machine": "esp32", "psram_mb": 4}, "board") == []
     assert schema_problems({"engine": "qemu", "machine": "esp32", "psram_mb": 3}, "board")   # twin: not a PSRAM size
+
+
+def test_motor_expectation_needs_a_driver_chip(tmp_path):
+    def add(expect):
+        def mutate(s):
+            s["board"]["parts"].append({"name": "drive", "model": "drv8830", "bus": "i2c1", "address": 0x60})
+            s["steps"].append({"expect": {"motor": expect}})
+        return mutate
+    assert problems_for(tmp_path, add({"device": "drive", "rpm": [100, 120]})) == []
+    assert problems_for(tmp_path, add({"device": "bme280", "mode": "coast"})) == [
+        "steps[3].expect.motor.device: 'bme280' is not a motor driver chip (motor drivers: drive)"]
+    assert problems_for(tmp_path, add({"device": "drive"}))

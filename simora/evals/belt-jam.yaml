@@ -1,0 +1,109 @@
+title: Conveyor belt that stops on a jam
+board: blackpill
+level: hard
+prompt: |
+  A conveyor belt's DC motor on a DRV8830 driver chip (I2C, address 0x60), an LED as the jam lamp and a push button to
+  reset. At start print "RUN" and run the belt forward at 5 V. When the driver reports a fault (a stalled motor: its
+  current limit lasts), stop driving the motor, light the lamp and print "JAM". The belt stays off until the button is
+  pressed: then the lamp goes off, "RUN" is printed and the belt runs again at 5 V.
+timeout_s: 1200
+checks:
+  - has: {model: drv8830}
+  - spins: {model: drv8830}
+    dir: forward
+    rpm: [190, 205]
+    within: 3
+  - is_off: {type: led}
+  - set: {model: drv8830, input: load, value: 1}
+    then: 1.2
+  - serial: 'JAM'
+  - is_on: {type: led}
+  - set: {model: drv8830, input: load, value: 0}
+    then: 1.0
+  - stopped: {model: drv8830}
+    within: 0.5
+  - press: {type: button}
+    hold: 0.2
+    then: 0.3
+  - serial: 'RUN'
+  - is_off: {type: led}
+  - spins: {model: drv8830}
+    dir: forward
+    rpm: [190, 205]
+    within: 2
+reference:
+  parts: [{name: belt, model: drv8830, address: 0x60}, {name: lamp, type: led}, {name: reset, type: button}]
+  app: |
+    #include <verino.h>
+    #include <drv8830.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Drv8830 motor{i2c, pins::BELT_ADDR};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    vr::Pin reset{pins::RESET, vr::InputPullup};
+    }  // namespace
+
+    VR_APP() {
+      lamp.low();
+      if (!vr::begin(motor)) vr::log::fatal("no motor driver");
+      vr::log::info("RUN");
+      motor.drive_mv(5000);
+      bool jam = false;
+      for (;;) {
+        const auto f = motor.faults();
+        if (!jam && f && f->any()) {
+          jam = true;
+          motor.coast();
+          lamp.high();
+          vr::log::info("JAM");
+        }
+        if (jam && !reset.read()) {
+          jam = false;
+          motor.clear_faults();
+          lamp.low();
+          vr::log::info("RUN");
+          motor.drive_mv(5000);
+        }
+        vr::delay_ms(20);
+      }
+    }
+# Broken: the jam is reported, but the motor is driven on.
+broken: |
+  #include <verino.h>
+  #include <drv8830.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Drv8830 motor{i2c, pins::BELT_ADDR};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Pin reset{pins::RESET, vr::InputPullup};
+  }  // namespace
+
+  VR_APP() {
+    lamp.low();
+    if (!vr::begin(motor)) vr::log::fatal("no motor driver");
+    vr::log::info("RUN");
+    motor.drive_mv(5000);
+    bool jam = false;
+    for (;;) {
+      const auto f = motor.faults();
+      if (!jam && f && f->any()) {
+        jam = true;
+        lamp.high();
+        vr::log::info("JAM");
+      }
+      if (jam && !reset.read()) {
+        jam = false;
+        motor.clear_faults();
+        lamp.low();
+        vr::log::info("RUN");
+        motor.drive_mv(5000);
+      }
+      vr::delay_ms(20);
+    }
+  }

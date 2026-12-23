@@ -209,7 +209,7 @@ def _simple_nets(g: dict, supply: str) -> dict:
     if t == "_dout":
         return {"DT": "SIG", "GND": "GND"}
     if t == "_int":                        # an interrupt output (MCP23017: INTA)
-        return {{"mcp23017": "INTA", "mcp23s17": "INTA", "xpt2046": "PENIRQ"}.get(g.get("model"), "INT"): "SIG"}
+        return {{"mcp23017": "INTA", "mcp23s17": "INTA", "xpt2046": "PENIRQ", "drv8830": "FAULTn"}.get(g.get("model"), "INT"): "SIG"}
     to = p.get("ldr_to", p.get("ntc_to"))   # ldr or ntc: the sensing element and its fixed resistor as one divider
     return {"+": "3V3" if to == "vref" else "GND", "OUT": "SIG", "-": "GND" if to == "vref" else "3V3"}
 

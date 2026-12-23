@@ -38,3 +38,12 @@
 - Run: `bash scripts/scenarios.sh gpio-dht gpio-ds18b20 gpio-sonar cellular`
 - Decision: HX711 and 74HC165 are refused on the C6 (docs/limits.md); keypad, multiplexer, TM1637 moved to 03c
 - Open: gpio-dht/scenario-esp32s3 (QEMU, not touched here) failed once locally, the DHT22 read at 2.1 s gave "none"; 24 repeats passed, cause unknown
+
+### phase-6/03c-esp32c6-workbench — done (2379be3)
+- What exists: workbench board `esp32c6` (web/templates/esp32c6.cpp), appsession.py (`check_engine`, `session_pads`,
+  `_solved_bus_pins`), pins.c modes K, A, T (`arm_keypad|arm_amux|arm_tm1637`), W5500 on the C6 (espemu.py `CS_STANDS`)
+- Tasks aquarium-heater and door-code; driver matrix has a C6 column: 37 of 39 drivers, HX711 and 74HC165 refused
+- Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern; record the C6 with `driver_evidence.py`
+- Run: `python3 checks/hwcheck_sim.py keypad tm1637 amux`
+- Open: the C6 evidence in verino-drivers is on its branch, its main needs the owner's word; Verino's examples have no C6
+  env (push to verino needs it too); motor and stepper spikes lock GPIO6, which is I2C on the C6; W5500 on the C6 has no scenario pair

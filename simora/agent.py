@@ -109,7 +109,13 @@ bus, pins.h <NAME>_CS, #include <xpt2046.h>, Xpt2046 touch(spi, pins::<NAME>_CS)
 pixels after calibrate()); "int": true wires PENIRQ (pins.h <NAME>_INT, low while touched). The simulated panel on the
 ili9341: Xpt2046::Calibration::from({{672, 3424}, {3424, 2048}, {2048, 672}}, {{24, 32}, {216, 160}, {120, 288}}) (raw
 points, screen points: three-element arrays), a real one needs its own values. set_input input "pen" value "x,y" in
-percent of the screen from the top left ("50,50" is the middle) touches it, "" lifts the pen. Two chips with the
+percent of the screen from the top left ("50,50" is the middle) touches it, "" lifts the pen. A DC motor on an I2C driver chip:
+{name, model: "drv8830", address: 0x60} (to 0x68), #include <drv8830.h>, Drv8830 motor(i2c, addr): drive_mv(mv) (482..5060,
+negative reverse, 0 coasts), brake(), coast(), faults() -> optional {current, short_circuit, hot, undervoltage; any()},
+clear_faults(); a stall (current limit for 275 ms) sets current while the chip goes on driving; "int": true wires FAULTn (pins.h
+<NAME>_INT, low on a fault). The simulated motor turns 200 rpm at 5 V; set_input input "load" 0..1 (1 stalls it; its
+limit is 0.9 A, which a stalled motor reaches from 4.6 V up: 5 ohm), "short"
+or "hot" 1, "vcc" volts. Two chips with the
 same fixed address go behind a TCA9548A I2C multiplexer {name: "mux", model: "tca9548a", address: 0x70}: each chip
 part gets "mux": "mux.<channel 0..7>" (pins.h <NAME>_CH); call mux.select(pins::<NAME>_CH) (#include <tca9548a.h>)
 before begin() and before every read of that chip; with no channel selected nothing answers. An analog multiplexer
@@ -153,7 +159,7 @@ TOOLS = [
              "type": {"type": "string", "enum": ["led", "relay", "buzzer", "servo", "fan", "fan4", "button", "pir", "pot", "ldr", "ntc", "motor", "stepper", "tank", "room", "joystick", "encoder", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8"]},
              "address": {"type": "integer"}, "set": {"type": "object"}, "params": {"type": "object"},
              "on": {"type": "string", "description": "an I/O expander's pin instead of a board pin, e.g. io.GPA0"},
-             "int": {"type": "boolean", "description": "an I/O expander or the xpt2046: wire its INT to a board pin (pins.h <NAME>_INT)"},
+             "int": {"type": "boolean", "description": "an I/O expander, the xpt2046 or the drv8830: wire its INT to a board pin (pins.h <NAME>_INT)"},
              "mux": {"type": "string", "description": "an I2C chip behind a tca9548a part: <mux part>.<channel 0..7>, e.g. mux.2"}},
              "required": ["name"]}},
          "web": {"type": "object", "description": "files the device serves, path -> text, e.g. {\"web/index.html\": \"<!doctype html>...\"}; compressed into include/web_assets.h at build time",

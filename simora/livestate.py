@@ -16,17 +16,24 @@ class LiveChanges:
         self._motor_high[name][role] = pwm[0] / 100 if pwm else float(level or 0)
         m.set_drive(self._motor_high[name])
 
+    _chip_motors = {}   # part name -> model of a motor driver chip (drv8830), which runs its motor; set at the start
+
     def _motor_states(self, vt: float):
         """Run every motor to vt; send its state when the mode changed, the speed moved by a whole rpm, or it
         turns (the angle, at most every 0.1 s of virtual time)."""
         for name, m in self._motors.items():
-            if vt > self._motor_t[name]:
-                m.step(vt - self._motor_t[name])
-                self._motor_t[name] = vt
-            s = m.state()
+            if name in self._chip_motors:   # behind a driver chip: its model runs the motor
+                with self.run.parts[name].lock:
+                    s = self._chip_motors[name].motor_state()
+            else:
+                if vt > self._motor_t[name]:
+                    m.step(vt - self._motor_t[name])
+                    self._motor_t[name] = vt
+                s = m.state()
             last = self._motor_sent.get(name)
             if (last is None or last[1]["mode"] != s["mode"] or abs(last[1]["rpm"] - s["rpm"]) >= 1
-                    or (s["rpm"] and vt - last[0] >= 0.1) or last[1]["load"] != s["load"]):
+                    or (s["rpm"] and vt - last[0] >= 0.1) or last[1]["load"] != s["load"]
+                    or last[1].get("fault") != s.get("fault")):
                 self._motor_sent[name] = (vt, s)
                 self.emit({"t": "part", "vt": vt, "name": name, "state": s})
 

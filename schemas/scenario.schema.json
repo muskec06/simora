@@ -388,6 +388,9 @@
               "$ref": "#/$defs/expect_dac"
             },
             {
+              "$ref": "#/$defs/expect_motor"
+            },
+            {
               "$ref": "#/$defs/expect_ws2812"
             },
             {
@@ -1106,6 +1109,48 @@
         },
         "new": {
           "type": "boolean"
+        }
+      }
+    },
+    "expect_motor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "motor"
+      ],
+      "properties": {
+        "motor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "device"
+          ],
+          "minProperties": 2,
+          "properties": {
+            "device": {
+              "type": "string"
+            },
+            "rpm": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "mode": {
+              "enum": [
+                "forward",
+                "reverse",
+                "brake",
+                "coast"
+              ]
+            }
+          },
+          "description": "The motor behind a driver chip (drv8830): speed in the range [min, max] rpm, negative in reverse, and what the bridge does"
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
         }
       }
     },

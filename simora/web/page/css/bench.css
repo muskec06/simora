@@ -92,6 +92,9 @@ input[type=range].slider:disabled { opacity: .55; }
 .cardctl input:focus { border-color: var(--accent); }
 .cardctl input:invalid { border-color: var(--warn); }
 .cardctl input:disabled { opacity: .7; }
+.chipmotor .cm { display: flex; align-items: center; gap: 12px; font: 12px var(--mono); color: var(--muted); }
+.chipmotor svg.motor { width: 44px; height: 44px; }
+.chipmotor .bad { color: var(--warn); }
 .tft.touch, .penpad { cursor: crosshair; touch-action: none; user-select: none; }
 .penpad { position: relative; height: 96px; margin-top: 4px; border: 1px solid var(--line2); border-radius: 5px; background: var(--well); overflow: hidden; }
 .penpad i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); pointer-events: none; }

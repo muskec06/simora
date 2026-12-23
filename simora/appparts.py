@@ -185,6 +185,11 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                      "every channel voltage must stay between GND and VCC; SIG goes to the ADC pin; its on-"
                      "resistance adds to each source's, so wait a few microseconds after a select change before "
                      "reading (see the datasheet)")
+    for q in bus:
+        if q["model"] == "drv8830":
+            notes.append(f"{q['name']}: the DRV8830's VCC (2.75 to 6.8 V) feeds the motor: use a supply that can give the "
+                         "motor's current, 10 uF next to the chip, grounds joined; the sense resistor at ISENSE sets the "
+                         "current limit (0.2 V / R)")
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "keypad"):
         notes.append(f"{n}: a membrane keypad has no supply: its rows go to the R pins and its columns to the C pins "
                      "(check the keypad's pinout, connector order differs between makers); read the columns with "
@@ -289,6 +294,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                          "own pull-up is weak); it goes low when an input changes and a read of the port releases it")
         elif g["type"] == "_int" and g["model"] == "mcp23008":
             notes.append(f"{g['of']}: INT goes active when an enabled input changes; read_port() or captured() clears it")
+        elif g["type"] == "_int" and g["model"] == "drv8830":
+            notes.append(f"{g['of']}: FAULTn is open drain: a 10 k pull-up to 3V3 (the pin's own pull-up is weak)")
         elif g["type"] == "_int" and g["model"] == "xpt2046":
             notes.append(f"{g['of']}: PENIRQ is low while the panel is touched, and during every measurement: ignore its "
                          "edges while the driver reads")

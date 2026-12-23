@@ -1,0 +1,24 @@
+# DRV8830 low-voltage DC motor driver on I2C with a brushed motor on its outputs. Source: TI SLVSAB2G (December 2015),
+# sections 6.5, 7.3 to 7.6.
+name: drv8830
+version: 0.1.0
+fidelity:
+  modelled: "CONTROL and FAULT registers, voltage regulation up to the supply, coast and brake, current limit from the sense resistor with its fault after 275 ms, overcurrent latch, overtemperature, undervoltage, FAULTn; the motor's speed, back-EMF and current"
+  timing: "12 ms from 0 to 100 % duty, 275 ms of current limit before the fault, the motor's time constant"
+  not_modelled: ["current as a waveform (the average only)", "the short FAULTn pulse on leaving sleep (no length in the data sheet)", "I2C lost below the undervoltage threshold", "tolerances of VREF and the current limit"]
+bus:
+  i2c: {addresses: [0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68]}
+registers:
+  - {addr: 0x00, name: control, access: rw}
+  - {addr: 0x01, name: fault, access: rw}
+inputs:
+  load: {unit: "of stall", range: [0, 1]}       # torque on the shaft, 1 = what stops the motor at its rated voltage
+  vcc: {unit: V, range: [0, 6.8]}
+  short: {unit: "0/1", range: [0, 1]}           # the outputs shorted: overcurrent protection
+  hot: {unit: "0/1", range: [0, 1]}             # die above the shutdown temperature
+lines:
+  faultn: {description: "FAULTn: low while a fault is registered; open drain"}
+# The motor is not in the data sheet. Assumed: a small 5 V motor, 200 rpm at 5 V without load, 5 ohm winding (1 A at
+# stall), and the sense resistor of the data sheet's design example for 0.9 A (0.22 ohm).
+motor: {volts: 5.0, rpm: 200, ohm: 5.0, tau_ms: 100, coast_tau_ms: 500, sense_ohm: 0.22}
+behaviour: drv8830.py:Drv8830

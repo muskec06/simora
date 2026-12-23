@@ -11,6 +11,9 @@ def _describe(st: dict) -> str:
         if "pwm" in e:
             w = e["pwm"]
             return f"pwm {w['pin']}" + (f" duty {w['duty']}" if "duty" in w else "") + (f" hz {w['hz']}" if "hz" in w else "")
+        if "motor" in e:
+            w = e["motor"]
+            return f"motor {w['device']}" + (f" {w['mode']}" if "mode" in w else "") + (f" {w['rpm'][0]}..{w['rpm'][1]} rpm" if "rpm" in w else "")
         if "dac" in e:
             w = e["dac"]
             return f"dac {w['pin']}" + "".join(f" {k} {w[k]}" for k in ("mv", "min", "max") if k in w)

@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/04d-motor-driver](steps/phase-6/04d-motor-driver.md); phase-5/03 as soon as a board is there
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/05-nrf52840](steps/phase-6/05-nrf52840.md); phase-5/03 as soon as a board is there
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim-2.md
 
 ## Phases
@@ -39,7 +39,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
 | [04c-touch](steps/phase-6/04c-touch.md) | done | 5f0d369 |
-| [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | pending | |
+| [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | HASH |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
@@ -48,8 +48,8 @@ States: pending · partial · done · skipped · deferred
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
-- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 44 device models, 43 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 49 evaluation tasks (docs/evals/README.md).
+- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 45 device models, 44 twin-checked, none against hardware.
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 50 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -69,6 +69,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/04d-motor-driver — done (HASH)
+- What exists: verino-drivers `drv8830` (`drive_mv`, `faults()`; d1fbe85), models/drv8830.py (`motor_state()`: rpm, mode, amps,
+  fault), scenario check `expect: {motor: …}` (runexpect.py), `_chip_motors` (live.py), page `chipMotors`, spikes/i2c-motor
+  (7 boards), task belt-jam
+- Next step will use: spikes/i2c-motor/platformio.ini as the pattern for one more board env
+- Run: `bash scripts/scenarios.sh i2c-motor`
+- Decision: a chip that drives a motor owns the motor (`motor_state()` of its model); motor values are assumed
+- Open: TMC2209 not done; the drivers' CI still starts no jobs
+
 ### phase-6/04c-touch — done (5f0d369)
 - What exists: verino-drivers `xpt2046` (`Xpt2046::read()`, `Calibration::from`; eefb3d4), models/xpt2046.py,
   `type: point` inputs, page `bindPen`/`syncPen` (state.js), D/C pin of colour displays in the workbench (`_dc`,
@@ -85,12 +94,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh rfid`
 - Decision: two cards at once are reported, not sorted out; a UID in YAML must be quoted (`simora check` says so)
 - Open: a BlackPill session that polls the reader every 20 ms runs at about half of real time
-
-### phase-6/03c-esp32c6-workbench — done (2379be3)
-- What exists: workbench board `esp32c6` (web/templates/esp32c6.cpp), appsession.py (`check_engine`, `session_pads`,
-  `_solved_bus_pins`), pins.c modes K, A, T (`arm_keypad|arm_amux|arm_tm1637`), W5500 on the C6 (espemu.py `CS_STANDS`)
-- Tasks aquarium-heater and door-code; driver matrix has a C6 column: 37 of 39 drivers, HX711 and 74HC165 refused
-- Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern; record the C6 with `driver_evidence.py`
-- Run: `python3 checks/hwcheck_sim.py keypad tm1637 amux`
-- Open: the C6 evidence in verino-drivers is on its branch, its main needs the owner's word; Verino's examples have no C6
-  env (push to verino needs it too); motor and stepper spikes lock GPIO6, which is I2C on the C6; W5500 on the C6 has no scenario pair

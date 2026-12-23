@@ -1,5 +1,9 @@
 // ---------- devices ----------
 let devKey = "";
+const chipMotors = () => (S.hello?.parts || []).filter(p => p.motor);   // a motor behind an I2C driver chip (drv8830)
+const FAULT_BITS = [[0x10, "current limit"], [0x08, "too hot"], [0x04, "supply low"], [0x02, "short"]];
+const motorWheel = n => `<svg class="motor" viewBox="-11 -11 22 22"><circle r="9" fill="#20262e" stroke="#38414d"/><g id="gpw-${esc(n)}" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="0" y1="0" x2="0" y2="-7.5"/><line x1="0" y1="0" x2="6.5" y2="3.75"/><line x1="0" y1="0" x2="-6.5" y2="3.75"/></g></svg>`;
+const motorText = st => st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
 function buildDevices() {
   const keys = [...Object.keys(S.displays).map(k => "d:" + k), ...Object.keys(S.lcds).map(k => "c:" + k), ...Object.keys(S.tfts).map(k => "t:" + k), ...Object.keys(S.leds).map(k => "l:" + k), ...Object.keys(S.dac).map(k => "a:" + k), ...Object.keys(S.pwm).map(k => "p:" + k)];
   // buttons: watched pins the firmware has not driven (outputs send pin, pwm, ws2812 or dac messages)
@@ -7,7 +11,7 @@ function buildDevices() {
   const gparts = S.hello?.gpio_parts || [], gpins = new Set(gparts.map(g => g.pin));
   // traced pins become press buttons only when the session declares no gpio parts (those carry their own controls)
   const inputs = mode === "live" && S.vt >= 1.5 && !gparts.length ? (S.hello?.watch || []).filter(p => !S.outputs.has(p)) : [];
-  const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",") + "|" + Object.keys(S.probes).sort().join(",");
+  const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",") + "|" + chipMotors().map(p => p.name).join(",") + "|" + Object.keys(S.probes).sort().join(",");
   if (key === devKey) return; devKey = key;
   const box = $("devices"); box.innerHTML = "";
   if (gparts.length) buildGpioParts(box, gparts);
@@ -21,7 +25,13 @@ function buildDevices() {
       b.addEventListener("pointerdown", down); b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up);
     }
   }
-  if (!keys.filter(k => !gpins.has(k.slice(2))).length) { if (!inputs.length && !gparts.length) box.innerHTML = '<div class="empty">Displays, LED strips and DAC outputs appear here.</div>'; return; }
+  for (const p of chipMotors()) {
+    box.insertAdjacentHTML("beforeend", `<div class="device chipmotor"><div class="dh"><b>${esc(p.name)}</b> motor on the ${esc(p.model.toUpperCase())}<span class="badge" id="gpv-${esc(p.name)}">coast</span></div>
+      <div class="cm">${motorWheel(p.name)}<span id="cmi-${esc(p.name)}"></span></div></div>`);
+    MOTOR[p.name] = { angle: 0, rpm: 0 };
+    startMotors();
+  }
+  if (!keys.filter(k => !gpins.has(k.slice(2))).length) { if (!inputs.length && !gparts.length && !chipMotors().length) box.innerHTML = '<div class="empty">Displays, LED strips and DAC outputs appear here.</div>'; return; }
   for (const name of Object.keys(S.displays)) {
     const d = S.displays[name];
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>${esc(name)}</b> ${d.width}×${d.height} OLED<span class="badge" id="oledst-${esc(name)}">on</span></div>
@@ -63,8 +73,11 @@ function motorFrame(now) {
     m.at = now;
     const w = $("gpw-" + n); if (w) w.setAttribute("transform", `rotate(${m.angle % 360})`);
   }
-  if (Object.keys(MOTOR).length) requestAnimationFrame(motorFrame);
+  motorLoop = Object.keys(MOTOR).length > 0;
+  if (motorLoop) requestAnimationFrame(motorFrame);
 }
+let motorLoop = false;   // one loop, however often the devices are built again
+function startMotors() { if (!motorLoop) { motorLoop = true; requestAnimationFrame(motorFrame); } }
 function buildGpioParts(box, gparts) {
   const where = g => g.pins ? `${g.params?.driver ? esc(g.params.driver.toUpperCase()) + " · " : ""}${Object.values(g.pins).map(p => esc(p.replace("GPIO", "IO"))).join(" ")}` : esc(g.pin.replace("GPIO", "IO"));
   const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}" style="--ch:${chan(g.pin)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${where(g)}</div></div><div>${ctl}</div><div class="v" id="gpv-${esc(g.name)}">—</div></div>`;
@@ -171,7 +184,7 @@ function buildGpioParts(box, gparts) {
     const n = r.dataset.gpload;
     r.addEventListener("input", () => send({ t: "part", name: n, value: r.value / 100 }));
   }
-  if (Object.keys(MOTOR).length) requestAnimationFrame(motorFrame);
+  if (Object.keys(MOTOR).length) startMotors();
   for (const r of box.querySelectorAll("[data-gpntc]")) {
     const n = r.dataset.gpntc; $("gpv-" + n).textContent = "25 °C";
     r.addEventListener("input", () => put(n, +r.value, r.value + " °C"));
@@ -201,7 +214,7 @@ function paintGpioParts() {
     }
     if (g.type === "motor") {
       if (MOTOR[g.name]) MOTOR[g.name].rpm = st.rpm || 0;
-      if (v) v.textContent = st.mode === "forward" || st.mode === "reverse" ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode === "forward" ? "fwd" : "rev"}` : Math.abs(st.rpm) >= 1 ? `${Math.abs(st.rpm).toFixed(0)} rpm ${st.mode}` : st.mode;
+      if (v) v.textContent = motorText(st);
       continue;
     }
     if (g.type === "shift595" && st.bits !== undefined && st.char === undefined) {   // the LED row: QA left
@@ -276,6 +289,15 @@ function paintLcds() {
     }
   }
 }
+function paintChipMotors() {
+  for (const p of chipMotors()) {
+    const st = S.gpart[p.name], v = $("gpv-" + p.name); if (!st || !v) continue;
+    if (MOTOR[p.name]) MOTOR[p.name].rpm = st.rpm || 0;
+    v.textContent = motorText(st);
+    const f = FAULT_BITS.filter(([b]) => st.fault & b).map(([, t]) => t), i = $("cmi-" + p.name);
+    i.textContent = `${Math.abs(st.amps).toFixed(2)} A` + (f.length ? ` · fault: ${f.join(", ")}` : ""); i.classList.toggle("bad", !!f.length);
+  }
+}
 function paintTfts() {
   for (const [name, d] of Object.entries(S.tfts)) {
     const img = $("tft-" + name); if (!img || img._png === d.png) continue;
@@ -287,6 +309,7 @@ function paintDevices() {
   paintGpioParts();
   paintLcds();
   paintTfts();
+  paintChipMotors();
   for (const [name, d] of Object.entries(S.displays)) {
     const c = $("oled-" + name); if (!c) continue;
     const st = $("oledst-" + name); if (st) st.textContent = d.on ? "on" : "off";

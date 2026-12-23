@@ -81,6 +81,14 @@ class Expectations:
             if ok and ("text" in want or "backlight" in want):
                 return True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {m.text()!r}"}
             return (True, {"at_s": round(self.vt, 3), "line": f"{want['device']}: {lit} lit pixels"}) if ok else (False, None)
+        if "motor" in e:
+            want, name = e["motor"], e["motor"]["device"]
+            with self.parts[name].lock:
+                s = self.models[name].motor_state()
+            lo, hi = want.get("rpm", [float("-inf"), float("inf")])
+            if lo <= s["rpm"] <= hi and want.get("mode", s["mode"]) == s["mode"]:
+                return True, {"at_s": round(self.vt, 3), "line": f"{name}: {s['rpm']} rpm, {s['mode']}"}
+            return False, None
         if "spi" in e:
             spec = e["spi"]
             want = "T " + " ".join(f"{b:02X}" for b in spec["write"])
@@ -297,6 +305,9 @@ class Expectations:
             if "sha256" in want and m.bitmap_sha256() != want["sha256"]:
                 shown += f", picture sha256 {m.bitmap_sha256()[:16]}... (wanted {want['sha256'][:16]}...)"
             return f"{want['device']} shows: {shown}; the firmware may not have written it yet, or wrote another picture"
+        if "motor" in e:
+            s = self.models[e["motor"]["device"]].motor_state()
+            return f"{e['motor']['device']}: {s['rpm']} rpm, {s['mode']}, {s['amps']} A, fault register {s['fault']:#04x}"
         if "spi" in e:
             part = self.parts[e["spi"]["device"]]
             cycles = [l.split(" > ")[0][2:] for _, l in part.trace]

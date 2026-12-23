@@ -165,6 +165,11 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                     re.compile(e["display"]["text"])
                 except re.error as ex:
                     problems.append(f"{where}.expect.display.text: not a valid regular expression: {ex}")
+        if "motor" in e:
+            turning = [p["name"] for p in board.get("parts", []) if "motor" in specs.get(p["name"], {})]
+            if e["motor"]["device"] not in turning:
+                problems.append(f"{where}.expect.motor.device: {e['motor']['device']!r} is not a motor driver chip "
+                                f"(motor drivers: {', '.join(turning) or 'none'})")
         for kind in ("i2c", "spi"):
             if kind not in e:
                 continue

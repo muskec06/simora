@@ -25,7 +25,7 @@ PINS = {"pcf8574": PCF8574, "mcp23017": MCP23017, "mcp23s17": MCP23017, "mcp2300
 MCP = ("mcp23017", "mcp23s17", "mcp23008")
 INT_LINE = {"pcf8574": "int", "mcp23017": "inta", "mcp23s17": "inta", "mcp23008": "int",   # the model line the
             "pca9555": "int", "tca9555": "int",                                          # workbench's "int" wires
-            "xpt2046": "penirq"}                                                        # (a touch controller's too)
+            "xpt2046": "penirq", "drv8830": "faultn"}                                   # (other chips' lines too)
 DIGITAL = ("led", "relay", "buzzer", "button", "pir")   # parts a GPIO expander pin can take
 PWM = ("led", "servo", "fan")                           # parts a PCA9685 channel can take
 OSC_HZ = 25_000_000                                     # PCA9685 internal oscillator

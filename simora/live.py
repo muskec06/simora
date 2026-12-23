@@ -155,7 +155,7 @@ class LiveSession(LiveInputs, LiveChanges):
             spec = r.models[p["name"]].spec
             parts.append({"name": p["name"], "model": p["model"], "bus": p.get("bus"),
                           "inputs": spec.get("inputs", {}), "values": r.models[p["name"]].current_inputs(),
-                          "fidelity": spec.get("fidelity")})
+                          "fidelity": spec.get("fidelity"), **({"motor": True} if "motor" in spec else {})})
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
                 "vdd": self.vdd,
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
@@ -217,6 +217,8 @@ class LiveSession(LiveInputs, LiveChanges):
         wall = time.time()
         try:
             r.start()
+            self._chip_motors = {n: m for n, m in r.models.items() if hasattr(m, "motor_state")}
+            self._motors.update({n: m.motor for n, m in self._chip_motors.items()})
             self.emit(self.hello())
             self._changes()
             while not self.stop_event.is_set() and (max_s is None or r.vt < max_s - 1e-9):
