@@ -11,7 +11,7 @@ function buildBoard() {
   if (key === boardKey) return; boardKey = key;
   if (hw && headerRows(hw).header && S.hello) return buildHeaderBoard(hw, pins);
   $("board").setAttribute("viewBox", "0 0 420 300"); $("board").style.minHeight = "";
-  const plat = (S.hello?.platform || "").replace(/^stm32:/, "") || "MCU";
+  const plat = (S.hello?.platform || "").replace(/^stm32:/, "").replace(/^.*\/|\.repl$/g, "") || "MCU";
   $("platform").textContent = S.hello ? `${S.hello.engine} · ${plat}` : "";
   const parts = S.hello?.parts || [];
   const svg = $("board");
@@ -54,7 +54,7 @@ function buildBoard() {
 }
 function buildHeaderBoard(hw, watched) {   // the workbench board: its header rows, each pin lit live
   const { header, schematic } = headerRows(hw), rows = Object.values(header).slice(0, 2);
-  const plat = (S.hello?.platform || "").replace(/^stm32:/, "").replace(/^simora:/, "");
+  const plat = (S.hello?.platform || "").replace(/^stm32:/, "").replace(/^simora:/, "").replace(/^.*\/|\.repl$/g, "");
   $("platform").textContent = `${S.hello.engine} · ${plat}`;
   const P = 15, top = 46, n = Math.max(...rows.map(r => r.length)), H = top + n * P + 24, bx = 0, bw = 180, F = 10;
   const used = new Set([...watched, ...(S.hello.gpio_parts || []).map(g => g.pin)]);
@@ -67,7 +67,7 @@ function buildHeaderBoard(hw, watched) {   // the workbench board: its header ro
     <text x="${bx + bw / 2}" y="${H / 2}" text-anchor="middle" fill="#5f8a7d" font-family="IBM Plex Mono, monospace" font-size="11">${esc(plat)}</text>`;
   if (schematic) g += `<text x="${bx + bw / 2}" y="40" text-anchor="middle" fill="#7f9a90" font-family="IBM Plex Sans, sans-serif" font-size="8.5">pins by label, not by position</text>`;
   rows.forEach((list, side) => list.forEach((e, i) => {
-    const [k, lab] = headerKey(e), x = side ? bx + bw - 12 : bx + 12, y = top + i * P, gpio = /^(GPIO\d+|P[A-K]\d+)$/.test(k);
+    const [k, lab] = headerKey(e), x = side ? bx + bw - 12 : bx + 12, y = top + i * P, gpio = /^(GPIO\d+|P[A-K]\d+|P[01]\.\d+)$/.test(k);
     const on = used.has(k), name = label[k] ? ` ${label[k]}` : "";
     g += gpio ? `<g data-pin="${esc(k)}"><title>${esc(lab)} = ${esc(k)}${esc(name)}</title><circle class="pinled" cx="${x}" cy="${y}" r="${on ? 5.5 : 4}" fill="#20262e" stroke="${on ? chan(k) : "#2d4a43"}"/></g>`
               : `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1.5" fill="#0a1512" stroke="#2d4a43"/>`;
@@ -75,8 +75,9 @@ function buildHeaderBoard(hw, watched) {   // the workbench board: its header ro
     if (on && label[k]) g += `<text x="${side ? bx + bw + 8 : bx - 8}" y="${y + 3.2}" text-anchor="${side ? "start" : "end"}" fill="${chan(k)}" font-family="IBM Plex Mono, monospace" font-size="${F}">${esc(label[k])}</text>`;
   }));
   const onHeader = new Set(rows.flat().map(e => headerKey(e)[0]));
-  (hw.onboard || []).filter(o => o.part === "led").forEach((o, i) => {   // on-board LEDs (lit with their pin)
-    const k = typeof o.pin === "number" ? "GPIO" + o.pin : String(o.pin), x = bx + 24 + i * 52, y = H - 22;
+  const leds = (hw.onboard || []).filter(o => o.part === "led"), step = Math.min(52, (bw - 20) / leds.length);
+  leds.forEach((o, i) => {   // on-board LEDs (lit with their pin)
+    const k = typeof o.pin === "number" ? "GPIO" + o.pin : String(o.pin), x = bx + 18 + i * step, y = H - 22;
     if (onHeader.has(k)) return;
     g += `<g data-pin="${esc(k)}" data-active="${esc(o.active)}"><title>${esc(o.name)} on ${esc(k)}, active ${esc(o.active)}</title><rect class="pinled" x="${x - 6}" y="${y - 4}" width="12" height="8" rx="2" fill="#20262e" stroke="#3d8f7c"/></g>
       <text x="${x + 10}" y="${y + 3}" fill="#6f8a81" font-family="IBM Plex Mono, monospace" font-size="8">${esc(o.name)}</text>`;

@@ -1,0 +1,80 @@
+title: Fan speed from a knob, with a start threshold, on the nRF52840
+board: nrf52840_dk
+level: medium
+prompt: |
+  A desk fan: a potentiometer sets the speed of a PWM fan (part type fan, 25 kHz). In the lowest 10 % of the
+  knob's travel the fan is off. From there the duty goes in proportion from 30 % (at 10 % travel, so the motor
+  starts) to 100 % (at full travel). Print the duty in percent once a second.
+timeout_s: 1200
+# Speeds: duty x 3000 rpm of the fan part; at half travel the duty is 30 + 40 / 90 x 70 = 61.1 %, 1833 rpm,
+# at a fifth 30 + 10 / 90 x 70 = 37.8 %, 1133 rpm. Renode times an edge to 1 us of the 40 us period: 2.5 %, 75 rpm.
+checks:
+  - has: {type: fan}
+  - has: {type: pot}
+  - input: {type: pot, value: 0.05}
+    then: 1        # it coasts down with a time constant of 3 s; 5 % duty would keep 150 rpm
+  - spins: {type: fan}
+    dir: forward
+    rpm: [0, 100]
+    within: 8
+  - input: {type: pot, value: 0.5}
+    then: 0.5
+  - spins: {type: fan}
+    dir: forward
+    rpm: [1750, 1920]
+    within: 6
+  - input: {type: pot, value: 1}
+    then: 0.5
+  - spins: {type: fan}
+    dir: forward
+    rpm: [2900, 3000]
+    within: 6
+  - input: {type: pot, value: 0.2}
+    then: 0.5
+  - spins: {type: fan}
+    dir: forward
+    rpm: [1050, 1220]
+    within: 8
+reference:
+  parts: [{name: fan, type: fan}, {name: knob, type: pot}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::Pwm fan{pins::FAN, 25000};
+    vr::AnalogIn knob{pins::KNOB};
+    }  // namespace
+    VR_APP() {
+      vr::Every tick{200}, report{1000};
+      uint16_t duty = 0;
+      for (;;) {
+        if (tick) {
+          const uint32_t share = uint32_t(knob.read_raw().value_or(0)) * 1000u / 4095u;
+          duty = share < 100 ? 0 : uint16_t(300 + (share - 100) * 700 / 900);
+          fan.set_duty_permille(duty);
+        }
+        if (report) vr::log::info("fan %u %%", unsigned(duty / 10));
+        vr::delay_ms(5);
+      }
+    }
+# Broken: the duty is the knob's travel, with no off range and no start threshold.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::Pwm fan{pins::FAN, 25000};
+  vr::AnalogIn knob{pins::KNOB};
+  }  // namespace
+  VR_APP() {
+    vr::Every tick{200}, report{1000};
+    uint16_t duty = 0;
+    for (;;) {
+      if (tick) {
+        const uint32_t share = uint32_t(knob.read_raw().value_or(0)) * 1000u / 4095u;
+        duty = uint16_t(share);
+        fan.set_duty_permille(duty);
+      }
+      if (report) vr::log::info("fan %u %%", unsigned(duty / 10));
+      vr::delay_ms(5);
+    }
+  }

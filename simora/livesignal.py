@@ -27,6 +27,12 @@ def pwm_of(edges: list):
     return None
 
 
+def pwm_ended(edges: list, hz: float, vt: float) -> bool:
+    """The PWM of these edges stopped before vt (duty 0 or 100 %, or the unit off): no edge for two periods. Its last
+    level then holds, and no later edge would say so."""
+    return vt - edges[-1][1] > 2 / hz
+
+
 def is_ws2812(edges: list) -> bool:
     """A WS2812 data stream: every high pulse is shorter than 2 us (bits are 0.3 to 0.9 us high)."""
     highs = [b[1] - a[1] for a, b in zip(edges, edges[1:]) if a[0] == 1 and b[0] == 0]

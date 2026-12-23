@@ -7,12 +7,15 @@ from .appboards import BOARDS
 
 
 def pin_id(pin: str) -> int:
-    """Verino's PinId: the GPIO number on ESP, port * 16 + pin on STM32 (PC13 = 45)."""
+    """Verino's PinId: the GPIO number on ESP, port * 16 + pin on STM32 (PC13 = 45), port * 32 + pin on nRF52
+    (P1.01 = 33)."""
     if pin.startswith("GPIO"):
         return int(pin[4:])
     if re.fullmatch(r"P[A-K]\d{1,2}", pin):
         return (ord(pin[1]) - ord("A")) * 16 + int(pin[2:])
-    raise ValueError(f"pin {pin!r}: GPIO<n> or P<port><n>")
+    if m := re.fullmatch(r"P([01])\.(\d{1,2})", pin):
+        return int(m.group(1)) * 32 + int(m.group(2))
+    raise ValueError(f"pin {pin!r}: GPIO<n>, P<port><n> or P<port>.<n>")
 
 
 def resolve_parts(board_id: str, parts: list) -> dict:

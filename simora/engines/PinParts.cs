@@ -318,6 +318,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 throw new ArgumentException("no peripheral " + port);
             }
             var bus = (IBusPeripheral)per;
+            if(per.GetType().Name == "NRF52840_GPIO")
+            {
+                WatchNrf(i, bus, port == "gpio1" ? 0x50000300UL : 0x50000000UL, pin);
+                return;
+            }
             var f1 = per.GetType().Name == "STM32F1GPIOPort";
             var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
             pins[i].PortPin = pin;
@@ -362,6 +367,50 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     }
                     Update(i);
                 }
+            });
+        }
+
+        // nRF52840 (Product Specification v1.1, 6.9): DIR (0x514), DIRSET, DIRCLR and PIN_CNF[n] (0x700 + 4 n: bit 0 DIR,
+        // bits 8..10 DRIVE, 6 and 7 leave the high side open). IN is 0x510.
+        private void WatchNrf(int i, IBusPeripheral bus, ulong b, int pin)
+        {
+            var gpio = (Antmicro.Renode.Peripherals.GPIOPort.NRF52840_GPIO)bus;
+            var at = b + 0x510 - machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
+            pins[i].PortPin = pin;
+            pins[i].Output = 0;
+            Port port_;
+            if(!ports.TryGetValue(bus, out port_))
+            {
+                ports[bus] = port_ = new Port();
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(bus, (value, offset) => (ulong)offset == at ? Idr(port_, value) : value);
+            }
+            port_.Inputs.Add(i);
+            // The port keeps an OUT bit written while the pin is an input to itself, and applies it when DIR turns.
+            var kept = gpio.Pins[pin].GetType().GetField("bufferedOutputValue", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Action<int> turn = output =>
+            {
+                if(output == 1 && pins[i].Output != 1)
+                {
+                    pins[i].Odr = (bool)kept.GetValue(gpio.Pins[pin]) ? 1 : 0;
+                }
+                pins[i].Output = output;
+                Update(i);
+            };
+            Action<ulong, Action<uint>> on = (offset, act) =>
+                machine.SystemBus.AddWatchpointHook(b + offset, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+                {
+                    lock(sync)
+                    {
+                        act((uint)value);
+                    }
+                });
+            on(0x514, value => turn((int)(value >> pin & 1)));
+            on(0x518, value => { if((value >> pin & 1) != 0) { turn(1); } });
+            on(0x51C, value => { if((value >> pin & 1) != 0) { turn(0); } });
+            on(0x700 + 4 * (ulong)pin, value =>
+            {
+                port_.Otyper = (value >> 8 & 7) >= 6 ? port_.Otyper | (1u << pin) : port_.Otyper & ~(1u << pin);
+                turn((int)(value & 1));
             });
         }
 

@@ -1,0 +1,16 @@
+# Twin that must FAIL at step 4 (the reading is -10.06, never -10.25).
+# DS18B20 on P0.04 (1-Wire). Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-gpio-ds18b20
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: P0.04, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ROM 285a1c4e00000057', within: 3s}           # the model's ROM, CRC included
+  - expect: {uart: 'DS18B20 23.50', within: 3s}
+  - set: {probe: {temperature_c: -10.0625}}
+  - expect: {uart: 'DS18B20 -10.25', within: 3s}

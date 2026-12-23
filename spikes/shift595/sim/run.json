@@ -1,6 +1,6 @@
 {
  "board": "esp32c3",
- "also": ["esp32c6"],
+ "also": ["esp32c6", "nrf52840_dk"],
  "app_file": "spikes/shift595/src/app.cpp",
  "parts": [{"name": "digit", "type": "shift595", "params": {"drives": "sevenseg"}}],
  "actions": [{"wait": 13}]

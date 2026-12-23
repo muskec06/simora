@@ -221,6 +221,37 @@ def test_industrial_bus_messages_reach_the_session():
     assert calls[3][0] == "emit" and "bad message" in calls[3][1]["error"]
 
 
+def test_an_active_low_led_is_off_until_the_firmware_drives_its_pin():
+    s, _ = _capture_session(("P0.13", "P0.14", "P0.15"))
+    outputs = {"P0.13"}
+    s.run.engine.driven = lambda names: outputs & set(names)
+    s.run.pin_level = dict.fromkeys(s.run.watch, 0)
+    s._floating = {"P0.13", "P0.14", "P0.15"}
+    first = [(p, 0, 0.0, None) for p in s.run.watch]            # what Renode's ports report at the start
+    assert s._driven_events(s.run, first) == [("P0.13", 0, 1.0, None)]     # an output held low: lit, without an edge
+    edge = ("P0.14", 1, 1.1, 0)
+    assert s._driven_events(s.run, [edge]) == [edge] and s._floating == {"P0.15"}
+
+
+def test_the_ports_tell_which_pins_are_driven():
+    from simora.engines.renode import Renode
+    e = object.__new__(Renode)
+    regs = {"sysbus.gpio0 ReadDoubleWord 0x14": 1 << 13, "sysbus.gpioPortC ReadDoubleWord 0x0": 1 << 26 | 3 << 24,
+            "sysbus.gpioPortC ReadDoubleWord 0x4": 2 << 20}
+    e.cmd = lambda line: f"0x{regs[line]:08X}\n"
+    assert e.driven(["P0.13", "P0.14", "PC13", "PC12"]) == {"P0.13", "PC13"}     # PC12 is analog
+    e.family = "f1"
+    assert e.driven(["PC13", "PC12"]) == {"PC13"}
+
+
+def test_a_pwm_that_stops_within_a_slice_ends():
+    from simora.livesignal import pwm_ended, pwm_of
+    edges = [(1 - i % 2, i * 0.0005) for i in range(20)] + [(1, 0.010)]     # 1 kHz, then high for good
+    p = pwm_of(edges)
+    assert p == (50.0, 1000.0)
+    assert not pwm_ended(edges, p[1], 0.011) and pwm_ended(edges, p[1], 0.050)
+
+
 def _capture_session(watch=("PB10", "PB6")):
     import queue
     from simora.live import LiveSession

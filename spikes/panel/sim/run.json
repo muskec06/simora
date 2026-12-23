@@ -1,6 +1,6 @@
 {
  "board": "blackpill",
- "also": ["esp32c6"],
+ "also": ["esp32c6", "nrf52840_dk"],
  "app_file": "spikes/panel/src/app.cpp",
  "parts": [
   {

@@ -1,6 +1,6 @@
 {
  "board": "esp32c3",
- "also": ["esp32", "blackpill", "nucleo_g071rb", "bluepill_f103c8"],
+ "also": ["esp32", "blackpill", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk"],
  "app_file": "spikes/shift165/src/app.cpp",
  "parts": [{"name": "keys", "type": "shift165"}],
  "actions": [{"wait": 1}, {"part_input": {"part": "keys", "input": "a", "value": 1}}, {"wait": 0.5},

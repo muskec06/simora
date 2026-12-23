@@ -259,6 +259,41 @@ def test_esp32c6_session_names_the_pads_of_each_bus(tmp_path):
             check_engine("esp32c3", {"src/app.cpp": text}, none)
 
 
+def test_pin_ids_of_each_chip_family():
+    from simora.appparts import pin_id
+    assert [pin_id(p) for p in ("GPIO7", "PC13", "P0.13", "P1.01")] == [7, 2 * 16 + 13, 13, 32 + 1]
+    with pytest.raises(ValueError, match="P<port>.<n>"):
+        pin_id("P2.01")
+
+
+@pytest.mark.verino
+def test_nrf52840_session(tmp_path):
+    from simora.app import bus_pins, bus_taken, resolve_parts
+    from simora.appsession import check_engine
+    from simora.check import check
+    app = {"src/app.cpp": "#include <verino_modbus.h>\nvr::Uart uart{pins::UART_RS485, 9600}; pins::RS485_DE; vr::modbus::Master m{bus};"}
+    w = resolve_parts("nrf52840_dk", [{"name": "env", "model": "bme280", "address": 0x76}, {"name": "eth", "model": "w5500"},
+                                      {"name": "knob", "type": "pot"}, {"name": "lamp", "type": "led", "pin": "P1.01"}])
+    pin = {g["name"]: g["pin"] for g in w["gpio"]}
+    assert pin["lamp"] == "P1.01" and pin["knob"].startswith("P0.") and pin["led1"] == "P0.13"
+    assert "constexpr vr::PinId LAMP = 33;" in w["pins_h"] and "I2C_SDA = 26;" in w["pins_h"] and "SPI_PORT = 2;" in w["pins_h"]
+    taken = bus_taken("nrf52840_dk", w, app)
+    lines = bus_pins("nrf52840_dk", app, dict(taken))
+    nums = [int(n) for n in re.findall(r"\d+", "".join(line.split("//")[0].split("{")[-1].split("=")[-1] for line in lines))]
+    assert nums[0] == 1 and not set(nums[1:]) & set(taken)      # UARTE1, on pins nobody uses
+    (tmp_path / "fw.elf").write_bytes(b"")
+    f = session_file("nrf52840_dk", w["bus"], tmp_path / "fw.elf", tmp_path, w["gpio"])
+    assert not check(f)[2]
+    check_engine("nrf52840_dk", {"src/app.cpp": "vr::net::x"}, w)   # a W5500 carries the network
+    none = resolve_parts("nrf52840_dk", [])
+    for text, why in (("vr::net::x", "no Wi-Fi"), ("vr::ble::x", "BLE"), ("vr::Counter c{4};", "Counter"),
+                      ("vr::AnalogStream s;", "AnalogStream")):
+        with pytest.raises(ValueError, match=why):
+            check_engine("nrf52840_dk", {"src/app.cpp": text}, none)
+    with pytest.raises(ValueError, match="console"):
+        resolve_parts("nrf52840_dk", [{"name": "lamp", "type": "led", "pin": "P0.06"}])
+
+
 def test_esp32c6_without_the_emulator_says_so_before_a_build(tmp_path, monkeypatch):
     import asyncio
 

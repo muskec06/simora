@@ -135,6 +135,8 @@ class LiveSession(LiveInputs, LiveChanges):
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
         self._pwm_sent = {}
+        self._floating = {g["pin"] for g in self.gpio.values() if g["type"] in ("led", "relay")
+                          and (g.get("params") or {}).get("active") == "low"}
         self._pwm_n = 0
         self._leds = {}          # pin -> last WS2812 colours sent
         self._slice_t0 = 0.0

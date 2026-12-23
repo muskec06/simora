@@ -2,7 +2,7 @@
 """What a live session reports after each slice: pins, parts, displays, traffic (a part of live.LiveSession)."""
 import base64
 import hashlib
-from .livesignal import CAPTURE_MAX_EDGES, EDGES_AS_PWM, is_ws2812, pack_rows, pwm_of, ws2812_frame
+from .livesignal import CAPTURE_MAX_EDGES, EDGES_AS_PWM, is_ws2812, pack_rows, pwm_ended, pwm_of, ws2812_frame
 
 
 class LiveChanges:
@@ -112,6 +112,19 @@ class LiveChanges:
                    **({"analog": analog} if analog else {}), **({"dac": dac} if dac else {}),
                    **({"summarized": summarized} if summarized else {})})
 
+    _floating = set()   # pins of active-low parts that the firmware does not drive yet (set at the start)
+
+    def _driven_events(self, r, events: list) -> list:
+        """The slice's pin events without the level 0 that Renode's ports report at the start: an active-low LED on a pin
+        that is still an input is off. A pin that becomes an output counts from then on, with an edge or without."""
+        if not self._floating or not hasattr(r.engine, "driven"):   # QEMU reports only what the firmware drives
+            return events
+        events = [e for e in events if e[0] not in self._floating or e[3] is not None]
+        moved = {e[0] for e in events} & self._floating
+        driven = r.engine.driven(self._floating - moved)
+        self._floating = self._floating - moved - driven
+        return events + [(p, r.pin_level.get(p, 0), r.vt, None) for p in sorted(driven)]
+
     # --- state after a slice ---
     def _changes(self):
         r = self.run
@@ -154,7 +167,7 @@ class LiveChanges:
         if self._capture and r.vt >= self._capture["t1"] - 1e-9:
             self._send_capture()
         by_pin = {}
-        new_events = r.pin_events[self._pin_n:]
+        new_events = self._driven_events(r, r.pin_events[self._pin_n:])
         for pin, level, at, prev in new_events:
             # a steady level after a PWM summary ends the PWM even when the traced level did not change
             if prev is None or prev != level or (pin in self._pwm_sent and pin not in by_pin):
@@ -184,6 +197,8 @@ class LiveChanges:
                     self.emit({"t": "ws2812", "vt": vt, "pin": pin, "leds": leds})
                 continue
             p = pwm_of(edges) if len(edges) > EDGES_AS_PWM else None
+            if p and pwm_ended(edges, p[1], r.vt):
+                p, edges = None, edges[-1:]
             if p:
                 if self._pwm_sent.get(pin) != p:   # only when duty or frequency changed
                     self._pwm_sent[pin] = p

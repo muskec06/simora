@@ -1,6 +1,6 @@
 {
  "board": "esp32c3",
- "also": ["esp32c6"],
+ "also": ["esp32c6", "nrf52840_dk"],
  "app_file": "spikes/amux/src/app.cpp",
  "parts": [{"name": "mux", "type": "amux16"}],
  "actions": [{"part_input": {"part": "mux", "input": "c0", "value": 0.3}},

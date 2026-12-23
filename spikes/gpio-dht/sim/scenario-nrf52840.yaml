@@ -1,0 +1,16 @@
+# DHT22 on P0.04, DHT11 on P0.05 (single wire, pull-up). Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-gpio-dht
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: room, model: dht22, bus: pin, pin: P0.04, set: {temperature_c: 23.4, humidity_pct: 45.6}}
+    - {name: shed, model: dht11, bus: pin, pin: P0.05, set: {temperature_c: 19.0, humidity_pct: 61.0}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 11s
+steps:
+  - expect: {uart: 'DHT22 23.4 45.6', within: 4s}
+  - expect: {uart: 'DHT11 19.0 61.0', within: 1s, new: false}
+  - set: {room: {temperature_c: -12.5, humidity_pct: 81.0}}
+  - expect: {uart: 'DHT22 -12.5 81.0', within: 5s}   # the read after the next: it carries what the sensor measured at the previous read

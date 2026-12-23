@@ -1,0 +1,15 @@
+# Twin that must FAIL at step 3 (12.5 cm never reads 13.5).
+# HC-SR04: trigger P0.04, echo P0.05. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-gpio-sonar
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: sonar, model: hcsr04, bus: pin, pins: {trig: P0.04, echo: P0.05}, set: {distance_cm: 150}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'SONAR 150.0', within: 2s}
+  - set: {sonar: {distance_cm: 12.5}}
+  - expect: {uart: 'SONAR 13.5', within: 1s}

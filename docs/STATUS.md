@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md); phase-5/03 as soon as a board is there
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/05f-nrf52840-drivers](steps/phase-6/05f-nrf52840-drivers.md); phase-5/03 as soon as a board is there
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim-3.md
 
 ## Phases
@@ -44,16 +44,17 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
 | [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | done | d833526 |
 | [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) (05d split) | done | 53ef380 |
-| [05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md) | pending | |
+| [05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md) | done | HASH |
+| [05f-nrf52840-drivers](steps/phase-6/05f-nrf52840-drivers.md) (05e split) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
-- Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
+- Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 45 device models, 44 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 50 evaluation tasks (docs/evals/README.md).
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 51 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -63,7 +64,7 @@ States: pending · partial · done · skipped · deferred
 | --- | --- |
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
-| verino branch `claude/nrf52840-backend` (ADC and PWM, 05d) into its main | owner's word |
+| verino branch `claude/nrf52840-backend` (pin solver, board data, W5500; 05e) into its main | owner's word |
 | QEMU bug reports in docs/upstream/ | owner files them |
 | S2-04 prices, S3-06 accounts, S3-07 launch, T-007 name check | owner: publishing decision |
 
@@ -73,6 +74,14 @@ States: pending · partial · done · skipped · deferred
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-6/05e-nrf52840-workbench — done (HASH)
+- What exists: board `nrf52840_dk` (appboards.py), template, evals/fan-knob, `WatchNrf` (PinParts.cs), `Renode.driven`,
+  `pwm_ended` (livesignal.py); on verino's branch `claude/nrf52840-backend`: tools/pins_nrf52.py, board data, W5500
+- Next step will use: `checks/hwcheck_sim.py --board nrf52840_dk <example>`; the `l476` scenario pairs as the pattern
+- Run: `python3 -m simora eval --selftest --tasks fan-knob`
+- Open: the board needs verino's branch (pin solver, board data) in its main; the full scenario set was not run
+- Decision: active-low LEDs show off until the firmware drives their pin, on every Renode board
 
 ### phase-6/05d-nrf52840-analog — done (53ef380)
 - What exists: simora/engines/NrfAnalog.cs (`SimoraNrfSaadc` as `adc1`, `SimoraNrfPwm` as `pwm0`..`pwm3`), `NRF52_AIN` (renode.py),
@@ -87,11 +96,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: environment `nrf52840_dk`, console `uart0`, TIMER4 and RTC2 taken by Verino, `NRF52840_UNITS` for new models
 - Run: in verino/examples/weather `pio run -e nrf52840_dk`, then `python3 -m simora run ../verino/examples/weather/sim/scenario-nrf52840.yaml`
 - Open: verino's CI starts no jobs (billing); receive overrun and PPI not measured
-
-### phase-6/05b-nrf52840-models — done (ff08cc9)
-- What exists: simora/engines/NrfSerial.cs (`SimoraNrfSerial`: TWI, TWIM, SPI, SPIM by ENABLE), NrfPower.cs (`SimoraNrfPower`,
-  `SimoraNrfNvmc`, `SimoraNrfInfo`), `NRF52840_UNITS` (renode.py)
-- Next step will use: buses `i2c0`, `i2c1`, `spi0`..`spi3`; TWIM buffers must be in RAM, START only after STOPPED
-- Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
-- Open: flash writes are not checked (WEN, AND); PPI and UART reception not measured; whether STM32 pins keep an outside
-  level over a chip reset (docs/lessons.md) is not checked

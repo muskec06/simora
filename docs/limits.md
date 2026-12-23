@@ -9,7 +9,9 @@ result looks wrong; not at session start.
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
   up to 1 ms late; services on UART1 only; no CAN or radio, network only through a W5500; with several parts on one SPI
   bus the firmware must drive chip select as a GPIO. The W5500 example is run by hand, no scenario pair holds it yet.
-- Renode: fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
+- nRF52840: no BLE, USB, QSPI, NFC; `vr::Counter`, `vr::Encoder`, `vr::AnalogStream` are not in Verino's nRF52 backend yet: the
+  workbench says so before a build. One serial service, on UART1.
+- Renode: times pin edges to 1 us, so the duty of a 25 kHz PWM is off by up to 2.5 %; fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
 - Keypads model no bounce or ghosting; the multiplexed display does not judge flicker (it reports the refresh
   rate); the 74HC595 does

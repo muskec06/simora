@@ -626,3 +626,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Firmware that polls a register for tens of milliseconds costs 10 to 20 s of host time (the 85 ms page erase). The chip
   halts the CPU there: halting it in the model is right and fast.
 - When a probe's line fails, the scenario stops driving pins, so later lines fail too: look at the first gap only.
+- Pin parts and nRF52840: Renode's GPIO port tells a listener nothing when a pin turns to input; the part module must watch
+  DIR, DIRSET, DIRCLR and PIN_CNF. Without it the analog multiplexer reads its select lines as 0 and always gives channel 0.
+- The live session sends a fast PWM as one duty per slice. A PWM that stopped inside a slice left its last duty standing
+  (a fan ran on at 60 % after duty 0): `pwm_ended` (livesignal.py) now closes it. This was so on every Renode board.
+- Renode's ports report level 0 for every watched pin at the start, before the firmware does anything: active-low LEDs looked
+  lit. `Renode.driven` asks the port registers which pins are outputs; until then the live session holds these pins back.

@@ -81,3 +81,11 @@
 - Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
 - Decision: T-024 (units with DMA)
 - Open: UART reception and PPI not measured; the spike is not in scripts/scenarios.sh (no PlatformIO project)
+
+### phase-6/05b-nrf52840-models — done (ff08cc9)
+- What exists: simora/engines/NrfSerial.cs (`SimoraNrfSerial`: TWI, TWIM, SPI, SPIM by ENABLE), NrfPower.cs (`SimoraNrfPower`,
+  `SimoraNrfNvmc`, `SimoraNrfInfo`), `NRF52840_UNITS` (renode.py)
+- Next step will use: buses `i2c0`, `i2c1`, `spi0`..`spi3`; TWIM buffers must be in RAM, START only after STOPPED
+- Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
+- Open: flash writes are not checked (WEN, AND); PPI and UART reception not measured; whether STM32 pins keep an outside
+  level over a chip reset (docs/lessons.md) is not checked

@@ -664,6 +664,29 @@ class Renode:
         port, n = parse(name, "renode")
         self.cmd(f"sysbus.{gpio_ref(port)} OnGPIO {n} {'true' if level else 'false'}")
 
+    def driven(self, names) -> set:
+        """Those of the pins that the firmware has made outputs (GPIO, PWM or another unit), from the port's registers."""
+        from ..pins import parse
+        out, regs = set(), {}
+
+        def reg(port, offset):
+            if (port, offset) not in regs:
+                regs[port, offset] = int(re.search(r"0x[0-9A-Fa-f]+", self.cmd(f"sysbus.{gpio_ref(port)} ReadDoubleWord {offset:#x}")).group(), 16)
+            return regs[port, offset]
+        for name in names:
+            port, n = parse(name, "renode")
+            if port.startswith("nrf"):                              # DIR
+                on = reg(port, 0x14) >> n & 1
+            elif port.startswith("rt"):                             # GDIR; a pad of another unit is not seen here
+                on = reg(port, 0x4) >> n & 1
+            elif getattr(self, "family", "") == "f1":               # CRL, CRH: MODE
+                on = reg(port, 4 * (n // 8)) >> 4 * (n % 8) & 3
+            else:                                                   # MODER: output or alternate function
+                on = (reg(port, 0) >> 2 * n & 3) in (1, 2)
+            if on:
+                out.add(name)
+        return out
+
     def read_gpio(self) -> list:
         """New output changes since the last call: (pin, level, seconds)."""
         if not self.watch or not self._gpio_path.exists():
@@ -864,6 +887,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         # Simora's serial units (UART, I2C and SPI, with and without DMA), POWER with CLOCK, flash controller, FICR and UICR
         text = re.sub(r"(?m)^(uart[01]|twi[01]|spi2|clock): .*\n(?:[ \t]+\S.*\n)*", "", text)
         text += NRF52840_UNITS
+        text = re.sub(r"(?m)^(nvic: .*\n)(?!\s+systickFrequency)", r"\g<1>    systickFrequency: 64000000\n", text)   # the CPU clock
     if name == "stm32f103.repl":
         # The platform downloads an SVD file at start-up (no network here) and only tags RCC_CR: Simora's RCC
         # and IWDG instead, the two SPI units it leaves out (the F4 SPI model: the F1 SPI has the same registers)

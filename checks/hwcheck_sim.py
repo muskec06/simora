@@ -11,6 +11,7 @@ run.json names further workbench boards: both files run there too, on the pins t
 
     python checks/hwcheck_sim.py [spike ...]      # default: every spike with both files
     python checks/hwcheck_sim.py --record tm1637  # also write it as `sim` evidence of the checklist's drivers
+    python checks/hwcheck_sim.py --board nrf52840_dk [spike ...]   # only this board (where run.json names it)
 """
 import importlib.util
 import json
@@ -103,10 +104,17 @@ def one(hw, out: Path, name: str, board: str, run_file: str, should_pass: bool) 
 def main():
     hw = hwcheck_module()
     args = [a for a in sys.argv[1:] if a != "--record"]
+    only = None
+    if "--board" in args:
+        i = args.index("--board")
+        only = args[i + 1]
+        del args[i:i + 2]
     names = args or sorted(p.parent.name for p in ROOT.glob("spikes/*/hwcheck.yaml")
                                    if (p.parent / "sim" / "run.json").exists())
     out = Path(tempfile.mkdtemp(prefix="simora-hwcheck-"))
-    jobs = [j for n in names for j in jobs_of(n)]
+    jobs = [j for n in names for j in jobs_of(n) if only in (None, j[1])]
+    if not jobs:
+        sys.exit(f"nothing to run: no checklist names {only or names}")
     good = {}
     with ThreadPoolExecutor(3) as pool:
         for j, (label, ok, lines) in zip(jobs, pool.map(lambda j: one(hw, out, *j), jobs)):
