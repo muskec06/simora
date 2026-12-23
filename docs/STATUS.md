@@ -39,7 +39,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
 | [04c-touch](steps/phase-6/04c-touch.md) | done | 5f0d369 |
-| [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | HASH |
+| [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
@@ -69,7 +69,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/04d-motor-driver — done (HASH)
+### phase-6/04d-motor-driver — done (dfe4b60)
 - What exists: verino-drivers `drv8830` (`drive_mv`, `faults()`; d1fbe85), models/drv8830.py (`motor_state()`: rpm, mode, amps,
   fault), scenario check `expect: {motor: …}` (runexpect.py), `_chip_motors` (live.py), page `chipMotors`, spikes/i2c-motor
   (7 boards), task belt-jam
