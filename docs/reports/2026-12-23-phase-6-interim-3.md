@@ -11,7 +11,7 @@ firmware should use. Simora needs about 1,500 lines of models for parity, 850 of
 | 6/04b RFID | 3635f16 | MFRC522 driver and model with cards, a card control in the workbench |
 | 6/04c touch | 5f0d369 | XPT2046 driver and model; a press on the simulated display reaches the firmware |
 | 6/04d motor driver | dfe4b60 | DRV8830 driver and model with a motor behind it; scenarios can check a motor's speed |
-| 6/05a nRF52840 gaps | HASH | register-level probe with a failing twin, gap list with sizes |
+| 6/05a nRF52840 gaps | f88a96f | register-level probe with a failing twin, gap list with sizes |
 
 ## Measurements
 | Metric | Value | Previous |

@@ -40,7 +40,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
 | [04c-touch](steps/phase-6/04c-touch.md) | done | 5f0d369 |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
-| [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | HASH |
+| [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | f88a96f |
 | [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | pending | |
 | [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | pending | needs a push to verino |
 | [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) | pending | |
@@ -72,7 +72,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/05a-nrf52840-gaps — done (HASH)
+### phase-6/05a-nrf52840-gaps — done (f88a96f)
 - What exists: docs/nrf52840.md (works, missing, sizes), spikes/nrf52840 (build.sh, main.c, scenario pair), pins `P0.13`
   (pins.py), nrf52840.repl in `platform_copy` (renode.py)
 - Next step will use: `platform_copy` to put Simora's models in; simora/engines/ImxrtLpi2c.cs as the pattern for TWIM
