@@ -70,22 +70,21 @@ States: pending · partial · done · skipped · deferred
 ## Handoff notes (last 3)
 
 ### phase-6/04c-touch — done (5f0d369)
-- What exists: verino-drivers `xpt2046` (`Xpt2046::read()`, `Calibration::from`; branch only, eefb3d4), models/xpt2046.py,
+- What exists: verino-drivers `xpt2046` (`Xpt2046::read()`, `Calibration::from`; eefb3d4), models/xpt2046.py,
   `type: point` inputs, page `bindPen`/`syncPen` (state.js), D/C pin of colour displays in the workbench (`_dc`,
   appparts.py), task check `pixel`, spikes/touch (7 boards), task touch-lamp
 - Next step will use: spikes/touch as the pattern; simora/motors.py for a motor behind a driver chip
 - Run: `bash scripts/scenarios.sh touch`
 - Decision: the pen is given in percent of the screen, so it fits any display; the panel's plate values are assumed
-- Open: Simora's main waits for the drivers' merge, as for 04b
+- Open: the CI of verino-drivers starts no jobs (since 2026-12-05 at least): its checks run only by hand
 
 ### phase-6/04b-rfid — done (3635f16)
-- What exists: verino-drivers `mfrc522` (`Mfrc522::read(Find)`, `result()`; branch only, 0c6549c), models/mfrc522.py
+- What exists: verino-drivers `mfrc522` (`Mfrc522::read(Find)`, `result()`; 0c6549c), models/mfrc522.py
   (`Card`), text inputs (`model.input_value`, `type: uid`), page control `cardRow`, spikes/rfid (7 boards), task card-access
 - Next step will use: models/mfrc522.yaml and spikes/rfid as the pattern; `lines:` of a model for an interrupt pin
 - Run: `bash scripts/scenarios.sh rfid`
 - Decision: two cards at once are reported, not sorted out; a UID in YAML must be quoted (`simora check` says so)
-- Open: this commit needs verino-drivers with mfrc522 (buildbase links it), so Simora's main waits for the owner's word on
-  the drivers' merge; a BlackPill session that polls the reader every 20 ms runs at about half of real time
+- Open: a BlackPill session that polls the reader every 20 ms runs at about half of real time
 
 ### phase-6/03c-esp32c6-workbench — done (2379be3)
 - What exists: workbench board `esp32c6` (web/templates/esp32c6.cpp), appsession.py (`check_engine`, `session_pads`,
