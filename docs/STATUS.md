@@ -66,7 +66,6 @@ States: pending · partial · done · skipped · deferred
 | --- | --- |
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
-| verino `claude/stm32c0` (06b: the `nucleo_c071rb` environments need it) into its main | owner's word |
 | QEMU bug reports in docs/upstream/ | owner files them |
 | S2-04 prices, S3-06 accounts, S3-07 launch, T-007 name check | owner: publishing decision |
 
@@ -79,14 +78,14 @@ States: pending · partial · done · skipped · deferred
 
 ### phase-6/06b-stm32c0 — done (8721152)
 - What exists: rules `c0` (stm32gen.py), `c0: true` on `SimoraStm32G0Rcc`, ADC layout `c0`, `C0_ADC` (renode.py), board `nucleo_c071rb`;
-  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; Verino branch `claude/stm32c0` (d89d736) with six example pairs
+  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; on Verino's main (d89d736) with six example pairs
 - Next step will use: `BOARDS` and `BOARD_PINS` (appboards.py) as for `nrf52840_dk`, for the RT1064
 - Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
-- Open: merge `claude/stm32c0` before the next full scenario run (Actions uses Verino's main); no RTC, no driver evidence on the C0
+- Open: no RTC, no driver evidence on the C0
 
 ### phase-6/06a-stm32g4 — done (968cc07)
 - What exists: rules `g4` (stm32gen.py), `g4: true` on `SimoraStm32L4Rcc`, ADC layout `g4`, `G4_ADC` (renode.py), board `nucleo_g474re`;
-  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; Verino branch `claude/stm32g4` (36bd49a) with six example pairs
+  pairs i2c-air, spi-thermo, pwm-hz, settings-stress; on Verino's main (36bd49a) with six example pairs
 - Next step will use: `python -m simora.stm32gen --import STM32C071RB.json`, Verino commit 36bd49a as the pattern
 - Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
 - Decision: step 06 split into 06a, 06b (C0) and 06c (RT1064 on the workbench)
