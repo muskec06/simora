@@ -18,10 +18,40 @@ BLE and sleep on the C6 and device models over TCP; it has not been run here, an
   and voltages at a named nanosecond: Simora's models could answer it (T-004).
 - `TimeClaim`/`TimeGrant`: the chip runs only as far as granted; with a network attached a run is not repeatable.
 - C6 table: I2C, SPI, ADC, LEDC, RMT, PCNT, TWAI, Wi-Fi, BLE and sleep "work". It also lists the S3, C5, H2 and P4.
-- The binary's own licence is not stated in the repository; the release archive has to be looked at.
-- The binary did not download here: release files are closed to the session (403), only git reads are served.
+- The binary did not download here (release files are closed to the session, 403); the owner uploaded release 1.6.0.
 
-**Left:** the same firmware on both; the decision.
+**Run 2026-12-23: esp-emulator 1.6.0** (archive checked against SHA256SUMS), Simora's own strict models on its socket
+
+One Verino firmware (IDF 6.1): PWM, SHT4x and 24LC256 on I2C, W25Q32 on SPI, WS2812, input interrupt, ADC, a busy loop.
+No engine has been compared with a real C6.
+
+| | esp-emu, C6 | esp-emu, C3 | Simora's QEMU, C3 | QEMU 20261109, C6 |
+| --- | --- | --- | --- | --- |
+| Reaches `VR_APP` | yes | yes | yes | no, still in start-up after 45 s |
+| SHT4x: early read refused, then 23.5 C | yes | yes | yes | - |
+| 24LC256: 100 bytes, three refused write cycles | 18.5 ms | 18.6 ms | 16.0 ms | - |
+| W25Q32 JEDEC ID, chip select as plain GPIO | EF 40 16 | EF 40 16 | EF 40 16 | - |
+| LEDC 1 kHz, 25 % | 1000 / 250 us | not looked at | not looked at | - |
+| RMT: WS2812 edges | 300 / 900 ns | not looked at | not looked at | - |
+| ADC, 1500 mV on the pin | 1497 mV | 1500 mV | not set | - |
+| Two falling edges 50 us apart | 2 interrupts | 2 | not driven | - |
+| 1 000 000 turns of a loop | 31.4 ms | 31.4 ms | 163 ms | - |
+| Host time for 1 s virtual, core busy | 1.4 s | 1.7 s | 1.1 s | - |
+
+- Time: with `TimeClaim` the chip stops exactly on each grant (400 grants of 10 ms, 0 ns off). Two runs gave the same
+  trace byte for byte; grants of 1, 10 and 50 ms gave the same serial output.
+- It does not wait for a consumer: 65 to 85 ms of firmware ran before ours was accepted. Pulling EN low and up on
+  attach gives a clean power-on at 0 ns; what came before has to be thrown away.
+- An SPI claim must name the clock pad when the firmware drives chip select itself (Verino does). A send and the read
+  after it are two requests, so the model's select has to follow the pad.
+- It updates itself in the background unless `--config` names a file with `{"autoupdate": false}`.
+- Licence: the archive holds the binary alone and no licence text; the repository says Apache-2.0 but has no source.
+
+**Recommendation:** esp-emulator for the C6 and later chips (C5, H2, P4), as a separate process the user installs, never
+shipped by Simora; QEMU stays for the ESP32, S3 and C3. QEMU for the C6 would need about 1100 lines of patches carried
+over and six devices written.
+
+**Left:** the owner's yes to a closed engine; then the line in DECISIONS.md.
 
 **To do**
 - Same firmware on both: boot, UART, GPIO, I2C, SPI, ADC, LEDC, RMT, virtual time, stop and set, speed.

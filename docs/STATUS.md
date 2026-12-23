@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/04b-rfid](steps/phase-6/04b-rfid.md); 6/02 goes on when the owner has put the esp-emu file in (see "Waiting"); phase-5/03 as soon as a board is there
+**Next step:** [phase-6/04b-rfid](steps/phase-6/04b-rfid.md); [6/03](steps/phase-6/03-esp32c6.md) once the owner agrees to esp-emulator (6/02); phase-5/03 as soon as a board is there
 **Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim.md
 
@@ -32,7 +32,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
-| [02-c6-engine](steps/phase-6/02-c6-engine.md) | partial | waits for the esp-emu binary |
+| [02-c6-engine](steps/phase-6/02-c6-engine.md) | partial | measured; waits for the owner's yes |
 | [03-esp32c6](steps/phase-6/03-esp32c6.md) | pending | |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | pending | |
@@ -55,7 +55,7 @@ States: pending · partial · done · skipped · deferred
 
 | Item | Waits for |
 | --- | --- |
-| 6/02: `esp-emu-<version>-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS` (github.com/espressif/esp-emulator, releases) | owner uploads them; remind after 6/04 |
+| 6/02: esp-emulator (closed binary) as the engine of the C6; a new session needs the archive again or access to its releases | owner: yes or no |
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
 | QEMU bug reports in docs/upstream/ | owner files them |
@@ -78,11 +78,11 @@ States: pending · partial · done · skipped · deferred
 - Open: the workbench leaves out drivers the clone does not have, so `eeprom24` shows there after the driver merge
 
 ### phase-6/02-c6-engine — partial
-- What exists: measurements in the step file; nothing installed, no engine changed
-- QEMU: our patches meet four changed files (mostly the GPIO model), and six C6 devices are missing
-- esp-emulator on paper: TCP device protocol and time grants fit Simora's models; nothing of it has been run
-- Left: the owner puts esp-emu-<version>-x86_64-unknown-linux-gnu.tar.gz and SHA256SUMS into the session; the same
-  firmware on both; the decision in DECISIONS.md
+- What exists: a table of measurements and a recommendation in the step file; nothing installed, no engine changed
+- esp-emulator 1.6.0 ran Simora's strict models unchanged on the C6, stops exactly on granted time and repeats exactly
+- QEMU 20261109 does not reach the app on the C6; six devices are missing
+- Next step will use: `--cosim-tcp`, TimeClaim, EnClaim, I2cClaim, SpiClaim (proto/esp_cosim.proto, Apache-2.0)
+- Left: the owner's yes to a closed engine; the decision in DECISIONS.md
 
 ### phase-6/01-driver-matrix — done (2d697a4)
 - What exists: checks/driver_evidence.py (`record-all [spike]`, `matrix`, `family()`), checks/driver_gaps.yaml (reasons),
