@@ -41,7 +41,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04c-touch](steps/phase-6/04c-touch.md) | done | 5f0d369 |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
 | [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | f88a96f |
-| [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | HASH |
+| [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
 | [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | pending | needs a push to verino |
 | [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
@@ -72,7 +72,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/05b-nrf52840-models — done (HASH)
+### phase-6/05b-nrf52840-models — done (ff08cc9)
 - What exists: simora/engines/NrfSerial.cs (`SimoraNrfSerial`: TWI, TWIM, SPI, SPIM by ENABLE), NrfPower.cs (`SimoraNrfPower`,
   `SimoraNrfNvmc`, `SimoraNrfInfo`), `NRF52840_UNITS` (renode.py)
 - Next step will use: buses `i2c0`, `i2c1`, `spi0`..`spi3`; TWIM buffers must be in RAM, START only after STOPPED
