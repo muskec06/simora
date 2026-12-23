@@ -632,3 +632,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (a fan ran on at 60 % after duty 0): `pwm_ended` (livesignal.py) now closes it. This was so on every Renode board.
 - Renode's ports report level 0 for every watched pin at the start, before the firmware does anything: active-low LEDs looked
   lit. `Renode.driven` asks the port registers which pins are outputs; until then the live session holds these pins back.
+- A wait loop that reads a timer peripheral on every pass is dear in Renode: i2c-air (15,000 transfers in 10.6 s of device time)
+  took 140 s on the nRF52840 against 13 s on the L476, whose HAL reads a tick in RAM. With the timer read every 32nd pass: 51 s.

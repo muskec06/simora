@@ -89,3 +89,10 @@
 - Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
 - Open: flash writes are not checked (WEN, AND); PPI and UART reception not measured; whether STM32 pins keep an outside
   level over a chip reset (docs/lessons.md) is not checked
+
+### phase-6/05c-nrf52840-backend — done (d833526)
+- What exists: on verino's main (src/backends/nrf52.cpp, chipdata/nordic, seven examples with `nrf52840_dk` and
+  scenario pairs, change note 0022), simora/engines/NrfUart.cs (`SimoraNrfUart`), GPS and other serial services on `uart1`
+- Next step will use: environment `nrf52840_dk`, console `uart0`, TIMER4 and RTC2 taken by Verino, `NRF52840_UNITS` for new models
+- Run: in verino/examples/weather `pio run -e nrf52840_dk`, then `python3 -m simora run ../verino/examples/weather/sim/scenario-nrf52840.yaml`
+- Open: verino's CI starts no jobs (billing); receive overrun and PPI not measured
