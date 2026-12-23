@@ -42,7 +42,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
 | [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | f88a96f |
 | [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
-| [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | done | HASH |
+| [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | done | d833526 |
 | [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
@@ -73,7 +73,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/05c-nrf52840-backend — done (HASH)
+### phase-6/05c-nrf52840-backend — done (d833526)
 - What exists: verino branch `claude/nrf52840-backend` (src/backends/nrf52.cpp, chipdata/nordic, seven examples with `nrf52840_dk` and
   scenario pairs, change note 0022), simora/engines/NrfUart.cs (`SimoraNrfUart`), GPS and other serial services on `uart1`
 - Next step will use: environment `nrf52840_dk`, console `uart0`, TIMER4 and RTC2 taken by Verino, `NRF52840_UNITS` for new models
