@@ -490,6 +490,16 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   bank-2 branch compiled away and the page index was taken in bank 1. The dual-bank test is now the flash size.
 - A scenario step that follows another on the same UART needs `new: false` when the lines arrive together.
 
+## STM32G4 from rules (2026-12-23, 6/06a)
+
+- The G4 is the L4 with the G0's DMAMUX and RTC v3. The RCC map is the L4's for every register the HAL waits on; only the reset
+  values differ (HSI16 on and selected, no MSI): `g4: true` on `SimoraStm32L4Rcc`.
+- The ADC looks the same and is not: CFGR.EXTSEL starts at bit 5 (L4: 6) and ALIGN is bit 15 (L4: 5). Polled conversions
+  passed with the L4 layout; AnalogStream printed nothing, because the model saw no trigger timer.
+- stm32-data lists the G474's memory twice, one bank first. Parts leave the factory with DBANK = 1, so the import takes the
+  two-bank layout; with one bank a page erase in bank 2 cleared bank 1 and nothing complained (settings-stress found it).
+- G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.
+
 ## L4 sleep (2026-11-27, S2-26)
 - The L4 RTC has the F4 register layout, so Renode's `STM32F4_RTC` serves it unchanged; only the EXTI lines differ
   (alarm 18, wake-up 20). Check a register map before writing a model: the PWR model was the only new piece.

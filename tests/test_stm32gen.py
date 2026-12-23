@@ -140,6 +140,28 @@ def test_l476():
     assert "bitbandPeripherals" in text
 
 
+def test_g474():
+    """The L4 rules with G4 facts: RCC reset values, two flash banks (the factory layout), 7-bit pages, RTC v3, other ADC bits."""
+    text = generate("STM32G474RE", systick_hz=170000000)
+    assert "// simora-family: g4" in text and family_of("stm32:STM32G474RE") == "g4"
+    assert "SimoraStm32L4Rcc" in block(text, "rcc") and "g4: true" in block(text, "rcc") and "l4: true" in block(text, "iwdg")
+    fc = block(text, "flash_controller")
+    assert "bank2Base: 0x8040000" in fc and "pnbBits: 7" in fc
+    assert "size: 0x80000" in block(text, "flash") and "size: 0x20000" in block(text, "sram")   # 80 + 16 + 32 KB in one run
+    assert "SimoraStm32G0Rtc" in block(text, "rtc") and "rtcIsr: -1" in block(text, "pwr")
+    adc = block(text, "adc1")
+    assert "SimoraStm32Adc @ sysbus 0x50000000" in adc and 'layout: "g4"' in adc
+    assert 'adc2: "0x50000000"' in block(text, "dma1") and "channels: 8" in block(text, "dma1")
+    assert "series: STM32Series.G0" in block(text, "spi1") and "SimoraStm32I2cV2" in block(text, "i2c4")
+
+
+def test_g4_adc_pins():
+    from simora.engines.renode import G4_ADC, adc_channel
+    assert adc_channel("PA1", "g4") == 2 and adc_channel("PB1", "g4") == 12
+    assert adc_channel("PA4", "g4") is None   # ADC2 only
+    assert len(set(G4_ADC.values())) == len(G4_ADC) == 14
+
+
 def test_l432_has_no_i2c2():
     text = generate("STM32L432KC")
     assert "i2c1:" in text and "i2c3:" in text and "i2c2:" not in text and "timer3:" not in text

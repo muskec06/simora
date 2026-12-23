@@ -13,6 +13,8 @@ result looks wrong; not at session start.
   workbench says so before a build. One serial service, on UART1.
 - Renode: times pin edges to 1 us, so the duty of a 25 kHz PWM is off by up to 2.5 %; fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
+- STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE), no FDCAN, no high-resolution timer, DAC, comparator or op-amp; no `vr::sleep`
+  in Verino yet. The workbench board has no Modbus or modem example yet.
 - Keypads model no bounce or ghosting; the multiplexed display does not judge flicker (it reports the refresh
   rate); the 74HC595 does
   not model OE/SRCLR as pins, setup/hold times or QH' cascading. The TM1637's key scan is not modelled (its ACK is

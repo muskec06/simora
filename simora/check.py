@@ -281,15 +281,15 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC input of the i.MX RT1064 "
                                         "(GPIO1_IO12, IO13, IO16..IO31; see IMXRT_ADC in simora/engines/renode.py)")
             else:
-                if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0", "nrf52")):
-                    problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1, L4 or G0 board on Renode "
-                                    "(platform stm32:STM32F4..., F1..., L4... or stm32f4.repl) or an esp32s3 board on QEMU")
+                if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0", "g4", "nrf52")):
+                    problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1, L4, G4 or G0 board on Renode "
+                                    "(platform stm32:STM32F4..., F1..., L4..., G4... or stm32f4.repl) or an esp32s3 board on QEMU")
                 for pin in st["analog"]:
                     if nrf and adc_channel(pin, fam) is None:
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC input of the nRF52840 (P0.02..P0.05, P0.28..P0.31)")
                     elif not nrf and adc_channel(pin, fam or "f4") is None:
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the {(fam or 'f4').upper()} "
-                                        "(G0: PA0-PA7, PB0-PB2, PB7; F4, F1: PA0-PA7, PB0-PB1, PC0-PC5; L4: see simora/engines/renode.py L4_ADC)")
+                                        "(G0: PA0-PA7, PB0-PB2, PB7; F4, F1: PA0-PA7, PB0-PB1, PC0-PC5; L4: see simora/engines/renode.py L4_ADC, G4: G4_ADC)")
         if "link" in st and not has_net:
             problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
         if "ble" in st and "ble" not in services:

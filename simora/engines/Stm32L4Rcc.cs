@@ -2,6 +2,8 @@
 // Simora: STM32L4 reset and clock control (RCC, RM0351 chapter 6), for Renode, which has no L4 RCC model. Put in
 // generated L4 platforms (simora/stm32gen.py):
 //   rcc: Miscellaneous.SimoraStm32L4Rcc @ sysbus 0x40021000
+//   rcc: Miscellaneous.SimoraStm32L4Rcc @ sysbus 0x40021000   g4: true   (STM32G4, RM0440 chapter 7: the same map
+//       for the registers modelled here; no MSI, HSI16 on and selected after reset, one PLL)
 //
 // Registers keep what is written (reset values from RM0351: MSI on at 4 MHz). Oscillators are ready as soon as
 // they are enabled: CR MSIRDY = MSION, HSIRDY = HSION, HSERDY = HSEON, PLLRDY = PLLON, PLLSAIxRDY = PLLSAIxON;
@@ -16,8 +18,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class SimoraStm32L4Rcc : IDoubleWordPeripheral, IKnownSize
     {
-        public SimoraStm32L4Rcc(IMachine machine)
+        public SimoraStm32L4Rcc(IMachine machine, bool g4 = false)
         {
+            this.g4 = g4;
             Reset();
         }
 
@@ -26,6 +29,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Reset()
         {
             regs = new uint[0x100];
+            if(g4)
+            {
+                regs[Cr / 4] = 0x00000500;        // HSION, HSIRDY
+                regs[Icscr / 4] = 0x40000000;
+                regs[Cfgr / 4] = 0x00000005;      // SW = SWS = HSI16
+                regs[Pllcfgr / 4] = 0x00001000;
+                regs[Ahb1enr / 4] = 0x00000100;   // FLASHEN
+                regs[Csr / 4] = 0x0C000000;       // BORRSTF, PINRSTF
+                return;
+            }
             regs[Cr / 4] = 0x00000063;        // MSION, MSIRDY, MSIRANGE = 6 (4 MHz)
             regs[Icscr / 4] = 0x10000000;
             regs[Pllcfgr / 4] = 0x00001000;   // PLLN = 16
@@ -76,6 +89,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             regs[offset / 4] = value;
         }
 
+        private readonly bool g4;
         private uint[] regs;
         private const long Cr = 0x00, Icscr = 0x04, Cfgr = 0x08, Pllcfgr = 0x0C, Pllsai1 = 0x10, Pllsai2 = 0x14;
         private const long Ahb1enr = 0x48, Bdcr = 0x90, Csr = 0x94, Crrcr = 0x98;

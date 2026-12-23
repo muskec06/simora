@@ -4,7 +4,7 @@
 Renode's models follow an IP block version, not a chip, so a chip's platform can be put together from its
 peripheral list: base addresses, register block versions, interrupt numbers and timer pins come from
 embassy-rs/stm32-data-generated (Apache-2.0 or MIT, derived from ST's CubeMX database), kept in compact form in
-simora/chipdata/stm32/<CHIP>.json. Each supported family (F1, F4, G0, L4) has a short rule set below: which Renode or Simora
+simora/chipdata/stm32/<CHIP>.json. Each supported family (F1, F4, G0, G4, L4) has a short rule set below: which Renode or Simora
 model serves each block, the clock (RCC) model, reset values, and the pieces a family needs for the HAL to get
 through its start-up (FLASH_ACR read back, bit-band aliases on Cortex-M3/M4). Everything is wired in the
 peripheral's own block, interrupts shared by several sources through a CombinedInput, so no later block replaces
@@ -22,7 +22,7 @@ from collections import defaultdict
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / "chipdata" / "stm32"
-FAMILIES = {"STM32F1": "f1", "STM32F4": "f4", "STM32G0": "g0", "STM32L4": "l4"}
+FAMILIES = {"STM32F1": "f1", "STM32F4": "f4", "STM32G0": "g0", "STM32G4": "g4", "STM32L4": "l4"}
 CPU = {"cm0": "cortex-m0", "cm0p": "cortex-m0", "cm3": "cortex-m3", "cm4": "cortex-m4", "cm7": "cortex-m7"}
 # Renode's hand-written platform files and the family each one serves (the older path, renode.platform_copy).
 HAND_FILES = {"stm32f4.repl": "f4", "stm32g0.repl": "g0", "stm32f103.repl": "f1", "stm32f767.repl": "f7"}
@@ -30,17 +30,19 @@ HAND_FILES = {"stm32f4.repl": "f4", "stm32g0.repl": "g0", "stm32f103.repl": "f1"
 # bytes: F4 0x1FFF0000-0x1FFFC000 (option bytes at 0x1FFFC000 belong to the flash controller), F1 up to
 # 0x1FFFF800, G0 up to 0x1FFF7800.
 SYSMEM = {"f4": (0x1FFF0000, 0xC000), "f1": (0x1FFFF000, 0x800), "g0": (0x1FFF0000, 0x7800),
-          "l4": (0x1FFF0000, 0x7800)}
+          "l4": (0x1FFF0000, 0x7800), "g4": (0x1FFF0000, 0x7800)}
 # GPIO reset values the HAL relies on (SWD pins in their alternate function; G0 pins reset to analog mode).
 GPIO_RESET = {
     "f4": {"A": (0xA8000000, 0x0C000000, 0x64000000), "B": (0x00000280, 0x000000C0, 0x00000100)},
     "g0": {"A": (0xEBFFFFFF, 0x0C000000, 0x24000000), "*": (0xFFFFFFFF, 0, 0)},
     "l4": {"A": (0xABFFFFFF, 0x0C000000, 0x64000000), "B": (0xFFFFFEBF, 0, 0x00000100), "*": (0xFFFFFFFF, 0, 0)},
+    "g4": {"A": (0xABFFFFFF, 0x0C000000, 0x64000000), "B": (0xFFFFFEBF, 0, 0x00000100), "*": (0xFFFFFFFF, 0, 0)},
 }
 # EXTI lines beyond the 16 GPIO lines, by the interrupt they reach (when the chip has it).
 EXTI_EXTRA = {"f4": {16: "PVD", 17: "RTC_Alarm", 18: "OTG_FS_WKUP", 22: "RTC_WKUP"},
               "f1": {16: "PVD", 17: "RTC_Alarm", 18: "USBWakeUp"},
-              "l4": {16: "PVD_PVM", 18: "RTC_Alarm", 20: "RTC_WKUP"}}
+              "l4": {16: "PVD_PVM", 18: "RTC_Alarm", 20: "RTC_WKUP"},
+              "g4": {16: "PVD_PVM", 17: "RTC_Alarm", 20: "RTC_WKUP"}}
 TIMER_OUT = {"BRK": "BreakInterrupt", "UP": "UpdateInterrupt", "TRG": "TriggerInterrupt",
              "COM": "CommutationInterrupt", "CC": "CaptureCompareInterrupt"}
 CAN_OUT = {"TX": 0, "RX0": 1, "RX1": 2, "SCE": 3}   # Renode STMCAN outputs
@@ -142,12 +144,12 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
         w.add("flash_controller", "MTD.STM32F4_FlashController @ {\n        sysbus "
               f"{periph['FLASH']['address']:#x};\n        sysbus new Bus.BusMultiRegistration "
               '{ address: 0x1FFFC000; size: 0x100; region: "optionBytes" }\n    }', "flash: flash")
-    else:   # F1, G0, L4: Stm32Flash.cs (ACR reads back the wait states, pages erase for vr::Settings)
+    else:   # F1, G0, G4, L4: Stm32Flash.cs (ACR reads back the wait states, pages erase for vr::Settings)
         banks = sorted(m["address"] for m in flash)
         w.add("flash_controller", f"Miscellaneous.SimoraStm32Flash @ sysbus {periph['FLASH']['address']:#x}",
               f'layout: "{"f1" if fam == "f1" else "new"}"', f"pageSize: {0x400 if fam == 'f1' else 0x800:#x}",
-              *([f"bank2Base: {banks[1]:#x}"] if fam == "l4" and len(banks) > 1 else []),
-              *(["pnbBits: 8"] if fam == "l4" else []))
+              *([f"bank2Base: {banks[1]:#x}"] if fam in ("l4", "g4") and len(banks) > 1 else []),
+              *(["pnbBits: 8"] if fam == "l4" else ["pnbBits: 7"] if fam == "g4" else []))
 
     # Core.
     w.add("nvic", "IRQControllers.NVIC @ sysbus 0xE000E000",
@@ -155,7 +157,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
           f"systickFrequency: {int(systick_hz or 72000000)}")
     w.link("nvic", "IRQ", "cpu@0")
     w.add("cpu", "CPU.CortexM @ sysbus", f'cpuType: "{CPU[d["core"]]}"', "nvic: nvic")
-    if fam in ("f1", "f4", "l4"):   # the HAL sets RCC and other bits through the bit-band aliases
+    if fam in ("f1", "f4", "l4", "g4"):   # the HAL sets RCC and other bits through the bit-band aliases
         w.add("bitbandPeripherals", "Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>", "peripheralBase: 0x40000000")
         w.add("bitbandSram", "Miscellaneous.BitBanding @ sysbus <0x22000000, +0x200000>", "peripheralBase: 0x20000000")
 
@@ -170,12 +172,15 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
     elif fam == "l4":   # Stm32LpPwr.cs: VOS/VOSF as the HAL expects, STANDBY with its wake-up sources
         w.add("rcc", f"Miscellaneous.SimoraStm32L4Rcc @ sysbus {rcc:#x}")
         w.add("pwr", f"Miscellaneous.SimoraStm32LpPwr @ sysbus {periph['PWR']['address']:#x}")
+    elif fam == "g4":   # the L4 register map with other reset values; PWR as on L4 and G0, RTC v3 keeps its own flags
+        w.add("rcc", f"Miscellaneous.SimoraStm32L4Rcc @ sysbus {rcc:#x}", "g4: true")
+        w.add("pwr", f"Miscellaneous.SimoraStm32LpPwr @ sysbus {periph['PWR']['address']:#x}", "rtcIsr: -1")
     else:
         w.add("rcc", f"Miscellaneous.SimoraStm32F1Rcc @ sysbus {rcc:#x}")
         w.add("pwr", f"Miscellaneous.SimoraStm32F4Pwr @ sysbus {periph['PWR']['address']:#x}", "rtcIsr: -1")   # same CR/CSR bits
     w.add("iwdg", f"Timers.SimoraStm32Iwdg @ sysbus {periph['IWDG']['address']:#x}",
           f"frequency: {40000 if fam == 'f1' else 32000}", *(["g0: true"] if fam == "g0" else []),
-          *(["f1: true"] if fam == "f1" else []), *(["l4: true"] if fam == "l4" else []))
+          *(["f1: true"] if fam == "f1" else []), *(["l4: true"] if fam in ("l4", "g4") else []))
 
     # EXTI and the GPIO ports.
     exti = periph["EXTI"]
@@ -209,7 +214,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
         for pin in range(16):   # GPIO -> EXTI: through SYSCFG (F4) or the G0 EXTI's own per-port inputs
             p = ord(port) - ord("A")
             pin_links[(port, pin)].append(f"exti@{64 + 16 * p + pin}" if fam == "g0" else f"syscfg#{p}@{pin}")
-    if fam in ("f4", "l4"):   # same EXTICR layout
+    if fam in ("f4", "l4", "g4"):   # same EXTICR layout
         w.add("syscfg", f"Miscellaneous.STM32_SYSCFG @ sysbus {periph['SYSCFG']['address']:#x}")
         w.link("syscfg", "[0-15]", "exti@[0-15]")
     if fam == "f1":
@@ -228,7 +233,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
                       f"frequency: {int(systick_hz or 200000000)}")
             w.irq(low, "" if ver in ("v1", "v2") else "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "spi" and name.startswith("SPI"):
-            w.add(low, f"SPI.STM32SPI @ sysbus {p['address']:#x}", f"series: STM32Series.{'G0' if fam in ('g0', 'l4') else 'F4'}")
+            w.add(low, f"SPI.STM32SPI @ sysbus {p['address']:#x}", f"series: STM32Series.{'G0' if fam in ('g0', 'l4', 'g4') else 'F4'}")
             w.irq(low, "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "i2c":
             w.add(low, f"I2C.{'SimoraStm32I2c' if ver == 'v1' else 'SimoraStm32I2cV2'} @ sysbus {p['address']:#x}")
@@ -244,7 +249,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             w.add(low, f"DMA.SimoraStm32F4Dma @ sysbus {p['address']:#x}")
             for ch in range(8):
                 w.irq(low, ch, irq_of(p, f"CH{ch}"))
-        elif kind == "bdma" and fam in ("f1", "g0", "l4"):   # channel DMA (Stm32ChannelDma.cs)
+        elif kind == "bdma" and fam in ("f1", "g0", "l4", "g4"):   # channel DMA (Stm32ChannelDma.cs)
             spis = [q["address"] for q in periph.values() if q.get("kind") == "spi" and q["name"].startswith("SPI")]
             usarts = [q for q in periph.values() if q.get("kind") == "usart" and q.get("block") == "USART"]
             old_ip = [q["address"] for q in usarts if (q.get("version") or "") in ("v1", "v2")]
@@ -254,7 +259,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             w.add(low, f"DMA.SimoraStm32ChannelDma @ sysbus {p['address']:#x}", f"channels: {max(chans)}",
                   f'spi: "{hexes(spis)}"', f'usart: "{hexes(old_ip)}"', f'usart3: "{hexes(new_ip)}"',
                   f'adc: "{hexes([q["address"] for n, q in periph.items() if fam == "f1" and n == "ADC1"])}"',
-                  f'adc2: "{hexes([q["address"] for n, q in periph.items() if fam in ("l4", "g0") and n == "ADC1"])}"')
+                  f'adc2: "{hexes([q["address"] for n, q in periph.items() if fam in ("l4", "g0", "g4") and n == "ADC1"])}"')
             for ch in chans:
                 w.irq(low, ch - 1, irq_of(p, f"CH{ch}"))
         elif kind == "dmamux":   # routing only: the channel DMA reads requests from the peripherals
@@ -262,7 +267,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
         elif kind == "adc" and name == "ADC1" and fam == "f4":
             w.add("adc1", f"Analog.SimoraStm32F4Adc @ sysbus {p['address']:#x}", f"TimerHz: {int(timer_hz or 10000000)}")
             w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
-        elif kind == "adc" and name == "ADC1" and fam in ("f1", "l4", "g0"):   # Stm32Adc.cs
+        elif kind == "adc" and name == "ADC1" and fam in ("f1", "l4", "g0", "g4"):   # Stm32Adc.cs
             w.add("adc1", f"Analog.SimoraStm32Adc @ sysbus {p['address']:#x}", f'layout: "{fam}"', f"TimerHz: {int(timer_hz or 10000000)}")
             if irq_of(p, "GLOBAL") is not None:
                 w.irq("adc1", "IRQ", irq_of(p, "GLOBAL"))
@@ -276,7 +281,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             w.irq("rtc", "IRQ", irq_of(p, "ALARM"))
             w.link("rtc", "IRQ", "exti@17")
             w.link("rtc", "IRQ", "pwr@1")
-        elif kind == "rtc" and fam == "g0":   # RTC v3: Stm32G0Rtc.cs; the line also wakes STANDBY (Stm32LpPwr.cs)
+        elif kind == "rtc" and fam in ("g0", "g4"):   # RTC v3: Stm32G0Rtc.cs; the line also wakes STANDBY (Stm32LpPwr.cs)
             w.add("rtc", f"Timers.SimoraStm32G0Rtc @ sysbus {p['address']:#x}")
             w.irq("rtc", "IRQ", irq_of(p, "WKUP"))
             w.link("rtc", "IRQ", "pwr@1")
@@ -312,7 +317,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             # F1 has no AF numbers: Renode's F1 port takes the timer number in their place.
             w.link(t, ch, f"gpioPort{pm.group(1)}#{int(pm.group(2)):02d}@{num if fam == 'f1' else af}")
             pin_links[(pm.group(1), int(pm.group(2)))].append(f"{t}@{ch}")
-    if fam in ("f1", "f4", "l4", "g0"):   # PA0 is also the WKUP pin of STANDBY (WKUP1 on L4 and G0)
+    if fam in ("f1", "f4", "l4", "g0", "g4"):   # PA0 is also the WKUP pin of STANDBY (WKUP1 on L4, G0 and G4)
         pin_links[("A", 0)].append("pwr@0")
     for (port, pin), targets in sorted(pin_links.items()):
         for target in targets:
@@ -328,9 +333,11 @@ def import_chip(src: Path) -> Path:
     """Keep the parts of a stm32-data chip file the generator uses."""
     d = json.loads(src.read_text())
     core = d["cores"][0]
+    # G4: the single-bank layout is listed first, but parts leave the factory with OPTR.DBANK = 1 (RM0440): two banks
+    memory = max(d["memory"], key=lambda ms: sum(m["kind"] == "flash" for m in ms)) if d["family"] == "STM32G4" else d["memory"][0]
     out = {"name": d["name"], "family": d["family"], "core": core["name"],
            "nvic_priority_bits": core.get("nvic_priority_bits") or 4,
-           "memory": [{k: m[k] for k in ("name", "kind", "address", "size")} for m in d["memory"][0]],
+           "memory": [{k: m[k] for k in ("name", "kind", "address", "size")} for m in memory],
            "interrupts": {i["name"]: i["number"] for i in core["interrupts"]}, "peripherals": []}
     for p in core["peripherals"]:
         if "address" not in p:

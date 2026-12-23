@@ -1,0 +1,12 @@
+# Fails on purpose (the twin of scenario-g474.yaml): the stress count is one too high, at step 2.
+board:
+  name: nucleo_g474re-settings-stress
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3001', within: 55s, new: false}
