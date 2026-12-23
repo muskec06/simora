@@ -600,3 +600,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   read after it are two requests. `pin_levels` in the transfer is the truth for chip select and D/C.
 - A read of 32 bytes or more arrives in pieces (`continues`); nothing marks the last one, so STOP is told late.
 - The program updates itself in the background unless its settings file says `{"autoupdate": false}`.
+- Host time runs while an edge crosses the socket, so an answer due within microseconds must come from a part module
+  (`--cosim-board`, WebAssembly, no imports): engines/esp-part/pins.c. Measured from the firmware's write to the read
+  that sees the answer (1200 edges, 160 MHz): 2.1 us at best, 2.7 us on average, 6.9 us at worst.
+- A part's own drive does not come back as an edge of the pin it watches while the chip releases it (DHT, DS18B20).
+- `part NAME input` words may hold commas, not spaces; `part NAME state` prints the PartState values as `name=value`.

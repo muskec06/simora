@@ -1,0 +1,14 @@
+# Twin that must FAIL at step 1: the room sensor is a DHT22, as the firmware expects, so its 1.1 ms start
+# signal is enough, begin() succeeds and no VR_SELFTEST FAIL line comes.
+board:
+  name: esp32c6-gpio-dht-short-start-fail
+  engine: esp-emu
+  machine: esp32c6
+  parts:
+    - {name: room, model: dht22, bus: pin, pin: GPIO4}
+    - {name: shed, model: dht11, bus: pin, pin: GPIO5}
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'VR_SELFTEST DHT FAIL', within: 4s}   # one retry 2 s later
+  - expect: {uart: 'DHT missing', within: 1s, new: false}   # can come in the same slice as the FAIL line

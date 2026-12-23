@@ -53,6 +53,13 @@
           "additionalProperties": false,
           "required": ["sck"],
           "properties": {"sck": {"type": "string"}, "mosi": {"type": "string"}, "miso": {"type": "string"}}
+        },
+        "uart1": {
+          "type": "object",
+          "description": "a serial service (gps, modem, modbus) is on UART1; tx is the pad the chip sends on",
+          "additionalProperties": false,
+          "required": ["tx", "rx"],
+          "properties": {"tx": {"type": "string"}, "rx": {"type": "string"}}
         }
       }
     },

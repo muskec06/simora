@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md); phase-5/03 as soon as a board is there
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md); phase-5/03 as soon as a board is there
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim.md
 
 ## Phases
@@ -34,7 +34,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
 | [02-c6-engine](steps/phase-6/02-c6-engine.md) | done | b2178bc |
 | [03a-esp32c6-engine](steps/phase-6/03a-esp32c6-engine.md) (03 split) | done | 582ee05 |
-| [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | pending | |
+| [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | done | HASH |
 | [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | pending | |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
 | [04b-rfid](steps/phase-6/04b-rfid.md) | pending | |
@@ -69,6 +69,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/03b-esp32c6-pins — done (HASH)
+- What exists: simora/engines/esp-part/pins.c → pins.wasm (`sh simora/engines/esp-part/build.sh`, needs clang), run by
+  the emulator as a part; `EspEmu.arm_wave|arm_echo|arm_onewire`, `_tell_part`, `_serve_uart`; `board.buses.uart1: {tx, rx}`
+- 5 pairs on the C6: gpio-dht (2), gpio-ds18b20, gpio-sonar, cellular; tests/test_esp_part.py runs the module in Node
+- Next step will use: pins.c modes (a letter per sensor in `part_on_input`), `pin_sensors(board)`
+- Run: `bash scripts/scenarios.sh gpio-dht gpio-ds18b20 gpio-sonar cellular`
+- Decision: HX711 and 74HC165 are refused on the C6 (docs/limits.md); keypad, multiplexer, TM1637 moved to 03c
+
 ### phase-6/03a-esp32c6-engine — done (582ee05)
 - What exists: simora/engines/espemu.py (`EspEmu`, `claims()`), board fields `engine: esp-emu`, `machine: esp32c6`,
   `buses` (pads per bus), tests/test_espemu.py, scenario-esp32c6*.yaml in 20 spikes (24 pairs), env `esp32c6` in the build base
@@ -83,9 +91,3 @@ States: pending · partial · done · skipped · deferred
   everywhere, a write arrives whole; SHT4x's early read is NACKed on G0, L4 and i.MX RT too
 - Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern for an SPI part with twins
 - Run: `bash scripts/scenarios.sh i2c-memory i2c-sht4x-early`
-
-### phase-6/02-c6-engine — done (b2178bc)
-- What exists: a table of measurements in the step file; T-023: esp-emulator is the engine of the C6
-- esp-emulator 1.6.0 ran Simora's strict models unchanged on the C6, stops exactly on granted time and repeats exactly
-- QEMU 20261109 does not reach the app on the C6; six devices are missing
-- Next step will use: `--cosim-tcp`, TimeClaim, EnClaim, I2cClaim, SpiClaim (proto/esp_cosim.proto, Apache-2.0)

@@ -1,5 +1,11 @@
 # Phase 6 — older handoff notes
 
+### phase-6/02-c6-engine — done (b2178bc)
+- What exists: a table of measurements in the step file; T-023: esp-emulator is the engine of the C6
+- esp-emulator 1.6.0 ran Simora's strict models unchanged on the C6, stops exactly on granted time and repeats exactly
+- QEMU 20261109 does not reach the app on the C6; six devices are missing
+- Next step will use: `--cosim-tcp`, TimeClaim, EnClaim, I2cClaim, SpiClaim (proto/esp_cosim.proto, Apache-2.0)
+
 ### phase-6/01-driver-matrix — done (2d697a4)
 - What exists: checks/driver_evidence.py (`record-all [spike]`, `matrix`, `family()`), checks/driver_gaps.yaml (reasons),
   "also" boards in spikes/*/sim/run.json; 38 drivers on Xtensa, RISC-V, F4 and two more STM32 families, but ws2812

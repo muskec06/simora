@@ -4,6 +4,7 @@ the scenarios on the ESP32-C6 (spikes/*/sim/scenario-esp32c6.yaml) run the real 
 import socket
 import struct
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from simora import model  # noqa: E402
 from simora.bridge import ModelServer, SpiBusServer  # noqa: E402
 from simora.check import _esp_emu  # noqa: E402
 from simora.engines import espemu  # noqa: E402
-from simora.engines.espemu import EspEmu, Link, edge_levels, fields, num, packed, sub, varint  # noqa: E402
+from simora.engines.espemu import EspEmu, Link, UartOut, edge_levels, fields, num, packed, sub, varint  # noqa: E402
 from simora.engines.renode import EngineError  # noqa: E402
 
 BOARD = {"engine": "esp-emu", "machine": "esp32c6",
@@ -47,7 +48,9 @@ def test_board_checks():
     assert "esp32c6 runs on engine esp-emu" in _esp_emu(dict(BOARD, engine="qemu"), {})[0]
     assert "no pads" in _esp_emu(dict(BOARD, buses={}), {})[0]
     assert "GPIO31" in _esp_emu(dict(BOARD, buses={"i2c0": {"sda": "GPIO31", "scl": "GPIO7"}}), {})[0]
-    assert _esp_emu(BOARD, {"http": {}}) == ["services.http: not on esp-emu boards yet"]
+    assert _esp_emu(BOARD, {"can": {}}) == ["services.can: not on esp-emu boards yet"]
+    assert "pads of UART1" in _esp_emu(BOARD, {"gps": {"uart": 1}})[0]
+    assert "UART1" in _esp_emu(BOARD, {"gps": {"uart": 2}})[0]
     assert _esp_emu({"engine": "qemu", "buses": {}}, {}) == ["board.buses: only for esp-emu boards"]
 
 
@@ -75,6 +78,7 @@ def rig(tmp_path):
     e._base = e._chip = e._granted = e._n = 0
     e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
     e.sock, e.proc = ours, Proc()
+    e._sensors, e._uart, e._control, e._uart_in, e._uart_out = {}, None, None, bytearray(), UartOut()
     e.log = e._raw = open(tmp_path / "log", "w")
     ee, fl = model.load("eeprom_24lc256"), model.load("w25q32")
     srv, spi = ModelServer(ee, 0x50, lambda: 0.0), SpiBusServer([("f", "GPIO18", fl)], lambda: 0.0)
@@ -148,6 +152,27 @@ def test_spi_full_duplex_keeps_the_length(rig):
     e._select(18, 1, 0)
     e._message("", {1: 10, 7: num(1, 3) + sub(3, num(1, 2) + sub(3, b"\x9F\0\0\0") + num(4, 4))})
     assert fields(hear(emu)[8])[3][1:] == bytes.fromhex("EF4016")
+
+
+def test_uart_service_answers_at_the_next_stop(rig):
+    e, emu, _ = rig
+
+    class Service:
+        lock, wire, sock = threading.RLock(), [], e._uart_out
+
+        def on_bytes(self, data):
+            self.sock.sendall(data.upper())
+
+    e._uart = Service()
+    for n in range(2):
+        if not n:
+            say(emu, "", num(1, 400_000) + sub(10, num(1, 1) + sub(2, b"at")))
+        say(emu, "", waiting((n + 1) * 1_000_000))
+    e.run_for(0.002)
+    heard = [hear(emu) for _ in range(3)]
+    assert [fields(m[40])[1] for m in (heard[0], heard[2])] == [1_000_000] * 2   # stops 1 ms apart
+    assert heard[1][1] == 1_000_000 and fields(heard[1][11])[1] == b"AT"
+    e._uart = None
 
 
 def test_emulator_gone(rig):

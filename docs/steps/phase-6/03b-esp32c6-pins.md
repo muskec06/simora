@@ -15,4 +15,9 @@ multiplexer, TM1637; GPS, modem and Modbus on UART1.
 
 **Done when:** those scenarios pass on the C6 and their twins fail; what cannot work is named in docs/limits.md.
 
+**Result:** a part module inside the emulator (engines/esp-part/pins.c, own code) answers DHT, DS18B20 and HC-SR04; the
+socket would be late and depend on host time. An edge reaches a part 2 to 7 us late, so HX711 and 74HC165 (1 us clock)
+are refused by `simora check`. Keypad, multiplexer and TM1637 are wired only by the workbench: moved to 03c. GPS and
+Modbus on UART1 were tried with a throw-away firmware; the repository has a scenario for the modem only.
+
 **Out of scope:** the workbench (03c), Wi-Fi and network services.

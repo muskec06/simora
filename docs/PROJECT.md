@@ -125,7 +125,7 @@ behaviour: bme280.py        # computes raw readings from inputs, using the datas
 | Engine | Licence | Chips of interest | Known from Verino | Open question for S0 |
 |---|---|---|---|---|
 | Renode 1.15.3 | MIT | STM32F4, many Cortex-M | runs Verino's STM32 code: SPI loop, UART RXNE, timer IRQ (8/8); no SPI TX DMA, no UART DMA, no F4 ADC; I2C reads need a read-ahead bridge, no stop condition (docs/lessons.md) | external models work over a socket (S0-02, C# peripheral compiled at load time); newer version's coverage |
-| esp-emulator (Espressif) | closed program, licence of the binary not stated | ESP32-C6 (T-023) | 6/02: Verino boots; I2C, SPI, GPIO, ADC, LEDC, RMT with Simora's models; stops exactly on granted time (docs/lessons.md) | pin sensors, UART services, workbench |
+| esp-emulator (Espressif) | closed program, licence of the binary not stated | ESP32-C6 (T-023) | 6/02: Verino boots; I2C, SPI, GPIO, ADC, LEDC, RMT with Simora's models; stops exactly on granted time (docs/lessons.md); DHT, DS18B20, HC-SR04, services on UART1 | workbench, HX711, CAN |
 | QEMU (Espressif fork) | GPL-2.0 | ESP32, S3, C3 | S0-04: ESP-IDF 6.1 + Verino boot; I2C/SPI/UART/GPIO/LEDC/RMT/PCNT/TWAI modelled; Simora patch adds an I2C bridge and exact run control (docs/lessons.md) | SPI bridge, S3/C3 machines, `-icount` determinism |
 | LabWired | MIT core, hosted parts closed | STM32L476, RP2040, nRF52840, ESP32 | not yet run | descriptor format, model API, fidelity, could it be the engine instead of a rival |
 

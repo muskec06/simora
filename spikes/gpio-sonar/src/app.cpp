@@ -1,4 +1,4 @@
-// Simora firmware: Verino's HC-SR04 driver, trigger GPIO4, echo GPIO5 (ESP32, ESP32-C3; BlackPill PA4, PA5).
+// Simora firmware: Verino's HC-SR04 driver, trigger GPIO4, echo GPIO5 (ESP32, ESP32-C3, ESP32-C6; BlackPill PA4, PA5).
 // Every 200 ms: "SONAR <cm>" with one decimal, or "SONAR none".
 // Build: python -m simora build spikes/gpio-sonar -e <esp32|esp32c3> --base --out spikes/gpio-sonar/.pio/build/<env> (BlackPill: pio run -e blackpill)
 #include <verino.h>

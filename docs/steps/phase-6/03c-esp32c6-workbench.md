@@ -7,6 +7,9 @@
 **To do**
 - Workbench board with template (simora/appboards.py; the build base has the env already), live session, `BUS_PIN_BOARDS`
   from Verino's board file, a clear message when esp-emu is not installed.
+- From 03b: keypad, analog multiplexer and TM1637 (only the workbench wires them) as modes of engines/esp-part/pins.c
+  with `arm_keypad`, `arm_amux`, `arm_tm1637`. A part hears an edge 2 to 7 us late: the drivers wait 10 us (keypad), 20 us
+  (multiplexer spike) and 5 us per clock edge (TM1637: measure first). 74HC165 and HX711 (1 us) stay refused.
 - Two assistant tasks; the driver matrix of 01 on the C6 (checks/driver_evidence.py).
 - The C6 env in Verino's examples (pushing to verino needs the owner's word).
 

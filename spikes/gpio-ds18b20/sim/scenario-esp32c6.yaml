@@ -1,0 +1,14 @@
+# DS18B20 on GPIO4 (1-Wire). Build first: python -m simora build spikes/gpio-ds18b20 -e esp32c6 --base --out spikes/gpio-ds18b20/.pio/build/esp32c6
+board:
+  name: esp32c6-gpio-ds18b20
+  engine: esp-emu
+  machine: esp32c6
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: GPIO4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ROM 285a1c4e00000057', within: 3s}           # the model's ROM, CRC included
+  - expect: {uart: 'DS18B20 23.50', within: 3s}
+  - set: {probe: {temperature_c: -10.0625}}
+  - expect: {uart: 'DS18B20 -10.06', within: 3s}

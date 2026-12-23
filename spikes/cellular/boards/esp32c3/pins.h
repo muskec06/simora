@@ -1,4 +1,4 @@
-// ESP32-C3: the modem on UART1 (the console stays on UART0).
+// ESP32-C3 and C6: the modem on UART1 (the console stays on UART0).
 #pragma once
 #include <verino.h>
 namespace pins {

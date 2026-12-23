@@ -7,7 +7,9 @@ repository): it holds the chip's clock (TimeClaim: the chip runs only as far as 
 there), answers the I2C addresses and SPI chip selects of the board's parts, and reads and drives pins. Bus requests
 go to the same model servers the other engines use (simora/bridge.py), over their line protocol, so strict timing,
 traces and wired lines work alike. The CPU is halted (--gdb-halt) until the claims are accepted: no instruction runs
-before the parts are there. The messages are encoded here by hand; no code of the emulator or its tools is used.
+before the parts are there. Sensors that answer an edge within microseconds (DHT, DS18B20, HC-SR04) run inside the
+emulator as its parts (esp-part/pins.c), armed over the control socket. A UART service hears and answers the firmware
+at stops 1 ms apart. The messages are encoded here by hand; no code of the emulator or its tools is used.
 """
 import heapq
 import json
@@ -16,6 +18,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -23,6 +26,8 @@ from ..pins import parse
 from .renode import EngineError
 
 GPIOS = {"esp32c6": 31}   # GPIO0..GPIO30
+PINS_WASM = Path(__file__).with_name("esp-part") / "pins.wasm"
+UART_STEP = 1_000_000   # ns between two stops while a UART service is on the board
 LINES = {"i2c": ("sda", "scl"), "spi": ("sck", "mosi", "miso")}
 
 
@@ -121,7 +126,44 @@ def claims(board: dict, watch, spi: dict) -> list:
     pwm = every & ~timed & ~selects if board.get("pwm_summary") else 0
     out.append(sub(1, num(1, every) + num(2, selects) + num(3, pwm) + num(4, timed)))
     out += [sub(5, num(1, pin)) for pin in range(n) if adc_channel(board["machine"], pin) is not None]
+    if uart := buses.get("uart1"):   # named from the chip's end
+        out.append(sub(4, num(1, uart["tx"]) + num(2, uart["rx"])))
     return out + [sub(23, b"")]
+
+
+def pin_sensors(board: dict) -> dict:
+    """{data or trigger pin: the pins of its part} for the single-wire and echo sensors of a board."""
+    out = {}
+    for p in board.get("parts", []):
+        if p["bus"] == "pin":
+            pins = p.get("pins") or {"D": p["pin"]}
+            if set(pins) not in ({"D"}, {"trig", "echo"}):
+                raise EngineError(f"{p['name']}: {p['model']} is not on esp-emu boards (its clock is faster than the "
+                                  "emulator hands a pin change to a part, 2 to 7 us)")
+            own = {"D": parse(pins.get("D") or pins["trig"], "esp-emu")}
+            if "echo" in pins:
+                own["E"] = parse(pins["echo"], "esp-emu")
+            out[own["D"]] = own
+    return out
+
+
+class UartOut:
+    """What a UART service sends (services/serial.py calls sendall, from any thread), kept until the chip stands still."""
+
+    def __init__(self):
+        self.lock, self.data = threading.Lock(), bytearray()
+
+    def sendall(self, data: bytes):
+        with self.lock:
+            self.data += data
+
+    def take(self) -> bytes:
+        with self.lock:
+            out, self.data = bytes(self.data), bytearray()
+        return out
+
+    def close(self):
+        pass
 
 
 def adc_channel(machine: str, gpio) -> int | None:
@@ -163,12 +205,12 @@ class EspEmu:
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None):
         from .qemu import flash_image
-        if serials or can:
-            raise EngineError("esp-emu boards have no serial or CAN services yet (docs/steps/phase-6)")
+        if can or set(serials or {}) - {1}:
+            raise EngineError("esp-emu boards have services on UART1 only, and no CAN yet")
         image = flash_image(firmware.parent, out, board["machine"])
         settings = out / "esp-emu.json"
         settings.write_text(json.dumps({"autoupdate": False}))   # it replaces itself in the background otherwise
-        port, gdb = _free_ports(2)
+        port, gdb, control = _free_ports(3)
         self.uart_path, self._raw_path, self._raw_off = uart_path, out / "uart.raw", 0
         self.now, self.max_overshoot_s, self.analog_events = 0.0, 0.0, []
         self._base = self._chip = self._granted = 0   # ns: start of the chip's timeline, its clock on it, all grants
@@ -177,13 +219,18 @@ class EspEmu:
         self._events, self._pwm, self._open_reads = [], [], {}
         self._level = {}
         self.sock, self.links, self.spi = None, {}, {}
+        self._control, self._seen, self._waves, self._violations = None, {}, [], []
+        self._sensors = pin_sensors(board)            # data or trigger pin -> its part's pins
+        self._uart = (serials or {}).get(1)
+        self._uart_in, self._uart_out = bytearray(), UartOut()
         self.log, self._raw = open(out / "esp-emu.log", "w"), open(self._raw_path, "wb")
         self.uart_path.write_bytes(b"")
         self.version = (subprocess.run([exe, "--config", str(settings), "--version"], capture_output=True, text=True)
                         .stdout.strip().splitlines() or ["esp-emu"])[-1].strip()
         self.proc = subprocess.Popen([exe, "--config", str(settings), "--chip", board["machine"], "--firmware", str(image),
                                       "--net", "user", "--console", "uart0", "--gdb", str(gdb), "--gdb-halt",
-                                      "--cosim-tcp", f"127.0.0.1:{port}"], stdin=subprocess.DEVNULL,
+                                      "--cosim-tcp", f"127.0.0.1:{port}"] + self._part_args(out, control),
+                                     stdin=subprocess.DEVNULL,
                                      stdout=self._raw, stderr=self.log, cwd=out)
         try:
             for p in board.get("parts", []):
@@ -207,6 +254,12 @@ class EspEmu:
             while not self._waiting:        # it stands where the registration reached it: a few instructions of ROM
                 self._message(*self._recv())
             self._granted = self._chip
+            if self._sensors:
+                self._control = self._connect(control)
+                self._control_f = self._control.makefile("rw", newline="\n")
+            if self._uart:
+                with self._uart.lock:
+                    self._uart.sock = self._uart_out
         except (OSError, EngineError) as ex:
             self.close()
             raise ex if isinstance(ex, EngineError) else EngineError(f"esp-emu did not start: {ex}; see esp-emu.log") from ex
@@ -247,19 +300,23 @@ class EspEmu:
         while self._queue and self._queue[0][0] <= target:
             at, _, pin, level = heapq.heappop(self._queue)
             self._drive_at(pin, level, max(at - self._base, self._chip))
-        if target > self._granted:
+        while target > self._granted:
+            to = min(target, self._granted + UART_STEP) if self._uart else target
             self._waiting = False
-            self._send(sub(40, num(1, target - self._granted)))
-            self._granted = target
+            self._send(sub(40, num(1, to - self._granted)))
+            self._granted = to
             try:
                 while not self._waiting:
                     self._message(*self._recv())
             except socket.timeout:
                 raise EngineError("esp-emu did not stop at the end of the slice") from None
+            if self._uart:
+                self._serve_uart()
         self._end_reads()
         self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target / 1e9)
         self.now = target / 1e9
         self._copy_uart()
+        self._read_sensors()
 
     def _message(self, topic: str, m: dict):
         if topic == "SIM/RESET":   # the chip starts a new timeline; the board's time goes on
@@ -279,6 +336,8 @@ class EspEmu:
             return
         if 7 in m:
             self._bus(fields(m[7]))
+        elif 10 in m:     # UartTx: the service hears it at the next stop
+            self._uart_in += fields(m[10]).get(2, b"")
         elif 12 in m:     # PwmState: a waveform, or period 0 when there is none
             p = fields(m[12])
             if p.get(2):
@@ -374,6 +433,69 @@ class EspEmu:
             link.tell(f"C GPIO{selects[0]} 1", ns)
         return got[len(head):len(head) + n]
 
+    def _serve_uart(self):
+        """The chip stands still: the service takes what it sent, and what the service has said goes in."""
+        if self._uart_in:
+            data, self._uart_in = bytes(self._uart_in), bytearray()
+            with self._uart.lock:
+                self._uart.wire.append((">", data.hex()))
+                self._uart.on_bytes(data)
+        data = self._uart_out.take()
+        for i in range(0, len(data), 4096):
+            self._send(num(1, self._chip) + sub(11, sub(1, data[i:i + 4096])))
+
+    # --- pin sensors: parts inside the emulator (esp-part/pins.c) ---
+    def _part_args(self, out: Path, control: int) -> list:
+        if not self._sensors:
+            return []
+        shutil.copy(PINS_WASM, out / "pins.wasm")
+        (out / "esp-parts.json").write_text(json.dumps({"parts": {
+            f"p{pin}": {"module": "pins.wasm", "pins": pins} for pin, pins in self._sensors.items()}}))
+        return ["--cosim-board", str(out / "esp-parts.json"), "--control-tcp", f"127.0.0.1:{control}"]
+
+    def _tell_part(self, pin: int, command: str) -> str:
+        if pin not in self._sensors:
+            raise EngineError(f"no pin sensor on GPIO{pin}")
+        self._control_f.write(f"part p{pin} {command}\n")
+        self._control_f.flush()
+        answer = self._control_f.readline().strip()
+        if not answer.startswith("ok"):
+            raise EngineError(f"esp-emu: pin sensor on GPIO{pin}: {answer or 'the control socket closed'}")
+        return answer[2:].strip()
+
+    def arm_wave(self, name: str, f: dict):
+        times = ",".join(str(int(f[k])) for k in ("min_low_ns", "wait_ns", "resp_low_ns", "resp_high_ns", "bit_low_ns",
+                                                  "high0_ns", "high1_ns", "end_low_ns"))
+        word = f["bits"] << (-f["nbits"] % 8)         # the first bit is the highest of the first byte
+        self._tell_part(parse(name, "esp-emu"), f"input W,{times},{f['nbits']},{word:0{(f['nbits'] + 7) // 8 * 2}x}")
+
+    def arm_echo(self, trig: str, echo: str, e: dict):
+        self._tell_part(parse(trig, "esp-emu"),
+                        f"input E,{int(e['min_high_ns'])},{int(e['delay_ns'])},{int(e['width_ns'])}")
+
+    def arm_onewire(self, name: str, o: dict):
+        self._tell_part(parse(name, "esp-emu"), f"input O,{o['rom'].hex()},{int(o['temp16'])},{o['th']},{o['tl']},"
+                                                f"{o['cfg']},{1 if o['strict'] else 0}")
+
+    def _read_sensors(self):
+        """Frames sent and slots out of spec since the last slice, from what each part shows."""
+        for pin in self._sensors:
+            show = dict(x.split("=", 1) for x in self._tell_part(pin, "state").replace(",", " ").split() if "=" in x)
+            w, v = int(show.get("w", 0)), int(show.get("v", 0))
+            w0, v0 = self._seen.get(pin, (0, 0))
+            self._seen[pin] = (w, v)
+            if w > w0:
+                self._waves.append((f"GPIO{pin}", (self._base + int(show["t"])) / 1e9))
+            self._violations += [(f"GPIO{pin}", self.now)] * (v - v0)
+
+    def read_waves(self) -> list:
+        out, self._waves = self._waves, []
+        return out
+
+    def read_violations(self) -> list:
+        out, self._violations = self._violations, []
+        return out
+
     # --- pins ---
     def line_id(self, name: str) -> str:
         return str(parse(name, "esp-emu"))
@@ -383,6 +505,8 @@ class EspEmu:
 
     def drive(self, name: str, level: int, at: float | None = None):
         pin = parse(name, "esp-emu")
+        if any(pins.get("E") == pin for pins in self._sensors.values()):
+            return                          # an echo output is its part's: levels on a pin AND
         if at is None:
             self._drive_at(pin, level, self._chip)
         else:                           # kept here until its slice: a chip reset empties the emulator's own queue
@@ -418,8 +542,11 @@ class EspEmu:
     def close(self):
         for link in list(self.links.values()) + [s[0] for s in self.spi.values()]:
             link.close()
-        if self.sock:
-            self.sock.close()
+        if self._uart and self._uart.sock is self._uart_out:
+            self._uart.sock = None
+        for s in (self.sock, self._control):
+            if s:
+                s.close()
         self.proc.kill()
         self.proc.wait(timeout=10)
         self.log.close()

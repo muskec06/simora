@@ -323,7 +323,14 @@ def _esp_emu(board: dict, services: dict) -> list:
         return ["board.buses: only for esp-emu boards"] if "buses" in board else []
     out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "network", "psram_mb", "psram_octal", "icount", "serve")
            if k in board]
-    out += [f"services.{k}: not on esp-emu boards yet" for k in services]
+    out += [f"services.{k}: not on esp-emu boards yet" for k in ("can", "ble", "espnow") if k in services]
+    for k in ("gps", "modem", "modbus"):
+        if k in services and services[k].get("uart") != 1:
+            out.append(f"services.{k}.uart: esp-emu boards have services on UART1")
+        elif k in services and "uart1" not in board.get("buses", {}):
+            out.append(f"board.buses: services.{k} needs the pads of UART1 (e.g. uart1: {{tx: GPIO4, rx: GPIO5}})")
+    out += [f"board.parts.{p['name']}: {p['model']} is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)"
+            for p in board.get("parts", []) if p["bus"] == "pin" and set(p.get("pins", {})) not in (set(), {"trig", "echo"})]
     for bus, lines in board.get("buses", {}).items():
         out += [f"board.buses.{bus}.{k}: {pin!r} is not a pin of an esp-emu board ({example('esp-emu')})"
                 for k, pin in lines.items() if parse(pin, "esp-emu") is None]
@@ -355,8 +362,8 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
                 parse(x, engine)
             except ValueError as e:
                 out.append(f"{where}.pins: {e}")
-        if engine not in ("qemu", "renode"):
-            out.append(f"{where}: single-wire sensors run on the QEMU and Renode boards")
+        if engine not in ("qemu", "renode", "esp-emu"):
+            out.append(f"{where}: single-wire sensors run on the QEMU, Renode and esp-emu boards")
         if "address" in part or "cs" in part:
             out.append(f"{where}: a pin part has neither address nor cs")
         return out

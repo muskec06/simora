@@ -1,4 +1,4 @@
-// Simora firmware: Verino's DHT driver, a DHT22 on GPIO4 and a DHT11 on GPIO5 (ESP32, ESP32-C3; BlackPill PA4, PA5).
+// Simora firmware: Verino's DHT driver, a DHT22 on GPIO4 and a DHT11 on GPIO5 (ESP32, ESP32-C3, ESP32-C6; BlackPill PA4, PA5).
 // Every 2 s: "DHT22 <t> <rh>" and "DHT11 <t> <rh>", or "DHT22 none" when the frame did not come or failed its sum.
 // Build: python -m simora build spikes/gpio-dht -e <esp32|esp32c3> --base --out spikes/gpio-dht/.pio/build/<env> (BlackPill: pio run -e blackpill)
 #include <verino.h>
