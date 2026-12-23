@@ -9,4 +9,9 @@ the model: its UID, or none. Strict timing: the reader's timer decides that no c
 **Done when:** `sim` on Xtensa, RISC-V, F4 and two more STM32 families, with failing twins; the page can put a card on
 the reader and take it away.
 
+**Result:** driver `mfrc522` (verino-drivers), model mfrc522 with a card that keeps the states, frame times and 5 ms
+start of the data sheets, spikes/rfid on seven boards with twins, task card-access. A model input can now be text
+(`type: uid`): in a scenario, in the assistant's `set_input` and in the page ("Put on", "Take away"). The driver reports
+two cards as a collision and does not sort them out; the model has one card.
+
 **Out of scope:** MIFARE Classic authentication (Crypto1) and sector data, NFC peer-to-peer, other readers.

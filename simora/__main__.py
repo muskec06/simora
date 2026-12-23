@@ -186,7 +186,7 @@ def _live(a) -> int:
         at, rest = item.split(":", 1)
         target, value = rest.split("=", 1)
         part, name = target.split(".", 1)
-        plan.append((float(at), "set", (part, name, float(value))))
+        plan.append((float(at), "set", (part, name, value)))
     for item in a.drive:
         at, rest = item.split(":", 1)
         pin, level = rest.split("=", 1)

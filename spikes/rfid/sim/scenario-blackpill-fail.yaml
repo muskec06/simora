@@ -1,0 +1,21 @@
+# Twin: the last byte of the second card differs: must fail at the last step
+board:
+  name: blackpill-rfid
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: reader, model: mfrc522, bus: spi1, cs: PA4}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'RFID ready 92', within: 2s}
+  - expect: {uart: 'NO CARD after 1[0-9]{3} us', within: 500ms, new: false}   # the reader's timer: 1 ms after the request
+  - set: {reader: {card: "04A1B2C3"}}                # a MIFARE Classic 1K
+  - expect: {uart: 'CARD 04A1B2C3 atqa 0004 sak 08', within: 500ms}
+  - expect: {spi: {device: reader, write: [0x12, 0x50, 0x00, 0x57, 0xCD]}, within: 500ms}   # HLTA with its CRC_A
+  - set: {reader: {card: ""}}
+  - expect: {uart: 'GONE', within: 500ms}
+  - set: {reader: {card: "04112233445567"}}          # an NTAG21x: two cascade levels
+  - expect: {uart: 'CARD 04112233445566 atqa 0044 sak 00', within: 500ms}

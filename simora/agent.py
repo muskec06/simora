@@ -98,7 +98,10 @@ it with vr::InputPullup, low means a pin changed; pcf8574/pca9555: reading the p
 the last value you read (edges, not levels); mcp23017/mcp23s17/mcp23008: interrupt(pin, Irq::Change)
 per input, interrupt_output(true, false) so INTA shows port B too, then flags() and captured() (which clears it).
 Memory chips that keep their data (I2C, 32 KiB, address 0x50..0x57): model eeprom_24lc256 or mb85rc256v (FRAM, no write
-wait), both with #include <eeprom24.h>, class Eeprom24. Two chips with the
+wait), both with #include <eeprom24.h>, class Eeprom24. A contactless card reader (RC522): {name, model:
+"mfrc522"} on SPI, pins.h <NAME>_CS, #include <mfrc522.h>, Mfrc522 reader(spi, pins::<NAME>_CS): reader.read() -> optional
+Card (hex(buf), size, ==), it finds a card that stays again and again; set_input input "card" value "04A1B2C3" (a 4 or
+7 byte UID in hex) puts a card on it, "" takes it away. Two chips with the
 same fixed address go behind a TCA9548A I2C multiplexer {name: "mux", model: "tca9548a", address: 0x70}: each chip
 part gets "mux": "mux.<channel 0..7>" (pins.h <NAME>_CH); call mux.select(pins::<NAME>_CH) (#include <tca9548a.h>)
 before begin() and before every read of that chip; with no channel selected nothing answers. An analog multiplexer
@@ -160,7 +163,7 @@ TOOLS = [
                       "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},
-                                                       "value": {"type": "number"}}, "required": ["part", "input", "value"]}},
+                                                       "value": {"type": ["number", "string"], "description": "a number; for the mfrc522's card its UID in hex, \"\" takes the card away"}}, "required": ["part", "input", "value"]}},
     {"name": "press", "description": "Presses a button for 0.3 s in the running session: give the button part's name (part), or a pin with no part on it (pin, driven low then high, e.g. the board's own KEY). Returns the serial output after it.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "pin": {"type": "string"},
                                                        "bounce_ms": {"type": "number", "description": "contact bounce of a real switch on press and release, e.g. 5 (default 0: clean edges)"}}}},

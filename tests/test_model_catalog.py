@@ -25,11 +25,10 @@ def test_docs_table_is_current():
 
 def test_every_input_reports_the_value_it_has_before_anyone_sets_it():
     """The workbench puts its sliders there; a missing one stood at mid-range while the firmware read another value."""
-    from simora.model import catalog, load
+    from simora.model import catalog, input_value, load
     for m in catalog():
         model = load(m["name"])
         now = model.current_inputs()
         for name, spec in model.spec.get("inputs", {}).items():
             assert name in now, f"{m['name']}.{name} has no default"
-            lo, hi = spec.get("range", [float("-inf"), float("inf")])
-            assert lo <= now[name] <= hi, f"{m['name']}.{name} = {now[name]} is outside {lo}..{hi}"
+            assert input_value(spec, f"{m['name']}.{name}", now[name]) == now[name]

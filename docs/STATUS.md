@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/04b-rfid](steps/phase-6/04b-rfid.md); phase-5/03 as soon as a board is there
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/04c-touch](steps/phase-6/04c-touch.md); phase-5/03 as soon as a board is there
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim-2.md
 
 ## Phases
@@ -37,7 +37,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | done | 767c45a |
 | [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | 2379be3 |
 | [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
-| [04b-rfid](steps/phase-6/04b-rfid.md) | pending | |
+| [04b-rfid](steps/phase-6/04b-rfid.md) | done | HASH |
 | [04c-touch](steps/phase-6/04c-touch.md) | pending | |
 | [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | pending | |
 | [05-nrf52840](steps/phase-6/05-nrf52840.md) | pending | |
@@ -48,8 +48,8 @@ States: pending · partial · done · skipped · deferred
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 F1/F4/F7/G0/L1/L4, i.MX RT1064) with exact virtual time.
-- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 42 device models, 41 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 47 evaluation tasks (docs/evals/README.md).
+- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 43 device models, 42 twin-checked, none against hardware.
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 48 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -69,6 +69,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/04b-rfid — done (HASH)
+- What exists: verino-drivers `mfrc522` (`Mfrc522::read(Find)`, `result()`; branch only, 0c6549c), models/mfrc522.py
+  (`Card`), text inputs (`model.input_value`, `type: uid`), page control `cardRow`, spikes/rfid (7 boards), task card-access
+- Next step will use: models/mfrc522.yaml and spikes/rfid as the pattern; `lines:` of a model for an interrupt pin
+- Run: `bash scripts/scenarios.sh rfid`
+- Decision: two cards at once are reported, not sorted out; a UID in YAML must be quoted (`simora check` says so)
+- Open: this commit needs verino-drivers with mfrc522 (buildbase links it), so Simora's main waits for the owner's word on
+  the drivers' merge; a BlackPill session that polls the reader every 20 ms runs at about half of real time
+
 ### phase-6/03c-esp32c6-workbench — done (2379be3)
 - What exists: workbench board `esp32c6` (web/templates/esp32c6.cpp), appsession.py (`check_engine`, `session_pads`,
   `_solved_bus_pins`), pins.c modes K, A, T (`arm_keypad|arm_amux|arm_tm1637`), W5500 on the C6 (espemu.py `CS_STANDS`)
@@ -86,11 +95,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh gpio-dht gpio-ds18b20 gpio-sonar cellular`
 - Decision: HX711 and 74HC165 are refused on the C6 (docs/limits.md); keypad, multiplexer, TM1637 moved to 03c
 - Open: gpio-dht/scenario-esp32s3 (QEMU, not touched here) failed once locally, the DHT22 read at 2.1 s gave "none"; 24 repeats passed, cause unknown
-
-### phase-6/03a-esp32c6-engine — done (582ee05)
-- What exists: simora/engines/espemu.py (`EspEmu`, `claims()`), board fields `engine: esp-emu`, `machine: esp32c6`,
-  `buses` (pads per bus), tests/test_espemu.py, scenario-esp32c6*.yaml in 20 spikes (24 pairs), env `esp32c6` in the build base
-- Next step will use: `EspEmu._events`, `_drive_at(pin, level, chip_ns)`; the `arm_*` methods of engines/qemu.py
-- Run: `bash scripts/setup.sh esp-emu`, then `bash scripts/scenarios.sh spi ws2812 i2c-memory`
-- Decision: `buses` is required where parts are: the emulator finds a part by its pads, so wrong pins fail as on a board
-- Open: Verino's examples have no C6 env (push to verino needs the owner's word)

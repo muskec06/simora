@@ -68,6 +68,7 @@ function buildParts() {
     const el = document.createElement("div"); el.className = "part";
     el.innerHTML = `<header><b>${esc(p.name)}</b><span class="model">${esc(p.model)}</span><span class="badge">${esc(p.bus || "")}</span></header>`;
     for (const [name, spec] of Object.entries(p.inputs || {})) {
+      if (spec.type === "uid") { el.appendChild(cardRow(p.name, name, spec)); continue; }
       const [lo, hi] = spec.range || [0, 100];
       const step = (hi - lo) > 200 ? 1 : 0.1;
       const row = document.createElement("div"); row.className = "input";
@@ -91,7 +92,31 @@ function buildParts() {
     box.appendChild(el);
   }
 }
+function cardRow(part, name, spec) {   // a contactless card: its UID, put on the reader and taken away
+  const row = document.createElement("div"); row.className = "input card";
+  const digits = spec.bytes.map((n) => 2 * n), on = S.inputs[part]?.[name];
+  row.innerHTML = `<div class="row"><span>${esc(label(name))}</span><span class="val" data-v></span></div>
+    <div class="cardctl"><input type="text" class="cardUid" maxlength="29" spellcheck="false" autocomplete="off"
+      aria-label="${esc(`${part} ${label(name)} UID, ${digits.join(" or ")} hex digits`)}"><button type="button" class="btn"></button></div>`;
+  const uid = row.querySelector("input"), btn = row.querySelector("button");
+  uid.dataset.part = part; uid.dataset.input = name;
+  uid.value = on || "04A1B2C3";
+  const ok = () => { const t = uid.value.replace(/[\s:-]/g, ""); return /^[0-9a-f]*$/i.test(t) && digits.includes(t.length) && !(t.length === 8 && t.startsWith("88")); };
+  uid.addEventListener("input", () => { uid.setCustomValidity(ok() ? "" : `${digits.join(" or ")} hex digits`); syncCard(uid); });
+  btn.addEventListener("click", () => { if (S.inputs[part]?.[name] || ok()) send({ t: "set", part, input: name, value: S.inputs[part]?.[name] ? "" : uid.value }); });
+  syncCard(uid);
+  return row;
+}
+function syncCard(uid) {
+  const v = S.inputs[uid.dataset.part]?.[uid.dataset.input], row = uid.closest(".card"), btn = row.querySelector("button");
+  if (v) uid.value = v;
+  row.querySelector("[data-v]").textContent = v ? "on the reader" : "no card";
+  btn.textContent = v ? "Take away" : "Put on";
+  uid.disabled = !!v || mode !== "live" || !!S.end;
+  btn.disabled = mode !== "live" || !!S.end || (!v && !uid.checkValidity());
+}
 function syncSliders() {
+  document.querySelectorAll("input.cardUid").forEach(syncCard);
   for (const s of document.querySelectorAll("input.slider")) {
     const v = S.inputs[s.dataset.part]?.[s.dataset.input];
     if (v !== undefined && document.activeElement !== s) {

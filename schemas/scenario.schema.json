@@ -353,7 +353,7 @@
             "type": "object",
             "minProperties": 1,
             "additionalProperties": {
-              "type": "number"
+              "type": ["number", "string"]
             }
           },
           "description": "part -> {input: value}"

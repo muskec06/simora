@@ -1,0 +1,13 @@
+# MFRC522 13.56 MHz contactless reader. Source: NXP MFRC522 data sheet rev. 3.9, sections 8 to 10 (register reset
+# values from 9.3). Cards: NXP MF1S50yyX/V1 rev. 3.2 and NTAG213/215/216 rev. 3.2 (states, ATQA, SAK, frame delay).
+name: mfrc522
+version: 0.1.0
+fidelity:
+  modelled: "registers over SPI, FIFO, CRC coprocessor, timer unit, Transceive; one card: REQA/WUPA, anticollision, select, HLTA, with a 4 or 7 byte UID"
+  timing: "frames at 106 kBd, card's frame delay, timer unit, start-up; the card is ready 5 ms after the field is on"
+  not_modelled: ["two cards at once (collisions)", "MIFARE authentication and sector data", "IRQ pin", "speeds above 106 kBd", "RxCRCEn", "Transmit, Receive, Mem and self-test", "antenna and distance"]
+bus:
+  spi: {mode: 0, max_hz: 10000000, read_bit: 0x80}
+inputs:
+  card: {type: uid, bytes: [4, 7]}   # the UID in hex, in the order it is printed; "" takes the card away
+behaviour: mfrc522.py:Mfrc522

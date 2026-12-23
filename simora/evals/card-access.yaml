@@ -1,0 +1,102 @@
+title: Door opener with a contactless card
+board: blackpill
+level: medium
+prompt: |
+  An MFRC522 contactless card reader (RC522) on SPI and a relay that opens a door. The card with the UID 04A1B2C3 opens
+  the door for 2 seconds and prints "OPEN". Any other card prints "DENIED " and its UID in capital hex digits, and the
+  door stays shut. A card that stays on the reader counts once: it must be taken away before it counts again.
+timeout_s: 1200
+checks:
+  - has: {model: mfrc522}
+  - has: {type: relay}
+  - wait: 1
+  - is_off: {type: relay}
+  - set: {model: mfrc522, input: card, value: "04A1B2C3"}
+    then: 0.7
+  - serial: 'OPEN'
+  - is_on: {type: relay}
+  - wait: 2.5
+  - is_off: {type: relay}
+  - set: {model: mfrc522, input: card, value: ""}
+    then: 0.7
+  - set: {model: mfrc522, input: card, value: "04112233445566"}
+    then: 0.7
+  - serial: 'DENIED 04112233445566'
+  - is_off: {type: relay}
+  - set: {model: mfrc522, input: card, value: ""}
+    then: 0.7
+  - set: {model: mfrc522, input: card, value: "04A1B2C3"}
+    then: 0.7
+  - is_on: {type: relay}
+reference:
+  parts: [{name: reader, model: mfrc522}, {name: door, type: relay}]
+  app: |
+    #include <verino.h>
+    #include <mfrc522.h>
+    #include <string.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+    vr::Spi spi{kSpi};
+    Mfrc522 reader{spi, pins::READER_CS};
+    vr::Pin door{pins::DOOR, vr::Output};
+    }  // namespace
+
+    VR_APP() {
+      door.write(false);
+      if (!vr::begin(reader)) vr::log::fatal("no reader");
+      std::optional<Mfrc522::Card> on;
+      uint32_t opened = 0;
+      bool open = false;
+      char hex[21];
+      for (;;) {
+        const auto card = reader.read();
+        if (card && (!on || *card != *on)) {
+          if (strcmp(card->hex(hex), "04A1B2C3") == 0) {
+            vr::log::info("OPEN");
+            door.write(open = true);
+            opened = vr::millis();
+          } else {
+            vr::log::info("DENIED %s", hex);
+          }
+        }
+        if (card || reader.result() == Mfrc522::Result::NoCard) on = card;
+        if (open && vr::millis() - opened >= 2000) door.write(open = false);
+        vr::delay_ms(20);
+      }
+    }
+# Broken: the door opens for every card.
+broken: |
+  #include <verino.h>
+  #include <mfrc522.h>
+  #include <string.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+  vr::Spi spi{kSpi};
+  Mfrc522 reader{spi, pins::READER_CS};
+  vr::Pin door{pins::DOOR, vr::Output};
+  }  // namespace
+
+  VR_APP() {
+    door.write(false);
+    if (!vr::begin(reader)) vr::log::fatal("no reader");
+    std::optional<Mfrc522::Card> on;
+    uint32_t opened = 0;
+    bool open = false;
+    char hex[21];
+    for (;;) {
+      const auto card = reader.read();
+      if (card && (!on || *card != *on)) {
+        card->hex(hex);
+        vr::log::info(strcmp(hex, "04A1B2C3") == 0 ? "OPEN" : "DENIED %s", hex);
+        door.write(open = true);
+        opened = vr::millis();
+      }
+      if (card || reader.result() == Mfrc522::Result::NoCard) on = card;
+      if (open && vr::millis() - opened >= 2000) door.write(open = false);
+      vr::delay_ms(20);
+    }
+  }

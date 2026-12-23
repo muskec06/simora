@@ -608,3 +608,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   is 30 us or older as the controller's and frames every transfer itself (`CS_STANDS`); a GPIO falls just before its transfer.
 - A part's own drive does not come back as an edge of the pin it watches while the chip releases it (DHT, DS18B20).
 - `part NAME input` words may hold commas, not spaces; `part NAME state` prints the PartState values as `name=value`.
+
+## SPI parts that are polled (2026-12-23, phase-6/04b)
+- Every chip-select cycle is a round trip to the Python model (0.1 to 0.3 ms of wall time), so a driver that polls a
+  status register without a pause slows a live session down: the BlackPill with an MFRC522 ran at 0.09 of real time.
+  100 us between polls (fair to the bus on a board too) brought it to about 0.5.
+- A UID in YAML needs quotes: `04112233` is an octal number. `simora check` refuses anything but text.

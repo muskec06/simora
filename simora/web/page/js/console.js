@@ -22,7 +22,7 @@ function renderEvents(reset) {
   const box = $("events"); if (reset) { box.innerHTML = ""; evShown = 0; }
   for (; evShown < S.events.length; evShown++) {
     const m = S.events[evShown]; let txt = "", cls = "ev";
-    if (m.t === "input") txt = `set ${m.part}.${m.input} = ${fmt(m.value)}`;
+    if (m.t === "input") txt = `set ${m.part}.${m.input} = ${typeof m.value === "string" ? m.value || "none" : fmt(m.value)}`;
     else if (m.t === "drive") txt = `drive ${m.pin} = ${m.level}`;
     else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
     else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : m.drive !== undefined ? ` → level ${m.drive}` : ` (${m.what || "set"})`);

@@ -254,6 +254,8 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         if p["model"] not in ("st7789", "ili9341"):   # the displays here are written to only
             lines.append(("MISO", spi.get("miso"), "SIG"))
         lines.append(("CS", cs, "SIG"))
+        if p["model"] == "mfrc522":   # NRSTPD low is the hard power-down (data sheet 8.6.1)
+            lines.append(("RST", "3V3", "3V3"))
         out += [{"part": p["name"], "pin": label, "board": board, "net": net} for label, board, net in lines if board]
     for g in gpio:   # a motor driver board: its inputs, logic supply and ground (VM, the motor supply, is not
         if g["type"] not in ("_mout", "_mpwm", "_madc", "_min", "_mpin"):   # the board's: the page says so)

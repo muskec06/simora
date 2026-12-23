@@ -21,3 +21,11 @@
   everywhere, a write arrives whole; SHT4x's early read is NACKed on G0, L4 and i.MX RT too
 - Next step will use: `RegisterDevice.spi_exchange`, spikes/spi as the pattern for an SPI part with twins
 - Run: `bash scripts/scenarios.sh i2c-memory i2c-sht4x-early`
+
+### phase-6/03a-esp32c6-engine — done (582ee05)
+- What exists: simora/engines/espemu.py (`EspEmu`, `claims()`), board fields `engine: esp-emu`, `machine: esp32c6`,
+  `buses` (pads per bus), tests/test_espemu.py, scenario-esp32c6*.yaml in 20 spikes (24 pairs), env `esp32c6` in the build base
+- Next step will use: `EspEmu._events`, `_drive_at(pin, level, chip_ns)`; the `arm_*` methods of engines/qemu.py
+- Run: `bash scripts/setup.sh esp-emu`, then `bash scripts/scenarios.sh spi ws2812 i2c-memory`
+- Decision: `buses` is required where parts are: the emulator finds a part by its pads, so wrong pins fail as on a board
+- Open: Verino's examples have no C6 env (push to verino needs the owner's word)

@@ -67,8 +67,8 @@ class LiveInputs:
         return want or with_t[0]
 
     # --- inputs (any thread) ---
-    def set(self, part: str, name: str, value: float):
-        self.inputs.put(("set", part, name, float(value)))
+    def set(self, part: str, name: str, value):   # a number, or text (a card's UID): the model checks it
+        self.inputs.put(("set", part, name, value if isinstance(value, str) else float(value)))
 
     def drive(self, pin: str, level: int):
         self.inputs.put(("drive", pin, 1 if level else 0))
@@ -216,7 +216,8 @@ class LiveInputs:
                     if part not in r.parts:
                         raise KeyError(f"no part {part!r}")
                     r.parts[part].set_input(name, value)
-                    self.emit({"t": "input", "vt": round(r.vt, 3), "part": part, "input": name, "value": value})
+                    self.emit({"t": "input", "vt": round(r.vt, 3), "part": part, "input": name,
+                               "value": r.models[part].inputs.get(name, value) if isinstance(value, str) else value})
                 elif kind == "drive":
                     r.engine.drive(a[0], a[1])
                     self.emit({"t": "drive", "vt": round(r.vt, 3), "pin": a[0], "level": a[1]})

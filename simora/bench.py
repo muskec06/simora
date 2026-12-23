@@ -116,7 +116,7 @@ class Bench:
 
         def defaults(name):   # the value each input has until the user or set_input changes it
             try:
-                return {k: round(v, 3) for k, v in load(name).current_inputs().items()}
+                return {k: v if isinstance(v, str) else round(v, 3) for k, v in load(name).current_inputs().items()}
             except Exception:   # noqa: BLE001 - a model that cannot start without its bus still lists
                 return {}
         return [{**{k: m[k] for k in ("name", "bus", "inputs", "modelled", "not_modelled")},
@@ -228,7 +228,7 @@ class Bench:
                          "(HardFault) that stops the program.")
         return f
 
-    async def tool_set_input(self, part: str, input: str, value: float):
+    async def tool_set_input(self, part: str, input: str, value):
         if not self.sess:
             return "error: no session running"
         self.sess.set(part, input, value)

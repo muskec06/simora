@@ -13,6 +13,8 @@ import yaml
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
+from .model import input_value
+
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 FORMAT = 1
 
@@ -400,6 +402,12 @@ def _inputs(spec: dict, values: dict, where: str) -> list:
     for name, v in values.items():
         if name not in known:
             out.append(f"{where}.{name}: {spec['name']} has no input {name!r} (inputs: {', '.join(known)})")
+            continue
+        if known[name].get("type") or isinstance(v, str):
+            try:
+                input_value(known[name], f"{where}.{name}", v)
+            except ValueError as e:
+                out.append(str(e))
             continue
         lo, hi = known[name].get("range", [float("-inf"), float("inf")])
         if not lo <= v <= hi:

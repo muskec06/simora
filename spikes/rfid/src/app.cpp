@@ -1,0 +1,42 @@
+// Simora 6/04b firmware: prints the UID of the card on an MFRC522 when it arrives and "GONE" when it leaves; at start
+// how long a read without a card takes (the reader's own timer ends it).
+#include <verino.h>
+#include <mfrc522.h>
+
+namespace {
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+constexpr vr::SpiBus kSpi{2, 6, 7, 2};   // SPI2: SCK GPIO6, MOSI GPIO7, MISO GPIO2
+constexpr vr::PinId kCs = 10;
+#elif defined(ESP_PLATFORM)
+constexpr vr::SpiBus kSpi{3, 18, 23, 19};   // VSPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19
+constexpr vr::PinId kCs = 5;
+#else
+constexpr vr::SpiBus kSpi{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};   // SPI1: SCK PA5, MOSI PA7, MISO PA6
+constexpr vr::PinId kCs = 0 * 16 + 4;                               // PA4
+#endif
+vr::Spi spi{kSpi};
+Mfrc522 reader{spi, kCs};
+}  // namespace
+
+VR_APP() {
+  if (!vr::begin(reader)) vr::log::fatal("no reader");
+  vr::log::info("RFID ready %02x", unsigned(reader.version().value_or(0)));
+  const uint32_t t0 = vr::micros();
+  if (!reader.read() && reader.result() == Mfrc522::Result::NoCard)
+    vr::log::info("NO CARD after %u us", unsigned(vr::micros() - t0));
+
+  std::optional<Mfrc522::Card> on;
+  char hex[21];
+  for (;;) {
+    const auto card = reader.read();
+    if (card && (!on || *card != *on))
+      vr::log::info("CARD %s atqa %04x sak %02x", card->hex(hex), unsigned(card->atqa), unsigned(card->sak));
+    if (!card && reader.result() != Mfrc522::Result::NoCard) {
+      vr::log::warn("damaged answer");
+    } else {
+      if (!card && on) vr::log::info("GONE");
+      on = card;
+    }
+    vr::delay_ms(50);
+  }
+}

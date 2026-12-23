@@ -14,6 +14,28 @@ import yaml
 MODELS = Path(__file__).resolve().parents[1] / "models"
 
 
+def input_value(spec: dict, name: str, value):
+    """The value of a model's input as the model takes it, or ValueError: a number in its range, or for `type: uid`
+    a card's UID in hex ("" for none), given as text: YAML reads 04112233 as a number."""
+    if spec.get("type") == "uid":
+        sizes = spec["bytes"]
+        text = "".join(c for c in value if c not in " :-").upper() if isinstance(value, str) else None
+        if text is None or not set(text) <= set("0123456789ABCDEF") or len(text) not in [0, *(2 * n for n in sizes)]:
+            raise ValueError(f"{name}: {value!r} is not a UID: text (in quotes) with {' or '.join(str(2 * n) for n in sizes)} "
+                             'hex digits, or "" for no card')
+        if len(text) == 8 and text.startswith("88"):
+            raise ValueError(f"{name}: a 4-byte UID does not begin with 88 (it announces a longer one)")
+        return text
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name}: {value!r} is not a number") from None
+    lo, hi = spec.get("range", [float("-inf"), float("inf")])
+    if not lo <= v <= hi:
+        raise ValueError(f"{name} = {value} is outside {lo}..{hi}")
+    return v
+
+
 class RegisterDevice:
     DEFAULTS: dict = {}   # input name -> the value read until it is set (the workbench sliders start there)
 
@@ -56,7 +78,7 @@ class RegisterDevice:
         the data registers it ran over."""
         return self.regs[addr]
 
-    def on_input(self, name: str, value: float):
+    def on_input(self, name: str, value):
         """Called after an input changed."""
 
     def i2c_read_nack(self) -> bool:
@@ -105,15 +127,13 @@ class RegisterDevice:
         """The inputs as the model reads them now: the ones set so far over the model's defaults."""
         return self.DEFAULTS | self.inputs
 
-    def set_input(self, name: str, value: float):
+    def set_input(self, name: str, value):
         spec = self.spec.get("inputs", {})
         if name not in spec:
             raise KeyError(f"{self.name} has no input {name!r}; inputs: {', '.join(spec)}")
-        lo, hi = spec[name].get("range", [float("-inf"), float("inf")])
-        if not lo <= value <= hi:
-            raise ValueError(f"{self.name}.{name} = {value} is outside {lo}..{hi}")
-        self.inputs[name] = float(value)
-        self.on_input(name, float(value))
+        v = input_value(spec[name], f"{self.name}.{name}", value)
+        self.inputs[name] = v
+        self.on_input(name, v)
 
     # --- I2C register protocol: first written byte sets the pointer ---
     def i2c_write(self, data: bytes):

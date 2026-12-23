@@ -189,7 +189,7 @@
           "set": {
             "type": "object",
             "additionalProperties": {
-              "type": "number"
+              "type": ["number", "string"]
             },
             "description": "input values at start"
           },
