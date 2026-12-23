@@ -19,7 +19,7 @@ finding: scenarios on more boards keep finding engine faults, five in this perio
 | Metric | Value | Previous |
 | --- | --- | --- |
 | Unit tests | 507 passed, 6 skipped | 471 passed, 6 skipped |
-| Scenarios and twins that behave as they must | full run 51251005034 at 79f0af3 still running | 327 of 327 |
+| Scenarios and twins that behave as they must | 375 of 375 pairs at 79f0af3 | 327 of 327 pairs |
 | Driver matrix | 39 drivers, 0 open gaps, 2 with a reason | not measured |
 | Models twin-checked / hardware-compared | 41 of 42 / 0 | 39 / 0 |
 
