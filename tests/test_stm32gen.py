@@ -232,6 +232,21 @@ def test_bus_needs():
                 assert ":;" not in bus_needs(c, p["name"].lower()), (c, p["name"])
 
 
+def test_clock_gates_and_analog_pins():
+    from simora.engines.renode import adc_channel
+    from simora.stm32gen import analog_pins, chips, clock_gates, generate, load
+    gates = clock_gates("STM32F411CE", generate("STM32F411CE")).split()
+    assert {"30,1,gpioPortB", "44,4,usart1", "44,8,adc1", "40,1,timer3"} <= set(gates)   # RM0383 6.3.9, 6.3.11, 6.3.12
+    assert "18,2,gpioPortA" in clock_gates("STM32F103C8", generate("STM32F103C8")).split()   # RM0008 7.3.7
+    assert analog_pins("STM32F411CE", lambda p: adc_channel(p, "f4")).split()[0] == "0,PA0,40020000,3,3"   # MODER = analog
+    assert analog_pins("STM32F103C8", lambda p: adc_channel(p, "f1")).split()[8] == "8,PB0,40010c00,f,0"   # CRL: CNF = MODE = 0
+    for c in chips():   # every GPIO port of a platform has its gate
+        platform = generate(c)
+        ports = {f"gpioPort{p['name'][4:]}" for p in load(c)["peripherals"] if p["kind"] == "gpio"}
+        missing = {p for p in ports if f"\n{p}: " in platform} - {g.split(",")[2] for g in clock_gates(c, platform).split()}
+        assert missing == ({"gpioPortE"} if c == "STM32G0B1RE" else set()), c   # stm32-data has no enable for that one
+
+
 def test_setup_faults_reach_the_hint(tmp_path):
     from simora.engines.renode import Renode
     from simora.runexpect import Expectations

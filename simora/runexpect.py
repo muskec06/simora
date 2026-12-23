@@ -214,7 +214,7 @@ class Expectations:
 
     def _hint(self, e: dict) -> str:
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
-        setup = "; ".join(f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"no pin carries {lacks.replace(' ', ', ')}")
+        setup = "; ".join(f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"no pin carries {lacks.replace(' ', ', ')}")
                           for bus, lacks in faults if lacks != "MISO")   # a write-only part needs no MISO
         return self._hint_of(e) + (f"; chip setup: {setup}" if setup else "")
 

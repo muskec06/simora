@@ -501,7 +501,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.
   Verino's pin solver offered PA4 all the same until 6/07: a checklist with three analog inputs (ntc-stick) found it, examples with one did not.
 
-## Chip setup checks (2026-12-23, 8/01 to 8/03)
+## Chip setup checks (2026-12-23, 8/01 to 8/04)
 
 - Renode's I2C and SPI units work whatever the pins and the RCC enable bits say: on six STM32 lines a sensor answered with SCL
   as an input and with the unit's clock off (spikes/chip-setup). ChipSetup.cs asks the registers before a transfer.
@@ -512,6 +512,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   With the check on, every I2C and SPI scenario of the RT1064 failed until Verino routed its pads.
 - nRF52840 (8/03): the models already failed a unit that was off or had no PSEL pin, but only as a line in the engine log. What got
   through was SPIM with SCK's GPIO direction left as input, which the specification forbids; the report now names all three.
+- STM32 clocks (8/04): `SystemBus.SetPeripheralEnabled` locks a unit as a clear enable bit does, and it survives Save and Load. Renode's UARTs
+  drop their `CharReceived` listeners on Load, so a model that listens subscribes again in a `[PostDeserialization]` method.
+- Measured on six lines before 8/04: a GPIO write without the port's clock, an ADC pin that is not analog and a console without its TX pin
+  all passed. PWM was right already: Renode routes a timer channel by the pin's alternate function.
+- "This snapshot is incompatible" at Load: two Renodes compiled the same new .cs at once (6 of 9 runs, 3 in parallel). Each keeps its own
+  assembly, the compiler cache keeps one, and the other's snapshot names a missing assembly. Renode reads the cache's list at its
+  start, so a lock around `include` changed nothing. `compile_models` fills the cache first (scenarios.sh calls it; 21 s cold, 4 s warm).
+- SocketSPI took a lock on its connection, which is null after Load until the first byte: a chip select ended the simulation.
 - Steps that expect several lines printed in the same millisecond need `new: false`: the first step takes the whole batch.
 
 ## i.MX RT1064 ADC (2026-12-23, 6/06c)

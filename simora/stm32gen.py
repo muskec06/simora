@@ -332,13 +332,13 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
     return head + w.text()
 
 
-SIGNALS = {"i2c": ("SCL", "SDA"), "spi": ("SCK", "MOSI", "MISO")}
+SIGNALS = {"i2c": ("SCL", "SDA"), "spi": ("SCK", "MOSI", "MISO"), "usart": ("TX", "RX")}
 
 
 def bus_needs(chip: str, bus: str) -> str:
-    """What the firmware must have set up before `bus` (i2c1, spi1) reaches a pin, for ChipSetup.cs: each signal on one of
+    """What the firmware must have set up before `bus` (i2c1, spi1, usart1) reaches a pin, for ChipSetup.cs: each signal on one of
     its pins (alternate function mode and number; F1: an alternate function output, and the unit's remap value), and
-    the unit's clock enable bit. MISO on the F1 is a plain input: nothing to ask. "" for a bus the data lacks."""
+    the unit's clock enable bit. MISO and RX on the F1 are plain inputs: nothing to ask. "" for a bus the data lacks."""
     d = load(chip)
     periph = {p["name"]: p for p in d["peripherals"]}
     p = periph.get(bus.upper())
@@ -347,7 +347,7 @@ def bus_needs(chip: str, bus: str) -> str:
     f1 = FAMILIES[d["family"]] == "f1"
     out = []
     for sig in SIGNALS[p["kind"]]:
-        if f1 and sig == "MISO":
+        if f1 and sig in ("MISO", "RX"):
             continue
         alts = []
         for pin, s, af in p["pins"]:
@@ -367,6 +367,34 @@ def bus_needs(chip: str, bus: str) -> str:
     offset, bit = p["enable"]
     out.append(f"clock:{periph['RCC']['address'] + offset:x},{1 << bit:x},{1 << bit:x}")
     return ";".join(out)
+
+
+def clock_gates(chip: str, platform: str) -> str:
+    """The units of a generated platform text with their clock enable bits, for ClockGate.cs: "30,0,gpioPortA ...". The RTC
+    is left out (its enable differs within the L4 line, and the backup domain has a switch of its own), and so is the flash
+    controller, which is on after a reset."""
+    names = set(re.findall(r"(?m)^(\w+): ", platform))
+    out = []
+    for p in load(chip)["peripherals"]:
+        low = p["name"].lower()
+        unit = {"gpio": f"gpioPort{p['name'][4:]}", "timer": f"timer{p['name'][3:]}", "afio": "afioRegs"}.get(p["kind"], "can1" if low == "can" else low)
+        if "enable" in p and unit in names and p["kind"] not in ("rtc", "dmamux", "flash"):
+            out.append(f"{p['enable'][0]:x},{p['enable'][1]},{unit}")
+    return " ".join(out)
+
+
+def analog_pins(chip: str, channel) -> str:
+    """ADC1 channels with the register test "analog mode" of their pin, for the ADC models: "0,PA0,40020000,3,3 ...";
+    channel(pin) gives the channel or None."""
+    d = load(chip)
+    f1, out = FAMILIES[d["family"]] == "f1", []
+    for p in d["peripherals"]:
+        for n in range(16) if p["kind"] == "gpio" else ():
+            pin = f"P{p['name'][4:]}{n}"
+            if (ch := channel(pin)) is not None:
+                at, bits, want = (4 * (n // 8), 15 << 4 * (n % 8), 0) if f1 else (0, 3 << 2 * n, 3 << 2 * n)
+                out.append(f"{ch},{pin},{p['address'] + at:x},{bits:x},{want:x}")
+    return " ".join(out)
 
 
 def _field(regs: dict, block: str, register: str, field: str) -> tuple:
@@ -397,12 +425,12 @@ def import_chip(src: Path, registers: Path) -> Path:
         irqs = {i["signal"]: i["interrupt"] for i in p.get("interrupts", [])}
         if irqs:
             q["irqs"] = irqs
+        if en := (p.get("rcc") or {}).get("enable"):
+            q["enable"] = list(_field(rcc_regs, "RCC", en["register"], en["field"])[:2])
         if r.get("kind") == "timer":
             q["pins"] = [[x["pin"], x["signal"], x.get("af")] for x in p.get("pins", [])]
         if r.get("kind") in SIGNALS:
             q["pins"] = [[x["pin"], x["signal"], x.get("af")] for x in p.get("pins", []) if x["signal"] in SIGNALS[r["kind"]]]
-            if en := (p.get("rcc") or {}).get("enable"):
-                q["enable"] = list(_field(rcc_regs, "RCC", en["register"], en["field"])[:2])
             if af := p.get("afio"):
                 _, bit, size = _field(json.loads((registers / "afio_f1.json").read_text()), "AFIO", af["register"], af["field"])
                 q["remap"] = [[bit, size, v["value"], v["pins"]] for v in af["values"]]

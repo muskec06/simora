@@ -52,8 +52,12 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 return;
             }
-            lock(client)
+            lock(this)
             {
+                if(client == null)   // after a snapshot was loaded, before the first byte
+                {
+                    Connect();
+                }
                 if(last[number] == (value ? 1 : 0))
                 {
                     return;

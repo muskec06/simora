@@ -4,6 +4,7 @@ board:
   engine: renode
   platform: stm32:STM32G071RB
   uart: usart2
+  timer_hz: 64000000
   systick_hz: 64000000
   parts:
     - {name: baro, model: bmp280, bus: i2c1, address: 0x77}
@@ -11,6 +12,7 @@ board:
 firmware: ../.pio/build/nucleo_g071rb/firmware.elf
 timeout: 4s
 steps:
+  - analog: {PA0: 1.65}
   - expect: {uart: 'I2C start ok', within: 1s, new: false}
   - expect: {uart: 'I2C no-scl DEAD', within: 1s, new: false}
   - expect: {uart: 'I2C scl-back ok', within: 1s, new: false}
@@ -21,3 +23,18 @@ steps:
   - expect: {uart: 'SPI sck-back ok', within: 1s, new: false}
   - expect: {uart: 'SPI no-clock DEAD', within: 1s, new: false}
   - expect: {uart: 'SPI clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'GPIO start ok', within: 1s, new: false}
+  - expect: {uart: 'GPIO no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'GPIO clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'ADC start ok', within: 1s, new: false}
+  - expect: {uart: 'ADC no-analog DEAD', within: 1s, new: false}
+  - expect: {uart: 'ADC analog-back ok', within: 1s, new: false}
+  - expect: {uart: 'UART start ok', within: 1s, new: false}
+  - expect: {uart: 'UART tx-back ok', within: 1s, new: false}
+  - expect: {uart: 'UART no-tx', absent: true, within: 100ms, new: false}
+  - expect: {uart: 'PWM start', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {uart: 'PWM no-af', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1}, absent: true, within: 100ms}
+  - expect: {uart: 'PWM af-back', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1, duty: [24, 26], hz: [990, 1010]}}

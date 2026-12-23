@@ -115,12 +115,39 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
         }
 
+        // From the monitor (strict boards): "channel,pin,register,mask,value ...", the pin is in analog mode when register & mask
+        // is the value (simora/stm32gen.py, analog_pins). A channel whose pin is not reads 0, as the reference manuals demand it.
+        public void AnalogPins(string text)
+        {
+            pins = text;
+        }
+
+        private bool Analog(int channel)
+        {
+            foreach(var pin in pins.Split(' '))
+            {
+                var t = pin.Split(',');
+                if(pin == "" || t[0] != channel.ToString())
+                {
+                    continue;
+                }
+                var value = machine.SystemBus.ReadDoubleWord(System.Convert.ToUInt64(t[2], 16)) & System.Convert.ToUInt32(t[3], 16);
+                if(value == System.Convert.ToUInt32(t[4], 16))
+                {
+                    return true;
+                }
+                this.Log(LogLevel.Warning, "chip setup: adc1 lacks analog {0}", t[1]);
+                return false;
+            }
+            return true;
+        }
+
         private void Convert()
         {
             var channel = (int)(sqr3 & 0x1F);
             var bits = 12 - 2 * (int)((cr1 >> 24) & 3);   // RES: 12, 10, 8, 6 bit
             var max = (1u << bits) - 1;
-            var v = (channel == 16 || channel == 17) && (ccr & (1u << 23)) == 0 ? 0.0 : volts_[channel];   // TSVREFE
+            var v = (channel == 16 || channel == 17) && (ccr & (1u << 23)) == 0 || !Analog(channel) ? 0.0 : volts_[channel];   // TSVREFE
             var raw = (uint)Math.Round(Math.Max(0.0, Math.Min(1.0, v / Vdda)) * max);
             dr = (cr2 & ALIGN) != 0 ? raw << (16 - bits) : raw;
             sr |= EOC | STRT;
@@ -164,6 +191,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private bool running;
         private uint count;
         private uint sr, cr1, cr2, smpr1, smpr2, sqr1, sqr2, sqr3, dr, ccr;
+        private string pins = "";
         private readonly double[] volts_ = new double[19];
     }
 }

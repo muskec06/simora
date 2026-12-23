@@ -43,12 +43,12 @@ def schema_problems(data, name: str) -> list:
     out = []
     for e in errors:
         # oneOf/anyOf: a branch that failed on the type itself is the wrong branch; among the others the
-        # deepest error says what is really wrong
+        # deepest error says what is really wrong; at the same depth a condition that applied ("then") does
         best = e
         while best.context:
             relevant = [c for c in best.context if not (c.validator == "type" and
                                                         list(c.absolute_path) == list(best.absolute_path))] or best.context
-            best = max(relevant, key=lambda c: len(list(c.absolute_path)))
+            best = max(relevant, key=lambda c: (len(list(c.absolute_path)), "then" in c.schema_path))
         msg = best.message
         if best.validator == "additionalProperties":
             msg = msg.replace("Additional properties are not allowed", "unknown key")

@@ -5,7 +5,7 @@
 **To do**
 - UART TX and RX pins and clock; ADC pins in analog mode and clock; GPIO registers written while the port's clock is off do not
   take the value (the classic one). Measure first which of them pass today.
-- The F767: its platform generated from stm32-data, or the needs for its hand-written file.
+- The F767 is step 04b.
 
 **Done when:** each mistake has a failing stage in chip-setup; the full set is green.
 

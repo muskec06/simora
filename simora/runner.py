@@ -312,12 +312,12 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
-                absent = e.get("absent", False)   # uart only (schema): no such line for the whole 'within'
+                absent = e.get("absent", False)   # uart and pwm (schema): no such line or signal for the whole 'within'
                 while True:
                     ok, detail = self._expect(e, mark, tm)
                     if absent and ok:
                         r.update(step=_describe(st), result="fail", at_s=detail["at_s"], seen=[detail["line"]],
-                                 hint="the line came although the step expects it not to")
+                                 hint=("the signal" if "pwm" in e else "the line") + " came although the step expects it not to")
                         failed = True
                         break
                     if absent and (self.vt - start >= within - 1e-9 or self.vt >= self.timeout - 1e-9):

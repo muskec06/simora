@@ -1,6 +1,7 @@
 // Is a bus dead when the chip is not set up for it? (STM32, i.MX RT1064, nRF52840) The app reads a BMP280's chip ID over I2C1 and a W25Q32's
 // JEDEC ID over SPI1, then breaks one thing at a time in the registers, reads again and repairs it: SCL (then SCK) back
-// to an input, the unit's clock enable bit cleared, on the i.MX RT also SDA's input select on another pad. On the
+// to an input, the unit's clock enable bit cleared (STM32 also: a GPIO port without its clock, an ADC pin that is not analog,
+// the console's TX pin as input), on the i.MX RT also SDA's input select on another pad. On the
 // nRF52840 "no-clock" is ENABLE = 0 for I2C and SCK's GPIO direction for SPI. On a chip every broken read fails; "DEAD" is the right answer.
 // Prints "<bus> <stage> <ok|DEAD>".
 #include <verino.h>
@@ -103,6 +104,27 @@ void restore(GPIO_TypeDef* g, unsigned pin, uint32_t was) {
 #define NO_SCK() to_input(GPIOA, 5)
 #define SCK_BACK(was) restore(GPIOA, 5, was)
 #define I2C_CLOCK(on) do { if (on) __HAL_RCC_I2C1_CLK_ENABLE(); else __HAL_RCC_I2C1_CLK_DISABLE(); } while (0)
+#define STM32_MORE
+#if defined(STM32F1) || defined(STM32F4)
+constexpr unsigned kTx = 9;    // console: USART1 on PA9
+#else
+constexpr unsigned kTx = 2;    // console: USART2 on PA2
+#endif
+vr::AnalogIn pot{0};           // PA0, 1650 mV from the scenario
+void adc_check(const char* stage) {
+  const unsigned raw = pot.read_raw().value_or(0);
+  vr::log::info("ADC %s %s", stage, raw > 2000 && raw < 2096 ? "ok" : "DEAD");
+}
+// PB0 as output, driven high; without the port's clock the write is lost.
+vr::Pin out{16, vr::Output};
+vr::Pwm pwm{17, 1000};         // PB1
+void gpio_check(const char* stage, bool clock) {
+  GPIOB->BSRR = 1u << 16;
+  if (!clock) __HAL_RCC_GPIOB_CLK_DISABLE();
+  GPIOB->BSRR = 1u;
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  vr::log::info("GPIO %s %s", stage, (GPIOB->ODR & 1u) ? "ok" : "DEAD");
+}
 #define SPI_CLOCK(on) do { if (on) __HAL_RCC_SPI1_CLK_ENABLE(); else __HAL_RCC_SPI1_CLK_DISABLE(); } while (0)
 #endif
 vr::SpiDevice flash{spi, kCs, 1000000};
@@ -146,6 +168,43 @@ VR_APP() {
   spi_check("no-clock");
   SPI_CLOCK(true);
   spi_check("clock-back");
+#if defined(STM32_MORE)
+  gpio_check("start", true);
+  gpio_check("no-clock", false);
+  gpio_check("clock-back", true);
+  adc_check("start");
+#if defined(STM32F1)
+  GPIOA->CRL = (GPIOA->CRL & ~0xFu) | 0x4u;
+#else
+  GPIOA->MODER &= ~3u;
+#endif
+  adc_check("no-analog");
+#if defined(STM32F1)
+  GPIOA->CRL &= ~0xFu;
+#else
+  GPIOA->MODER |= 3u;
+#endif
+  adc_check("analog-back");
+  vr::log::info("UART start ok");
+  vr::delay_ms(10);
+  was = to_input(GPIOA, kTx);
+  vr::log::info("UART no-tx ok");
+  vr::delay_ms(10);
+  restore(GPIOA, kTx, was);
+  vr::log::info("UART tx-back ok");
+  pwm.set_duty_permille(250);
+  vr::delay_ms(200);
+  vr::log::info("PWM start");
+  vr::delay_ms(200);
+  was = to_input(GPIOB, 1);
+  vr::delay_ms(200);
+  vr::log::info("PWM no-af");
+  vr::delay_ms(200);
+  restore(GPIOB, 1, was);
+  vr::delay_ms(200);
+  vr::log::info("PWM af-back");
+  vr::delay_ms(200);
+#endif
   vr::log::info("DONE");
   for (;;) vr::delay_ms(1000);
 }

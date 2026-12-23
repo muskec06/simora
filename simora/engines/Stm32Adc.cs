@@ -255,11 +255,38 @@ namespace Antmicro.Renode.Peripherals.Analog
             UpdateIrq();
         }
 
+        // From the monitor (strict boards): "channel,pin,register,mask,value ...", the pin is in analog mode when register & mask
+        // is the value (simora/stm32gen.py, analog_pins). A channel whose pin is not reads 0, as the reference manuals demand it.
+        public void AnalogPins(string text)
+        {
+            pins = text;
+        }
+
+        private bool Analog(int channel)
+        {
+            foreach(var pin in pins.Split(' '))
+            {
+                var t = pin.Split(',');
+                if(pin == "" || t[0] != channel.ToString())
+                {
+                    continue;
+                }
+                var value = machine.SystemBus.ReadDoubleWord(Convert.ToUInt64(t[2], 16)) & Convert.ToUInt32(t[3], 16);
+                if(value == Convert.ToUInt32(t[4], 16))
+                {
+                    return true;
+                }
+                this.Log(LogLevel.Warning, "chip setup: adc1 lacks analog {0}", t[1]);
+                return false;
+            }
+            return true;
+        }
+
         private uint Sample(int channel, int bits, bool left, bool internalOn)
         {
             var max = (1u << bits) - 1;
             var v = 0.0;
-            if(channel >= 0 && channel < volts_.Length && internalOn)
+            if(channel >= 0 && channel < volts_.Length && internalOn && Analog(channel))
             {
                 v = volts_[channel];
             }
@@ -325,6 +352,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly bool l4, g0, g4, c0;
         private uint smpr, chselr, cfgr2;
         private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr3, dr, ccr;
+        private string pins = "";
         private readonly double[] volts_ = new double[23];
     }
 }

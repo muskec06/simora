@@ -26,6 +26,8 @@ NRF_UART = Path(__file__).with_name("NrfUart.cs")
 NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
+CLOCK_GATE = Path(__file__).resolve().parent / "ClockGate.cs"
+UART_PINS = Path(__file__).resolve().parent / "UartPins.cs"
 CHIP_SETUP = Path(__file__).resolve().parent / "ChipSetup.cs"
 IMXRT_REGS = Path(__file__).resolve().parent / "ImxrtRegs.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
@@ -71,6 +73,17 @@ def spawn_renode(exe: str, stderr):
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr)
     os.set_blocking(proc.stdout.fileno(), False)
     return proc
+
+
+def compile_models(exe: str) -> bool:
+    """Every C# model into Renode's compiler cache (21 s the first time, 4 s after that). Two Renodes that compile the same new
+    model at once keep different assemblies and only one is cached; a snapshot of the other never loads ("incompatible").
+    Renode reads the cache's list at its start, so a lock around the include does not help: compile before starting several."""
+    proc = spawn_renode(exe, subprocess.DEVNULL)
+    text = "".join(f"include @{p}\n" for p in sorted(Path(__file__).parent.glob("*.cs"))) + "quit\n"
+    os.set_blocking(proc.stdout.fileno(), True)
+    out = proc.communicate(text.encode(), timeout=300)[0].decode(errors="replace")
+    return proc.returncode == 0 and not any(e in out for e in ERRORS)
 
 
 
@@ -372,10 +385,7 @@ class Renode:
             text = (bus_needs(str(board["platform"])[6:], bus) if generated else
                     imxrtgen.bus_needs(bus) if getattr(self, "imxrt", False) else "")
             if text and not board.get("lenient"):
-                if not getattr(self, "_setup", False):
-                    self._include(CHIP_SETUP)
-                    self.cmd('machine LoadPlatformDescriptionFromString "chipSetup: Miscellaneous.SimoraChipSetup @ sysbus 0xDFFD0000"')
-                    self._setup = True
+                self._load_chip_setup()
                 self.cmd(f'{bridge} Needs "{bus}" "{text}"')
         for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
             names = list(srv.by_cs) + [d for d in srv.by_dc if d not in srv.by_cs]   # D/C pins of displays too
@@ -430,7 +440,10 @@ class Renode:
         elif getattr(self, "family", None) == "c0":   # stm32c0xx_ll_adc.h: VREFINT_CAL at 0x1FFF756A, VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF756A {round(VREFINT_V / 3.0 * 4095)}")
         self.uart_name = board["uart"]
-        self.cmd(f"sysbus.{board['uart']} CreateFileBackend @{uart_path} true")
+        self._pinned = {}   # UART -> the model in front of it that asks for its pins (UartPins.cs)
+        if generated and not board.get("lenient"):
+            self._strict_stm32(str(board["platform"])[6:], platform.read_text(), [board["uart"], *(f"usart{n}" for n in serials or {})])
+        self.cmd(f"sysbus.{self._pinned.get(board['uart'], board['uart'])} CreateFileBackend @{uart_path} true")
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
             self._include(CAN_BRIDGE)
             self.cmd('machine LoadPlatformDescriptionFromString "tzcan: CAN.SimoraCanBridge @ sysbus <0x5F000000, +0x10>"')
@@ -446,11 +459,37 @@ class Renode:
             self._serial_terminal(f"{kind}{n}", link)
         self.now = 0.0
 
+    def _load_chip_setup(self):
+        if not getattr(self, "_setup", False):
+            self._include(CHIP_SETUP)
+            self.cmd('machine LoadPlatformDescriptionFromString "chipSetup: Miscellaneous.SimoraChipSetup @ sysbus 0xDFFD0000"')
+            self._setup = True
+
+    def _strict_stm32(self, chip: str, platform: str, uarts: list):
+        """What a generated STM32 platform asks of the firmware beyond the buses: unit clocks, UART pins, analog pins."""
+        from ..stm32gen import analog_pins, bus_needs, clock_gates
+        self._include(CLOCK_GATE)
+        self.cmd(f'machine LoadPlatformDescriptionFromString "clockGate: Miscellaneous.SimoraClockGate @ sysbus 0xDFFB0000 '
+                 f'{{ units: \\"{clock_gates(chip, platform)}\\" }}"')
+        self.cmd("sysbus.clockGate Attach")
+        if re.search(r"(?m)^adc1: ", platform):
+            self.cmd(f'sysbus.adc1 AnalogPins "{analog_pins(chip, lambda pin: adc_channel(pin, self.family))}"')
+        for i, uart in enumerate(uarts):
+            needs = dict(n.split(":") for n in bus_needs(chip, uart).split(";") if n)
+            if not needs:
+                continue
+            self._load_chip_setup()
+            self._include(UART_PINS)
+            self.cmd(f'machine LoadPlatformDescriptionFromString "{uart}Pins: UART.SimoraUartPins @ sysbus {0xDFFA0000 + 16 * i:#x} '
+                     f'{{ uart: {uart}; name: \\"{uart}\\" }}"')
+            self.cmd(f'sysbus.{uart}Pins Needs ' + " ".join(f'"{s}:{needs[s]}"' if needs.get(s) else '""' for s in ("TX", "RX")))
+            self._pinned[uart] = f"{uart}Pins"
+
     def _serial_terminal(self, uart: str, link):
         """A server socket terminal on the UART, and the service's link connected to it."""
         port = free_port()
         self.cmd(f'emulation CreateServerSocketTerminal {port} "tz{uart}" false')
-        self.cmd(f"connector Connect sysbus.{uart} tz{uart}")
+        self.cmd(f"connector Connect sysbus.{self._pinned.get(uart, uart)} tz{uart}")
         link.connect(port)
 
     def _start(self, exe: str, log_path: Path):
@@ -789,7 +828,9 @@ class Renode:
             text = Path(path).read_text(errors="replace") if path else ""
         except OSError:
             return []
-        return list(dict(re.findall(r"chip setup: (\w+) lacks ([\w ]+)", text)).items())
+        found = dict(re.findall(r"chip setup: (\w+) lacks ([\w ]+)", text))
+        found.update({u: "clock" for u in re.findall(r"Tried to write a locked peripheral: \w+\.(\w+)", text)})   # ClockGate.cs
+        return list(found.items())
 
     def bus_faults(self) -> dict | None:
         """Firmware accesses to addresses where the board has nothing (a bad pointer, an index past an array):
@@ -853,7 +894,7 @@ class Renode:
         if not getattr(self, "gdb_port", 0) and os.environ.get("SIMORA_ADVANCE_IMMEDIATELY", "1") != "0":   # as in __init__
             self.cmd("emulation SetAdvanceImmediately true")
         self.cmd('mach set "simora"')
-        self.cmd(f"sysbus.{self.uart_name} CreateFileBackend @{uart_path} true")
+        self.cmd(f"sysbus.{self._pinned.get(self.uart_name, self.uart_name)} CreateFileBackend @{uart_path} true")
         if getattr(self, "_can_attach", None):   # CanBridge.cs keeps its socket out of the snapshot
             self.cmd(self._can_attach)
         for uart, link in getattr(self, "_serials", []):   # terminals are not in the snapshot: new ones

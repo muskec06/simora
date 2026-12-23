@@ -301,9 +301,10 @@ def test_timer_hz_only_on_renode(tmp_path):
     assert any("timer_hz" in p for p in problems_for(tmp_path, esp))
 
 
-def test_absent_uart_needs_within():
-    good = {"expect": {"uart": "boot", "absent": True, "within": "2s"}}
-    bad = {"expect": {"uart": "boot", "absent": True}}
+@pytest.mark.parametrize("what", [{"uart": "boot"}, {"pwm": {"pin": "GPIO5"}}])
+def test_absent_needs_within(what):
+    good = {"expect": {**what, "absent": True, "within": "2s"}}
+    bad = {"expect": {**what, "absent": True}}
     sc = {"board": {"name": "b", "engine": "qemu", "machine": "esp32"}, "firmware": "f.elf", "steps": [good]}
     assert schema_problems(sc, "scenario") == []
     sc["steps"] = [bad]
