@@ -1,4 +1,4 @@
-# Twin that must FAIL at step 2: with `lenient: true` the bridges ask nothing of the chip setup and the read without SCL works.
+# Twin that must FAIL at step 3: with `lenient: true` the bridges ask nothing of the chip setup and the read without SCL works.
 board:
   name: nucleo-l476rg-chip-setup
   engine: renode

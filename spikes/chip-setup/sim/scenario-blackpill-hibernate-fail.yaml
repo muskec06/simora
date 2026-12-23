@@ -1,5 +1,5 @@
+# Twin that must FAIL at step 4: with `lenient: true` the bridges ask nothing of the chip setup and the read without SCL works.
 # Hibernated and woken between the stages: the clock gates, the pin checks and the bridges hold after a snapshot.
-# Twin that must FAIL at step 2: with `lenient: true` the bridges ask nothing of the chip setup and the read without SCL works.
 board:
   name: blackpill-f411ce-chip-setup
   engine: renode
