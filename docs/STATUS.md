@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/06c-imxrt1064-workbench](steps/phase-6/06c-imxrt1064-workbench.md); phase-5/03 as soon as a board is there
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-23-phase-6-interim-4.md
+**Next step:** [phase-6/07-drivers-g4-c0](steps/phase-6/07-drivers-g4-c0.md); phase-5/03 as soon as a board is there
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-23-phase-6-interim-5.md
 
 ## Phases
 
@@ -48,7 +48,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [05f-nrf52840-drivers](steps/phase-6/05f-nrf52840-drivers.md) (05e split) | done | 8761eaf |
 | [06a-stm32g4](steps/phase-6/06a-stm32g4.md) (06 split) | done | 968cc07 |
 | [06b-stm32c0](steps/phase-6/06b-stm32c0.md) | done | 8721152 |
-| [06c-imxrt1064-workbench](steps/phase-6/06c-imxrt1064-workbench.md) | pending | |
+| [06c-imxrt1064-workbench](steps/phase-6/06c-imxrt1064-workbench.md) | done | 65e01ca |
+| [07-drivers-g4-c0](steps/phase-6/07-drivers-g4-c0.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
 
@@ -76,6 +77,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/06c-imxrt1064-workbench — done (65e01ca)
+- What exists: board `mimxrt1064_evk` (appboards.py), template, simora/engines/ImxrtAdc.cs (`SimoraImxrtAdc`), spikes/imxrt-pads; on
+  Verino's main (0fca9d6): tools/pins_imxrt.py, board and pad data, W5500 for `vr::net`
+- Next step will use: the `l476` scenario pairs and `driver_evidence.py record-all --board`, as in 05f
+- Run: `bash scripts/scenarios.sh imxrt-pads`
+- Decision: step 07 added (drivers on G4 and C0): the phase's goal is every driver on every family
+- Open: Verino does not write the pad multiplexer, so a real EVK needs that first (Verino C-65); no CAN on this workbench board
+
 ### phase-6/06b-stm32c0 — done (8721152)
 - What exists: rules `c0` (stm32gen.py), `c0: true` on `SimoraStm32G0Rcc`, ADC layout `c0`, `C0_ADC` (renode.py), board `nucleo_c071rb`;
   pairs i2c-air, spi-thermo, pwm-hz, settings-stress; on Verino's main (d89d736) with six example pairs
@@ -90,10 +99,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
 - Decision: step 06 split into 06a, 06b (C0) and 06c (RT1064 on the workbench)
 - Open: no driver evidence on the G4 yet
-
-### phase-6/05f-nrf52840-drivers — done (8761eaf)
-- What exists: `nrf52840_dk` environments and pairs for 23 bus spikes; `driver_evidence.py record-all --board nrf52840`;
-  evidence for 41 of 42 drivers (not ws2812: ESP32 only) on verino-drivers' main (`nordicnrf52` in their platforms)
-- Next step will use: the same pattern (generate from the `l476` pairs) for a G4 and a C0 board
-- Run: `bash scripts/scenarios.sh accel rfid`
-- Open: full set on Actions (run 51334068469): 462 of 463 pairs ok; net_time on the ESP32-C3 failed once, passed 8 of 8 here, cause not found; run 51344183992 repeats the set

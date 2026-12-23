@@ -178,7 +178,7 @@ deferred (T-014).
 | 3 | Workbench | live sessions, web page, assistant, parts, modem (history/phase-3.md) | done but for what waits |
 | 4 | Consolidation | everything green in one command, known bugs, smaller modules (history/phase-4.md) | done |
 | 5 | Hardware parity | the same firmware on boards and in Simora, models raised to hardware-compared (steps/phase-5/) | active; the runs need boards |
-| 6 | MCU and driver range | every driver on every family; ESP32-C6, nRF52840, STM32G4/C0; new drivers (steps/phase-6/) | planned |
+| 6 | MCU and driver range | every driver on every family; ESP32-C6, nRF52840, STM32G4/C0; new drivers (steps/phase-6/) | active |
 | 7 | Product | accounts, plans, hosting, launch (old S3-06, S3-07) | deferred (T-014) |
 
 ## 10. Risks

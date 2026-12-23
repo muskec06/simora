@@ -109,3 +109,10 @@
 - Next step will use: `checks/hwcheck_sim.py --board nrf52840_dk <example>`; the `l476` scenario pairs as the pattern
 - Run: `python3 -m simora eval --selftest --tasks fan-knob`
 - Decision: active-low LEDs show off until the firmware drives their pin, on every Renode board
+
+### phase-6/05f-nrf52840-drivers — done (8761eaf)
+- What exists: `nrf52840_dk` environments and pairs for 23 bus spikes; `driver_evidence.py record-all --board nrf52840`;
+  evidence for 41 of 42 drivers (not ws2812: ESP32 only) on verino-drivers' main (`nordicnrf52` in their platforms)
+- Next step will use: the same pattern (generate from the `l476` pairs) for a G4 and a C0 board
+- Run: `bash scripts/scenarios.sh accel rfid`
+- Open: full set on Actions (run 51334068469): 462 of 463 pairs ok; net_time on the ESP32-C3 failed once, passed 8 of 8 here, cause not found; run 51344183992 repeats the set
