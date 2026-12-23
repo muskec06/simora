@@ -120,12 +120,21 @@ def test_board_info_works_for_module_boards():
     assert not asyncio.run(Bench.tool_board_info(object.__new__(Bench), "nucleo_f411re"))["industrial"]["can"]
 
 
+def _verino_has(board: str) -> bool:
+    import os
+    from pathlib import Path
+    root = Path(os.environ.get("VERINO_DIR") or Path(__file__).parents[2] / "verino")
+    return (root / "chipdata" / "boards" / f"{board}.yaml").exists()
+
+
 @pytest.mark.verino
 def test_bus_examples_get_their_pins_on_every_listed_board():
     from simora.app import EXAMPLE_LIST, EXAMPLES, bus_pins, wants_buses, resolve_parts, pin_id
     for ex in [e for e in EXAMPLE_LIST if e["id"] in ("can_node", "modbus_meter")]:
         app = (EXAMPLES / ex["file"]).read_text()
         for b in ex["boards"]:
+            if b == "nrf52840_dk" and not _verino_has(b):   # an older Verino; test_nrf52840_session says so
+                continue
             w = resolve_parts(b, ex["parts"])
             lines = bus_pins(b, {"src/app.cpp": app}, {pin_id(g["pin"]): g["name"] for g in w["gpio"] if not g.get("onboard")})
             assert lines and all("Verino's" in ln for ln in lines), (ex["id"], b)
@@ -268,6 +277,8 @@ def test_pin_ids_of_each_chip_family():
 
 @pytest.mark.verino
 def test_nrf52840_session(tmp_path):
+    if not _verino_has("nrf52840_dk"):
+        pytest.skip("this Verino has no board data for the nRF52840 DK (its branch claude/nrf52840-backend)")
     from simora.app import bus_pins, bus_taken, resolve_parts
     from simora.appsession import check_engine
     from simora.check import check
