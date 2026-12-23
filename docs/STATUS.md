@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-8/06-loose-ends](steps/phase-8/06-loose-ends.md); phase-5/03 as soon as a board is there
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-23-phase-8-interim.md
+**Next step:** none open. phase-5/03 as soon as a board is there; a new phase needs the owner's direction (options in the last report)
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-23-phase-8-phase-end.md
 
 ## Phases
 
@@ -17,7 +17,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 4 | Consolidation | done |
 | 5 | Hardware parity | 03 waits for boards |
 | 6 | MCU and driver range | done |
-| 8 | Strict chip setup, loose ends | active |
+| 8 | Strict chip setup, loose ends | done |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 5 — Hardware parity
@@ -28,19 +28,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Phase 6 steps: docs/history/phase-6.md.
-
-## Phase 8 — Strict chip setup, loose ends (T-025)
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-stm32-bus-setup](steps/phase-8/01-stm32-bus-setup.md) | done | 941dc3c |
-| [02-rt1064-pads](steps/phase-8/02-rt1064-pads.md) | done | 8ca2169 |
-| [03-nrf52840-psel](steps/phase-8/03-nrf52840-psel.md) | done | 2524284 |
-| [04-stm32-more-units](steps/phase-8/04-stm32-more-units.md) | done | 7b0714a |
-| [04b-stm32f767-setup](steps/phase-8/04b-stm32f767-setup.md) | done | 981c60e |
-| [05-esp32-pins](steps/phase-8/05-esp32-pins.md) | done | 2291507 |
-| [06-loose-ends](steps/phase-8/06-loose-ends.md) | partial | d199fc5 |
+Phase 6 and 8 steps: docs/history/phase-6.md, docs/history/phase-8.md.
 
 States: pending · partial · done · skipped · deferred
 
@@ -68,13 +56,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-8/06-loose-ends — partial (d199fc5)
+### phase-8/06-loose-ends — done (d199fc5)
 - net_time: SNTP's random wait can put its line in the slice of the line before; `new: false` (verino 259f70e). gpio-dht: the driver released
   the line with interrupts on; fixed (verino-drivers fe449dc), 9 of 1000 reads failed, now 0.
 - What exists: 24 more F767 pairs, hc165, keypad, tca9548a and tm1637 on the L476 and F767; `keep_exti`, F7 USARTs in Stm32F4Dma.cs;
   `models_ready` (renode.py) for servers; the driver matrix asks for the C6, L4, F7 and nRF52840 too.
 - Run: `python3 checks/driver_evidence.py matrix`
-- Left: full set (Actions run 51435474011), phase-end report.
+- Full set: Actions run 51435474011, 568 pairs, 0 failed.
 
 ### phase-8/05-esp32-pins — done (2291507)
 - What exists: QEMU patch 0012 (`esp32_gpio_lacks`), `Qemu.setup_faults()`, chip-setup on the ESP32, S3 and C3; `lenient: true` turns it off.
