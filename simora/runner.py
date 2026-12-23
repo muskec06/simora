@@ -12,7 +12,7 @@ from pathlib import Path
 from . import __version__
 from .check import FORMAT, check
 from .services.ble import NUS_RX
-from .engines import qemu, renode
+from .engines import espemu, qemu, renode
 from .engines.renode import EngineError
 from .devicehttp import DeviceRequests, _http_complete, _http_parts, _ws_session  # noqa: F401 (used by live, app, tests)
 from .runexpect import Expectations
@@ -20,7 +20,8 @@ from .runstart import BoardSetup, PinPart  # noqa: F401
 from .runtext import _describe
 from .runutil import QUANTUM, seconds
 
-ENGINES = {"renode": (renode.Renode, renode.default_exe), "qemu": (qemu.Qemu, qemu.default_exe)}
+ENGINES = {"renode": (renode.Renode, renode.default_exe), "qemu": (qemu.Qemu, qemu.default_exe),
+           "esp-emu": (espemu.EspEmu, espemu.default_exe)}
 
 
 class ScenarioError(ValueError):

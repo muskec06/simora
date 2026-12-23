@@ -78,7 +78,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
-          bash simora/scripts/setup.sh
+          bash simora/scripts/setup.sh esp-emu
       # The repository can be public while Verino is private: only result lines leave the job, no compiler output.
       - name: Scenarios
         env:

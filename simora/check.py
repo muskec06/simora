@@ -182,6 +182,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if dev is not None and dev not in mb:
                 problems.append(f"{where}.{kind}.device: no Modbus device {dev!r} under services.modbus.devices "
                                 f"(devices: {', '.join(mb) or 'none'})")
+    problems += _esp_emu(board, sc.get("services", {}))
     for key in ("timer_hz", "timer_hz_apb2", "systick_hz", "uart_hz"):
         if board.get(key) and board.get("engine") != "renode":
             problems.append(f"board.{key}: only for renode boards")
@@ -260,6 +261,11 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                     elif not s3 and gp not in ESP32_ADC_GPIOS:
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32 (ADC1: GPIO32..GPIO39; "
                                         "ADC2: GPIO0, 2, 4, 12, 13, 14, 15, 25, 26, 27)")
+            elif board.get("engine") == "esp-emu":
+                from .engines.espemu import adc_channel as c6_adc
+                for pin in st["analog"]:
+                    if c6_adc(board.get("machine"), parse(pin, "esp-emu")) is None:
+                        problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32-C6 (GPIO0..GPIO6)")
             elif "imxrt" in board.get("platform", "") and board.get("engine") == "renode":
                 from .engines.renode import imxrt_adc
                 for pin in st["analog"]:
@@ -305,7 +311,26 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     return sc, board, problems
 
 
-BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}}
+BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}, "esp-emu": {"i2c": ("i2c0",), "spi": ("spi2",)}}
+
+
+def _esp_emu(board: dict, services: dict) -> list:
+    """Engine esp-emu runs the ESP32-C6 and needs the pads of every bus with parts; what it does not do yet is said."""
+    from .pins import example, parse
+    if (board.get("engine") == "esp-emu") != (board.get("machine") == "esp32c6"):
+        return ["board.machine: esp32c6 runs on engine esp-emu, and esp-emu runs only esp32c6"]
+    if board.get("engine") != "esp-emu":
+        return ["board.buses: only for esp-emu boards"] if "buses" in board else []
+    out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "network", "psram_mb", "psram_octal", "icount", "serve")
+           if k in board]
+    out += [f"services.{k}: not on esp-emu boards yet" for k in services]
+    for bus, lines in board.get("buses", {}).items():
+        out += [f"board.buses.{bus}.{k}: {pin!r} is not a pin of an esp-emu board ({example('esp-emu')})"
+                for k, pin in lines.items() if parse(pin, "esp-emu") is None]
+    used = {p["bus"] for p in board.get("parts", []) if p["bus"] != "pin"}
+    return out + [f"board.buses: {b} has parts but no pads (e.g. {b}: "
+                  + ("{sda: GPIO6, scl: GPIO7})" if b.startswith("i2c") else "{sck: GPIO21, mosi: GPIO19, miso: GPIO20})")
+                  for b in sorted(used - set(board.get("buses", {}))) if b in ("i2c0", "spi2")]
 
 
 def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:

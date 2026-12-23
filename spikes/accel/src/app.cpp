@@ -5,7 +5,7 @@
 #include <lis3dh.h>
 
 namespace {
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr vr::I2cBus kI2c{0, 4, 5};
 constexpr vr::PinId kInt1 = 3;
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)

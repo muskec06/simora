@@ -9,5 +9,6 @@ _default VERINO_DRIVERS_DIR "$_simora/../verino-drivers"
 _default RENODE "$_cache/renode/renode"
 _default QEMU_XTENSA "$_cache/qemu/build/qemu-system-xtensa"
 _default QEMU_RISCV32 "$_cache/qemu/build-riscv/qemu-system-riscv32"
+_default ESP_EMU "$_cache/esp-emu/esp-emu"
 export PATH PYTHONPATH="$_simora"
 unset _simora _cache; unset -f _default

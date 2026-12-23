@@ -1,0 +1,15 @@
+# Twin that must FAIL at step 2: sleep out and display on right after a software reset are ignored by a strict
+# ST7789 (5 ms quiet, 120 ms before sleep out), so the panel stays asleep and dark.
+# Build first: python -m simora build spikes/spi-tft/early -e esp32c6 --base --out spikes/spi-tft/.pio/build/esp32c6-early
+board:
+  name: esp32c6-spi-tft
+  engine: esp-emu
+  machine: esp32c6
+  buses: {spi2: {sck: GPIO6, mosi: GPIO7}}
+  parts:
+    - {name: tft, model: st7789, bus: spi2, cs: GPIO10, dc: GPIO2}
+firmware: ../.pio/build/esp32c6-early/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}

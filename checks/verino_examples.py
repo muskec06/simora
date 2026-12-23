@@ -4,7 +4,7 @@
 For each examples/<name>/sim/<scenario>.yaml (Verino) or spikes/<name>/sim/<scenario>.yaml (Simora) with a <scenario>-fail.yaml next to it: build the firmware the
 scenario names (pio run -e <env> in the example), run the scenario (must pass) and the twin (must fail at
 the step its first comment line names: "... at step N"). Engines are taken from the board; scenarios for an
-engine that is not set up (RENODE, QEMU_XTENSA) are skipped and listed.
+engine that is not set up (RENODE, QEMU_XTENSA, ESP_EMU) are skipped and listed.
 
     VERINO_DIR=../verino RENODE=... QEMU_XTENSA=... python3 checks/verino_examples.py [--slim] [name ...]
 Spikes build against VERINO_DIR and VERINO_DRIVERS_DIR (default: ../verino-drivers). --slim keeps only the
@@ -23,7 +23,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 slim = False
-ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA"}
+ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA", "esp-emu": "ESP_EMU"}
 
 
 def run(scenario: Path, out: Path) -> dict:

@@ -16,7 +16,7 @@
 #endif
 
 namespace {
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr vr::SpiBus kSpi{2, 6, 7, vr::kNoPin};
 constexpr vr::PinId kCs = 10, kDc = 2;
 #elif defined(ESP_PLATFORM)

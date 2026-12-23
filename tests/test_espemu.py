@@ -1,0 +1,157 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""esp-emulator adapter: message encoding, claims, time across a chip reset, buses. A small stand-in plays the emulator's side;
+the scenarios on the ESP32-C6 (spikes/*/sim/scenario-esp32c6.yaml) run the real one."""
+import socket
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from simora import model  # noqa: E402
+from simora.bridge import ModelServer, SpiBusServer  # noqa: E402
+from simora.check import _esp_emu  # noqa: E402
+from simora.engines import espemu  # noqa: E402
+from simora.engines.espemu import EspEmu, Link, edge_levels, fields, num, packed, sub, varint  # noqa: E402
+from simora.engines.renode import EngineError  # noqa: E402
+
+BOARD = {"engine": "esp-emu", "machine": "esp32c6",
+         "buses": {"i2c0": {"sda": "GPIO6", "scl": "GPIO7"}, "spi2": {"sck": "GPIO21", "mosi": "GPIO19", "miso": "GPIO20"}},
+         "parts": [{"name": "e", "model": "eeprom_24lc256", "bus": "i2c0", "address": 0x50}]}
+
+
+def test_varints_and_fields():
+    # protobuf documentation: 150 is 96 01, and field 1 with 150 is 08 96 01
+    assert varint(150) == b"\x96\x01" and num(1, 150) == b"\x08\x96\x01"
+    assert sub(2, b"testing") == b"\x12\x07testing"
+    assert fields(num(1, 1 << 40) + sub(3, b"ab")) == {1: 1 << 40, 3: b"ab"}
+    assert packed(varint(300) + varint(900)) == [300, 900]
+
+
+def test_edges_toggle_after_each_width():
+    assert edge_levels(1, [300, 900], 1000) == [(1, 1000), (0, 1300), (1, 2200)]
+
+
+def test_claims_name_the_pads():
+    got = [fields(c) for c in espemu.claims(BOARD, ["GPIO23"], {})]
+    assert fields(got[0][2]) == {1: 0x50, 2: 7, 3: 6}                 # address, SCL, SDA
+    pins = fields(next(c[1] for c in got if 1 in c))
+    assert pins[1] == (1 << 31) - 1 and pins[4] == 1 << 23
+    assert [fields(c[5])[1] for c in got if 5 in c] == list(range(7))  # ADC1: GPIO0..GPIO6
+    assert 23 in got[-1]                                               # the clock
+
+
+def test_board_checks():
+    assert _esp_emu(BOARD, {}) == []
+    assert "esp32c6 runs on engine esp-emu" in _esp_emu(dict(BOARD, engine="qemu"), {})[0]
+    assert "no pads" in _esp_emu(dict(BOARD, buses={}), {})[0]
+    assert "GPIO31" in _esp_emu(dict(BOARD, buses={"i2c0": {"sda": "GPIO31", "scl": "GPIO7"}}), {})[0]
+    assert _esp_emu(BOARD, {"http": {}}) == ["services.http: not on esp-emu boards yet"]
+    assert _esp_emu({"engine": "qemu", "buses": {}}, {}) == ["board.buses: only for esp-emu boards"]
+
+
+class Proc:
+    def poll(self):
+        return None
+
+    def kill(self):
+        pass
+
+    def wait(self, timeout):
+        pass
+
+
+@pytest.fixture
+def rig(tmp_path):
+    """An EspEmu without its process: (engine, the emulator's end of the socket, models)."""
+    ours, theirs = socket.socketpair()
+    ours.settimeout(5)
+    theirs.settimeout(5)
+    e = EspEmu.__new__(EspEmu)
+    e.uart_path, e._raw_path, e._raw_off = tmp_path / "uart.log", tmp_path / "uart.raw", 0
+    e._raw_path.write_bytes(b"")
+    e.now, e.max_overshoot_s, e.analog_events = 0.0, 0.0, []
+    e._base = e._chip = e._granted = e._n = 0
+    e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
+    e.sock, e.proc = ours, Proc()
+    e.log = e._raw = open(tmp_path / "log", "w")
+    ee, fl = model.load("eeprom_24lc256"), model.load("w25q32")
+    srv, spi = ModelServer(ee, 0x50, lambda: 0.0), SpiBusServer([("f", "GPIO18", fl)], lambda: 0.0)
+    e.links, e.spi = {0x50: Link(srv.port)}, {2: (Link(spi.port), [18], [])}
+    yield e, theirs, ee
+    e.close()
+    theirs.close()
+    srv.close()
+    spi.close()
+
+
+def say(s, topic, body):
+    frame = struct.pack("<H", len(topic)) + topic.encode() + body
+    s.sendall(struct.pack("<I", len(frame)) + frame)
+
+
+def hear(s):
+    n = struct.unpack("<I", s.recv(4, socket.MSG_WAITALL))[0]
+    return fields(s.recv(n, socket.MSG_WAITALL))
+
+
+def waiting(ns):
+    return num(1, ns) + sub(41, b"")
+
+
+def test_time_goes_on_across_a_chip_reset(rig):
+    e, emu, _ = rig
+    say(emu, "", num(1, 4_000_000) + sub(3, num(1, 10) + num(2, 1)))
+    say(emu, "SIM/RESET", num(1, 0) + sub(9, b""))
+    say(emu, "", num(1, 1_000_000) + sub(3, num(1, 10)))
+    say(emu, "", waiting(5_500_000))                       # so the reset was at 4.5 ms, not at the last message's 4 ms
+    e.drive("GPIO3", 1, at=0.012)
+    e.run_for(0.010)
+    assert fields(hear(emu)[40])[1] == 10_000_000
+    assert e.clock == 0.010 and e.max_overshoot_s == 0
+    assert e.read_gpio() == [("GPIO10", 1, 0.004), ("GPIO10", 0, 0.0055)]
+    say(emu, "", waiting(15_500_000))
+    e.run_for(0.010)
+    drive = hear(emu)                                       # 12 ms on the board is 7.5 ms on the chip's new timeline
+    assert drive[1] == 7_500_000 and fields(drive[6]) == {1: 3, 2: 1}
+
+
+def test_i2c_reaches_the_strict_model(rig):
+    e, emu, ee = rig
+
+    def ask(ns, **t):
+        e._message("", {1: ns, 7: num(1, 5) + sub(2, num(2, t.get("addr", 0x50)) + sub(3, t.get("w", b"")) + num(4, t.get("n", 0))
+                                                  + num(5, t.get("more", 0)))})
+        r = fields(hear(emu)[8])
+        assert r[1] == 5 and r[4] == 1
+        return r[2], r[3]
+
+    assert ask(1_000_000, w=bytes([0, 0]) + bytes(range(40))) == (1, b"")
+    assert ask(2_000_000) == (0, b"")                       # a probe within the 5 ms write cycle
+    assert ask(6_100_000, w=b"\0\0", n=32) == (1, bytes(range(32)))
+    assert ask(6_200_000, n=8, more=1) == (1, bytes(range(32, 40)))
+    assert ask(6_300_000, addr=0x51) == (0, b"")            # nobody at this address
+
+
+def test_spi_write_then_read_in_one_select(rig):
+    e, emu, _ = rig
+    e._select(18, 1, 0)
+    e._message("", {1: 10, 7: num(1, 1) + sub(3, num(1, 2) + sub(3, b"\x9F"))})        # chip select low, no answer due
+    e._message("", {1: 20, 7: num(1, 2) + sub(3, num(1, 2) + num(4, 3))})
+    r = fields(hear(emu)[8])
+    assert (r[1], r[3], r[4]) == (2, bytes.fromhex("EF4016"), 2)                      # W25Q32JV JEDEC ID
+
+
+def test_spi_full_duplex_keeps_the_length(rig):
+    e, emu, _ = rig
+    e._select(18, 1, 0)
+    e._message("", {1: 10, 7: num(1, 3) + sub(3, num(1, 2) + sub(3, b"\x9F\0\0\0") + num(4, 4))})
+    assert fields(hear(emu)[8])[3][1:] == bytes.fromhex("EF4016")
+
+
+def test_emulator_gone(rig):
+    e, emu, _ = rig
+    emu.close()
+    with pytest.raises((EngineError, OSError)):
+        e.run_for(0.001)

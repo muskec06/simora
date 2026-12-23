@@ -589,3 +589,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   STOPF seen before NACKF for success: STOPF may only show at the next read of ISR, as the STOP follows the NACK.
 - QEMU's bridge cut a write after 64 bytes (patch 0011). No display or sensor model minded; an EEPROM page did.
 - A device with its own memory must not lose it in `reset()`: engines send RESET when the board restarts.
+
+## esp-emulator 1.6.0 (ESP32-C6, 2026-12-23, phase-6/03a)
+- It accepts a registration only while the machine runs: with `--gdb-halt`, send Register first, then detach the debugger
+  (`$D#44`), then read the RegisterAck. Waiting for the ack first hangs.
+- TimeGrant carries on across a chip reset, SimTime starts again at 0: at TimeWaiting the board's time is the sum of the
+  grants. Scheduled GpioDrives are dropped by a reset, so the adapter sends them slice by slice.
+- An undriven pin reads high, so the firmware's first "chip select high" is no message: select state starts at 1.
+- A chip select driven as GPIO needs the clock pad in the SpiClaim. A write (rx_len 0) wants no answer; a write and the
+  read after it are two requests. `pin_levels` in the transfer is the truth for chip select and D/C.
+- A read of 32 bytes or more arrives in pieces (`continues`); nothing marks the last one, so STOP is told late.
+- The program updates itself in the background unless its settings file says `{"autoupdate": false}`.

@@ -1,0 +1,16 @@
+# Twin that must FAIL at step 4 (two 40 x 40 squares light 3200 pixels, never 3201).
+# ST7789 240 x 240 on spi2, CS GPIO10, D/C GPIO2. Build first: python -m simora build spikes/spi-tft -e esp32c6 --base --out spikes/spi-tft/.pio/build/esp32c6
+board:
+  name: esp32c6-spi-tft
+  engine: esp-emu
+  machine: esp32c6
+  buses: {spi2: {sck: GPIO6, mosi: GPIO7}}
+  parts:
+    - {name: tft, model: st7789, bus: spi2, cs: GPIO10, dc: GPIO2}
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 3201, max: 3201}}, within: 0.5s}

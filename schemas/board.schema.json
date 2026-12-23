@@ -16,7 +16,8 @@
     "engine": {
       "enum": [
         "renode",
-        "qemu"
+        "qemu",
+        "esp-emu"
       ]
     },
     "platform": {
@@ -31,9 +32,29 @@
       "enum": [
         "esp32",
         "esp32s3",
-        "esp32c3"
+        "esp32c3",
+        "esp32c6"
       ],
-      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2, LEDC, RMT (2 TX channels), TWAI and the ADC (one-shot and continuous, analog: GPIO0..GPIO5) and RTC sleep (timer and pin wake-up)"
+      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2, LEDC, RMT (2 TX channels), TWAI and the ADC (one-shot and continuous, analog: GPIO0..GPIO5) and RTC sleep (timer and pin wake-up). esp32c6: engine esp-emu only (Espressif's esp-emulator from $ESP_EMU): GPIO, UART console, I2C0, GP-SPI2, LEDC, RMT, ADC (analog: GPIO0..GPIO6)"
+    },
+    "buses": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "esp-emu: the pads of each bus that has parts; the emulator finds a part by its pads, so a firmware that uses other pins gets no answer, as on the board. Example: {i2c0: {sda: GPIO6, scl: GPIO7}, spi2: {sck: GPIO21, mosi: GPIO19, miso: GPIO20}}",
+      "properties": {
+        "i2c0": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sda", "scl"],
+          "properties": {"sda": {"type": "string"}, "scl": {"type": "string"}}
+        },
+        "spi2": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sck"],
+          "properties": {"sck": {"type": "string"}, "mosi": {"type": "string"}, "miso": {"type": "string"}}
+        }
+      }
     },
     "psram_mb": {
       "enum": [2, 4, 8, 16],
@@ -45,7 +66,7 @@
     },
     "pwm_summary": {
       "type": "boolean",
-      "description": "qemu (ESP32-S3, ESP32-C3 LEDC): a running PWM output is reported as duty and period when it changes, not as edges; live sessions turn it on. Scenarios that measure duty from edges keep the default (false)"
+      "description": "qemu (ESP32-S3, ESP32-C3 LEDC), esp-emu: a running PWM output is reported as duty and period when it changes, not as edges; live sessions turn it on. Scenarios that measure duty from edges keep the default (false)"
     },
     "realtime": {
       "type": "boolean",

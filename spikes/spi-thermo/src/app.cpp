@@ -9,7 +9,7 @@ namespace {
 // i.MX RT1064 LPSPI1; pad mux is not done yet, so the pin ids only mark the pins (SCK GPIO_SD_B0_00 = GPIO3_IO12 ...).
 constexpr vr::SpiBus kSpi{1, 2 * 32 + 12, 2 * 32 + 14, 2 * 32 + 15};
 constexpr vr::PinId kTcCs = 0 * 32 + 4, kKCs = 0 * 32 + 5;           // GPIO1_IO04, GPIO1_IO05
-#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+#elif defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr vr::SpiBus kSpi{2, 6, 7, 2};   // SPI2: SCK GPIO6, MOSI GPIO7, MISO GPIO2
 constexpr vr::PinId kTcCs = 10, kKCs = 3;
 #elif defined(ESP_PLATFORM)

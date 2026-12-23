@@ -5,7 +5,7 @@
 #include <mcp3008.h>
 
 namespace {
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr vr::SpiBus kSpi{2, 6, 7, 2};   // SPI2: SCK GPIO6, MOSI GPIO7, MISO GPIO2
 constexpr vr::PinId kFlashCs = 10, kAdcCs = 3;
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)

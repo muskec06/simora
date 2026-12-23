@@ -14,6 +14,9 @@ The material below is not covered by that license.
 ## Used, not included
 
 - Espressif QEMU (GPL-2.0) and Renode (MIT) run as separate programs (T-003).
+- Espressif esp-emulator (ESP32-C6, T-023) runs as a separate program the user installs from Espressif's releases; the
+  program's own licence is not stated in its archive, so Simora never ships it. `simora/engines/espemu.py` follows the
+  published message definitions (proto/esp_cosim.proto, Apache-2.0) and contains none of their code.
 - LabWired's device files (MIT, (c) 2026 Andrii Shylenko) are read from the user's own checkout.
 - The page loads CodeMirror 5 (MIT) and the IBM Plex fonts (OFL-1.1) from their public hosts.
 - Python packages: see `requirements.txt`.

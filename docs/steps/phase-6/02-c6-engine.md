@@ -40,8 +40,8 @@ No engine has been compared with a real C6.
 
 - Time: with `TimeClaim` the chip stops exactly on each grant (400 grants of 10 ms, 0 ns off). Two runs gave the same
   trace byte for byte; grants of 1, 10 and 50 ms gave the same serial output.
-- It does not wait for a consumer: 65 to 85 ms of firmware ran before ours was accepted. Pulling EN low and up on
-  attach gives a clean power-on at 0 ns; what came before has to be thrown away.
+- It does not wait for a consumer: 65 to 85 ms of firmware ran before ours was accepted. `--gdb-halt` holds the CPU at its
+  reset vector until the claims are in: every run then starts at 1562 ns, before the bootloader.
 - An SPI claim must name the clock pad when the firmware drives chip select itself (Verino does). A send and the read
   after it are two requests, so the model's select has to follow the pad.
 - It updates itself in the background unless `--config` names a file with `{"autoupdate": false}`.
@@ -51,7 +51,7 @@ No engine has been compared with a real C6.
 shipped by Simora; QEMU stays for the ESP32, S3 and C3. QEMU for the C6 would need about 1100 lines of patches carried
 over and six devices written.
 
-**Left:** the owner's yes to a closed engine; then the line in DECISIONS.md.
+**Decision:** the owner agreed on 2026-12-23: T-023.
 
 **To do**
 - Same firmware on both: boot, UART, GPIO, I2C, SPI, ADC, LEDC, RMT, virtual time, stop and set, speed.
