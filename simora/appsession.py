@@ -82,7 +82,7 @@ WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "hol
 BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
                   "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
                   "nucleo_g071rb": "nucleo_g071rb"}
-SOLVED_BUS_BOARDS = {"esp32c6", "nrf52840_dk"}   # no pins.h in Verino's examples: its pin solver picks them (_solved_bus_pins)
+SOLVED_BUS_BOARDS = {"esp32c6", "nrf52840_dk", "mimxrt1064_evk"}   # Verino's pin solver picks the bus pins (_solved_bus_pins)
 BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus", "UART_MODEM": "buses"}
 BUS_PIN_FROM = {"UART_MODEM": "UART_GPS"}   # the LTE modem takes the UART that the buses example gives its GPS
 
@@ -126,7 +126,7 @@ def _solved_bus_pins(board_id: str, wanted: list, taken: dict) -> list:
     if "CAN" in wanted:
         raise ValueError(f"pins::CAN: {BOARDS[board_id]['label']} has no CAN in Simora yet")
     if {"UART_MODEM", "UART_RS485"} <= set(wanted):
-        raise ValueError(f"{BOARDS[board_id]['label']}: the modem and RS-485 both need UART1; use one of them")
+        raise ValueError(f"{BOARDS[board_id]['label']}: the workbench wires one serial part here, the modem or RS-485; use one of them")
     pins = hwcatalog._pins_module()
     devices = [{"name": f"taken_{p}", "role": "output", "gpio": p} for p in taken]
     if uart := next((n for n in wanted if n.startswith("UART")), None):
@@ -151,8 +151,8 @@ def check_engine(board_id: str, files: dict, wiring: dict):
     what Verino's nRF52 backend lacks, and on the C6 the parts that are clocked faster than esp-emulator hands a pin
     change to a part (docs/limits.md)."""
     engine = BOARDS[board_id]["board"]["engine"]
-    nrf = BOARDS[board_id]["env"].startswith("nrf52")
-    if engine != "esp-emu" and not nrf:
+    nrf, imxrt = BOARDS[board_id]["env"].startswith("nrf52"), BOARDS[board_id]["env"].startswith("mimxrt")
+    if engine != "esp-emu" and not nrf and not imxrt:
         return
     from .check import ETHERNET_MODELS
     label, app = BOARDS[board_id]["label"], (files or {}).get("src/app.cpp", "")
@@ -162,8 +162,8 @@ def check_engine(board_id: str, files: dict, wiring: dict):
     if "vr::ble::" in app:
         raise ValueError(f"{label}: BLE is not simulated on this board; the ESP32, S3 and C3 boards have it")
     if "vr::net::" in app and not any(p.get("model") in ETHERNET_MODELS for p in wiring["bus"]):
-        raise ValueError(f"{label}: {'there is no Wi-Fi' if nrf else 'Wi-Fi is not simulated'} on this board; add a W5500 or use an ESP32, S3 or C3 board")
-    if nrf:
+        raise ValueError(f"{label}: {'there is no Wi-Fi' if nrf or imxrt else 'Wi-Fi is not simulated'} on this board; add a W5500 or use an ESP32, S3 or C3 board")
+    if nrf or imxrt:
         return
     fast = [p["name"] for p in wiring["bus"] if "sck" in (p.get("pins") or {})] + \
            [g["name"] for g in wiring["gpio"] if g["type"] == "shift165"]
@@ -193,7 +193,7 @@ def bus_taken(board_id: str, wiring: dict, files: dict) -> dict:
     or the app uses I2C. The board's own LEDs and buttons are left out: Verino's examples share them, as a
     real board does."""
     taken = {pin_id(g["pin"]): g["name"] for g in wiring["gpio"] if not g.get("onboard") and g.get("pin")}
-    if any(q.get("bus") is None or str(q["bus"]).startswith("i2c") for q in wiring["bus"]) \
+    if any(q.get("bus") is None or str(q["bus"]).startswith(("i2c", "lpi2c")) for q in wiring["bus"]) \
             or re.search(r"\bpins::I2C_|\bvr::I2c\b", (files or {}).get("src/app.cpp", "")):
         taken.update({pin_id(p): "the I2C bus" for p in BOARDS[board_id]["i2c_pins"]})
     return taken

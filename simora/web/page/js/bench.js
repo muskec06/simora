@@ -116,8 +116,8 @@ function benchPins() {   // header pins a part may use, from Verino's board data
   for (const row of Object.values(hw.header || {})) for (const e of row) {
     const s = String(e), m = s.match(/^(?:([^:]+):)?(\d+)$/);
     if (typeof e === "number" || (m && m[1])) { const n = m[2]; if (!taken.has(n)) out.push(["GPIO" + n, m[1] ? `${m[1]} · GPIO${n}` : "GPIO" + n]); }
-    else if (/^P([A-K]\d+|[01]\.\d+)$/.test(s)) { if (!taken.has(s)) out.push([s, s]); }
-    else if (/^[^:]+:P([A-K]\d+|[01]\.\d+)$/.test(s)) { const [l, p] = s.split(":"); if (!taken.has(p)) out.push([p, `${l} · ${p}`]); }
+    else if (/^(P([A-K]\d+|[01]\.\d+)|GPIO\d_IO\d\d)$/.test(s)) { if (!taken.has(s)) out.push([s, s]); }
+    else if (/^[^:]+:(P([A-K]\d+|[01]\.\d+)|GPIO\d_IO\d\d)$/.test(s)) { const [l, p] = s.split(":"); if (!taken.has(p) && !out.some(([v]) => v === p)) out.push([p, `${l} · ${p}`]); }
   }
   for (const [label, n] of Object.entries(hw.labels || {})) if (!taken.has(String(n))) out.push(["GPIO" + n, `${label} · GPIO${n}`]);
   return out;
@@ -218,7 +218,7 @@ function headerKey(e) {   // a header entry -> [key used by wires, label printed
   const s = String(e), m = s.match(/^(?:([^:]+):)?(\d+)$/);
   if (typeof e === "number") return ["GPIO" + e, "IO" + e];
   if (m && m[1]) return ["GPIO" + m[2], m[1]];
-  const st = s.match(/^([^:]+):(P(?:[A-K]\d+|[01]\.\d+))$/);   // "D13:PA5", "A0:P0.03": an STM32 or nRF52 pin printed with its header label
+  const st = s.match(/^([^:]+):(P(?:[A-K]\d+|[01]\.\d+)|GPIO\d_IO\d\d)$/);   // "D13:PA5", "A0:P0.03", "D4:GPIO1_IO09": a named pin printed with its header label
   if (st) return [st[2], st[1]];
   return [s, s];
 }

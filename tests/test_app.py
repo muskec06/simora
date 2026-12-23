@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Workbench (S3-05): what the client may send, and the session file built from it."""
 import re
+from pathlib import Path
 
 import pytest
 import yaml
@@ -54,7 +55,10 @@ def test_session_file_puts_parts_on_the_board_bus(tmp_path):
 
 def test_renode_boards_set_the_core_clock():
     # without systick_hz Renode's SysTick runs at 72 MHz: a 100 MHz F411 then keeps time 1.39x slow
-    assert all(b["board"].get("systick_hz") for b in BOARDS.values() if b["board"]["engine"] == "renode")
+    rt = "mimxrt1064_evk"   # its platform file fixes SysTick at 72 MHz, the default of Verino's VR_MCUX_SYSTICK_HZ
+    assert all(b["board"].get("systick_hz") for n, b in BOARDS.items() if b["board"]["engine"] == "renode" and n != rt)
+    ini = (Path(__file__).parents[1] / "simora/buildbase/platformio.ini").read_text()
+    assert "VR_MCUX_GPT_HZ=32000u" in ini and "VR_MCUX_SYSTICK_HZ" not in ini
 
 
 def test_network_apps_on_esp_boards_get_qemu_ethernet_and_the_broker(tmp_path):
@@ -133,7 +137,7 @@ def test_bus_examples_get_their_pins_on_every_listed_board():
     for ex in [e for e in EXAMPLE_LIST if e["id"] in ("can_node", "modbus_meter")]:
         app = (EXAMPLES / ex["file"]).read_text()
         for b in ex["boards"]:
-            if b == "nrf52840_dk" and not _verino_has(b):   # an older Verino; test_nrf52840_session says so
+            if b in ("nrf52840_dk", "mimxrt1064_evk") and not _verino_has(b):   # an older Verino; the session tests say so
                 continue
             w = resolve_parts(b, ex["parts"])
             lines = bus_pins(b, {"src/app.cpp": app}, {pin_id(g["pin"]): g["name"] for g in w["gpio"] if not g.get("onboard")})
@@ -273,6 +277,35 @@ def test_pin_ids_of_each_chip_family():
     assert [pin_id(p) for p in ("GPIO7", "PC13", "P0.13", "P1.01")] == [7, 2 * 16 + 13, 13, 32 + 1]
     with pytest.raises(ValueError, match="P<port>.<n>"):
         pin_id("P2.01")
+
+
+@pytest.mark.verino
+def test_imxrt_session(tmp_path):
+    if not _verino_has("mimxrt1064_evk"):
+        pytest.skip("this Verino has no board data for the i.MX RT1064 EVK")
+    from simora.app import bus_pins, bus_taken, resolve_parts
+    from simora.appsession import check_engine
+    from simora.check import check
+    board = "mimxrt1064_evk"
+    app = {"src/app.cpp": "#include <verino_modbus.h>\nvr::Uart uart{pins::UART_RS485, 9600}; pins::RS485_DE; vr::modbus::Master m{bus};"}
+    w = resolve_parts(board, [{"name": "env", "model": "bme280", "address": 0x76}, {"name": "eth", "model": "w5500"},
+                              {"name": "knob", "type": "pot"}, {"name": "lamp", "type": "led", "pin": "GPIO3_IO13"}])
+    pin = {g["name"]: g["pin"] for g in w["gpio"]}
+    assert pin["lamp"] == "GPIO3_IO13" and pin["knob"].startswith("GPIO1_IO") and pin["user_led"] == "GPIO1_IO09"
+    for line in ("LAMP = 77;", "SW8 = 128;", "I2C_SDA = 17;", "I2C_PORT = 1;", "SPI_PORT = 1;"):
+        assert line in w["pins_h"]
+    assert next(p for p in w["bus"] if p["name"] == "eth")["bus"] == "lpspi1"
+    taken = bus_taken(board, w, app)
+    assert taken[17] == "the I2C bus" and "UartBus UART_RS485{3, 22, 23}" in bus_pins(board, app, dict(taken))[0]
+    (tmp_path / "fw.elf").write_bytes(b"")
+    assert not check(session_file(board, w["bus"], tmp_path / "fw.elf", tmp_path, w["gpio"]))[2]
+    check_engine(board, {"src/app.cpp": "vr::net::x"}, w)   # a W5500 carries the network
+    for text, why in (("vr::net::x", "no Wi-Fi"), ("vr::ble::x", "BLE")):
+        with pytest.raises(ValueError, match=why):
+            check_engine(board, {"src/app.cpp": text}, resolve_parts(board, []))
+    for bad, why in (("GPIO1_IO12", "console"), ("GPIO2_IO00", "not on the")):
+        with pytest.raises(ValueError, match=why):
+            resolve_parts(board, [{"name": "lamp", "type": "led", "pin": bad}])
 
 
 @pytest.mark.verino

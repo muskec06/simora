@@ -67,7 +67,7 @@ function buildHeaderBoard(hw, watched) {   // the workbench board: its header ro
     <text x="${bx + bw / 2}" y="${H / 2}" text-anchor="middle" fill="#5f8a7d" font-family="IBM Plex Mono, monospace" font-size="11">${esc(plat)}</text>`;
   if (schematic) g += `<text x="${bx + bw / 2}" y="40" text-anchor="middle" fill="#7f9a90" font-family="IBM Plex Sans, sans-serif" font-size="8.5">pins by label, not by position</text>`;
   rows.forEach((list, side) => list.forEach((e, i) => {
-    const [k, lab] = headerKey(e), x = side ? bx + bw - 12 : bx + 12, y = top + i * P, gpio = /^(GPIO\d+|P[A-K]\d+|P[01]\.\d+)$/.test(k);
+    const [k, lab] = headerKey(e), x = side ? bx + bw - 12 : bx + 12, y = top + i * P, gpio = /^(GPIO\d+|P[A-K]\d+|P[01]\.\d+|GPIO\d_IO\d\d)$/.test(k);
     const on = used.has(k), name = label[k] ? ` ${label[k]}` : "";
     g += gpio ? `<g data-pin="${esc(k)}"><title>${esc(lab)} = ${esc(k)}${esc(name)}</title><circle class="pinled" cx="${x}" cy="${y}" r="${on ? 5.5 : 4}" fill="#20262e" stroke="${on ? chan(k) : "#2d4a43"}"/></g>`
               : `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1.5" fill="#0a1512" stroke="#2d4a43"/>`;

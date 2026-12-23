@@ -500,6 +500,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   two-bank layout; with one bank a page erase in bank 2 cleared bank 1 and nothing complained (settings-stress found it).
 - G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.
 
+## i.MX RT1064 ADC (2026-12-23, 6/06c)
+
+- Renode 1.17's IMXRT_ADC writes a result to the data register numbered like the channel, not like the trigger. Software reads are
+  right on channel 0 only; channels 8 to 15 end the simulation (index out of range). ImxrtAdc.cs replaces both units.
+- The first scenarios used channel 0, so they passed. Test a peripheral with several channels on more than the first one.
+- A pad table copied from another project was right, but only NXP's own pin data (hal_nxp) could say so: compare in a test.
+
 ## STM32C0 from rules (2026-12-23, 6/06b)
 
 - The C071 is the G0 without a PLL: the same EXTI, DMAMUX, GPIO and ADC registers. CSR1 and CSR2 sit where the G0 has BDCR and CSR.

@@ -25,6 +25,7 @@ NRF_SERIAL = Path(__file__).with_name("NrfSerial.cs")
 NRF_UART = Path(__file__).with_name("NrfUart.cs")
 NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
+IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
 IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
@@ -281,6 +282,12 @@ class Renode:
             fp = "".join(f"\nfpwm{i}: Timers.SimoraImxrtFlexPwm @ sysbus {0x403DC000 + 0x4000 * (i - 1):#x}\n" for i in range(1, 5))
             (out / "imxrt-pwm.repl").write_text(fp)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-pwm.repl'}")
+            self._include(IMXRT_ADC_MODEL)   # Renode's IMXRT_ADC answers for channel 0 only
+            for i in (1, 2):
+                self.cmd(f"sysbus Unregister sysbus.adc{i}")
+            (out / "imxrt-adc.repl").write_text("".join(
+                f"\nadc{i}: Analog.SimoraImxrtAdc @ sysbus {0x400C4000 + 0x4000 * (i - 1):#x}\n    IRQ -> nvic@{66 + i}\n" for i in (1, 2)))
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-adc.repl'}")
             self._include(IMXRT_WDOG)   # WDOG1 and the SRC reset status register (reset reason survives the reset)
             self.cmd("sysbus Unregister sysbus.wdog1")
             (out / "imxrt-wdog.repl").write_text("\nsrc: Timers.SimoraImxrtSrc @ sysbus 0x400F8000\n\nwdog1: Timers.SimoraImxrtWdog @ sysbus 0x400B8000\n")
@@ -559,7 +566,7 @@ class Renode:
             ua = imxrt_adc(name)
             if ua is None:
                 raise EngineError(f"{name}: no ADC input on this board")
-            self.cmd(f"sysbus.adc{ua[0]} SetVoltage {int(round(float(volts) * 1000000))} {ua[1]}")   # IMXRT_ADC takes microvolts
+            self.cmd(f"sysbus.adc{ua[0]} SetChannelVoltage {ua[1]} {float(volts):.6f}")
             self._analog_log(name, volts)
             return
         ch = adc_channel(name, getattr(self, "family", "f4"))
@@ -586,13 +593,14 @@ class Renode:
                  f"{int(e['delay_ns'])} {int(e['width_ns'])}")
 
     def arm_amux(self, slot: int, sel: list, sig: str, volts: list):
-        """An analog multiplexer (PinParts.cs, ArmAmux); as QemuEngine.arm_amux. SIG must be an ADC1 input."""
-        ch = adc_channel(sig, getattr(self, "family", "f4"))
-        if ch is None or not getattr(self, "adc", False) or getattr(self, "imxrt", False):
+        """An analog multiplexer (PinParts.cs, ArmAmux); as QemuEngine.arm_amux. SIG must be an ADC1 input (i.MX RT: ADC1 or 2)."""
+        imxrt = getattr(self, "imxrt", False)
+        unit, ch = (imxrt_adc(sig) or (1, None)) if imxrt else (1, adc_channel(sig, getattr(self, "family", "f4")))
+        if ch is None or not (imxrt or getattr(self, "adc", False)):
             raise EngineError(f"{sig}: no ADC1 input for the analog multiplexer on this board")
         s = ",".join(str(self.pin_index[p]) for p in sel)
         v = ",".join(f"{float(x):.4f}" for x in volts)
-        self.cmd(f'sysbus.tzpins ArmAmux {int(slot)} "{s}" "adc1" {ch} "{v}"')
+        self.cmd(f'sysbus.tzpins ArmAmux {int(slot)} "{s}" "adc{unit}" {ch} "{v}"')
 
     def arm_keypad(self, slot: int, rows: list, cols: list, pressed: int):
         """A key matrix (PinParts.cs, ArmKeypad); as QemuEngine.arm_keypad."""
@@ -951,16 +959,17 @@ C0_ADC = {**{f"PA{n}": n for n in range(9)}, "PA13": 13, "PA14": 14, "PB0": 17, 
 # i.MX RT1062/1064 pad to FlexPWM output: GPIO<n>_IO<bit> -> (module, submodule, "A"|"B"). Source: Teensy 4 core,
 # teensy4/pwm.c (pwm_pin_info, RT1062, pad names in its comments; pad to GPIO: AD_B0_n = GPIO1_IOn, AD_B1_n =
 # GPIO1_IO(16+n), B0_n = GPIO2_IOn, B1_n = GPIO2_IO(16+n), SD_B0_n = GPIO3_IO(12+n), EMC_n = GPIO4_IOn for n < 32,
-# EMC_32 = GPIO3_IO18). UNVERIFIED against the RT1064 reference manual. The X channel is not modelled.
+# EMC_32 = GPIO3_IO18), and NXP's RT1064 pin data, which agrees (Verino's chipdata/nxp/mimxrt1064/pads.yaml). The X channel is not modelled.
 IMXRT_PWM = {"GPIO4_IO04": (4, 2, "A"), "GPIO4_IO05": (4, 2, "B"), "GPIO4_IO06": (2, 0, "A"), "GPIO4_IO08": (2, 1, "A"),
              "GPIO2_IO10": (2, 2, "A"), "GPIO2_IO17": (1, 3, "B"), "GPIO2_IO16": (1, 3, "A"), "GPIO2_IO11": (2, 2, "B"),
              "GPIO1_IO24": (4, 0, "A"), "GPIO1_IO25": (4, 1, "A"), "GPIO3_IO18": (3, 1, "B"), "GPIO4_IO31": (3, 1, "A"),
              "GPIO4_IO07": (2, 0, "B"), "GPIO3_IO12": (1, 0, "A"), "GPIO3_IO13": (1, 0, "B"), "GPIO3_IO14": (1, 1, "A"),
-             "GPIO3_IO15": (1, 1, "B"), "GPIO3_IO16": (1, 2, "A"), "GPIO3_IO17": (1, 2, "B")}
+             "GPIO3_IO15": (1, 1, "B"), "GPIO3_IO16": (1, 2, "A"), "GPIO3_IO17": (1, 2, "B"),
+             "GPIO1_IO09": (2, 3, "A"), "GPIO1_IO10": (1, 3, "A"), "GPIO1_IO11": (1, 3, "B")}
 
 
 # i.MX RT1062/1064 pad to ADC input: GPIO1_IO<n> -> (ADC unit, channel). Source: Teensy 4 core, teensy4/analog.c
-# (RT1062), see src/backends/mcuxpresso.cpp in Verino. UNVERIFIED against the RT1064 reference manual.
+# (RT1062), see src/backends/mcuxpresso.cpp in Verino; NXP's RT1064 pin data agrees.
 IMXRT_ADC = {12: (1, 1), 13: (1, 2), 16: (1, 5), 17: (1, 6), 18: (1, 7), 19: (1, 8), 20: (1, 9), 21: (1, 10),
              22: (1, 11), 23: (1, 12), 24: (1, 13), 25: (1, 14), 26: (1, 15), 27: (1, 0),
              28: (2, 1), 29: (2, 2), 30: (2, 3), 31: (2, 4)}

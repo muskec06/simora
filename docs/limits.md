@@ -20,8 +20,8 @@ result looks wrong; not at session start.
   rate); the 74HC595 does
   not model OE/SRCLR as pins, setup/hold times or QH' cascading. The TM1637's key scan is not modelled (its ACK is
   answered on both engines: QEMU patch 0004, PinParts.cs).
-- i.MX RT: the ADC pad-to-channel table comes from the Teensy 4 core (RT1062), not verified for the RT1064
-  (`IMXRT_ADC` in `engines/renode.py` and Verino's `mcuxpresso.cpp`); ws2812 not on the RT.
+- i.MX RT: conversions take no time and only software triggers are modelled (ImxrtAdc.cs); ws2812 not on the RT. Verino does
+  not write the pad multiplexer yet, so its firmware runs here but not on a real EVK. No CAN on the workbench for this board.
 - Modem model: from Quectel's notes and the maintainer's EC200U firmware, not from a board. The EG91xN SSL and
   GNSS notes are not public (asked for); open question for a board: does QIACT work after pdpdeact without
   QIDEACT (round 23)?

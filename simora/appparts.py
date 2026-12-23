@@ -8,14 +8,16 @@ from .appboards import BOARDS
 
 def pin_id(pin: str) -> int:
     """Verino's PinId: the GPIO number on ESP, port * 16 + pin on STM32 (PC13 = 45), port * 32 + pin on nRF52
-    (P1.01 = 33)."""
+    (P1.01 = 33), (port - 1) * 32 + bit on i.MX RT (GPIO5_IO00 = 128)."""
+    if m := re.fullmatch(r"GPIO([1-5])_IO(\d\d)", pin):
+        return (int(m.group(1)) - 1) * 32 + int(m.group(2))
     if pin.startswith("GPIO"):
         return int(pin[4:])
     if re.fullmatch(r"P[A-K]\d{1,2}", pin):
         return (ord(pin[1]) - ord("A")) * 16 + int(pin[2:])
     if m := re.fullmatch(r"P([01])\.(\d{1,2})", pin):
         return int(m.group(1)) * 32 + int(m.group(2))
-    raise ValueError(f"pin {pin!r}: GPIO<n>, P<port><n> or P<port>.<n>")
+    raise ValueError(f"pin {pin!r}: GPIO<n>, P<port><n>, P<port>.<n> or GPIO<port>_IO<nn>")
 
 
 def resolve_parts(board_id: str, parts: list) -> dict:
@@ -223,7 +225,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
              "#pragma once", "#include <verino.h>", "", "namespace pins {"]
     if i2c_kept:
         lines += [f"constexpr vr::PinId I2C_SDA = {pin_id(sda)};   // {sda}", f"constexpr vr::PinId I2C_SCL = {pin_id(scl)};   // {scl}",
-                  f"constexpr uint8_t I2C_PORT = {int(b['i2c'][3:])};   // {b['i2c'].upper()}"]
+                  f"constexpr uint8_t I2C_PORT = {int(b['i2c'].rpartition('c')[2])};   // {b['i2c'].upper()}"]
     else:
         lines.append("// no I2C pins: the board has too few pins, so the parts below took them")
     for g in gpio:
@@ -259,7 +261,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             q["lines"] = {expanders.INT_LINE[q["model"]]: g["pin"]}
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
-            q["bus"], q["cs"] = f"spi{spi_port}", g["pin"]
+            q["bus"], q["cs"] = f"{b.get('spi', 'spi')}{spi_port}", g["pin"]
         elif g["type"] == "_dc":
             next(x for x in bus if x["name"] == g["of"])["dc"] = g["pin"]
         elif g.get("of") and g["type"] not in ("_mout", "_mpwm", "_madc", "_min", "_mpin"):   # an HC-SR04 or HX711 pin (motors: above)

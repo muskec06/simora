@@ -1,0 +1,18 @@
+# i.MX RT1064 ADC and PWM pads (Renode, Simora's ADC and FlexPWM models). Build first: pio run -e mimxrt1064_evk
+# Raw counts are volts / 3.3 V * 4095, rounded: 1.1 V 1365, 2.2 V 2730, 3.0 V 3723, 0.3 V 372. PWM: 75 and 500 per mille at 50 Hz.
+board:
+  name: mimxrt1064-pads
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 4s
+steps:
+  - analog: {GPIO1_IO26: 1.1, GPIO1_IO16: 2.2, GPIO1_IO30: 3.0}
+  - expect: {uart: 'ADC 1365 2730 3723', within: 1s}
+  - at: 1s
+    expect: {pwm: {pin: GPIO1_IO10, duty: [7.4, 7.6], hz: [49.5, 50.5]}}
+  - expect: {pwm: {pin: GPIO1_IO11, duty: [49.5, 50.5], hz: [49.5, 50.5]}, new: false}
+  - at: 1.5s
+    analog: {GPIO1_IO26: 0.3}
+  - expect: {uart: 'ADC 372 2730 3723', within: 500ms}
