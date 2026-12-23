@@ -124,3 +124,27 @@
 - Run: `bash scripts/scenarios.sh i2c-air spi-thermo`
 - Decision: step 06 split into 06a, 06b (C0) and 06c (RT1064 on the workbench)
 - Open: no driver evidence on the G4 yet
+
+## Steps
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-driver-matrix](../steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
+| [02-c6-engine](../steps/phase-6/02-c6-engine.md) | done | b2178bc |
+| [03a-esp32c6-engine](../steps/phase-6/03a-esp32c6-engine.md) (03 split) | done | 582ee05 |
+| [03b-esp32c6-pins](../steps/phase-6/03b-esp32c6-pins.md) | done | 767c45a |
+| [03c-esp32c6-workbench](../steps/phase-6/03c-esp32c6-workbench.md) | done | 2379be3 |
+| [04a-i2c-memory](../steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
+| [04b-rfid](../steps/phase-6/04b-rfid.md) | done | 3635f16 |
+| [04c-touch](../steps/phase-6/04c-touch.md) | done | 5f0d369 |
+| [04d-motor-driver](../steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
+| [05a-nrf52840-gaps](../steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | f88a96f |
+| [05b-nrf52840-models](../steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
+| [05c-nrf52840-backend](../steps/phase-6/05c-nrf52840-backend.md) | done | d833526 |
+| [05d-nrf52840-analog](../steps/phase-6/05d-nrf52840-analog.md) (05d split) | done | 53ef380 |
+| [05e-nrf52840-workbench](../steps/phase-6/05e-nrf52840-workbench.md) | done | 9db04b1 |
+| [05f-nrf52840-drivers](../steps/phase-6/05f-nrf52840-drivers.md) (05e split) | done | 8761eaf |
+| [06a-stm32g4](../steps/phase-6/06a-stm32g4.md) (06 split) | done | 968cc07 |
+| [06b-stm32c0](../steps/phase-6/06b-stm32c0.md) | done | 8721152 |
+| [06c-imxrt1064-workbench](../steps/phase-6/06c-imxrt1064-workbench.md) | done | 65e01ca |
+| [07-drivers-g4-c0](../steps/phase-6/07-drivers-g4-c0.md) | done | a07c81f |

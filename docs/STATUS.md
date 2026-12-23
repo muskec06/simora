@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/07-drivers-g4-c0](steps/phase-6/07-drivers-g4-c0.md); phase-5/03 as soon as a board is there
+**Next step:** [phase-5/03-first-boards](steps/phase-5/03-first-boards.md), as soon as a board is there; nothing else is planned (phase 7 is deferred)
 **Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-23-phase-6-interim-5.md
+**Last report:** docs/reports/2026-12-23-phase-6-phase-end.md
 
 ## Phases
 
@@ -16,7 +16,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 3 | Workbench, assistant, modem | done; the rest is under "Waiting" |
 | 4 | Consolidation | done |
 | 5 | Hardware parity | 03 waits for boards |
-| 6 | MCU and driver range | active |
+| 6 | MCU and driver range | done |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 5 — Hardware parity
@@ -27,29 +27,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-## Phase 6 — MCU and driver range
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-driver-matrix](steps/phase-6/01-driver-matrix.md) | done | 2d697a4 |
-| [02-c6-engine](steps/phase-6/02-c6-engine.md) | done | b2178bc |
-| [03a-esp32c6-engine](steps/phase-6/03a-esp32c6-engine.md) (03 split) | done | 582ee05 |
-| [03b-esp32c6-pins](steps/phase-6/03b-esp32c6-pins.md) | done | 767c45a |
-| [03c-esp32c6-workbench](steps/phase-6/03c-esp32c6-workbench.md) | done | 2379be3 |
-| [04a-i2c-memory](steps/phase-6/04a-i2c-memory.md) (04 split) | done | 79f0af3 |
-| [04b-rfid](steps/phase-6/04b-rfid.md) | done | 3635f16 |
-| [04c-touch](steps/phase-6/04c-touch.md) | done | 5f0d369 |
-| [04d-motor-driver](steps/phase-6/04d-motor-driver.md) | done | dfe4b60 |
-| [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | f88a96f |
-| [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
-| [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | done | d833526 |
-| [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) (05d split) | done | 53ef380 |
-| [05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md) | done | 9db04b1 |
-| [05f-nrf52840-drivers](steps/phase-6/05f-nrf52840-drivers.md) (05e split) | done | 8761eaf |
-| [06a-stm32g4](steps/phase-6/06a-stm32g4.md) (06 split) | done | 968cc07 |
-| [06b-stm32c0](steps/phase-6/06b-stm32c0.md) | done | 8721152 |
-| [06c-imxrt1064-workbench](steps/phase-6/06c-imxrt1064-workbench.md) | done | 65e01ca |
-| [07-drivers-g4-c0](steps/phase-6/07-drivers-g4-c0.md) | partial | a07c81f |
+Phase 6 steps: docs/history/phase-6.md.
 
 States: pending · partial · done · skipped · deferred
 
@@ -77,12 +55,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-6/07-drivers-g4-c0 — partial (a07c81f)
+### phase-6/07-drivers-g4-c0 — done (a07c81f)
 - What exists: `nucleo_g474re` and `nucleo_c071rb` in 24 bus spikes and 10 checklists; evidence for 41 of 42 drivers on both (not
   ws2812: ESP32 only) on verino-drivers' main (d92c161); Verino's pin solver hands out ADC1 inputs only (586015a)
 - Next step will use: `python3 checks/driver_evidence.py matrix`
 - Run: `bash scripts/scenarios.sh accel rfid`
-- Left: the full set on Actions (started after this note), then the phase-end report
+- Open: full set on Actions: 532 of 532 pairs ok (run 51358439484); net_time on the ESP32-C3 failed once before, cause not found
 
 ### phase-6/06c-imxrt1064-workbench — done (65e01ca)
 - What exists: board `mimxrt1064_evk` (appboards.py), template, simora/engines/ImxrtAdc.cs (`SimoraImxrtAdc`), spikes/imxrt-pads; on
