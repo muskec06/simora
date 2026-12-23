@@ -1,0 +1,37 @@
+# Twin that must FAIL at step 2: with `lenient: true` the bridges ask nothing of the chip setup and the read without SCL works.
+board:
+  name: nucleo-f767zi-chip-setup
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+  timer_hz: 108000000
+  systick_hz: 216000000
+  lenient: true
+  parts:
+    - {name: baro, model: bmp280, bus: i2c1, address: 0x77}
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_f767zi/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'I2C start ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-scl DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C scl-back ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI start ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-sck DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI sck-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'GPIO start ok', within: 1s, new: false}
+  - expect: {uart: 'GPIO no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'GPIO clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'UART start ok', within: 1s, new: false}
+  - expect: {uart: 'UART tx-back ok', within: 1s, new: false}
+  - expect: {uart: 'UART no-tx', absent: true, within: 100ms, new: false}
+  - expect: {uart: 'PWM start', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {uart: 'PWM no-af', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1}, absent: true, within: 100ms}
+  - expect: {uart: 'PWM af-back', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1, duty: [24, 26], hz: [990, 1010]}}

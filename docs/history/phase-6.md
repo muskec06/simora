@@ -178,3 +178,10 @@
 - Run: `bash scripts/scenarios.sh chip-setup`; full set in Actions run 51382214087: 538 of 538 pairs.
 - Decision: T-025 (on by default, `lenient: true` turns it off).
 - Open: the docs/models.md header is not covered by a test; `models --markdown` prints the table only.
+
+### phase-8/02-rt1064-pads — done (8ca2169)
+- What exists: `simora/imxrtgen.py` (`bus_needs("lpi2c1")`), ImxrtRegs.cs (IOMUXC and CCGR read back), chipdata/nxp, chip-setup on
+  the RT1064. Verino note 0026: `pad_route()` in mcuxpresso.cpp, tables in mcuxpresso_pads.h.
+- Next step will use: `needs(bus, bridge)` in renode.py (one branch per family), ChipSetup.cs.
+- Run: `bash scripts/scenarios.sh chip-setup`; all 27 RT1064 pairs ran here, today's firmware without pads failed first.
+- Open: LPUART, PWM, CAN, ADC and GPIO pads are written by Verino but not checked by Simora; the clock tree is assumed.

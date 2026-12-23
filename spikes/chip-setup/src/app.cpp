@@ -15,6 +15,8 @@
 #include <stm32g4xx_hal.h>
 #elif defined(STM32L4)
 #include <stm32l4xx_hal.h>
+#elif defined(STM32F7)
+#include <stm32f7xx_hal.h>
 #elif defined(STM32C0)
 #include <stm32c0xx_hal.h>
 #elif defined(NRF52840_XXAA)
@@ -107,14 +109,22 @@ void restore(GPIO_TypeDef* g, unsigned pin, uint32_t was) {
 #define STM32_MORE
 #if defined(STM32F1) || defined(STM32F4)
 constexpr unsigned kTx = 9;    // console: USART1 on PA9
+#elif defined(STM32F7)
+constexpr unsigned kTx = 8;    // console: USART3 on PD8
+#define TX_PORT GPIOD
 #else
 constexpr unsigned kTx = 2;    // console: USART2 on PA2
 #endif
+#if !defined(TX_PORT)
+#define TX_PORT GPIOA
+#endif
+#if !defined(STM32F7)             // no ADC model on the F767
 vr::AnalogIn pot{0};           // PA0, 1650 mV from the scenario
 void adc_check(const char* stage) {
   const unsigned raw = pot.read_raw().value_or(0);
   vr::log::info("ADC %s %s", stage, raw > 2000 && raw < 2096 ? "ok" : "DEAD");
 }
+#endif
 // PB0 as output, driven high; without the port's clock the write is lost.
 vr::Pin out{16, vr::Output};
 vr::Pwm pwm{17, 1000};         // PB1
@@ -172,6 +182,7 @@ VR_APP() {
   gpio_check("start", true);
   gpio_check("no-clock", false);
   gpio_check("clock-back", true);
+#if !defined(STM32F7)
   adc_check("start");
 #if defined(STM32F1)
   GPIOA->CRL = (GPIOA->CRL & ~0xFu) | 0x4u;
@@ -185,12 +196,13 @@ VR_APP() {
   GPIOA->MODER |= 3u;
 #endif
   adc_check("analog-back");
+#endif
   vr::log::info("UART start ok");
   vr::delay_ms(10);
-  was = to_input(GPIOA, kTx);
+  was = to_input(TX_PORT, kTx);
   vr::log::info("UART no-tx ok");
   vr::delay_ms(10);
-  restore(GPIOA, kTx, was);
+  restore(TX_PORT, kTx, was);
   vr::log::info("UART tx-back ok");
   pwm.set_duty_permille(250);
   vr::delay_ms(200);

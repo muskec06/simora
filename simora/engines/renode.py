@@ -245,9 +245,10 @@ class Renode:
             platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
         from .. import imxrtgen
-        from ..stm32gen import HAND_FILES, bus_needs, family_of, generate
+        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, family_of, generate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
+        chip = str(platform)[6:] if generated else HAND_CHIPS.get(name)   # whose setup is checked on strict boards
         if family:   # Simora's models these platforms use
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC, STM32_I2C),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
@@ -382,7 +383,7 @@ class Renode:
                     port, n = parse(name, "renode")
                     self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
         def needs(bus: str, bridge: str):   # a bus without its pins or its clock reaches no part (strict boards, ChipSetup.cs)
-            text = (bus_needs(str(board["platform"])[6:], bus) if generated else
+            text = (bus_needs(chip, bus) if chip else
                     imxrtgen.bus_needs(bus) if getattr(self, "imxrt", False) else "")
             if text and not board.get("lenient"):
                 self._load_chip_setup()
@@ -441,8 +442,8 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF756A {round(VREFINT_V / 3.0 * 4095)}")
         self.uart_name = board["uart"]
         self._pinned = {}   # UART -> the model in front of it that asks for its pins (UartPins.cs)
-        if generated and not board.get("lenient"):
-            self._strict_stm32(str(board["platform"])[6:], platform.read_text(), [board["uart"], *(f"usart{n}" for n in serials or {})])
+        if chip and not board.get("lenient"):
+            self._strict_stm32(chip, platform.read_text(), [board["uart"], *(f"usart{n}" for n in serials or {})])
         self.cmd(f"sysbus.{self._pinned.get(board['uart'], board['uart'])} CreateFileBackend @{uart_path} true")
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
             self._include(CAN_BRIDGE)

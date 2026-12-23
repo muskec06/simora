@@ -247,6 +247,16 @@ def test_clock_gates_and_analog_pins():
         assert missing == ({"gpioPortE"} if c == "STM32G0B1RE" else set()), c   # stm32-data has no enable for that one
 
 
+def test_hand_written_f767_has_its_setup_data():
+    from simora.stm32gen import HAND_CHIPS, bus_needs, chips, clock_gates
+    chip = HAND_CHIPS["stm32f767.repl"]
+    assert chip not in chips()   # no platform is generated for it
+    tx = bus_needs(chip, "usart3").split(";")[0]
+    assert "40020c00,30000,20000&40020c24,f,7" in tx   # PD8 in AF7 (DS11532 table 13)
+    assert bus_needs(chip, "usart3").endswith("clock:40023840,40000,40000")   # RM0410: APB1ENR bit 18
+    assert clock_gates(chip, "gpioPortB: x\nethernet: x\n") == "30,25,ethernet 30,1,gpioPortB"
+
+
 def test_setup_faults_reach_the_hint(tmp_path):
     from simora.engines.renode import Renode
     from simora.runexpect import Expectations

@@ -13,11 +13,11 @@ result looks wrong; not at session start.
   workbench says so before a build. One serial service, on UART1.
 - Renode: times pin edges to 1 us, so the duty of a 25 kHz PWM is off by up to 2.5 %; fan tachometer not on Renode; its GDB stub sends one unasked `S05` at start and answers the first step
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
-- Chip setup on the generated STM32 platforms: a unit whose clock enable bit is clear reads 0 and takes no writes (ClockGate.cs; not the
+- Chip setup on the STM32 (generated platforms and the F767, which has no ADC model and a simplified PWR): a unit whose clock enable bit is clear reads 0 and takes no writes (ClockGate.cs; not the
   RTC and the flash controller), an I2C, SPI or UART signal needs its pin, an ADC pin must be in analog mode (a real chip often still
   converts; the reference manuals demand it). The chip would time out or hang where a bus answers with a NACK or 0xFF. A unit
-  whose clock goes off while it runs keeps running. Not checked: port E of the G0B1 (no enable bit in stm32-data), open drain and pull-ups, low-power clock gating; the F767
-  (docs/steps/phase-8/04b) and the ESP32 family.
+  whose clock goes off while it runs keeps running. Not checked: port E of the G0B1 (no enable bit in stm32-data), open drain and pull-ups, low-power clock
+  gating, the ESP32 family.
 - nRF52840 chip setup: TWIM, SPIM and UARTE need ENABLE and their PSEL pins, SPIM also the GPIO direction of its pins. Not checked: drive
   strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,

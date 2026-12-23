@@ -27,6 +27,8 @@ FAMILIES = {"STM32C0": "c0", "STM32F1": "f1", "STM32F4": "f4", "STM32G0": "g0", 
 CPU = {"cm0": "cortex-m0", "cm0p": "cortex-m0", "cm3": "cortex-m3", "cm4": "cortex-m4", "cm7": "cortex-m7"}
 # Renode's hand-written platform files and the family each one serves (the older path, renode.platform_copy).
 HAND_FILES = {"stm32f4.repl": "f4", "stm32g0.repl": "g0", "stm32f103.repl": "f1", "stm32f767.repl": "f7"}
+# Hand-written files whose chip setup is checked too: only the signals and enable bits come from the chip data.
+HAND_CHIPS = {"stm32f767.repl": "STM32F767ZI"}
 # System memory (UID, flash size, calibration values) read back as zeros instead of bus errors, below the option
 # bytes: F4 0x1FFF0000-0x1FFFC000 (option bytes at 0x1FFFC000 belong to the flash controller), F1 up to
 # 0x1FFFF800, G0 up to 0x1FFF7800.
@@ -51,7 +53,8 @@ CAN_OUT = {"TX": 0, "RX0": 1, "RX1": 2, "SCE": 3}   # Renode STMCAN outputs
 
 
 def chips() -> list:
-    return sorted(p.stem for p in DATA.glob("STM32*.json"))
+    """The chips a platform can be generated for."""
+    return sorted(p.stem for p in DATA.glob("STM32*.json") if p.stem not in HAND_CHIPS.values())
 
 
 def load(chip: str) -> dict:
@@ -344,7 +347,7 @@ def bus_needs(chip: str, bus: str) -> str:
     p = periph.get(bus.upper())
     if not p or "enable" not in p:
         return ""
-    f1 = FAMILIES[d["family"]] == "f1"
+    f1 = FAMILIES.get(d["family"]) == "f1"
     out = []
     for sig in SIGNALS[p["kind"]]:
         if f1 and sig in ("MISO", "RX"):
@@ -377,7 +380,7 @@ def clock_gates(chip: str, platform: str) -> str:
     out = []
     for p in load(chip)["peripherals"]:
         low = p["name"].lower()
-        unit = {"gpio": f"gpioPort{p['name'][4:]}", "timer": f"timer{p['name'][3:]}", "afio": "afioRegs"}.get(p["kind"], "can1" if low == "can" else low)
+        unit = {"gpio": f"gpioPort{p['name'][4:]}", "timer": f"timer{p['name'][3:]}", "afio": "afioRegs", "eth": "ethernet"}.get(p["kind"], "can1" if low == "can" else low)
         if "enable" in p and unit in names and p["kind"] not in ("rtc", "dmamux", "flash"):
             out.append(f"{p['enable'][0]:x},{p['enable'][1]},{unit}")
     return " ".join(out)
@@ -387,7 +390,7 @@ def analog_pins(chip: str, channel) -> str:
     """ADC1 channels with the register test "analog mode" of their pin, for the ADC models: "0,PA0,40020000,3,3 ...";
     channel(pin) gives the channel or None."""
     d = load(chip)
-    f1, out = FAMILIES[d["family"]] == "f1", []
+    f1, out = FAMILIES.get(d["family"]) == "f1", []
     for p in d["peripherals"]:
         for n in range(16) if p["kind"] == "gpio" else ():
             pin = f"P{p['name'][4:]}{n}"

@@ -1,6 +1,6 @@
 # STM32 chip data
 
-Compact extracts (addresses, register block versions, interrupts, timer, I2C and SPI pins, clock enable bits of the I2C and SPI units) of
+Compact extracts (addresses, register block versions, interrupts, timer, I2C, SPI and USART pins, clock enable bits) of
 [embassy-rs/stm32-data-generated](https://github.com/embassy-rs/stm32-data-generated) `data/chips/<CHIP>.json`,
 revision 7817193c3561acfc845f01f661f044c0b83c1b86 (the one Verino's AF tables use). Licence: Apache-2.0 or MIT
 (derived from ST's CubeMX database). Read by `simora/stm32gen.py`.
