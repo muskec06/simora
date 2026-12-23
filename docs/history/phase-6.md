@@ -102,3 +102,10 @@
   spikes/pwm-hz with `nrf52840_dk`; `AnalogIn` and `Pwm` on verino's main, examples/analog there
 - Next step will use: `analog:` steps on P0.02..P0.05 and P0.28..P0.31, `expect: {pwm: …}` on any pin, Verino's `nrf52840_dk`
 - Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
+
+### phase-6/05e-nrf52840-workbench — done (9db04b1)
+- What exists: board `nrf52840_dk` (appboards.py), template, evals/fan-knob, `WatchNrf` (PinParts.cs), `Renode.driven`,
+  `pwm_ended` (livesignal.py); on verino's main: tools/pins_nrf52.py, board data, W5500
+- Next step will use: `checks/hwcheck_sim.py --board nrf52840_dk <example>`; the `l476` scenario pairs as the pattern
+- Run: `python3 -m simora eval --selftest --tasks fan-knob`
+- Decision: active-low LEDs show off until the firmware drives their pin, on every Renode board
