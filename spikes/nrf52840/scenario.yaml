@@ -16,6 +16,7 @@ firmware: out/firmware.elf
 timeout: 20s
 steps:
   - drive: {P0.11: 1}
+  - analog: {P0.02: 1.0, P0.03: 0.25}
   - expect: {uart: 'press 1', within: 3s}
   - expect: {uart: 'sleep_rtc_us ok', within: 1s, new: false}
   - expect: {uart: 'ficr_deviceid ok', within: 1s, new: false}
@@ -44,6 +45,17 @@ steps:
   - expect: {uart: 'spim_time_us ok', within: 1s, new: false}
   - expect: {uart: 'spi1_nodma ok', within: 1s, new: false}
   - expect: {uart: 'uarte_dma ok', within: 1s, new: false}
+  - expect: {uart: 'saadc_calibrate ok', within: 1s, new: false}
+  - expect: {uart: 'saadc ok', within: 1s, new: false}
+  - expect: {uart: 'saadc_time_us ok', within: 1s, new: false}
+  - expect: {uart: 'saadc_scan ok', within: 1s, new: false}
+  - expect: {uart: 'saadc_limit ok', within: 1s, new: false}
+  - expect: {uart: 'saadc_diff_burst ok', within: 1s, new: false}
+  - expect: {uart: 'saadc_stop ok', within: 1s, new: false}
+  - expect: {uart: 'pwm ok', within: 1s, new: false}
+  - expect: {uart: 'pwm_sequence_us ok', within: 1s, new: false}
+  - expect: {uart: 'pwm_stop ok', within: 1s, new: false}
+  - expect: {uart: 'pwm_loop_us ok', within: 1s, new: false}
   - expect: {uart: 'gpio_p1 ok', within: 1s, new: false}
   - expect: {uart: 'pull_up ok', within: 1s, new: false}
   - drive: {P0.11: 0}
@@ -69,7 +81,5 @@ steps:
   - expect: {uart: 'wake_system_off ok 00010000', within: 1s, new: false}
   - expect: {uart: 'gpregret_off ok', within: 1s, new: false}
   - expect: {uart: 'ram_off ok', within: 1s, new: false}
-  - expect: {uart: 'saadc gap', within: 1s, new: false}
-  - expect: {uart: 'pwm gap', within: 1s, new: false}
   - expect: {uart: 'temp gap', within: 1s, new: false}
   - expect: {uart: 'qspi gap', within: 1s, new: false}

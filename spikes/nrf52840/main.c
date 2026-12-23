@@ -384,21 +384,75 @@ int main(void) {
   result("uarte_dma", until(&NRF_UARTE1->EVENTS_ENDTX, 3000), NRF_UARTE1->TXD.AMOUNT);
 
   /* analogue, PWM, temperature, QSPI, watchdog */
-  static volatile int16_t sample = -1;
-  NRF_SAADC->RESOLUTION = SAADC_RESOLUTION_VAL_12bit;
-  NRF_SAADC->CH[0].PSELP = SAADC_CH_PSELP_PSELP_AnalogInput0;
-  NRF_SAADC->RESULT.PTR = (uint32_t)&sample; NRF_SAADC->RESULT.MAXCNT = 1;
+  static volatile int16_t sample[2] = {-1, -1};     /* the scenario puts 1.00 V on AIN0, 0.25 V on AIN1 */
   NRF_SAADC->ENABLE = 1;
+  NRF_SAADC->TASKS_CALIBRATEOFFSET = 1;
+  result("saadc_calibrate", until(&NRF_SAADC->EVENTS_CALIBRATEDONE, 3000), 0);
+  NRF_SAADC->RESOLUTION = SAADC_RESOLUTION_VAL_12bit;
+  NRF_SAADC->CH[0].PSELP = SAADC_CH_PSELP_PSELP_AnalogInput0;    /* reset values: gain 1/6, 0.6 V, tACQ 10 us */
+  NRF_SAADC->RESULT.PTR = (uint32_t)sample; NRF_SAADC->RESULT.MAXCNT = 1;
   NRF_SAADC->TASKS_START = 1;
+  t0 = us();
   NRF_SAADC->TASKS_SAMPLE = 1;
-  result("saadc", until(&NRF_SAADC->EVENTS_END, 3000), (uint32_t)sample);
-  static uint16_t duty[1] = {500};
+  int end = until(&NRF_SAADC->EVENTS_END, 3000);
+  t0 = us() - t0;
+  result("saadc", end && sample[0] == 4096 * 100 / 360, (uint32_t)sample[0]);
+  result("saadc_time_us", t0 >= 12 && t0 < 25, t0);              /* tACQ + tCONV */
+  NRF_SAADC->CH[1].PSELP = SAADC_CH_PSELP_PSELP_AnalogInput1;
+  NRF_SAADC->CH[1].CONFIG = 2u << 8 | 1u << 12 | 2u << 16;       /* VDD / 4 and gain 1/4: full scale is VDD */
+  NRF_SAADC->CH[0].LIMIT = 1000u << 16;
+  NRF_SAADC->CH[1].LIMIT = 1000u << 16;
+  NRF_SAADC->EVENTS_END = NRF_SAADC->EVENTS_CH[0].LIMITH = NRF_SAADC->EVENTS_CH[1].LIMITH = 0;
+  NRF_SAADC->RESULT.MAXCNT = 2;
+  NRF_SAADC->TASKS_START = 1; NRF_SAADC->TASKS_SAMPLE = 1;
+  end = until(&NRF_SAADC->EVENTS_END, 3000);
+  result("saadc_scan", end && sample[0] == 1137 && sample[1] == 4096 * 25 / 330 && NRF_SAADC->RESULT.AMOUNT == 2,
+         (uint32_t)sample[0] << 16 | (uint16_t)sample[1]);
+  result("saadc_limit", NRF_SAADC->EVENTS_CH[0].LIMITH && !NRF_SAADC->EVENTS_CH[1].LIMITH, 0);
+  NRF_SAADC->CH[1].PSELP = 0;
+  NRF_SAADC->CH[0].PSELN = SAADC_CH_PSELP_PSELP_AnalogInput1;    /* AIN0 - AIN1, 4 samples in one burst */
+  NRF_SAADC->CH[0].CONFIG = 2u << 16 | 1u << 20 | 1u << 24;
+  NRF_SAADC->OVERSAMPLE = 2;
+  NRF_SAADC->RESULT.MAXCNT = 1;
+  NRF_SAADC->EVENTS_END = 0;
+  NRF_SAADC->TASKS_START = 1;
+  t0 = us();
+  NRF_SAADC->TASKS_SAMPLE = 1;
+  end = until(&NRF_SAADC->EVENTS_END, 3000);
+  t0 = us() - t0;
+  result("saadc_diff_burst", end && sample[0] == 2048 * 75 / 360 && t0 >= 48 && t0 < 60, t0 << 16 | (uint16_t)sample[0]);
+  NRF_SAADC->TASKS_STOP = 1;
+  result("saadc_stop", until(&NRF_SAADC->EVENTS_STOPPED, 100), 0);
+  NRF_SAADC->ENABLE = 0;
+
+  static uint16_t duty[3] = {0x8000 | 250, 0x8000 | 500, 0x8000 | 1000};
+  NRF_P0->OUTCLR = 1u << 17; NRF_P0->DIRSET = 1u << 17;
   NRF_PWM0->PSEL.OUT[0] = 17;
   NRF_PWM0->ENABLE = 1;
-  NRF_PWM0->COUNTERTOP = 1000;
-  NRF_PWM0->SEQ[0].PTR = (uint32_t)duty; NRF_PWM0->SEQ[0].CNT = 1;
+  NRF_PWM0->PRESCALER = 4; NRF_PWM0->COUNTERTOP = 1000;          /* 1 MHz: periods of 1 ms */
+  NRF_PWM0->SEQ[0].PTR = (uint32_t)duty; NRF_PWM0->SEQ[0].CNT = 3; NRF_PWM0->SEQ[0].REFRESH = 1;
+  t0 = us();
   NRF_PWM0->TASKS_SEQSTART[0] = 1;
-  result("pwm", until(&NRF_PWM0->EVENTS_SEQSTARTED[0], 3000), 0);
+  end = until(&NRF_PWM0->EVENTS_SEQSTARTED[0], 100);
+  const uint32_t high = NRF_P0->OUT >> 17 & 1;
+  while (us() - t0 < 400) {}
+  result("pwm", end && high && !(NRF_P0->OUT >> 17 & 1), high);  /* 250 us high, then low */
+  end = until(&NRF_PWM0->EVENTS_SEQEND[0], 9000);
+  t0 = us() - t0;
+  result("pwm_sequence_us", end && t0 >= 4000 && t0 < 4030, t0); /* the third value starts after 2 x 2 periods */
+  NRF_PWM0->TASKS_STOP = 1;
+  end = until(&NRF_PWM0->EVENTS_STOPPED, 3000);
+  result("pwm_stop", end && !(NRF_P0->OUT >> 17 & 1), 0);        /* back to the level of OUT */
+  NRF_PWM0->SEQ[0].CNT = 1; NRF_PWM0->SEQ[0].REFRESH = 0;
+  NRF_PWM0->SEQ[1].PTR = (uint32_t)&duty[1]; NRF_PWM0->SEQ[1].CNT = 1; NRF_PWM0->SEQ[1].REFRESH = 0;
+  NRF_PWM0->LOOP = 2; NRF_PWM0->SHORTS = 1u << 4;                /* two rounds, then stop */
+  NRF_PWM0->EVENTS_STOPPED = 0;
+  t0 = us();
+  NRF_PWM0->TASKS_SEQSTART[0] = 1;
+  end = until(&NRF_PWM0->EVENTS_LOOPSDONE, 9000);
+  t0 = us() - t0;
+  result("pwm_loop_us", end && t0 >= 4000 && t0 < 4030 && until(&NRF_PWM0->EVENTS_STOPPED, 3000), t0);
+  NRF_PWM0->ENABLE = 0;
   NRF_TEMP->TASKS_START = 1;
   result("temp", until(&NRF_TEMP->EVENTS_DATARDY, 3000), (uint32_t)NRF_TEMP->TEMP);
   NRF_QSPI->ENABLE = 1;

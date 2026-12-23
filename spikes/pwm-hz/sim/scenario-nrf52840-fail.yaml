@@ -1,0 +1,21 @@
+# Negative twin: expects P1.02 to stay at 1 kHz; must fail at step 6.
+# Verino vr::Pwm::set_hz on the nRF52840 DK (Renode, Simora's PWM model). Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-pwm-hz
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'PWM 1000 Hz', within: 1s}
+  - at: 0.5s
+    expect: {pwm: {pin: P1.01, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {pwm: {pin: P1.02, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM 440 Hz', within: 1s}
+  - at: 1.5s
+    expect: {pwm: {pin: P1.01, duty: [24, 26], hz: [435, 445]}}
+  - expect: {pwm: {pin: P1.02, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM tone 2000 Hz', within: 1s}
+  - at: 2.5s
+    expect: {pwm: {pin: P1.01, duty: [49, 51], hz: [1980, 2020]}}

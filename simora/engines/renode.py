@@ -23,6 +23,7 @@ SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
 IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
 NRF_SERIAL = Path(__file__).with_name("NrfSerial.cs")
 NRF_UART = Path(__file__).with_name("NrfUart.cs")
+NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
@@ -260,6 +261,8 @@ class Renode:
         if nrf:
             self._include(NRF_SERIAL)
             self._include(NRF_UART)
+            self._include(NRF_ANALOG)
+            self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
         if nrf:
@@ -898,6 +901,9 @@ NRF52840_UNITS = "\n" + "".join(
                                    (3, "serial3", 0x4002F000, 47, "twi: false\n    fast: true"))) + (
     "uart0: UART.SimoraNrfUart @ sysbus 0x40002000\n    -> nvic@2\n\n"
     "uart1: UART.SimoraNrfUart @ sysbus 0x40028000\n    plain: false\n    -> nvic@40\n\n"
+    "adc1: Analog.SimoraNrfSaadc @ sysbus 0x40007000\n    -> nvic@7\n\n"
+    + "".join(f"pwm{n}: Timers.SimoraNrfPwm @ sysbus {at:#x}\n    -> nvic@{irq}\n\n"
+              for n, at, irq in ((0, 0x4001C000, 28), (1, 0x40021000, 33), (2, 0x40022000, 34), (3, 0x4002D000, 45))) +
     "clock: Miscellaneous.SimoraNrfPower @ sysbus 0x40000000\n    -> nvic@0\n\n"
     "nvmc: Miscellaneous.SimoraNrfNvmc @ sysbus 0x4001E000\n\n"
     "ficr: Miscellaneous.SimoraNrfInfo @ sysbus 0x10000000\n")
@@ -931,10 +937,18 @@ def imxrt_adc(pin: str):
     return IMXRT_ADC.get(int(m.group(1))) if m else None
 
 
+# nRF52840 port 0 pin to AIN input (Product Specification v1.1, pin assignments)
+NRF52_AIN = {2: 0, 3: 1, 4: 2, 5: 3, 28: 4, 29: 5, 30: 6, 31: 7}
+
+
 def adc_channel(pin: str, family: str = "f4"):
     """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC."""
     if family == "l4":
         return L4_ADC.get(pin)
+    if family == "nrf52":
+        from ..pins import parse
+        port, n = parse(pin, "renode") or (None, 0)
+        return NRF52_AIN.get(n) if port == "nrf0" else None
     if family == "g0":   # STM32G071: PA0-7 -> 0-7, PB0-2 -> 8-10, PB7 -> 11
         return {"PB0": 8, "PB1": 9, "PB2": 10, "PB7": 11}.get(pin, int(pin[2:]) if re.fullmatch(r"PA[0-7]", pin) else None)
     m = re.fullmatch(r"P([ABC])(\d{1,2})", pin)

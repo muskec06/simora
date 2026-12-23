@@ -5,6 +5,8 @@
 
 #if defined(ESP_PLATFORM)
 vr::Pwm a{5, 1000}, b{6, 1000};
+#elif defined(VR_BACKEND_NRF52)
+vr::Pwm a{32 + 1, 1000}, b{32 + 2, 1000};   // P1.01, P1.02
 #else
 vr::Pwm a{1 * 16 + 10, 1000}, b{0 * 16 + 1, 1000};
 #endif

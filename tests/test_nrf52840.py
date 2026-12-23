@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from simora.engines.renode import gpio_ref, platform_copy
+from simora.check import check
+from simora.engines.renode import adc_channel, gpio_ref, platform_copy
 from simora.pins import parse
 
 SPIKE = Path(__file__).parents[1] / "spikes" / "nrf52840"
@@ -46,6 +47,9 @@ sysbus:
     assert "http" not in text and "sysbus:" not in text and "Tag" not in text      # nothing is downloaded
     assert "uart0: UART.SimoraNrfUart @ sysbus 0x40002000\n    -> nvic@2" in text
     assert "uart1: UART.SimoraNrfUart @ sysbus 0x40028000\n    plain: false\n    -> nvic@40" in text   # UARTE1 has no UART
+    assert "adc1: Analog.SimoraNrfSaadc @ sysbus 0x40007000\n    -> nvic@7" in text
+    assert re.findall(r"pwm(\d): Timers\.SimoraNrfPwm @ sysbus (\w+)\n    -> nvic@(\d+)", text) == [
+        ("0", "0x4001c000", "28"), ("1", "0x40021000", "33"), ("2", "0x40022000", "34"), ("3", "0x4002d000", "45")]
     for own in ("NRF52840_UART", "NRF52840_I2C", "NRF52840_SPI", "NRF_CLOCK"):                      # Simora's models in their place
         assert own not in text
     units = re.findall(r"(\w+): I2C\.SimoraNrfSerial @ sysbus (\w+)\n    spi: (\w+)\n(?:    \w+: \w+\n)+    -> nvic@(\d+)", text)
@@ -53,6 +57,19 @@ sysbus:
                      ("serial2", "0x40023000", "spi2", "35"), ("serial3", "0x4002f000", "spi3", "47")]
     addresses = re.findall(r"@ sysbus (\w+)", text)
     assert len(addresses) == len({int(a, 16) for a in addresses})
+
+
+@pytest.mark.parametrize("pin, ain", [("P0.02", 0), ("P0.5", 3), ("P0.28", 4), ("P0.31", 7), ("P0.06", None), ("P1.02", None),
+                                      ("PA0", None)])
+def test_adc_inputs(pin, ain):
+    assert adc_channel(pin, "nrf52") == ain
+
+
+def test_analog_step_on_a_pin_without_adc(tmp_path):
+    text = (SPIKE / "scenario.yaml").read_text()
+    for pin, wrong in (("P0.03", False), ("P1.03", True)):
+        (tmp_path / "s.yaml").write_text(text.replace("P0.03: 0.25", f"{pin}: 0.25"))
+        assert any("not an ADC input of the nRF52840" in p for p in check(tmp_path / "s.yaml")[2]) == wrong
 
 
 def test_probe_twin():

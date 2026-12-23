@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-6/05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md); phase-5/03 as soon as a board is there
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-6/05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md); phase-5/03 as soon as a board is there
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-6-interim-3.md
 
 ## Phases
@@ -43,7 +43,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [05a-nrf52840-gaps](steps/phase-6/05a-nrf52840-gaps.md) (05 split) | done | f88a96f |
 | [05b-nrf52840-models](steps/phase-6/05b-nrf52840-models.md) | done | ff08cc9 |
 | [05c-nrf52840-backend](steps/phase-6/05c-nrf52840-backend.md) | done | d833526 |
-| [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) | pending | |
+| [05d-nrf52840-analog](steps/phase-6/05d-nrf52840-analog.md) (05d split) | done | HASH |
+| [05e-nrf52840-workbench](steps/phase-6/05e-nrf52840-workbench.md) | pending | |
 | [06-stm32-more](steps/phase-6/06-stm32-more.md) | pending | |
 
 States: pending · partial · done · skipped · deferred
@@ -62,7 +63,7 @@ States: pending · partial · done · skipped · deferred
 | --- | --- |
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
-| verino branch `claude/nrf52840-backend` into its main (05c) | owner's word |
+| verino branch `claude/nrf52840-backend` (ADC and PWM, 05d) into its main | owner's word |
 | QEMU bug reports in docs/upstream/ | owner files them |
 | S2-04 prices, S3-06 accounts, S3-07 launch, T-007 name check | owner: publishing decision |
 
@@ -73,13 +74,19 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-6/05d-nrf52840-analog — done (HASH)
+- What exists: simora/engines/NrfAnalog.cs (`SimoraNrfSaadc` as `adc1`, `SimoraNrfPwm` as `pwm0`..`pwm3`), `NRF52_AIN` (renode.py),
+  spikes/pwm-hz with `nrf52840_dk`; `AnalogIn` and `Pwm` on verino's branch `claude/nrf52840-backend`, examples/analog there
+- Next step will use: `analog:` steps on P0.02..P0.05 and P0.28..P0.31, `expect: {pwm: …}` on any pin, Verino's `nrf52840_dk`
+- Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
+- Open: spikes/pwm-hz on this board builds only once verino's main has the branch; the full scenario set was not run
+
 ### phase-6/05c-nrf52840-backend — done (d833526)
-- What exists: verino branch `claude/nrf52840-backend` (src/backends/nrf52.cpp, chipdata/nordic, seven examples with `nrf52840_dk` and
+- What exists: on verino's main (src/backends/nrf52.cpp, chipdata/nordic, seven examples with `nrf52840_dk` and
   scenario pairs, change note 0022), simora/engines/NrfUart.cs (`SimoraNrfUart`), GPS and other serial services on `uart1`
 - Next step will use: environment `nrf52840_dk`, console `uart0`, TIMER4 and RTC2 taken by Verino, `NRF52840_UNITS` for new models
 - Run: in verino/examples/weather `pio run -e nrf52840_dk`, then `python3 -m simora run ../verino/examples/weather/sim/scenario-nrf52840.yaml`
-- Open: the owner merges the branch into verino's main; only then can Simora's own spikes get the board (CI uses verino main);
-  verino's CI starts no jobs; receive overrun and PPI not measured
+- Open: verino's CI starts no jobs (billing); receive overrun and PPI not measured
 
 ### phase-6/05b-nrf52840-models — done (ff08cc9)
 - What exists: simora/engines/NrfSerial.cs (`SimoraNrfSerial`: TWI, TWIM, SPI, SPIM by ENABLE), NrfPower.cs (`SimoraNrfPower`,
@@ -88,11 +95,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
 - Open: flash writes are not checked (WEN, AND); PPI and UART reception not measured; whether STM32 pins keep an outside
   level over a chip reset (docs/lessons.md) is not checked
-
-### phase-6/05a-nrf52840-gaps — done (f88a96f)
-- What exists: docs/nrf52840.md (works, missing, sizes), spikes/nrf52840 (build.sh, main.c, scenario pair), pins `P0.13`
-  (pins.py), nrf52840.repl in `platform_copy` (renode.py)
-- Next step will use: `platform_copy` to put Simora's models in; simora/engines/ImxrtLpi2c.cs as the pattern for TWIM
-- Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
-- Decision: T-024 (units with DMA)
-- Open: UART reception and PPI not measured; the spike is not in scripts/scenarios.sh (no PlatformIO project)

@@ -73,3 +73,11 @@
 - Run: `bash scripts/scenarios.sh i2c-motor`
 - Decision: a chip that drives a motor owns the motor (`motor_state()` of its model); motor values are assumed
 - Open: TMC2209 not done; the drivers' CI still starts no jobs
+
+### phase-6/05a-nrf52840-gaps — done (f88a96f)
+- What exists: docs/nrf52840.md (works, missing, sizes), spikes/nrf52840 (build.sh, main.c, scenario pair), pins `P0.13`
+  (pins.py), nrf52840.repl in `platform_copy` (renode.py)
+- Next step will use: `platform_copy` to put Simora's models in; simora/engines/ImxrtLpi2c.cs as the pattern for TWIM
+- Run: `sh spikes/nrf52840/build.sh && python3 -m simora run spikes/nrf52840/scenario.yaml`
+- Decision: T-024 (units with DMA)
+- Open: UART reception and PPI not measured; the spike is not in scripts/scenarios.sh (no PlatformIO project)
