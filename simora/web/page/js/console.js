@@ -69,6 +69,7 @@ function frame() {
     $("msgs").textContent = `${S.n} msgs`;
     buildBoard(); paintBoard(); buildDevices(); paintDevices(); paintSignals(); renderConsole(false); renderEvents(false); syncSliders();
     if (player) $("scrub").value = Math.round(1000 * S.vt / Math.max(0.001, player.duration));
+    if (!S.end) $("foot").textContent = "";
     if (S.end) { setMode(mode, "Ended"); $("foot").textContent = `ended: ${S.end.reason} · wall ${S.end.wall_s ?? "—"} s · engine CPU ${S.end.engine_cpu_s ?? "—"} s · max lag ${S.end.lag_max_s ?? "—"} s`; }
     dirty = false;
   }

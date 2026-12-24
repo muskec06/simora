@@ -14,6 +14,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             board within 10 s, and the build line says that nothing had to be compiled; before it the stage shows the board and
             its parts, after it the display, the LED strip and the first slider, without scrolling (1440 and 1280 px wide)
   hints     every starter template and every example on one board each: "Do it" of each hint, and the promised effect shows
+  journey   a new user's first minutes in one go: open, Build & run, "Do it", change a line, run again, save; the editor colours the code,
+            and the page asks no other host for anything
   save      a changed example is saved, another browser opens the file and has the same board, code, web files and parts; a wrong file
             is refused in words; the examples are grouped with a sentence each, the boards by family
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
@@ -29,6 +31,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 EVALS = ROOT / "simora" / "evals"
+ALONE = ["--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"]   # every case runs with all other hosts blocked
 CASES = {
     "expander": {"task": "expander-int", "press": "key", "panel": ["lamp LED · io.GPA0 on"], "serial": "PRESS 1"},
     "amux": {"task": "amux-scan", "amux": [["mux", "c2", 150]], "panel": ["C2 1.50 V"], "serial": "C2 1[45]\\d\\d"},
@@ -40,7 +43,7 @@ CASES = {
             "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
                         "LTE you → drop the open connections"],
             "serial_count": ["online", 2]},
-    "first": {}, "hints": {}, "save": {},
+    "first": {}, "hints": {}, "save": {}, "journey": {},
     "usability": {"task": "greenhouse-mux"},
 }
 
@@ -55,7 +58,7 @@ async def usability(pw, chrome, port, name, case) -> list:
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
     audit = (ROOT / "checks" / "web_audit.js").read_text()
-    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
 
     def want(ok, text):
         if not ok:
@@ -155,7 +158,7 @@ async def usability(pw, chrome, port, name, case) -> list:
 async def first(pw, chrome, port, name, case) -> list:
     problems, errs = [], []
     await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "simora", "warm"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
     try:
         pg = await b.new_page(viewport={"width": 1440, "height": 900})
         pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -193,9 +196,47 @@ async def first(pw, chrome, port, name, case) -> list:
     return problems
 
 
+async def journey(pw, chrome, port, name, case) -> list:
+    problems, asked = [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+    try:
+        pg = await (await b.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)).new_page()
+        pg.on("pageerror", lambda e: problems.append(f"page error: {e}"))
+        pg.on("request", lambda r: asked.append(r.url) if not r.url.startswith((f"http://127.0.0.1:{port}", f"ws://127.0.0.1:{port}", "data:", "blob:")) else None)
+        t0 = time.time()
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        if not await pg.locator(".CodeMirror .cm-keyword").count():
+            problems.append("the editor does not colour the code")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.uart.some(m => /T 23/.test(m.line))", timeout=600000)
+        ran = time.time() - t0
+        await pg.click("#tryDo")
+        await pg.wait_for_function("/Done/.test(document.querySelector('#tryText b')?.textContent)", timeout=30000)
+        await pg.evaluate("bench.cm.setValue(code().replace('CLIMATE NODE', 'MY FIRST RUN').replace('\"T %', '\"mine: T %'))")
+        t1 = time.time()
+        await pg.keyboard.press("Control+Enter")
+        await pg.wait_for_function("S.uart.some(m => /mine: T /.test(m.line))", timeout=600000)
+        print(f"     first run after {ran:.0f} s, a changed line runs after {time.time() - t1:.0f} s", flush=True)
+        if "ended" in await pg.inner_text("#foot"):
+            problems.append("the foot still tells of the run before")
+        async with pg.expect_download() as dl:
+            await pg.click("#saveProject")
+        from simora.projectzip import unpack
+        if "MY FIRST RUN" not in unpack(Path(await (await dl.value).path()).read_bytes())["files"]["src/app.cpp"]:
+            problems.append("the saved project lacks the change")
+        if asked:
+            problems.append(f"asked other hosts: {sorted(set(asked))[:4]}")
+        if os.environ.get("SHOTS"):
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/journey.png")
+    finally:
+        await b.close()
+    return problems
+
+
 async def save(pw, chrome, port, name, case) -> list:
     problems, errs = [], []
-    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
 
     async def visitor():
         pg = await (await b.new_context(viewport={"width": 1280, "height": 860}, accept_downloads=True)).new_page()
@@ -255,7 +296,7 @@ async def hints(pw, chrome, port, name, case) -> list:
     words = os.environ.get("HINTS", "").split()
     jobs = [j for j in jobs if not words or any(w in f"{j[0]} {j[1] or 'starter'}" for w in words)]
     problems, gate = [], asyncio.Semaphore(3)   # under the server's 4 sessions: one may still be closing
-    br = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+    br = await pw.chromium.launch(executable_path=chrome, args=ALONE)
 
     async def one(board, ex):
         what = f"{board} {ex or 'starter'}"
@@ -308,7 +349,7 @@ async def hints(pw, chrome, port, name, case) -> list:
 async def run_case(pw, chrome, port, name, case) -> list:
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
-    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
     try:
         pg = await b.new_page(viewport={"width": 1500, "height": 950})
         pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -388,7 +429,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

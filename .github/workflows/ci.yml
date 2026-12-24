@@ -99,3 +99,54 @@ jobs:
         with:
           name: scenario-results-${{ matrix.part }}
           path: /tmp/results.log
+
+  first-use:   # the workbench's first examples on every board, with twins, and the page checks
+    if: github.event_name == 'workflow_dispatch' && inputs.names == ''
+    runs-on: ubuntu-24.04
+    needs: [check, engines]
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - "examples blink_knob,button_lamp"
+          - "examples servo_knob,thermostat"
+          - "examples data_logger,motion_light"
+          - "page"
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: simora}
+      - uses: actions/checkout@v5
+        with: {repository: "${{ github.repository_owner }}/verino", path: verino, token: "${{ secrets.CROSS_REPO_TOKEN }}", persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {repository: "${{ github.repository_owner }}/verino-drivers", ref: "${{ inputs.drivers_ref }}", path: verino-drivers, token: "${{ secrets.CROSS_REPO_TOKEN }}", persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/simora/renode
+            ~/.cache/simora/qemu
+          key: engines-24.04-${{ env.RENODE_VERSION }}-${{ env.QEMU_TAG }}-${{ hashFiles('simora/simora/engines/qemu-patches/*', 'simora/simora/engines/qemu-build.sh') }}
+          fail-on-cache-miss: true
+      - name: Engine libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
+          bash simora/scripts/setup.sh esp-emu
+      # Only result lines leave the job, as above: a failure's text can hold compiler output, so it is cut off.
+      - name: First use
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          set +e
+          cd simora
+          . scripts/env.sh
+          if [ "$RUN" = page ]; then
+            pip install -q playwright
+            python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability hints > /tmp/first.log 2>&1; rc=$?
+          else
+            python3 checks/example_try.py --examples "${RUN#examples }" > /tmp/first.log 2>&1; rc=$?
+          fi
+          grep -E '^(ok|FAIL|examples:)|^     .*(hints?|after [0-9.]+ s)$' /tmp/first.log | sed 's/^\(FAIL [^:]*\):.*/\1/' | cut -c1-100
+          exit $rc

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simora workbench</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='4' y='4' width='16' height='16' rx='2.5' fill='none' stroke='%23f2b33d' stroke-width='2'/%3E%3Cpath d='M7 14h3l2-5 2 7 1.5-3H17' fill='none' stroke='%23f2b33d' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+@@include vendor/codemirror/codemirror.css
+</style>
 <style>
 @@include page/css/base.css
 @@include page/css/bench.css
@@ -195,12 +195,14 @@
 </div>
 
 <dialog class="examples" id="examples" aria-label="Examples"></dialog>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script>
+@@include vendor/codemirror/codemirror.js
+@@include vendor/codemirror/clike.js
+@@include vendor/codemirror/xml.js
+@@include vendor/codemirror/javascript.js
+@@include vendor/codemirror/css.js
+@@include vendor/codemirror/htmlmixed.js
+</script>
 <script>
 @@include page/js/state.js
 @@include page/js/board.js

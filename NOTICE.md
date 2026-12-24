@@ -11,6 +11,7 @@ The material below is not covered by that license.
 | `simora/chipdata/stm32/*.json` | extracts of embassy-rs/stm32-data-generated, revision in `UPSTREAM.md` there | Apache-2.0 or MIT |
 | `simora/chipdata/nxp/*.json` | extract of zephyrproject-rtos/hal_nxp pin data, revision in `UPSTREAM.md` there | Apache-2.0 |
 | `models/vl53l0x.*` | register use of Pololu vl53l0x-arduino, itself based on ST's VL53L0X API | MIT (Pololu) and BSD-3-Clause (ST), text below |
+| `simora/web/vendor/codemirror/*` | CodeMirror 5.65.16 (npm `codemirror`), (C) 2017 Marijn Haverbeke and others, unchanged | MIT, text in `LICENSE` there |
 
 ## Used, not included
 
@@ -19,7 +20,6 @@ The material below is not covered by that license.
   program's own licence is not stated in its archive, so Simora never ships it. `simora/engines/espemu.py` follows the
   published message definitions (proto/esp_cosim.proto, Apache-2.0) and contains none of their code.
 - LabWired's device files (MIT, (c) 2026 Andrii Shylenko) are read from the user's own checkout.
-- The page loads CodeMirror 5 (MIT) and the IBM Plex fonts (OFL-1.1) from their public hosts.
 - Python packages: see `requirements.txt`.
 
 ## Pololu vl53l0x-arduino license text
