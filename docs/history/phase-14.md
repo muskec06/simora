@@ -7,7 +7,7 @@
 | [01-rtos-stm32](../steps/phase-14/01-rtos-stm32.md) | done | 6d2534f |
 | [02-rtos-rest](../steps/phase-14/02-rtos-rest.md) | done | c74f4a4 |
 | [02b-counters-c3](../steps/phase-14/02b-counters-c3.md) | done | 2333f30 |
-| [03-gate](../steps/phase-14/03-gate.md) | done | HASH |
+| [03-gate](../steps/phase-14/03-gate.md) | done | 1659ca7 |
 
 ## Handoff notes
 
