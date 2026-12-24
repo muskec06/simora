@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-9/02-see-the-result](steps/phase-9/02-see-the-result.md)
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-9/03-what-to-do-next](steps/phase-9/03-what-to-do-next.md)
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-8-phase-end.md
 
 ## Phases
@@ -26,7 +26,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-first-run-in-seconds](steps/phase-9/01-first-run-in-seconds.md) | done | 72fd9b4 |
-| [02-see-the-result](steps/phase-9/02-see-the-result.md) | pending | |
+| [02-see-the-result](steps/phase-9/02-see-the-result.md) | done | f6e3f7a |
 | [03-what-to-do-next](steps/phase-9/03-what-to-do-next.md) | pending | |
 | [04-starting-points](steps/phase-9/04-starting-points.md) | pending | |
 | [05-gate](steps/phase-9/05-gate.md) | pending | |
@@ -67,6 +67,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-9/02-see-the-result — done (f6e3f7a)
+- What exists: bench.css (`.instruments` in columns, the stage over dock and serial), `partsPlan()` in devices.js, board preview in board.js.
+- Found on the way: two `simora app` on one computer used the same `bench-<n>` folder; now `bench-<pid>-<n>`, and build.py keeps a
+  firmware only if its sources did not change meanwhile.
+- Next step will use: the example list in appboards.py and `partsPlan()` for the hints.
+- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium first usability`
+- Open: an expander's card shows its input bytes as sliders ("Gpa 255 mask"): no use to a person.
+
 ### phase-9/01-first-run-in-seconds — done (72fd9b4)
 - What exists: build.py keeps firmware under its sources and `library_key()` (`~/.cache/simora/builds/firmware`, 1 GB at most), `warm()`,
   `simora warm`, `simora app --no-warm`; `prepare()` in bench.py: files and build environment of a page's project.
@@ -83,9 +91,3 @@ States: pending · partial · done · skipped · deferred
   `models_ready` (renode.py) for servers; the driver matrix asks for the C6, L4, F7 and nRF52840 too.
 - Run: `python3 checks/driver_evidence.py matrix`
 - Full set: Actions run 51435474011, 568 pairs, 0 failed.
-
-### phase-8/05-esp32-pins — done (2291507)
-- What exists: QEMU patch 0012 (`esp32_gpio_lacks`), `Qemu.setup_faults()`, chip-setup on the ESP32, S3 and C3; `lenient: true` turns it off.
-- Measured first: I2C and SPI worked with SCL, SDA, SCK or MOSI on no pin, GPIO34 could be driven; HSPI's own chip select did not work.
-- Forgiven still: I2C without pull-ups (docs/limits.md, with what is not checked).
-- Run: `bash scripts/scenarios.sh chip-setup`. Full set: Actions run 51423864077, 545 pairs, 0 failed.

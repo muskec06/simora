@@ -55,3 +55,9 @@ Strict chip setup, loose ends (T-025).
 - Next step will use: nothing from here; 05 is QEMU.
 - Run: `bash scripts/scenarios.sh chip-setup i2c-env spi-thermo net_mqtt` (the four F767 pairs ran here).
 - Open: the F767 platform has no ADC model, so no analog pin check.
+
+### phase-8/05-esp32-pins — done (2291507)
+- What exists: QEMU patch 0012 (`esp32_gpio_lacks`), `Qemu.setup_faults()`, chip-setup on the ESP32, S3 and C3; `lenient: true` turns it off.
+- Measured first: I2C and SPI worked with SCL, SDA, SCK or MOSI on no pin, GPIO34 could be driven; HSPI's own chip select did not work.
+- Forgiven still: I2C without pull-ups (docs/limits.md, with what is not checked).
+- Run: `bash scripts/scenarios.sh chip-setup`. Full set: Actions run 51423864077, 545 pairs, 0 failed.
