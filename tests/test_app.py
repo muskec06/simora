@@ -155,8 +155,8 @@ def test_bus_pins_refuse_clashes_and_unknown_boards():
     assert "CanBus CAN{0, 4, 5}" in bus_pins("esp32c3", app, {})[0]
     with pytest.raises(ValueError, match="relay uses"):                   # twin: a part on GPIO4
         bus_pins("esp32c3", app, {4: "relay"})
-    with pytest.raises(ValueError, match="FDCAN is not modelled"):         # twin: a chip whose controller Simora has no model of
-        bus_pins("nucleo_g474re", app, {})
+    with pytest.raises(ValueError, match="emulator has no TWAI"):          # twin: a chip whose engine has no controller
+        bus_pins("esp32c6", app, {})
     assert "CAN{1, 12, 11}" in bus_pins("nucleo_l432kc", app, {})[0]       # the chip's own CAN pins
     a, b = re.search(r"CAN\{0, (\d+), (\d+)\}", bus_pins("esp32c3-mini1", app, {0: "relay"})[0]).groups()
     assert a != b and "0" not in (a, b)                                    # a module: any two free pins

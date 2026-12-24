@@ -149,13 +149,35 @@ def table(result: dict) -> str:
                       "| Board | " + " | ".join(names) + " |", "|---" * (len(names) + 1) + "|", *rows, "", "Refused, with these words:", "", *whys, ""])
 
 
+def read(logs: list) -> dict:
+    result, names = {}, {f.replace(" ", "-"): f for f in FEATURES}
+    for log in logs:
+        last = None
+        for line in log.read_text().splitlines():
+            if (m := re.search(r"(?:^|Z )(ok|no|FAIL) +(\S+) (\S+) \(\d+ s\)$", line)) and m[3] in names:
+                last = (m[2], names[m[3]])
+                result.setdefault(last[0], {})[last[1]] = (m[1], "")
+            elif last and line.startswith("       "):
+                result[last[0]][last[1]] = (result[last[0]][last[1]][0], line.strip())
+                last = None
+    return result
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--boards", default=",".join(BOARDS))
     ap.add_argument("--features", default=",".join(FEATURES))
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--table", type=Path, help="write docs/features.md (only with every board and feature)")
+    ap.add_argument("--read", nargs="*", type=Path, help="make the table from the output of earlier runs, later files win, and run nothing")
     a = ap.parse_args()
+    if a.read:
+        result = read(a.read)
+        missing = [f"{b} {f}" for b in BOARDS for f in FEATURES if f not in result.get(b, {})]
+        if missing:
+            sys.exit(f"no result for {len(missing)}: {', '.join(missing[:8])}")
+        a.table.write_text(table(result))
+        return 0
     pool, gate, result, t0 = BuildPool(), asyncio.Semaphore(a.jobs), {}, time.time()
 
     async def one(board, name):

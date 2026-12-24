@@ -251,6 +251,14 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             w.add(cname, f"CAN.STMCAN @ sysbus <{p['address']:#x}, +0x400>", *(["master: can1"] if cname != "can1" else []))
             for sig, out in CAN_OUT.items():
                 w.irq(cname, out, irq_of(p, sig))
+        elif kind == "can" and ver.startswith("fdcan") and fam == "g4":   # Stm32Fdcan.cs; can1 to can3, as CanBridge.cs looks for them
+            n = int(name[-1])
+            w.add(f"can{n}", f"CAN.SimoraStm32Fdcan @ sysbus {p['address']:#x}",
+                  f"ram: {periph[f'FDCANRAM{n}']['address']:#x}", f"rcc: {periph['RCC']['address']:#x}")
+            for sig in ("IT0", "IT1"):
+                w.irq(f"can{n}", sig, irq_of(p, sig))
+            if n == 1:
+                w.add("fdcanRam", f"Memory.MappedMemory @ sysbus {periph['FDCANRAM1']['address']:#x}", "size: 0xC00")
         elif kind == "dma" and fam == "f4":
             w.add(low, f"DMA.SimoraStm32F4Dma @ sysbus {p['address']:#x}")
             for ch in range(8):
@@ -385,7 +393,7 @@ def clock_gates(chip: str, platform: str) -> str:
     out = []
     for p in load(chip)["peripherals"]:
         low = p["name"].lower()
-        unit = {"gpio": f"gpioPort{p['name'][4:]}", "timer": f"timer{p['name'][3:]}", "afio": "afioRegs", "eth": "ethernet"}.get(p["kind"], "can1" if low == "can" else low)
+        unit = {"gpio": f"gpioPort{p['name'][4:]}", "timer": f"timer{p['name'][3:]}", "afio": "afioRegs", "eth": "ethernet"}.get(p["kind"], "can1" if low == "can" else low.replace("fdcan", "can"))
         if "enable" in p and unit in names and p["kind"] not in ("rtc", "dmamux", "flash"):
             out.append(f"{p['enable'][0]:x},{p['enable'][1]},{unit}")
     return " ".join(out)

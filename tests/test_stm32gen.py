@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from simora.stm32gen import chips, family_of, generate
+from simora.stm32gen import chips, clock_gates, family_of, generate
 
 
 def block(text, name):
@@ -149,6 +149,8 @@ def test_g474():
     assert "bank2Base: 0x8040000" in fc and "pnbBits: 7" in fc
     assert "size: 0x80000" in block(text, "flash") and "size: 0x20000" in block(text, "sram")   # 80 + 16 + 32 KB in one run
     assert "SimoraStm32G0Rtc" in block(text, "rtc") and "rtcIsr: -1" in block(text, "pwr")
+    assert "ram: 0x4000a400" in block(text, "can1") and "ram: 0x4000a750" in block(text, "can2")   # 0x350 bytes an instance (RM0440)
+    assert "58,25,can1" in clock_gates("STM32G474RE", text)
     adc = block(text, "adc1")
     assert "SimoraStm32Adc @ sysbus 0x50000000" in adc and 'layout: "g4"' in adc
     assert 'adc2: "0x50000000"' in block(text, "dma1") and "channels: 8" in block(text, "dma1")

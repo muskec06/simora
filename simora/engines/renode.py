@@ -64,6 +64,7 @@ STM32_I2C = Path(__file__).resolve().parent / "Stm32I2c.cs"   # the I2C v1 maste
 STM32_I2C_V2 = Path(__file__).with_name("Stm32I2cV2.cs")   # the I2C v2 master (F7, G0, L4...) in place of STM32F7_I2C
 STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
 STM32_TIMER = Path(__file__).with_name("Stm32Timer.cs")
+STM32_FDCAN = Path(__file__).with_name("Stm32Fdcan.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 PIN_PARTS = Path(__file__).with_name("PinParts.cs")
@@ -311,7 +312,7 @@ class Renode:
                        "c0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "f1": (STM32F1_RCC, STM32F1_AFIO, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
-                       "g4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
+                       "g4": (STM32_FDCAN, STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC, STM32_FLASH)}[family]:
                 if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated or (family, cs) == ("f7", STM32_FLASH):   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)

@@ -31,7 +31,7 @@ result looks wrong; not at session start.
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
   FlexPWM, FlexCAN, ADC, GPIO) work without; the root clocks are assumed, not derived from the clock tree.
 - STM32 RTC v3 (G0, G4, C0): alarm A without its date, no alarm B, time stamp or tamper. STM32C0: no USB; the Nucleo-C071RB has no morpho map on the workbench.
-- STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE), no FDCAN, no high-resolution timer, DAC, comparator or op-amp.
+- STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE); FDCAN with classic frames only (Stm32Fdcan.cs: no bit timing, errors or bus-off); no high-resolution timer, DAC, comparator or op-amp.
   The workbench board has no Modbus or modem example yet.
 - Keypads model no bounce or ghosting; the multiplexed display does not judge flicker (it reports the refresh
   rate); the 74HC595 does

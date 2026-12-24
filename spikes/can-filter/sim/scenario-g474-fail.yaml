@@ -1,0 +1,24 @@
+# Fails on purpose (the twin of scenario-g474.yaml): it wants one more frame than the filter lets through, at step 11.
+board:
+  name: nucleo_g474re-can-filter
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 5s
+services:
+  can: {}
+steps:
+  - expect: {uart: 'ready', within: 2s}
+  - at: 500ms
+    send: {can: {id: 0x1FF, data: [1]}}
+  - send: {can: {id: 0x200, data: [1, 2]}}
+  - send: {can: {id: 0x210, data: [1]}}
+  - send: {can: {id: 0x205, data: [1, 2, 3, 4, 5, 6, 7, 8]}}
+  - expect: {uart: 'got 2: 205 len 8 rtr 0', within: 1s, new: false}
+  - send: {can: {id: 0x20F, data: []}}
+  - expect: {uart: 'ext ok', within: 1s, new: false}
+  - send: {can: {id: 0x18FF0142, data: [1], ext: true}}
+  - send: {can: {id: 0x18FF0042, data: [1], ext: true}}
+  - expect: {uart: 'got 5: 18ff0042x len 1 rtr 0', within: 1s, new: false}
