@@ -171,7 +171,7 @@ jobs:
           elif [ "${RUN%% *}" = tasks ]; then
             grep -E '^(ok|FAIL|none|tasks:)|^ +(no serial|[a-z]+ should|.* has no |.*: no free)' /tmp/first.log | cut -c1-160
           elif [ "${RUN%% *}" = features ]; then
-            grep -E '^(ok|FAIL|no |features:)|^ +(no line|\[[0-9., ]*\] for)' /tmp/first.log | cut -c1-120
+            grep -E '^(ok|FAIL|no |features:)|^ +(no line|.* has no CAN here|vr::sleep is not on|\[[0-9., ]*\] for)' /tmp/first.log | cut -c1-120
           elif [ "$RUN" = saved ]; then
             grep -E '^(ok|FAIL|projects:)' /tmp/first.log | cut -c1-80
           elif [ "$RUN" = pins ]; then

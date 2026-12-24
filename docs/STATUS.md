@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-14/03-gate](steps/phase-14/03-gate.md) waits for its Actions run (51577687848); then [phase-15/03-gate](steps/phase-15/03-gate.md)
-**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-24-phase-13-phase-end.md
+**Next step:** [phase-16/01-faults](steps/phase-16/01-faults.md); 15/03 waits for its Actions run (51586652046)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-24-phase-14-phase-end.md
 
 ## Phases
 
@@ -23,18 +23,10 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 11 | Every Verino feature on every board | done |
 | 12 | The rest of Verino on every board | done |
 | 13 | STM32H743 | done |
-| 14 | FreeRTOS on every board | gate running |
-| 15 | Time to the first run in the workbench | active |
+| 14 | FreeRTOS on every board | done |
+| 15 | Time to the first run in the workbench | gate running |
+| 16 | Parts that fail | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 14 — FreeRTOS on every board
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-rtos-stm32](steps/phase-14/01-rtos-stm32.md) | done | 6d2534f |
-| [02-rtos-rest](steps/phase-14/02-rtos-rest.md) | done | c74f4a4 |
-| [02b-counters-c3](steps/phase-14/02b-counters-c3.md) | done | 2333f30 |
-| [03-gate](steps/phase-14/03-gate.md) | pending |  |
 
 ## Phase 15 — Time to the first run
 
@@ -44,6 +36,16 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-cut](steps/phase-15/02-cut.md) | done | 1618ff7 |
 | [03-gate](steps/phase-15/03-gate.md) | pending |  |
 
+## Phase 16 — Parts that fail
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-faults](steps/phase-16/01-faults.md) | pending |  |
+| [02-workbench](steps/phase-16/02-workbench.md) | pending |  |
+| [03-drivers](steps/phase-16/03-drivers.md) | pending |  |
+| [04-power-cut](steps/phase-16/04-power-cut.md) | pending |  |
+| [05-gate](steps/phase-16/05-gate.md) | pending |  |
+
 ## Phase 5 — Hardware parity
 
 | Step | State | Commit |
@@ -52,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14).
 
 States: pending · partial · done · skipped · deferred
 

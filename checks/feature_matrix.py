@@ -157,8 +157,8 @@ def read(logs: list) -> dict:
             if (m := re.search(r"(?:^|Z )(ok|no|FAIL) +(\S+) (\S+) \(\d+ s\)$", line)) and m[3] in names:
                 last = (m[2], names[m[3]])
                 result.setdefault(last[0], {})[last[1]] = (m[1], "")
-            elif last and line.startswith("       "):
-                result[last[0]][last[1]] = (result[last[0]][last[1]][0], line.strip())
+            elif last and re.match(r"(?:\S+Z )? {7}\S", line):
+                result[last[0]][last[1]] = (result[last[0]][last[1]][0], line.split("       ", 1)[1].strip())
                 last = None
     return result
 
