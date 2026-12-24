@@ -1,9 +1,9 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The workbench's first examples on every board they are offered for: python checks/example_try.py [--examples a,b] [--boards a,b] [--no-twins].
 
-Builds each example as the page does, does what its hints say (simora/appexamples.py `try`) and looks for the promised serial line. Its twin
-has the line that uses the input replaced, and must not show the promised line. Needs the engines and Verino (scripts/env.sh). Hints that the
-page itself must prove (HTTP answers, the device's page) are in checks/web_page.py hints."""
+Builds each example as the page does, does what its hints say (simora/appexamples.py `try`) and looks for the promised serial line or HTTP answer. Its twin
+has the line that uses the input replaced, and must not show the promised line. Needs the engines and Verino (scripts/env.sh). The
+dashboards, whose hints need the device's page, are in checks/web_page.py hints."""
 import argparse, asyncio, json, re, sys, tempfile, time
 from pathlib import Path
 
@@ -21,13 +21,23 @@ TWINS = {   # example -> (the line that uses the input, the same line without it
     "thermostat": ("const float t = m->temperature_c;", "const float t = 20.5f; (void)m;"),
     "data_logger": ("if (kept[i] > hi) hi = kept[i];", ""),
     "motion_light": ("mv < 1500", "mv < 100"),
+    "http_client": ('strncmp(line, "on", 2) == 0 || ', ""),
+    "web_server_wifi": ('strncmp(req, "POST /led ", 10)', 'strncmp(req, "POST /lamp ", 11)'),
+    "web_server_w5500": ('strncmp(req, "POST /led ", 10)', 'strncmp(req, "POST /lamp ", 11)'),
+    "ble_uart": ("if (!len) continue;", "len = 0; continue;"),
+    "wifi_mqtt": ('mqtt.subscribe("lamp/set", 1);', ""),
+    "w5500_mqtt": ('mqtt.subscribe("lamp/set", 1);', ""),
+    "can_node": ("in.id == 0x200", "in.id == 0x201"),
+    "modbus_meter": ("v[0] > 2400", "v[0] > 2500"),
 }
 
 
 async def attempt(example: dict, board: str, app: str, pool: BuildPool) -> tuple:
     """(what each hint showed, why the run did not start)."""
     with tempfile.TemporaryDirectory(prefix="simora-try-") as tmp:
-        bench = Bench(Path(tmp), pool, lambda m: None)
+        answers = []   # as the page's log writes them (web/page/js/console.js)
+        bench = Bench(Path(tmp), pool, lambda m: answers.append(f"HTTP {m['status']} ← {m['path']}: {m['body']}")
+                      if m.get("t") == "http" and "kind" in m and m["kind"] not in ("request", "route", "served") else None)
         try:
             r = await bench.build_run(board, {"src/app.cpp": app}, [dict(p) for p in example["parts"]])
             if not r["ok"]:
@@ -35,14 +45,15 @@ async def attempt(example: dict, board: str, app: str, pool: BuildPool) -> tuple
             await bench.wait_vt(2.0)
             shown = []
             for h in example["try"]:
-                n = len(bench.sess.run.uart)
+                n, k = len(bench.sess.run.uart), len(answers)
                 for m in h["do"]:
                     if "wait" in m:
                         await bench.wait_vt(m["wait"] / 1000)
                     else:
                         _handle_client_message(bench.sess, json.dumps(m))
                 await bench.wait_vt(2.5)
-                shown.append(any(re.search(h["see"]["serial"], line) for _, line in bench.sess.run.uart[n:]))
+                shown.append(any(re.search(h["see"]["serial"], line) for _, line in bench.sess.run.uart[n:]) if "serial" in h["see"]
+                             else any(h["see"]["event"] in a for a in answers[k:]))
             return shown, bench.sess.error or ""
         finally:
             await bench.stop_session()

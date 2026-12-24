@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-9/05-gate](steps/phase-9/05-gate.md)
-**Report counter:** 4/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-23-phase-8-phase-end.md
+**Next step:** [phase-12/04-gate](steps/phase-12/04-gate.md)
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-24-phase-11-phase-end.md
 
 ## Phases
 
@@ -18,18 +18,20 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 5 | Hardware parity | 03 waits for boards |
 | 6 | MCU and driver range | done |
 | 8 | Strict chip setup, loose ends | done |
-| 9 | First use of the workbench | active |
+| 9 | First use of the workbench | done |
+| 10 | Every pin and part of every board | done |
+| 11 | Every Verino feature on every board | done |
+| 12 | The rest of Verino on every board | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 9 — First use of the workbench
+## Phase 12 — The rest of Verino on every board
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-first-run-in-seconds](steps/phase-9/01-first-run-in-seconds.md) | done | 72fd9b4 |
-| [02-see-the-result](steps/phase-9/02-see-the-result.md) | done | f6e3f7a |
-| [03-what-to-do-next](steps/phase-9/03-what-to-do-next.md) | done | 0aebece |
-| [04-starting-points](steps/phase-9/04-starting-points.md) | done | d2e69b7 |
-| [05-gate](steps/phase-9/05-gate.md) | pending | |
+| [01-wider-feature-matrix](steps/phase-12/01-wider-feature-matrix.md) | done | 348cc0c |
+| [02-can-fd-units](steps/phase-12/02-can-fd-units.md) | done | a029f54 |
+| [03-sleep-f7-rt](steps/phase-12/03-sleep-f7-rt.md) | done | 6472b06 |
+| [04-gate](steps/phase-12/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -39,7 +41,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Phase 6 and 8 steps: docs/history/phase-6.md, docs/history/phase-8.md.
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11).
 
 States: pending · partial · done · skipped · deferred
 
@@ -67,24 +69,19 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-9/04-starting-points — done (d2e69b7)
-- What exists: simora/projectzip.py (`pack(board, files, parts)`, `unpack(bytes)`), checks/example_try.py (examples x boards with twins), page `showExamples()`, `loadExample(id)`
-- Next step will use: `python3 checks/example_try.py --boards a,b --examples x,y` for a job in the full Actions run; web_page.py cases `save`, `hints`
-- Run: `python3 checks/web_page.py save`
-- Decision: a project zip builds with the user's own clones of Verino (VERINO_DIR); no Verino source goes into it
-- Open: the saved projects were built for BlackPill, nRF52840 DK and ESP32-C3 only
+### phase-12/03-sleep-f7-rt — done (6472b06)
+- What exists: Stm32F4Pwr.cs with `f7: true` (CR2 and CSR2, wake-up polarity, over-drive), F767 and F446 in spikes/stm32-sleep.
+- Found: STOP switches the F7's over-drive off; Verino now turns it back on before it chooses the PLL again.
+- Decision: no `vr::sleep` on the i.MX RT1064: it runs from its own flash and clocks that STOP switches off, and no board can prove the way back.
+- Run: `python3 checks/verino_examples.py --slim stm32-sleep`
 
-### phase-9/03-what-to-do-next — done (0aebece)
-- What exists: simora/appexamples.py (`EXAMPLE_LIST` with `try`, `starter_try()`), page bench.js (`showTry()`, `doTry()`, `hintsOf()` by the app's first line)
-- Next step will use: `EXAMPLE_LIST` fields `group` and `about` (not on the page yet)
-- Run: `python3 checks/web_page.py hints` (HINTS="esp32c3 blackpill" picks projects)
-- Decision: a hint is the page's own messages plus the proof it worked; a text no run has shown does not go in
-- Open: expander cards still show their input bytes as sliders
+### phase-12/02-can-fd-units — done (a029f54)
+- What exists: Stm32Fdcan.cs (FDCAN of the G4, classic frames), `can1` to `can3` in stm32gen.py, spikes/can-filter, `--read` in feature_matrix.py.
+- Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md`
+- Run: `python3 checks/verino_examples.py --slim can-filter`
 
-### phase-9/02-see-the-result — done (f6e3f7a)
-- What exists: bench.css (`.instruments` in columns, the stage over dock and serial), `partsPlan()` in devices.js, board preview in board.js.
-- Found on the way: two `simora app` on one computer used the same `bench-<n>` folder; now `bench-<pid>-<n>`, and build.py keeps a
-  firmware only if its sources did not change meanwhile.
-- Next step will use: the example list in appboards.py and `partsPlan()` for the hints.
-- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium first usability`
-- Open: an expander's card shows its input bytes as sliders ("Gpa 255 mask"): no use to a person.
+### phase-12/01-wider-feature-matrix — done (348cc0c)
+- What exists: rows for CAN, Modbus and RTOS; `no_can(board)` and `_can_pins()` in appsession.py: CAN on every board whose chip has it, but the C6.
+- Found: a PWM that stops in the last two periods of a slice ran on for the page's parts (3 of 100 stops); `_silent_pwms()` in livestate.py.
+- What exists: example_try.py runs the MQTT, HTTP, web server, BLE, CAN and Modbus examples on all their boards, each with a twin.
+- Decision: these stay out of the feature matrix; SD cards are not a workbench part, so no `verino_fs` row.
