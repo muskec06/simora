@@ -37,7 +37,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
 | [03a-examples](steps/phase-17/03a-examples.md) | done | 0249e11 |
 | [03b-network](steps/phase-17/03b-network.md) | done | 357f8af |
-| [03c-drivers](steps/phase-17/03c-drivers.md) | done | HASH |
+| [03c-drivers](steps/phase-17/03c-drivers.md) | done | d3047f3 |
 | [04-gate](steps/phase-17/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
@@ -76,7 +76,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-17/03c-drivers — done (HASH)
+### phase-17/03c-drivers — done (d3047f3)
 - What exists: spikes/driver-faults scenario pair `-late` (every part missing at power-up), column "Late" in docs/driver-faults.md: 31 of 31 by themselves.
 - verino-drivers fddce54: `restore()` in the five port expanders, every channel of the PCA9685 again; a call that returns false is kept, not lost.
 - Bug found: checks/driver_faults.py read the log of an older run by hand; it now reads the one scripts/scenarios.sh leaves (`OUT`).
