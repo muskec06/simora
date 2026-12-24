@@ -34,11 +34,11 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01a STM32](steps/phase-18/01-stuck-bus.md) | done | HASH |
-| [01b other boards](steps/phase-18/01b-other-boards.md) | done | HASH |
-| [02a Verino on STM32](steps/phase-18/02-recovery.md) | done | HASH |
-| [02b Verino on the other boards](steps/phase-18/02-recovery.md) | done | HASH |
-| [03-stress](steps/phase-18/03-stress.md) | done | HASH |
+| [01a STM32](steps/phase-18/01-stuck-bus.md) | done | eeb9ed5 |
+| [01b other boards](steps/phase-18/01b-other-boards.md) | done | eeb9ed5 |
+| [02a Verino on STM32](steps/phase-18/02-recovery.md) | done | eeb9ed5 |
+| [02b Verino on the other boards](steps/phase-18/02-recovery.md) | done | eeb9ed5 |
+| [03-stress](steps/phase-18/03-stress.md) | done | eeb9ed5 |
 | [04-gate](steps/phase-18/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -77,13 +77,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-18/03-stress — done (HASH)
+### phase-18/03-stress — done (eeb9ed5)
 - What exists: `Stress.hold(part, bus)`, one trial for each I2C bus on Renode boards; the part never lets go by itself, so only an app (or vr::I2c) that sends the
   clocks passes. "Wires: Holds bus" in the workbench (state.js `faultRow`), a second click holds it again; `checks/web_page.py … wires`.
 - Measured: the BlackPill app of spikes/stress built with Verino before 0031 is "lost" in this trial, with 0031 "ok".
 - Next step will use: a full Actions run (04-gate). Run: `python3 -m simora stress spikes/stress/sim/scenario-blackpill.yaml`
 
-### phase-18/01-stuck-bus and 02-recovery (a and b) — done (HASH)
+### phase-18/01-stuck-bus and 02-recovery (a and b) — done (eeb9ed5)
 - What exists: `fault: {<part>: stuck}` on all ten boards of Renode: simora/engines/I2cHold.cs (`Hold`, `HoldPins`, `Release`), `BusHeld`/`StopSeen` in the I2C models,
   `Renode.hold_bus(bus, on)`, simora/faults.py `fail(run, part, mode)` (scenarios, live sessions and stress all go through it).
 - Verino docs/changes/0031: vr::I2c sends up to nine clocks and a STOP and repeats the transfer; the application sees no error.
