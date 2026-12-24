@@ -25,7 +25,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-first-run-in-seconds](steps/phase-9/01-first-run-in-seconds.md) | done | HASH |
+| [01-first-run-in-seconds](steps/phase-9/01-first-run-in-seconds.md) | done | 72fd9b4 |
 | [02-see-the-result](steps/phase-9/02-see-the-result.md) | pending | |
 | [03-what-to-do-next](steps/phase-9/03-what-to-do-next.md) | pending | |
 | [04-starting-points](steps/phase-9/04-starting-points.md) | pending | |
@@ -67,7 +67,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-9/01-first-run-in-seconds — done (HASH)
+### phase-9/01-first-run-in-seconds — done (72fd9b4)
 - What exists: build.py keeps firmware under its sources and `library_key()` (`~/.cache/simora/builds/firmware`, 1 GB at most), `warm()`,
   `simora warm`, `simora app --no-warm`; `prepare()` in bench.py: files and build environment of a page's project.
 - Measured on the ESP32-C3 starter: 97 s first, 65 s after a reload; now 1 to 2 s when prepared.
