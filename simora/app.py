@@ -16,8 +16,9 @@ An app that names pins::CAN, pins::UART_RS485 or pins::RS485_DE gets them in inc
 and modbus examples for the board (DevKit and Nucleo boards; module boards write their own).
 """
 import asyncio
-import time
 import json
+import threading
+import time
 from pathlib import Path
 from .build import BuildPool
 from .serve import Limits, _handle_client_message, page
@@ -178,7 +179,7 @@ def _page(connection, request):
                                         ("Cache-Control", "no-store")]), body)
 
 
-def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = None, slots: int = 2):
+def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = None, slots: int = 2, warm: bool = False):
     import os
     import websockets
     from .engines import renode
@@ -187,6 +188,11 @@ def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = 
     pool, limits, counter = BuildPool(slots=slots), limits or Limits(), [0]
     if os.environ.get("SIMORA_POOL", "1") != "0":
         renode.POOL = renode.RenodePool(renode.default_exe(), size=1)
+
+    if warm:   # nobody has run this build of the libraries yet: the first visitor should not wait for them
+        from .appboards import BOARDS
+        from .build import warm as warm_boards
+        threading.Thread(target=warm_boards, args=([next(iter(BOARDS))],), kwargs={"pool": pool, "say": lambda s: None}, daemon=True).start()
 
     async def main():
         async with websockets.serve(lambda ws: _workbench(ws, root, pool, limits, counter), "127.0.0.1", port,

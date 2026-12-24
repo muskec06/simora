@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** none open. phase-5/03 as soon as a board is there; a new phase needs the owner's direction (options in the last report)
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-9/02-see-the-result](steps/phase-9/02-see-the-result.md)
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-8-phase-end.md
 
 ## Phases
@@ -18,7 +18,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 5 | Hardware parity | 03 waits for boards |
 | 6 | MCU and driver range | done |
 | 8 | Strict chip setup, loose ends | done |
+| 9 | First use of the workbench | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
+
+## Phase 9 — First use of the workbench
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-first-run-in-seconds](steps/phase-9/01-first-run-in-seconds.md) | done | HASH |
+| [02-see-the-result](steps/phase-9/02-see-the-result.md) | pending | |
+| [03-what-to-do-next](steps/phase-9/03-what-to-do-next.md) | pending | |
+| [04-starting-points](steps/phase-9/04-starting-points.md) | pending | |
+| [05-gate](steps/phase-9/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -56,6 +67,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-9/01-first-run-in-seconds — done (HASH)
+- What exists: build.py keeps firmware under its sources and `library_key()` (`~/.cache/simora/builds/firmware`, 1 GB at most), `warm()`,
+  `simora warm`, `simora app --no-warm`; `prepare()` in bench.py: files and build environment of a page's project.
+- Measured on the ESP32-C3 starter: 97 s first, 65 s after a reload; now 1 to 2 s when prepared.
+- Next step will use: `checks/web_page.py` (case `first` as the pattern).
+- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium first`
+- Decision: phase 9 is the first use of the workbench (T-026).
+- Open: a board nobody prepared still takes about 100 s once; the page says so only in small print (step 03).
+
 ### phase-8/06-loose-ends — done (d199fc5)
 - net_time: SNTP's random wait can put its line in the slice of the line before; `new: false` (verino 259f70e). gpio-dht: the driver released
   the line with interrupts on; fixed (verino-drivers fe449dc), 9 of 1000 reads failed, now 0.
@@ -69,11 +89,3 @@ States: pending · partial · done · skipped · deferred
 - Measured first: I2C and SPI worked with SCL, SDA, SCK or MOSI on no pin, GPIO34 could be driven; HSPI's own chip select did not work.
 - Forgiven still: I2C without pull-ups (docs/limits.md, with what is not checked).
 - Run: `bash scripts/scenarios.sh chip-setup`. Full set: Actions run 51423864077, 545 pairs, 0 failed.
-
-### phase-8/04b-stm32f767-setup — done (981c60e)
-- What exists: chipdata/stm32/STM32F767ZI.json, `stm32gen.HAND_CHIPS` (hand-written platform → chip data for its setup checks),
-  env nucleo_f767zi in chip-setup. The hand-written platform stays; `chips()` lists generated ones only.
-- Measured first: with the checks off all six mistakes pass on the F767 (I2C, SPI, GPIO, UART); PWM routing was right.
-- Next step will use: nothing from here; 05 is QEMU.
-- Run: `bash scripts/scenarios.sh chip-setup i2c-env spi-thermo net_mqtt` (the four F767 pairs ran here).
-- Open: the F767 platform has no ADC model, so no analog pin check.

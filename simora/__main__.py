@@ -70,6 +70,10 @@ def main(argv=None) -> int:
     wb.add_argument("--port", type=int, default=8765)
     wb.add_argument("--max-sessions", type=int, default=4)
     wb.add_argument("--slots", type=int, default=2, help="build slots per board (default 2)")
+    wb.add_argument("--no-warm", action="store_true", help="do not build the first board's starter project in the background at start")
+    wm = sub.add_parser("warm", help="build the workbench's starter projects ahead, so that a first Build & run takes seconds")
+    wm.add_argument("boards", nargs="*", help="workbench board ids, or all (default: the board the page opens with)")
+    wm.add_argument("--examples", action="store_true", help="the boards' example projects too")
     ev = sub.add_parser("eval", help="the workbench assistant on a task set, per model, graded by the simulator")
     ev.add_argument("--models", help="comma-separated model ids (default: every model with a key); see --list")
     ev.add_argument("--tasks", help="comma-separated task ids or levels (basic, hard; default: all)")
@@ -94,10 +98,17 @@ def main(argv=None) -> int:
                 print(f"{t['id']:<16} {t['board']:<10} {t['title']}")
             return 0
         return evals.main(a)
+    if a.cmd == "warm":
+        from .appboards import BOARDS
+        from .build import warm
+        bad = [b for b in a.boards if b != "all" and b not in BOARDS]
+        if bad:
+            ap.error(f"unknown board {bad[0]}; boards: {', '.join(BOARDS)}")
+        return 1 if warm(list(BOARDS) if "all" in a.boards else a.boards or [next(iter(BOARDS))], a.examples) else 0
     if a.cmd == "app":
         from .app import run_app
         from .serve import Limits
-        run_app(a.port, Limits(a.max_sessions), slots=a.slots)
+        run_app(a.port, Limits(a.max_sessions), slots=a.slots, warm=not a.no_warm)
         return 0
     if a.cmd == "build":
         from .build import main_build

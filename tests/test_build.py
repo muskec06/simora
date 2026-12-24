@@ -80,3 +80,66 @@ def test_a_driver_the_clone_does_not_have_is_left_out(tmp_path, monkeypatch):
     assert build.present_drivers(ini) == ini.replace(line.format("eeprom24"), "")
     monkeypatch.delenv("VERINO_DRIVERS_DIR")
     assert build.present_drivers(ini) == ini
+
+
+def _base_pool(tmp_path, monkeypatch):
+    """A pool on a small base, with a fake compiler that writes firmware.elf from the source and counts its runs."""
+    base, lib = tmp_path / "base", tmp_path / "verino"
+    for p, text in ((base / "platformio.ini", "[env:x]"), (lib / "src" / "v.h", "1")):
+        p.parent.mkdir(parents=True)
+        p.write_text(text)
+    monkeypatch.setenv("VERINO_DIR", str(lib))
+    monkeypatch.setenv("VERINO_DRIVERS_DIR", str(tmp_path / "none"))
+    monkeypatch.setenv("PLATFORMIO_CORE_DIR", str(tmp_path / "pio"))
+    runs = []
+
+    def fake(cmd, cwd, timeout, progress=None):
+        runs.append(cwd.name)
+        elf = cwd / ".pio" / "build" / "x" / "firmware.elf"
+        elf.parent.mkdir(parents=True, exist_ok=True)
+        src = (cwd / "src" / "app.cpp").read_text()
+        elf.write_text("elf of " + src)
+        return (1 if "bad" in src else 0), "Compiling a\n"
+    monkeypatch.setattr(build, "run_logged", fake)
+
+    def go(name, src, pool=build.BuildPool(tmp_path / "root", 2)):
+        (tmp_path / name / "src").mkdir(parents=True, exist_ok=True)
+        (tmp_path / name / "src" / "app.cpp").write_text(src)
+        return pool.build(tmp_path / name, "x", tmp_path / name / "out", base=base)
+    return go, runs, lib
+
+
+def test_the_same_sources_are_compiled_once_for_every_session(tmp_path, monkeypatch):
+    go, runs, lib = _base_pool(tmp_path, monkeypatch)
+    assert not go("a", "one").get("cached")
+    r = go("b", "one")   # another session, the same project
+    assert r["cached"] and r["compiled"] == 0 and len(runs) == 1
+    assert (tmp_path / "b" / "out" / "firmware.elf").read_text() == "elf of one" and r["firmware"].endswith("b/out/firmware.elf")
+    assert not go("b", "two").get("cached")
+    for _ in range(2):   # a failed build is not kept
+        assert not go("b", "bad")["ok"]
+    assert len(runs) == 4
+    (lib / "src" / "v.h").write_text("2 changed")   # another library: compiled again
+    assert not go("a", "one").get("cached") and len(runs) == 5
+
+
+def test_a_slot_with_todays_libraries_comes_before_a_stale_one(tmp_path, monkeypatch):
+    go, runs, lib = _base_pool(tmp_path, monkeypatch)
+    root = tmp_path / "root"
+    for k, libs in ((0, "old"), (1, build.library_key(tmp_path / "base"))):
+        d = root / f"x-{k}"
+        (d / ".pio" / "build" / "x").mkdir(parents=True)
+        (d / ".simora-libs").write_text(libs)
+        (d / ".simora-used").write_text("")
+        os.utime(d / ".simora-used", (k + 1, k + 1))   # the stale slot is the least recently used one
+    go("a", "one")
+    assert runs == ["x-1"]
+
+
+def test_kept_firmware_stays_under_its_limit(tmp_path, monkeypatch):
+    go, runs, lib = _base_pool(tmp_path, monkeypatch)
+    monkeypatch.setattr(build.BuildPool, "KEEP_BYTES", 1000)
+    for k in range(12):
+        go("a", f"source {k}")
+    kept = [d for d in (tmp_path / "root" / "firmware").iterdir() if d.is_dir()]
+    assert 1 <= len(kept) < 12 and go("a", "source 11")["cached"]

@@ -47,3 +47,11 @@ Strict chip setup, loose ends (T-025).
 - Next step will use: chip-setup's `NO_SCL()`-style macros (one block per family) and `Renode.setup_faults()`.
 - Run: `bash scripts/scenarios.sh chip-setup`.
 - Full set: Actions run 51398028694, every pair ok.
+
+### phase-8/04b-stm32f767-setup — done (981c60e)
+- What exists: chipdata/stm32/STM32F767ZI.json, `stm32gen.HAND_CHIPS` (hand-written platform → chip data for its setup checks),
+  env nucleo_f767zi in chip-setup. The hand-written platform stays; `chips()` lists generated ones only.
+- Measured first: with the checks off all six mistakes pass on the F767 (I2C, SPI, GPIO, UART); PWM routing was right.
+- Next step will use: nothing from here; 05 is QEMU.
+- Run: `bash scripts/scenarios.sh chip-setup i2c-env spi-thermo net_mqtt` (the four F767 pairs ran here).
+- Open: the F767 platform has no ADC model, so no analog pin check.

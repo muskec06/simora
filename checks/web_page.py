@@ -10,6 +10,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
   keypad    ESP32, 4x4 keypad: a held key shows "held 5" in the panel
   lte       BlackPill, Quectel modem (lte-telemetry): the LTE box shows; "No coverage" logs the user's change and
             the modem's pdpdeact, back to home the app is online again, "Drop connections" is logged
+  first     a new visitor on a warmed server (`simora warm`): Build & run of the untouched starter project shows a running
+            board within 10 s, and the build line says that nothing had to be compiled
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
@@ -33,6 +35,7 @@ CASES = {
             "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
                         "LTE you → drop the open connections"],
             "serial_count": ["online", 2]},
+    "first": {},
     "usability": {"task": "greenhouse-mux"},
 }
 
@@ -143,6 +146,30 @@ async def usability(pw, chrome, port, name, case) -> list:
     return problems
 
 
+async def first(pw, chrome, port, name, case) -> list:
+    problems, errs = [], []
+    await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "simora", "warm"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+    try:
+        pg = await b.new_page(viewport={"width": 1440, "height": 900})
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        t0 = time.time()
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.hello && parseFloat(document.querySelector('#clock').textContent) > 0", timeout=300000)
+        took = time.time() - t0
+        print(f"     first run on the board after {took:.1f} s")
+        if took > 10:
+            problems.append(f"the first run took {took:.1f} s on a warmed server")
+        if "nothing to compile" not in await pg.inner_text("#buildlog"):
+            problems.append(f"the starter project was compiled: {(await pg.inner_text('#buildlog'))[:200]}")
+        problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
+
+
 async def run_case(pw, chrome, port, name, case) -> list:
     import re
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
@@ -216,7 +243,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     from playwright.async_api import async_playwright
     port = free_port()
-    app = subprocess.Popen([sys.executable, "-m", "simora", "app", "--port", str(port)], cwd=ROOT,
+    app = subprocess.Popen([sys.executable, "-m", "simora", "app", "--no-warm", "--port", str(port)], cwd=ROOT,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                            env=dict(os.environ, PYTHONPATH=str(ROOT)))
     failed = 0
@@ -227,7 +254,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await (usability if n == "usability" else run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

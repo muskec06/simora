@@ -16,6 +16,23 @@ from .appparts import resolve_parts
 from .appsession import BUS_PIN_BOARDS, CAN_PLATFORMS, SOLVED_BUS_BOARDS, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
 
 
+def prepare(board_id: str, files: dict | None, wiring: dict) -> dict:
+    """What a build of these files needs: the build environment and the files with include/pins.h; ValueError or
+    EngineError with the reason when the board cannot run them."""
+    files = dict(files or {})
+    if BOARDS[board_id]["board"]["engine"] == "esp-emu":   # installed by the user: say so before a build
+        espemu.default_exe()
+    check_engine(board_id, files, wiring)
+    net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)
+    if net and ble:
+        raise ValueError("the workbench runs vr::net or vr::ble in one app, not both yet")
+    extra = bus_pins(board_id, files, bus_taken(board_id, wiring, files))
+    files["include/pins.h"] = wiring["pins_h"].replace("}  // namespace pins", "\n".join(extra + ["}  // namespace pins"]), 1) \
+        if extra else wiring["pins_h"]
+    return {"files": files, "net": net, "ble": ble, "buses": wants_buses(board_id, files),
+            "env": BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else "")}
+
+
 class Bench:
     """One browser connection: its build, its live session, its assistant. The page's messages and the
     assistant's tools use the same methods, so the model can do only what the user can."""
@@ -40,31 +57,18 @@ class Bench:
                 return {"ok": False, "error": f"unknown board {board_id!r}; boards: {', '.join(BOARDS)}"}
             wiring = resolve_parts(board_id, DEFAULT_PARTS if parts is None else parts)
             self.put(dict(wiring, t="wiring", board=board_id))
-            files = dict(files or {})
             try:
-                if BOARDS[board_id]["board"]["engine"] == "esp-emu":   # installed by the user: say so before a build
-                    espemu.default_exe()
-                check_engine(board_id, files, wiring)
+                p = prepare(board_id, files, wiring)
             except (ValueError, EngineError) as e:
                 return {"ok": False, "error": str(e)}
-            net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)
-            if net and ble:
-                return {"ok": False, "error": "the workbench runs vr::net or vr::ble in one app, not both yet"}
-            try:
-                taken = bus_taken(board_id, wiring, files)
-                extra = bus_pins(board_id, files, taken)
-                files["include/pins.h"] = wiring["pins_h"].replace("}  // namespace pins", "\n".join(extra + ["}  // namespace pins"]), 1) \
-                    if extra else wiring["pins_h"]
-                buses = wants_buses(board_id, files)
-            except ValueError as e:
-                return {"ok": False, "error": str(e)}
+            files, net, ble, buses = p["files"], p["net"], p["ble"], p["buses"]
             write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
-            r = await asyncio.to_thread(self.pool.build, self.out / "project", BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else ""),
+            r = await asyncio.to_thread(self.pool.build, self.out / "project", p["env"],
                                         self.out / "firmware", base=BASE, progress=lambda step, n, first: self.put(
                                             {"t": "build", "state": "progress", "step": step, "compiled": n, "first": first}))
             self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
-                      "compiled": r["compiled"], "log_tail": r["log_tail"][-12:], "errors": r.get("errors") or []})
+                      "compiled": r["compiled"], "cached": r.get("cached", False), "log_tail": r["log_tail"][-12:], "errors": r.get("errors") or []})
             if not r["ok"]:
                 res = {"ok": False, "errors": r.get("errors") or [], "build_log_tail": r["log_tail"][-10:]}
                 if any("is not a member of 'pins'" in e for e in res["errors"]):   # names come from the parts

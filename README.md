@@ -12,6 +12,7 @@ bash scripts/setup.sh engines        # Python packages, Renode, patched QEMU
 bash scripts/check.sh                # lint and unit tests
 bash scripts/scenarios.sh i2c-env    # one spike on every board, each scenario with its failing twin
 python -m simora app                 # the workbench
+python -m simora warm all            # optional: build every board's starter project ahead (slow, once)
 ```
 
 Development: rules in [CLAUDE.md](CLAUDE.md), state in [docs/STATUS.md](docs/STATUS.md), design in
