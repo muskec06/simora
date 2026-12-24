@@ -36,8 +36,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-clock-wrap](steps/phase-19/01-clock-wrap.md) | done | ff4852d |
-| [02-verino-wrap](steps/phase-19/02-verino-wrap.md) | done | HASH |
-| [03-random-ram](steps/phase-19/03-random-ram.md) | done | HASH |
+| [02-verino-wrap](steps/phase-19/02-verino-wrap.md) | done | a954092 |
+| [03-random-ram](steps/phase-19/03-random-ram.md) | done | a954092 |
 | [04-gate](steps/phase-19/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
@@ -76,7 +76,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-19/02-verino-wrap and 03-random-ram — done (HASH)
+### phase-19/02-verino-wrap and 03-random-ram — done (a954092)
 - Verino d4dca9d: the wall clock fell back by 49.7 days without a sync (now src/backends/wall_clock.h, native test); DHCP leases over 40 days are renewed.
   Every other comparison of times in Verino and verino-drivers is a difference already.
 - Checked with SIMORA_CLOCK: 64 pairs of examples, 127 of driver spikes; rfid, i2c-air and i2c-vl53l0x see the gate.
