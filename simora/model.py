@@ -48,6 +48,7 @@ def input_value(spec: dict, name: str, value):
 
 class RegisterDevice:
     DEFAULTS: dict = {}   # input name -> the value read until it is set (the workbench sliders start there)
+    KEEPS: tuple = ()     # attributes that survive a loss of power: EEPROM and flash cells, what a battery backs
 
     def __init__(self, spec: dict):
         self.spec = spec
@@ -116,6 +117,19 @@ class RegisterDevice:
         self.ptr = 0
         self.spi_select()
         self.on_reset()
+
+    def on_power_up(self):
+        """Called after a loss of power, when the KEEPS are back (a DAC loads its EEPROM)."""
+
+    def power_cycle(self):
+        """The part lost its power and got it back: registers and RAM from reset, KEEPS and the world around it (the inputs) as they were."""
+        kept, inputs = {k: getattr(self, k) for k in self.KEEPS}, dict(self.inputs)
+        self.reset()
+        self.__dict__.update(kept)
+        self.on_power_up()
+        for name, v in inputs.items():
+            self.inputs[name] = v
+            self.on_input(name, v)
 
     def reg(self, name: str, size: int = 1) -> bytes:
         a = self.reg_addr[name]

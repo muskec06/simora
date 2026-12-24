@@ -14,6 +14,7 @@ from .check import FORMAT, check
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
 from .engines.renode import EngineError
+from .faults import set_fault
 from .devicehttp import DeviceRequests, _http_complete, _http_parts, _ws_session  # noqa: F401 (used by live, app, tests)
 from .runexpect import Expectations
 from .runstart import BoardSetup, PinPart  # noqa: F401
@@ -225,6 +226,11 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             if "drive" in st:
                 for pin, level in ({} if scheduled else st["drive"]).items():
                     self.engine.drive(pin, level)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "fault" in st:
+                for part, mode in st["fault"].items():
+                    with self.parts[part].lock:
+                        set_fault(self.models[part], mode)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "link" in st:
                 eth = [n for n, m in self.models.items() if hasattr(m, "attach_network")]

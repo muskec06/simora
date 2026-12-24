@@ -182,6 +182,8 @@ TOOLS = [
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},
                                                        "value": {"type": ["number", "string"], "description": "a number; for the mfrc522's card its UID in hex, \"\" takes the card away; for the xpt2046's pen \"x,y\" in percent of the screen, \"\" lifts it"}}, "required": ["part", "input", "value"]}},
+    {"name": "part_fault", "description": "A bus part (I2C, SPI) that fails in the running session: unplugged (no answer, its power is lost), noisy (one wrong bit in every read), none (plugged in again). Returns the serial output of the next 3 s. Use it to show how the app handles a missing sensor.",
+     "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "mode": {"type": "string", "enum": ["unplugged", "noisy", "none"]}}, "required": ["part", "mode"]}},
     {"name": "press", "description": "Presses a button for 0.3 s in the running session: give the button part's name (part), or a pin with no part on it (pin, driven low then high, e.g. the board's own KEY). Returns the serial output after it.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "pin": {"type": "string"},
                                                        "bounce_ms": {"type": "number", "description": "contact bounce of a real switch on press and release, e.g. 5 (default 0: clean edges)"}}}},
@@ -497,4 +499,6 @@ def _brief(u: dict) -> str:
         return f"build and run on {a.get('board')} with {', '.join(p.get('model', '?') for p in a.get('parts', []))}"
     if u["name"] == "set_input":
         return f"{a.get('part')}.{a.get('input')} = {a.get('value')}"
+    if u["name"] == "part_fault":
+        return f"{a.get('part')}: {a.get('mode')}"
     return ", ".join(f"{k}={v}" for k, v in a.items()) or u["name"]

@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-16/01-faults](steps/phase-16/01-faults.md); 15/03 waits for its Actions run (51586652046)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-16/03-drivers](steps/phase-16/03-drivers.md); 15/03 waits for its Actions run (51586652046)
+**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-14-phase-end.md
 
 ## Phases
@@ -40,8 +40,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-faults](steps/phase-16/01-faults.md) | pending |  |
-| [02-workbench](steps/phase-16/02-workbench.md) | pending |  |
+| [01-faults](steps/phase-16/01-faults.md) | done | HASH |
+| [02-workbench](steps/phase-16/02-workbench.md) | done | HASH |
 | [03-drivers](steps/phase-16/03-drivers.md) | pending |  |
 | [04-power-cut](steps/phase-16/04-power-cut.md) | pending |  |
 | [05-gate](steps/phase-16/05-gate.md) | pending |  |
@@ -62,7 +62,7 @@ States: pending · partial · done · skipped · deferred
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 45 device models, 44 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 51 evaluation tasks (docs/evals/README.md).
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 52 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -82,6 +82,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-16/01-faults and 02-workbench — done (HASH)
+- What exists: simora/faults.py (`set_fault(model, mode)`, `can_fail(part)`), step `fault`, `RegisterDevice.power_cycle()` with `KEEPS` (memories, battery).
+- Checked on 9 boards and 3 engines: spikes/faults (SHT4x on I2C, MAX31855 on SPI), each with its twin.
+- Workbench: "Wires: OK, Unplugged, Noisy" on each bus part, message `fault`, tool `part_fault`, a hint in the thermostat, task sensor-loss.
+- Next step will use: `set_fault` through the scenario step, the task matrix as a pattern for a generated check per driver.
+- Run: `python3 checks/task_matrix.py --tasks sensor-loss --boards esp32c3`
+
 ### phase-15/01-measure and 02-cut — done (1618ff7)
 - What exists: checks/first_run.py → docs/speed.md; `Warmer` (app.py) builds the shown board ahead; `BuildPool._slot` waits for a board's first build.
 - Measured: first build 4 to 10 s (STM32, nRF, RT), 69 to 73 s (ESP-IDF, 1100 files); after 18 s on the page the first click takes 0 s (H743).
@@ -93,9 +100,3 @@ States: pending · partial · done · skipped · deferred
 - Full run 51569371622 green: docs/pins.md and docs/parts.md are from it, with the Nucleo-H743ZI.
 - Next step will use: docs/features.md needs the logs of a run with Verino a572a36 or later (tasks, counters).
 - Run: `python3 checks/pin_matrix.py --read LOG --table docs/pins.md`
-
-### phase-14/02-rtos-rest — done (c74f4a4)
-- What exists: Verino 4333227 (rtos_app.cpp shared by three backends; nRF52840 tick from TIMER4), `two_tasks` example on all 23 boards, the assistant's line on tasks.
-- Found by the kernel's own checks: GPIO and timer interrupts of the RT1064 ran at priority 0 (Verino, fixed); Renode gives the nRF52840 8 priority bits, it has 3.
-- Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md` with the logs of a full run.
-- Run: `python3 checks/example_try.py --examples two_tasks --boards nrf52840_dk`

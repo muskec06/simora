@@ -46,6 +46,7 @@ function apply(m) {
     case "display": S.displays[m.part] = m; break;
     case "lcd": S.lcds[m.part] = m; break;
     case "tft": S.tfts[m.part] = m; break;
+    case "fault": (S.faults ||= {})[m.part] = m.mode; S.events.push(m); syncFaults(); break;
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; if (!m.by) S.events.push(m); break;   // by: a scene sets it
     case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
     case "probe": if (m.on) S.probes[m.pin] ??= null; else delete S.probes[m.pin]; break;
@@ -85,6 +86,8 @@ function buildParts() {
       slider.disabled = mode !== "live";
       el.appendChild(row);
     }
+    const fault = /^(lp)?(i2c|spi)/.test(p.bus || "") && mode === "live" ? faultRow(p.name) : null;
+    if (fault) el.appendChild(fault);
     const plain = !Object.keys(p.inputs || {}).length;   // nothing to set (a display shows itself above): one line
     if (plain && !p.fidelity) continue;
     if (plain) el.innerHTML = "";
@@ -92,9 +95,25 @@ function buildParts() {
       const f = document.createElement("details"); f.className = "fid";
       f.innerHTML = `<summary>${plain ? `<b>${esc(p.name)}</b> ${esc(p.model)}: what is simulated` : "What is simulated"}</summary><p><em>Modelled:</em> ${esc(p.fidelity.modelled || "")}</p>
         <p><em>Timing:</em> ${esc(p.fidelity.timing || "")}</p><p><em>Not modelled:</em> ${esc((p.fidelity.not_modelled || []).join(", "))}</p>`;
+      if (plain && fault) f.appendChild(fault);
       el.appendChild(f);
     }
     box.appendChild(el);
+  }
+  syncFaults();
+}
+function faultRow(part) {   // simora/faults.py: what the part's wires do
+  const row = document.createElement("div"); row.className = "input faultrow";
+  row.innerHTML = `<div class="row"><span>Wires</span><span class="seg" role="group" aria-label="${esc(part)} wires">` +
+    [["none", "OK", "Plugged in"], ["unplugged", "Unplugged", "The cable is out: no answer, and the part loses its power"], ["noisy", "Noisy", "One wrong bit in every read"]]
+      .map(([v, t, tip]) => `<button type="button" data-part="${esc(part)}" data-fault="${v}" title="${tip}">${t}</button>`).join("") + "</span></div>";
+  for (const b of row.querySelectorAll("button")) b.onclick = () => send({ t: "fault", part, mode: b.dataset.fault });
+  return row;
+}
+function syncFaults() {
+  for (const b of document.querySelectorAll("[data-fault]")) {
+    const on = (S.faults?.[b.dataset.part] || "none") === b.dataset.fault;
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   }
 }
 function maskRow(part, name, spec) {   // the levels at an expander's pins (one bit each): a switch for every pin

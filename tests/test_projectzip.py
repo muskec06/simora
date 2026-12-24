@@ -40,6 +40,13 @@ def test_the_project_names_only_the_drivers_it_uses():
     assert "ROOM_ADDR" in z.read("include/pins.h").decode() and {"WIRING.md", "BOM.csv", "README.md", "CMakeLists.txt"} <= set(z.namelist())
 
 
+@needs_verino
+def test_an_esp_project_asks_for_no_file_of_the_simulator():
+    for board in ("esp32c3", "esp32", "esp32s3", "esp32c6"):
+        z = zipfile.ZipFile(io.BytesIO(projectzip.pack(board, {"src/app.cpp": "VR_APP() {}"}, [])))
+        assert "SDKCONFIG_DEFAULTS=sdkconfig.defaults\n" in z.read("platformio.ini").decode() and "OPENETH" not in z.read("sdkconfig.defaults").decode()
+
+
 META = json.dumps({"format": 1, "board": "blackpill", "parts": []})
 
 

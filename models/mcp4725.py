@@ -19,6 +19,11 @@ WRITE_TIME = 0.025
 
 
 class Mcp4725(RegisterDevice):
+    KEEPS = ("eeprom", "eeprom_pd")
+
+    def on_power_up(self):
+        self.dac, self.pd = self.eeprom, self.eeprom_pd
+
     def on_reset(self):
         self.eeprom, self.eeprom_pd = 0x800, 0
         self.dac, self.pd = self.eeprom, self.eeprom_pd

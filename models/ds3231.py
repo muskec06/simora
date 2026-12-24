@@ -27,6 +27,8 @@ def _bin(v: int) -> int:
 class Ds3231(RegisterDevice):
     DEFAULTS = {"temperature_c": 25.0}
 
+    KEEPS = ("base", "base_now", "dow", "regs")   # its battery
+
     def on_reset(self):
         self.base = datetime(2000, 1, 1)
         self.base_now = self.now

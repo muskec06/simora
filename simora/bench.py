@@ -244,6 +244,12 @@ class Bench:
         self.sess.set(part, input, value)
         return {"serial_next_2s": await self.wait_vt(2.0)}
 
+    async def tool_part_fault(self, part: str, mode: str):
+        if not self.sess:
+            return "error: no session running"
+        self.sess.fault(part, mode)
+        return {"serial_next_3s": await self.wait_vt(3.0)}
+
     async def tool_press(self, pin: str = "", part: str = "", bounce_ms: float = 0):
         """Presses a button part by name (its active level, as the user's click does) or, for a pin with no
         part on it, drives the pin low for 0.3 s. A pin that belongs to a button part goes through the part: a

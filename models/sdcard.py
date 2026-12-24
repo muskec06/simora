@@ -31,6 +31,7 @@ def name83(part: str) -> bytes:
 
 class SdCard(RegisterDevice):
     DEFAULTS = {"present": 1.0}
+    KEEPS = ("sec",)
 
     def on_reset(self):
         self.sec = {}           # LBA -> bytearray(512); absent = zeros

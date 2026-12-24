@@ -4,6 +4,7 @@ import queue
 import socket
 import threading
 import time
+from .faults import can_fail, set_fault
 from .livesignal import MAX_PROBES, bounce_steps
 
 
@@ -72,6 +73,9 @@ class LiveInputs:
     # --- inputs (any thread) ---
     def set(self, part: str, name: str, value):   # a number, or text (a card's UID): the model checks it
         self.inputs.put(("set", part, name, value if isinstance(value, str) else float(value)))
+
+    def fault(self, part: str, mode: str):   # simora/faults.py: unplugged, noisy, none
+        self.inputs.put(("fault", part, mode))
 
     def drive(self, pin: str, level: int):
         self.inputs.put(("drive", pin, 1 if level else 0))
@@ -221,6 +225,13 @@ class LiveInputs:
                     r.parts[part].set_input(name, value)
                     self.emit({"t": "input", "vt": round(r.vt, 3), "part": part, "input": name,
                                "value": r.models[part].inputs.get(name, value) if isinstance(value, str) else value})
+                elif kind == "fault":
+                    part, mode = a
+                    if part not in r.parts or part not in r.models or not can_fail(next((p for p in r.board["parts"] if p["name"] == part), {})):
+                        raise KeyError(f"no I2C or SPI part {part!r}")
+                    with r.parts[part].lock:
+                        set_fault(r.models[part], mode)
+                    self.emit({"t": "fault", "vt": round(r.vt, 3), "part": part, "mode": mode})
                 elif kind == "drive":
                     r.engine.drive(a[0], a[1])
                     self.emit({"t": "drive", "vt": round(r.vt, 3), "pin": a[0], "level": a[1]})

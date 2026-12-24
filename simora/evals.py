@@ -263,6 +263,14 @@ class Check:
             now = ", ".join(f"{n} at {s.pos / s.p['steps_per_rev']:.3f} turns ({s.pos} steps, {s.lost} lost)"
                             for n, s in ((n, self.sess._steppers[n]) for n in names))
             return hit is not None, f"{self.what(c['turned'])} should be at {lo}..{hi} turns, {lost_max} lost at most: {now}"
+        if "fault" in c:   # {fault: {model: [...]}, mode: unplugged | noisy | none, then: s}
+            names = self.find(c["fault"])
+            if not names:
+                return False, f"no {self.what(c['fault'])} part"
+            self.mark = len(self.sess.run.uart)
+            self.sess.fault(names[0], c["mode"])
+            await self.wait(c.get("then", 2))
+            return True, f"{names[0]}: {c['mode']}"
         if "toggles" in c:   # {toggles: {type: led}, by: {type: button}}: two presses, two changes
             leds, keys = self.find(c["toggles"]), self.find(c["by"])
             if not leds or not keys:

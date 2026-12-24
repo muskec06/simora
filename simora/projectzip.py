@@ -39,7 +39,7 @@ def platformio_ini(board: str, drivers: list) -> str:
     for line in body.rstrip().splitlines():   # without the base's own driver list and simulator options
         skip = line.startswith(("lib_deps", "build_flags = -DVR_MCUX_GPT_HZ")) or (skip and line.startswith(" "))
         if not skip:
-            keep.append(line)
+            keep.append(line.replace('"sdkconfig.defaults;sdkconfig.net"', "sdkconfig.defaults"))   # a real board has a radio, not QEMU's Ethernet
     libs = ["symlink://${sysenv.VERINO_DIR}"] + [f"symlink://${{sysenv.VERINO_DRIVERS_DIR}}/drivers/{d}" for d in drivers]
     return "\n".join([f"; {BOARDS[board]['label']}, from Simora. Set VERINO_DIR and VERINO_DRIVERS_DIR to your clones of Verino and its drivers.",
                       f"[env:{env}]", *keep, "lib_deps =", *("  " + x for x in libs), "lib_ldf_mode = off",

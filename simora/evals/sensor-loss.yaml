@@ -1,0 +1,76 @@
+title: A sensor whose cable comes loose
+board: esp32c3
+level: medium
+prompt: |
+  Read the room temperature from an I2C sensor and print it as "temp <t>" with one decimal once a second. The
+  sensor sits on a cable that comes loose now and then: while it does not answer, a red LED must be on and no
+  temperature may be printed. When the cable is back, the readings go on by themselves and the LED goes off.
+timeout_s: 1200
+checks:
+  - has: {model: [bme280, bmp280, aht20, sht3x, sht4x]}
+  - set: {model: [bme280, bmp280, aht20, sht3x, sht4x], input: temperature_c, value: 21.5}
+    then: 3
+  - serial: '\btemp 21\.[4-6]\b'
+  - dark: {type: led}
+  - fault: {model: [bme280, bmp280, aht20, sht3x, sht4x]}
+    mode: unplugged
+    then: 1.5
+  - wait: 3
+    mark: true
+  - lit: {type: led}
+  - no_serial: '\btemp -?\d'
+  - fault: {model: [bme280, bmp280, aht20, sht3x, sht4x]}
+    mode: none
+    then: 3
+  - set: {model: [bme280, bmp280, aht20, sht3x, sht4x], input: temperature_c, value: 26.5}
+    then: 3
+  - serial: '\btemp 26\.[4-6]\b'
+  - dark: {type: led}
+reference:
+  parts: [{name: room, model: sht3x, address: 68}, {name: alarm, type: led}]
+  app: |
+    #include <verino.h>
+    #include <sht3x.h>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Sht3x room{i2c, pins::ROOM_ADDR};
+    vr::Pin alarm{pins::ALARM, vr::Output};
+    }  // namespace
+    VR_APP() {
+      bool ready = false;
+      vr::Every every{1000};
+      for (;;) {
+        if (every) {
+          if (!ready) ready = room.begin();
+          const auto m = ready ? room.read() : std::nullopt;
+          ready = m.has_value();
+          alarm.write(!ready);
+          if (m) vr::log::info("temp %.1f", m->temperature_c);
+          else vr::log::warn("sensor lost");
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: nothing says that the sensor is gone.
+broken: |
+  #include <verino.h>
+  #include <sht3x.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Sht3x room{i2c, pins::ROOM_ADDR};
+  vr::Pin alarm{pins::ALARM, vr::Output};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(room)) vr::log::fatal("SHT3x missing");
+    vr::Every every{1000};
+    for (;;) {
+      if (every) {
+        if (auto m = room.read()) vr::log::info("temp %.1f", m->temperature_c);
+      }
+      vr::delay_ms(5);
+    }
+  }

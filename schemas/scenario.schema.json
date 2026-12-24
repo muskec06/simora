@@ -594,6 +594,18 @@
           "const": true,
           "description": "renode: save the emulation to disk, end the engine and load it again in a new one, as a paused live session does; later steps run on the woken engine"
         },
+        "fault": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "enum": [
+              "none",
+              "unplugged",
+              "noisy"
+            ]
+          },
+          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), none (plugged in again, quiet again)"
+        },
         "link": {
           "enum": [
             "up",
@@ -754,6 +766,11 @@
         {
           "required": [
             "send"
+          ]
+        },
+        {
+          "required": [
+            "fault"
           ]
         },
         {

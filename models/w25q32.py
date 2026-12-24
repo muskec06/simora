@@ -23,6 +23,8 @@ ERASE = {0x20: 4096, 0x52: 32768, 0xD8: 65536}
 
 
 class W25q32(RegisterDevice):
+    KEEPS = ("mem",)
+
     def on_reset(self):
         self.mem = {}           # 4 KiB sector number -> bytearray; absent = erased (all FFh)
         self.sr = [0x00, 0x02, 0x60]   # status registers 1..3 at power-up (QE set on -IQ parts: here 02h)

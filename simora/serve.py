@@ -22,6 +22,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
         t = m.get("t")
         if t == "set":
             sess.set(m["part"], m["input"], m["value"])
+        elif t == "fault":
+            sess.fault(m["part"], m["mode"])
         elif t == "drive":
             sess.drive(m["pin"], m["level"])
         elif t == "analog":
