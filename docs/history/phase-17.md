@@ -9,7 +9,7 @@ Actions run 51640309812 (cb77e4c), one job red, fixed in 76b6cda. Report: ../rep
 | [03a-examples](../steps/phase-17/03a-examples.md) | done | 0249e11 |
 | [03b-network](../steps/phase-17/03b-network.md) | done | 357f8af |
 | [03c-drivers](../steps/phase-17/03c-drivers.md) | done | d3047f3 |
-| [04-gate](../steps/phase-17/04-gate.md) | done | HASH |
+| [04-gate](../steps/phase-17/04-gate.md) | done | 7783d1b |
 
 ### phase-17/01-stress — done (5459217)
 - What exists: `simora stress <scenario>` (simora/stress.py `Stress.all()`, `text(res)`; docs/stress.md), spikes/stress (five kinds of app),
