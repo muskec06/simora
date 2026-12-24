@@ -32,9 +32,12 @@ async def one(task: dict, board: str, pool: BuildPool) -> tuple:
             return "fail", f"{type(e).__name__}: {e}"[:300]
         if not r["built"]:   # the transcript does not carry the reason: ask the bench itself
             bench = Bench(Path(tmp) / "again", pool, lambda m: None)
-            said = str((await bench.build_run(board, {"src/app.cpp": t["reference"]["app"]}, t["reference"]["parts"])).get("error"))
+            try:
+                said = str((await bench.build_run(board, {"src/app.cpp": t["reference"]["app"]}, t["reference"]["parts"])).get("error"))
+            except ValueError as e:   # the parts do not fit the board
+                said = str(e)
             await bench.stop_session()
-            return ("fail" if "app.cpp:" in said else "none"), said[:300]
+            return ("fail" if "app.cpp:" in said or said == "None" else "none"), said[:300]
     bad = [c["detail"] for c in r["checks"] if not c["ok"]]
     return ("fail", "; ".join(bad)[:300]) if bad else ("ok", "")
 

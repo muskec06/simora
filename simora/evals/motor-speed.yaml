@@ -54,7 +54,7 @@ reference:
         if (down && !was_down) reverse = !reverse;
         was_down = down;
         const uint32_t mv = knob.read_mv().value_or(0);
-        const uint32_t permille = mv >= 3300 ? 1000 : mv * 1000 / 3300;
+        const uint32_t permille = mv < 160 ? 0 : mv >= 3300 ? 1000 : mv * 1000 / 3300;   // the ESP32's ADC reads 142 mV at 0 V
         in1.write(!reverse);
         in2.write(reverse);
         speed.set_duty_permille(uint16_t(permille));

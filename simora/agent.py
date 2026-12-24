@@ -33,7 +33,8 @@ Verino (C++17, namespace vr, no heap, no exceptions). An app is one file, src/ap
   vr::Pwm pwm{pin, hz};  pwm.set_duty_permille(0..1000)
   vr::Every tick{ms};  if (tick) { ... }   (periodic work without blocking)
   vr::AnalogIn a{pins::POT};  a.read_mv() / a.read_raw() -> std::optional<uint16_t> (mV of 3.3 V, 12-bit raw);
-    a pot reads 0..3300 mV over its turn; an LDR (wired to 3.3 V) reads a higher voltage in brighter light.
+    a pot reads 0..3300 mV over its turn (the first ESP32's ADC reads about 142 mV at 0 V and 3130 mV at 3.3 V: give an
+    end stop a margin); an LDR (wired to 3.3 V) reads a higher voltage in brighter light.
   vr::log::info/warn/error(fmt, ...)  printf-like: %d %u %x %s %c %.Nf only.  vr::millis()
 Declare every Verino object (buses, pins, AnalogIn, Pwm, drivers, servers) at file scope in namespace { }:
   Verino begins them before VR_APP. An object made inside VR_APP needs its own begin() (vr::begin(x) for drivers).

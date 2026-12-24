@@ -114,6 +114,10 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
             if not re.fullmatch(r"[\d\s*+]+", e):
                 raise ValueError(f"pins::{name}: cannot read {e!r} in {src}")
             pid = eval(e)   # digits, * and + only (checked above)
+            if pid in taken and "CAN" not in wanted:   # the example's pin is in use here: the solver picks others
+                taken.clear()
+                taken.update(before)
+                return _solved_bus_pins(board_id, wanted, taken)
             if pid in taken:
                 raise ValueError(f"pins::{name} needs pin {pid}, which {taken[pid]} uses; move that part")
             taken[pid] = f"pins::{name}"

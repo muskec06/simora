@@ -743,3 +743,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - esp-emulator reports the last edges of a slice with the next one, and the pin's level where the grant ended: a 25 kHz PWM looked ended or had a
   false period, so a fan's motor ran up. The level is dropped for pins that toggle in runs, and the next slice decides whether a PWM ended.
 - A Verino example that has a board but not that pin (RS-485 on the ESP32-S3): the solver picks it, as on the boards without an example.
+- An app that must stop a motor at a knob's end needs a margin on the first ESP32: its ADC reads 142 mV at 0 V (the evaluation's own reference
+  app crept on at 9 rpm after the ADC curve was modelled).
