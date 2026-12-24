@@ -745,3 +745,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A Verino example that has a board but not that pin (RS-485 on the ESP32-S3): the solver picks it, as on the boards without an example.
 - An app that must stop a motor at a knob's end needs a margin on the first ESP32: its ADC reads 142 mV at 0 V (the evaluation's own reference
   app crept on at 9 rpm after the ADC curve was modelled).
+- Renode's NVIC keeps SLEEPDEEP over a reset, so after the first STANDBY every WFI stopped SysTick and `vr::delay_ms` hung: a firmware that
+  sleeps twice shows it, one sleep does not. The PWR models clear it in Reset() (docs/upstream/renode-nvic-sleepdeep-reset.md).
+- A PWM duty of 100 % (CCR = ARR + 1) dropped for 40 us each millisecond on some boards: Renode counts to the match with a second timer, which
+  reached it now and then as the period ended. Stm32Timer.cs gives it the largest value for a CCR above ARR.
+- Two pins that can carry the same timer channel (PA0, PA5 and PA15 for TIM2_CH1) are ORed by Renode: a pull-up on one hid the other. Pins now reach
+  the timer by number and only the one in alternate function mode counts.
+- A wait in board time must not end on real time: the first Renode of a computer compiles models for a minute, and a button was pressed before
+  the firmware had started ("0 interrupts for 1 presses", Actions only). `Bench.wait_vt` gives up only when the time stands still.

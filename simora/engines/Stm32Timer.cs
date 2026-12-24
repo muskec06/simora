@@ -14,7 +14,11 @@
 // gated, reset and trigger modes, the update event and its interrupt on the wrap of an externally counted timer,
 // and the counter direction bit. A wrap simply restarts the count at zero.
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Peripherals;
+using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.Timers;
 
@@ -24,24 +28,58 @@ namespace Antmicro.Renode.Peripherals.Timers
     {
         public SimoraStm32Timer(IMachine machine, ulong frequency, uint initialLimit) : base(machine, frequency, initialLimit)
         {
+            max = initialLimit;
+            this.machine = machine;
         }
 
         public new uint ReadDoubleWord(long offset)
         {
-            return base.ReadDoubleWord(offset);
+            return IsCompare(offset) && above[(offset - 0x34) / 4] is uint kept ? kept : base.ReadDoubleWord(offset);
+        }
+
+        public new void Reset()
+        {
+            Array.Clear(above, 0, above.Length);
+            base.Reset();
         }
 
         public new void WriteDoubleWord(long offset, uint value)
         {
-            base.WriteDoubleWord(offset, value);
+            if (IsCompare(offset))
+            {
+                WriteCompare(offset, value);
+            }
+            else
+            {
+                base.WriteDoubleWord(offset, value);
+            }
+            if (offset == 0x2C)   // ARR: a CCR may lie on its other side now
+            {
+                for (var at = 0x34; at <= 0x40; at += 4)
+                {
+                    WriteCompare(at, ReadDoubleWord(at));
+                }
+            }
             if (offset == 0x00 || offset == 0x08 || offset == 0x14)   // CR1, SMCR, EGR
             {
                 ClockFollowsPins();
             }
-            if (offset >= 0x34 && offset <= 0x40 && offset % 4 == 0)   // CCR1..4
+            if (IsCompare(offset))
             {
                 CompareNow((int)(offset - 0x34) / 4);
             }
+        }
+
+        private static bool IsCompare(long offset) => offset >= 0x34 && offset <= 0x40 && offset % 4 == 0;   // CCR1..4
+
+        // A CCR above ARR never matches (a PWM duty of 100 %: ARR + 1). The stock timer runs a second counter to the match, and now and then
+        // it got there just as the period ended: 40 us low every millisecond. So such a CCR goes to it as its largest value.
+        private void WriteCompare(long offset, uint value)
+        {
+            var channel = (offset - 0x34) / 4;
+            var output = (base.ReadDoubleWord(channel < 2 ? 0x18 : 0x1C) >> (int)(channel % 2 * 8) & 3) == 0;
+            above[channel] = output && value > base.ReadDoubleWord(0x2C) ? value : (uint?)null;
+            base.WriteDoubleWord(offset, above[channel] == null ? value : max);
         }
 
         // In the PWM modes the output follows CNT < CCR. The stock timer changes it at the match and at the update only, so a CCR written
@@ -61,6 +99,13 @@ namespace Antmicro.Renode.Peripherals.Timers
         // With a slave mode that counts the pins the internal clock stops; otherwise it runs as CEN says.
         private void ClockFollowsPins()
         {
+            for (var channel = 0; channel < 2; channel++)   // a pin may have been handed to the timer since its last edge
+            {
+                if (HasPins(channel))
+                {
+                    level[channel] = PinLevel(channel);
+                }
+            }
             var cen = (base.ReadDoubleWord(0x00) & 1) != 0;
             var sms = base.ReadDoubleWord(0x08) & 7;
             var external = (sms >= 1 && sms <= 3) || sms == 7;
@@ -74,7 +119,39 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
         }
 
+        // From a pin: 1000 x (channel + 1) + 16 x port + pin (renode.py timer_pins). Of the pins that can carry a channel, the one in alternate
+        // function mode does (MODER; the F1 has no such mode, there all of them count).
         public new void OnGPIO(int number, bool value)
+        {
+            if (number < 1000)
+            {
+                Input(number, value);
+                return;
+            }
+            pins[number] = value;
+            var channel = number / 1000 - 1;
+            var input = (base.ReadDoubleWord(channel < 2 ? 0x18 : 0x1C) >> (channel % 2 * 8) & 3) != 0;
+            if (input || (base.ReadDoubleWord(0x08) & 7) != 0)
+            {
+                Input(channel, PinLevel(channel));
+            }
+        }
+
+        private bool HasPins(int channel) => pins.Keys.Any(n => n / 1000 - 1 == channel);
+
+        private bool PinLevel(int channel) => pins.Any(p => p.Value && p.Key / 1000 - 1 == channel && Selected(p.Key % 1000));
+
+        private bool Selected(int pin)
+        {
+            if (!ports.TryGetValue(pin / 16, out var port))
+            {
+                machine.TryGetByName("sysbus.gpioPort" + (char)('A' + pin / 16), out port);
+                ports[pin / 16] = port;
+            }
+            return !(port is STM32_GPIOPort) || (((STM32_GPIOPort)port).ReadDoubleWord(0) >> (pin % 16 * 2) & 3) == 2;
+        }
+
+        private void Input(int number, bool value)
         {
             if (number < 0 || number > 1)
             {
@@ -167,5 +244,10 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         private readonly bool[] level = new bool[2];
+        private readonly IMachine machine;
+        private readonly Dictionary<int, bool> pins = new Dictionary<int, bool>();
+        private readonly Dictionary<int, IPeripheral> ports = new Dictionary<int, IPeripheral>();
+        private readonly uint max;   // of the counter: 16 or 32 bits
+        private readonly uint?[] above = new uint?[4];
     }
 }

@@ -19,6 +19,7 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.CPU;
+using Antmicro.Renode.Peripherals.IRQControllers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
@@ -35,6 +36,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Reset()
         {
+            foreach(var nvic in machine.GetPeripheralsOfType<NVIC>())   // Renode keeps SCR.SLEEPDEEP over a reset: the next WFI stopped the SysTick
+            {
+                nvic.DeepSleepEnabled = false;
+            }
             if(!resetFromStandby)
             {
                 cr3 = 0;

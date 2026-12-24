@@ -171,12 +171,14 @@ def test_first_builds_run_one_at_a_time_until_one_has_installed_the_tools(tmp_pa
     import threading
     import time
     go, _, _ = _base_pool(tmp_path, monkeypatch)
-    inner, now, most = build.run_logged, [0], [0]
+    inner, now, most = build.run_logged, [0], [0, 1]
 
     def slow(*a, **k):
         now[0] += 1
         most[0] = max(most[0], now[0])
-        time.sleep(0.2)
+        until = time.monotonic() + (0.3 if most[1] == 1 else 5.0)   # side by side: wait for the other one, however busy the computer is
+        while time.monotonic() < until and most[0] < 2:
+            time.sleep(0.01)
         now[0] -= 1
         return inner(*a, **k)
     monkeypatch.setattr(build, "run_logged", slow)
@@ -188,4 +190,5 @@ def test_first_builds_run_one_at_a_time_until_one_has_installed_the_tools(tmp_pa
         [t.join() for t in ts]
         return most[0]
     assert two("a", "b") == 1
+    most[1] = 2
     assert two("c", "d") == 2   # the tools are there: side by side again

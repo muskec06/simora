@@ -1,0 +1,179 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""Every Verino feature on every board of the workbench: python checks/feature_matrix.py [--boards a,b] [--features a,b] [--table docs/features.md].
+
+One small app a feature, built and run as the page does; the lines it prints hold numbers that the check compares with what the inputs give
+(a formula, never a recorded value). Each app has a twin with one line changed, which must not pass. "no" = the board refuses the feature with
+a sentence, before or at the build or in the app's own log; "FAIL" = it runs and is wrong, or stays silent. Needs scripts/env.sh."""
+import argparse, asyncio, json, re, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from simora.appboards import BOARDS  # noqa: E402
+from simora.bench import Bench  # noqa: E402
+from simora.build import BuildPool  # noqa: E402
+from simora.hwcatalog import _pins_module  # noqa: E402
+from simora.serve import _handle_client_message  # noqa: E402
+
+FAN_RPM = 3000   # the fan4 part at full speed (its default), two pulses a turn
+HEAD = '#include <verino.h>\n#include "pins.h"\n'
+
+
+def near(want: float, tolerance: float):
+    """The last "is <number>" lines hold want within tolerance (a fraction, or an absolute number from 1 on)."""
+    def ok(run, msgs) -> str:
+        got = [float(m[1]) for _, line in run.uart if (m := re.search(r"\bis (-?[\d.]+)", line))][-2:]
+        slack = tolerance if tolerance >= 1 else abs(want) * tolerance
+        return "" if got and all(abs(g - want) <= slack for g in got) else f"{got} for {want:g}"
+    return ok
+
+
+def says(text: str):
+    return lambda run, msgs: "" if any(text in line for _, line in run.uart) else f"no line {text!r} (last: {run.uart[-1][1] if run.uart else 'nothing'})"
+
+
+def pwm_hz(want: float):
+    def ok(run, msgs) -> str:
+        got = [m["hz"] for m in msgs if m.get("t") == "pwm"][-1:]
+        return "" if got and abs(got[0] - want) < want / 100 else f"{got} Hz for {want:g}"
+    return ok
+
+
+# name: (app, (twin's old text, new text), parts with the solver's role for each pin, what the user does, virtual seconds, the check)
+FEATURES = {
+    "timer": (HEAD + """volatile uint32_t ticks = 0;
+vr::Timer t{vr::khz(1), [] { ticks = ticks + 1; }};
+VR_APP() { uint32_t last = 0; for (;;) { vr::delay_ms(1000); uint32_t n = ticks; vr::log::info("is %u", unsigned(n - last)); last = n; } }
+""", ("vr::khz(1)", "vr::hz(500)"), [], [], 4.2, near(1000, 0.01)),
+    "pwm set_hz": (HEAD + """vr::Pwm p{pins::P, 1000};
+VR_APP() { p.set_duty_permille(500); vr::delay_ms(500); p.set_hz(2500); p.set_duty_permille(500); for (;;) vr::delay_ms(100); }
+""", ("p.set_hz(2500);", ""), [{"name": "p", "type": "fan", "roles": {"pin": "pwm"}}], [], 2.0, pwm_hz(2500)),
+    "counter": (HEAD + """vr::Pwm full{pins::FAN_PWM, 25000};
+vr::Counter c{pins::FAN_TACH, vr::Counter::Edge::Falling};
+VR_APP() { full.set_duty_permille(1000); uint32_t last = 0; for (;;) { vr::delay_ms(1000); uint32_t n = c.count(); vr::log::info("is %u", unsigned(n - last)); last = n; } }
+""", ("full.set_duty_permille(1000)", "full.set_duty_permille(500)"), [{"name": "fan", "type": "fan4", "roles": {"pwm": "pwm", "tach": "counter"}}], [], 12.0, near(FAN_RPM * 2 / 60, 3)),
+    "encoder": (HEAD + """vr::Encoder e{pins::KNOB_A, pins::KNOB_B};
+VR_APP() { for (;;) { vr::delay_ms(200); vr::log::info("is %d", int(e.position())); } }
+""", ("e.position()", "e.position() / 2"), [{"name": "knob", "type": "encoder", "roles": {"a": "encoder_a", "b": "encoder_b"}}],
+                [{"t": "part", "name": "knob", "input": "turn", "value": 5}], 2.0, near(20, 1)),   # four counts a detent
+    "analog stream": (HEAD + """vr::AnalogStream s{pins::POT, vr::khz(20)};
+VR_APP() { vr::Every report{1000}; uint32_t n = 0; uint16_t buf[64]; for (;;) { size_t k = s.read(buf, 64); n += k; if (!k) vr::delay_ms(1);
+  if (report) { vr::log::info("is %u", unsigned(n)); n = 0; } } }
+""", ("vr::khz(20)", "vr::khz(25)"), [{"name": "pot", "type": "pot"}], [], 4.2, near(20000, 0.02)),
+    "settings": (HEAD + """#include <verino_settings.h>
+#include <verino_watchdog.h>
+vr::Settings cfg{"app"};
+VR_APP() { uint32_t boots = cfg.get<uint32_t>("boots").value_or(0) + 1; cfg.set("boots", boots); vr::log::info("boot %u", unsigned(boots)); vr::delay_ms(100);
+  if (boots < 3) vr::restart();
+  for (;;) vr::delay_ms(100); }
+""", ('cfg.set("boots", boots);', ""), [], [], 4.0, says("boot 3")),
+    "watchdog": (HEAD + """#include <verino_watchdog.h>
+VR_APP() { vr::log::info("start after %s", vr::reset_name(vr::reset_reason())); if (vr::reset_reason() == vr::Reset::Watchdog) for (;;) vr::delay_ms(100);
+  vr::watchdog::begin(1000); for (int i = 0; i < 3; ++i) { vr::delay_ms(600); vr::watchdog::feed(); } vr::log::info("hang"); for (;;) { vr::delay_ms(10); } }
+""", ("vr::delay_ms(10); }", "vr::delay_ms(10); vr::watchdog::feed(); }"), [], [], 5.0, says("start after watchdog")),
+    "light sleep": (HEAD + """#include <verino_sleep.h>
+VR_APP() { for (;;) { uint32_t t = vr::millis(); vr::sleep::light(500); vr::log::info("is %u", unsigned(vr::millis() - t)); vr::delay_ms(50); } }
+""", ("light(500)", "light(300)"), [], [], 3.0, near(500, 0.05)),
+    "deep sleep": (HEAD + """#include <verino_settings.h>
+#include <verino_sleep.h>
+vr::Settings cfg{"app"};   // not VR_KEEP: some chips keep no memory in their deepest sleep
+VR_APP() { uint32_t n = cfg.get<uint32_t>("n").value_or(0) + 1; cfg.set("n", n); vr::log::info("start %u", unsigned(n)); vr::delay_ms(50);
+  if (n < 3) vr::sleep::deep(500);
+  for (;;) vr::delay_ms(100); }
+""", ("vr::sleep::deep(500)", "vr::sleep::light(500)"), [], [], 4.0, says("start 3")),
+}
+
+
+def parts_of(board: str, spec: list) -> list:
+    """The parts, with pins of the roles the feature needs (a timer's inputs), from Verino's solver."""
+    mod, out = _pins_module(), []
+    for p in spec:
+        p = dict(p)
+        if roles := p.pop("roles", None):
+            try:
+                got = {a.name: a for a in mod.solve(mod.load_board(BOARDS[board]["verino"]), [{"name": k, "role": r} for k, r in roles.items()], wifi=False)}
+            except SystemExit as e:
+                raise ValueError(str(e)) from None
+            names = {k: pin_name(board, a) for k, a in got.items()}
+            p.update({"pin": names["pin"]} if "pin" in names else {"pins": names})
+        out.append(p)
+    return out
+
+
+def pin_name(board: str, a) -> str:
+    env, n = BOARDS[board]["env"], a.gpio
+    if env.startswith("nrf"):
+        return f"P{n // 32}.{n % 32:02d}"
+    if env.startswith("mimxrt"):
+        return f"GPIO{n // 32 + 1}_IO{n % 32:02d}"
+    return f"GPIO{n}" if BOARDS[board]["board"]["engine"] != "renode" else f"P{chr(65 + n // 16)}{n % 16}"
+
+
+async def attempt(board: str, app: str, parts: list, do: list, seconds: float, check, pool: BuildPool) -> tuple:
+    """("ok" | "no" | "FAIL", why)"""
+    msgs = []
+    with tempfile.TemporaryDirectory(prefix="simora-feature-") as tmp:
+        bench = Bench(Path(tmp), pool, msgs.append)
+        try:
+            r = await bench.build_run(board, {"src/app.cpp": app}, parts)
+            if not r["ok"]:
+                text = " ".join(map(str, r.get("errors") or [])) or str(r.get("error"))
+                told = re.search(r"static assertion failed: (vr::.*)|error: #error (.*)", text)
+                return ("no", (told[1] or told[2])[:200]) if told else ("no", text[:200]) if not r.get("errors") else ("FAIL", text[:300])
+            await bench.wait_vt(1.0)
+            for m in do:
+                _handle_client_message(bench.sess, json.dumps(m))
+            await bench.wait_vt(seconds)
+            why = check(bench.sess.run, msgs) or str(bench.sess.error or "")
+            refused = next((line for _, line in bench.sess.run.uart if re.match(r"\[[EF]\]", line)), "")
+            return ("ok", "") if not why else ("no", refused[:200]) if refused else ("FAIL", why[:300])
+        except ValueError as e:
+            return "no", str(e)[:200]
+        finally:
+            await bench.stop_session()
+
+
+def table(result: dict) -> str:
+    names = list(FEATURES)
+    rows = [f"| {BOARDS[b]['label']} | " + " | ".join({"ok": "yes", "no": "no"}.get(result[b][f][0], "**fails**") for f in names) + " |" for b in sorted(result)]
+    whys = sorted({f"- {f}: {result[b][f][1]}" for b in result for f in names if result[b][f][0] == "no"})
+    return "\n".join(["# Verino's features checked on every board in the simulator", "",
+                      "Written by `python3 checks/feature_matrix.py --table docs/features.md`; do not edit. Each app's numbers are compared with a formula, and its",
+                      "twin must fail. Nothing here was compared with real hardware.", "",
+                      "| Board | " + " | ".join(names) + " |", "|---" * (len(names) + 1) + "|", *rows, "", "Refused, with these words:", "", *whys, ""])
+
+
+async def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--boards", default=",".join(BOARDS))
+    ap.add_argument("--features", default=",".join(FEATURES))
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--table", type=Path, help="write docs/features.md (only with every board and feature)")
+    a = ap.parse_args()
+    pool, gate, result, t0 = BuildPool(), asyncio.Semaphore(a.jobs), {}, time.time()
+
+    async def one(board, name):
+        app, (old, new), spec, do, seconds, check = FEATURES[name]
+        assert app.count(old) == 1, f"{name}: the twin's text is not there once"
+        async with gate:
+            try:
+                parts = parts_of(board, spec)
+                how, why = await attempt(board, app, parts, do, seconds, check, pool)
+                if how == "ok" and (await attempt(board, app.replace(old, new), parts, do, seconds, check, pool))[0] == "ok":
+                    how, why = "FAIL", "the twin passes too"
+            except ValueError as e:
+                how, why = "no", str(e)[:200]
+            except Exception as e:   # the rest goes on
+                how, why = "FAIL", f"{type(e).__name__}: {e}"[:300]
+        result.setdefault(board, {})[name] = (how, why)
+        print(f"{how:4} {board} {name.replace(' ', '-')} ({time.time() - t0:.0f} s)" + (f"\n       {why}" if why else ""), flush=True)
+    await asyncio.gather(*(one(b, f) for b in a.boards.split(",") for f in a.features.split(",")))
+    if a.table:
+        a.table.write_text(table(result))
+    n = {h: sum(v[0] == h for b in result.values() for v in b.values()) for h in ("ok", "no", "FAIL")}
+    print(f"features: {n['ok']} ok, {n['FAIL']} failed, {n['no']} refused")
+    return 1 if n["FAIL"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

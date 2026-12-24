@@ -84,15 +84,20 @@ class Bench:
             self.thread.start()
             return {"ok": True, "build_seconds": r["seconds"], "size": r["size"]}
 
+    START_LIMIT_S, STALL_LIMIT_S = 180.0, 20.0   # real seconds without progress; the first Renode on a computer compiles the models first
+
     async def wait_vt(self, seconds: float):
         """Waits until the session's firmware has run `seconds` more (or ended); returns its new UART lines."""
         if not self.sess:
             return []
         r = self.sess.run
         n0, deadline = len(r.uart), r.vt + seconds
-        for _ in range(int(seconds * 40) + 200):
-            if r.vt >= deadline or not self.thread.is_alive():
-                break
+        seen, moved = r.vt, time.monotonic()
+        while r.vt < deadline and self.thread.is_alive():
+            if r.vt != seen:
+                seen, moved = r.vt, time.monotonic()
+            elif time.monotonic() - moved > (self.START_LIMIT_S if r.vt == 0 else self.STALL_LIMIT_S):
+                break   # not a slow computer: the time stands still (paused, or stuck)
             await asyncio.sleep(0.05)
         return [line for _, line in r.uart[n0:]]
 

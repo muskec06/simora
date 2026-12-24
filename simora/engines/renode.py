@@ -108,6 +108,21 @@ def keep_exti(repl: str) -> str:
     return "\n".join(out)
 
 
+def timer_pins(repl: str) -> str:
+    """Pin links to the inputs of a SimoraStm32Timer, each with its own number: 1000 x (channel + 1) + 16 x port + pin. With one number for
+    all pins of a channel Renode joins them with OR, and a pull-up on PA0 held TIM2's channel 1 high for a counter on PA5; the timer
+    itself follows the pin that is in alternate function mode, as the chip does."""
+    ours, out, port = set(re.findall(r"^(timer\d+): Timers\.SimoraStm32Timer @", repl, re.M)), [], None
+    for ln in repl.split("\n"):
+        if ln[:1].strip():
+            m = re.match(r"gpioPort([A-K]):", ln)
+            port = ord(m[1]) - 65 if m else None
+        elif port is not None and (m := re.match(r"\s+(\d+) ->", ln)):
+            ln = re.sub(r"\b(timer\d+)@0?([0-3])\b", lambda t, at=16 * port + int(m[1]): f"{t[1]}@{1000 * (int(t[2]) + 1) + at}" if t[1] in ours else t[0], ln)
+        out.append(ln)
+    return "\n".join(out)
+
+
 def compile_models(exe: str) -> bool:
     """Every C# model into Renode's compiler cache (21 s the first time, 4 s after that). Two Renodes that compile the same new
     model at once keep different assemblies and only one is cached; a snapshot of the other never loads ("incompatible").
@@ -294,7 +309,7 @@ class Renode:
                        "f1": (STM32F1_RCC, STM32F1_AFIO, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "g4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
-                       "f7": (STM32F4_DMA, STM32_I2C_V2, STM32F4_ADC)}[family]:
+                       "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC)}[family]:
                 if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
@@ -303,7 +318,7 @@ class Renode:
             self._include(STM32_I2C_V2)  # and v2 units SimoraStm32I2cV2
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
-            platform.write_text(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board))
+            platform.write_text(timer_pins(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board)))
             self.adc = family in ("f4", "f1", "l4", "g0", "g4", "c0")
             self.family = family
         elif name in HAND_FILES or name == "nrf52840.repl" or "imxrt" in name or board.get("timer_hz") or board.get("systick_hz"):
@@ -316,7 +331,7 @@ class Renode:
             text = uart_clock(platform_copy(text, name, board), board)
             if "Timers.STM32_Timer @" in text:   # Simora's timer here too: a duty of 0 takes the output down at once
                 self._include(STM32_TIMER)
-                text = text.replace("Timers.STM32_Timer @", "Timers.SimoraStm32Timer @")
+                text = timer_pins(text.replace("Timers.STM32_Timer @", "Timers.SimoraStm32Timer @"))
             platform = out / name
             platform.write_text(text)
         if "imxrt" in name:
@@ -376,7 +391,7 @@ class Renode:
             (out / "imxrt-pit.repl").write_text(f"\npit: Timers.SimoraImxrtPit @ sysbus 0x40084000\n    frequency: {pit_hz}\n"
                                                 "    IRQ -> nvic@122\n")
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-pit.repl'}")
-        if family and family != "f7":   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs); not on F7 yet
+        if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
         if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
@@ -1007,6 +1022,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
         text += ("\nadc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
                  f"    TimerHz: {int(board.get('timer_hz') or 108000000)}\n"
+                 "\niwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n"   # RM0410: LSI 32 kHz, CSR as on the F4
                  "\nfactory: Memory.MappedMemory @ sysbus 0x1FF00000\n    size: 0x10000\n")   # system memory with the calibration words
     if name in ("stm32f4.repl", "stm32f103.repl"):   # Simora's I2C v1 master: byte-wise reads, read-address NACK
         text = text.replace("I2C.STM32F1_I2C @", "I2C.SimoraStm32I2c @")

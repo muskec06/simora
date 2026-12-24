@@ -376,3 +376,44 @@ def test_the_timers_of_every_stm32_board_have_their_clock():
     for name, b in BOARDS.items():
         if "stm32" in b["board"].get("platform", ""):
             assert b["board"]["systick_hz"] in (b["board"]["timer_hz"], b["board"]["timer_hz_apb2"] if "timer_hz_apb2" in b["board"] else 0), name
+
+
+def test_a_wait_in_board_time_outlasts_a_slow_computer_but_not_a_stopped_clock():
+    import asyncio
+    import threading
+    import time
+    from types import SimpleNamespace
+    from simora.app import Bench
+    run, stop = SimpleNamespace(vt=0.0, uart=[]), threading.Event()
+
+    def slow():   # stands still for a while (models compile), then runs, then stops for good
+        time.sleep(0.4)
+        while run.vt < 0.5 and not stop.is_set():
+            run.vt = round(run.vt + 0.1, 3)
+            time.sleep(0.05)
+        stop.wait(10)
+    b = object.__new__(Bench)
+    b.sess, b.thread, b.STALL_LIMIT_S, b.START_LIMIT_S = SimpleNamespace(run=run), threading.Thread(target=slow, daemon=True), 0.3, 5.0
+    b.thread.start()
+    asyncio.run(b.wait_vt(0.4))
+    assert run.vt >= 0.4
+    t0 = time.monotonic()
+    asyncio.run(b.wait_vt(1.0))   # never reached
+    stop.set()
+    assert run.vt < 1.0 and time.monotonic() - t0 < 5
+
+
+def test_what_the_simulator_would_leave_silent_is_refused_before_the_build():
+    from simora.appsession import check_engine
+    from simora.app import resolve_parts
+    for board, other, app in (("xiao_esp32s3", "esp32", "vr::sleep::light(500);"), ("esp32", "esp32s3", "vr::AnalogStream s{pins::POT, vr::khz(20)};")):
+        with pytest.raises(ValueError, match="not simulated on the ESP32"):
+            check_engine(board, {"src/app.cpp": app}, resolve_parts(board, []))
+        check_engine(other, {"src/app.cpp": app}, resolve_parts(other, []))
+
+
+def test_each_pin_reaches_a_timer_channel_by_its_own_number():
+    from simora.engines.renode import timer_pins
+    repl = "timer2: Timers.SimoraStm32Timer @ sysbus 0x40000000\ntimer9: Timers.STM32_Timer @ sysbus 0x40014000\ngpioPortA:\n    0 -> timer2@00 | exti@0\n    5 -> timer2@0\ngpioPortB:\n    3 -> timer2@01 | timer9@01\n"
+    out = timer_pins(repl)
+    assert "0 -> timer2@1000 | exti@0" in out and "5 -> timer2@1005" in out and "3 -> timer2@2019 | timer9@01" in out
