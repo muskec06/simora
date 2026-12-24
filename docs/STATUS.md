@@ -36,7 +36,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
 | [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
 | [03a-examples](steps/phase-17/03a-examples.md) | done | 0249e11 |
-| [03b-network](steps/phase-17/03b-network.md) | done | HASH |
+| [03b-network](steps/phase-17/03b-network.md) | done | 357f8af |
 | [04-gate](steps/phase-17/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
@@ -75,7 +75,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-17/03a-examples and 03b-network — done (HASH)
+### phase-17/03a-examples and 03b-network — done (357f8af)
 - What exists: checks/example_stress.py → docs/example-faults.md, also in the job "first-use (stress)"; stress counts the device's MQTT messages and its
   web server's answers (`_ask`) and sees a restart by `engine.resets()` (Renode) or the ROM's first line (ESP32).
 - Verino b703553 (docs/changes/0030): a W5500 that lost its cable, wires or power comes back; its examples and ours no longer stop at power-up.
