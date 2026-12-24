@@ -42,8 +42,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-faults](steps/phase-16/01-faults.md) | done | 7b168dc |
 | [02-workbench](steps/phase-16/02-workbench.md) | done | 7b168dc |
-| [03-drivers](steps/phase-16/03-drivers.md) | done | HASH |
-| [04-power-cut](steps/phase-16/04-power-cut.md) | done | HASH |
+| [03-drivers](steps/phase-16/03-drivers.md) | done | 4721c0f |
+| [04-power-cut](steps/phase-16/04-power-cut.md) | done | 4721c0f |
 | [05-gate](steps/phase-16/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -82,7 +82,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-16/03-drivers and 04-power-cut — done (HASH)
+### phase-16/03-drivers and 04-power-cut — done (4721c0f)
 - What exists: checks/driver_faults.py → docs/driver-faults.md (31 drivers in one firmware, spikes/driver-faults); step `power: cycle`
   (`Run.power_cycle()`, `engine.cut_power(path)`, `kept=`); spikes/power-cut on 8 boards and all three engines, each with its twin.
 - verino-drivers ecfd947: no value before the first sample, set up again after an error; before, six of 31 gave made-up values in the run.
