@@ -97,6 +97,8 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
     wanted = [n for n in BUS_PIN_NAMES if re.search(rf"\bpins::{n}\b", app)]
     if not wanted:
         return []
+    if "CAN" in wanted and (why := no_can(board_id)):
+        raise ValueError(why)
     root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
     if not folder:
         return _solved_bus_pins(board_id, wanted, taken)

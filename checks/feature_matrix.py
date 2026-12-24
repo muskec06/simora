@@ -124,7 +124,7 @@ async def attempt(board: str, app: str, parts: list, do: list, seconds: float, c
             r = await bench.build_run(board, {"src/app.cpp": app}, parts)
             if not r["ok"]:
                 text = " ".join(map(str, r.get("errors") or [])) or str(r.get("error"))
-                told = re.search(r'static assertion failed: (vr::.*)|error: #error "?([^"|]*)', text)
+                told = re.search(r'static assertion failed: (vr::.*)|#error "?([^"|]*)', text)
                 return ("no", (told[1] or told[2])[:200]) if told else ("no", text[:200]) if not r.get("errors") else ("FAIL", text[:300])
             await bench.wait_vt(1.0)
             for m in do:
