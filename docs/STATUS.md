@@ -35,7 +35,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
 | [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
-| [03a-examples](steps/phase-17/03a-examples.md) | done | HASH |
+| [03a-examples](steps/phase-17/03a-examples.md) | done | 0249e11 |
 | [03b-network](steps/phase-17/03b-network.md) | active |  |
 | [04-gate](steps/phase-17/04-gate.md) | pending |  |
 
