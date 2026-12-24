@@ -344,6 +344,13 @@
         ]
       }
     },
+    "ram": {
+      "enum": [
+        "random",
+        "zero"
+      ],
+      "description": "what RAM holds after power-up on Renode boards: random (default: the same meaningless content in every run) or zero"
+    },
     "lenient": {
       "type": "boolean",
       "description": "models skip their datasheet timing (conversion times, busy periods) and buses work without their pins and clock set up; default false: strict, as the parts behave on a board"

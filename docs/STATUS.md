@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-19/02-verino-wrap](steps/phase-19/02-verino-wrap.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-19/04-gate](steps/phase-19/04-gate.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-18-phase-end.md
 
 ## Phases
@@ -36,9 +36,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-clock-wrap](steps/phase-19/01-clock-wrap.md) | done | ff4852d |
-| [02-verino-wrap](steps/phase-19/02-verino-wrap.md) | active |  |
-| [03-random-ram](steps/phase-19/03-random-ram.md) | pending |  |
-| [04-gate](steps/phase-19/04-gate.md) | pending |  |
+| [02-verino-wrap](steps/phase-19/02-verino-wrap.md) | done | HASH |
+| [03-random-ram](steps/phase-19/03-random-ram.md) | done | HASH |
+| [04-gate](steps/phase-19/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
 
@@ -76,6 +76,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-19/02-verino-wrap and 03-random-ram — done (HASH)
+- Verino d4dca9d: the wall clock fell back by 49.7 days without a sync (now src/backends/wall_clock.h, native test); DHCP leases over 40 days are renewed.
+  Every other comparison of times in Verino and verino-drivers is a difference already.
+- Checked with SIMORA_CLOCK: 64 pairs of examples, 127 of driver spikes; rfid, i2c-air and i2c-vl53l0x see the gate.
+- What exists: simora/engines/RamFill.cs, on by default on Renode boards (`board: {ram: zero}` turns it off), spikes/cold-start with twins.
+- Rule: a variable in RAM without a start value is random after power-up; Verino clears its own `VR_KEEP`.
+- Next step will use: a full Actions run, the first with random RAM. Run: `bash scripts/scenarios.sh cold-start`
+
 ### phase-19/01-clock-wrap — done (ff4852d)
 - What exists: scenario key `clock: {millis_turns_in: 3s}` (runutil.py `clock_ms`, `Renode.set_clock(firmware, ms)`, simora/elfsym.py `symbols(path, names)`), spikes/long-run
   with twins on the BlackPill, nRF52840 and i.MX RT1064; `SIMORA_CLOCK=2s` gives every scenario of a run that key.
@@ -88,12 +96,3 @@ States: pending · partial · done · skipped · deferred
   clocks passes. "Wires: Holds bus" in the workbench (state.js `faultRow`), a second click holds it again; `checks/web_page.py … wires`.
 - Measured: the BlackPill app of spikes/stress built with Verino before 0031 is "lost" in this trial, with 0031 "ok".
 - Next step will use: a full Actions run (04-gate). Run: `python3 -m simora stress spikes/stress/sim/scenario-blackpill.yaml`
-
-### phase-18/01-stuck-bus and 02-recovery (a and b) — done (eeb9ed5)
-- What exists: `fault: {<part>: stuck}` on all ten boards of Renode: simora/engines/I2cHold.cs (`Hold`, `HoldPins`, `Release`), `BusHeld`/`StopSeen` in the I2C models,
-  `Renode.hold_bus(bus, on)`, simora/faults.py `fail(run, part, mode)` (scenarios, live sessions and stress all go through it).
-- Verino docs/changes/0031: vr::I2c sends up to nine clocks and a STOP and repeats the transfer; the application sees no error.
-- Lesson: Renode's GPIO port reads an open-drain output back as written, whatever holds the line (docs/lessons.md).
-- ESP32 family: refused with a message; ESP-IDF frees the bus itself (docs/limits.md).
-- Next step will use: `fail(run, part, "stuck")` in simora/stress.py.
-- Run: `bash scripts/scenarios.sh faults`

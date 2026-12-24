@@ -1,0 +1,17 @@
+# Must fail: the app trusts a counter in RAM that nobody has set; after power-up it holds anything. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-cold-start
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 10s
+steps:
+  - at: 0
+    drive: {P0.04: 1}
+  - expect: {uart: 'BOOT 1$', within: 1s}
+  - expect: {uart: 'BOOT 2$', within: 1s}
+  - expect: {uart: 'BOOT 3$', within: 1s}
+  - expect: {uart: 'RUN', within: 1s}
+  - power: cycle
+  - expect: {uart: 'BOOT 1$', within: 1s}

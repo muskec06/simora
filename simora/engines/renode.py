@@ -75,6 +75,7 @@ STM32_FDCAN = Path(__file__).with_name("Stm32Fdcan.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 PIN_PARTS = Path(__file__).with_name("PinParts.cs")
+RAM_FILL = Path(__file__).with_name("RamFill.cs")
 I2C_HOLD = Path(__file__).with_name("I2cHold.cs")
 
 
@@ -493,6 +494,10 @@ class Renode:
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
             needs(p["bus"], f"sysbus.{p['bus']}.tzp_{p['name']}")
         firmware, vectors = flash_image(firmware, out) if "imxrt" in name else (firmware, None)
+        if board.get("ram") != "zero":   # a chip's RAM after power-up means nothing (RamFill.cs)
+            self._include(RAM_FILL)
+            self.cmd('machine LoadPlatformDescriptionFromString "ramFill: Miscellaneous.SimoraRamFill @ sysbus 0xDFF70000"')
+            self.cmd(f"sysbus.ramFill Fill {2 if kept else 1}")
         self.cmd(f"sysbus LoadELF @{firmware}")
         if vectors is not None:
             self.cmd(f"cpu VectorTableOffset {vectors:#x}")

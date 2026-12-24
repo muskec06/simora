@@ -808,3 +808,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - STM32: BUSY rises with SDA low and stays until a STOP or PE = 0. HAL waits 25 ms for it and then only returns HAL_BUSY, for ever.
 - PlatformIO keeps `verino.pio-link` with the path of the worktree that built the native tests first (~/.cache/verino/tests-native): in another worktree set
   PLATFORMIO_LIBDEPS_DIR and PLATFORMIO_BUILD_DIR, or it tests the other copy.
+
+## RAM and the clock at power-up on Renode (2026-12-24, phase 19)
+- RAM is zero in a new machine: an app that trusts a variable nobody set looks right. RamFill.cs fills it before LoadELF.
+- Orphan sections (`.noinit`) land where the linker likes; Verino's nRF52840 start-up clears `.noinit` after power-up on purpose (VR_KEEP).
+- A counter written by a CPU hook on main() is safe: no wait is running yet. Written in the middle of a run it ends the waits that are.
+- Host ports from bind(0) lie in the range of outgoing connections: another program can take one before the engine opens it (runutil.py `free_port`).
