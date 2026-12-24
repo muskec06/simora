@@ -3,7 +3,7 @@
 ## Summary
 A part that is cut off in the middle of a read holds the I2C bus until the power goes, and Verino had no way out. Scenarios, `simora stress` and the
 workbench can now show it on the ten kinds of chip that Renode runs, and vr::I2c frees the bus by itself: the app does not even see an error.
-The full run had one red job of 25: a twin on the ESP32-S3 did not start, in the simulator's own set-up. It passed three times locally; the likely cause is fixed.
+The full run had one red job of 25: a twin on the ESP32-S3 did not start, in the simulator's own set-up. It passed when the job ran again; the likely cause is fixed.
 
 ## Finished steps (since the last report)
 | Step | Commit | One sentence |
@@ -17,7 +17,7 @@ The full run had one red job of 25: a twin on the ESP32-S3 did not start, in the
 | Metric | Value | Previous (phase 17 end) |
 | --- | --- | --- |
 | Unit tests | 744 passed, 6 skipped | 731 passed |
-| Scenarios and twins that behave as they must | 675 of 676 pairs in the run (66e484c) | 664 of 664 |
+| Scenarios and twins that behave as they must | 676 of 676 pairs (66e484c), one of them in the second attempt | 664 of 664 |
 | Part tasks | 495 of 495, 5 not offered | 494 of 500 |
 | Verino features on 23 boards / pin checks | 267 yes, 9 refused / 1759 of 1759 | the same |
 | `simora stress`, five kinds of app / workbench examples | 20 of 20 / 16 of 16 | the same |

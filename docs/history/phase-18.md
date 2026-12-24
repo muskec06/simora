@@ -1,6 +1,6 @@
 # Phase 18 — A stuck I2C bus
 
-Actions run 51664685910 (66e484c): 24 of 25 jobs green at first, one twin did not start (a port taken between choice and use, fixed in ff4852d). Report: ../reports/2026-12-24-phase-18-phase-end.md
+Actions run 51664685910 (66e484c): 24 of 25 jobs green at first, all green when the red one ran again; a twin had not started (probably a port taken between choice and use, fixed in ff4852d). Report: ../reports/2026-12-24-phase-18-phase-end.md
 
 | Step | State | Commit |
 | --- | --- | --- |
