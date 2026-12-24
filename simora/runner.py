@@ -14,7 +14,7 @@ from .check import FORMAT, check
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
 from .engines.renode import EngineError
-from .faults import set_fault
+from .faults import fail
 from .i2cmux import ChildPart
 from .devicehttp import DeviceRequests, _http_complete, _http_parts, _ws_session  # noqa: F401 (used by live, app, tests)
 from .runexpect import Expectations
@@ -105,6 +105,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         for name, m in self.models.items():
             with self.parts[name].lock:
                 m.power_cycle()
+                if getattr(m, "fault", "") == "stuck":   # a part without power holds nothing
+                    m.fault = "none"
                 if hasattr(self.parts[name], "driven_high"):   # an SPI part: nothing selects it yet
                     self.parts[name].driven_high = self.parts[name].selected = False
         self._boots += 1
@@ -274,8 +276,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3), wall_s=round(time.time() - t0, 2))
             if "fault" in st:
                 for part, mode in st["fault"].items():
-                    with self.parts[part].lock:
-                        set_fault(self.models[part], mode)
+                    fail(self, part, mode)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "link" in st:
                 eth = [n for n, m in self.models.items() if hasattr(m, "attach_network")]

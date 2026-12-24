@@ -96,5 +96,30 @@ def test_each_kind_of_app(app, result, kind):
     assert text(res).splitlines()[-1].startswith(result)
 
 
+@pytest.mark.parametrize("engine, frees, result", [("renode", True, "ok"), ("renode", False, "lost"), ("qemu", False, None)])
+def test_a_held_bus_must_be_freed_by_the_app(engine, frees, result):
+    """One trial for each I2C bus; the part never lets go by itself, so an app that only waits has lost it."""
+    def app(r, n):
+        if frees and r.held:
+            r.held = False
+        return ["APP up"] if n == 0 else ["bus error"] if r.held else good(r, n)
+
+    class Board(FakeRun):
+        def __init__(self):
+            self.held, self.engine = False, self
+            super().__init__(app)
+            self.models["wall"], self.parts["wall"] = load("sht4x"), self.parts["room"]
+            self.board = {"engine": engine, "parts": [{"name": n, "bus": "i2c1"} for n in ("room", "wall")]}
+
+        def hold_bus(self, bus, on):
+            self.held = on
+
+        def resets(self):
+            return 0
+    res = Stress(Board(), window=4).all()
+    assert [t["result"] for t in res["trials"] if "holds" in t["what"]] == ([result] if result else []), text(res)
+    assert not result or any(t["what"] == "room holds i2c1" for t in res["trials"])
+
+
 def test_a_shape_has_no_numbers():
     assert shape("TEMP -3.25 C at 0x4F") == "TEMP # C at #"

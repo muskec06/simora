@@ -33,6 +33,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         public long Size { get { return 0x400; } }
         public GPIO EventInterrupt { get; private set; }
         public GPIO ErrorInterrupt { get; private set; }
+        public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
 
         public uint ReadDoubleWord(long offset)
         {
@@ -87,6 +88,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             cr1 = cr2 = oar1 = oar2 = ccr = fltr = 0;
             trise = 2;
             errors = 0;
+            stuck = false;
             ResetTransfer();
             UpdateIrq();
         }
@@ -104,6 +106,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             cr1 = value & ~(Start | Stop);
             if((cr1 & Pe) == 0)
             {
+                stuck = false;
                 Finish();                                 // PE off: the peripheral lets go of the bus
                 return;
             }
@@ -119,8 +122,26 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
+        // I2cHold.cs: SDA rose while SCL was high, which is a STOP.
+        public void StopSeen()
+        {
+            stuck = false;
+        }
+
+        // BUSY rises with SDA low and falls with a STOP, which a held bus does not get, or with PE off.
+        private bool Stuck()
+        {
+            stuck |= !master && (cr1 & Pe) != 0 && BusHeld != null && BusHeld();
+            return stuck;
+        }
+
         private void GenerateStart()
         {
+            if(Stuck())
+            {
+                cr1 |= Start;                             // the unit waits for a free bus: no SB
+                return;
+            }
             Flush();                                      // a repeated START ends the write before it
             stopPending = false;
             sb = true;
@@ -277,6 +298,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             uint s = 0;
             if(master) s |= 1u << 0 | 1u << 1;                       // MSL, BUSY
+            else if(Stuck()) s |= 1u << 1;
             if(master && target != null && !reading && (addr || addressed)) s |= 1u << 2;   // TRA
             return s;
         }
@@ -324,7 +346,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const uint Af = 1u << 10;
 
         private uint cr1, cr2, oar1, oar2, ccr, trise, fltr, errors;
-        private bool master, sb, addr, addressed, reading, last, posNack, written, stopPending;
+        private bool stuck, master, sb, addr, addressed, reading, last, posNack, written, stopPending;
         private byte? dr, shift;
         private II2CPeripheral target;
         private readonly List<byte> pending = new List<byte>();

@@ -31,6 +31,19 @@ def import_pads(src: Path) -> dict:
     return dict(sorted(out.items()))
 
 
+PORTS = {"AD_B0": (1, 0), "AD_B1": (1, 16), "B0": (2, 0), "B1": (2, 16), "EMC": (4, 0), "SD_B0": (3, 12), "SD_B1": (3, 0)}   # ALT5, manual 10.1.1
+
+
+def pads(signal: str) -> list:
+    """[mux register, its value for the signal, GPIO port, pin] for each pad that carries it (lpi2c1_sda)."""
+    out = []
+    for pad, mux, mode, *_ in json.loads(DATA.read_text()).get(signal, []):
+        group, n = pad.removeprefix("GPIO_").rsplit("_", 1)
+        port, first = PORTS[group]
+        out.append((mux, mode, port, first + int(n)))
+    return out
+
+
 def bus_needs(bus: str) -> str:
     """The needs of `bus` (lpi2c1, lpspi1) in the format of ChipSetup.cs; "" for any other bus."""
     kind, unit = bus[:5], int(bus[5:] or 0) if bus[5:].isdigit() else 0

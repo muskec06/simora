@@ -504,6 +504,9 @@ class Qemu:
         if b"not found" in buf or b"Error" in buf:
             raise EngineError("set_link failed: " + buf.decode(errors="replace")[-200:])
 
+    def hold_bus(self, bus: str, on: bool, pulses: int = 9):
+        raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")
+
     def cut_power(self, path: Path) -> Path:
         """The process ended; the flash is in its file, which a new engine takes as `kept`. RAM and every register are gone."""
         self.close()

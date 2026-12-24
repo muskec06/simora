@@ -13,8 +13,9 @@ import yaml
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-from .faults import can_fail
+from .faults import can_fail, can_hold
 from .model import input_value
+from .stm32gen import family_of
 
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 FORMAT = 1
@@ -148,12 +149,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 problems.append(f"{where}.set.{part}: no part {part!r} on the board (parts: {', '.join(names) or 'none'})")
             elif part in specs:
                 problems += _inputs(specs[part], inputs, f"{where}.set.{part}")
-        for part in st.get("fault", {}):
+        for part, mode in st.get("fault", {}).items():
             p = next((p for p in board.get("parts", []) if p["name"] == part), None)
             if p is None:
                 problems.append(f"{where}.fault.{part}: no part {part!r} on the board (parts: {', '.join(names) or 'none'})")
             elif not can_fail(p):
                 problems.append(f"{where}.fault.{part}: only parts on an I2C or SPI bus can fail; use drive or analog for a pin")
+            elif mode == "stuck" and not (can_hold(p) and board.get("engine") == "renode"):
+                problems.append(f"{where}.fault.{part}: stuck is for I2C parts, on boards that Renode runs (not on the ESP32 family: docs/limits.md)")
         e = st.get("expect", {})
         if "uart" in e:
             try:
@@ -262,7 +265,6 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
         if "analog" in st:
             from .engines.renode import adc_channel
-            from .stm32gen import family_of
             nrf = board.get("platform", "").endswith("nrf52840.repl")
             fam = "nrf52" if nrf else family_of(board.get("platform", ""))
             if board.get("engine") == "qemu":

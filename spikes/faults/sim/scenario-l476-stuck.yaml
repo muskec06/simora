@@ -1,0 +1,21 @@
+# A sensor holds SDA low, as after a reset of the chip in the middle of a read. vr::I2c frees the bus and repeats the transfer:
+# the application does not even see an error. Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-stuck
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  parts:
+    - {name: rh, model: sht4x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'RH 23\.5', within: 3s}
+  - fault: {rh: stuck}
+  - expect: {uart: 'i2c\d: the bus was stuck, freed', within: 2s}
+  - expect: {uart: 'RH 23\.5', within: 2s, new: false}
+  - expect: {uart: 'RH error', absent: true, new: false, within: 3s}
+  - fault: {rh: none}
+  - fault: {rh: stuck}                       # and once more
+  - expect: {uart: 'the bus was stuck, freed', within: 2s}

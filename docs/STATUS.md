@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-18/01-stuck-bus](steps/phase-18/01-stuck-bus.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-18/04-gate](steps/phase-18/04-gate.md)
+**Report counter:** 5/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-17-phase-end.md
 
 ## Phases
@@ -34,9 +34,11 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-stuck-bus](steps/phase-18/01-stuck-bus.md) | active |  |
-| [02-recovery](steps/phase-18/02-recovery.md) | pending |  |
-| [03-stress](steps/phase-18/03-stress.md) | pending |  |
+| [01a STM32](steps/phase-18/01-stuck-bus.md) | done | HASH |
+| [01b other boards](steps/phase-18/01b-other-boards.md) | done | HASH |
+| [02a Verino on STM32](steps/phase-18/02-recovery.md) | done | HASH |
+| [02b Verino on the other boards](steps/phase-18/02-recovery.md) | done | HASH |
+| [03-stress](steps/phase-18/03-stress.md) | done | HASH |
 | [04-gate](steps/phase-18/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -75,6 +77,21 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-18/03-stress — done (HASH)
+- What exists: `Stress.hold(part, bus)`, one trial for each I2C bus on Renode boards; the part never lets go by itself, so only an app (or vr::I2c) that sends the
+  clocks passes. "Wires: Holds bus" in the workbench (state.js `faultRow`), a second click holds it again; `checks/web_page.py … wires`.
+- Measured: the BlackPill app of spikes/stress built with Verino before 0031 is "lost" in this trial, with 0031 "ok".
+- Next step will use: a full Actions run (04-gate). Run: `python3 -m simora stress spikes/stress/sim/scenario-blackpill.yaml`
+
+### phase-18/01-stuck-bus and 02-recovery (a and b) — done (HASH)
+- What exists: `fault: {<part>: stuck}` on all ten boards of Renode: simora/engines/I2cHold.cs (`Hold`, `HoldPins`, `Release`), `BusHeld`/`StopSeen` in the I2C models,
+  `Renode.hold_bus(bus, on)`, simora/faults.py `fail(run, part, mode)` (scenarios, live sessions and stress all go through it).
+- Verino docs/changes/0031: vr::I2c sends up to nine clocks and a STOP and repeats the transfer; the application sees no error.
+- Lesson: Renode's GPIO port reads an open-drain output back as written, whatever holds the line (docs/lessons.md).
+- ESP32 family: refused with a message; ESP-IDF frees the bus itself (docs/limits.md).
+- Next step will use: `fail(run, part, "stuck")` in simora/stress.py.
+- Run: `bash scripts/scenarios.sh faults`
+
 ### phase-17/03c-drivers — done (d3047f3)
 - What exists: spikes/driver-faults scenario pair `-late` (every part missing at power-up), column "Late" in docs/driver-faults.md: 31 of 31 by themselves.
 - verino-drivers fddce54: `restore()` in the five port expanders, every channel of the PCA9685 again; a call that returns false is kept, not lost.
@@ -82,18 +99,3 @@ States: pending · partial · done · skipped · deferred
 - Full run 51640309812 found: a power cut never worked on the F103 (two of Simora's units at one address), fixed with a pair in
   spikes/power-cut and a test; a check that breaks now says so in place of waiting.
 - Next step will use: a full Actions run. Run: `python3 checks/driver_faults.py`
-
-### phase-17/03a-examples and 03b-network — done (357f8af)
-- What exists: checks/example_stress.py → docs/example-faults.md, also in the job "first-use (stress)"; stress counts the device's MQTT messages and its
-  web server's answers (`_ask`) and sees a restart by `engine.resets()` (Renode) or the ROM's first line (ESP32).
-- Verino b703553 (docs/changes/0030): a W5500 that lost its cable, wires or power comes back; its examples and ours no longer stop at power-up.
-- Bug found in the C6 adapter: a chip select whose driver was removed and installed again was taken for a GPIO (`CS_LET_GO`, `NO_CS_LINE`).
-- Next step will use: a full Actions run. Run: `python3 checks/example_stress.py --examples w5500_mqtt`
-- Decision: T-034.
-
-### phase-17/02-workbench — done (2f5dfc9)
-- What exists: simora/livepower.py (`LivePower.cut_power()`, `world(key, how, *args)`, `stress(window)`), buttons "power" and "Try failures" (session.js
-  `showStress`), tools `power_cycle` and `try_failures`, evaluation check `stress: pass` and task robust-station; stress also leaves each part out at power-up.
-- Rule: an input from outside the board goes to the engine through `world()`, else a power cut loses it.
-- Next step will use: `python3 -m simora stress`; the thermostat example and others stopped for good (`fatal`) when a part was missing at power-up: fixed in 03a.
-- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium usability`; 03a: `python3 checks/example_stress.py` → docs/example-faults.md

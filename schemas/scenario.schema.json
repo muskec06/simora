@@ -605,10 +605,11 @@
             "enum": [
               "none",
               "unplugged",
-              "noisy"
+              "noisy",
+              "stuck"
             ]
           },
-          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), none (plugged in again, quiet again)"
+          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; not on the ESP32 family), none (plugged in again, quiet again)"
         },
         "link": {
           "enum": [

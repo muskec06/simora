@@ -10,7 +10,7 @@
 // the STOP calls FinishTransmission. An address nobody answers, or whose device refuses it now
 // (`AcceptsRead()` / `AcceptsWrite()`, SimoraSocketI2C), sets NDF and drops the commands until STOP.
 // Not modelled: timing (MCCR, prescaler: every transaction takes no virtual time), clock stretching, arbitration,
-// 10-bit addresses, high-speed mode, DMA, the slave, MFCR watermarks (TDF is always set, RDF while bytes wait),
+// 10-bit addresses, high-speed mode, DMA, the slave, MFCR watermarks (TDF is set unless a held bus stops the FIFO, RDF while bytes wait),
 // the FIFO depth (4 words on the chip, unlimited here) and the pin timeout.
 using System;
 using System.Collections.Generic;
@@ -30,6 +30,19 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         public long Size { get { return 0x4000; } }
         public GPIO IRQ { get; private set; }
+        public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
+
+        // I2cHold.cs: SDA rose while SCL was high, which is a STOP: the commands that waited go out.
+        public void StopSeen()
+        {
+            var words = waiting.ToArray();
+            waiting.Clear();
+            foreach(var word in words)
+            {
+                Command(word);
+            }
+            UpdateIrq();
+        }
 
         public uint ReadDoubleWord(long offset)
         {
@@ -72,6 +85,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 mcr = value & 0x0F;
                 if((value & 0x200) != 0) rx.Clear();      // RRF
+                if((value & 0x100) != 0) waiting.Clear(); // RTF
                 break;
             case 0x14:                                    // write 1 to clear
                 flags &= ~(value & 0x7F00);
@@ -102,9 +116,9 @@ namespace Antmicro.Renode.Peripherals.I2C
         private uint Status()
         {
             uint s = flags;
-            if((mcr & 1) != 0)
+            if((mcr & 1) != 0 && waiting.Count == 0)
             {
-                s |= 1;                                   // TDF: the command FIFO never fills
+                s |= 1;                                   // TDF: the command FIFO never fills, but on a held bus nothing leaves it
             }
             if(rx.Count > 0)
             {
@@ -114,6 +128,10 @@ namespace Antmicro.Renode.Peripherals.I2C
             {
                 s |= (1u << 24) | (1u << 25);             // MBF, BBF
             }
+            else if(BusHeld != null && BusHeld())
+            {
+                s |= 1u << 25;                            // BBF alone
+            }
             return s;
         }
 
@@ -122,6 +140,11 @@ namespace Antmicro.Renode.Peripherals.I2C
             if((mcr & 1) == 0)
             {
                 return;                                   // MEN off: the FIFO is not accepting
+            }
+            if(waiting.Count > 0 || (!busy && BusHeld != null && BusHeld()))
+            {
+                waiting.Add(value);                       // a START waits for a free bus, and what follows it for the START
+                return;
             }
             var data = (byte)(value & 0xFF);
             var cmd = (value >> 8) & 7;
@@ -196,6 +219,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private void ResetTransfer()
         {
             pending.Clear();
+            waiting.Clear();
             target = null;
             reading = false;
             busy = false;
@@ -212,6 +236,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private bool busy, reading, dead;
         private II2CPeripheral target;
         private readonly List<byte> pending = new List<byte>();
+        private readonly List<uint> waiting = new List<uint>();
         private readonly Queue<byte> rx = new Queue<byte>();
     }
 }

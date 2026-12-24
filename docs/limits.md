@@ -25,7 +25,10 @@ result looks wrong; not at session start.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.
-- Faults (`fault: {part: unplugged | noisy | none}`) work on I2C and SPI parts. Not covered: a bus line held low, shorts, a part whose supply sags, a
+- Faults (`fault: {part: unplugged | noisy | stuck | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
+  on the boards that Renode runs; the held clocks are always nine, the most a real part can wait for. On the nRF52840 the START waits for the bus: the
+  specification does not say what TWIM does. ESP32 family: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy
+  (`s_i2c_master_clear_bus` in i2c_master.c, read, not run). Not covered: shorts, a part whose supply sags, a
   refused data byte (only the address phase is refused), parts on plain pins (use `drive` and `analog`). An unplugged part's outputs go to their level after power-up.
 - Power cut (`power: cycle`): the supply drops and returns at once, between two flash operations of the chip (a program or erase that has begun is
   completed; on a chip its content is open). Bytes of a 24LC256 inside their write cycle are lost. Not covered: brown-out, slow ramps, how long

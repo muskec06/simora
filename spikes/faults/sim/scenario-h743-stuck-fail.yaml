@@ -1,0 +1,21 @@
+# Must fail: the sensor is out, and no clock brings it back. Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-stuck
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000
+  timer_hz: 200000000
+  parts:
+    - {name: rh, model: sht4x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'RH 23\.5', within: 3s}
+  - fault: {rh: unplugged}
+  - expect: {uart: 'i2c\d: the bus was stuck, freed', within: 2s}
+  - expect: {uart: 'RH 23\.5', within: 2s, new: false}
+  - expect: {uart: 'RH error', absent: true, new: false, within: 3s}
+  - fault: {rh: none}
+  - fault: {rh: stuck}                       # and once more
+  - expect: {uart: 'the bus was stuck, freed', within: 2s}

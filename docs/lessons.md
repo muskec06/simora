@@ -801,3 +801,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The new engine counts from 0: the runner adds `t0`, the bridges `start_s`. Without it a part's `now` stood still and a 24LC256 stayed busy for good.
 - Renode resets every peripheral when the firmware restarts the chip, and the bridges passed that on: the parts' models lost their registers. A part
   has its own power; the bridges now only end the transfer.
+
+## A held I2C line on Renode (2026-12-24, phase 18/01a)
+- Renode's GPIO ports read an output pin back as it was written, open drain or not. A firmware that looks whether SDA is really high then sees a free
+  bus on a held one: I2cHold.cs clears the bit in IDR after each read.
+- STM32: BUSY rises with SDA low and stays until a STOP or PE = 0. HAL waits 25 ms for it and then only returns HAL_BUSY, for ever.
+- PlatformIO keeps `verino.pio-link` with the path of the worktree that built the native tests first (~/.cache/verino/tests-native): in another worktree set
+  PLATFORMIO_LIBDEPS_DIR and PLATFORMIO_BUILD_DIR, or it tests the other copy.

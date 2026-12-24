@@ -34,6 +34,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         public long Size { get { return 0x400; } }
         public GPIO EventInterrupt { get; private set; }
         public GPIO ErrorInterrupt { get; private set; }
+        public Func<bool> BusHeld { get; set; }          // I2cHold.cs: a part holds SDA low
 
         public uint ReadDoubleWord(long offset)
         {
@@ -68,6 +69,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 if((cr1 & 1) == 0)                       // PE = 0: a software reset of the state and the flags
                 {
                     Release();
+                    stuck = false;
                     flags = 0;
                     txdr = null;
                 }
@@ -96,6 +98,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             cr1 = cr2 = oar1 = oar2 = timing = timeout = flags = 0;
             txdr = null;
+            stuck = false;
             Release();
             EventInterrupt.Unset();
             ErrorInterrupt.Unset();
@@ -126,8 +129,26 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
+        // I2cHold.cs: SDA rose while SCL was high, which is a STOP.
+        public void StopSeen()
+        {
+            stuck = false;
+        }
+
+        // BUSY rises with SDA low and falls with a STOP, which a held bus does not get, or with PE off.
+        private bool Stuck()
+        {
+            stuck |= !busy && (cr1 & 1) != 0 && BusHeld != null && BusHeld();
+            return stuck;
+        }
+
         private void StartTransfer()
         {
+            if(Stuck())
+            {
+                cr2 |= Start;                            // the unit waits for a free bus
+                return;
+            }
             FlushWrite();                                // a repeated START ends the write before it
             flags &= ~(Tc | Tcr);
             received.Clear();
@@ -257,7 +278,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             if(txdr == null) s |= 1u;                    // TXE
             if(Transmitting) s |= Txis;
             if(received.Count > 0) s |= Rxne;
-            if(busy) s |= 1u << 15;
+            if(busy || Stuck()) s |= 1u << 15;
             return s;
         }
 
@@ -283,7 +304,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const uint Start = 1u << 13, Stop = 1u << 14, NackBit = 1u << 15, Reload = 1u << 24, AutoEnd = 1u << 25;
 
         private uint cr1, cr2, oar1, oar2, timing, timeout, flags;
-        private bool busy, reading, stopAfterNack;
+        private bool stuck, busy, reading, stopAfterNack;
         private int remaining;
         private byte rxdr;
         private byte? txdr;

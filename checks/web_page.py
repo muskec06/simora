@@ -43,7 +43,7 @@ CASES = {
             "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
                         "LTE you → drop the open connections"],
             "serial_count": ["online", 2]},
-    "first": {}, "hints": {}, "save": {}, "journey": {},
+    "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
 }
 
@@ -169,6 +169,41 @@ async def usability(pw, chrome, port, name, case) -> list:
     finally:
         await b.close()
     return problems
+
+
+async def wires(pw, chrome, port, name, case) -> list:
+    """A part's "Wires": "Holds bus" on an STM32 board, twice (vr::I2c frees the line each time), and no such button on an ESP32 board."""
+    problems, errs = [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+    try:
+        pg = await b.new_page(viewport={"width": 1500, "height": 950})
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        for board, buttons in (("esp32", 0), ("blackpill", 2)):
+            await pg.evaluate(f"selectBoard({json.dumps(board)}, true)")
+            await pg.click("#buildRun")
+            await pg.wait_for_function(f"S.hello?.board === 'workbench-{board}' && S.uart.length > 3", timeout=900000)
+            held = pg.locator('[data-fault="stuck"]')
+            if await held.count() != buttons:
+                problems.append(f"{board}: {await held.count()} buttons \"Holds bus\", not {buttons}")
+            for _ in range(buttons):
+                at = await pg.evaluate("S.uart.length")
+                await held.first.click()
+                try:
+                    await pg.wait_for_function(f"S.uart.slice({at}).some(u => /the bus was stuck, freed/.test(u.line))", timeout=60000)
+                except Exception:
+                    problems.append(f"{board}: the held bus shows nothing: {await pg.evaluate('S.uart.slice(-3).map(u => u.line)')}")
+                await pg.wait_for_timeout(1500)
+            if os.environ.get("SHOTS"):
+                await pg.screenshot(path=f"{os.environ['SHOTS']}/wires-{board}.png")
+            await pg.click("#stop")
+            await pg.wait_for_function("S.end", timeout=30000)
+    except Exception as e:
+        problems.append(f"{type(e).__name__}: {str(e)[:300]}")
+    finally:
+        await b.close()
+    return problems + errs
 
 
 async def first(pw, chrome, port, name, case) -> list:
@@ -452,7 +487,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

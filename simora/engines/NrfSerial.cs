@@ -63,6 +63,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         public long Size { get { return 0x1000; } }
         public GPIO IRQ { get; private set; }
         public bool Strict { get; set; } = true;
+        public Func<bool> BusHeld { get; set; }          // I2cHold.cs: a part holds SDA low
         public event Action<uint> EventTriggered;
 
         public override void Reset()
@@ -217,8 +218,23 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         // ---- TWI and TWIM ----
 
+        // I2cHold.cs: SDA rose while SCL was high, which is a STOP.
+        public void StopSeen()
+        {
+            if(step == Step.Blocked)
+            {
+                step = Step.Idle;
+                BeginStart();
+            }
+        }
+
         private void BeginStart()
         {
+            if(step == Step.Idle && BusHeld != null && BusHeld())
+            {
+                step = Step.Blocked;                     // the specification does not say what TWI and TWIM do; here the START waits
+                return;
+            }
             Flush();                                     // a repeated START ends the write before it
             reading = startNext == Start.Rx;
             startNext = Start.None;
@@ -668,7 +684,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
-        private enum Step { Idle, Address, Byte, Held, Suspended, Stopping }
+        private enum Step { Idle, Address, Byte, Held, Suspended, Stopping, Blocked }
         private enum Start { None, Tx, Rx }
 
         private const uint Off = 0, Spi = 1, Twi = 5, Twim = 6, Spim = 7;

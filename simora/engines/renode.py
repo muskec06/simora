@@ -72,6 +72,7 @@ STM32_FDCAN = Path(__file__).with_name("Stm32Fdcan.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 PIN_PARTS = Path(__file__).with_name("PinParts.cs")
+I2C_HOLD = Path(__file__).with_name("I2cHold.cs")
 
 
 def gpio_ref(port: str) -> str:
@@ -459,6 +460,8 @@ class Renode:
                         repl += f"\nfpwm{m}:\n    {ch}{sm} -> tzgpio@{i}\n"
             (out / "gpio.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
+        self._bus_needs = lambda bus: bus_needs(chip, bus) if chip else ""
+
         def needs(bus: str, bridge: str):   # a bus without its pins or its clock reaches no part (strict boards, ChipSetup.cs)
             text = (bus_needs(chip, bus) if chip else
                     imxrtgen.bus_needs(bus) if getattr(self, "imxrt", False) else "")
@@ -990,6 +993,40 @@ class Renode:
             self._include(FLASH_KEEP)
             self.cmd('machine LoadPlatformDescriptionFromString "flashKeep: Miscellaneous.SimoraFlashKeep @ sysbus 0xDFF90000"')
             self._keep = True
+
+    def hold_bus(self, bus: str, on: bool, pulses: int = 9):
+        """A part holds SDA low (I2cHold.cs) until the firmware has clocked SCL `pulses` times as a GPIO, or lets go."""
+        needs = self._bus_needs(bus)
+        pins = "" if needs or not on else self._bus_pins(bus)
+        if not getattr(self, "_hold", False):
+            self._include(I2C_HOLD)
+            self.cmd('machine LoadPlatformDescriptionFromString "i2cHold: Miscellaneous.SimoraI2cHold @ sysbus 0xDFF80000"')
+            self._hold = True
+        if not on:
+            self.cmd(f'sysbus.i2cHold Release "{bus}"')
+        elif needs:
+            self.cmd(f'sysbus.i2cHold Hold "{bus}" "{needs}" {pulses}')
+        else:
+            self.cmd(f'sysbus.i2cHold HoldPins "{bus}" {pins} {pulses}')
+
+    def _bus_pins(self, bus: str) -> str:
+        """Port and pin of SDA, then of SCL, as the firmware has set them up: i.MX RT (the pads' mux registers) and nRF52840 (PSEL)."""
+        from .. import imxrtgen
+
+        def word(at: str) -> int:
+            return int(re.search(r"0x[0-9A-Fa-f]+", self.cmd(f"sysbus{at}")).group(), 16)
+        out = []
+        for line, psel in (("sda", 0x50C), ("scl", 0x508)):
+            if getattr(self, "imxrt", False):
+                pin = next((f'"gpio{port}" {n}' for mux, mode, port, n in imxrtgen.pads(f"{bus}_{line}")
+                            if word(f" ReadDoubleWord {mux:#x}") & 0xF == mode), None)
+            else:
+                v = word(f".{bus} ReadDoubleWord {psel:#x}")
+                pin = None if v >> 31 else f'"gpio{v >> 5 & 1}" {v & 31}'
+            if pin is None:
+                raise EngineError(f"fault stuck: no pin is set up as {line.upper()} of {bus} yet")
+            out.append(pin)
+        return " ".join(out)
 
     def cut_power(self, path: Path) -> Path:
         """The process ended, the flash in files: what a new engine takes as `kept`. RAM and every register are gone."""

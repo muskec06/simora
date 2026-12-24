@@ -592,6 +592,9 @@ class EspEmu:
             with open(self.uart_path, "ab") as f:
                 f.write(data)
 
+    def hold_bus(self, bus: str, on: bool, pulses: int = 9):
+        raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")
+
     def cut_power(self, path: Path) -> Path:
         """The process asked to end, which writes the flash into its image (--save-state): a new engine takes that as `kept`."""
         before = self._image.read_bytes()

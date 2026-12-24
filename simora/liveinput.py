@@ -4,7 +4,7 @@ import queue
 import socket
 import threading
 import time
-from .faults import can_fail, set_fault
+from .faults import can_fail, fail
 from .livesignal import MAX_PROBES, bounce_steps
 
 
@@ -232,8 +232,7 @@ class LiveInputs:
                     part, mode = a
                     if part not in r.parts or part not in r.models or not can_fail(next((p for p in r.board["parts"] if p["name"] == part), {})):
                         raise KeyError(f"no I2C or SPI part {part!r}")
-                    with r.parts[part].lock:
-                        set_fault(r.models[part], mode)
+                    fail(r, part, mode)
                     self.emit({"t": "fault", "vt": round(r.vt, 3), "part": part, "mode": mode})
                 elif kind == "power":
                     if not self.running.is_set():

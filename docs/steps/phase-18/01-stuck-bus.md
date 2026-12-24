@@ -12,3 +12,5 @@
 **Done when:** a firmware without recovery stays without the bus, one that sends nine clocks gets it back, on at least Renode and one ESP32 engine.
 
 **Out of scope:** Verino's own recovery (02), a short to ground that no clock ends.
+
+**Split:** 01a STM32 (all eight families, Renode); 01b [the other boards](01b-other-boards.md).

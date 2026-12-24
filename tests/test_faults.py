@@ -1,10 +1,12 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Parts that fail (simora/faults.py): what the bus sees, and what is left when the part is back."""
+import threading
+
 import pytest
 import yaml
 
 from simora.check import check
-from simora.faults import set_fault
+from simora.faults import fail, set_fault
 from simora.model import catalog, load
 
 
@@ -97,7 +99,7 @@ def test_memories_and_the_battery_clock_keep_their_content():
 @pytest.mark.parametrize("name", [m["name"] for m in catalog() if any(b in str(m["bus"]) for b in ("i2c", "spi"))])
 def test_every_bus_model_takes_every_fault(name):
     m = load(name)
-    for mode in ("unplugged", "noisy", "none", "noisy", "unplugged", "none"):
+    for mode in ("unplugged", "noisy", "none", "stuck", "noisy", "unplugged", "none"):
         set_fault(m, mode)
         m.i2c_write(b"\0")
         m.i2c_read(2)
@@ -118,3 +120,35 @@ def test_the_checker_knows_which_parts_can_fail(tmp_path):
     (tmp_path / "s.yaml").write_text(yaml.safe_dump(sc))
     problems = "\n".join(map(str, check(tmp_path / "s.yaml")[2]))
     assert "steps[0]" not in problems and "steps[1].fault.room: only parts on an I2C or SPI bus" in problems and "steps[2].fault.moon: no part" in problems
+
+
+class Board:   # what fail() needs of a run
+    def __init__(self):
+        part = {"rh": ("sht4x", "i2c1"), "tc": ("max31855", "spi1")}
+        self.board = {"parts": [{"name": n, "model": m, "bus": b} for n, (m, b) in part.items()]}
+        self.models = {n: load(m) for n, (m, _) in part.items()}
+        self.parts = {n: type("Server", (), {"lock": threading.Lock()})() for n in part}
+        self.engine, self.held = self, []
+
+    def hold_bus(self, bus, on):
+        self.held.append((bus, on))
+
+
+def test_a_stuck_part_holds_the_bus_until_the_fault_ends():
+    b = Board()
+    for mode in ("stuck", "stuck", "none", "noisy", "stuck", "unplugged"):
+        fail(b, "rh", mode)
+    assert b.held == [("i2c1", True), ("i2c1", True), ("i2c1", False), ("i2c1", True), ("i2c1", False)]
+    with pytest.raises(ValueError, match="only an I2C part"):
+        fail(b, "tc", "stuck")
+
+
+@pytest.mark.parametrize("board, known", [({"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1"}, True), ({"engine": "renode", "platform": "simora:stm32h743.repl", "uart": "usart3"}, True),
+                                          ({"engine": "renode", "platform": "platforms/cpus/nrf52840.repl", "uart": "uart0"}, True), ({"engine": "qemu", "machine": "esp32c3"}, False)])
+def test_the_checker_knows_where_a_part_can_hold_the_bus(tmp_path, board, known):
+    sc = {"board": {"name": "x", **board, "parts": [{"name": "rh", "model": "sht4x", "bus": "i2c1", "address": 0x44},
+                                                    {"name": "tc", "model": "max31855", "bus": "spi1", "cs": "PA4"}]},
+          "firmware": "x.elf", "steps": [{"fault": {"rh": "stuck"}}, {"fault": {"tc": "stuck"}}]}
+    (tmp_path / "s.yaml").write_text(yaml.safe_dump(sc))
+    problems = "\n".join(map(str, check(tmp_path / "s.yaml")[2]))
+    assert ("steps[0].fault.rh: stuck" not in problems) == known and "steps[1].fault.tc: stuck" in problems

@@ -65,7 +65,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `t` | Fields | Effect |
 |---|---|---|
 | `set` | `part`, `input`, `value` | a sensor model input (within the model's `range`) |
-| `fault` | `part`, `mode` (`unplugged`, `noisy`, `none`) | an I2C or SPI part that fails, or works again (simora/faults.py); answered by an event `fault` |
+| `fault` | `part`, `mode` (`unplugged`, `noisy`, `stuck`, `none`) | an I2C or SPI part that fails, or works again (simora/faults.py); answered by an event `fault` |
 | `drive` | `pin`, `level` (0 or 1) | drives a board pin (a button) |
 | `analog` | `pin`, `volts` | puts a voltage on an ADC pin |
 | `part` | `name`, `value` | acts on a gpio part: button or pir 1/0, pot position 0..1, ldr lux |
