@@ -988,7 +988,7 @@ class Renode:
     def _flash_keep(self):
         if not getattr(self, "_keep", False):
             self._include(FLASH_KEEP)
-            self.cmd('machine LoadPlatformDescriptionFromString "flashKeep: Miscellaneous.SimoraFlashKeep @ sysbus 0xDFFC0000"')
+            self.cmd('machine LoadPlatformDescriptionFromString "flashKeep: Miscellaneous.SimoraFlashKeep @ sysbus 0xDFF90000"')
             self._keep = True
 
     def cut_power(self, path: Path) -> Path:

@@ -1,5 +1,8 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The platform copy renode.py loads: Simora's models and clocks put into Renode's files."""
+import re
+from pathlib import Path
+
 from simora.engines.renode import platform_copy, uart_clock
 
 G0 = """exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40021800
@@ -100,3 +103,13 @@ def test_uarts_get_the_clock_of_the_baud_divider():
 def test_uart_hz_is_a_board_key():
     from simora.check import schema_problems
     assert schema_problems({"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1", "uart_hz": 8000000}, "board") == []
+
+
+def test_simoras_own_units_have_addresses_of_their_own():
+    """Two at one address: the power cut did not work on the F103, whose pin remap unit was where the flash keeper went."""
+    engines = Path(__file__).resolve().parents[1] / "simora/engines"
+    names = {}
+    for f in [engines / "renode.py", *engines.glob("*.cs")]:
+        for unit, at in re.findall(r"(\w+) @ sysbus \{?(0xDFF[0-9A-F]{5})", f.read_text()):
+            names.setdefault(at, set()).add(unit)
+    assert len(names) >= 6 and all(len(n) == 1 for n in names.values()), names

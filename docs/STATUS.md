@@ -80,6 +80,8 @@ States: pending · partial · done · skipped · deferred
 - What exists: spikes/driver-faults scenario pair `-late` (every part missing at power-up), column "Late" in docs/driver-faults.md: 31 of 31 by themselves.
 - verino-drivers fddce54: `restore()` in the five port expanders, every channel of the PCA9685 again; a call that returns false is kept, not lost.
 - Bug found: checks/driver_faults.py read the log of an older run by hand; it now reads the one scripts/scenarios.sh leaves (`OUT`).
+- Full run 51640309812 found: a power cut never worked on the F103 (two of Simora's units at one address), fixed with a pair in
+  spikes/power-cut and a test; a check that breaks now says so in place of waiting.
 - Next step will use: a full Actions run. Run: `python3 checks/driver_faults.py`
 
 ### phase-17/03a-examples and 03b-network — done (357f8af)

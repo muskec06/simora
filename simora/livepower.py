@@ -79,6 +79,8 @@ class LivePower:
             self.stress_result = check.all()
         except Stopped:
             self.stress_result = {"result": "error", "error": "the session was stopped"}
+        except Exception as e:   # who waits for the result must hear it
+            self.stress_result = {"result": "error", "error": str(e) or type(e).__name__}
         finally:
             r.realtime, r.rt0 = True, None
         self.emit({"t": "stress", "vt": round(r.vt, 3), "state": "done", **self.stress_result})
