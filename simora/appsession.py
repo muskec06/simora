@@ -173,18 +173,12 @@ def refused_parts(board_id: str, wiring: dict) -> str:
 
 
 def check_engine(board_id: str, files: dict, wiring: dict):
-    """Raises ValueError for what the board cannot run, before the build: sleep on the ESP32-S3 and the ESP32's ADC DMA (the
-    firmware would hang without a word), a radio on the ESP32-C6 and the nRF52840,
+    """Raises ValueError for what the board cannot run, before the build: a radio on the ESP32-C6 and the nRF52840,
     and on the C6 the parts that are clocked faster than esp-emulator hands a pin
     change to a part (docs/limits.md)."""
     engine = BOARDS[board_id]["board"]["engine"]
     nrf, imxrt = BOARDS[board_id]["env"].startswith("nrf52"), BOARDS[board_id]["env"].startswith("mimxrt")
     label, app = BOARDS[board_id]["label"], (files or {}).get("src/app.cpp", "")
-    machine = BOARDS[board_id]["board"].get("machine") if engine == "qemu" else ""
-    if machine == "esp32s3" and re.search(r"\bsleep::(light|deep)\b", app):
-        raise ValueError(f"{label}: sleep is not simulated on the ESP32-S3 yet; use an ESP32, C3 or C6 board")
-    if machine == "esp32" and re.search(r"\bvr::AnalogStream\b", app):
-        raise ValueError(f"{label}: vr::AnalogStream is not simulated on the ESP32 yet (its ADC samples through I2S0); use vr::AnalogIn, or an ESP32-S3, C3 or C6 board")
     if engine != "esp-emu" and not nrf and not imxrt:
         return
     from .check import ETHERNET_MODELS

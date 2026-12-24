@@ -401,7 +401,7 @@ class Renode:
             if name == "stm32f4.repl":
                 self._include(STM32F4_ADC)
                 self.adc = True
-                repl += f"adc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n    TimerHz: {int(board.get('timer_hz') or 10000000)}\n"
+                repl += f"adc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n    DmaRequest -> dma1@100 | dma2@100\n    TimerHz: {int(board.get('timer_hz') or 10000000)}\n"
                 # The RTC wake-up timer reaches the NVIC through EXTI line 22 (RTC_WKUP), as on the chip; the
                 # platform leaves WakeupIRQ unconnected, so STOP mode never ended by the timer.
                 repl += "\nrtc:\n    WakeupIRQ -> exti@22 | pwr@1\n"   # pwr: STANDBY wake-up (Stm32F4Pwr.cs)
@@ -1022,7 +1022,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = text.replace("GPIOPort.IMXRT_GPIO @", "GPIOPort.SimoraImxrtGpio @")
     if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
-        text += ("\nadc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
+        text += ("\nadc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n    DmaRequest -> dma1@100 | dma2@100\n"
                  f"    TimerHz: {int(board.get('timer_hz') or 108000000)}\n"
                  "\niwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n"   # RM0410: LSI 32 kHz, CSR as on the F4
                  "\nfactory: Memory.MappedMemory @ sysbus 0x1FF00000\n    size: 0x10000\n")   # system memory with the calibration words

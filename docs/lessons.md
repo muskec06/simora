@@ -234,6 +234,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   to esp_timer if the TIMG counters stood still (they do on the chip, APB clock off), the interrupt watchdog
   must stand still too or it resets the chip right after the wake-up, and stalling the CPUs during sleep made
   QEMU's idle warp jump over Simora's slice ends (3.4 s late) while letting them spin keeps stops exact.
+- ESP32-S3 (patch 0014): the ESP32's model with the C3's register layout; RTC GPIO n is GPIO n. ESP-IDF wakes the chip about 1 ms early by its own
+  estimate of the wake-up, so a light sleep of 500 ms may measure 499.
+- ESP32 ADC stream (patch 0014): ESP-IDF drives I2S0 for it; what matters is SARADC_CTRL.DATA_TO_I2S, CONF.RX_START, the in-link, RXEOF_NUM (words of two
+  samples) and IN_SUC_EOF; the rate is 160 MHz / CLKM divider / RX_BCK_DIV / 2.
 
 ## Renode 1.17.0 (2026-11-20)
 - Drop-in for Simora: the C# bridges (I2C, SPI, GPIO watch) compile under its .NET build (Mono is gone, C# 12);
@@ -496,6 +500,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   values differ (HSI16 on and selected, no MSI): `g4: true` on `SimoraStm32L4Rcc`.
 - The ADC looks the same and is not: CFGR.EXTSEL starts at bit 5 (L4: 6) and ALIGN is bit 15 (L4: 5). Polled conversions
   passed with the L4 layout; AnalogStream printed nothing, because the model saw no trigger timer.
+- A model that looks at a register now and then caps a rate without a word: the STM32 DMAs looked at the ADC every 50 us, so each stream gave 20000 samples/s
+  at most, whatever the firmware asked. The only stream test asked for exactly 20 kHz; its twin with 25 kHz found it. The ADC tells the DMA now.
 - stm32-data lists the G474's memory twice, one bank first. Parts leave the factory with DBANK = 1, so the import takes the
   two-bank layout; with one bank a page erase in bank 2 cleared bank 1 and nothing complained (settings-stress found it).
 - G474 pins: I2C1 has no SCL on PB6; PA4 to PA7 are on ADC2, so A2 of the Nucleo is no analog input.

@@ -39,12 +39,14 @@ namespace Antmicro.Renode.Peripherals.Analog
             l4 = layout == "l4" || g0 || g4;
             this.machine = machine;
             IRQ = new GPIO();
+            DmaRequest = new GPIO();
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
                                   WorkMode.Periodic, true, true);
             poll.LimitReached += Trigger;
             Reset();
         }
 
+        public GPIO DmaRequest { get; }   // to the DMAs of Simora: a triggered conversion is ready
         public long TimerHz { get; set; } = 10000000;
 
         // 16-bit access (the DMA reads DR with PSIZE = 16 bit)
@@ -199,6 +201,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 ConvertF1();
             }
+            DmaRequest.Blink();
         }
 
         private void Rearm()

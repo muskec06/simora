@@ -5,7 +5,9 @@ result looks wrong; not at session start.
 
 - QEMU: no Wi-Fi/BT radio (radio-level behaviour such as reconnects and provisioning is not tested); S3 RMT RX,
   ADC2 arbiter, eFuse ADC calibration of the S3 and C3 not modelled. The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
-- ESP32-S3: no light or deep sleep; ESP32: no `vr::AnalogStream` (the ADC's DMA through I2S0). The workbench refuses both before a build.
+- Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
+- ADC streams on the ESP32 family: a DMA frame carries the levels at its end, so all its samples are alike; the ESP32's (I2S0) gives ADC1 only,
+  and the order of the two samples in a word is not modelled. I2S for audio is not modelled.
 - ESP32-C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
   up to 1 ms late; services on UART1 only; no CAN or radio, network only through a W5500; with several parts on one SPI

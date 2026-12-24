@@ -406,10 +406,12 @@ def test_a_wait_in_board_time_outlasts_a_slow_computer_but_not_a_stopped_clock()
 def test_what_the_simulator_would_leave_silent_is_refused_before_the_build():
     from simora.appsession import check_engine
     from simora.app import resolve_parts
-    for board, other, app in (("xiao_esp32s3", "esp32", "vr::sleep::light(500);"), ("esp32", "esp32s3", "vr::AnalogStream s{pins::POT, vr::khz(20)};")):
-        with pytest.raises(ValueError, match="not simulated on the ESP32"):
+    for board, other, app in (("nrf52840_dk", "esp32", "vr::ble::begin();"),):
+        with pytest.raises(ValueError, match="not simulated on this board"):
             check_engine(board, {"src/app.cpp": app}, resolve_parts(board, []))
         check_engine(other, {"src/app.cpp": app}, resolve_parts(other, []))
+    for board, app in (("xiao_esp32s3", "vr::sleep::light(500);"), ("esp32", "vr::AnalogStream s{pins::POT, vr::khz(20)};")):   # refused until patch 0014
+        check_engine(board, {"src/app.cpp": app}, resolve_parts(board, []))
 
 
 def test_each_pin_reaches_a_timer_channel_by_its_own_number():

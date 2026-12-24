@@ -27,6 +27,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         {
             this.machine = machine;
             IRQ = new GPIO();
+            DmaRequest = new GPIO();
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
                                   WorkMode.Periodic, true, true);
             poll.LimitReached += Trigger;
@@ -34,6 +35,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         }
 
         public GPIO IRQ { get; }
+        public GPIO DmaRequest { get; }   // to the DMAs of Simora: a triggered conversion is ready
         public long Size => 0x400;
         public double Vdda { get; set; } = 3.3;
         public long TimerHz { get; set; } = 10000000;
@@ -166,6 +168,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             if(running && (++count & 0xFF) != 0)
             {
                 Convert();
+                DmaRequest.Blink();
                 return;
             }
             var bus = machine.SystemBus;
@@ -181,6 +184,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             poll.Limit = (ulong)Math.Max(5.0, Math.Round((psc + 1.0) * (arr + 1.0) * 1e6 / TimerHz));
             running = true;
             Convert();
+            DmaRequest.Blink();
         }
 
         private void UpdateIrq() => IRQ.Set((sr & EOC) != 0 && (cr1 & EOCIE) != 0);

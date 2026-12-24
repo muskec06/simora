@@ -1,0 +1,543 @@
+Simora: sleep on the ESP32-S3 and ADC streams on the first ESP32.
+- hw/misc/esp32s3_rtc_cntl.c: light and deep sleep as on the ESP32 (0001): the RTC alarm, EXT0, EXT1 and GPIO wake the chip; the
+  watchdogs stand still; deep sleep ends with a reset with the deep-sleep reason. RTC IO registers keep what is written (EXT0's pin).
+  The slow clock is the 136 kHz that the TIMG calibration reports.
+- hw/misc/simora_esp32_i2sadc.c (new): the ESP32's ADC digital controller, whose samples reach memory through I2S0's DMA.
+
+--- a/hw/misc/esp32s3_rtc_cntl.c
++++ b/hw/misc/esp32s3_rtc_cntl.c
+@@ -20,10 +20,143 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/misc/esp32s3_reg.h"
+ #include "hw/misc/esp32s3_rtc_cntl.h"
++#include "hw/timer/esp_timg.h"
++#include "hw/gpio/esp32_gpio.h"
+ 
+ static void esp32s3_rtc_update_cpu_stall(Esp32s3RtcCntlState* s);
+ static void esp32s3_rtc_update_clk(Esp32s3RtcCntlState* s);
+ 
++/* Simora: sleep, as in esp32_rtc_cntl.c (which says why the CPUs spin on instead of being stalled). ESP-IDF sets the wake-up
++ * sources (WAKEUP_STATE[31:15]), the alarm (SLP_TIMER0/1) and SLEEP_EN, then polls INT_RAW. RTC GPIO n is GPIO n (0..21). EXT0: one
++ * pin at a level (RTC IO EXT_WAKEUP0, EXT_WAKEUP_CONF bit 30); EXT1: any of its pins high, or all low (bit 31); GPIO: light sleep,
++ * the pin's own setting. Deep sleep (DIG_PWC.DG_WRAP_PD_EN) ends with a reset; RTC memory, the RTC time and the cause survive. */
++#define TZ_WAKE_EXT0    (1u << 0)
++#define TZ_WAKE_EXT1    (1u << 1)
++#define TZ_WAKE_GPIO    (1u << 2)
++#define TZ_WAKE_TIMER   (1u << 3)
++#define TZ_WAKE_ALL     (TZ_WAKE_EXT0 | TZ_WAKE_EXT1 | TZ_WAKE_GPIO | TZ_WAKE_TIMER)
++#define TZ_PIN_WAKE_NS  10000
++#define TZ_RTC_PINS     0x3fffffu
++#define TZ_RTCIO_SIZE   0x400
++#define R_SLP_TIMER0    0x04
++#define R_SLP_TIMER1    0x08
++#define R_STATE0        0x18
++#define R_WAKEUP_STATE  0x3c
++#define R_INT_ENA       0x40
++#define R_INT_RAW       0x44
++#define R_INT_ST        0x48
++#define R_INT_CLR       0x4c
++#define R_EXT_WAKEUP_CONF 0x64
++#define R_SLP_REJECT_CONF 0x68
++#define R_DIG_PWC       0x90
++#define R_LOW_POWER_ST  0xd0
++#define R_EXT_WAKEUP1   0xe0
++#define R_EXT_WAKEUP1_STATUS 0xe4
++#define R_SLP_WAKEUP_CAUSE 0x130
++#define R_INT_ENA_W1TS  0x138
++#define R_INT_ENA_W1TC  0x13c
++
++static Esp32s3RtcCntlState *tz_rtc;
++
++static uint32_t tz_pin_cause(Esp32s3RtcCntlState *s)
++{
++    uint32_t ena = s->wakeup_state >> 15, cause = 0;
++    uint32_t pins = (uint32_t)esp32_gpio_levels() & TZ_RTC_PINS;
++    if (ena & TZ_WAKE_EXT0) {
++        int sel = (s->rtcio[0xdc / 4] >> 27) & 0x1f;
++        if (sel < 22 && ((pins >> sel) & 1) == ((s->ext_wakeup_conf >> 30) & 1)) {
++            cause |= TZ_WAKE_EXT0;
++        }
++    }
++    if (ena & TZ_WAKE_EXT1) {
++        uint32_t sel = s->ext_wakeup1 & TZ_RTC_PINS;
++        bool any_high = (s->ext_wakeup_conf >> 31) & 1;
++        if (sel && (any_high ? (pins & sel) != 0 : (pins & sel) == 0)) {
++            cause |= TZ_WAKE_EXT1;
++            s->ext1_pending = any_high ? pins & sel : sel;
++        }
++    }
++    if ((ena & TZ_WAKE_GPIO) && !s->deep && esp32_gpio_wake_pending()) {
++        cause |= TZ_WAKE_GPIO;
++    }
++    return cause;
++}
++
++static void tz_pin_check(Esp32s3RtcCntlState *s)
++{
++    if (!s->sleeping || s->wake_cause) {
++        return;
++    }
++    s->wake_cause = tz_pin_cause(s);
++    if (s->wake_cause) {
++        if (s->wake_cause & TZ_WAKE_EXT1) {
++            s->ext_wakeup1_status = s->ext1_pending;
++        }
++        timer_mod(s->wake_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + TZ_PIN_WAKE_NS);
++    }
++}
++
++static void tz_gpio_changed(void)
++{
++    if (tz_rtc) {
++        tz_pin_check(tz_rtc);
++    }
++}
++
++static void tz_rtc_wake(void *opaque)
++{
++    Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(opaque);
++    if (!s->sleeping) {
++        return;
++    }
++    s->sleeping = false;
++    esp_timg_tz_sleep(false);
++    s->wakeup_cause = s->wake_cause ? s->wake_cause : TZ_WAKE_TIMER;
++    s->wake_cause = 0;
++    if (s->deep) {
++        s->reset_cause[0] = s->reset_cause[1] = ESP32_DEEPSLEEP_RESET;
++        qemu_irq_pulse(s->dig_reset_req);
++        return;
++    }
++    s->int_raw |= 1u;   /* SLP_WAKEUP */
++}
++
++static void tz_rtc_sleep(Esp32s3RtcCntlState *s)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    uint32_t ena = s->wakeup_state >> 15;
++    s->deep = (s->dig_pwc >> 31) & 1;
++    s->sleeping = true;
++    s->wake_cause = 0;
++    esp_timg_tz_sleep(true);
++    if (ena & TZ_WAKE_TIMER) {
++        uint64_t target = ((uint64_t)(s->slp_timer1 & 0xffff) << 32) | s->slp_timer0;
++        uint64_t ticks = muldiv64(now - s->time_base_ns, s->rtc_slowclk_freq, NANOSECONDS_PER_SECOND);
++        timer_mod(s->wake_timer, now + (target > ticks ? muldiv64(target - ticks, NANOSECONDS_PER_SECOND, s->rtc_slowclk_freq) : 1000));
++    }
++    if (!(ena & TZ_WAKE_ALL)) {
++        qemu_log_mask(LOG_UNIMP, "esp32s3 rtc_cntl: %s sleep with no modelled wake-up source (sources 0x%x): "
++                      "the chip stays asleep\n", s->deep ? "deep" : "light", ena);
++    }
++    tz_pin_check(s);   /* a wake level already present wakes the chip at once */
++}
++
++static uint64_t tz_rtcio_read(void *opaque, hwaddr addr, unsigned int size)
++{
++    return ESP32S3_RTC_CNTL(opaque)->rtcio[addr / 4];
++}
++
++static void tz_rtcio_write(void *opaque, hwaddr addr, uint64_t value, unsigned int size)
++{
++    ESP32S3_RTC_CNTL(opaque)->rtcio[addr / 4] = value;
++}
++
++static const MemoryRegionOps tz_rtcio_ops = {
++    .read = tz_rtcio_read,
++    .write = tz_rtcio_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++};
++
+ static uint64_t esp32s3_rtc_cntl_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(opaque);
+@@ -72,6 +205,21 @@
+     case A_RTC_CNTL_STORE7:
+         r = s->scratch_reg[(addr - A_RTC_CNTL_STORE4) / 4 + 4];
+         break;
++
++    case R_SLP_TIMER0: r = s->slp_timer0; break;
++    case R_SLP_TIMER1: r = s->slp_timer1; break;
++    case R_STATE0: r = s->sleeping ? 1u << 31 : 0; break;
++    case R_WAKEUP_STATE: r = s->wakeup_state; break;
++    case R_INT_ENA: r = s->int_ena; break;
++    case R_INT_RAW: r = s->int_raw; break;
++    case R_INT_ST: r = s->int_raw & s->int_ena; break;
++    case R_EXT_WAKEUP_CONF: r = s->ext_wakeup_conf; break;
++    case R_SLP_REJECT_CONF: r = s->slp_reject_conf; break;
++    case R_DIG_PWC: r = s->dig_pwc; break;
++    case R_LOW_POWER_ST: r = 1u << 19; break;   /* RDY_FOR_WAKEUP */
++    case R_EXT_WAKEUP1: r = s->ext_wakeup1; break;
++    case R_EXT_WAKEUP1_STATUS: r = s->ext_wakeup1_status; break;
++    case R_SLP_WAKEUP_CAUSE: r = s->wakeup_cause; break;
+     }
+     return r;
+ }
+@@ -142,6 +290,28 @@
+     case A_RTC_CNTL_STORE7:
+         s->scratch_reg[(addr - A_RTC_CNTL_STORE4) / 4 + 4] = value;
+         break;
++
++    case R_SLP_TIMER0: s->slp_timer0 = value; break;
++    case R_SLP_TIMER1: s->slp_timer1 = value; break;
++    case R_STATE0:
++        if ((value & (1u << 31)) && !s->sleeping) {
++            tz_rtc_sleep(s);
++        }
++        break;
++    case R_WAKEUP_STATE: s->wakeup_state = value; break;
++    case R_INT_ENA: s->int_ena = value; break;
++    case R_INT_ENA_W1TS: s->int_ena |= value; break;
++    case R_INT_ENA_W1TC: s->int_ena &= ~value; break;
++    case R_INT_CLR: s->int_raw &= ~value; break;
++    case R_EXT_WAKEUP_CONF: s->ext_wakeup_conf = value; break;
++    case R_SLP_REJECT_CONF: s->slp_reject_conf = value; break;
++    case R_DIG_PWC: s->dig_pwc = value; break;
++    case R_EXT_WAKEUP1:   /* bit 22: STATUS_CLR */
++        s->ext_wakeup1 = value & TZ_RTC_PINS;
++        if (value & (1u << 22)) {
++            s->ext_wakeup1_status = 0;
++        }
++        break;
+     }
+ }
+ 
+@@ -164,7 +334,7 @@
+ 
+ static void esp32s3_rtc_update_clk(Esp32s3RtcCntlState* s)
+ {
+-    const uint32_t slowclk_freq[] = {150000, 32768, 8000000/256};
++    const uint32_t slowclk_freq[] = {ESP_RC_SLOW_FREQ, 32768, 8000000/256};
+     const uint32_t fastclk_freq[] = {s->xtal_apb_freq / 4, 8000000};
+     s->rtc_slowclk_freq = slowclk_freq[s->rtc_slowclk];
+     s->rtc_fastclk_freq = fastclk_freq[s->rtc_fastclk];
+@@ -182,10 +352,15 @@
+     Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(obj);
+ 
+     s->time_base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    s->sleeping = false;
++    s->int_raw = 0;
++    timer_del(s->wake_timer);
+ }
+ 
+ static void esp32s3_rtc_cntl_realize(DeviceState *dev, Error **errp)
+ {
++    tz_rtc = ESP32S3_RTC_CNTL(dev);
++    esp32_gpio_change_hook = tz_gpio_changed;
+ }
+ 
+ static void esp32s3_rtc_cntl_init(Object *obj)
+@@ -196,6 +371,9 @@
+     memory_region_init_io(&s->iomem, obj, &esp32s3_rtc_cntl_ops, s,
+                           TYPE_ESP32S3_RTC_CNTL, ESP32S3_RTC_CNTL_SIZE);
+     sysbus_init_mmio(sbd, &s->iomem);
++    memory_region_init_io(&s->rtcio_mem, obj, &tz_rtcio_ops, s, "esp32s3.rtcio-tz", TZ_RTCIO_SIZE);
++    sysbus_init_mmio(sbd, &s->rtcio_mem);
++    s->wake_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rtc_wake, s);
+     sysbus_init_irq(sbd, &s->irq);
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->dig_reset_req, ESP32S3_RTC_DIG_RESET_GPIO, 1);
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->cpu_reset_req[0], ESP32S3_RTC_CPU_RESET_GPIO, ESP32S3_CPU_COUNT);
+--- a/include/hw/misc/esp32s3_rtc_cntl.h
++++ b/include/hw/misc/esp32s3_rtc_cntl.h
+@@ -84,6 +84,14 @@
+     uint32_t scratch_reg[ESP32S3_RTC_CNTL_SCRATCH_REG_COUNT];
+     Esp32s3ResetCause reset_cause[ESP32S3_CPU_COUNT];
+     bool stat_vector_sel[ESP32S3_CPU_COUNT];
++
++    /* Simora: light and deep sleep, woken by the RTC timer or a pin; RTC IO registers (EXT_WAKEUP0 selects the EXT0 pin) */
++    uint32_t slp_timer0, slp_timer1, wakeup_state, wakeup_cause, int_ena, int_raw;
++    uint32_t ext_wakeup_conf, slp_reject_conf, dig_pwc, ext_wakeup1, ext_wakeup1_status, ext1_pending, wake_cause;
++    bool sleeping, deep;
++    QEMUTimer *wake_timer;
++    MemoryRegion rtcio_mem;
++    uint32_t rtcio[0x100];
+ } Esp32s3RtcCntlState;
+ 
+ REG32(RTC_CNTL_OPTIONS0, 0x00)
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -417,6 +417,8 @@
+ 
+     qdev_realize(DEVICE(&s->rtc_cntl), &s->rtc_bus, &error_fatal);
+     esp32s3_soc_add_periph_device(sys_mem, &s->rtc_cntl, DR_REG_RTCCNTL_BASE);
++    memory_region_add_subregion_overlap(sys_mem, DR_REG_RTCIO_BASE,   /* Simora: the EXT0 pin */
++                                        sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->rtc_cntl), 1), 0);
+ 
+     qdev_connect_gpio_out_named(DEVICE(&s->rtc_cntl), ESP32S3_RTC_DIG_RESET_GPIO, 0,
+                                 qdev_get_gpio_in_named(dev, ESP32S3_RTC_DIG_RESET_GPIO, 0));
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -580,6 +580,8 @@
+     esp32_soc_add_unimp_device(sys_mem, "esp32.i2s1", DR_REG_I2S1_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.rmt", DR_REG_RMT_BASE, 0x1000);
+     simora_esp32_sens_init(sys_mem, DR_REG_SENS_BASE);   /* Simora: SAR ADC reads the voltages of the scenario */
++    simora_esp32_i2sadc_init(sys_mem, DR_REG_I2S_BASE, DR_REG_APB_CTRL_BASE,   /* Simora: ADC streams through I2S0 */
++                             qdev_get_gpio_in(intmatrix_dev, ETS_I2S0_INTR_SOURCE));
+     /* Simora: LED PWM controller with waveforms on the pins, over Espressif's stub */
+     tz_esp32_ledc_create(sys_mem, DR_REG_LEDC_BASE, qdev_get_gpio_in(intmatrix_dev, ETS_LEDC_INTR_SOURCE));
+     {   /* Simora: pulse counter (hw/misc/simora_esp32_pcnt.c), over the unimplemented device */
+--- a/hw/misc/simora_esp32_sens.c
++++ b/hw/misc/simora_esp32_sens.c
+@@ -25,7 +25,7 @@
+ 
+ static uint32_t regs[SENS_SIZE / 4];
+ 
+-static uint32_t adc_code(unsigned unit, uint32_t start)
++uint32_t simora_esp32_adc_code(unsigned unit, int ch, uint32_t at)
+ {
+     /*
+      * The pin voltage for a code, as ESP-IDF's line fitting gives it for a chip with a Vref of 1100 mV: scale * Vref / 4096 / 65536
+@@ -38,11 +38,6 @@
+     static const int bend_mv[2][4] = {{2458, 2718, 2932, 3134}, {2452, 2714, 2926, 3122}};
+     static const int8_t gpio1[8] = {36, 37, 38, 39, 32, 33, 34, 35};
+     static const int8_t gpio2[10] = {4, 0, 2, 15, 13, 12, 14, 27, 25, 26};
+-    uint32_t pad = (start >> EN_PAD_S) & 0xfff;
+-    if (pad == 0 || (pad & (pad - 1))) {
+-        return 2048;
+-    }
+-    int ch = __builtin_ctz(pad);
+     if (ch >= (unit ? 10 : 8)) {
+         return 2048;
+     }
+@@ -50,7 +45,6 @@
+     if (mv < 0) {
+         return 2048;
+     }
+-    uint32_t at = (regs[(unit ? ATTEN2 : ATTEN1) / 4] >> (2 * ch)) & 3;
+     if (mv <= offset[unit][at]) {
+         return 0;
+     }
+@@ -68,6 +62,16 @@
+     return code > 4095 ? 4095 : code;
+ }
+ 
++static uint32_t adc_code(unsigned unit, uint32_t start)
++{
++    uint32_t pad = (start >> EN_PAD_S) & 0xfff;
++    if (pad == 0 || (pad & (pad - 1))) {
++        return 2048;
++    }
++    int ch = __builtin_ctz(pad);
++    return simora_esp32_adc_code(unit, ch, (regs[(unit ? ATTEN2 : ATTEN1) / 4] >> (2 * ch)) & 3);
++}
++
+ static uint64_t sens_read(void *opaque, hwaddr addr, unsigned size)
+ {
+     uint32_t v = regs[(addr & (SENS_SIZE - 1)) / 4];
+--- a/include/hw/misc/simora_esp32_sens.h
++++ b/include/hw/misc/simora_esp32_sens.h
+@@ -3,3 +3,9 @@
+ #include "exec/memory.h"
+ 
+ void simora_esp32_sens_init(MemoryRegion *sys_mem, hwaddr base);
++
++/* The code of ADC unit 0 or 1 for the voltage on a channel's pad (2048: undriven or no such pad). */
++uint32_t simora_esp32_adc_code(unsigned unit, int ch, uint32_t at);
++
++/* The ADC's digital controller through I2S0 (hw/misc/simora_esp32_i2sadc.c). */
++void simora_esp32_i2sadc_init(MemoryRegion *sys_mem, hwaddr i2s_base, hwaddr apb_ctrl_base, qemu_irq i2s_irq);
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -156,6 +156,7 @@
+   'simora_esp32s3_ledc.c',
+   'simora_esp32_ledc.c',
+   'simora_esp32_sens.c',
++  'simora_esp32_i2sadc.c',
+   'simora_esp32s3_rmt.c'
+ ))
+ 
+--- /dev/null
++++ b/hw/misc/simora_esp32_i2sadc.c
+@@ -0,0 +1,193 @@
++/*
++ * Simora: the classic ESP32's ADC digital controller, whose samples leave through I2S0 and its DMA (ESP-IDF adc_continuous).
++ * Two register blocks keep what is written: APB_CTRL's SARADC registers (pattern tables) and I2S0. While the ADC feeds I2S
++ * (SARADC_CTRL.DATA_TO_I2S), I2S0's receiver runs (CONF.RX_START) and an in-link is started, a timer produces one frame of
++ * RXEOF_NUM words, two 16-bit samples a word: data[11:0] | channel[15:12]. ESP-IDF programs the rate as
++ * 160 MHz / CLKM divider / RX_BCK_DIV / 2 conversions a second. The frame goes into the linked descriptors; the last one gets
++ * SUC_EOF, and IN_SUC_EOF is raised. A frame is generated as a whole: the levels are those at its end.
++ * Not modelled: I2S itself (audio), ADC2 and both-unit modes, the order of the two samples in a word.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "exec/memory.h"
++#include "exec/address-spaces.h"
++#include "hw/irq.h"
++#include "sysemu/reset.h"
++#include "hw/misc/simora_esp32_sens.h"
++
++#define I2S_SIZE 0x100
++#define CONF 0x08
++#define INT_RAW 0x0c
++#define INT_ST 0x10
++#define INT_ENA 0x14
++#define INT_CLR 0x18
++#define RXEOF_NUM 0x24
++#define IN_LINK 0x34
++#define IN_EOF_DES 0x3c
++#define CLKM_CONF 0xac
++#define SAMPLE_RATE 0xb0
++#define RX_START (1u << 5)
++#define LINK_STOP (1u << 28)
++#define LINK_START (1u << 29)
++#define LINK_RESTART (1u << 30)
++#define IN_SUC_EOF (1u << 9)
++#define IN_DSCR_EMPTY (1u << 13)
++
++#define SAR_BASE 0x10          /* APB_CTRL_APB_SARADC_CTRL */
++#define SAR_SIZE 0x2c          /* to the end of the second pattern table */
++#define SAR_PATT1 0x0c
++#define DATA_TO_I2S (1u << 26)
++#define MAX_WORDS 1024
++
++static uint32_t i2s[I2S_SIZE / 4], sar[SAR_SIZE / 4];
++static uint32_t desc;          /* the descriptor the next frame starts in; 0: no link */
++static uint32_t patt_i;
++static bool running;
++static QEMUTimer *timer;
++static qemu_irq irq;
++
++static void update_irq(void)
++{
++    qemu_set_irq(irq, (i2s[INT_RAW / 4] & i2s[INT_ENA / 4]) != 0);
++}
++
++static uint16_t convert(void)
++{
++    uint32_t len = ((sar[0] >> 15) & 0xf) + 1, i = patt_i++ % len;
++    uint32_t e = (sar[(SAR_PATT1 + i / 4 * 4) / 4] >> (24 - i % 4 * 8)) & 0xff;   /* atten[1:0] | width[3:2] | channel[7:4] */
++    return simora_esp32_adc_code(0, e >> 4, e & 3) | (e >> 4) << 12;
++}
++
++static uint64_t frame_ns(void)
++{
++    uint32_t c = i2s[CLKM_CONF / 4], num = c & 0xff, b = (c >> 8) & 0x3f, a = (c >> 14) & 0x3f;
++    uint32_t bck = MAX((i2s[SAMPLE_RATE / 4] >> 6) & 0x3f, 1);
++    double div = MAX(num, 1) + (a ? (double)b / a : 0);
++    return MAX((uint64_t)(2.0 * MAX(i2s[RXEOF_NUM / 4], 1) * div * bck * 2 * 1e9 / 160e6), 1000);
++}
++
++static void frame(void *opaque)
++{
++    static uint16_t buf[MAX_WORDS * 2];
++    uint32_t left = MIN(MAX(i2s[RXEOF_NUM / 4], 1), MAX_WORDS) * 4;
++    const uint8_t *src = (const uint8_t *)buf;
++    if (!running) {
++        return;
++    }
++    for (uint32_t i = 0; i < left / 2; i++) {
++        buf[i] = convert();
++    }
++    while (left && desc) {
++        uint32_t d[3];
++        cpu_physical_memory_read(desc, d, sizeof d);
++        uint32_t n = MIN(d[0] & 0xfff, left);
++        if (n == 0) {
++            break;
++        }
++        cpu_physical_memory_write(d[1], src, n);
++        src += n;
++        left -= n;
++        d[0] = (d[0] & 0xfff) | n << 12 | (left ? 0 : 1u << 30);
++        cpu_physical_memory_write(desc, d, 4);
++        if (!left) {
++            i2s[IN_EOF_DES / 4] = desc;
++            i2s[INT_RAW / 4] |= IN_SUC_EOF;
++        }
++        desc = d[2];
++    }
++    if (left) {
++        i2s[INT_RAW / 4] |= IN_DSCR_EMPTY;
++    }
++    update_irq();
++    timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + frame_ns());
++}
++
++static void update(void)
++{
++    bool go = (sar[0] & DATA_TO_I2S) && (i2s[CONF / 4] & RX_START) && desc;
++    if (go && !running) {
++        patt_i = 0;
++        timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + frame_ns());
++    } else if (!go && running) {
++        timer_del(timer);
++    }
++    running = go;
++}
++
++static uint64_t i2s_read(void *opaque, hwaddr addr, unsigned size)
++{
++    return addr == INT_ST ? i2s[INT_RAW / 4] & i2s[INT_ENA / 4] : i2s[addr / 4];
++}
++
++static void i2s_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    switch (addr) {
++    case INT_RAW:
++    case INT_ST:
++    case IN_EOF_DES:
++        return;
++    case INT_CLR:
++        i2s[INT_RAW / 4] &= ~value;
++        update_irq();
++        return;
++    case IN_LINK:
++        i2s[IN_LINK / 4] = value & 0xfffff;   /* start, stop and restart clear themselves */
++        if (value & LINK_STOP) {
++            desc = 0;
++        } else if (value & (LINK_START | LINK_RESTART)) {
++            desc = 0x3ff00000 | (value & 0xfffff);
++        }
++        break;
++    default:
++        i2s[addr / 4] = value;
++        if (addr == INT_ENA) {
++            update_irq();
++        }
++    }
++    update();
++}
++
++static uint64_t sar_read(void *opaque, hwaddr addr, unsigned size)
++{
++    return sar[addr / 4];
++}
++
++static void sar_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    sar[addr / 4] = value;
++    update();
++}
++
++static const MemoryRegionOps i2s_ops = {
++    .read = i2s_read, .write = i2s_write, .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++static const MemoryRegionOps sar_ops = {
++    .read = sar_read, .write = sar_write, .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++/* A chip reset clears the blocks: a stream does not outlive the firmware that started it. */
++static void i2sadc_reset(void *opaque)
++{
++    memset(i2s, 0, sizeof i2s);
++    memset(sar, 0, sizeof sar);
++    desc = 0;
++    running = false;
++    timer_del(timer);
++    update_irq();
++}
++
++void simora_esp32_i2sadc_init(MemoryRegion *sys_mem, hwaddr i2s_base, hwaddr apb_ctrl_base, qemu_irq i2s_irq)
++{
++    MemoryRegion *a = g_new0(MemoryRegion, 1), *b = g_new0(MemoryRegion, 1);
++    irq = i2s_irq;
++    timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, frame, NULL);
++    memory_region_init_io(a, NULL, &i2s_ops, NULL, "simora.esp32.i2s0", I2S_SIZE);
++    memory_region_add_subregion_overlap(sys_mem, i2s_base, a, 2);
++    memory_region_init_io(b, NULL, &sar_ops, NULL, "simora.esp32.saradc", SAR_SIZE);
++    memory_region_add_subregion_overlap(sys_mem, apb_ctrl_base + SAR_BASE, b, 2);
++    qemu_register_reset(i2sadc_reset, NULL);
++}

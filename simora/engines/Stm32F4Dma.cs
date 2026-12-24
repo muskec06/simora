@@ -45,9 +45,15 @@ namespace Antmicro.Renode.Peripherals.DMA
 
         public void OnGPIO(int number, bool value)
         {
-            // Request lines of Renode's own peripherals (e.g. SPI DMAReceive): requests are read from the
-            // peripherals' registers instead.
+            // Request lines of Renode's own peripherals (SPI DMAReceive) are not used: requests are read from the peripherals' registers.
+            // Simora's ADC tells of each triggered conversion, or a stream above 20 kHz loses samples between two looks (50 us apart).
+            if(number == AdcRequest && value)
+            {
+                Service();
+            }
         }
+
+        private const int AdcRequest = 100;
 
         public void Reset()
         {

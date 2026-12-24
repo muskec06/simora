@@ -316,3 +316,9 @@ def test_a_renode_that_ended_tells_its_own_reason(tmp_path, monkeypatch):
     d.mkdir()
     (d / "1").write_text("Exception has been thrown by the target of an invocation.\n   at A.B()\nInner exception:\nValue cannot be null.\n   at C.D()\n")
     assert renode.Renode._why_closed(me) == "Renode ended: Value cannot be null."
+
+
+def test_each_triggered_conversion_goes_to_the_dmas_at_once():
+    """Without the line the DMA looks every 50 us and a stream above 20 kHz loses samples."""
+    for chip, dmas in (("stm32g071rb", "dma1@100"), ("stm32f411re", "dma1@100 | dma2@100")):
+        assert f"DmaRequest -> {dmas}" in generate(chip), chip
