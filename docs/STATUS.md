@@ -33,7 +33,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-rtos-stm32](steps/phase-14/01-rtos-stm32.md) | done | 6d2534f |
 | [02-rtos-rest](steps/phase-14/02-rtos-rest.md) | done | c74f4a4 |
-| [02b-counters-c3](steps/phase-14/02b-counters-c3.md) | done | HASH |
+| [02b-counters-c3](steps/phase-14/02b-counters-c3.md) | done | 2333f30 |
 | [03-gate](steps/phase-14/03-gate.md) | pending |  |
 
 ## Phase 15 — Time to the first run
@@ -80,7 +80,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-14/02b-counters-c3 and phase-13/05-gate — done (HASH)
+### phase-14/02b-counters-c3 and phase-13/05-gate — done (2333f30)
 - What exists: Verino a572a36 (soft_counter.h: vr::Counter and vr::Encoder on the ESP32-C3 by interrupts, 4 and 2 at most); `pin_matrix.py --read`.
 - Full run 51569371622 green: docs/pins.md and docs/parts.md are from it, with the Nucleo-H743ZI.
 - Next step will use: docs/features.md needs the logs of a run with Verino a572a36 or later (tasks, counters).

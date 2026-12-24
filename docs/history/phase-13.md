@@ -8,7 +8,7 @@
 | [02-h743-buses](../steps/phase-13/02-h743-buses.md) | done | c45757a |
 | [03-h743-analog-and-rest](../steps/phase-13/03-h743-analog-and-rest.md) | done | c45757a |
 | [04-h743-workbench](../steps/phase-13/04-h743-workbench.md) | done | c45757a |
-| [05-gate](../steps/phase-13/05-gate.md) | done | HASH |
+| [05-gate](../steps/phase-13/05-gate.md) | done | 2333f30 |
 
 ## Handoff notes
 
