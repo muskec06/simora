@@ -84,9 +84,12 @@ function buildParts() {
       slider.disabled = mode !== "live";
       el.appendChild(row);
     }
+    const plain = !Object.keys(p.inputs || {}).length;   // nothing to set (a display shows itself above): one line
+    if (plain && !p.fidelity) continue;
+    if (plain) el.innerHTML = "";
     if (p.fidelity) {
       const f = document.createElement("details"); f.className = "fid";
-      f.innerHTML = `<summary>What is simulated</summary><p><em>Modelled:</em> ${esc(p.fidelity.modelled || "")}</p>
+      f.innerHTML = `<summary>${plain ? `<b>${esc(p.name)}</b> ${esc(p.model)}: what is simulated` : "What is simulated"}</summary><p><em>Modelled:</em> ${esc(p.fidelity.modelled || "")}</p>
         <p><em>Timing:</em> ${esc(p.fidelity.timing || "")}</p><p><em>Not modelled:</em> ${esc((p.fidelity.not_modelled || []).join(", "))}</p>`;
       el.appendChild(f);
     }

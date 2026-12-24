@@ -7,9 +7,12 @@ function boardPins() {
 let boardKey = "";
 function buildBoard() {
   const pins = boardPins(), hw = typeof bench !== "undefined" ? bench.board?.hw : null;
-  const key = pins.join(",") + "|" + (S.hello?.platform || "") + "|" + (hw ? bench.board.id : "");
+  // before a run (or with another board chosen since): the chosen board with the parts it will get
+  const h = S.hello && (!hw || !/^workbench-/.test(S.hello.board || "") || S.hello.board === "workbench-" + bench.board.id) ? S.hello
+    : hw ? { gpio_parts: (bench.wiring?.gpio || []).filter(g => g.pin), wired: (bench.wiring?.wires || []).map(w => w.board) } : null;
+  const key = pins.join(",") + "|" + (S.hello?.platform || "") + "|" + (hw ? bench.board.id : "") + "|" + (h?.wired ? h.wired + JSON.stringify(h.gpio_parts) : "");
   if (key === boardKey) return; boardKey = key;
-  if (hw && headerRows(hw).header && S.hello) return buildHeaderBoard(hw, pins);
+  if (h && hw && headerRows(hw).header) return buildHeaderBoard(hw, h.wired ? h.wired : pins, h);
   $("board").setAttribute("viewBox", "0 0 420 300"); $("board").style.minHeight = "";
   const plat = (S.hello?.platform || "").replace(/^stm32:/, "").replace(/^.*\/|\.repl$/g, "") || "MCU";
   $("platform").textContent = S.hello ? `${S.hello.engine} · ${plat}` : "";
@@ -52,13 +55,13 @@ function buildBoard() {
   if (parts.length) g += `<path d="M270 128 H290 V52 H300" stroke="#45c4dc" stroke-width="1.2" fill="none" opacity=".55"/>`;
   svg.innerHTML = g;
 }
-function buildHeaderBoard(hw, watched) {   // the workbench board: its header rows, each pin lit live
+function buildHeaderBoard(hw, watched, h) {   // the workbench board: its header rows, each pin lit live
   const { header, schematic } = headerRows(hw), rows = Object.values(header).slice(0, 2);
-  const plat = (S.hello?.platform || "").replace(/^stm32:/, "").replace(/^simora:/, "").replace(/^.*\/|\.repl$/g, "");
-  $("platform").textContent = `${S.hello.engine} · ${plat}`;
+  const plat = (h.platform || "").replace(/^stm32:/, "").replace(/^simora:/, "").replace(/^.*\/|\.repl$/g, "");
+  $("platform").textContent = h.engine ? `${h.engine} · ${plat}` : "";
   const P = 15, top = 46, n = Math.max(...rows.map(r => r.length)), H = top + n * P + 24, bx = 0, bw = 180, F = 10;
-  const used = new Set([...watched, ...(S.hello.gpio_parts || []).map(g => g.pin)]);
-  const label = Object.fromEntries((S.hello.gpio_parts || []).map(g => [g.pin, g.name]));
+  const used = new Set([...watched, ...(h.gpio_parts || []).map(g => g.pin)]);
+  const label = Object.fromEntries((h.gpio_parts || []).map(g => [g.pin, g.name]));
   // room beside the board only for the part names that stand there
   const room = [0, 1].map(s => 8 + Math.max(0, ...(rows[s] || []).map(e => headerKey(e)[0]).filter(k => used.has(k) && label[k]).map(k => label[k].length * F * .6 + 8)));
   let g = `<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>

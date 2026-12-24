@@ -11,10 +11,9 @@ function buildDevices() {
   const gparts = S.hello?.gpio_parts || [], gpins = new Set(gparts.map(g => g.pin));
   // traced pins become press buttons only when the session declares no gpio parts (those carry their own controls)
   const inputs = mode === "live" && S.vt >= 1.5 && !gparts.length ? (S.hello?.watch || []).filter(p => !S.outputs.has(p)) : [];
-  const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",") + "|" + chipMotors().map(p => p.name).join(",") + "|" + Object.keys(S.probes).sort().join(",");
+  const key = keys.filter(k => !gpins.has(k.slice(2))).sort().join(",") + "|" + inputs.join(",") + "|" + gparts.map(g => g.name).join(",") + "|" + chipMotors().map(p => p.name).join(",") + "|" + Object.keys(S.probes).sort().join(",") + "|" + (S.hello || !bench.wiring ? "" : JSON.stringify(bench.wiring.wires));
   if (key === devKey) return; devKey = key;
   const box = $("devices"); box.innerHTML = "";
-  if (gparts.length) buildGpioParts(box, gparts);
   if (inputs.length) {
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Buttons</b> hold to press (pin low, released high)</div>
       <div class="controls">${inputs.map(p => `<button class="press" data-press="${esc(p)}">${esc(p.replace("GPIO", "IO"))}</button>`).join("")}</div></div>`);
@@ -31,7 +30,7 @@ function buildDevices() {
     MOTOR[p.name] = { angle: 0, rpm: 0 };
     startMotors();
   }
-  if (!keys.filter(k => !gpins.has(k.slice(2))).length) { if (!inputs.length && !gparts.length && !chipMotors().length) box.innerHTML = '<div class="empty">Displays, LED strips and DAC outputs appear here.</div>'; return; }
+  if (!keys.filter(k => !gpins.has(k.slice(2))).length) { if (!inputs.length && !gparts.length && !chipMotors().length) box.innerHTML = partsPlan(); else if (gparts.length) buildGpioParts(box, gparts); return; }
   for (const name of Object.keys(S.displays)) {
     const d = S.displays[name];
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>${esc(name)}</b> ${d.width}×${d.height} OLED<span class="badge" id="oledst-${esc(name)}">on</span></div>
@@ -52,6 +51,7 @@ function buildDevices() {
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>WS2812</b> strip on ${esc(pin)}<span class="badge">${S.leds[pin].length} LEDs</span></div>
       <div class="strip" id="strip-${esc(pin)}">${S.leds[pin].map(() => '<div class="led"></div>').join("")}</div></div>`);
   }
+  if (gparts.length) buildGpioParts(box, gparts);
   const probes = Object.keys(S.probes);
   if (probes.length) {   // voltmeter (S3-09a): readings come from the session's meter messages
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Voltmeter</b> mean · RMS · min–max per slice</div>${probes.map(p =>
@@ -63,6 +63,15 @@ function buildDevices() {
     box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Outputs</b> DAC and PWM</div>${meters.map(([k, p]) =>
       `<div class="meter"><span class="n">${esc(p.replace("GPIO", "IO"))}</span><div class="bar"><i id="m-${k}-${esc(p)}"></i></div><span class="v" id="mv-${k}-${esc(p)}">—</span></div>`).join("")}</div>`);
   }
+}
+function partsPlan() {   // before a run: what is on the board and where, from the wiring
+  const w = !S.hello && bench.wiring, power = /^(3V3|5V|GND|VBUS|VIN)$/;
+  if (!w || !(w.bus.length + w.gpio.length)) return `<div class="empty">Displays, lights and controls of the parts appear here while the app runs.</div>`;
+  const mods = Object.fromEntries((bench.catalog?.modules || []).map(m => [m.model, m.name]));
+  const pins = n => [...new Set(w.wires.filter(x => x.part === n && !power.test(x.net)).map(x => `${x.pin} ${x.board.replace("GPIO", "IO")}`))].join(" · ");
+  const row = (n, what, where) => `<div class="plan"><b>${esc(n)}</b><span>${esc(what)}</span>${where ? `<small>${esc(where)}</small>` : ""}</div>`;
+  return `<div class="device"><div class="dh"><b>On this board</b> shown working after Build &amp; run</div>${w.bus.map(p => row(p.name, mods[p.model] || p.model, pins(p.name))).join("")}` +
+    `${w.gpio.filter(g => SIMPLE[g.type]).map(g => row(g.name, SIMPLE[g.type] + (g.onboard ? " on the board" : ""), pins(g.name) || (g.pin || "").replace("GPIO", "IO"))).join("")}</div>`;
 }
 const GP_KIND = { led: "LED", relay: "relay", buzzer: "buzzer", servo: "servo", fan: "fan", fan4: "4-pin fan", button: "button", pir: "PIR", pot: "pot", ldr: "LDR", ntc: "NTC", motor: "DC motor", stepper: "stepper", tank: "tank", room: "room", joystick: "joystick", encoder: "encoder", sevenseg: "7-segment", shift595: "74HC595", tm1637: "TM1637", shift165: "74HC165", keypad: "keypad", sevenseg4: "4-digit 7-seg", amux16: "CD74HC4067", amux8: "74HC4051" };
 const AMUX = {};    // analog multiplexer name -> channel volts, from its states
@@ -127,7 +136,7 @@ function buildGpioParts(box, gparts) {
     if (g.type === "ntc") return row(g, '<span></span>', `<input type="range" min="-20" max="100" value="25" data-gpntc="${esc(g.name)}">`);
     return row(g, '<span></span>', `<input type="range" min="0" max="400" value="200" data-gplux="${esc(g.name)}">`);   // log10 lux x100: 1..10 000
   }).join("");
-  box.insertAdjacentHTML("beforeend", `<div class="device"><div class="dh"><b>Parts</b> on GPIO pins<span class="badge">${gparts.length}</span></div>${html}</div>`);
+  box.insertAdjacentHTML("beforeend", `<div class="device${gparts.some(g => MULTI.includes(g.type)) ? " wide" : ""}"><div class="dh"><b>Parts</b> on GPIO pins<span class="badge">${gparts.length}</span></div>${html}</div>`);
   for (const c of box.querySelectorAll(".gp input, .gp select, .gp [data-gpbtn], .gp [data-gptog]"))   // a name for screen readers
     if (!c.hasAttribute("aria-label")) c.setAttribute("aria-label", [c.closest(".gp").dataset.gp, c.title || c.textContent.trim().slice(0, 12)].filter(Boolean).join(" "));
   const put = (name, value, text) => { send({ t: "part", name, value }); const v = $("gpv-" + name); if (v && text) v.textContent = text; };

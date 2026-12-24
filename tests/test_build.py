@@ -143,3 +143,24 @@ def test_kept_firmware_stays_under_its_limit(tmp_path, monkeypatch):
         go("a", f"source {k}")
     kept = [d for d in (tmp_path / "root" / "firmware").iterdir() if d.is_dir()]
     assert 1 <= len(kept) < 12 and go("a", "source 11")["cached"]
+
+
+def test_sources_that_change_during_the_build_are_not_kept(tmp_path, monkeypatch):
+    go, runs, lib = _base_pool(tmp_path, monkeypatch)
+    real = build.run_logged
+
+    def slow(cmd, cwd, timeout, progress=None):
+        (tmp_path / "a" / "src" / "app.cpp").write_text("two")
+        return real(cmd, cwd, timeout, progress)
+    monkeypatch.setattr(build, "run_logged", slow)
+    go("a", "one")
+    monkeypatch.setattr(build, "run_logged", real)
+    assert not go("b", "one").get("cached") and not go("b", "two").get("cached")
+
+
+def test_a_server_clears_the_folders_of_dead_ones_only(tmp_path):
+    from simora.app import clear_old
+    for n in (f"bench-{os.getpid()}-1", "bench-99999999-1", "bench-3", "evals"):
+        (tmp_path / n).mkdir()
+    clear_old(tmp_path)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [f"bench-{os.getpid()}-1", "evals"]

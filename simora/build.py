@@ -282,7 +282,7 @@ class BuildPool:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if (result := self._take(kept, out, t0)) is None:
                 result = self._build(project, project_id, env, out, timeout, slot_index, base, progress, libs)
-                if result["ok"]:
+                if result["ok"] and self._kept(project, env, base, library_key(base)) == kept:   # not changed under the build
                     self._keep(kept, out, result)
             return result
 

@@ -11,7 +11,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
   lte       BlackPill, Quectel modem (lte-telemetry): the LTE box shows; "No coverage" logs the user's change and
             the modem's pdpdeact, back to home the app is online again, "Drop connections" is logged
   first     a new visitor on a warmed server (`simora warm`): Build & run of the untouched starter project shows a running
-            board within 10 s, and the build line says that nothing had to be compiled
+            board within 10 s, and the build line says that nothing had to be compiled; before it the stage shows the board and
+            its parts, after it the display, the LED strip and the first slider, without scrolling (1440 and 1280 px wide)
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
@@ -155,6 +156,20 @@ async def first(pw, chrome, port, name, case) -> list:
         pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(f"http://127.0.0.1:{port}/")
         await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        inside = """(want) => { const box = document.querySelector('.stage').getBoundingClientRect();
+            return want.filter(w => { const e = [...document.querySelectorAll('.stage ' + w[0])].find(e => e.checkVisibility() && (!w[1] || e.textContent.includes(w[1])));
+                const r = e?.getBoundingClientRect(); return !r || !r.width || r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.right > box.right + 1; }).map(w => w.join(' ')); }"""
+        sizes = ((1280, 800), (1440, 900), (1920, 1080))
+
+        async def in_view(when, want):
+            for w, h in sizes:
+                await pg.set_viewport_size({"width": w, "height": h}); await pg.wait_for_timeout(500)
+                problems.extend(f"{when}, {w} px: {x} is out of view" for x in await pg.evaluate(inside, want))
+                if os.environ.get("SHOTS"):
+                    await pg.screenshot(path=f"{os.environ['SHOTS']}/first-{when.split()[0]}-{w}.png")
+        await pg.wait_for_timeout(1000)
+        label = await pg.evaluate("bench.board.label")
+        await in_view("before a run", [["#board text", label], ["#board text", "boot"], [".plan", "env"], [".plan", "oled"]])
         t0 = time.time()
         await pg.click("#buildRun")
         await pg.wait_for_function("S.hello && parseFloat(document.querySelector('#clock').textContent) > 0", timeout=300000)
@@ -164,6 +179,9 @@ async def first(pw, chrome, port, name, case) -> list:
             problems.append(f"the first run took {took:.1f} s on a warmed server")
         if "nothing to compile" not in await pg.inner_text("#buildlog"):
             problems.append(f"the starter project was compiled: {(await pg.inner_text('#buildlog'))[:200]}")
+        await pg.wait_for_timeout(3000)
+        await in_view("running", [["canvas.oled"], [".strip"], ['[data-input="temperature_c"]'], ["#board text", label]])
+        problems += [f"running: {p}" for p in await pg.evaluate((ROOT / "checks" / "web_audit.js").read_text())]
         problems += [f"page error: {e}" for e in errs]
     finally:
         await b.close()

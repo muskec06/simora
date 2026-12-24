@@ -17,6 +17,8 @@ and modbus examples for the board (DevKit and Nucleo boards; module boards write
 """
 import asyncio
 import json
+import os
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -39,7 +41,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
     loop = asyncio.get_running_loop()
     outbox: asyncio.Queue = asyncio.Queue()
     put = lambda m: loop.call_soon_threadsafe(outbox.put_nowait, m)
-    bench = Bench(root / f"bench-{counter[0]}", pool, put)
+    bench = Bench(root / f"bench-{os.getpid()}-{counter[0]}", pool, put)   # two servers on one computer never share a folder
     agent = Agent(bench, (model_factory or default_model)(), put)
 
     async def pump():
@@ -179,12 +181,30 @@ def _page(connection, request):
                                         ("Cache-Control", "no-store")]), body)
 
 
+def _runs(pid: str) -> bool:
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, ValueError, OverflowError):
+        return False
+    except PermissionError:   # another user's
+        pass
+    return True
+
+
+def clear_old(root: Path):
+    """Removes the work folders of servers that no longer run."""
+    for d in root.glob("bench-*"):
+        pid = d.name.split("-")[1]
+        if d.name.count("-") == 1 or not _runs(pid):   # bench-<n>: from before the server's id was in it
+            shutil.rmtree(d, ignore_errors=True)
+
+
 def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = None, slots: int = 2, warm: bool = False):
-    import os
     import websockets
     from .engines import renode
     root = root or Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "bench"
     root.mkdir(parents=True, exist_ok=True)
+    clear_old(root)
     pool, limits, counter = BuildPool(slots=slots), limits or Limits(), [0]
     if os.environ.get("SIMORA_POOL", "1") != "0":
         renode.POOL = renode.RenodePool(renode.default_exe(), size=1)
