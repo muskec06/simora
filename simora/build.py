@@ -338,7 +338,7 @@ def warm(boards: list, examples: bool = False, pool: BuildPool | None = None, sa
                     p = prepare(board, files, resolve_parts(board, parts))
                     write_project(p["files"], Path(tmp) / "project")
                     r = pool.build(Path(tmp) / "project", p["env"], Path(tmp) / "firmware", base=BASE)
-                except (ValueError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as ex:
+                except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as ex:
                     r = {"ok": False, "seconds": 0, "errors": [str(ex)]}
             failed += not r["ok"]
             say(f"{'ok  ' if r['ok'] else 'FAIL'} {board} {name}: "

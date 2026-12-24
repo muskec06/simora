@@ -15,16 +15,19 @@ function renderConsole(reset) {
     frag.appendChild(d);
   }
   box.appendChild(frag);
-  $("uartCount").textContent = `${S.uart.length} lines`;
+  const n = box.childElementCount, hid = S.uart.length - n;
+  $("uartCount").textContent = `${n} line${n === 1 ? "" : "s"}`; $("uartCount").title = hid ? `${hid} more: boot log or filtered` : "";
   if ($("follow").checked) box.scrollTop = box.scrollHeight;
 }
+const gpartType = n => (S.hello?.gpio_parts || []).find(g => g.name === n)?.type;
 function renderEvents(reset) {
   const box = $("events"); if (reset) { box.innerHTML = ""; evShown = 0; }
   for (; evShown < S.events.length; evShown++) {
     const m = S.events[evShown]; let txt = "", cls = "ev";
     if (m.t === "input") txt = `set ${m.part}.${m.input} = ${typeof m.value === "string" ? m.value || "none" : fmt(m.value)}`;
-    else if (m.t === "drive") txt = `drive ${m.pin} = ${m.level}`;
+    else if (m.t === "drive") txt = `you → ${m.pin} ${m.level ? "high" : "low"}`;
     else if (m.t === "analog") txt = `analog ${m.pin} = ${m.volts} V`;
+    else if (m.t === "part_input" && m.drive !== undefined && gpartType(m.name) === "button") txt = `${m.name} ${+m.value ? "pressed" : "released"} (pin ${m.drive ? "high" : "low"})`;
     else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : m.drive !== undefined ? ` → level ${m.drive}` : ` (${m.what || "set"})`);
     else if (m.t === "paused" || m.t === "resumed") txt = m.t;
     else if (m.t === "http" && m.kind === "route") txt = `HTTP stub: ${m.method} ${m.path} → ${m.status} ${m.body}`;

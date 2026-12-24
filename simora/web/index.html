@@ -37,7 +37,7 @@
   </div>
   <div class="readout" title="Device time">
     <div class="clock"><span id="clock">0.000</span><small>s</small></div>
-    <div class="metrics"><span id="lag">speed —</span><span id="msgs">0 msgs</span></div>
+    <div class="metrics"><span id="lag">speed —</span><span id="msgs" class="hidden"></span></div>
   </div>
 </header>
 
@@ -66,6 +66,7 @@
   <main class="bench">
     <section class="panel p-stage">
       <h2>Board <div class="seg hidden" id="viewSeg" style="margin-left:8px"><button data-v="board" class="on">Board</button><button data-v="wiring">Wiring</button></div><span class="bomctl hidden" id="bomCtl" title="What to buy and how to wire it on the bench, from these parts (python -m simora bom)"><button class="btn" data-bom="md">WIRING.md</button><button class="btn" data-bom="csv">BOM.csv</button></span><span class="count" id="platform"></span></h2>
+      <div class="trybar hidden" id="tryBar" role="status"></div>
       <div class="stage">
         <div class="wiring-view hidden" id="wiringView"></div>
         <div class="board-wrap" id="boardWrap">
@@ -175,7 +176,7 @@
   </div>
 </div>
 <div class="narrow" role="note">The workbench needs a window at least 1024 px wide.</div>
-<footer><span id="status">Ready</span><span class="right" id="foot">protocol 1</span></footer>
+<footer><span id="status">Ready</span><span class="right" id="foot"></span></footer>
 
 <div class="drop" id="drop">Drop a session.jsonl recording</div>
 <div class="welcome" id="welcome">

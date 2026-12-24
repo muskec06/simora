@@ -346,3 +346,19 @@ def test_esp32c6_without_the_emulator_says_so_before_a_build(tmp_path, monkeypat
     monkeypatch.setenv("PATH", str(tmp_path))          # not installed
     r = asyncio.run(Bench(tmp_path, None, lambda m: None).build_run("esp32c6", {"src/app.cpp": "x"}, []))
     assert not r["ok"] and "install Espressif's esp-emulator" in r["error"]
+
+
+def test_every_starter_and_example_has_something_to_try():
+    """The page knows a project by its first line; the effects are checked by checks/web_page.py hints."""
+    import re
+    from simora.app import catalog
+    c = catalog()
+    first = {}
+    for p in [{"id": b["id"], "app": b["template"], "try": b["try"]} for b in c["boards"]] + c["examples"]:
+        line = p["app"].lstrip().split("\n", 1)[0]
+        assert first.setdefault(line, p["try"]) == p["try"], f"{p['id']}: a project with other hints starts with the same line"
+        assert p["try"], p["id"]
+        for h in p["try"]:
+            assert len(h["text"]) < 130 and h["text"].endswith((".", "mV.")) and h["do"], h
+            (kind, rx), = h["see"].items()
+            assert kind in ("serial", "event", "page") and re.compile(rx)

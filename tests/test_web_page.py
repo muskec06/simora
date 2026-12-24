@@ -17,7 +17,7 @@ def app_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    p = subprocess.Popen([sys.executable, "-m", "simora", "app", "--port", str(port)], cwd=ROOT,
+    p = subprocess.Popen([sys.executable, "-m", "simora", "app", "--no-warm", "--port", str(port)], cwd=ROOT,
                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                          env=dict(os.environ, PYTHONPATH=str(ROOT), SIMORA_POOL="0"))
     time.sleep(2.5)

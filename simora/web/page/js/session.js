@@ -25,7 +25,7 @@ function connectLive(url) {
   url ||= new URLSearchParams(location.search).get("ws") || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host || "127.0.0.1:8765"}/`;
   status(`Connecting to ${url} …`);
   try { ws = new WebSocket(url); } catch (e) { status(`Cannot connect: ${e.message}`); return; }
-  ws.onopen = () => { mode = "live"; $("welcome").classList.add("hidden"); setMode("live", "Live"); status(`Connected to ${url}`);
+  ws.onopen = () => { mode = "live"; $("welcome").classList.add("hidden"); setMode("live", "Live"); status("Connected"); $("status").title = url;
     $("restart").disabled = true; $("scrub").disabled = true; setPlayIcon(true); runButtons(); };
   ws.onmessage = (e) => { const m = JSON.parse(e.data);
     if (m.t === "catalog") { benchCatalog(m); return; }

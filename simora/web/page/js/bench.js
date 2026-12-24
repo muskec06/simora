@@ -101,7 +101,7 @@ function renderFileTabs() {
 function selectBoard(id, loadTemplate) {
   bench.board = bench.catalog.boards.find(b => b.id === id); $("boardSel").value = id; $("bomCtl").classList.remove("hidden");
   if (loadTemplate) setCode(bench.board.template);
-  bench.wiring = null;
+  bench.wiring = null; if (!bench.building) showTry("ready");
   if (bench.parts) { for (const q of bench.parts) if (q.pin && !benchPins().some(([v]) => v === q.pin)) delete q.pin; renderPartsEdit(); wireSoon(); }
 }
 const SIMPLE = { led: "LED", relay: "Relay", buzzer: "Buzzer", servo: "Servo (SG90)", fan: "Fan (PWM)", fan4: "Fan, 4-pin (PWM + tach)", button: "Button", pir: "PIR motion", pot: "Potentiometer", ldr: "LDR (light)", ntc: "NTC thermistor (10k)", motor: "DC motor + driver", stepper: "Stepper + driver", tank: "Water tank + pump", room: "Room: heater + fan", joystick: "Joystick (X, Y, switch)", encoder: "Rotary encoder", sevenseg: "7-segment digit", shift595: "74HC595 shift register", tm1637: "TM1637 4-digit display", shift165: "74HC165 + 8 switches", keypad: "Keypad (4x4 / 4x3)", sevenseg4: "4-digit 7-segment (multiplexed)", amux16: "CD74HC4067 analog mux (16)", amux8: "74HC4051 analog mux (8)" };
@@ -331,6 +331,8 @@ function buildLog(html) { $("buildlog").innerHTML = html; }
 const STEP = { prepare: "preparing", compile: "compiling", link: "linking" };
 function buildProgress() {   // the server sends steps and counts; the seconds run here
   const b = bench.run; if (!b || !bench.building) return;
+  const n = b.compiled ? ` · ${b.compiled} files` : "", s = Math.round((performance.now() - b.t0) / 1000);
+  tryBar(`<span class="spin"></span><span><b>Building your app</b> · ${STEP[b.step] || "starting"}${n} · ${s} s${b.first || b.compiled > 100 ? ". The first build for a board takes a minute or two, later ones take seconds." : ""}</span>`);
   buildLog(`<span class="spin"></span>  Building for ${esc(b.board)}: ${STEP[b.step] || "starting"}${b.compiled ? ` · ${b.compiled} files` : ""} · ${Math.round((performance.now() - b.t0) / 1000)} s`
     + (b.first ? "\nThe first build for a board also compiles its framework and takes a few minutes; later ones take seconds." : ""));
 }
@@ -355,12 +357,44 @@ function errorLines(lines) {
 function benchBuild(m) {
   if (m.state === "running") { clearErrors(); bench.building = true; bench.run = { board: m.board, t0: performance.now() }; $("buildRun").disabled = true; buildProgress(); return; }
   if (m.state === "progress") { Object.assign(bench.run ||= { board: bench.board.id, t0: performance.now() }, m); bench.building = true; buildProgress(); return; }
-  bench.building = false; $("buildRun").disabled = false;
-  const head = m.ok ? `<span class="ok">${m.cached ? "Ready</span> · built before, nothing to compile" : `Built in ${m.seconds} s</span> · ${m.compiled} files compiled`}${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
+  bench.building = false; $("buildRun").disabled = false; showTry(m.ok ? "run" : "failed");
+  const head = m.ok ? `<span class="ok">${m.cached ? "Ready</span> · built before, nothing to compile" : `Built in ${m.seconds} s</span> · ${m.compiled} files compiled`}${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "").replace(/ \(used (\d+) bytes from (\d+) bytes\)/g, (_, u, n) => ` of ${Math.round(n / 1024)} KB`).replace(/:\s+/g, " ")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
   buildLog(head + (m.ok ? "" : "\n\n" + errorLines((m.errors && m.errors.length ? m.errors : m.log_tail) || [])));
   for (const b of $("buildlog").querySelectorAll("[data-at]")) b.onclick = () => { const [f, l, c] = b.dataset.at.split(":"); goTo(f, +l, +c); };
   if (m.ok && !$("tabChat").classList.contains("hidden")) return;   // chatting: keep the drawer open
   if (m.ok && sideFloats()) setTimeout(() => openDrawer(false), 400);   // docked: the code stays in view
+}
+// ---------- what to try: one line over the board ----------
+function tryBar(html) { const b = $("tryBar"); b.innerHTML = html; b.classList.toggle("hidden", !html); dirty = true; }
+function hintsOf(app) {   // a starter or an example is known by its first line, also after a change further down
+  const first = s => s.trimStart().split("\n", 1)[0], line = first(app);
+  if (!line) return [];
+  const b = bench.board; if (first(b.template) === line) return b.try || [];
+  return (bench.catalog.examples || []).find(e => first(e.app) === line)?.try || [];
+}
+let tryAt = 0, tryWait = null;
+function showTry(state, k = 0) {
+  clearInterval(tryWait);
+  if (state === "failed") return tryBar('<span><b>The build failed.</b> The message at the bottom left opens the line.</span>');
+  if (state === "ready") return tryBar(`<span><b>Build &amp; run</b> starts this app on a simulated ${esc(bench.board.label)}. No hardware is needed.</span>`);
+  const hints = hintsOf(code()); if (!hints.length) return tryBar("");
+  tryAt = k % hints.length; const h = hints[tryAt];
+  tryBar(`<span id="tryText"><b>Try it</b> ${esc(h.text)}</span><button class="btn" id="tryDo">Do it</button>${hints.length > 1 ? `<button class="btn quiet" id="tryNext" title="Another thing to try">${tryAt + 1} of ${hints.length} ›</button>` : ""}<button class="btn quiet" id="tryClose" aria-label="Hide" title="Hide">✕</button>`);
+  $("tryClose").onclick = () => tryBar(""); if ($("tryNext")) $("tryNext").onclick = () => showTry("run", tryAt + 1);
+  $("tryDo").onclick = () => doTry(h);
+}
+async function doTry(h) {   // the hint's own messages, then the proof that it worked
+  $("tryDo").disabled = true; if (h.dock) showDock(h.dock);
+  const u = S.uart.length, bar = $("tryText"), e0 = $("events").childElementCount;
+  for (const m of h.do) if (m.wait) await new Promise(r => setTimeout(r, m.wait)); else send(m);
+  const t0 = performance.now(), seen = () => h.see.serial ? S.uart.slice(u).some(m => new RegExp(h.see.serial).test(m.line))
+    : h.see.event ? [...$("events").children].slice(e0).some(d => new RegExp(h.see.event).test(d.textContent)) : performance.now() - t0 > 1500;   // the device's page shows itself
+  clearInterval(tryWait);
+  tryWait = setInterval(() => {
+    if (!bar.isConnected) return clearInterval(tryWait);
+    const ok = seen(); if (!ok && performance.now() - t0 < 15000) return;
+    clearInterval(tryWait); bar.querySelector("b").textContent = ok ? "✓ Done" : "No answer yet"; bar.classList.toggle("done", ok); $("tryDo").disabled = false; $("tryDo").textContent = "Again";
+  }, 200);
 }
 $("codeBtn").onclick = () => { if (!$("partsEdit").classList.contains("hidden") && !document.body.classList.contains("side-closed") && $("evalView").classList.contains("hidden")) openDrawer(false); else showTab("code"); };
 $("closeDrawer").onclick = () => openDrawer(false);

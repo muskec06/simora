@@ -58,7 +58,7 @@ function buildBoard() {
 function buildHeaderBoard(hw, watched, h) {   // the workbench board: its header rows, each pin lit live
   const { header, schematic } = headerRows(hw), rows = Object.values(header).slice(0, 2);
   const plat = (h.platform || "").replace(/^stm32:/, "").replace(/^simora:/, "").replace(/^.*\/|\.repl$/g, "");
-  $("platform").textContent = h.engine ? `${h.engine} · ${plat}` : "";
+  $("platform").textContent = h.engine ? `simulated by ${ENGINE[h.engine] || h.engine}` : "";
   const P = 15, top = 46, n = Math.max(...rows.map(r => r.length)), H = top + n * P + 24, bx = 0, bw = 180, F = 10;
   const used = new Set([...watched, ...(h.gpio_parts || []).map(g => g.pin)]);
   const label = Object.fromEntries((h.gpio_parts || []).map(g => [g.pin, g.name]));

@@ -222,3 +222,7 @@ footer .right { margin-left: auto; }
 .narrow { display: none; }
 @media (max-width: 1023px) { body.has-bench .narrow { display: block; position: fixed; left: 0; right: 0; bottom: 24px; z-index: 8; padding: 7px 14px; background: var(--raised); border-top: 1px solid var(--accent); font-size: 12.5px; } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } * { transition: none !important; } }
+/* one line over the board: what happens now, or what to try */
+.trybar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-height: 40px; border-bottom: 1px solid var(--line); background: var(--raised); color: var(--muted); font-size: 12.5px; flex: none; }
+.trybar b { color: var(--accent); font-weight: 600; margin-right: 4px; } .trybar .done b { color: var(--ok); }
+.trybar > span:not(.spin) { flex: 1; min-width: 0; } .trybar .btn { flex: none; height: 26px; }

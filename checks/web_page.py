@@ -13,17 +13,19 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
   first     a new visitor on a warmed server (`simora warm`): Build & run of the untouched starter project shows a running
             board within 10 s, and the build line says that nothing had to be compiled; before it the stage shows the board and
             its parts, after it the display, the LED strip and the first slider, without scrolling (1440 and 1280 px wide)
+  hints     every starter template and every example on one board each: "Do it" of each hint, and the promised effect shows
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
             chosen beforehand, pin labels are readable, the wiring drawing fits, Space holds a button
 """
-import argparse, asyncio, json, os, shutil, socket, subprocess, sys, time
+import argparse, asyncio, json, os, re, shutil, socket, subprocess, sys, time
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 EVALS = ROOT / "simora" / "evals"
 CASES = {
     "expander": {"task": "expander-int", "press": "key", "panel": ["lamp LED · io.GPA0 on"], "serial": "PRESS 1"},
@@ -36,7 +38,7 @@ CASES = {
             "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
                         "LTE you → drop the open connections"],
             "serial_count": ["online", 2]},
-    "first": {},
+    "first": {}, "hints": {},
     "usability": {"task": "greenhouse-mux"},
 }
 
@@ -48,7 +50,6 @@ def free_port() -> int:
 
 
 async def usability(pw, chrome, port, name, case) -> list:
-    import re
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
     audit = (ROOT / "checks" / "web_audit.js").read_text()
@@ -188,8 +189,68 @@ async def first(pw, chrome, port, name, case) -> list:
     return problems
 
 
+async def hints(pw, chrome, port, name, case) -> list:
+    """Three pages at a time; HINTS=<words> keeps the projects whose name has one of them."""
+    from simora.appboards import BOARDS, EXAMPLE_LIST
+    jobs, seen = [], set()
+    for b, spec in BOARDS.items():
+        if (tpl := spec.get("template", b)) not in seen:
+            seen.add(tpl); jobs.append((b, None))
+    jobs += [(e["boards"][0], e["id"]) for e in EXAMPLE_LIST]
+    words = os.environ.get("HINTS", "").split()
+    jobs = [j for j in jobs if not words or any(w in f"{j[0]} {j[1] or 'starter'}" for w in words)]
+    problems, gate = [], asyncio.Semaphore(3)   # under the server's 4 sessions: one may still be closing
+    br = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+
+    async def one(board, ex):
+        what = f"{board} {ex or 'starter'}"
+        async with gate:
+            pg = await (await br.new_context(viewport={"width": 1440, "height": 900})).new_page()
+            pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+            try:
+                await pg.goto(f"http://127.0.0.1:{port}/")
+                await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+                await pg.select_option("#boardSel", board)
+                if ex:
+                    await pg.select_option("#exampleSel", ex)
+                await pg.wait_for_function("bench.wiring?.board === bench.board.id", timeout=20000)
+                await pg.click("#buildRun")
+                await pg.wait_for_function("S.vt > 4 || document.querySelector('#buildlog .bad')", timeout=900000)
+                n = await pg.evaluate("hintsOf(code()).length")
+                if not n:
+                    problems.append(f"{what}: nothing to try")
+                for k in range(n):
+                    await pg.evaluate(f"showTry('run', {k})")
+                    see = await pg.evaluate(f"hintsOf(code())[{k}].see")
+                    await pg.click("#tryDo")
+                    await pg.wait_for_function("/Done|No answer/.test(document.querySelector('#tryText b').textContent)", timeout=30000)
+                    ok = "Done" in await pg.inner_text("#tryText b")
+                    if "page" in see:
+                        for _ in range(40):
+                            text = await pg.frames[-1].inner_text("body")
+                            if ok := bool(re.search(see["page"], text)):
+                                break
+                            await pg.wait_for_timeout(250)
+                        else:
+                            problems.append(f"{what}: the device's page shows {text[:200]!r}")
+                    if not ok:
+                        problems.append(f"{what}, hint {k + 1}: {see} not seen; serial: {(await pg.inner_text('#console'))[-160:]!r}; "
+                                        f"events: {(await pg.inner_text('#events'))[-160:]!r}")
+                    if os.environ.get("SHOTS"):
+                        await pg.screenshot(path=f"{os.environ['SHOTS']}/hint-{board}-{ex}-{k}.png")
+                print(f"     {what}: {n} hint{'s' if n != 1 else ''}", flush=True)
+            except Exception as e:   # noqa: BLE001 - the other projects still count
+                problems.append(f"{what}: {str(e)[:200]}; {(await pg.inner_text('#buildlog'))[:200]}")
+            finally:
+                await pg.context.close()
+    try:
+        await asyncio.gather(*(one(*j) for j in jobs))
+    finally:
+        await br.close()
+    return problems
+
+
 async def run_case(pw, chrome, port, name, case) -> list:
-    import re
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
     b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
@@ -272,7 +333,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

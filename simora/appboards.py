@@ -10,39 +10,7 @@ EXAMPLES = Path(__file__).parent / "web" / "examples"
 
 
 # Example projects: code and parts that run on the listed boards (the pin solver wires them per board).
-EXAMPLE_LIST = [
-    {"id": "http_client", "label": "HTTP client (ESP)", "file": "http_client.cpp",
-     "parts": [{"name": "lamp", "type": "led"}],
-     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
-    {"id": "web_server_wifi", "label": "Web server (ESP)", "file": "web_server_wifi.cpp",
-     "parts": [{"name": "led", "type": "led"}],
-     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
-    {"id": "dashboard_esp", "label": "Live dashboard, WebSocket (ESP)", "file": "dashboard_esp.cpp", "web": {"web/index.html": "dashboard.html"},
-     "parts": [{"name": "led", "type": "led"}, {"name": "pot", "type": "pot"}],
-     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
-    {"id": "dashboard_w5500", "label": "Live dashboard, WebSocket (W5500)", "file": "dashboard_w5500.cpp", "web": {"web/index.html": "dashboard.html"},
-     "parts": [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}, {"name": "pot", "type": "pot"}],
-     "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "nucleo_g474re", "nucleo_c071rb", "nucleo_f767zi", "bluepill_f103c8",
-                "mimxrt1064_evk"]},
-    {"id": "web_server_w5500", "label": "Web server (W5500)", "file": "web_server_w5500.cpp",
-     "parts": [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}],
-     "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "nucleo_g474re", "nucleo_c071rb", "nucleo_f767zi", "bluepill_f103c8", "esp32c3", "esp32", "esp32c6",
-                "nrf52840_dk", "mimxrt1064_evk"]},
-    {"id": "ble_uart", "label": "BLE UART (ESP)", "file": "ble_uart.cpp", "parts": [],
-     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
-    {"id": "wifi_mqtt", "label": "Wi-Fi MQTT (ESP)", "file": "wifi_mqtt.cpp",
-     "parts": [{"name": "lamp", "type": "led"}],
-     "boards": ["esp32c3", "esp32", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3"]},
-    {"id": "w5500_mqtt", "label": "Ethernet MQTT (W5500)", "file": "w5500_mqtt.cpp",
-     "parts": [{"name": "eth", "model": "w5500"}, {"name": "lamp", "type": "led"}],
-     "boards": ["blackpill", "esp32c3", "esp32", "esp32c6", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3",
-                "nucleo_f411re", "nucleo_f446re", "nucleo_g071rb", "nucleo_c071rb", "nucleo_l476rg", "nucleo_g474re", "nucleo_l432kc", "nucleo_f767zi", "bluepill_f103c8",
-                "blackpill_f401cc", "nrf52840_dk", "mimxrt1064_evk"]},
-    {"id": "can_node", "label": "CAN node", "file": "can_node.cpp", "parts": [],
-     "boards": ["esp32c3", "esp32", "esp32s3", "nucleo_f446re", "nucleo_l476rg", "bluepill_f103c8"]},
-    {"id": "modbus_meter", "label": "Modbus RTU energy meter (RS-485)", "file": "modbus_meter.cpp", "parts": [],
-     "boards": ["esp32c3", "esp32", "esp32c6", "blackpill", "nucleo_l476rg", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "mimxrt1064_evk"]},
-]
+from .appexamples import EXAMPLE_LIST, starter_try  # noqa: E402
 
 
 # The boards of the first release (docs/history/phase-3.md): build env of simora/buildbase, simulated board, I2C bus
@@ -129,11 +97,11 @@ def catalog() -> dict:
     from . import expanders
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "watch": b["watch"],
                                         "template": (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
-                                        "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
+                                        "try": starter_try(b.get("template", k)), "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
             "modules": modules(), "parts": DEFAULT_PARTS,
             "expanders": {"pins": expanders.PINS, "types": {"pca9685": list(expanders.PWM)}, "default_types": list(expanders.DIGITAL),
                           "int": list(expanders.INT_LINE)},   # simora/expanders.py: parts on their pins (on: "io.GPA0")
-            "examples": [{"id": e["id"], "label": e["label"], "boards": e["boards"], "parts": e["parts"],
+            "examples": [{"id": e["id"], "label": e["label"], "boards": e["boards"], "parts": e["parts"], "try": e["try"],
                           "app": (EXAMPLES / e["file"]).read_text(),
                           "web": {k: (EXAMPLES / v).read_text() for k, v in e.get("web", {}).items()}} for e in EXAMPLE_LIST]}
 

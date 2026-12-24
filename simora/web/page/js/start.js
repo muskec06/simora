@@ -1,7 +1,11 @@
 // ---------- helpers ----------
 function setPlayIcon(on) { const i = $("playIcon"); i.dataset.on = on ? "1" : "0"; i.innerHTML = on ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>' : '<path d="M7 5v14l12-7z"/>'; }
 function setMode(kind, text) { $("scrub").classList.toggle("hidden", kind === "live"); $("speed").classList.toggle("hidden", kind === "live"); const c = $("mode"); c.className = "chip " + (text === "Ended" || text === "Disconnected" ? "ended" : kind); c.querySelector("span").textContent = text; }
-function title() { const h = S.hello; if (!h) return; $("title").textContent = h.board || "Session"; $("subtitle").textContent = `${(h.platform || "").replace(/^stm32:/, "")} · ${h.engine} · slice ${Math.round(h.slice_s * 1000)} ms · ${(h.parts || []).length + (h.gpio_parts || []).length} parts`; }
+function title() { const h = S.hello; if (!h) return; const b = typeof bench !== "undefined" && bench.board && h.board === "workbench-" + bench.board.id ? bench.board.label : "";
+  const n = (h.parts || []).length + (h.gpio_parts || []).length;
+  $("title").textContent = b || h.board || "Session"; $("subtitle").textContent = `simulated, with ${n} part${n === 1 ? "" : "s"}`;
+  $("title").parentElement.title = `${(h.platform || "").replace(/^stm32:/, "")} on ${ENGINE[h.engine] || h.engine}, in steps of ${Math.round(h.slice_s * 1000)} ms`; }
+const ENGINE = { qemu: "QEMU", renode: "Renode", "esp-emu": "Espressif's emulator" };
 function status(s) { $("status").textContent = s; }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function fmt(v) { v = +v; return Math.abs(v) >= 100 ? v.toFixed(0) : String(+v.toFixed(2)); }
