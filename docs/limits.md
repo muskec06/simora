@@ -25,6 +25,8 @@ result looks wrong; not at session start.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.
+- `clock: {millis_turns_in: 3s}` starts the firmware as after 49.7 days by writing HAL's `uwTick` or Verino's `g_ms` and `g_us_off` when main() begins: Renode
+  boards, firmware with symbols. FreeRTOS's own tick starts at 0 (Verino's times do not use it). ESP32 family: not offered; esp_timer counts in 64 bits there.
 - Faults (`fault: {part: unplugged | noisy | stuck | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
   on the boards that Renode runs; the held clocks are always nine, the most a real part can wait for. On the nRF52840 the START waits for the bus: the
   specification does not say what TWIM does. ESP32 family: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy

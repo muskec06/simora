@@ -23,6 +23,7 @@ import threading
 import time
 from pathlib import Path
 
+from ..runutil import free_port
 from ..pins import parse
 from .renode import EngineError
 
@@ -623,11 +624,7 @@ class EspEmu:
 
 
 def _free_ports(n: int) -> list:
-    socks = [socket.socket() for _ in range(n)]
-    try:
-        for s in socks:
-            s.bind(("127.0.0.1", 0))
-        return [s.getsockname()[1] for s in socks]
-    finally:
-        for s in socks:
-            s.close()
+    ports = set()
+    while len(ports) < n:
+        ports.add(free_port())
+    return list(ports)

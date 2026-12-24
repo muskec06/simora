@@ -37,6 +37,21 @@
     "timeout": {
       "$ref": "#/$defs/duration"
     },
+    "clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "millis_turns_in": {
+          "$ref": "#/$defs/duration"
+        },
+        "micros_turns_in": {
+          "$ref": "#/$defs/duration"
+        }
+      },
+      "description": "the firmware starts as if it had run for weeks: Verino's millis() (2^32 ms, 49.7 days) or micros() (2^32 us, 71.6 min) turns over this long after main() began; Renode boards"
+    },
     "steps": {
       "type": "array",
       "minItems": 1,

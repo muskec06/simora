@@ -1,11 +1,12 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Board set-up of a run: models, bus servers, services and the engine (a part of runner.Run)."""
-import socket
+import os
 import threading
 from pathlib import Path
 
 from . import model
 from .bridge import ModelServer, SpiBusServer
+from .runutil import clock_ms, free_port
 from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
 from .services.ble import BleController
@@ -100,9 +101,7 @@ class BoardSetup:
                                                   (svc.get("dns") or {}).get("names"))
         self.served = {}    # device port -> free host port that QEMU forwards to it
         for port in self.board.get("serve", []):
-            with socket.socket() as t:
-                t.bind(("127.0.0.1", 0))
-                self.served[port] = t.getsockname()[1]
+            self.served[port] = free_port()
         for m in netparts:   # an Ethernet part takes the requests to the device itself (no QEMU hostfwd)
             if hasattr(m, "attach_serve"):
                 m.attach_serve(self.served)
@@ -138,6 +137,13 @@ class BoardSetup:
         self.engine = self.engine_cls(self.exe, self.board, self._firmware, self.parts, self.uart_path, self.out,
                                       **self._engine_args, **({"kept": kept} if kept else {}))
         self.engine_version = self.engine.version
+        clock = self.sc.get("clock")
+        if not clock and (turn := os.environ.get("SIMORA_CLOCK")) and hasattr(self.engine, "set_clock"):
+            clock = {"millis_turns_in": turn}   # every scenario of a run across the turn: SIMORA_CLOCK=2s bash scripts/scenarios.sh net_mqtt
+        if clock and not kept:   # after a power cut it starts at 0
+            if not hasattr(self.engine, "set_clock"):
+                raise EngineError("clock: Renode boards only (docs/limits.md)")
+            self.engine.set_clock(self._firmware, clock_ms(clock))
         for part, pin in self.pin_parts:   # idle level, then what the sensor answers the firmware's start with
             if not hasattr(self.engine, "arm_wave"):
                 raise EngineError(f"{part}: pin sensors need the QEMU or Renode engine")

@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-18/04-gate](steps/phase-18/04-gate.md)
-**Report counter:** 5/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-24-phase-17-phase-end.md
+**Next step:** [phase-19/02-verino-wrap](steps/phase-19/02-verino-wrap.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-24-phase-18-phase-end.md
 
 ## Phases
 
@@ -27,19 +27,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 15 | Time to the first run in the workbench | done |
 | 16 | Parts that fail | done |
 | 17 | One command against every failure | done |
-| 18 | A stuck I2C bus | active |
+| 18 | A stuck I2C bus | done |
+| 19 | Long runs and cold starts | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 18 — A stuck I2C bus
+## Phase 19 — Long runs and cold starts
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01a STM32](steps/phase-18/01-stuck-bus.md) | done | eeb9ed5 |
-| [01b other boards](steps/phase-18/01b-other-boards.md) | done | eeb9ed5 |
-| [02a Verino on STM32](steps/phase-18/02-recovery.md) | done | eeb9ed5 |
-| [02b Verino on the other boards](steps/phase-18/02-recovery.md) | done | eeb9ed5 |
-| [03-stress](steps/phase-18/03-stress.md) | done | eeb9ed5 |
-| [04-gate](steps/phase-18/04-gate.md) | pending |  |
+| [01-clock-wrap](steps/phase-19/01-clock-wrap.md) | done | HASH |
+| [02-verino-wrap](steps/phase-19/02-verino-wrap.md) | active |  |
+| [03-random-ram](steps/phase-19/03-random-ram.md) | pending |  |
+| [04-gate](steps/phase-19/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -49,7 +48,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18).
 
 States: pending · partial · done · skipped · deferred
 
@@ -77,6 +76,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-19/01-clock-wrap — done (HASH)
+- What exists: scenario key `clock: {millis_turns_in: 3s}` (runutil.py `clock_ms`, `Renode.set_clock(firmware, ms)`, simora/elfsym.py `symbols(path, names)`), spikes/long-run
+  with twins on the BlackPill, nRF52840 and i.MX RT1064; `SIMORA_CLOCK=2s` gives every scenario of a run that key.
+- 64 pairs of Verino's network, Modbus, timer and button examples pass across the turn.
+- Next step will use: `SIMORA_CLOCK=1500ms bash scripts/scenarios.sh <spikes of drivers that wait>`; Verino branch `long-runs` (wall clock, long DHCP leases).
+- Decision: T-036.
+
 ### phase-18/03-stress — done (eeb9ed5)
 - What exists: `Stress.hold(part, bus)`, one trial for each I2C bus on Renode boards; the part never lets go by itself, so only an app (or vr::I2c) that sends the
   clocks passes. "Wires: Holds bus" in the workbench (state.js `faultRow`), a second click holds it again; `checks/web_page.py … wires`.
@@ -91,11 +97,3 @@ States: pending · partial · done · skipped · deferred
 - ESP32 family: refused with a message; ESP-IDF frees the bus itself (docs/limits.md).
 - Next step will use: `fail(run, part, "stuck")` in simora/stress.py.
 - Run: `bash scripts/scenarios.sh faults`
-
-### phase-17/03c-drivers — done (d3047f3)
-- What exists: spikes/driver-faults scenario pair `-late` (every part missing at power-up), column "Late" in docs/driver-faults.md: 31 of 31 by themselves.
-- verino-drivers fddce54: `restore()` in the five port expanders, every channel of the PCA9685 again; a call that returns false is kept, not lost.
-- Bug found: checks/driver_faults.py read the log of an older run by hand; it now reads the one scripts/scenarios.sh leaves (`OUT`).
-- Full run 51640309812 found: a power cut never worked on the F103 (two of Simora's units at one address), fixed with a pair in
-  spikes/power-cut and a test; a check that breaks now says so in place of waiting.
-- Next step will use: a full Actions run. Run: `python3 checks/driver_faults.py`

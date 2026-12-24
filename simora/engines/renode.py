@@ -20,6 +20,9 @@ import threading
 import time
 from pathlib import Path
 
+from ..elfsym import symbols
+from ..runutil import free_port
+
 ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
 PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
@@ -256,12 +259,6 @@ def renode_config() -> Path:
 
 class EngineError(RuntimeError):
     pass
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 class Renode:
@@ -993,6 +990,18 @@ class Renode:
             self._include(FLASH_KEEP)
             self.cmd('machine LoadPlatformDescriptionFromString "flashKeep: Miscellaneous.SimoraFlashKeep @ sysbus 0xDFF90000"')
             self._keep = True
+
+    def set_clock(self, firmware: Path, ms: int):
+        """millis() reads `ms` when main() starts, the counters in the firmware's own variables: HAL's uwTick, Verino's g_ms and g_us_off."""
+        spaces = "_ZN6verino12_GLOBAL__N_1"
+        value = {"uwTick": ms, f"{spaces}4g_msE": ms, f"{spaces}8g_us_offE": ms * 1000}
+        at = symbols(firmware, ["main", *value])
+        if "main" not in at or len(at) < 2:
+            raise EngineError("clock: the firmware has no uwTick (STM32 HAL) and no g_ms (Verino), or no symbols")
+        writes = "; ".join(f"self.Bus.WriteDoubleWord({a:#x}, {value[n] % 2**32})" for n, a in at.items() if n != "main")
+        # once: a restart of the chip alone begins at 0 again, as on the board
+        self.cmd(f'cpu AddHook {at["main"] & ~1:#x} "import sys; sys.simora_clock = getattr(sys, \'simora_clock\', 0) + 1; '
+                 f'[{writes.replace("; ", ", ")}] if sys.simora_clock == 1 else None"')
 
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
         """A part holds SDA low (I2cHold.cs) until the firmware has clocked SCL `pulses` times as a GPIO, or lets go."""

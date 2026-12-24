@@ -1,0 +1,15 @@
+# millis() and micros() turn over 3 s after the start, as after 49.7 days: vr::Every, delay_ms() and differences of times do not notice. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-long-run
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+clock: {millis_turns_in: 3s}
+timeout: 10s
+steps:
+  - at: 0
+    drive: {P0.04: 0}
+  - expect: {uart: 'START good, millis 429496\d{4}', within: 1s}
+  - expect: {uart: 'TICK 10$', within: 6s}
+  - expect: {uart: 'TICK after|WAIT took', absent: true, new: false, within: 0.5s}

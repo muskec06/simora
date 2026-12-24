@@ -32,3 +32,11 @@ Actions run 51640309812 (cb77e4c), one job red, fixed in 76b6cda. Report: ../rep
 - Bug found in the C6 adapter: a chip select whose driver was removed and installed again was taken for a GPIO (`CS_LET_GO`, `NO_CS_LINE`).
 - Next step will use: a full Actions run. Run: `python3 checks/example_stress.py --examples w5500_mqtt`
 - Decision: T-034.
+
+### phase-17/03c-drivers — done (d3047f3)
+- What exists: spikes/driver-faults scenario pair `-late` (every part missing at power-up), column "Late" in docs/driver-faults.md: 31 of 31 by themselves.
+- verino-drivers fddce54: `restore()` in the five port expanders, every channel of the PCA9685 again; a call that returns false is kept, not lost.
+- Bug found: checks/driver_faults.py read the log of an older run by hand; it now reads the one scripts/scenarios.sh leaves (`OUT`).
+- Full run 51640309812 found: a power cut never worked on the F103 (two of Simora's units at one address), fixed with a pair in
+  spikes/power-cut and a test; a check that breaks now says so in place of waiting.
+- Next step will use: a full Actions run. Run: `python3 checks/driver_faults.py`
