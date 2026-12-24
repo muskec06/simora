@@ -1,0 +1,11 @@
+# Must fail: no flash on PA4, so the two tasks read no ID.
+# FreeRTOS under load on mimxrt1064_evk (Renode); the numbers are worked out in src/app.cpp. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-evk-rtos-load
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'T n 3000 ticks 310[01] lost 8[45] ms (2999|300[01]) bad 0 a 1 b 1 us 100\d\d\d', within: 10s}

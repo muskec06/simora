@@ -45,6 +45,9 @@ MQTT (network boards): #include <verino_mqtt.h>; vr::net::Mqtt mqtt; vr::net::Mq
   mqtt.connect("10.0.2.100", 1883, opt) (the session's broker) -> vr::Err; mqtt.subscribe(topic, 1);
   mqtt.on_message(fn) with void fn(const char* topic, const uint8_t* data, size_t n) (data is not NUL-terminated);
   mqtt.publish(topic, text, qos = 0, retain = false); mqtt.poll() in the loop while mqtt.connected(), connect again if not.
+Tasks (FreeRTOS, every board): #include <verino_rtos.h>; vr::Queue<uint32_t, 8> q; vr::Task<2048> t{"name", 5, [] { for (;;) { ...; vr::delay_ms(100); } }};
+  t.start() in VR_APP; q.send(v) (never waits in an interrupt), q.receive(ms) -> optional; vr::Mutex m; vr::Lock l{m, 100}; vr::Signal s; s.give(), s.wait(ms).
+  The app itself runs at priority 1; a higher number runs first. A vr::Uart belongs to one task. One loop with vr::Every is simpler: use tasks when asked.
 Modbus RTU master (boards with an RS-485 bus, see board_info): #include <verino_modbus.h>;
   vr::Uart uart{pins::UART_RS485, 9600}; vr::Rs485 bus{uart, pins::RS485_DE}; vr::modbus::Master mb{bus};
   mb.read_input(unit, addr, count, uint16_t* out), read_holding(...), write_register(unit, addr, v), write_coil(unit, addr, on)

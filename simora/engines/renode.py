@@ -1127,6 +1127,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
             lines.append(line)
         text = "\n".join(lines) + "\n"
     if name == "nrf52840.repl":
+        text = text.replace("nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n", "nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n    priorityMask: 0xE0\n")   # 3 priority bits (PS 4.1); FreeRTOS checks
         # The SVD download goes (no network here), and the FICR tags (Simora's model below).
         text = re.sub(r"(?m)^sysbus:\n\s+init:\n(?:[ \t]+\S.*\n)*", "", text)
         # Simora's serial units (UART, I2C and SPI, with and without DMA), POWER with CLOCK, flash controller, FICR and UICR

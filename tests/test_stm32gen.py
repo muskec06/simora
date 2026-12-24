@@ -367,3 +367,10 @@ def test_the_h743_adc_inputs_are_those_of_adc1():
     from simora.stm32gen import analog_pins
     assert adc_channel("PA3", "h7") == 15 and adc_channel("PC2", "h7") is None   # RM0433 table: PC2_C and PC3_C belong to ADC3
     assert "15,PA3,58020000,c0,c0" in analog_pins("STM32H743ZI", lambda p: adc_channel(p, "h7"))
+
+
+def test_the_nrf52840_has_three_priority_bits():
+    """Renode's platform keeps eight; FreeRTOS reads them back when it starts and stops if they are not the chip's (PS 4.1)."""
+    from simora.engines.renode import platform_copy
+    text = platform_copy("nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n    -> cpu@0\n", "nrf52840.repl", {})
+    assert "priorityMask: 0xE0" in block(text, "nvic") and "-> cpu@0" in block(text, "nvic")

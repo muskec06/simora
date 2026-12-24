@@ -1,0 +1,12 @@
+# Must fail: no flash on PA4, so the two tasks read no ID.
+# FreeRTOS under load on nrf52840_dk (Renode); the numbers are worked out in src/app.cpp. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-dk-rtos-load
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'T n 3000 ticks 310[01] lost 8[45] ms (2999|300[01]) bad 0 a 1 b 1 us 100\d\d\d', within: 10s}
+  - expect: {uart: 'S k ms 70[4-8] kernel 70[4-8]', within: 2s}   # the RTC wake-up timer counts in steps of 0.5 or 1 ms

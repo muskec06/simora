@@ -109,7 +109,7 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - "examples blink_knob,button_lamp"
+          - "examples blink_knob,button_lamp,two_tasks"
           - "examples servo_knob,thermostat"
           - "examples data_logger,motion_light"
           - "examples w5500_mqtt"

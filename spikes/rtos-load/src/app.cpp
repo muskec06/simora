@@ -4,9 +4,19 @@
 // With -DOVERFLOW a task of 1 KB calls itself 12 times: the kernel must name it.
 #include <verino.h>
 #include <verino_rtos.h>
+#if defined(VR_BACKEND_NRF52)
+#include <verino_sleep.h>
+vr::Spi spi{{3, 32 + 15, 32 + 13, 32 + 14}};
+constexpr vr::PinId kCs = 32 + 12;
+#elif defined(VR_BACKEND_MCUX)   // no vr::sleep there (T-029)
+vr::Spi spi{{1, 2 * 32 + 12, 2 * 32 + 14, 2 * 32 + 15}};
+constexpr vr::PinId kCs = 4;
+#else
 #include <verino_sleep.h>
 vr::Spi spi{{1, 5, 7, 6}};
-vr::SpiDevice flash{spi, 4, vr::mhz(4)};
+constexpr vr::PinId kCs = 4;
+#endif
+vr::SpiDevice flash{spi, kCs, vr::mhz(4)};
 vr::Queue<uint32_t, 16> q;
 volatile uint32_t bad = 0, a = 0, b = 0, ticks = 0, lost = 0;
 vr::Timer tick{1000, [] { ticks = ticks + 1; if (q.send(uint32_t(ticks)) != vr::Err::Ok) lost = lost + 1; }};
@@ -28,6 +38,8 @@ VR_APP() {
   uint32_t dt = vr::millis() - t0;
   uint32_t u0 = vr::micros(); vr::delay_ms(100); uint32_t du = vr::micros() - u0;
   vr::log::info("T n %u ticks %u lost %u ms %u bad %u a %d b %d us %u", unsigned(n), unsigned(ticks), unsigned(lost), unsigned(dt), unsigned(bad), a > 1000, b > 1000, unsigned(du));
+#if !defined(VR_BACKEND_MCUX)
   tick.stop(); uint32_t s0 = vr::millis(), k0 = xTaskGetTickCount(); auto e = vr::sleep::light(700); vr::delay_ms(5);
   vr::log::info("S %c ms %u kernel %u", e == vr::Err::Ok ? 'k' : 'x', unsigned(vr::millis() - s0), unsigned(xTaskGetTickCount() - k0));
+#endif
 }

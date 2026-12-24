@@ -17,6 +17,7 @@ from simora.serve import _handle_client_message  # noqa: E402
 TWINS = {   # example -> (the line that uses the input, the same line without it)
     "blink_knob": ("knob.read_raw().value_or(0)", "2048u"),
     "button_lamp": ("const bool low = !button.read();", "const bool low = false;"),
+    "two_tasks": ("presses.send(vr::millis());", ""),
     "servo_knob": ("knob.read_raw().value_or(2048)", "2048u"),
     "thermostat": ("const float t = m->temperature_c;", "const float t = 20.5f; (void)m;"),
     "data_logger": ("if (kept[i] > hi) hi = kept[i];", ""),
