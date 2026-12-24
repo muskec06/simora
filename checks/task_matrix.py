@@ -5,7 +5,7 @@
 The references name their pins as pins::NAME, so the solver can place the same app and parts on every board; the task's own checks grade
 the run. That puts each part of the workbench (I2C, SPI, UART, 1-Wire, motors, displays, network) on each board. A board without the
 pins for a task is "not offered" with the solver's reason. The failing twins are the tasks' broken apps (`simora eval --selftest`)."""
-import argparse, asyncio, json, sys, tempfile, time
+import argparse, asyncio, json, re, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,13 +39,38 @@ async def one(task: dict, board: str, pool: BuildPool) -> tuple:
     return ("fail", "; ".join(bad)[:300]) if bad else ("ok", "")
 
 
+def table(got: dict) -> str:
+    """docs/parts.md: for each task its parts, and the boards where it did not pass."""
+    boards = sorted({b for v in got.values() for b in v})
+    rows = []
+    for t in load_tasks(sorted(got)):
+        v = got[t["id"]]
+        parts = ", ".join(dict.fromkeys(str(p.get("model") or p.get("type")) for p in t["reference"]["parts"])) or "none"
+        rest = [f"{b}: {v.get(b, 'not run')}" for b in boards if v.get(b) != "yes"]
+        rows.append(f"| {t['id']} | {parts} | {sum(x == 'yes' for x in v.values())} | {'; '.join(rest)} |")
+    return "\n".join(["# Parts checked on every board in the simulator", "",
+                      "Written by `python3 checks/task_matrix.py --read LOG... --table docs/parts.md` from the logs of a full run; do not edit. Each task is an app",
+                      "that uses the parts; its checks (docs/evals) are the same on every board. Nothing here was compared with real hardware.", "",
+                      f"Boards ({len(boards)}): {', '.join(boards)}.", "",
+                      "| Task | Parts | Boards that pass | The others |", "|---|---|---:|---|", *rows, ""])
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--boards", default=",".join(BOARDS))
     ap.add_argument("--tasks", default=TASKS)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--read", nargs="*", type=Path, help="make the table from the output of earlier runs (Actions logs too) and run nothing")
+    ap.add_argument("--table", type=Path, help="write docs/parts.md")
     a = ap.parse_args()
+    if a.read:
+        got = {}
+        for f in a.read:
+            for how, board, task in re.findall(r"^(?:\S+Z )?(ok|FAIL|none) +(\S+) (\S+) \(\d+ s\)", f.read_text(errors="replace"), re.M):
+                got.setdefault(task, {})[board] = {"ok": "yes", "FAIL": "fails", "none": "not offered"}[how]
+        a.table.write_text(table(got))
+        return 0
     pool, gate, result, t0 = BuildPool(slots=1), asyncio.Semaphore(a.jobs), {}, time.time()
 
     async def go(board, task):

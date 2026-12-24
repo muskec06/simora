@@ -740,3 +740,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - "Renode closed the monitor connection" at random: two Renodes stored the same newly compiled model at once and one ended with "being used by
   another process". Every start compiles the models first, under a lock (`models_ready`); a Renode that ends now tells its exception, taken
   from /tmp/renode-<pid>-crash.
+- esp-emulator reports the last edges of a slice with the next one, and the pin's level where the grant ended: a 25 kHz PWM looked ended or had a
+  false period, so a fan's motor ran up. The level is dropped for pins that toggle in runs, and the next slice decides whether a PWM ended.
+- A Verino example that has a board but not that pin (RS-485 on the ESP32-S3): the solver picks it, as on the boards without an example.

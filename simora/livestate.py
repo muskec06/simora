@@ -173,6 +173,9 @@ class LiveChanges:
             if prev is None or prev != level or (pin in self._pwm_sent and pin not in by_pin):
                 by_pin.setdefault(pin, []).append((level, at))
         self._pin_n = len(r.pin_events)
+        for pin, last in self._pwm_open.items():   # a PWM whose last edges were late, and none came: it has ended
+            by_pin.setdefault(pin, [last])
+        self._pwm_open = {}
         steps = sorted((at, pin, level) for pin, edges in by_pin.items() if pin in self._step_pin
                        for level, at in edges)   # stepper inputs: every edge, in time order across its pins
         for at, pin, level in steps:
@@ -198,7 +201,10 @@ class LiveChanges:
                 continue
             p = pwm_of(edges) if len(edges) > EDGES_AS_PWM else None
             if p and pwm_ended(edges, p[1], r.vt):
-                p, edges = None, edges[-1:]
+                if pwm_ended(edges, p[1], r.vt - getattr(r.engine, "EDGE_LAG_S", 0.0)):
+                    p, edges = None, edges[-1:]
+                else:   # perhaps only edges not reported yet: the next slice decides
+                    self._pwm_open[pin] = edges[-1]
             if p:
                 if self._pwm_sent.get(pin) != p:   # only when duty or frequency changed
                     self._pwm_sent[pin] = p

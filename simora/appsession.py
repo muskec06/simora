@@ -97,11 +97,15 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
     root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
     if not folder:
         return _solved_bus_pins(board_id, wanted, taken)
-    out = []
+    out, before = [], dict(taken)
     for name in wanted:
         src = root and folder and root / "examples" / BUS_PIN_NAMES[name] / "boards" / folder / "pins.h"
         m = src and src.is_file() and re.search(rf"^constexpr vr::\w+ {BUS_PIN_FROM.get(name, name)}\s*(?:=\s*([^;]+)|\{{([^}}]*)\}});.*$",
                                                  src.read_text(), re.M)
+        if not m and "CAN" not in wanted:
+            taken.clear()                # this board's example has no such pins: the solver picks all of them
+            taken.update(before)
+            return _solved_bus_pins(board_id, wanted, taken)
         if not m:
             raise ValueError(f"pins::{name}: the workbench has no {dict(can='CAN', buses='modem UART').get(BUS_PIN_NAMES[name], 'RS-485')} "
                              f"pins for {BOARDS[board_id]['label']}; write them in app.cpp (vr::CanBus / vr::UartBus{{N, tx, rx}})")

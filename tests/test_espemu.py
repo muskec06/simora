@@ -77,7 +77,7 @@ def rig(tmp_path):
     e.now, e.max_overshoot_s, e.analog_events = 0.0, 0.0, []
     e._base = e._chip = e._granted = e._n = 0
     e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
-    e._cs_fell = {}
+    e._cs_fell, e._runs = {}, set()
     e.sock, e.proc = ours, Proc()
     e._sensors, e._uart, e._control, e._uart_in, e._uart_out = {}, None, None, bytearray(), UartOut()
     e.log = e._raw = open(tmp_path / "log", "w")
@@ -206,3 +206,13 @@ def test_emulator_gone(rig):
     emu.close()
     with pytest.raises((EngineError, OSError)):
         e.run_for(0.001)
+
+
+def test_the_level_where_a_grant_ends_is_no_edge_of_a_waveform(rig):
+    e, _, _ = rig
+    e._granted = 1000
+    e._message("", {1: 900, 3: num(1, 10) + num(2, 1)})   # a pin's own change
+    e._message("", {1: 1000, 3: num(1, 11) + num(2, 1)})   # at the end of the grant, no waveform: kept
+    e._message("", {1: 920, 15: num(1, 10) + num(2, 0)})   # a run of edges starts
+    e._message("", {1: 1000, 3: num(1, 10) + num(2, 1)})   # the level inside it
+    assert [(p, lv) for p, lv, _ in e.read_gpio()] == [("GPIO10", 1), ("GPIO10", 0), ("GPIO11", 1)]

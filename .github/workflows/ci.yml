@@ -114,6 +114,7 @@ jobs:
           - "examples data_logger,motion_light"
           - "page"
           - "pins"
+          - "saved"
           - "tasks esp32,esp32c3,esp32s3,esp32c6,xiao_esp32s3"
           - "tasks nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,bluepill_f103c8,blackpill_f401cc,nrf52840_dk"
           - "tasks nucleo_l476rg,nucleo_l432kc,nucleo_g474re,nucleo_f767zi,mimxrt1064_evk,blackpill,esp32c3-mini1"
@@ -149,6 +150,8 @@ jobs:
           if [ "$RUN" = page ]; then
             pip install -q playwright
             QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability hints > /tmp/first.log 2>&1; rc=$?
+          elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
+            python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = pins ]; then   # every pin of every board (docs/pins.md)
             python3 checks/pin_matrix.py --jobs 4 > /tmp/first.log 2>&1; rc=$?
           elif [ "${RUN%% *}" = tasks ]; then   # one task for each kind of part, on each board
@@ -160,6 +163,8 @@ jobs:
             grep -E '^(ok|FAIL|     )' /tmp/first.log | cut -c1-600
           elif [ "${RUN%% *}" = tasks ]; then
             grep -E '^(ok|FAIL|none|tasks:)|^ +(no serial|[a-z]+ should|.* has no |.*: no free)' /tmp/first.log | cut -c1-160
+          elif [ "$RUN" = saved ]; then
+            grep -E '^(ok|FAIL|projects:)' /tmp/first.log | cut -c1-80
           elif [ "$RUN" = pins ]; then
             grep -E '^(ok|FAIL|pins:)|^ +[A-Z0-9_]+: .* (for|high) ' /tmp/first.log | cut -c1-60
           else

@@ -158,7 +158,7 @@ def test_bus_pins_refuse_clashes_and_unknown_boards():
     with pytest.raises(ValueError, match="no CAN in Simora"):             # twin: a module board, no data
         bus_pins("esp32c3-mini1", app, {})
     modem = {"src/app.cpp": "vr::Uart uart{pins::UART_MODEM, 115200};"}   # no example names its pins there: Verino's solver picks them
-    assert all("UartBus UART_MODEM{" in bus_pins(b, modem, {})[0] for b in ("nucleo_c071rb", "nucleo_l432kc", "esp32c3-mini1"))
+    assert all("UartBus UART_MODEM{" in bus_pins(b, modem, {})[0] for b in ("nucleo_c071rb", "nucleo_l432kc", "esp32c3-mini1", "esp32s3"))
 
 
 def test_i2c_pins_block_a_bus_only_when_i2c_is_used():

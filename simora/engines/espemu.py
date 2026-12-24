@@ -234,6 +234,7 @@ class EspEmu:
         self._waiting, self._reset_at = False, None   # events before a chip reset in this slice
         self._queue, self._n = [], 0                  # timed inputs not sent yet: (ns, n, gpio, level)
         self._events, self._pwm, self._open_reads = [], [], {}
+        self._runs = set()                # pins whose edges come in runs
         self._level, self._cs_fell = {}, {}           # chip selects: the only edge so far (ns), None once it rose
         self.sock, self.links, self.spi = None, {}, {}
         self._control, self._seen, self._waves, self._violations = None, {}, [], []
@@ -343,12 +344,15 @@ class EspEmu:
         at = m.get(1, self._chip)
         if 15 in m:       # GpioEdges: stamped with its first edge, which may lie before the last message
             e = fields(m[15])
+            self._runs.add(e.get(1, 0))
             self._events += [(self._base + t, e.get(1, 0), lv) for lv, t in
                              edge_levels(e.get(2, 0), packed(e.get(3, b"")), at)]
             return
         self._chip = max(self._chip, at)
         if 3 in m:        # GpioLevel
             g = fields(m[3])
+            if g.get(1, 0) in self._runs and at == self._granted - self._base:
+                return   # the level where a grant ends, inside a waveform: its last edges come with the next run, and tell it themselves
             self._events.append((self._base + at, g.get(1, 0), g.get(2, 0)))
             self._select(g.get(1, 0), g.get(2, 0), self._base + at)
             return
@@ -534,6 +538,8 @@ class EspEmu:
         return out
 
     # --- pins ---
+    EDGE_LAG_S = 0.002   # a run of fast edges is reported when it is full: the last ones of a slice come with the next
+
     def line_id(self, name: str) -> str:
         return str(parse(name, "esp-emu"))
 

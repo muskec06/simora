@@ -133,7 +133,7 @@ class LiveSession(LiveInputs, LiveChanges):
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
-        self._pwm_sent = {}
+        self._pwm_sent, self._pwm_open = {}, {}
         self._floating = {g["pin"] for g in self.gpio.values() if g["type"] in ("led", "relay")
                           and (g.get("params") or {}).get("active") == "low"}
         self._pwm_n = 0
