@@ -6,12 +6,24 @@ it can simulate: boards whose chip runs here, modules whose chip is a Simora mod
 answers on. No-name breakouts are offered as "<chip> breakout" from the model alone, without invented labels.
 Verino is found through VERINO_DIR (default: ../verino next to this repository).
 """
+import copy
+import functools
 import os
 from pathlib import Path
 
 import yaml
 
 from .model import MODELS
+
+
+@functools.lru_cache(maxsize=512)
+def _parsed(path: str, mtime_ns: int):
+    return yaml.safe_load(Path(path).read_text())
+
+
+def read_yaml(f: Path):
+    """The file's content; parsed once per version of the file (one wiring asks for 150 of them), a copy for every caller."""
+    return copy.deepcopy(_parsed(str(f), f.stat().st_mtime_ns))
 
 
 def verino_dir() -> Path | None:
@@ -22,7 +34,7 @@ def verino_dir() -> Path | None:
 def model_buses() -> dict:
     out = {}
     for f in sorted(MODELS.glob("*.yaml")):
-        spec = yaml.safe_load(f.read_text())
+        spec = read_yaml(f)
         out[spec["name"]] = spec.get("bus", {})
     return out
 
@@ -41,7 +53,7 @@ def board_data(verino_board: str) -> dict | None:
     f = root and root / "chipdata" / "boards" / f"{verino_board}.yaml"
     if not f or not f.exists():
         return None
-    b = {**BOARD_EXTRA.get(verino_board, {}), **yaml.safe_load(f.read_text())}
+    b = {**BOARD_EXTRA.get(verino_board, {}), **read_yaml(f)}
     return {"verino": verino_board, "header": b.get("header") or {}, "labels": b.get("labels") or {},
             "onboard": b.get("onboard") or [], "taken": {str(k): v for k, v in (b.get("taken") or {}).items()},
             "morpho": b.get("morpho") or {}}
@@ -64,7 +76,7 @@ def modules() -> list:
     out, problems = [], []
     root = verino_dir()
     for f in sorted((root / "chipdata" / "modules").glob("*.yaml")) if root else []:
-        m = yaml.safe_load(f.read_text())
+        m = read_yaml(f)
         why = module_problem(m, buses)
         if why:
             problems.append(f"{f.name}: {why}")

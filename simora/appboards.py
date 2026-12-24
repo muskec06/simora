@@ -85,6 +85,13 @@ BOARDS = {
                             "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
                   "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce", "i2c_pins": ("PB7", "PB6")},
 }
+# The timers' clocks in Verino's setups (src/backends/stm32cube.cpp): the system clock, except where an APB prescaler of 4 leaves the timers of
+# that bus twice the bus clock: F446 APB1 25 MHz, F767 APB1 54 MHz. Without them the platform's timers run at 10 MHz.
+for _k, _b in BOARDS.items():
+    if "stm32" in _b["board"].get("platform", ""):
+        _hz = _b["board"]["systick_hz"]
+        _b["board"].update({"nucleo_f446re": {"timer_hz": 50_000_000, "timer_hz_apb2": _hz},
+                            "nucleo_f767zi": {"timer_hz": 108_000_000, "timer_hz_apb2": _hz}}.get(_k, {"timer_hz": _hz}))
 DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"temperature_c": 23.4, "humidity_pct": 48}},
                  {"name": "oled", "model": "ssd1306", "address": 0x3C}]
 

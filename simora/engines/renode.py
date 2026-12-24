@@ -34,6 +34,7 @@ CHIP_SETUP = Path(__file__).resolve().parent / "ChipSetup.cs"
 IMXRT_REGS = Path(__file__).resolve().parent / "ImxrtRegs.cs"
 IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
+IMXRT_GPIO = Path(__file__).with_name("ImxrtGpio.cs")   # the two interrupt outputs of each GPIO
 IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
 IMXRT_FLEXCAN = Path(__file__).resolve().parent / "ImxrtFlexCan.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
@@ -302,7 +303,7 @@ class Renode:
             platform.write_text(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board))
             self.adc = family in ("f4", "f1", "l4", "g0", "g4", "c0")
             self.family = family
-        elif name in HAND_FILES or name == "nrf52840.repl" or board.get("timer_hz") or board.get("systick_hz"):
+        elif name in HAND_FILES or name == "nrf52840.repl" or "imxrt" in name or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
                 src = Path(exe).resolve().parent / src
@@ -312,6 +313,8 @@ class Renode:
             text = uart_clock(platform_copy(text, name, board), board)
             platform = out / name
             platform.write_text(text)
+        if "imxrt" in name:
+            self._include(IMXRT_GPIO)
         nrf = name == "nrf52840.repl"
         if nrf:
             self._include(NRF_SERIAL)
@@ -327,7 +330,7 @@ class Renode:
                     self.cmd(f"sysbus.{unit} Strict false")
         self.imxrt = "imxrt" in name
         if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5
-            repl = "".join(f"\ngpio{i}:\n    IRQ -> nvic@{80 + 2 * (i - 1)} | nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
+            repl = "".join(f"\ngpio{i}:\n    LowIRQ -> nvic@{80 + 2 * (i - 1)}\n    HighIRQ -> nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
             (out / "imxrt-gpio-irq.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-gpio-irq.repl'}")
             self._include(IMXRT_REGS)   # the pad multiplexer and the clock gates keep what the firmware writes
@@ -973,6 +976,8 @@ def uart_clock(text: str, board: dict) -> str:
 
 def platform_copy(text: str, name: str, board: dict) -> str:
     """The board's platform file with Simora's models and clocks put in."""
+    if "imxrt" in name:   # an interrupt output for each half of a GPIO (ImxrtGpio.cs)
+        text = text.replace("GPIOPort.IMXRT_GPIO @", "GPIOPort.SimoraImxrtGpio @")
     if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
         text += ("\nadc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
@@ -1033,6 +1038,9 @@ def platform_copy(text: str, name: str, board: dict) -> str:
                  "\nbitbandPeripherals: Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>\n"
                  "    peripheralBase: 0x40000000\n"
                  "\nbitbandSram: Miscellaneous.BitBanding @ sysbus <0x22000000, +0x200000>\n    peripheralBase: 0x20000000\n")
+    if board.get("timer_hz_apb2"):   # the timers of APB2 (F7: 0x40010000 to 0x40014FFF) first
+        text = re.sub(r"(?m)^(timer\d+: Timers\.\w+ @ sysbus <?0x4001\w+[^\n]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+frequency: )10000000$",
+                      rf"\g<1>{int(board['timer_hz_apb2'])}", text)
     if board.get("timer_hz"):
         # Renode's platform files fix the timer clock (stm32f4.repl: 10 MHz). It must be given when the timers
         # are created: setting Frequency later moves the period but not the compare channels (wrong duty).

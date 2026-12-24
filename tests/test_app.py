@@ -362,3 +362,11 @@ def test_every_starter_and_example_has_something_to_try():
             assert len(h["text"]) < 130 and h["text"].endswith((".", "mV.")) and h["do"], h
             (kind, rx), = h["see"].items()
             assert kind in ("serial", "event", "page") and re.compile(rx)
+
+
+def test_the_timers_of_every_stm32_board_have_their_clock():
+    """Without timer_hz a platform's timers run at 10 MHz: every PWM of the workbench was 5 to 17 times too slow (checks/pin_matrix.py)."""
+    from simora.appboards import BOARDS
+    for name, b in BOARDS.items():
+        if "stm32" in b["board"].get("platform", ""):
+            assert b["board"]["systick_hz"] in (b["board"]["timer_hz"], b["board"]["timer_hz_apb2"] if "timer_hz_apb2" in b["board"] else 0), name
