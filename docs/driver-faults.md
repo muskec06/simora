@@ -6,42 +6,43 @@ them in again and disturbs the bus.
 
 - **Unplugged:** the driver's read or write, then begin(). "error" is right; a value would be made up.
 - **Back:** the application only goes on reading. The part has lost its power; every value is checked against the input.
+- **Late:** the part was missing at power-up, so begin() failed, and is plugged in later. The application only reads.
 - **Noisy:** ten reads with one bit inverted each. Only a part with a checksum lets its driver refuse them all; for the
   others check in the application whether a value is plausible.
 
-| Driver | Unplugged | Back | Noisy: wrong / refused of 10 | The application does |
-| --- | --- | --- | --- | --- |
-| `ads1115` | error | by itself, 9 ms | 10 / 0 |  |
-| `aht20` | error | by itself, 81 ms | 0 / 10 |  |
-| `bh1750` | error | by itself, 182 ms | 10 / 0 |  |
-| `bme280` | error | by itself, 10 ms | 10 / 0 |  |
-| `drv8830` | error | by itself, 0 ms | 5 / 0 | the motor coasts: drive_mv() again |
-| `ds3231` | error | by itself, 0 ms | 10 / 0 |  |
-| `eeprom24` | error | by itself, 0 ms | 10 / 0 |  |
-| `ina219` | error | by itself, 3 ms | 10 / 0 |  |
-| `ina226` | error | by itself, 81 ms | 10 / 0 |  |
-| `lcd1602` | error | by itself, 60 ms | takes writes only | text and backlight are the application's to write again |
-| `lis2dw12` | error | by itself, 0 ms | 10 / 0 |  |
-| `lis3dh` | error | by itself, 0 ms | 10 / 0 |  |
-| `lsm6dso` | error | by itself, 0 ms | 10 / 0 |  |
-| `max31855` | error | by itself, 0 ms | 6 / 2 |  |
-| `max6675` | error | by itself, 0 ms | 5 / 3 |  |
-| `mcp23008` | error | by itself, 0 ms | 10 / 0 | begin() and the pin modes again: a port expander wakes up with every pin an input |
-| `mcp23017` | error | by itself, 0 ms | 10 / 0 | begin() and the pin modes again: a port expander wakes up with every pin an input |
-| `mcp23s17` | error | with begin() | 0 / 0 | begin() and the pin modes again: a port expander wakes up with every pin an input |
-| `mcp3008` | error | by itself, 0 ms | 4 / 1 |  |
-| `mcp4725` | error | by itself, 0 ms | takes writes only | the output starts from its EEPROM |
-| `mfrc522` | error | by itself, 42 ms | 0 / 10 |  |
-| `mpu6050` | error | by itself, 0 ms | 10 / 0 |  |
-| `pca9555` | error | by itself, 0 ms | 10 / 0 | begin() and the pin modes again: a port expander wakes up with every pin an input |
-| `pca9685` | error | by itself, 1 ms | takes writes only | channels not written since stay off |
-| `pcf8574` | error | by itself, 0 ms | 10 / 0 | the port wakes up high: write() again |
-| `scd4x` | error | by itself, 5018 ms | 0 / 10 |  |
-| `sht3x` | error | by itself, 17 ms | 0 / 10 |  |
-| `sht4x` | error | by itself, 11 ms | 0 / 10 |  |
-| `ssd1306` | error | by itself, 0 ms | takes writes only |  |
-| `tca9548a` | error | by itself, 0 ms | 10 / 0 | select() again before the next part behind it |
-| `xpt2046` | error | by itself, 0 ms | 0 / 1 |  |
+| Driver | Unplugged | Back | Late | Noisy: wrong / refused of 10 | The application does |
+| --- | --- | --- | --- | --- | --- |
+| `ads1115` | error | by itself, 9 ms | by itself, 9 ms | 10 / 0 |  |
+| `aht20` | error | by itself, 81 ms | by itself, 81 ms | 0 / 10 |  |
+| `bh1750` | error | by itself, 182 ms | by itself, 182 ms | 10 / 0 |  |
+| `bme280` | error | by itself, 10 ms | by itself, 10 ms | 10 / 0 |  |
+| `drv8830` | error | by itself, 0 ms | by itself, 0 ms | 5 / 0 | the motor coasts: drive_mv() again |
+| `ds3231` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
+| `eeprom24` | error | by itself, 0 ms | by itself, 5 ms | 10 / 0 |  |
+| `ina219` | error | by itself, 3 ms | by itself, 3 ms | 10 / 0 |  |
+| `ina226` | error | by itself, 81 ms | by itself, 81 ms | 10 / 0 |  |
+| `lcd1602` | error | by itself, 60 ms | by itself, 60 ms | takes writes only | text and backlight are the application's to write again |
+| `lis2dw12` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
+| `lis3dh` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
+| `lsm6dso` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
+| `max31855` | error | by itself, 0 ms | by itself, 0 ms | 6 / 2 |  |
+| `max6675` | error | by itself, 0 ms | by itself, 0 ms | 5 / 3 |  |
+| `mcp23008` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
+| `mcp23017` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
+| `mcp23s17` | error | by itself, 0 ms | by itself, 0 ms | 0 / 0 | nothing: the driver writes the pin modes and levels again |
+| `mcp3008` | error | by itself, 0 ms | by itself, 0 ms | 4 / 1 |  |
+| `mcp4725` | error | by itself, 0 ms | by itself, 0 ms | takes writes only | the output starts from its EEPROM |
+| `mfrc522` | error | by itself, 42 ms | by itself, 42 ms | 0 / 10 |  |
+| `mpu6050` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
+| `pca9555` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
+| `pca9685` | error | by itself, 1 ms | by itself, 1 ms | takes writes only | nothing: the next write sets every channel again |
+| `pcf8574` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the port again |
+| `scd4x` | error | by itself, 5018 ms | by itself, 5018 ms | 0 / 10 |  |
+| `sht3x` | error | by itself, 17 ms | by itself, 17 ms | 0 / 10 |  |
+| `sht4x` | error | by itself, 11 ms | by itself, 11 ms | 0 / 10 |  |
+| `ssd1306` | error | by itself, 0 ms | by itself, 0 ms | takes writes only |  |
+| `tca9548a` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | select() again before the next part behind it |
+| `xpt2046` | error | by itself, 0 ms | by itself, 0 ms | 0 / 1 |  |
 
 - `vl53l0x`: The same in its own scenario (spikes/i2c-vl53l0x/sim/scenario-blackpill-faults.yaml): an error, then the right range by itself.
 - `tft`: Only takes data and has no line back: the driver cannot know that the display is gone. Call begin() to set it up again.

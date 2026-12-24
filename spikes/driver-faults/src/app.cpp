@@ -105,7 +105,11 @@ Dut duts[] = {
     {"drv8830", [] { return drv8830.begin(); }, [] { return of(drv8830.faults(), [](auto& f) { return f.any(); }); }, 0, 0},
     {"ds3231", [] { return ds3231.begin(); }, [] { return of(ds3231.temperature_c(), [](float v) { return v * 4; }); }, 0, 94},
     {"eeprom24", [] { return eeprom24.begin() && eeprom24.write(0, uint8_t(77)); },
-     [] { uint8_t b = 0; return eeprom24.read(0, b) ? Value(b) : std::nullopt; }, 0, 77},
+     [] {
+       uint8_t b = 0;
+       if (eeprom24.read(0, b) && b == 0xFF) eeprom24.write(0, uint8_t(77));   // plugged in late: still empty
+       return eeprom24.read(0, b) ? Value(b) : std::nullopt;
+     }, 0, 77},
     {"ina219", [] { return ina219.begin(); }, [] { vr::delay_ms(2); return of(ina219.read(), [](auto& m) { return m.current_ma; }); }, 1, 250},
     {"ina226", [] { return ina226.begin(); }, [] { vr::delay_ms(80); return of(ina226.read(), [](auto& m) { return m.current_ma; }); }, 1, 250},
     {"lcd1602", [] { return lcd1602.begin(); }, [] { return done(lcd1602.set_cursor(0, 0) && lcd1602.print("hello")); }, 0, 1},

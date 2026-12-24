@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-17/04-gate](steps/phase-17/04-gate.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-15-16-phase-end.md
 
 ## Phases
@@ -37,6 +37,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
 | [03a-examples](steps/phase-17/03a-examples.md) | done | 0249e11 |
 | [03b-network](steps/phase-17/03b-network.md) | done | 357f8af |
+| [03c-drivers](steps/phase-17/03c-drivers.md) | done | HASH |
 | [04-gate](steps/phase-17/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
@@ -75,6 +76,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-17/03c-drivers — done (HASH)
+- What exists: spikes/driver-faults scenario pair `-late` (every part missing at power-up), column "Late" in docs/driver-faults.md: 31 of 31 by themselves.
+- verino-drivers fddce54: `restore()` in the five port expanders, every channel of the PCA9685 again; a call that returns false is kept, not lost.
+- Bug found: checks/driver_faults.py read the log of an older run by hand; it now reads the one scripts/scenarios.sh leaves (`OUT`).
+- Next step will use: a full Actions run. Run: `python3 checks/driver_faults.py`
+
 ### phase-17/03a-examples and 03b-network — done (357f8af)
 - What exists: checks/example_stress.py → docs/example-faults.md, also in the job "first-use (stress)"; stress counts the device's MQTT messages and its
   web server's answers (`_ask`) and sees a restart by `engine.resets()` (Renode) or the ROM's first line (ESP32).
@@ -89,10 +96,3 @@ States: pending · partial · done · skipped · deferred
 - Rule: an input from outside the board goes to the engine through `world()`, else a power cut loses it.
 - Next step will use: `python3 -m simora stress`; the thermostat example and others stopped for good (`fatal`) when a part was missing at power-up: fixed in 03a.
 - Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium usability`; 03a: `python3 checks/example_stress.py` → docs/example-faults.md
-
-### phase-17/01-stress — done (5459217)
-- What exists: `simora stress <scenario>` (simora/stress.py `Stress.all()`, `text(res)`; docs/stress.md), spikes/stress (five kinds of app),
-  checks/stress_kinds.py and its job "first-use (stress)".
-- Checked: every kind of app named rightly on the C3, C6, BlackPill and nRF52840.
-- Next step will use: `Stress(run, window, say)` needs a `Run` that has reached its normal work; `run.power_cycle()` for the button.
-- Run: `python3 -m simora stress spikes/stress/sim/scenario-esp32c3.yaml`

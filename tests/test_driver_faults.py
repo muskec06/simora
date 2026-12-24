@@ -29,7 +29,8 @@ def test_the_page_has_every_driver_of_the_firmware_without_a_gap():
 
 def test_a_value_from_an_unplugged_part_is_a_gap():
     log = "F1 x ok 5\nF2 x ok 5\nF2b x err 0\nF3 x ok 5\nF3 x took 7 ms\nF4 x wrong 3 refused 1\n"
-    assert "| **a value** | by itself, 7 ms | 3 / 1 |" in df.page(df.rows(log))
+    assert "| **a value** | by itself, 7 ms | by itself, 7 ms | 3 / 1 |" in df.page(df.rows(log), df.late(log))
+    assert df.late("F3b x ok 5\nF3 x took 7020 ms\n") == {}   # only begin() helped
 
 
 @pytest.mark.parametrize("name", ["lis3dh", "lis2dw12"])

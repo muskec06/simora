@@ -1,0 +1,54 @@
+# Every part missing at power-up and plugged in later: begin() has never worked (src/app.cpp). Build first: pio run -e blackpill
+board:
+  name: blackpill-driver-faults
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: ads1115, model: ads1115, bus: i2c1, address: 0x48, set: {ain0_mv: 1234}}
+    - {name: aht20, model: aht20, bus: i2c1, address: 0x38, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: bh1750, model: bh1750, bus: i2c1, address: 0x23, set: {lux: 420}}
+    - {name: bme280, model: bme280, bus: i2c1, address: 0x76, set: {temperature_c: 23.5}}
+    - {name: drv8830, model: drv8830, bus: i2c1, address: 0x61}
+    - {name: ds3231, model: ds3231, bus: i2c1, address: 0x68, set: {temperature_c: 23.5}}
+    - {name: eeprom24, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: ina219, model: ina219, bus: i2c1, address: 0x40, set: {bus_v: 12, shunt_mv: 25}}
+    - {name: ina226, model: ina226, bus: i2c1, address: 0x41, set: {bus_v: 12, shunt_mv: 25}}
+    - {name: lcd1602, model: lcd1602, bus: i2c1, address: 0x27}
+    - {name: lis2dw12, model: lis2dw12, bus: i2c1, address: 0x19, set: {z_mg: 600}}
+    - {name: lis3dh, model: lis3dh, bus: i2c1, address: 0x18, set: {z_mg: 600}}
+    - {name: lsm6dso, model: lsm6dso, bus: i2c1, address: 0x6a, set: {az_mg: 600}}
+    - {name: max31855, model: max31855, bus: spi1, cs: PA4, set: {thermocouple_c: 123.25, internal_c: 25.5}}
+    - {name: max6675, model: max6675, bus: spi1, cs: PB0, set: {thermocouple_c: 300.25}}
+    - {name: mcp23008, model: mcp23008, bus: i2c1, address: 0x20, set: {gp: 165}}
+    - {name: mcp23017, model: mcp23017, bus: i2c1, address: 0x21, set: {gpa: 165, gpb: 60}}
+    - {name: mcp23s17, model: mcp23s17, bus: spi1, cs: PB1, set: {gpa: 165, gpb: 60}}
+    - {name: mcp3008, model: mcp3008, bus: spi1, cs: PB10, set: {vref_v: 3.3, ch0_v: 1.65}}
+    - {name: mcp4725, model: mcp4725, bus: i2c1, address: 0x60}
+    - {name: mfrc522, model: mfrc522, bus: spi1, cs: PB12, set: {card: 04A1B2C3}}
+    - {name: mpu6050, model: mpu6050, bus: i2c1, address: 0x69, set: {az_mg: 600}}
+    - {name: pca9555, model: pca9555, bus: i2c1, address: 0x22, set: {port0: 165, port1: 60}}
+    - {name: pca9685, model: pca9685, bus: i2c1, address: 0x43}
+    - {name: pcf8574, model: pcf8574, bus: i2c1, address: 0x24, set: {pins: 165}}
+    - {name: scd4x, model: scd4x, bus: i2c1, address: 0x62, set: {co2_ppm: 850}}
+    - {name: sht3x, model: sht3x, bus: i2c1, address: 0x45, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: sht4x, model: sht4x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: ssd1306, model: ssd1306, bus: i2c1, address: 0x3c}
+    - {name: tca9548a, model: tca9548a, bus: i2c1, address: 0x70}
+    - {name: xpt2046, model: xpt2046, bus: spi1, cs: PB13, set: {pen: "50,50"}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 90s
+steps:
+  - fault: {ads1115: unplugged, aht20: unplugged, bh1750: unplugged, bme280: unplugged, drv8830: unplugged, ds3231: unplugged, eeprom24: unplugged, ina219: unplugged, ina226: unplugged, lcd1602: unplugged, lis2dw12: unplugged, lis3dh: unplugged, lsm6dso: unplugged, max31855: unplugged, max6675: unplugged, mcp23008: unplugged, mcp23017: unplugged, mcp23s17: unplugged, mcp3008: unplugged, mcp4725: unplugged, mfrc522: unplugged, mpu6050: unplugged, pca9555: unplugged, pca9685: unplugged, pcf8574: unplugged, scd4x: unplugged, sht3x: unplugged, sht4x: unplugged, ssd1306: unplugged, tca9548a: unplugged, xpt2046: unplugged}
+  - drive: {PA0: 1}
+  - expect: {uart: 'waiting for round 1', within: 3s}
+  - drive: {PA0: 0}
+  - expect: {uart: 'F1 done bad 31', within: 30s}      # begin() finds nobody
+  - drive: {PA0: 1}
+  - expect: {uart: 'F2 done bad 0', within: 30s}
+  - fault: {ads1115: none, aht20: none, bh1750: none, bme280: none, drv8830: none, ds3231: none, eeprom24: none, ina219: none, ina226: none, lcd1602: none, lis2dw12: none, lis3dh: none, lsm6dso: none, max31855: none, max6675: none, mcp23008: none, mcp23017: none, mcp23s17: none, mcp3008: none, mcp4725: none, mfrc522: none, mpu6050: none, pca9555: none, pca9685: none, pcf8574: none, scd4x: none, sht3x: none, sht4x: none, ssd1306: none, tca9548a: none, xpt2046: none}
+  - drive: {PA0: 0}
+  - expect: {uart: 'F3 done bad 0', within: 40s}       # only read(), no begin() that worked before
+  - expect: {display: {device: ssd1306, powered: true, lit: {min: 30}, region: [0, 0, 128, 8]}}
+  - expect: {display: {device: lcd1602, text: '^hello '}}
