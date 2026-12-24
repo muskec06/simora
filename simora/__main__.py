@@ -28,6 +28,12 @@ def main(argv=None) -> int:
     r.add_argument("--junit", type=Path, help="also write JUnit XML here (a case per step)")
     r.add_argument("--gdb", type=int, metavar="PORT", help="open the engine's GDB server on 127.0.0.1:PORT and "
                    "wait for a debugger before the firmware starts (docs/debugging.md)")
+    st = sub.add_parser("stress", help="unplug and disturb every bus part and cut the power: how does the firmware take it (docs/stress.md)")
+    st.add_argument("scenario", type=Path, help="a passing scenario that brings the app to its normal work")
+    st.add_argument("--window", type=float, default=4.0, metavar="S", help="virtual seconds to watch each time (default 4): longer than two rounds of the app's slowest line")
+    st.add_argument("--out", type=Path, help="output folder (default: .simora/<scenario name>-stress next to it)")
+    st.add_argument("--engine-exe", help="engine executable")
+    st.add_argument("--json", action="store_true", help="print stress.json")
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
@@ -149,6 +155,12 @@ def main(argv=None) -> int:
         cat = catalog()
         print(json.dumps(cat, indent=1) if a.json else catalog_markdown(cat))
         return 0
+    if a.cmd == "stress":
+        from .stress import stress, text
+        out = a.out or a.scenario.resolve().parent / ".simora" / (a.scenario.stem + "-stress")
+        res = stress(a.scenario, out, a.engine_exe, a.window, say=lambda w: print(f"... {w}", file=sys.stderr))
+        print(json.dumps(res, indent=1) if a.json else text(res))
+        return {"pass": 0, "warning": 0, "fail": 1}.get(res["result"], 2)
     if a.cmd == "check":
         from .check import check
         _, _, problems = check(a.scenario.resolve())

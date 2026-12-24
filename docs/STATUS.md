@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-15/03-gate](steps/phase-15/03-gate.md) and [phase-16/05-gate](steps/phase-16/05-gate.md), one full Actions run for both
-**Report counter:** 6/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-15/03-gate](steps/phase-15/03-gate.md) and [phase-16/05-gate](steps/phase-16/05-gate.md): full run 51613228584. Then [phase-17/02-workbench](steps/phase-17/02-workbench.md)
+**Report counter:** 7/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-14-phase-end.md
 
 ## Phases
@@ -25,7 +25,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 13 | STM32H743 | done |
 | 14 | FreeRTOS on every board | done |
 | 15 | Time to the first run in the workbench | gate running |
-| 16 | Parts that fail | active |
+| 16 | Parts that fail | gate running |
+| 17 | One command against every failure | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 15 — Time to the first run
@@ -45,6 +46,15 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03-drivers](steps/phase-16/03-drivers.md) | done | 4721c0f |
 | [04-power-cut](steps/phase-16/04-power-cut.md) | done | 4721c0f |
 | [05-gate](steps/phase-16/05-gate.md) | pending |  |
+
+## Phase 17 — One command against every failure
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-stress](steps/phase-17/01-stress.md) | done | HASH |
+| [02-workbench](steps/phase-17/02-workbench.md) | pending |  |
+| [03-examples](steps/phase-17/03-examples.md) | pending |  |
+| [04-gate](steps/phase-17/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -82,6 +92,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-17/01-stress — done (HASH)
+- What exists: `simora stress <scenario>` (simora/stress.py `Stress.all()`, `text(res)`; docs/stress.md), spikes/stress (five kinds of app),
+  checks/stress_kinds.py and its job "first-use (stress)".
+- Checked: every kind of app named rightly on the C3, C6, BlackPill and nRF52840.
+- Next step will use: `Stress(run, window, say)` needs a `Run` that has reached its normal work; `run.power_cycle()` for the button.
+- Run: `python3 -m simora stress spikes/stress/sim/scenario-esp32c3.yaml`
+
 ### phase-16/03-drivers and 04-power-cut — done (4721c0f)
 - What exists: checks/driver_faults.py → docs/driver-faults.md (31 drivers in one firmware, spikes/driver-faults); step `power: cycle`
   (`Run.power_cycle()`, `engine.cut_power(path)`, `kept=`); spikes/power-cut on 8 boards and all three engines, each with its twin.
@@ -95,9 +112,3 @@ States: pending · partial · done · skipped · deferred
 - Workbench: "Wires: OK, Unplugged, Noisy" on each bus part, message `fault`, tool `part_fault`, a hint in the thermostat, task sensor-loss.
 - Next step will use: `set_fault` through the scenario step, the task matrix as a pattern for a generated check per driver.
 - Run: `python3 checks/task_matrix.py --tasks sensor-loss --boards esp32c3`
-
-### phase-15/01-measure and 02-cut — done (1618ff7)
-- What exists: checks/first_run.py → docs/speed.md; `Warmer` (app.py) builds the shown board ahead; `BuildPool._slot` waits for a board's first build.
-- Measured: first build 4 to 10 s (STM32, nRF, RT), 69 to 73 s (ESP-IDF, 1100 files); after 18 s on the page the first click takes 0 s (H743).
-- First Wi-Fi project 7 to 9 s: the `<env>_net` builds are gone, before that each was another full build. A lost object folder is built once more.
-- Next step will use: nothing new. Run: `python3 checks/first_run.py --boards esp32c3`

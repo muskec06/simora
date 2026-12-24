@@ -1,0 +1,43 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""`simora stress` against five kinds of app (spikes/stress): the good one passes, each bad one is caught for what it does.
+
+    python3 checks/stress_kinds.py [--boards blackpill,esp32c3,esp32c6,nrf52840]     # the firmware must be built (scripts/scenarios.sh stress)
+"""
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from simora.stress import stress, text  # noqa: E402
+
+KINDS = {0: (), 1: ("crash", "hang"), 2: ("hang",), 3: ("silent",), 4: ("lost",)}   # app -> what "room unplugged" may be called
+
+
+def main() -> int:
+    boards = sys.argv[sys.argv.index("--boards") + 1].split(",") if "--boards" in sys.argv else ["blackpill", "esp32c3", "esp32c6", "nrf52840"]
+    bad = 0
+    for board in boards:
+        src = ROOT / f"spikes/stress/sim/scenario-{board}.yaml"
+        for mode, want in KINDS.items():
+            bits, levels = iter(range(3)), re.search(r"- drive: \{(.*)\}", src.read_text())[1]
+            driven = re.sub(r": 0", lambda m: f": {mode >> next(bits) & 1}", levels)
+            body = src.read_text().replace(levels, driven).replace("APP 0", f"APP {mode}").replace("../.pio", str(src.parents[1] / ".pio"))
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d) / f"{board}.yaml"
+                f.write_text(body)
+                res = stress(f, Path(d) / "out")
+            seen = {x["kind"] for x in res.get("findings", []) if x["what"].startswith("room unplugged")}
+            others = [x for x in res.get("findings", []) if not x["what"].startswith("room")]
+            ok = res["result"] != "error" and (seen <= set(want) and bool(seen) == bool(want)) and not others and (mode or res["result"] == "pass")
+            bad += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {board} app {mode}: {res['result']} {', '.join(sorted(seen)) or '-'}", flush=True)
+            if not ok:
+                print(text(res))
+    print(f"stress kinds: {len(boards) * len(KINDS)} runs, {bad} wrong")
+    return int(bool(bad))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

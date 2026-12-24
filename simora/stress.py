@@ -1,0 +1,205 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""How a firmware takes failing parts and power cuts: `simora stress <scenario.yaml>`.
+
+The scenario's steps bring the app to its normal work. Simora then watches it for a while, and in the same run unplugs every
+I2C and SPI part and plugs it in again, disturbs it, and cuts the power at several moments. Nothing has to be known about the
+app: it is compared with itself. A line's shape is the line with its numbers taken out ("TEMP 23.5 C" -> "TEMP # C").
+
+  crash     a panic, a fault handler or a watchdog spoke, or the app started again by itself
+  hang      the app printed and does not any more, or it no longer talks to any part; one missing part stops the rest
+  lost      the part is back and lines the app printed before are not, or it never talks to the part again
+  silent    a warning: the part is gone and nobody learns about it: the app prints on in the same shapes, or nothing at all
+"""
+import json
+import re
+from pathlib import Path
+
+from .faults import can_fail, set_fault
+
+NUMBER = re.compile(r"[-+]?(?:0x[0-9A-Fa-f]+|\d+(?:\.\d+)?)")
+PANIC = re.compile(r"Guru Meditation|panic'ed|abort\(\) was called|assert failed|HardFault|Hard fault|[Tt]ask watchdog|[Ss]tack overflow|"
+                   r"Backtrace:|MemManage|BusFault|UsageFault|VR_FATAL|^\[F\]|rst:0x[0-9a-f]+ \((?!POWERON|SPI_FAST)")
+BAD = ("crash", "hang", "lost")
+CUTS = 3
+
+
+def shape(line: str) -> str:
+    return NUMBER.sub("#", line).strip()
+
+
+class Stress:
+    def __init__(self, run, window: float = 4.0, say=lambda text: None):
+        self.run, self.window, self.say = run, window, say
+        self.findings, self.trials = [], []
+        self.first = None      # the shape of the first line after power-up
+        self.normal = set()    # shapes of the app's normal work
+        self.talks = set()     # parts it talks to in its normal work
+
+    # --- watching ---
+    def watch(self, seconds: float) -> tuple:
+        """Runs on; (the lines, {part: transfers that the part answered})."""
+        r = self.run
+        lines, marks = len(r.uart), {n: len(p.trace) for n, p in r.parts.items()}
+        r.advance(seconds)
+        return [text for _, text in r.uart[lines:]], {n: self._answered(p.trace[marks[n]:]) for n, p in r.parts.items()}
+
+    @staticmethod
+    def _answered(trace: list) -> int:
+        """Transfers in a bus trace that reached a part: not refused, not only released lines."""
+        def alive(text):
+            data = text.split(">")[-1].split()
+            return not text.startswith("N ") and not (">" in text and data and set(data) == {"FF"})
+        return sum(alive(text) for _, text in trace)
+
+    def learn(self):
+        """The normal work: shapes that come in both halves of the time, so a line that comes once is none."""
+        r = self.run
+        self.first = shape(r.uart[0][1]) if r.uart else None
+        a, ta = self.watch(self.window)
+        b, tb = self.watch(self.window)
+        self.normal = {shape(x) for x in a} & {shape(x) for x in b}
+        self.talks = {n for n in ta if ta[n] and tb[n]}
+
+    def judge(self, what: str, lines: list, answered: dict, restarted_ok: bool = False, gone: str = "", quiet_ok: bool = False) -> str | None:
+        """crash or hang in what was just seen; gone: the part on trial, quiet_ok: it cannot answer now."""
+        if hit := next((x for x in lines if PANIC.search(x)), None):
+            return self.find("crash", what, f"the app crashed: {hit.strip()[:100]}")
+        if not restarted_ok and self.first and self.first not in self.normal and any(shape(x) == self.first for x in lines):
+            return self.find("crash", what, "the app started again by itself")
+        if self.normal and not lines and not quiet_ok:
+            return self.find("hang", what, "the app printed nothing any more")
+        others = self.talks - {gone}
+        if (not self.normal or quiet_ok and not lines) and others and not any(answered[n] for n in others):
+            return self.find("hang", what, f"everything else waits for {gone}" if quiet_ok else "the app no longer talks to any part")
+        return None
+
+    def find(self, kind: str, what: str, text: str) -> str:
+        self.findings.append({"kind": kind, "what": what, "text": text, "at_s": round(self.run.vt, 3)})
+        return kind
+
+    def back(self, what: str, lines: list, answered: dict, part: str | None = None) -> str | None:
+        """lost: what the app did before does not come again."""
+        if gone := sorted(self.normal - {shape(x) for x in lines}):
+            return self.find("lost", what, "no longer printed: " + "; ".join(gone[:3]))
+        quiet = [n for n in self.talks if not answered.get(n) and part in (None, n)]
+        if quiet:
+            return self.find("lost", what, "the app no longer talks to " + ", ".join(quiet))
+        return None
+
+    # --- trials ---
+    def fault(self, part: str, mode: str):
+        r = self.run
+        with r.parts[part].lock:
+            set_fault(r.models[part], mode)
+
+    def restart(self):
+        """After a finding the next trial needs a working app: power off and on."""
+        self.run.power_cycle()
+        self.run.advance(self.settle)
+
+    def trial(self, what: str, go) -> None:
+        n = len(self.findings)
+        self.say(what)
+        go(what)
+        found = self.findings[n:]
+        self.trials.append({"what": what, "result": found[0]["kind"] if found else "ok", **({"text": found[0]["text"]} if found else {})})
+        if any(f["kind"] in BAD for f in found):
+            self.restart()
+
+    def unplug(self, part: str):
+        def go(what):
+            self.fault(part, "unplugged")
+            lines, answered = self.watch(self.window)
+            bad = self.judge(what, lines, answered, gone=part, quiet_ok=True)
+            self.fault(part, "none")
+            if bad:
+                return
+            if part in self.talks and self.normal and {shape(x) for x in lines} <= self.normal and \
+                    self.normal <= {shape(x) for x in lines}:
+                self.find("silent", what, "the app prints on as if the part were there")
+            after, answered = self.watch(self.window)   # time to notice and to begin again
+            if self.judge(what + ", back", after, answered, gone=part):
+                return
+            if self.normal and not lines:   # it was no hang: the app goes on now
+                self.find("silent", what, "the app prints nothing while the part is gone, not even that")
+            after, answered = self.watch(self.window)
+            self.judge(what + ", back", after, answered, gone=part) or self.back(what + ", back", after, answered, part)
+        self.trial(f"{part} unplugged", go)
+
+    def disturb(self, part: str):
+        def go(what):
+            self.fault(part, "noisy")
+            lines, answered = self.watch(self.window)
+            bad = self.judge(what, lines, answered)
+            self.fault(part, "none")
+            if not bad:
+                self.watch(self.window)
+                after, answered = self.watch(self.window)
+                self.judge(what + ", quiet again", after, answered) or self.back(what + ", quiet again", after, answered, part)
+        self.trial(f"{part} disturbed", go)
+
+    def cut(self, n: int):
+        def go(what):
+            self.run.advance(self.window * (0.13 + 0.37 * n) % self.window)   # not always at the same point of the app's loop
+            self.run.power_cycle()
+            lines, answered = self.watch(self.settle)
+            if self.judge(what, lines, answered, restarted_ok=True):
+                return
+            after, answered = self.watch(self.window)
+            self.judge(what, after, answered) or self.back(what, after, answered)
+        self.trial(f"power cut {n + 1}", go)
+
+    def all(self) -> dict:
+        self.settle = max(self.window, min(30.0, self.run.vt))   # how long the app took to its normal work the first time
+        self.learn()
+        parts = [p["name"] for p in self.run.board.get("parts", []) if can_fail(p)]
+        for part in parts:
+            self.unplug(part)
+            self.disturb(part)
+        for n in range(CUTS):
+            self.cut(n)
+        return self.result()
+
+    def result(self) -> dict:
+        kinds = [f["kind"] for f in self.findings]
+        return {"result": "fail" if any(k in BAD for k in kinds) else "warning" if kinds else "pass",
+                "normal": sorted(self.normal), "talks_to": sorted(self.talks), "trials": self.trials, "findings": self.findings,
+                "time_virtual_s": round(self.run.vt, 1)}
+
+
+def stress(scenario: Path, out: Path, exe: str | None = None, window: float = 4.0, say=lambda text: None) -> dict:
+    from .engines.renode import EngineError
+    from .runner import Run, ScenarioError
+    out.mkdir(parents=True, exist_ok=True)
+    run = None
+    try:
+        run = Run(scenario, out, exe)
+        run.start()
+        steps = run.steps()
+        if bad := next((s for s in steps if s["result"] == "fail"), None):
+            res = {"result": "error", "error": f"the scenario itself fails at step {bad['n']} ({bad['step']}): stress needs a working app"}
+        else:
+            res = Stress(run, window, say).all()
+    except (ScenarioError, EngineError, ValueError, KeyError) as ex:
+        res = {"result": "error", "error": str(ex)}
+    finally:
+        if run is not None:
+            if hasattr(run, "engine"):
+                run.engine.close()
+            for s in [*run.parts.values(), *run.spi_buses.values(), *run.services.values()]:
+                s.close()
+            if getattr(run, "udp_net", None):
+                run.udp_net.close()
+    res = {"scenario": str(scenario), **res}
+    (out / "stress.json").write_text(json.dumps(res, indent=1) + "\n")
+    return res
+
+
+def text(res: dict) -> str:
+    """What a person reads."""
+    if res["result"] == "error":
+        return "error: " + res["error"]
+    w = max(len(t["what"]) for t in res["trials"]) if res["trials"] else 0
+    lines = [f"{t['result']:<7}{t['what']:<{w}}  {t.get('text', '')}".rstrip() for t in res["trials"]]
+    words = {"pass": "the app takes all of it", "warning": "the app goes on, but does not say that a part is gone", "fail": "the app does not take all of it"}
+    return "\n".join([*lines, f"{res['result']}: {words[res['result']]}"])

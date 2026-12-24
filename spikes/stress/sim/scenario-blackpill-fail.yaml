@@ -1,0 +1,17 @@
+# Must fail: another kind of app. Build first: pio run -e blackpill
+board:
+  name: blackpill-stress
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: room, model: sht4x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: air, model: bme280, bus: i2c1, address: 0x76, set: {temperature_c: 23.5, pressure_pa: 100000}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 6s
+steps:
+  - drive: {PA0: 1, PA1: 0, PA4: 0}
+  - expect: {uart: 'APP 0', within: 3s}
+  - expect: {uart: 'TEMP 23\.5 C', within: 2s}
+  - expect: {uart: 'PRESSURE 1000 hPa', within: 1s}

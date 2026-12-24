@@ -118,6 +118,7 @@ jobs:
           - "page"
           - "pins"
           - "saved"
+          - "stress"
           - "features esp32,esp32s3,esp32c3,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk"
           - "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill"
           - "tasks esp32,esp32c3,esp32s3,esp32c6,xiao_esp32s3"
@@ -157,6 +158,9 @@ jobs:
             QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability hints > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
+          elif [ "$RUN" = stress ]; then   # five kinds of app against `simora stress`
+            for e in blackpill esp32c3 esp32c6 nrf52840_dk; do (cd spikes/stress && pio run -s -e $e) || exit 1; done > /tmp/build.log 2>&1
+            python3 checks/stress_kinds.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = pins ]; then   # every pin of every board (docs/pins.md)
             python3 checks/pin_matrix.py --jobs 4 > /tmp/first.log 2>&1; rc=$?
           elif [ "${RUN%% *}" = features ]; then   # Verino's features (docs/features.md)
@@ -172,6 +176,8 @@ jobs:
             grep -E '^(ok|FAIL|none|tasks:)|^ +(no serial|[a-z]+ should|.* has no |.*: no free)' /tmp/first.log | cut -c1-160
           elif [ "${RUN%% *}" = features ]; then
             grep -E '^(ok|FAIL|no |features:)|^ +(no line|.* has no CAN here|vr::sleep is not on|\[[0-9., ]*\] for)' /tmp/first.log | cut -c1-120
+          elif [ "$RUN" = stress ]; then
+            grep -E '^(ok|FAIL|stress kinds:)' /tmp/first.log | cut -c1-80
           elif [ "$RUN" = saved ]; then
             grep -E '^(ok|FAIL|projects:)' /tmp/first.log | cut -c1-80
           elif [ "$RUN" = pins ]; then
