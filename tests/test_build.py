@@ -164,3 +164,28 @@ def test_a_server_clears_the_folders_of_dead_ones_only(tmp_path):
         (tmp_path / n).mkdir()
     clear_old(tmp_path)
     assert sorted(p.name for p in tmp_path.iterdir()) == [f"bench-{os.getpid()}-1", "evals"]
+
+
+def test_first_builds_run_one_at_a_time_until_one_has_installed_the_tools(tmp_path, monkeypatch):
+    """Two first builds on a new machine install the same PlatformIO packages into each other and both fail (seen in Actions)."""
+    import threading
+    import time
+    go, _, _ = _base_pool(tmp_path, monkeypatch)
+    inner, now, most = build.run_logged, [0], [0]
+
+    def slow(*a, **k):
+        now[0] += 1
+        most[0] = max(most[0], now[0])
+        time.sleep(0.2)
+        now[0] -= 1
+        return inner(*a, **k)
+    monkeypatch.setattr(build, "run_logged", slow)
+
+    def two(a, b):
+        most[0] = 0
+        ts = [threading.Thread(target=go, args=(n, n)) for n in (a, b)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        return most[0]
+    assert two("a", "b") == 1
+    assert two("c", "d") == 2   # the tools are there: side by side again

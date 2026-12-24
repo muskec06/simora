@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from simora.appboards import BOARDS  # noqa: E402
+from simora.bench import Bench  # noqa: E402
 from simora.build import BuildPool  # noqa: E402
 from simora.evals import load_tasks, run_task, scripted_build  # noqa: E402
 
@@ -29,9 +30,11 @@ async def one(task: dict, board: str, pool: BuildPool) -> tuple:
             r = await run_task(t, scripted_build(t, "reference"), Path(tmp), pool)
         except Exception as e:   # the rest goes on
             return "fail", f"{type(e).__name__}: {e}"[:300]
-    if not r["built"]:
-        said = next((str(m.get("error") or m.get("errors") or m) for m in reversed(r["transcript"]) if m.get("error") or m.get("errors") or m.get("ok") is False), "")
-        return ("fail" if not said or "app.cpp:" in said else "none"), said[:300]
+        if not r["built"]:   # the transcript does not carry the reason: ask the bench itself
+            bench = Bench(Path(tmp) / "again", pool, lambda m: None)
+            said = str((await bench.build_run(board, {"src/app.cpp": t["reference"]["app"]}, t["reference"]["parts"])).get("error"))
+            await bench.stop_session()
+            return ("fail" if "app.cpp:" in said else "none"), said[:300]
     bad = [c["detail"] for c in r["checks"] if not c["ok"]]
     return ("fail", "; ".join(bad)[:300]) if bad else ("ok", "")
 

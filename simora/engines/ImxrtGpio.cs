@@ -5,18 +5,25 @@
 // And a write to DR_SET, DR_CLEAR or DR_TOGGLE changed every pin of the port, so two outputs of one port could not differ.
 // Everything else is Renode's model. renode.py puts this class in its place in the platform and wires
 //   LowIRQ -> nvic@80 + 2 * (n - 1), HighIRQ -> nvic@81 + 2 * (n - 1)     (GPIO1..5)
+using System.Collections.Generic;
+using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
 
 namespace Antmicro.Renode.Peripherals.GPIOPort
 {
-    public class SimoraImxrtGpio : IMXRT_GPIO, IDoubleWordPeripheral
+    public class SimoraImxrtGpio : IMXRT_GPIO, IDoubleWordPeripheral, INumberedGPIOOutput
     {
         public SimoraImxrtGpio(IMachine machine) : base(machine)
         {
             LowIRQ = new GPIO();
             HighIRQ = new GPIO();
+            Connections = Enumerable.Range(0, 32).ToDictionary(i => i, i => (IGPIO)new GPIO());
         }
+
+        // What the pins do outside: an output its DR bit, an input low, but high once it has been an output. That is how open-drain lines
+        // are driven on this chip (DR 0, direction switched), and such a line has a pull-up; the stock model shows it low all the time.
+        public new IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
         public new uint ReadDoubleWord(long offset) => base.ReadDoubleWord(offset);
 
@@ -31,6 +38,16 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             else
             {
                 base.WriteDoubleWord(offset, value);
+                if(offset == Gdir)
+                {
+                    released = (released | direction) & ~value;
+                    direction = value;
+                }
+            }
+            var levels = (direction & data) | released;
+            for(var i = 0; i < 32; i++)
+            {
+                Connections[i].Set((levels >> i & 1) != 0);
             }
             Split();
         }
@@ -44,7 +61,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         public override void Reset()
         {
             base.Reset();
-            data = 0;
+            data = direction = released = 0;
+            foreach(var c in Connections.Values)
+            {
+                c.Unset();
+            }
             LowIRQ.Unset();
             HighIRQ.Unset();
         }
@@ -60,8 +81,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             HighIRQ.Set((pending >> 16) != 0);
         }
 
-        private uint data;
-        private const long Dr = 0x00, DrSet = 0x84, DrClear = 0x88, DrToggle = 0x8C;
+        private uint data, direction, released;
+        private const long Dr = 0x00, Gdir = 0x04, DrSet = 0x84, DrClear = 0x88, DrToggle = 0x8C;
         private const long Imr = 0x14;
         private const long Isr = 0x18;
     }

@@ -730,3 +730,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   Single LEDs never showed it; two motor direction pins did. ImxrtGpio.cs does it by bit, and pin_matrix checks that each output is high alone.
 - Renode can make a fan's tachometer: a free-running square wave in PinParts.cs (`Square`) that follows the speed.
 - Only 11 boards had pins for RS-485 and the modem, those with an example in Verino. The others now get them from Verino's pin solver.
+- Single-wire parts (DHT, DS18B20, HX711, keypad, 74HC165, TM1637, analog multiplexer) had never run on the RT1064. The chip has no open drain on
+  a GPIO: a line is released by turning the pin to an input, which Renode's port hands on as low. PinParts.cs follows GDIR, ImxrtGpio.cs shows a
+  released line as high.
+- With interrupts off a wrapped SysTick is only pending. Verino's micros() on the RT fell back by 1 ms then; the STM32 side already counted it.
+- On the nRF52840 an open-drain line is released by direction too: the watcher takes a TM1637's lines from PinParts.cs there.
+- The first PlatformIO build of a chip installs its packages; three such builds at once on a new machine broke each other (Actions, and any new
+  user with two sessions). BuildPool runs them one at a time until the first has succeeded.

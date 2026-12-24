@@ -16,6 +16,7 @@ A build with a base is also kept under what went into it (`firmware/` next to th
 same libraries and tools come back without a compiler, for any session. `python -m simora warm` fills that store with
 the projects a new user starts from.
 """
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -286,6 +287,20 @@ class BuildPool:
                     self._keep(kept, out, result)
             return result
 
+    @contextlib.contextmanager
+    def _installs_alone(self, env: str, first: bool):
+        """The first build of an env installs PlatformIO's platform and toolchain, and two at a time break each other's packages: until one
+        build of env has succeeded here, only one such build runs."""
+        mark = self.root / f".built-{env}"
+        if not first or mark.exists():
+            yield
+            return
+        with open(self.root / "install.lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            if mark.exists():   # another build has installed it meanwhile
+                fcntl.flock(f, fcntl.LOCK_UN)
+            yield
+
     def _build(self, project: Path, project_id: str, env: str, out, timeout, slot_index, base, progress, libs: str) -> dict:
         slot, fd = self._slot(env, project_id, slot_index, libs)
         t0 = time.time()
@@ -295,14 +310,16 @@ class BuildPool:
             (slot / ".simora-used").write_text(str(time.time()))
             build_dir = slot / ".pio" / "build" / env
             first = not (build_dir / "firmware.elf").exists()   # the framework too: minutes instead of seconds
-            code, log = run_logged(["pio", "run", "-e", env], slot, timeout,
-                                   progress and (lambda step, n: progress(step, n, first)))
+            with self._installs_alone(env, first):
+                code, log = run_logged(["pio", "run", "-e", env], slot, timeout,
+                                       progress and (lambda step, n: progress(step, n, first)))
             result = {"ok": code == 0, "env": env, "slot": str(slot), "seconds": round(time.time() - t0, 1),
                       "synced": synced, "size": [m.group(0) for m in SIZE.finditer(log)],
                       "compiled": log.count("Compiling "), "log_tail": log.strip().splitlines()[-15:],
                       "errors": compiler_errors(log)}
             if result["ok"]:
                 (slot / ".simora-libs").write_text(libs)
+                (self.root / f".built-{env}").touch()
             if result["ok"] and out is not None:   # the files an engine needs: ELF, and for ESP32 the images
                 out.mkdir(parents=True, exist_ok=True)
                 for name in FIRMWARE:

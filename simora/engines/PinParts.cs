@@ -35,7 +35,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.path = path;
             log = new StreamWriter(path, false) { AutoFlush = true };
             var c = new Dictionary<int, IGPIO>();
-            for(var i = 0; i < inputs; i++)
+            for(var i = 0; i < 2 * inputs; i++)   // the second half: the level the firmware gives input i, for the pin watcher
             {
                 c[i] = new GPIO();
             }
@@ -344,6 +344,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 WatchNrf(i, bus, port == "gpio1" ? 0x50000300UL : 0x50000000UL, pin);
                 return;
             }
+            if(per.GetType().Name == "SimoraImxrtGpio")
+            {
+                WatchImxrt(i, bus, pin);
+                return;
+            }
             var f1 = per.GetType().Name == "STM32F1GPIOPort";
             var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
             pins[i].PortPin = pin;
@@ -435,6 +440,46 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             });
         }
 
+        // i.MX RT (RT1064 reference manual, GPIO): DR (0x00), GDIR (0x04), PSR (0x08), DR_SET (0x84), DR_CLEAR (0x88), DR_TOGGLE (0x8C).
+        // The port hands a pin on as low while it is an input, so the direction decides here whether the pin drives the line.
+        private void WatchImxrt(int i, IBusPeripheral bus, int pin)
+        {
+            var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
+            pins[i].PortPin = pin;
+            pins[i].Output = 0;
+            Port port_;
+            if(!ports.TryGetValue(bus, out port_))
+            {
+                ports[bus] = port_ = new Port();
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(bus, (value, offset) => offset == 0x08 ? Idr(port_, value) : value);
+            }
+            port_.Inputs.Add(i);
+            var data = 0;
+            Action<ulong, Func<int, int>> on = (offset, next) =>
+                machine.SystemBus.AddWatchpointHook(b + offset, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+                {
+                    lock(sync)
+                    {
+                        var bit = (int)(value >> pin & 1);
+                        if(offset == 0x04)
+                        {
+                            pins[i].Output = bit;
+                        }
+                        else
+                        {
+                            data = next(bit);
+                        }
+                        pins[i].Odr = data;
+                        Update(i);
+                    }
+                });
+            on(0x00, bit => bit);
+            on(0x04, null);
+            on(0x84, bit => data | bit);
+            on(0x88, bit => data & ~bit);
+            on(0x8C, bit => data ^ bit);
+        }
+
         private uint Idr(Port port, uint value)
         {
             lock(sync)
@@ -461,6 +506,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             var was = p.Out;
             p.Out = level;
+            Connections[pins.Length + number].Set(level == 1);
             if(p.KpSlot >= 0 && keypads[p.KpSlot] != null)   // a key matrix pin
             {
                 KpUpdate(keypads[p.KpSlot], Now(), false);

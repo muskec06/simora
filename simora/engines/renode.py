@@ -393,11 +393,31 @@ class Renode:
             if name == "stm32f4.repl":   # PA0 is also the WKUP pin of STANDBY
                 (out / "pwr.repl").write_text("gpioPortA:\n    0 -> pwr@0\n")
                 self.cmd(f"machine LoadPlatformDescription @{out / 'pwr.repl'}")
+        if self.pin_index:   # sensor and wiring in one description, both directions per pin
+            self.pin_inputs = max(8, len(self.pin_index))
+            repl = (f'tzpins: Miscellaneous.SimoraPinParts @ sysbus 0xDFFF0000\n    path: "{self._pins_path}"\n'
+                    f'    inputs: {self.pin_inputs}\n')
+            ports = {}
+            for name, i in self.pin_index.items():
+                port, n = parse(name, "renode")
+                repl += f"    {i} -> {gpio_ref(port)}@{n}\n"
+                ports.setdefault(port, []).append(f"    {n} -> tzpins@{i}")
+            for port, lines in ports.items():
+                repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
+            (out / "pins.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'pins.repl'}")
+            for name, i in self.pin_index.items():   # releasing a line = switching to input, or open drain
+                port, n = parse(name, "renode")
+                self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
+        lines_of_tm = {p for g in board.get("gpio_parts", []) if g.get("type") == "tm1637" for p in g["pins"].values()}
         if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
             repl = f'tzgpio: Miscellaneous.SimoraGpioWatch @ none\n    path: "{self._gpio_path}"\n'
             ports = {}
             for i, name in enumerate(self.watch):
                 port, n = parse(name, "renode")
+                if name in lines_of_tm and (nrf or self.imxrt):   # an open-drain line there is released by direction: PinParts.cs knows its level
+                    repl += f"\ntzpins:\n    {self.pin_inputs + self.pin_index[name]} -> tzgpio@{i}\n"
+                    continue
                 ports.setdefault(port, []).append(f"    {n} -> tzgpio@{i}")
             for port, lines in ports.items():
                 repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
@@ -408,22 +428,6 @@ class Renode:
                         repl += f"\nfpwm{m}:\n    {ch}{sm} -> tzgpio@{i}\n"
             (out / "gpio.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'gpio.repl'}")
-        if self.pin_index:   # sensor and wiring in one description, both directions per pin
-            repl = (f'tzpins: Miscellaneous.SimoraPinParts @ sysbus 0xDFFF0000\n    path: "{self._pins_path}"\n'
-                    f'    inputs: {max(8, len(self.pin_index))}\n')
-            ports = {}
-            for name, i in self.pin_index.items():
-                port, n = parse(name, "renode")
-                repl += f"    {i} -> {gpio_ref(port)}@{n}\n"
-                ports.setdefault(port, []).append(f"    {n} -> tzpins@{i}")
-            for port, lines in ports.items():
-                repl += f"\n{gpio_ref(port)}:\n" + "\n".join(lines) + "\n"
-            (out / "pins.repl").write_text(repl)
-            self.cmd(f"machine LoadPlatformDescription @{out / 'pins.repl'}")
-            if not getattr(self, "imxrt", False):   # releasing a line = switching to input, or open drain
-                for name, i in self.pin_index.items():
-                    port, n = parse(name, "renode")
-                    self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
         def needs(bus: str, bridge: str):   # a bus without its pins or its clock reaches no part (strict boards, ChipSetup.cs)
             text = (bus_needs(chip, bus) if chip else
                     imxrtgen.bus_needs(bus) if getattr(self, "imxrt", False) else "")
