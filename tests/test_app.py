@@ -417,3 +417,19 @@ def test_each_pin_reaches_a_timer_channel_by_its_own_number():
     repl = "timer2: Timers.SimoraStm32Timer @ sysbus 0x40000000\ntimer9: Timers.STM32_Timer @ sysbus 0x40014000\ngpioPortA:\n    0 -> timer2@00 | exti@0\n    5 -> timer2@0\ngpioPortB:\n    3 -> timer2@01 | timer9@01\n"
     out = timer_pins(repl)
     assert "0 -> timer2@1000 | exti@0" in out and "5 -> timer2@1005" in out and "3 -> timer2@2019 | timer9@01" in out
+
+
+def test_a_fan_and_an_encoder_get_pins_that_count_in_hardware():
+    from simora.app import resolve_parts
+    from simora.hwcatalog import _pins_module
+    mod = _pins_module()
+    for board in ("blackpill", "bluepill_f103c8", "esp32"):
+        r = resolve_parts(board, [{"name": "fan", "type": "fan4"}, {"name": "knob", "type": "encoder"}])
+        got = {p["name"]: p["pins"] for p in r["gpio"] if "pins" in p}
+        b = mod.load_board(BOARDS[board]["verino"])
+        roles = {"tach": ("fan", "counter", "fan"), "a": ("knob", "encoder_a", "knob"), "b": ("knob", "encoder_b", "knob")}
+        mod.solve(b, [{"name": k, "role": role, "bus": bus, "gpio": int(got[part][k][4:]) if board == "esp32" else got[part][k]}   # raises if one cannot count
+                      for k, (part, role, bus) in roles.items()], wifi=False)
+        assert not any("no hardware counter" in n for n in r["notes"])
+    r = resolve_parts("esp32c3", [{"name": "fan", "type": "fan4"}])   # the C3 has no counter: plain pins, and a word about it
+    assert any(n.startswith("fan: no hardware counter") for n in r["notes"])

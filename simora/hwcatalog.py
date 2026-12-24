@@ -155,12 +155,33 @@ def wire(verino_board: str, locked: dict, parts: list) -> tuple[list, list]:
         if p.get("pin"):
             d["gpio"] = given(p["pin"])
         devices.append(d)
-    res = {a.name: a for a in pins.solve(board, devices, wifi=False)}
+    res, plain = _solve_counting(pins, board, devices, parts)
     out = [dict(p, pin=pins.pin_name(board, res[p["name"]].gpio) if named else f"GPIO{res[p['name']].gpio}",
                 **({"port": res[p["name"]].port} if res[p["name"]].port is not None else {}))
            for p in parts]
     notes = [f"{a.name}: {n}" for a in res.values() for n in a.notes]
+    for n in plain:
+        notes.append(f"{n}: no hardware counter reaches these pins here: vr::Counter and vr::Encoder will not start; count the edges with vr::Pin::on_falling")
     return out, notes
+
+
+COUNTING = {("fan4", "tach"): "counter", ("encoder", "a"): "encoder_a", ("encoder", "b"): "encoder_b"}   # the solver's roles
+
+
+def _solve_counting(pins, board, devices: list, parts: list) -> tuple[dict, list]:
+    """The solver's answer, with a fan's tachometer and an encoder on pins that count in hardware as far as the chip has counters for
+    them. Returns (name -> assignment, the parts that got plain inputs instead)."""
+    counting = list(dict.fromkeys(p["of"] for p in parts if (p.get("kind"), p.get("role")) in COUNTING))
+    of = {p["name"]: p for p in parts}
+    for n in range(len(counting), -1, -1):
+        tried = [dict(d, role=COUNTING[(p["kind"], p["role"])], bus=p["of"]) if (p := of.get(d["name"])) and p.get("of") in counting[:n]
+                 and (p.get("kind"), p.get("role")) in COUNTING else d for d in devices]
+        try:
+            return {a.name: a for a in pins.solve(board, tried, wifi=False)}, counting[n:]
+        except SystemExit:
+            if not n:
+                raise
+    raise AssertionError
 
 
 def onboard_parts(verino_board: str) -> list:

@@ -168,7 +168,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     }
     for n in dict.fromkeys(g["of"] for g in gpio if g.get("kind") == "fan4"):
         notes.append(f"{n}: a 4-pin fan runs from its own 12 V; PWM at 25 kHz; TACH is open collector (a 10 k pull-up to "
-                     "3V3; the pin's own pull-up is weak), two pulses a turn; the pulses run on ESP32 boards (QEMU), on STM32 boards TACH stays high")
+                     "3V3; the pin's own pull-up is weak), two pulses a turn")
     for g in gpio:
         if g["type"] == "fan":
             notes.append(f"{g['name']}: a 4-pin fan takes the pin on its PWM line (25 kHz) and its own 12 V; a 2-pin "

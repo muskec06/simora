@@ -279,7 +279,7 @@ class BuildPool:
             return self._build(project, project_id, env, out, timeout, slot_index, base, progress, libs)
         kept = self._kept(project, env, base, libs)
         kept.parent.mkdir(exist_ok=True)
-        with open(kept.parent / f"{env}.lock-{kept.name[-1]}", "w") as lock:   # the same project at the same time: built once
+        with open(kept.parent / f"{env}.lock-{kept.name[-4:]}", "w") as lock:   # the same project at the same time: built once (another waits by chance, 1 in 65536)
             fcntl.flock(lock, fcntl.LOCK_EX)
             if (result := self._take(kept, out, t0)) is None:
                 result = self._build(project, project_id, env, out, timeout, slot_index, base, progress, libs)

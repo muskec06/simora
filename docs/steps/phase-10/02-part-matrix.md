@@ -9,7 +9,7 @@ that the fan tachometer was silent on Renode, and that 11 boards had no pins for
 **To do**
 - `checks/task_matrix.py`: 23 tasks (one for each kind of part and service) on every board, in the full Actions run.
 - Fix what fails; what stays refused is in docs/limits.md with its reason, and the board list of the parts dialog says so before the build.
-- docs/pins.md gets a second table with the result by task and board.
+- docs/parts.md gets a table with the result by task and board.
 
 **Done when:** no task fails on any board, and every "not offered" has a sentence that a person understands.
 

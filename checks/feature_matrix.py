@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT))
 from simora.appboards import BOARDS  # noqa: E402
 from simora.bench import Bench  # noqa: E402
 from simora.build import BuildPool  # noqa: E402
-from simora.hwcatalog import _pins_module  # noqa: E402
 from simora.serve import _handle_client_message  # noqa: E402
 
 FAN_RPM = 3000   # the fan4 part at full speed (its default), two pulses a turn
@@ -39,7 +38,7 @@ def pwm_hz(want: float):
     return ok
 
 
-# name: (app, (twin's old text, new text), parts with the solver's role for each pin, what the user does, virtual seconds, the check)
+# name: (app, (twin's old text, new text), parts (their pins are found as on the page), what the user does, virtual seconds, the check)
 FEATURES = {
     "timer": (HEAD + """volatile uint32_t ticks = 0;
 vr::Timer t{vr::khz(1), [] { ticks = ticks + 1; }};
@@ -47,14 +46,14 @@ VR_APP() { uint32_t last = 0; for (;;) { vr::delay_ms(1000); uint32_t n = ticks;
 """, ("vr::khz(1)", "vr::hz(500)"), [], [], 4.2, near(1000, 0.01)),
     "pwm set_hz": (HEAD + """vr::Pwm p{pins::P, 1000};
 VR_APP() { p.set_duty_permille(500); vr::delay_ms(500); p.set_hz(2500); p.set_duty_permille(500); for (;;) vr::delay_ms(100); }
-""", ("p.set_hz(2500);", ""), [{"name": "p", "type": "fan", "roles": {"pin": "pwm"}}], [], 2.0, pwm_hz(2500)),
+""", ("p.set_hz(2500);", ""), [{"name": "p", "type": "fan"}], [], 2.0, pwm_hz(2500)),
     "counter": (HEAD + """vr::Pwm full{pins::FAN_PWM, 25000};
 vr::Counter c{pins::FAN_TACH, vr::Counter::Edge::Falling};
 VR_APP() { full.set_duty_permille(1000); uint32_t last = 0; for (;;) { vr::delay_ms(1000); uint32_t n = c.count(); vr::log::info("is %u", unsigned(n - last)); last = n; } }
-""", ("full.set_duty_permille(1000)", "full.set_duty_permille(500)"), [{"name": "fan", "type": "fan4", "roles": {"pwm": "pwm", "tach": "counter"}}], [], 12.0, near(FAN_RPM * 2 / 60, 3)),
+""", ("full.set_duty_permille(1000)", "full.set_duty_permille(500)"), [{"name": "fan", "type": "fan4"}], [], 12.0, near(FAN_RPM * 2 / 60, 3)),
     "encoder": (HEAD + """vr::Encoder e{pins::KNOB_A, pins::KNOB_B};
 VR_APP() { for (;;) { vr::delay_ms(200); vr::log::info("is %d", int(e.position())); } }
-""", ("e.position()", "e.position() / 2"), [{"name": "knob", "type": "encoder", "roles": {"a": "encoder_a", "b": "encoder_b"}}],
+""", ("e.position()", "e.position() / 2"), [{"name": "knob", "type": "encoder"}],
                 [{"t": "part", "name": "knob", "input": "turn", "value": 5}], 2.0, near(20, 1)),   # four counts a detent
     "analog stream": (HEAD + """vr::AnalogStream s{pins::POT, vr::khz(20)};
 VR_APP() { vr::Every report{1000}; uint32_t n = 0; uint16_t buf[64]; for (;;) { size_t k = s.read(buf, 64); n += k; if (!k) vr::delay_ms(1);
@@ -82,31 +81,6 @@ VR_APP() { uint32_t n = cfg.get<uint32_t>("n").value_or(0) + 1; cfg.set("n", n);
   for (;;) vr::delay_ms(100); }
 """, ("vr::sleep::deep(500)", "vr::sleep::light(500)"), [], [], 4.0, says("start 3")),
 }
-
-
-def parts_of(board: str, spec: list) -> list:
-    """The parts, with pins of the roles the feature needs (a timer's inputs), from Verino's solver."""
-    mod, out = _pins_module(), []
-    for p in spec:
-        p = dict(p)
-        if roles := p.pop("roles", None):
-            try:
-                got = {a.name: a for a in mod.solve(mod.load_board(BOARDS[board]["verino"]), [{"name": k, "role": r} for k, r in roles.items()], wifi=False)}
-            except SystemExit as e:
-                raise ValueError(str(e)) from None
-            names = {k: pin_name(board, a) for k, a in got.items()}
-            p.update({"pin": names["pin"]} if "pin" in names else {"pins": names})
-        out.append(p)
-    return out
-
-
-def pin_name(board: str, a) -> str:
-    env, n = BOARDS[board]["env"], a.gpio
-    if env.startswith("nrf"):
-        return f"P{n // 32}.{n % 32:02d}"
-    if env.startswith("mimxrt"):
-        return f"GPIO{n // 32 + 1}_IO{n % 32:02d}"
-    return f"GPIO{n}" if BOARDS[board]["board"]["engine"] != "renode" else f"P{chr(65 + n // 16)}{n % 16}"
 
 
 async def attempt(board: str, app: str, parts: list, do: list, seconds: float, check, pool: BuildPool) -> tuple:
@@ -157,9 +131,8 @@ async def main() -> int:
         assert app.count(old) == 1, f"{name}: the twin's text is not there once"
         async with gate:
             try:
-                parts = parts_of(board, spec)
-                how, why = await attempt(board, app, parts, do, seconds, check, pool)
-                if how == "ok" and (await attempt(board, app.replace(old, new), parts, do, seconds, check, pool))[0] == "ok":
+                how, why = await attempt(board, app, spec, do, seconds, check, pool)
+                if how == "ok" and (await attempt(board, app.replace(old, new), spec, do, seconds, check, pool))[0] == "ok":
                     how, why = "FAIL", "the twin passes too"
             except ValueError as e:
                 how, why = "no", str(e)[:200]
