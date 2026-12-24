@@ -16,7 +16,7 @@ result looks wrong; not at session start.
   the PORT event too (Renode), so they can wake a light sleep that the chip would sleep through.
 - Renode: times pin edges to 1 us, so the duty of a 25 kHz PWM is off by up to 2.5 %; its GDB stub sends one unasked `S05` at start and answers the first step
   after Ctrl-C twice. Firmware built before Verino's WFI delay_ms (2026-12-01) busy-waits; `pio run` picks the change up, and checks/verino_examples.py rebuilds `simora build` firmware itself.
-- Chip setup on the STM32 (generated platforms and the F767, which has ADC1 as on the F4 and a simplified PWR): a unit whose clock enable bit is clear reads 0 and takes no writes (ClockGate.cs; not the
+- Chip setup on the STM32 (generated platforms and the F767, which has ADC1 and PWR as on the F4, and of its six wake-up pins PA0 only): a unit whose clock enable bit is clear reads 0 and takes no writes (ClockGate.cs; not the
   RTC and the flash controller), an I2C, SPI or UART signal needs its pin, an ADC pin must be in analog mode (a real chip often still
   converts; the reference manuals demand it). The chip would time out or hang where a bus answers with a NACK or 0xFF. A unit
   whose clock goes off while it runs keeps running. Not checked: port E of the G0B1 (no enable bit in stm32-data), open drain and pull-ups, low-power clock

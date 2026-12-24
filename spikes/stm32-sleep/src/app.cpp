@@ -12,9 +12,19 @@ vr::Pin led{kLed, vr::Output};
 const char* name(vr::sleep::Wake w) {
   return w == vr::sleep::Wake::Timer ? "timer" : w == vr::sleep::Wake::Pin ? "button" : "power-on";
 }
+uint32_t over_drive() {   // F446 and F767: ODEN and ODSWEN, which STOP switches off
+#if defined(PWR_CR1_ODEN) && defined(PWR_CSR1_ODRDY)
+  return PWR->CR1 & (PWR_CR1_ODEN | PWR_CR1_ODSWEN);
+#elif defined(PWR_CR_ODEN)
+  return PWR->CR & (PWR_CR_ODEN | PWR_CR_ODSWEN);
+#else
+  return 0;
+#endif
+}
 }  // namespace
 
 VR_APP() {
+  const uint32_t od = over_drive();
   const vr::sleep::Wake why = vr::sleep::reason();
   vr::log::info("SLEEP start after %s", name(why));
   if (why == vr::sleep::Wake::Timer) {
@@ -33,6 +43,10 @@ VR_APP() {
     led.write(true);
     vr::log::info("SLEEP %u ended by %s after %u ms", n, name(vr::sleep::reason()), unsigned(vr::millis() - t0));
     while (!key.read()) vr::delay_ms(10);
+  }
+  if (over_drive() != od) {
+    vr::log::error("SLEEP over-drive lost");
+    for (;;) vr::delay_ms(1000);
   }
   vr::log::info("SLEEP done; deep for 800 ms");
   vr::sleep::deep(800);

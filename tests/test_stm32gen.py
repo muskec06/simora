@@ -330,3 +330,13 @@ def test_the_rtc_line_wakes_the_c0_and_the_g4():
     c0, g4 = generate("stm32c071rb"), generate("stm32g474re")
     assert "SimoraStm32G0Rtc" in c0 and "SimoraStm32G0Rtc" in g4
     assert re.search(r"rtc: .*\n(    .*\n)*    IRQ -> .*exti@20", g4) and re.search(r"rtc: .*\n(    .*\n)*    IRQ -> .*pwr@1", c0)
+
+
+def test_the_f767_copy_gets_simoras_power_and_flash():
+    from simora.engines.renode import platform_copy
+    flip = '    size: 0x4\n    initable: true\n    filename: "scripts/pydev/flipflop.py"\n'
+    text = platform_copy(f"pwrCr1: Python.PythonPeripheral @ sysbus 0x40007000\n{flip}\npwrCsr1: Python.PythonPeripheral @ sysbus 0x40007004\n{flip}\n"
+                         "flash_regs: Memory.MappedMemory @ sysbus 0x40023C00\n    size: 0x400\n\n"
+                         "gpioPortA:\n    0 -> syscfg#0@0 | timer2@0\n", "stm32f767.repl", {})
+    assert "flipflop" not in text and "f7: true" in block(text, "pwr") and 'layout: "f7"' in block(text, "flash_regs")
+    assert "0 -> syscfg#0@0 | pwr@0 | timer2@0" in text

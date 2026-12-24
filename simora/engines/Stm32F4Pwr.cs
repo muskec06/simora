@@ -5,6 +5,8 @@
 // with `include @Stm32F4Pwr.cs` and puts it in a copy of the platform:
 //   pwr: Miscellaneous.SimoraStm32F4Pwr @ sysbus 0x40007000
 // (STM32F1 has the same CR/CSR bits: the PWR of the F1 platform is this class with rtcIsr: -1.)
+// With f7: true it is the F7's (RM0410 chapter 4): CR1, CSR1, CR2 and CSR2, WKUP1 = PA0 with a polarity, and the RTC wakes the chip from
+// STANDBY only while CSR1.EIWUP is set. F7 and F446: the over-drive bits (ready at once) go off in STOP.
 // with input 0 = WKUP pin (PA0) and input 1 = RTC wake-up (WakeupIRQ, also to EXTI 22).
 //
 // STANDBY: at WFI with CR.PDDS and SCB SCR.SLEEPDEEP set, the core is halted (nothing runs, interrupts
@@ -26,10 +28,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class SimoraStm32F4Pwr : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver
     {
-        public SimoraStm32F4Pwr(IMachine machine, long rtcIsr = 0x0C)
+        public SimoraStm32F4Pwr(IMachine machine, long rtcIsr = 0x0C, bool f7 = false)
         {
             this.machine = machine;
             this.rtcIsr = rtcIsr;
+            this.f7 = f7;
             Reset();
         }
 
@@ -42,9 +45,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 nvic.DeepSleepEnabled = false;
             }
             cr = 0x0000C000;            // VOS: scale 1 (reset value on the F411)
+            polarity = 0;
             if(!resetFromStandby)
             {
-                csr = 0;
+                csr = pins = 0;
                 keepWutf = false;
             }
             resetFromStandby = false;
@@ -57,7 +61,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
             case 0x0: return cr;
-            case 0x4: return csr | CsrVosRdy;   // the regulator is always ready
+            case 0x4: return csr | CsrVosRdy | (cr & OverDrive);   // the regulator is always ready, and so is the over-drive
+            case 0x8: return polarity;
+            case 0xC: return pins;
             default: return 0;
             }
         }
@@ -68,7 +74,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
             case 0x0:
-                if((value & CrCwuf) != 0)
+                if((value & CrCwuf) != 0 && !f7)
                 {
                     csr &= ~CsrWuf;
                 }
@@ -81,22 +87,29 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x4:
                 csr = (csr & ~(CsrEwup | CsrBre)) | (value & (CsrEwup | CsrBre));
                 break;
+            case 0x8:
+                polarity = value & 0x3F00;
+                pins &= ~(value & 0x3F);   // CWUPFx
+                break;
+            case 0xC:
+                pins = (pins & 0x3F) | (value & 0x3F00);
+                break;
             }
         }
 
         public void OnGPIO(int number, bool value)
         {
-            var rising = value && !inputs[number & 1];
+            var changed = value != inputs[number & 1];
             inputs[number & 1] = value;
-            if(!standby || !rising)
+            if(!standby || !changed || (number == 1 && !value))
             {
                 return;
             }
-            if(number == 0 && (csr & CsrEwup) != 0)
+            if(number == 0)
             {
-                Wake(false);
+                if(PinWakes(value)) { Wake(false); }
             }
-            else if(number == 1)
+            else if(!f7 || (csr & CsrEwup) != 0)   // the same bit is the F7's EIWUP
             {
                 Wake(true);
             }
@@ -134,9 +147,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        private bool PinWakes(bool level) => f7 ? (pins & 0x100) != 0 && level == ((polarity & 0x100) == 0) : level && (csr & CsrEwup) != 0;
+
         private void OnWfi(bool inWfi)
         {
-            if(!inWfi || standby || (cr & CrPdds) == 0)
+            if(!inWfi || standby || (cr & (CrPdds | OverDrive)) == 0)
             {
                 return;
             }
@@ -144,10 +159,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 return;
             }
+            if((cr & CrPdds) == 0)
+            {
+                cr &= ~OverDrive;   // STOP
+                return;
+            }
             standby = true;
             this.Log(LogLevel.Info, "STANDBY entered");
             cpu.IsHalted = true;
-            if((csr & CsrWuf) != 0 || (inputs[0] && (csr & CsrEwup) != 0))
+            if((f7 ? (pins & 1) != 0 : (csr & CsrWuf) != 0) || PinWakes(inputs[0]))
             {
                 Wake(false);   // a wake-up event already pending ends the STANDBY at once, as on the chip
             }
@@ -156,7 +176,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Wake(bool byTimer)
         {
             standby = false;
-            csr |= CsrWuf | CsrSbf;
+            csr |= CsrSbf | (f7 && !byTimer ? 0 : CsrWuf);
+            if(f7 && !byTimer)
+            {
+                pins |= 1;
+            }
             keepWutf = byTimer;
             resetFromStandby = true;
             this.Log(LogLevel.Info, "STANDBY left by {0}: reset", byTimer ? "the RTC wake-up timer" : "the WKUP pin");
@@ -166,11 +190,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly bool[] inputs = new bool[2];
         private TranslationCPU cpu;
-        private uint cr, csr;
+        private uint cr, csr, polarity, pins;   // the last two: the F7's CR2 and CSR2
+        private readonly bool f7;
         private bool standby, hooked, keepWutf, resetFromStandby;
 
         private const uint CrPdds = 1u << 1, CrCwuf = 1u << 2, CrCsbf = 1u << 3;
         private const uint CsrWuf = 1u << 0, CsrSbf = 1u << 1, CsrEwup = 1u << 8, CsrBre = 1u << 9, CsrVosRdy = 1u << 14;
+        private const uint OverDrive = 3u << 16;   // ODEN, ODSWEN; in the status register ODRDY, ODSWRDY
         private const ulong ScbScr = 0xE000ED10;
         private const uint ScrSleepDeep = 1u << 2;
         private readonly long rtcIsr;   // -1: the RTC keeps its flags over the reset itself (F1)

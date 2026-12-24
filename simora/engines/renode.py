@@ -313,8 +313,8 @@ class Renode:
                        "f1": (STM32F1_RCC, STM32F1_AFIO, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "g4": (STM32_FDCAN, STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
-                       "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC, STM32_FLASH)}[family]:
-                if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated or (family, cs) == ("f7", STM32_FLASH):   # the hand F4 path loads the ADC with its SYSCFG overlay
+                       "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC, STM32_FLASH, STM32F4_PWR)}[family]:
+                if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated or (family, cs) in (("f7", STM32_FLASH), ("f7", STM32F4_PWR)):   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             self._include(STM32_TIMER)   # timers with encoder and external clock modes
@@ -1054,6 +1054,11 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = text.replace("flex_spi2: SPI.IMXRT_FlexSPI @ sysbus 0x402A4000", "flex_spi2: SPI.SimoraImxrtFlexSpi @ sysbus 0x402A4000")
     if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
+        text = re.sub(r"(?m)^pwrCr1: Python.*\n(?:    .*\n)*\n?^pwrCsr1: Python.*\n(?:    .*\n)*",
+                      "pwr: Miscellaneous.SimoraStm32F4Pwr @ sysbus 0x40007000\n    f7: true\n", text)
+        text = text.replace("    AlarmIRQ -> nvic@41\n", "    AlarmIRQ -> exti@17\n    WakeupIRQ -> exti@22 | pwr@1\n")   # RM0410: EXTI lines
+        text = text.replace("    [0-4] -> nvic@[6-10]\n", "    [0-4] -> nvic@[6-10]\n    17 -> nvic@41\n    22 -> nvic@3\n")
+        text = text.replace("    0 -> syscfg#0@0 | ", "    0 -> syscfg#0@0 | pwr@0 | ")   # WKUP1
         text = text.replace("flash_regs: Memory.MappedMemory @ sysbus 0x40023C00\n    size: 0x400\n",
                             "flash_regs: Miscellaneous.SimoraStm32Flash @ sysbus 0x40023C00\n    layout: \"f7\"\n")
         text += ("\nadc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n    DmaRequest -> dma1@100 | dma2@100\n"
