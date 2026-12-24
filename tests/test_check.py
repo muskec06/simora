@@ -422,3 +422,27 @@ def test_a_part_on_gpio40_needs_an_s3(tmp_path):
             s["steps"] = [{"expect": {"uart": "x", "within": "1s"}}]
         return [p for p in problems_for(tmp_path, m) if "GPIO41" in p]
     assert on("esp32") == ["board.parts[0]: only the ESP32-S3 has a GPIO41"] and on("esp32s3") == []
+
+
+def test_adc_channels_of_the_g071():
+    """Every ADC input of the STM32G071 (DS12232): PB10 to PB12, PC4 and PC5 were missing until every pin was run."""
+    from simora.engines.renode import adc_channel
+    want = {f"PA{n}": n for n in range(8)} | {"PB0": 8, "PB1": 9, "PB2": 10, "PB7": 11, "PB10": 11, "PB11": 15, "PB12": 16, "PC4": 17, "PC5": 18}
+    assert {p: adc_channel(p, "g0") for p in want} == want and adc_channel("PC3", "g0") is None
+
+
+def test_the_esp32_efuse_holds_the_adc_reference():
+    """ADC_VREF is BLK0 word 4, bits 8 to 12, sign and magnitude in 7 mV steps from 1100 mV; 0 means the chip was never calibrated."""
+    import struct
+    from simora.engines.qemu import esp32_efuse_image
+    field = struct.unpack("<31I", esp32_efuse_image(bytes(6)))[4] >> 8 & 0x1F
+    assert field and 1100 + 7 * (field & 0xF) * (-1 if field & 0x10 else 1) == 1100
+
+
+@pytest.mark.parametrize("machine, pin", [("esp32", "GPIO34"), ("esp32s3", "GPIO1"), ("esp32c3", "GPIO0")])
+def test_an_analog_step_without_gpio_parts(tmp_path, machine, pin):
+    """The runner crashed on these (a name imported only when the board has GPIO parts); a stale report hid it on the development machine."""
+    f = tmp_path / "s.yaml"
+    (tmp_path / "f.elf").write_bytes(b"")
+    f.write_text(f"board: {{name: b, engine: qemu, machine: {machine}}}\nfirmware: f.elf\ntimeout: 1s\nsteps:\n  - analog: {{{pin}: 1.0}}\n")
+    assert check(f)[2] == []

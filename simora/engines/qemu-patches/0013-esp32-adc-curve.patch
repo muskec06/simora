@@ -1,0 +1,46 @@
+Simora: the ESP32's ADC reads what a calibrated chip reads.
+- The curve is the inverse of ESP-IDF's line fitting (esp_adc, esp32/adc_cali_line_fitting.c) for a Vref of 1100 mV: an offset near 0 V
+  (142 mV at 12 dB), about 0.81 mV a code, and the bend above code 2880. It was a straight line from 0 to 3900 mV.
+- Simora writes that Vref to the eFuse file (simora/engines/qemu.py), so firmware's calibration finds it.
+
+--- a/hw/misc/simora_esp32_sens.c
++++ b/hw/misc/simora_esp32_sens.c
+@@ -27,7 +27,15 @@ static uint32_t regs[SENS_SIZE / 4];
+ 
+ static uint32_t adc_code(unsigned unit, uint32_t start)
+ {
+-    static const int full_mv[4] = {1100, 1500, 2200, 3900};
++    /*
++     * The pin voltage for a code, as ESP-IDF's line fitting gives it for a chip with a Vref of 1100 mV: scale * Vref / 4096 / 65536
++     * a code and an offset (ADC1, ADC2; attenuation 0, 2.5, 6 and 12 dB). Below the offset the ADC reads 0. At 12 dB the curve bends
++     * from code 2880 on: three straight pieces, within 6 mV of ESP-IDF's table.
++     */
++    static const uint32_t scale[2][4] = {{57431, 76236, 105481, 196602}, {57236, 76175, 105678, 197170}};
++    static const int offset[2][4] = {{75, 78, 107, 142}, {63, 66, 89, 128}};
++    static const int bend_code[4] = {2880, 3264, 3648, 4095};
++    static const int bend_mv[2][4] = {{2458, 2718, 2932, 3134}, {2452, 2714, 2926, 3122}};
+     static const int8_t gpio1[8] = {36, 37, 38, 39, 32, 33, 34, 35};
+     static const int8_t gpio2[10] = {4, 0, 2, 15, 13, 12, 14, 27, 25, 26};
+     uint32_t pad = (start >> EN_PAD_S) & 0xfff;
+@@ -43,7 +51,20 @@ static uint32_t adc_code(unsigned unit, uint32_t start)
+         return 2048;
+     }
+     uint32_t at = (regs[(unit ? ATTEN2 : ATTEN1) / 4] >> (2 * ch)) & 3;
+-    uint64_t code = (uint64_t)mv * 4095 / full_mv[at];
++    if (mv <= offset[unit][at]) {
++        return 0;
++    }
++    if (at == 3 && mv >= bend_mv[unit][0]) {
++        for (int i = 0; i < 3; i++) {
++            int lo = bend_mv[unit][i], hi = bend_mv[unit][i + 1];
++            if (mv < hi) {
++                return bend_code[i] + (mv - lo) * (bend_code[i + 1] - bend_code[i]) / (hi - lo);
++            }
++        }
++        return 4095;
++    }
++    uint64_t slope = (uint64_t)scale[unit][at] * 1100 / 4096;
++    uint64_t code = (((uint64_t)(mv - offset[unit][at]) << 16) + slope / 2) / slope;
+     return code > 4095 ? 4095 : code;
+ }
+ 

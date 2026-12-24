@@ -27,8 +27,11 @@ ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA", "esp-emu": "ESP_EMU"}
 
 
 def run(scenario: Path, out: Path) -> dict:
+    (out / "report.json").unlink(missing_ok=True)   # a run that crashes must not pass with the report of an earlier one
     subprocess.run([sys.executable, "-m", "simora", "run", str(scenario), "--out", str(out)], cwd=ROOT,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not (out / "report.json").exists():
+        return {"result": "no report (the runner crashed)"}
     return json.loads((out / "report.json").read_text())
 
 

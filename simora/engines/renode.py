@@ -1120,8 +1120,8 @@ def adc_channel(pin: str, family: str = "f4"):
         from ..pins import parse
         port, n = parse(pin, "renode") or (None, 0)
         return NRF52_AIN.get(n) if port == "nrf0" else None
-    if family == "g0":   # STM32G071: PA0-7 -> 0-7, PB0-2 -> 8-10, PB7 -> 11
-        return {"PB0": 8, "PB1": 9, "PB2": 10, "PB7": 11}.get(pin, int(pin[2:]) if re.fullmatch(r"PA[0-7]", pin) else None)
+    if family == "g0":   # STM32G071 (DS12232, pin table)
+        return {"PB0": 8, "PB1": 9, "PB2": 10, "PB7": 11, "PB10": 11, "PB11": 15, "PB12": 16, "PC4": 17, "PC5": 18}.get(pin, int(pin[2:]) if re.fullmatch(r"PA[0-7]", pin) else None)
     m = re.fullmatch(r"P([ABC])(\d{1,2})", pin)
     if not m:
         return None

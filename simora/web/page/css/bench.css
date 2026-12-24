@@ -65,6 +65,7 @@ canvas.oled { width: 100%; image-rendering: pixelated; display: block; border-ra
 span.auto { color: var(--muted); font-size: 12px; align-self: center; padding: 0 8px; white-space: nowrap; }
 .gp .joy input[type=range] { width: 70px; }
 .press { height: 28px; padding: 0 12px; border-radius: 5px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); cursor: pointer; font: 12px var(--mono); user-select: none; }
+.bits { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 4px; } .bits .press { padding: 0; }
 .press:active, .press.down { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 .meter { display: grid; grid-template-columns: 56px 1fr 70px; gap: 10px; align-items: center; font-family: var(--mono); font-size: 12px; margin: 4px 0; }
 .meter .bar { height: 6px; border-radius: 3px; background: #262d36; overflow: hidden; }

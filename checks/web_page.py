@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT))
 EVALS = ROOT / "simora" / "evals"
 ALONE = ["--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"]   # every case runs with all other hosts blocked
 CASES = {
-    "expander": {"task": "expander-int", "press": "key", "panel": ["lamp LED · io.GPA0 on"], "serial": "PRESS 1"},
+    "expander": {"task": "expander-int", "bit": "io gpa pin 5", "press": "key", "panel": ["lamp LED · io.GPA0 on"], "serial": "PRESS 1"},
     "amux": {"task": "amux-scan", "amux": [["mux", "c2", 150]], "panel": ["C2 1.50 V"], "serial": "C2 1[45]\\d\\d"},
     "keypad": {"task": "keypad-keys", "key": "pad:5", "held": "held 5"},
     "lte": {"task": "lte-telemetry", "visible": ["#modemBox"],
@@ -46,6 +46,11 @@ CASES = {
     "first": {}, "hints": {}, "save": {}, "journey": {},
     "usability": {"task": "greenhouse-mux"},
 }
+
+
+async def build_log(pg) -> str:
+    """The start of the build messages; not with QUIET_BUILD set (a public CI log: they can quote Verino's code)."""
+    return "(build messages left out)" if os.environ.get("QUIET_BUILD") else (await pg.inner_text("#buildlog"))[:200]
 
 
 def free_port() -> int:
@@ -186,7 +191,7 @@ async def first(pw, chrome, port, name, case) -> list:
         if took > 10:
             problems.append(f"the first run took {took:.1f} s on a warmed server")
         if "nothing to compile" not in await pg.inner_text("#buildlog"):
-            problems.append(f"the starter project was compiled: {(await pg.inner_text('#buildlog'))[:200]}")
+            problems.append(f"the starter project was compiled: {await build_log(pg)}")
         await pg.wait_for_timeout(3000)
         await in_view("running", [["canvas.oled"], [".strip"], ['[data-input="temperature_c"]'], ["#board text", label]])
         problems += [f"running: {p}" for p in await pg.evaluate((ROOT / "checks" / "web_audit.js").read_text())]
@@ -336,7 +341,7 @@ async def hints(pw, chrome, port, name, case) -> list:
                         await pg.screenshot(path=f"{os.environ['SHOTS']}/hint-{board}-{ex}-{k}.png")
                 print(f"     {what}: {n} hint{'s' if n != 1 else ''}", flush=True)
             except Exception as e:   # noqa: BLE001 - the other projects still count
-                problems.append(f"{what}: {str(e)[:200]}; {(await pg.inner_text('#buildlog'))[:200]}")
+                problems.append(f"{what}: {str(e)[:200]}; {await build_log(pg)}")
             finally:
                 await pg.context.close()
     try:
@@ -362,6 +367,13 @@ async def run_case(pw, chrome, port, name, case) -> list:
         await pg.wait_for_function("S.hello && S.hello.gpio_parts", timeout=900000)
         await pg.wait_for_timeout(2500)
         panel = lambda: pg.evaluate("() => [...document.querySelectorAll('.gp')].map(e => e.innerText.replace(/\\s+/g, ' ')).join(' | ')")
+        if case.get("bit"):   # an expander's pins as switches: one click turns the level at that pin over
+            sw = pg.locator(f'[aria-label="{case["bit"]}"]')
+            was = await sw.get_attribute("aria-pressed")
+            await sw.click()
+            await pg.wait_for_timeout(2000)
+            if await sw.get_attribute("aria-pressed") == was:
+                problems.append(f"{case['bit']}: the switch stays {was}")
         if case.get("press"):
             btn = pg.locator(f'[data-gpbtn="{case["press"]}"]')
             await btn.dispatch_event("pointerdown"); await pg.wait_for_timeout(400); await btn.dispatch_event("pointerup")

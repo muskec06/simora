@@ -129,12 +129,28 @@ async def run_group(board: str, role: str, pins: list, pool: BuildPool) -> dict:
             await bench.stop_session()
 
 
+def table(result: dict) -> str:
+    """docs/pins.md: how many pins of each board passed, by role."""
+    head = ("# Pins checked in the simulator", "",
+            "Written by `python3 checks/pin_matrix.py --table docs/pins.md`; do not edit. Each pin that the workbench offers ran once: as an input",
+            "with an interrupt (presses counted), as an output (blinks in its own rhythm), as an ADC input (0.5 to 2.5 V, within 66 mV) and as a PWM",
+            "output (1 kHz, frequency and duty). Checked against the formulas, not against real boards.", "",
+            "| Board | Input | Output | ADC | PWM |", "|---|---:|---:|---:|---:|")
+    def cell(pins: dict) -> str:
+        bad = [p for p, why in pins.items() if why]
+        return f"{len(pins) - len(bad)}" + (f" of {len(pins)}, not {', '.join(sorted(bad))}" if bad else "")
+    rows = [f"| {BOARDS[b]['label'] if 'label' in BOARDS[b] else b} | " + " | ".join(cell(result[b].get(r, {})) for r in ("in", "out", "adc", "pwm")) + " |"
+            for b in sorted(result)]
+    return "\n".join([*head, *rows, ""])
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--boards", default=",".join(BOARDS))
     ap.add_argument("--roles", default="in,out,adc,pwm")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--table", type=Path, help="write the result as docs/pins.md (only with every board and role)")
     a = ap.parse_args()
     pool, gate, result = BuildPool(), asyncio.Semaphore(a.jobs), {}
 
@@ -152,6 +168,8 @@ async def main() -> int:
     await asyncio.gather(*(one(b, r) for b in a.boards.split(",") for r in a.roles.split(",")))
     if a.json:
         a.json.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
+    if a.table:
+        a.table.write_text(table(result))
     pins = [w for b in result.values() for r in b.values() for w in r.values()]
     print(f"pins: {len(pins)} checked, {sum(map(bool, pins))} failed")
     return 1 if any(pins) else 0

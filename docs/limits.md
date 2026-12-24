@@ -4,7 +4,7 @@ What the engines and the workbench do not do; per device model see `docs/models.
 result looks wrong; not at session start.
 
 - QEMU: no Wi-Fi/BT radio (radio-level behaviour such as reconnects and provisioning is not tested); S3 RMT RX,
-  ADC2 arbiter, eFuse ADC calibration not modelled.
+  ADC2 arbiter, eFuse ADC calibration of the S3 and C3 not modelled. The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - ESP32-C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
   up to 1 ms late; services on UART1 only; no CAN or radio, network only through a W5500; with several parts on one SPI

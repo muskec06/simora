@@ -707,3 +707,15 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   VREFINT_CAL sits at 0x1FF0F44A. `family_of("simora:stm32f767.repl")` was None because of the prefix.
 - F103: Renode's AFIO passes pin changes to EXTI but not the level a pin has when EXTICR selects it: a button released (high) before the firmware set
   it up lost its first press. Stm32F1Afio.cs sets the line at the EXTICR write. PA pins never showed it (port A is selected at reset).
+
+## What a run of every pin found (2026-12-24, 10/01)
+
+- `checks/pin_matrix.py` runs every pin the workbench offers on 22 boards (1,667 pins and roles). 28 failed, for five reasons; all are fixed.
+- STM32 boards of the workbench had no `timer_hz`: the timers ran at the platform's 10 MHz, PWM 5 to 17 times too slow. Scenario files give the
+  clock themselves, so none showed it. An APB prescaler of 4 needs `timer_hz_apb2` too (F446, F767).
+- RT1064: Renode's IMXRT_GPIO has one interrupt output, the chip two (pins 0..15 and 16..31). Wired to both NVIC lines, a pin of one half also ran
+  the other half's handler, which finds nothing to clear: the firmware hung. ImxrtGpio.cs splits it.
+- G071 and C071: the ADC's sequencer has two modes. With CHSELRMOD = 1 a rank has 4 bits, so channels 15 and above cannot be named: Verino's PB12
+  (IN16) read PA0. That was a bug in Verino, not in the model; the model now treats 15 as "end of sequence".
+- ESP32: with an empty ADC_VREF eFuse ESP-IDF refuses to calibrate. The field is sign and magnitude, so 1100 mV exactly is 0x10 (minus zero).
+  The ADC's curve is the inverse of ESP-IDF's line fitting; at 12 dB 0 V reads 142 mV and 3.3 V reads code 4095.

@@ -44,10 +44,11 @@ def esp32_mac_crc(mac: bytes) -> int:
 def esp32_efuse_image(mac: bytes) -> bytes:
     """An ESP32 eFuse file for QEMU (BLK0 7 words, BLK1-3 8 words each) with the factory MAC and its CRC, as
     every chip leaves the factory (ESP-IDF's esp_efuse_table.csv: MAC bits 32-79 of BLK0, mac[0] highest,
-    CRC bits 80-87). QEMU's eFuse is otherwise empty and every simulated ESP32 has MAC 00:00:00:00:00:00."""
+    CRC bits 80-87) and the ADC's reference voltage, which the ADC model's curve is made for (patch 0013). QEMU's eFuse is otherwise empty and every simulated ESP32 has MAC 00:00:00:00:00:00."""
     words = [0] * 31
     words[1] = mac[2] << 24 | mac[3] << 16 | mac[4] << 8 | mac[5]
     words[2] = mac[0] << 8 | mac[1] | esp32_mac_crc(mac) << 16
+    words[4] = 0x10 << 8   # ADC_VREF, bits 8-12, sign and magnitude in steps of 7 mV: -0, so 1100 mV; an empty field would mean "not calibrated"
     return struct.pack("<31I", *words)
 
 

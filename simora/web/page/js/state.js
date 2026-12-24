@@ -70,6 +70,7 @@ function buildParts() {
     for (const [name, spec] of Object.entries(p.inputs || {})) {
       if (spec.type === "uid") { el.appendChild(cardRow(p.name, name, spec)); continue; }
       if (spec.type === "point") { el.appendChild(penRow(p.name, name)); continue; }
+      if (spec.unit === "mask") { el.appendChild(maskRow(p.name, name, spec)); continue; }
       const [lo, hi] = spec.range || [0, 100];
       const step = (hi - lo) > 200 ? 1 : 0.1;
       const row = document.createElement("div"); row.className = "input";
@@ -95,6 +96,15 @@ function buildParts() {
     }
     box.appendChild(el);
   }
+}
+function maskRow(part, name, spec) {   // the levels at an expander's pins (one bit each): a switch for every pin
+  const row = document.createElement("div"), n = Math.round(Math.log2((spec.range?.[1] ?? 255) + 1)); row.className = "input mask";
+  row.innerHTML = `<div class="row"><span>${esc(name.toUpperCase())}</span><span class="val"><small>${n < 8 ? "a switch for each bit" : "level at each pin"}</small></span></div>
+    <div class="bits">${[...Array(n)].map((_, i) => `<button type="button" class="press" data-bit="${i}" aria-label="${esc(`${part} ${name} pin ${i}`)}">${i}</button>`).join("")}</div>`;
+  const now = () => +(S.inputs[part]?.[name] ?? 0), btns = [...row.querySelectorAll("button")];
+  row.show = () => { for (const [i, b] of btns.entries()) { const on = !!(now() >> i & 1); b.classList.toggle("down", on); b.setAttribute("aria-pressed", on); b.title = on ? "high (1)" : "low (0)"; b.disabled = mode !== "live" || !!S.end; } };
+  for (const [i, b] of btns.entries()) { b.onclick = () => send({ t: "set", part, input: name, value: now() ^ (1 << i) }); }
+  row.show(); return row;
 }
 function cardRow(part, name, spec) {   // a contactless card: its UID, put on the reader and taken away
   const row = document.createElement("div"); row.className = "input card";
@@ -166,6 +176,7 @@ function penRow(part, name) {
 function syncSliders() {
   syncPen();
   document.querySelectorAll("input.cardUid").forEach(syncCard);
+  document.querySelectorAll(".input.mask").forEach((r) => r.show());
   for (const s of document.querySelectorAll("input.slider")) {
     const v = S.inputs[s.dataset.part]?.[s.dataset.input];
     if (v !== undefined && document.activeElement !== s) {

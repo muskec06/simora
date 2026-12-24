@@ -113,6 +113,7 @@ jobs:
           - "examples servo_knob,thermostat"
           - "examples data_logger,motion_light"
           - "page"
+          - "pins"
     steps:
       - uses: actions/checkout@v5
         with: {path: simora}
@@ -134,7 +135,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
           bash simora/scripts/setup.sh esp-emu
-      # Only result lines leave the job, as above: a failure's text can hold compiler output, so it is cut off.
+      # Only result lines leave the job, as above: an example's failure text can hold compiler output, so it is cut off.
       - name: First use
         env:
           RUN: ${{ matrix.run }}
@@ -144,9 +145,17 @@ jobs:
           . scripts/env.sh
           if [ "$RUN" = page ]; then
             pip install -q playwright
-            python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability hints > /tmp/first.log 2>&1; rc=$?
+            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability hints > /tmp/first.log 2>&1; rc=$?
+          elif [ "$RUN" = pins ]; then   # every pin of every board (docs/pins.md)
+            python3 checks/pin_matrix.py --jobs 4 > /tmp/first.log 2>&1; rc=$?
           else
             python3 checks/example_try.py --examples "${RUN#examples }" > /tmp/first.log 2>&1; rc=$?
           fi
-          grep -E '^(ok|FAIL|examples:)|^     .*(hints?|after [0-9.]+ s)$' /tmp/first.log | sed 's/^\(FAIL [^:]*\):.*/\1/' | cut -c1-100
+          if [ "$RUN" = page ]; then   # with QUIET_BUILD the page check quotes no compiler output
+            grep -E '^(ok|FAIL|     )' /tmp/first.log | cut -c1-600
+          elif [ "$RUN" = pins ]; then
+            grep -E '^(ok|FAIL|pins:)|^ +[A-Z0-9_]+: .* (for|high) ' /tmp/first.log | cut -c1-60
+          else
+            grep -E '^(ok|FAIL|examples:)|^     .*(hints?|after [0-9.]+ s)$' /tmp/first.log | sed 's/^\(FAIL [^:]*\):.*/\1/' | cut -c1-100
+          fi
           exit $rc

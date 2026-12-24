@@ -310,7 +310,11 @@ namespace Antmicro.Renode.Peripherals.Analog
             var ts = c0 ? 9 : g0 ? 12 : g4 ? 16 : 17;
             if(g0 && (cfgr & (1u << 21)) != 0)   // CHSELRMOD = 1: SQ1 is the low nibble of CHSELR
             {
-                channel = (int)(chselr & 0xF);
+                channel = (int)(chselr & 0xF);   // channels 0 to 14; 15 ends the sequence: nothing is converted
+                if(channel == 15)
+                {
+                    channel = -1;
+                }
             }
             else if(g0)
             {

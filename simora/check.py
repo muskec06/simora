@@ -71,6 +71,7 @@ ESP32_ADC_GPIOS = {32, 33, 34, 35, 36, 37, 38, 39, 0, 2, 4, 12, 13, 14, 15, 25, 
 
 def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, list]:
     """Returns (scenario, board, problems)."""
+    from .pins import example, fits, parse
     from . import model   # late: model imports yaml only
     models_dir = models_dir or model.MODELS
     try:
@@ -110,7 +111,6 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         specs[part["name"]] = yaml.safe_load(f.read_text())
         problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
         problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
-        from .pins import example, fits, parse
         for pin in [part.get(k) for k in ("cs", "dc", "pin")] + [*part.get("pins", {}).values(), *part.get("lines", {}).values()]:
             if parse(str(pin), board.get("engine")) is not None and not fits(str(pin), board):
                 problems.append(f"board.parts[{i}]: only the ESP32-S3 has a {pin}")
@@ -241,7 +241,6 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if set(services) - {"ble", "modbus", "can", "gps", "modem"} and not has_net:   # BLE, Modbus, GPS (UARTs) and CAN need no network
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
-    from .pins import example, fits
     for i, st in enumerate(sc.get("steps") or []):
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
             + [st["expect"][k]["pin"] for k in ("pwm", "ws2812", "dac") if k in st.get("expect", {})]
