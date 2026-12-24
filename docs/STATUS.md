@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-12/04-gate](steps/phase-12/04-gate.md)
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-24-phase-11-phase-end.md
+**Next step:** [phase-13/05-gate](steps/phase-13/05-gate.md)
+**Report counter:** 4/4 finished steps; the phase-end report of 13/05 covers it (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-24-phase-12-phase-end.md
 
 ## Phases
 
@@ -21,17 +21,19 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 9 | First use of the workbench | done |
 | 10 | Every pin and part of every board | done |
 | 11 | Every Verino feature on every board | done |
-| 12 | The rest of Verino on every board | active |
+| 12 | The rest of Verino on every board | done |
+| 13 | STM32H743 | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 12 — The rest of Verino on every board
+## Phase 13 — STM32H743
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-wider-feature-matrix](steps/phase-12/01-wider-feature-matrix.md) | done | 348cc0c |
-| [02-can-fd-units](steps/phase-12/02-can-fd-units.md) | done | a029f54 |
-| [03-sleep-f7-rt](steps/phase-12/03-sleep-f7-rt.md) | done | 6472b06 |
-| [04-gate](steps/phase-12/04-gate.md) | pending |  |
+| [01-h743-core](steps/phase-13/01-h743-core.md) | done | c45757a |
+| [02-h743-buses](steps/phase-13/02-h743-buses.md) | done | c45757a |
+| [03-h743-analog-and-rest](steps/phase-13/03-h743-analog-and-rest.md) | done | c45757a |
+| [04-h743-workbench](steps/phase-13/04-h743-workbench.md) | done | c45757a |
+| [05-gate](steps/phase-13/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -41,13 +43,13 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12).
 
 States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
-- Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 C0/F1/F4/F7/G0/G4/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
+- Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 45 device models, 44 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 51 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
@@ -69,19 +71,18 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-12/03-sleep-f7-rt — done (6472b06)
-- What exists: Stm32F4Pwr.cs with `f7: true` (CR2 and CSR2, wake-up polarity, over-drive), F767 and F446 in spikes/stm32-sleep.
-- Found: STOP switches the F7's over-drive off; Verino now turns it back on before it chooses the PLL again.
-- Decision: no `vr::sleep` on the i.MX RT1064: it runs from its own flash and clocks that STOP switches off, and no board can prove the way back.
-- Run: `python3 checks/verino_examples.py --slim stm32-sleep`
+### phase-13/03-h743-analog-and-rest and 04-h743-workbench — done (c45757a)
+- What exists: layout "h7" in Stm32Adc.cs, Stm32H7Pwr.cs, Renode's MCAN as `can1`, `nucleo_h743zi` in appboards.py; Verino eafacfc (settings, sleep, CAN).
+- Measured on the board: 11 of 12 features (no RTOS, as on every stand-alone STM32), 23 of 23 part tasks, 58 of 58 pin checks.
+- Found by the pin check: `keep_exti` skipped port B, whose block has an empty line in Renode's file.
+- Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md`, the same for docs/parts.md and docs/pins.md.
+- Run: `python3 checks/feature_matrix.py --boards nucleo_h743zi`
 
-### phase-12/02-can-fd-units — done (a029f54)
-- What exists: Stm32Fdcan.cs (FDCAN of the G4, classic frames), `can1` to `can3` in stm32gen.py, spikes/can-filter, `--read` in feature_matrix.py.
-- Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md`
-- Run: `python3 checks/verino_examples.py --slim can-filter`
+### phase-13/01-h743-core and 02-h743-buses — done (c45757a)
+- What exists: stm32h743.repl with `platform_copy()`, Stm32H7Rcc.cs, Stm32H7Spi.cs, the H7 in Stm32Iwdg.cs and Stm32F4Dma.cs, 29 spikes with twins (the F767 has 28).
+- Found: Verino wrote SYSCFG before its clock was on (fixed there); Renode's H7 RCC loses the enable bits of units it does not model.
+- Decision: 400 MHz (voltage scale 1), as any revision of the chip allows it.
 
-### phase-12/01-wider-feature-matrix — done (348cc0c)
-- What exists: rows for CAN, Modbus and RTOS; `no_can(board)` and `_can_pins()` in appsession.py: CAN on every board whose chip has it, but the C6.
-- Found: a PWM that stops in the last two periods of a slice ran on for the page's parts (3 of 100 stops); `_silent_pwms()` in livestate.py.
-- What exists: example_try.py runs the MQTT, HTTP, web server, BLE, CAN and Modbus examples on all their boards, each with a twin.
-- Decision: these stay out of the feature matrix; SD cards are not a workbench part, so no `verino_fs` row.
+### phase-12/04-gate — done (ce46310)
+- What exists: docs/features.md for 12 features and 22 boards; example_try.py with the network and bus examples; docs/reports/2026-12-24-phase-12-phase-end.md.
+- Found: a full run needs more than 30 s of wall time for a hint on a busy runner; concurrent builds removed each other's kept firmware.
