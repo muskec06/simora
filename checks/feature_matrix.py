@@ -125,7 +125,7 @@ async def attempt(board: str, app: str, parts: list, do: list, seconds: float, c
             if not r["ok"]:
                 text = " ".join(map(str, r.get("errors") or [])) or str(r.get("error"))
                 told = re.search(r'static assertion failed: (vr::.*)|#error "?([^"|]*)', text)
-                return ("no", (told[1] or told[2])[:200]) if told else ("no", text[:200]) if not r.get("errors") else ("FAIL", text[:300])
+                return ("no", (told[1] or told[2])[:200]) if told else ("no", text[:200]) if r.get("error") and not r.get("errors") else ("FAIL", (text if r.get("errors") else str(r)[-900:])[:900])
             await bench.wait_vt(1.0)
             for m in do:
                 _handle_client_message(bench.sess, json.dumps(m))

@@ -1,0 +1,14 @@
+# FreeRTOS under load on blackpill_f411ce (Renode); the numbers are worked out in src/app.cpp. Build first: pio run -e blackpill
+board:
+  name: blackpill-rtos-load
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  timer_hz: 100000000
+  parts: [{name: flash, model: w25q32, bus: spi1, cs: PA4}]
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'T n 3000 ticks 310[01] lost 8[45] ms (2999|300[01]) bad 0 a 1 b 1 us 100\d\d\d', within: 10s}
+  - expect: {uart: 'S k ms 70[4-8] kernel 70[4-8]', within: 2s}   # the RTC wake-up timer counts in steps of 0.5 or 1 ms

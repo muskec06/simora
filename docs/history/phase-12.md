@@ -23,3 +23,7 @@
 - Found: a PWM that stops in the last two periods of a slice ran on for the page's parts (3 of 100 stops); `_silent_pwms()` in livestate.py.
 - What exists: example_try.py runs the MQTT, HTTP, web server, BLE, CAN and Modbus examples on all their boards, each with a twin.
 - Decision: these stay out of the feature matrix; SD cards are not a workbench part, so no `verino_fs` row.
+
+### phase-12/04-gate — done (ce46310)
+- What exists: docs/features.md for 12 features and 22 boards; example_try.py with the network and bus examples; docs/reports/2026-12-24-phase-12-phase-end.md.
+- Found: a full run needs more than 30 s of wall time for a hint on a busy runner; concurrent builds removed each other's kept firmware.

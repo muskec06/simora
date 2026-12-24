@@ -1,0 +1,14 @@
+# Must fail: no flash on PA4, so the two tasks read no ID.
+# FreeRTOS under load on nucleo_h743zi (Renode); the numbers are worked out in src/app.cpp. Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-rtos-load
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000
+  timer_hz: 200000000
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'T n 3000 ticks 310[01] lost 8[45] ms (2999|300[01]) bad 0 a 1 b 1 us 100\d\d\d', within: 10s}
+  - expect: {uart: 'S k ms 70[4-8] kernel 70[4-8]', within: 2s}   # the RTC wake-up timer counts in steps of 0.5 or 1 ms
