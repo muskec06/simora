@@ -114,12 +114,16 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
             if not re.fullmatch(r"[\d\s*+]+", e):
                 raise ValueError(f"pins::{name}: cannot read {e!r} in {src}")
             pid = eval(e)   # digits, * and + only (checked above)
-            if pid in taken and "CAN" not in wanted:   # the example's pin is in use here: the solver picks others
-                taken.clear()
-                taken.update(before)
-                return _solved_bus_pins(board_id, wanted, taken)
             if pid in taken:
-                raise ValueError(f"pins::{name} needs pin {pid}, which {taken[pid]} uses; move that part")
+                why = f"pins::{name} needs pin {pid}, which {taken[pid]} uses; move that part"
+                if "CAN" in wanted:
+                    raise ValueError(why)
+                taken.clear()   # the example's pin is in use here: the solver picks others
+                taken.update(before)
+                try:
+                    return _solved_bus_pins(board_id, wanted, taken)
+                except ValueError:
+                    raise ValueError(why) from None
             taken[pid] = f"pins::{name}"
         line = m.group(0).replace(f" {BUS_PIN_FROM[name]}", f" {name}", 1) if name in BUS_PIN_FROM else m.group(0)
         out.append(line + "   // from Verino's " + BUS_PIN_NAMES[name] + " example" +
@@ -140,10 +144,15 @@ def _solved_bus_pins(board_id: str, wanted: list, taken: dict) -> list:
         devices += [{"name": "tx", "role": "uart_tx"}, {"name": "rx", "role": "uart_rx"}]
     if "RS485_DE" in wanted:
         devices.append({"name": "de", "role": "output"})
-    try:
-        got = {a.name: a for a in pins.solve(pins.load_board(BOARDS[board_id]["verino"]), devices, wifi=False)}
-    except SystemExit as e:
-        raise ValueError(str(e)) from None
+    board, console = pins.load_board(BOARDS[board_id]["verino"]), re.fullmatch(r"usart(\d+)", BOARDS[board_id]["board"].get("uart") or "")
+    for i in range(8):
+        try:
+            got = {a.name: a for a in pins.solve(board, devices, wifi=False)}
+        except SystemExit as e:
+            raise ValueError(str(e)) from None
+        if not (uart and console and str(got["tx"].port) == console[1]):
+            break   # else the log's own USART: once more without these pins
+        devices[:0] = [{"name": f"console_{i}_{k}", "role": "output", "gpio": got[k].gpio} for k in ("tx", "rx")]
     taken.update({got[k].gpio: f"pins::{uart}" for k in ("tx", "rx") if k in got})
     why = "   // chosen by Verino's pin solver"
     out = [f"constexpr vr::UartBus {uart}{{{got['tx'].port}, {got['tx'].gpio}, {got['rx'].gpio}}};{why}"] if uart else []

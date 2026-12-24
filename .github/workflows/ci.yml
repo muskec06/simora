@@ -166,7 +166,7 @@ jobs:
           elif [ "$RUN" = saved ]; then
             grep -E '^(ok|FAIL|projects:)' /tmp/first.log | cut -c1-80
           elif [ "$RUN" = pins ]; then
-            grep -E '^(ok|FAIL|pins:)|^ +[A-Z0-9_]+: .* (for|high) ' /tmp/first.log | cut -c1-60
+            grep -E '^(ok|FAIL|pins:)|^ +[A-Z0-9_.]+: ' /tmp/first.log | cut -c1-110
           else
             grep -E '^(ok|FAIL|examples:)|^     .*(hints?|after [0-9.]+ s)$' /tmp/first.log | sed '/error:\|undefined/s/^\(FAIL [^:]*\):.*/\1: does not compile/' | cut -c1-200
           fi
