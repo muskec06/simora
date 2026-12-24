@@ -271,6 +271,12 @@ class Check:
             self.sess.fault(names[0], c["mode"])
             await self.wait(c.get("then", 2))
             return True, f"{names[0]}: {c['mode']}"
+        if "stress" in c:   # {stress: pass | warning}: simora/stress.py; the worst result that is still good enough
+            res = await self.bench.tool_try_failures(float(c.get("window", 4)))
+            if isinstance(res, str):
+                return False, res
+            bad = "; ".join(f"{t['what']}: {t['result']} ({t.get('text', '')})" for t in res.get("trials", []) if t["result"] != "ok")
+            return res["result"] in {"pass": ("pass",), "warning": ("pass", "warning")}[c["stress"]], f"what goes wrong: {res['result']}" + (f": {bad}" if bad else "")
         if "toggles" in c:   # {toggles: {type: led}, by: {type: button}}: two presses, two changes
             leds, keys = self.find(c["toggles"]), self.find(c["by"])
             if not leds or not keys:

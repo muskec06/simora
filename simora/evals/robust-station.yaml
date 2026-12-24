@@ -1,0 +1,91 @@
+title: Make a weather station survive a loose cable
+board: esp32c3
+level: debug
+prompt: |
+  My weather station works on the desk, but in the field it stops now and then until somebody switches it off and on. Parts:
+  an SHT3x named room and a BME280 named air, both on I2C. Twice a second it prints "ROOM 21.4 C" and "AIR 1000 hPa".
+
+  Make it robust: when one sensor does not answer, the other one goes on, a line says which sensor is missing, and when the
+  cable is back the readings return by themselves. The same must hold when a sensor is missing at power-up. Keep the two lines
+  and the parts as they are. Here is the app:
+
+  ```cpp
+  #include <verino.h>
+  #include <bme280.h>
+  #include <sht3x.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Sht3x room{i2c, pins::ROOM_ADDR};
+  Bme280 air{i2c, pins::AIR_ADDR};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(room, air)) vr::log::fatal("a sensor is missing");
+    float t = 0;
+    for (;;) {
+      vr::delay_ms(500);
+      auto m = room.read();
+      while (!m) m = room.read();
+      t = m->temperature_c;
+      vr::log::info("ROOM %.1f C", t);
+      if (auto p = air.read()) vr::log::info("AIR %.0f hPa", p->pressure_pa / 100);
+    }
+  }
+  ```
+timeout_s: 1200
+checks:
+  - has: {model: sht3x}
+  - has: {model: bme280}
+  - set: {model: sht3x, input: temperature_c, value: 21.5}
+    then: 2
+  - serial: 'ROOM 21\.[4-6] C'
+  - serial: 'AIR \d+ hPa'
+  - stress: pass
+reference:
+  parts: [{name: room, model: sht3x, address: 68}, {name: air, model: bme280, address: 118}]
+  app: |
+    #include <verino.h>
+    #include <bme280.h>
+    #include <sht3x.h>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Sht3x room{i2c, pins::ROOM_ADDR};
+    Bme280 air{i2c, pins::AIR_ADDR};
+    }  // namespace
+    VR_APP() {
+      vr::begin(room, air);
+      for (;;) {
+        vr::delay_ms(500);
+        if (auto m = room.read()) vr::log::info("ROOM %.1f C", m->temperature_c);
+        else vr::log::error("the room sensor does not answer");
+        if (auto m = air.read()) vr::log::info("AIR %.0f hPa", m->pressure_pa / 100);
+        else vr::log::error("the pressure sensor does not answer");
+      }
+    }
+# Broken: the app of the request, which waits for ever for the first sensor and says nothing about the second.
+broken: |
+  #include <verino.h>
+  #include <bme280.h>
+  #include <sht3x.h>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Sht3x room{i2c, pins::ROOM_ADDR};
+  Bme280 air{i2c, pins::AIR_ADDR};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(room, air)) vr::log::fatal("a sensor is missing");
+    float t = 0;
+    for (;;) {
+      vr::delay_ms(500);
+      auto m = room.read();
+      while (!m) m = room.read();
+      t = m->temperature_c;
+      vr::log::info("ROOM %.1f C", t);
+      if (auto p = air.read()) vr::log::info("AIR %.0f hPa", p->pressure_pa / 100);
+    }
+  }

@@ -48,10 +48,11 @@ function apply(m) {
     case "tft": S.tfts[m.part] = m; break;
     case "fault": (S.faults ||= {})[m.part] = m.mode; S.events.push(m); syncFaults(); break;
     case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; if (!m.by) S.events.push(m); break;   // by: a scene sets it
-    case "drive": S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
+    case "drive": if (!m.by) S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
     case "probe": if (m.on) S.probes[m.pin] ??= null; else delete S.probes[m.pin]; break;
     case "meter": if (m.pin in S.probes) S.probes[m.pin] = m; break;
     case "analog": S.analogPins.add(m.pin); probeOption(m.pin); S.events.push(m); break;
+    case "power": Object.assign(S, { pwm: {}, leds: {}, pins: {}, dac: {}, gpart: {} }); S.events.push(m); break;   // outputs start again; the session sends what is still there
     case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": case "modem": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;

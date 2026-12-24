@@ -34,6 +34,7 @@
     <button class="btn" id="restart" title="Restart" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
     <button class="btn" id="play" title="Pause or resume" disabled><svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg></button>
     <button class="btn" id="stop" title="Stop the session" disabled><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <button class="btn" id="power" title="Power off and on: RAM is lost, flash stays" aria-label="Power off and on" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.8 6.8a7.5 7.5 0 1 0 10.4 0"/></svg></button>
     <input type="range" class="scrub" id="scrub" min="0" max="1000" value="0" disabled title="Replay position">
     <div class="seg" id="speed" title="Replay speed"><button data-s="0.5">0.5×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
   </div>
@@ -67,8 +68,9 @@
 
   <main class="bench">
     <section class="panel p-stage">
-      <h2>Board <div class="seg hidden" id="viewSeg" style="margin-left:8px"><button data-v="board" class="on">Board</button><button data-v="wiring">Wiring</button></div><span class="bomctl hidden" id="bomCtl" title="What to buy and how to wire it on the bench, from these parts (python -m simora bom)"><button class="btn" data-bom="md">WIRING.md</button><button class="btn" data-bom="csv">BOM.csv</button></span><span class="count" id="platform"></span></h2>
+      <h2>Board <div class="seg hidden" id="viewSeg" style="margin-left:8px"><button data-v="board" class="on">Board</button><button data-v="wiring">Wiring</button></div><span class="bomctl hidden" id="bomCtl" title="What to buy and how to wire it on the bench, from these parts (python -m simora bom)"><button class="btn" data-bom="md">WIRING.md</button><button class="btn" data-bom="csv">BOM.csv</button></span><button class="btn hidden" id="stressGo" title="Unplugs and disturbs every bus part and cuts the power, and says how your app takes it">Try failures</button><span class="count" id="platform"></span></h2>
       <div class="trybar hidden" id="tryBar" role="status"></div>
+      <div class="stressbox hidden" id="stressBox" role="status"></div>
       <div class="stage">
         <div class="wiring-view hidden" id="wiringView"></div>
         <div class="board-wrap" id="boardWrap">

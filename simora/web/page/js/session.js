@@ -38,13 +38,14 @@ function connectLive(url) {
     if (m.t === "model") { $("modelSel").value = m.id; return; }
     if (m.t === "evals") { evalState(m); return; }
     if (m.t === "eval_progress") { evalProgress(m); return; }
-    if (m.t === "hello") { if (S.hello) { S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true); } setMode("live", "Live"); }
+    if (m.t === "hello") { if (S.hello) { S = fresh(); boardKey = devKey = ""; renderConsole(true); renderEvents(true); } $("stressBox").classList.add("hidden"); $("stressGo").disabled = false; setMode("live", "Live"); }
     if (m.t === "error" && (!S.hello || m.about === "project")) { buildLog(`<span class="bad">${esc(m.error)}</span>`); }
+    if (m.t === "stress") { showStress(m); return; }
     apply(m); if (m.t === "hello") { title(); setPlayIcon(true); } if (m.t === "hello" || m.t === "end") runButtons(); if (m.t === "paused") setPlayIcon(false); if (m.t === "resumed") setPlayIcon(true); dirty = true; };
-  ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); $("play").disabled = true; $("stop").disabled = true; } };
+  ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); S.end ||= { t: "end" }; runButtons(); } };
   ws.onerror = () => status(`No Simora server at ${url}`);
 }
-function runButtons() { $("play").disabled = $("stop").disabled = !S.hello || !!S.end; }   // live: only while a device runs
+function runButtons() { $("play").disabled = $("stop").disabled = $("power").disabled = !S.hello || !!S.end; $("stressGo").classList.toggle("hidden", mode !== "live" || !S.hello || !!S.end); if (S.end) $("stressGo").disabled = false; }   // live: only while a device runs
 function closeLive() { if (ws) { try { ws.close(); } catch {} ws = null; } }
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 
@@ -55,6 +56,18 @@ $("play").onclick = () => {
 };
 $("restart").onclick = () => { if (player) { player.seek(0); player.play(); } };
 $("stop").onclick = () => send({ t: "stop" });
+$("power").onclick = () => send({ t: "power" });
+$("stressGo").onclick = () => { $("stressGo").disabled = true; send({ t: "stress" }); };
+const STRESS_WORD = { ok: "Fine", silent: "Says nothing", lost: "Does not recover", hang: "Hangs", crash: "Crashes" };
+const STRESS_END = { pass: "Your app takes all of it.", warning: "Your app goes on, but nothing tells the user that a part is gone.", fail: "Your app does not take all of it.", error: "The check did not finish." };
+function showStress(m) {   // the robustness check (simora/stress.py): each trial as it comes, then what they mean
+  const box = $("stressBox"), done = m.state === "done"; box.classList.remove("hidden");
+  if (!done) { box.innerHTML = `<div class="head"><span class="spin"></span><span><b>Trying failures</b> ${esc(m.what)}</span></div>`; dirty = true; return; }
+  $("stressGo").disabled = false;
+  box.innerHTML = `<div class="head"><b class="${m.result}">${esc(STRESS_END[m.result] || m.result)}</b><span>${esc(m.error || "")}</span><button class="btn quiet" id="stressClose" aria-label="Close">×</button></div>` +
+    (m.trials || []).map(t => `<div class="trial"><span>${esc(t.what[0].toUpperCase() + t.what.slice(1))}</span><b class="${t.result}">${STRESS_WORD[t.result] || esc(t.result)}</b><span class="why">${esc(t.text || "")}</span></div>`).join("");
+  $("stressClose").onclick = () => { box.classList.add("hidden"); dirty = true; }; dirty = true;
+}
 $("scrub").oninput = (e) => { if (player) { const was = player.playing; player.seek(player.duration * e.target.value / 1000); if (was) player.play(); } };
 for (const b of document.querySelectorAll("#speed button")) b.onclick = () => {
   document.querySelectorAll("#speed button").forEach(x => x.classList.toggle("on", x === b)); if (player) player.speed = +b.dataset.s; };

@@ -36,6 +36,8 @@ class FakeSession:
     def stop(self): self.calls.append(("stop",))
     def pause(self): self.calls.append(("pause",))
     def resume(self): self.calls.append(("resume",))
+    def power(self): self.calls.append(("power",))
+    def stress(self, w): self.calls.append(("stress", w))
     def emit(self, m): self.calls.append(("emit", m["t"]))
 
 
@@ -43,11 +45,11 @@ def test_client_messages():
     s = FakeSession()
     for m in ({"t": "set", "part": "sht", "input": "temperature_c", "value": 30},
               {"t": "drive", "pin": "PA0", "level": 1}, {"t": "analog", "pin": "PA1", "volts": 1.2},
-              {"t": "pause"}, {"t": "resume"}, {"t": "stop"}, {"t": "fly"}, {"t": "set", "part": "sht"}):
+              {"t": "pause"}, {"t": "resume"}, {"t": "power"}, {"t": "stress"}, {"t": "stop"}, {"t": "fly"}, {"t": "set", "part": "sht"}):
         _handle_client_message(s, json.dumps(m))
     _handle_client_message(s, "not json")
     assert s.calls == [("set", "sht", "temperature_c", 30), ("drive", "PA0", 1), ("analog", "PA1", 1.2),
-                       ("pause",), ("resume",), ("stop",), ("emit", "error"), ("emit", "error"), ("emit", "error")]
+                       ("pause",), ("resume",), ("power",), ("stress", 4.0), ("stop",), ("emit", "error"), ("emit", "error"), ("emit", "error")]
 
 
 def test_is_ws2812_tells_led_data_from_pwm():

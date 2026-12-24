@@ -67,13 +67,17 @@ class LiveChanges:
         if state:
             self.emit({"t": "part", "vt": vt, "name": g["name"], "state": state})
 
+    def _analog_events(self) -> list:
+        """(pin, volts, session time) put on ADC inputs since the last power-up."""
+        return [(p, v, at + getattr(self.run, "t0", 0.0)) for p, v, at in getattr(self.run.engine, "analog_events", ())]
+
     def _meters(self, t0: float, t1: float):
         from .probe import meter
         r = self.run
         new = r.pin_events[self._probe_pn:]   # only this slice's edges: pin_events grows all session
         self._probe_pn = len(r.pin_events)
         for pin, last in list(self._probes.items()):
-            m = meter(pin, t0, t1, self.vdd, analog=getattr(r.engine, "analog_events", ()), dac=r.dac_events,
+            m = meter(pin, t0, t1, self.vdd, analog=self._analog_events(), dac=r.dac_events,
                       pwm=r.pwm_events, edges=new, level=self._probe_lv.get(pin))
             for p, lv, at, prev in new:
                 if p == pin:
@@ -105,7 +109,7 @@ class LiveChanges:
                 elif at <= c["t1"]:
                     out.setdefault(p, []).append([round(at, 9), v])
             return out
-        analog = volt_steps(getattr(r.engine, "analog_events", ()))
+        analog = volt_steps(self._analog_events())
         dac = volt_steps([(p, mv / 1000, at) for p, mv, at in r.dac_events])
         self.emit({"t": "capture", "vt": round(r.vt, 3), "t0": round(c["t0"], 9), "t1": round(c["t1"], 9),
                    "pins": c["pins"], "start": c["start"], "edges": edges, "truncated": cut, "vdd": self.vdd,
@@ -310,7 +314,7 @@ class LiveChanges:
             v = tank.volts()
             if abs(v - self._tank_v.get(name, -1)) >= 0.005:
                 self._tank_v[name] = v
-                r.engine.analog(self.gpio[name]["pins"]["level"], v)
+                self.world(self.gpio[name]["pins"]["level"], "analog", self.gpio[name]["pins"]["level"], v)
             st = tank.state()
             last = self._tank_sent.get(name)
             if last is None or (st != last[1] and vt - last[0] >= 0.1):

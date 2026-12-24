@@ -2,7 +2,7 @@
 """How a firmware takes failing parts and power cuts: `simora stress <scenario.yaml>`.
 
 The scenario's steps bring the app to its normal work. Simora then watches it for a while, and in the same run unplugs every
-I2C and SPI part and plugs it in again, disturbs it, and cuts the power at several moments. Nothing has to be known about the
+I2C and SPI part and plugs it in again, disturbs it, leaves it out at power-up, and cuts the power at several moments. Nothing has to be known about the
 app: it is compared with itself. A line's shape is the line with its numbers taken out ("TEMP 23.5 C" -> "TEMP # C").
 
   crash     a panic, a fault handler or a watchdog spoke, or the app started again by itself
@@ -28,8 +28,9 @@ def shape(line: str) -> str:
 
 
 class Stress:
-    def __init__(self, run, window: float = 4.0, say=lambda text: None):
+    def __init__(self, run, window: float = 4.0, say=lambda text: None, settle: float | None = None):
         self.run, self.window, self.say = run, window, say
+        self.settle = settle or max(window, min(30.0, run.vt))   # how long the app takes to its normal work: as the first time
         self.findings, self.trials = [], []
         self.first = None      # the shape of the first line after power-up
         self.normal = set()    # shapes of the app's normal work
@@ -138,6 +139,18 @@ class Stress:
                 self.judge(what + ", quiet again", after, answered) or self.back(what + ", quiet again", after, answered, part)
         self.trial(f"{part} disturbed", go)
 
+    def missing(self, part: str):
+        """The part is not there at power-up and comes later. How the app waits for it is its own matter, also with restarts."""
+        def go(what):
+            self.fault(part, "unplugged")
+            self.run.power_cycle()
+            self.watch(self.settle)
+            self.fault(part, "none")
+            self.watch(self.settle)
+            after, answered = self.watch(self.window)
+            self.back(what + ", back", after, answered, part)
+        self.trial(f"{part} missing at power-up", go)
+
     def cut(self, n: int):
         def go(what):
             self.run.advance(self.window * (0.13 + 0.37 * n) % self.window)   # not always at the same point of the app's loop
@@ -149,13 +162,15 @@ class Stress:
             self.judge(what, after, answered) or self.back(what, after, answered)
         self.trial(f"power cut {n + 1}", go)
 
+    def parts(self) -> list:
+        return [p["name"] for p in self.run.board.get("parts", []) if can_fail(p)]
+
     def all(self) -> dict:
-        self.settle = max(self.window, min(30.0, self.run.vt))   # how long the app took to its normal work the first time
         self.learn()
-        parts = [p["name"] for p in self.run.board.get("parts", []) if can_fail(p)]
-        for part in parts:
+        for part in self.parts():
             self.unplug(part)
             self.disturb(part)
+            self.missing(part)
         for n in range(CUTS):
             self.cut(n)
         return self.result()

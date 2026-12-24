@@ -250,6 +250,28 @@ class Bench:
         self.sess.fault(part, mode)
         return {"serial_next_3s": await self.wait_vt(3.0)}
 
+    async def tool_power_cycle(self):
+        if not self.sess:
+            return "error: no session running"
+        self.sess.power()
+        return {"serial_next_3s": await self.wait_vt(3.0)}
+
+    STRESS_LIMIT_S = 900.0   # real seconds: every power cut starts the engine again
+
+    async def tool_try_failures(self, window_s: float = 4.0):
+        """simora/stress.py in the running session: what the page's "Try failures" does."""
+        if not self.sess:
+            return "error: no session running"
+        sess, end = self.sess, time.monotonic() + self.STRESS_LIMIT_S
+        sess.stress_result = None
+        sess.stress(window_s)
+        while sess.stress_result is None and self.thread.is_alive() and time.monotonic() < end:
+            await asyncio.sleep(0.1)
+        res = sess.stress_result
+        if res is None:
+            return f"error: {sess.error or 'the check did not finish'}"
+        return {k: res[k] for k in ("result", "error", "normal", "trials", "findings") if k in res}
+
     async def tool_press(self, pin: str = "", part: str = "", bounce_ms: float = 0):
         """Presses a button part by name (its active level, as the user's click does) or, for a pin with no
         part on it, drives the pin low for 0.3 s. A pin that belongs to a button part goes through the part: a

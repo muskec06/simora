@@ -108,6 +108,17 @@ async def usability(pw, chrome, port, name, case) -> list:
         held = await pg.inner_text("#gpv-manual")
         await pg.keyboard.up("Space"); await pg.wait_for_timeout(300)
         want((held, await pg.inner_text("#gpv-manual")) == ("pressed", "released"), f"Space does not hold a button ({held})")
+        await pg.click("#power")   # off and on: the app starts again and the page goes on
+        await pg.wait_for_function("S.events.some(e => e.t === 'power')", timeout=60000)
+        at = await pg.evaluate("S.uart.length")
+        await pg.wait_for_function(f"S.uart.slice({at}).some(u => /IN [\\d.]+ OUT/.test(u.line))", timeout=120000)
+        await pg.click("#stressGo")
+        await pg.wait_for_selector("#stressBox .trial", timeout=900000)
+        told = await pg.inner_text("#stressBox")
+        want(all(x in told for x in ("Inside unplugged", "Inside missing at power-up", "Power cut 3")) and "did not finish" not in told, f"Try failures says: {told[:200]}")
+        want(not await pg.is_disabled("#stressGo"), "Try failures stays disabled")
+        problems += [f"failures shown: {p}" for p in await pg.evaluate(audit)]
+        await pg.click("#stressClose")
         alarm = await pg.evaluate("""() => { const d = document.createElement('i'); d.style.color = 'var(--warn)'; document.body.append(d);
             const warn = getComputedStyle(d).color; d.remove(); return [...document.querySelectorAll('.wn')].filter(e => getComputedStyle(e).color === warn).length; }""")
         want(not alarm, f"{alarm} wiring notes look like errors")

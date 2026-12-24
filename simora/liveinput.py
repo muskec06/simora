@@ -77,6 +77,9 @@ class LiveInputs:
     def fault(self, part: str, mode: str):   # simora/faults.py: unplugged, noisy, none
         self.inputs.put(("fault", part, mode))
 
+    def power(self):   # off and on again
+        self.inputs.put(("power",))
+
     def drive(self, pin: str, level: int):
         self.inputs.put(("drive", pin, 1 if level else 0))
 
@@ -232,11 +235,19 @@ class LiveInputs:
                     with r.parts[part].lock:
                         set_fault(r.models[part], mode)
                     self.emit({"t": "fault", "vt": round(r.vt, 3), "part": part, "mode": mode})
+                elif kind == "power":
+                    if not self.running.is_set():
+                        raise ValueError("the session is paused: resume it first")
+                    self.cut_power()
+                elif kind == "stress":
+                    if not self.running.is_set():
+                        raise ValueError("the session is paused: resume it first")
+                    self._run_stress(a[0])
                 elif kind == "drive":
-                    r.engine.drive(a[0], a[1])
+                    self.world(a[0], "drive", a[0], a[1])
                     self.emit({"t": "drive", "vt": round(r.vt, 3), "pin": a[0], "level": a[1]})
                 elif kind == "analog":
-                    r.engine.analog(a[0], a[1])
+                    self.world(a[0], "analog", a[0], a[1])
                     self.emit({"t": "analog", "vt": round(r.vt, 3), "pin": a[0], "volts": a[1]})
                 elif kind == "mqtt":
                     if "mqtt" not in r.services:
@@ -327,8 +338,8 @@ class LiveInputs:
                         kp = self._keypads[g["name"]]
                         kp.set(str(what or ""), a[1])
                         pins = g["pins"]
-                        r.engine.arm_keypad(r._kp_slot[g["name"]], [pins[k] for k in sorted(pins) if k.startswith("r")],
-                                            [pins[k] for k in sorted(pins) if k.startswith("c")], kp.mask())
+                        self.world(g["name"], "arm_keypad", r._kp_slot[g["name"]], [pins[k] for k in sorted(pins) if k.startswith("r")],
+                                   [pins[k] for k in sorted(pins) if k.startswith("c")], kp.mask())
                         self.emit({"t": "part", "vt": round(r.vt, 3), "name": g["name"], "state": kp.state()})
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": what})
                         continue
@@ -336,7 +347,7 @@ class LiveInputs:
                         am = self._amuxes[g["name"]]
                         am.set(what, a[1])
                         pins = g["pins"]
-                        r.engine.arm_amux(r._am_slot[g["name"]], [pins[k] for k in am.sel_roles()], pins["sig"], am.volts)
+                        self.world(g["name"], "arm_amux", r._am_slot[g["name"]], [pins[k] for k in am.sel_roles()], pins["sig"], am.volts)
                         self.emit({"t": "part", "vt": round(r.vt, 3), "name": g["name"], "state": am.state()})
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": what})
                         continue
@@ -344,7 +355,7 @@ class LiveInputs:
                         sr = self._shiftins[g["name"]]
                         sr.set(what or "byte", a[1])
                         pins = g["pins"]
-                        r.engine.arm_shift165(pins["sh_ld"], pins["clk"], pins["qh"], sr.data())
+                        self.world(g["name"], "arm_shift165", pins["sh_ld"], pins["clk"], pins["qh"], sr.data())
                         self.emit({"t": "part", "vt": round(r.vt, 3), "name": g["name"], "state": sr.state()})
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1],
                                    "what": what or "byte"})
@@ -355,14 +366,14 @@ class LiveInputs:
                         if what not in panel.INPUTS[g["type"]]:
                             raise KeyError(f"{g['type']} {g['name']!r} takes {', '.join(panel.INPUTS[g['type']])}")
                         if what == "press":
-                            r.engine.drive(g["pins"]["sw"], 0 if a[1] else 1)
+                            self.world(g["pins"]["sw"], "drive", g["pins"]["sw"], 0 if a[1] else 1)
                         elif what == "turn" and getattr(r.engine, "schedules_inputs", False):
                             # QEMU: every transition at its own virtual time, 2 ms apart (a brisk hand)
                             self._enc_at[g["name"]] = self._schedule_turn(r, g, int(a[1]), self._enc_at.get(g["name"], 0))
                         elif what == "turn":
                             self._enc_queue[g["name"]] += panel.encoder_steps(int(a[1]))
                         else:
-                            r.engine.analog(g["pins"][what], panel.joystick_volts(self._panel[g["name"]], a[1]))
+                            self.world(g["pins"][what], "analog", g["pins"][what], panel.joystick_volts(self._panel[g["name"]], a[1]))
                         self._panel_in[g["name"]][what] = a[1]
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], "what": what})
                         continue
@@ -382,6 +393,7 @@ class LiveInputs:
                     bounce = float(a[2][7:]) if g["type"] == "button" and len(a) > 2 and str(a[2]).startswith("bounce:") else 0
                     if bounce > 0 and not g.get("via") and hasattr(r.engine, "drive_burst"):
                         r.engine.drive_burst(g["pin"], bounce_steps(int(v), bounce / 1000))
+                        self._world[g["pin"]] = ("drive", (g["pin"], v))
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], how: v,
                                    "bounce_ms": bounce})
                         continue
@@ -392,7 +404,7 @@ class LiveInputs:
                             expanders.drive(r.models[g["via"]["part"]], g["via"]["model"], g["via"]["pin"], int(v))
                         self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1], how: v})
                         continue
-                    getattr(r.engine, how)(g["pin"], v)
+                    self.world(g["pin"], how, g["pin"], v)
                     self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1],
                                how: v})
             except Exception as ex:   # a bad input is the client's mistake: report it, keep running

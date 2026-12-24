@@ -53,6 +53,8 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `meter` | `vt`, `pin`, `kind` (`adc`: a voltage put on an ADC input; `dac`; `pwm`; `digital`; `null`: nothing known about the pin yet), `v` (the value at the slice's end; not for `pwm`), `mean_v`, `rms_v`, `min_v`, `max_v` over the slice, for `pwm` also `hz` and `duty_pct` (whole periods only) | after a slice, for each probed pin whose reading changed (mV, 0.1 %, 0.1 Hz); from the engine's records, `simora/probe.py` |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
 | `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
+| `power` | `vt` | the board was switched off and on: outputs, displays and RAM start again |
+| `stress` | `vt`, `state`: `running` with `what`, or `done` with `result` (`pass`, `warning`, `fail`, `error`), `trials`, `findings` (docs/stress.md) | the robustness check goes on or is finished |
 | `paused`, `resumed` | `vt` | the session stopped or started advancing (virtual time stands still while paused) |
 | `error` | `error`, optionally `vt` and `input` | a bad client message or input; the session goes on |
 | `tick` | `vt`, `lag_s` | after every slice |
@@ -76,6 +78,8 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `gps` | `lat`, `lon`, `alt`, `sats` (any of them) | moves the simulated GPS receiver; the next fix carries it |
 | `probe` | `pin`, `on` (default true) | voltmeter on a pin (S3-09a): `meter` messages after every slice whose reading changed; at most 4 pins; `on: false` removes it |
 | `capture` | `seconds` (0.001 to 2), optionally `pins` (default: every watched pin) | logic analyzer: collects every edge of the pins for that much virtual time, then sends one `capture`; one at a time; only watched pins (`--watch`) |
+| `power` | | switches the board off and on: flash, EEPROM and what the user holds or set stay |
+| `stress` | optionally `window` (2 to 20 device seconds) | runs the robustness check of docs/stress.md in this session, as fast as the computer can |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |

@@ -5,7 +5,7 @@ python3 -m simora stress sim/scenario.yaml [--window 4] [--json]
 ```
 
 The scenario is an ordinary one that passes: it brings the app to its normal work. In the same run Simora then watches the app,
-and one after the other unplugs every I2C and SPI part and plugs it in again, inverts one bit in each of its answers, and cuts the
+and one after the other unplugs every I2C and SPI part and plugs it in again, inverts one bit in each of its answers, leaves it out at power-up and plugs it in later, and cuts the
 power at three moments. No expectations have to be written: the app is compared with itself, numbers left out ("TEMP 23.5 C" counts as
 "TEMP # C").
 
@@ -20,6 +20,8 @@ power at three moments. No expectations have to be written: the app is compared 
 the board is switched off and on, so one finding does not hide the next.
 
 - `--window`: how long the app is watched each time, in virtual seconds. Take more than two rounds of its slowest line.
-- An app that means to stop (`vr::log::fatal` on a missing sensor) is reported as a crash or a hang. Whether that is right is yours to say.
+- An app that means to stop (`vr::log::fatal` when a sensor goes missing) is reported as a crash or a hang. Whether that is right is yours to say.
+  At power-up only the end counts: the app may wait or restart until the part is there.
+- In the workbench: "Try failures" above the board. For agents: the tool `try_failures`; in an evaluation task the check `stress: pass`.
 - Limits: parts on plain pins and network services stay as they are; what docs/limits.md says about `fault` and `power` holds here.
 - Checked against five kinds of app on QEMU, esp-emulator and Renode: `python3 checks/stress_kinds.py`.

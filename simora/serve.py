@@ -50,6 +50,10 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.capture(m["seconds"], m.get("pins"))
         elif t == "probe":
             sess.probe(m["pin"], m.get("on", True))
+        elif t == "power":
+            sess.power()
+        elif t == "stress":
+            sess.stress(m.get("window", 4.0))
         elif t == "stop":
             sess.stop()
         elif t == "pause":

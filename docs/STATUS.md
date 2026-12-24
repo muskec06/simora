@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-15/03-gate](steps/phase-15/03-gate.md) and [phase-16/05-gate](steps/phase-16/05-gate.md): full run 51613228584. Then [phase-17/02-workbench](steps/phase-17/02-workbench.md)
-**Report counter:** 7/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-15/03-gate](steps/phase-15/03-gate.md) and [phase-16/05-gate](steps/phase-16/05-gate.md): full run 51613228584. Then [phase-17/03-examples](steps/phase-17/03-examples.md)
+**Report counter:** 8/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-14-phase-end.md
 
 ## Phases
@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
-| [02-workbench](steps/phase-17/02-workbench.md) | pending |  |
+| [02-workbench](steps/phase-17/02-workbench.md) | done | HASH |
 | [03-examples](steps/phase-17/03-examples.md) | pending |  |
 | [04-gate](steps/phase-17/04-gate.md) | pending |  |
 
@@ -92,6 +92,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-17/02-workbench — done (HASH)
+- What exists: simora/livepower.py (`LivePower.cut_power()`, `world(key, how, *args)`, `stress(window)`), buttons "power" and "Try failures" (session.js
+  `showStress`), tools `power_cycle` and `try_failures`, evaluation check `stress: pass` and task robust-station; stress also leaves each part out at power-up.
+- Rule: an input from outside the board goes to the engine through `world()`, else a power cut loses it.
+- Next step will use: `python3 -m simora stress`; the thermostat example and others stop for good (`fatal`) when a part is missing at power-up.
+- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium usability`
+
 ### phase-17/01-stress — done (5459217)
 - What exists: `simora stress <scenario>` (simora/stress.py `Stress.all()`, `text(res)`; docs/stress.md), spikes/stress (five kinds of app),
   checks/stress_kinds.py and its job "first-use (stress)".
@@ -105,10 +112,3 @@ States: pending · partial · done · skipped · deferred
 - verino-drivers ecfd947: no value before the first sample, set up again after an error; before, six of 31 gave made-up values in the run.
 - Models corrected: LIS3DH, LIS2DW12 (power-down), SCD4x (NACK without data), 24LC256 (interrupted write), parts keep state when only the chip restarts.
 - Next step will use: a full Actions run with verino-drivers main. Run: `python3 checks/driver_faults.py`
-
-### phase-16/01-faults and 02-workbench — done (7b168dc)
-- What exists: simora/faults.py (`set_fault(model, mode)`, `can_fail(part)`), step `fault`, `RegisterDevice.power_cycle()` with `KEEPS` (memories, battery).
-- Checked on 9 boards and 3 engines: spikes/faults (SHT4x on I2C, MAX31855 on SPI), each with its twin.
-- Workbench: "Wires: OK, Unplugged, Noisy" on each bus part, message `fault`, tool `part_fault`, a hint in the thermostat, task sensor-loss.
-- Next step will use: `set_fault` through the scenario step, the task matrix as a pattern for a generated check per driver.
-- Run: `python3 checks/task_matrix.py --tasks sensor-loss --boards esp32c3`

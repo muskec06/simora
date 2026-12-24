@@ -19,7 +19,7 @@ from simora.evals import load_tasks, run_task, scripted_build  # noqa: E402
 # One task for each kind of part and service; --tasks all runs every one.
 TASKS = ("thermostat,card-access,encoder-digit,expander-int,keypad-keys,kitchen-scale,fan-tach,motor-speed,modbus-meter,responsive-probe,shift-in,"
          "shift-digit,stepper-index,tm-counter,touch-lamp,web-thermometer,two-sensors-mux,lte-telemetry,belt-jam,room-thermostat,tank-control,"
-         "amux-scan,mux-counter,sensor-loss")
+         "amux-scan,mux-counter,sensor-loss,robust-station")
 
 
 async def one(task: dict, board: str, pool: BuildPool) -> tuple:

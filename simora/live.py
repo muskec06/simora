@@ -14,11 +14,12 @@ import time
 from pathlib import Path
 from .runner import Run
 from .liveinput import LiveInputs
+from .livepower import LivePower
 from .livesignal import BOUNCE, CAPTURE_MAX_EDGES, CAPTURE_MIN_S, CAPTURE_MAX_S, EDGES_AS_PWM, FAULT_STOP, MAX_PROBES, PROTOCOL, SLICE_S, bounce_steps, is_ws2812, pack_rows, pwm_of, unpack_rows, ws2812_frame  # noqa: F401 (public names of this module)
 from .livestate import LiveChanges
 
 
-class LiveSession(LiveInputs, LiveChanges):
+class LiveSession(LiveInputs, LiveChanges, LivePower):
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True
@@ -45,33 +46,21 @@ class LiveSession(LiveInputs, LiveChanges):
                 self._motors[g["name"]] = Motor(dict(gpioparts.params(g), driver="fan"))
                 self._motor_pin[g["pins"]["pwm"] if g["type"] == "fan4" else g["pin"]] = (g["name"], "pwm")
         self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("fan", "fan4")}
-        self._motor_high = {n: {} for n in self._motors}   # role -> fraction of time high (level or duty)
         self._motor_t = {n: 0.0 for n in self._motors}      # virtual time each motor's model has reached
-        self._motor_sent = {}
         from .steppers import Stepper
         self._steppers = {g["name"]: Stepper(g.get("params") or {}) for g in self.gpio.values() if g["type"] == "stepper"}
         self._step_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "stepper"
                           for role, pin in g["pins"].items()}
-        self._stepper_sent = {}
-        from .shiftreg import ShiftReg   # 74HC595 (S3-09c): decoded from its three pins' edges in time order
-        self._shiftregs = {g["name"]: ShiftReg(g.get("params")) for g in self.gpio.values() if g["type"] == "shift595"}
         self._sr_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "shift595"
                         for role, pin in g["pins"].items()}
-        self._sr_sent = {}
-        from .tm1637 import Tm1637   # TM1637 display: decoded from CLK and DIO in the engine's order, like the 74HC595
-        self._tm1637 = {g["name"]: Tm1637(g.get("params")) for g in self.gpio.values() if g["type"] == "tm1637"}
         self._tm_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "tm1637"
                         for role, pin in g["pins"].items()}
-        self._tm_sent = {}
         from .shiftreg import ShiftIn   # 74HC165: the switches the user set; the engine shifts them out
         self._shiftins = {g["name"]: ShiftIn(g.get("params")) for g in self.gpio.values() if g["type"] == "shift165"}
         from .amux import Amux   # analog multiplexer: the channel voltages the user set; the engine switches SIG
         self._amuxes = {g["name"]: Amux(g["type"]) for g in self.gpio.values() if g["type"] in ("amux16", "amux8")}
-        from .muxdisplay import MuxDisplay   # multiplexed 4-digit display: decoded from its 12 pins in engine order
-        self._muxes = {g["name"]: MuxDisplay(g.get("params")) for g in self.gpio.values() if g["type"] == "sevenseg4"}
         self._mux_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "sevenseg4"
                          for role, pin in g["pins"].items()}
-        self._mux_sent = {}
         from .keypad import Keypad   # key matrix: the keys the user holds; the engine joins rows and columns
         self._keypads = {g["name"]: Keypad(g.get("params")) for g in self.gpio.values() if g["type"] == "keypad"}
         from .scenes import Tank
@@ -90,8 +79,6 @@ class LiveSession(LiveInputs, LiveChanges):
                        if g["type"] in panel.KINDS}
         self._seg_pin = {pin: (g["name"], role) for g in self.gpio.values() if g["type"] == "sevenseg"
                          for role, pin in g["pins"].items()}
-        self._seg_level = {n: {} for n, g in self.gpio.items() if g["type"] == "sevenseg"}
-        self._seg_sent = {}
         self._enc_queue = {n: [] for n, g in self.gpio.items() if g["type"] == "encoder"}   # (A, B) per slice
         self._enc_at = {}   # encoder: virtual time its last scheduled transition lands (timed-input engines)
         self._tach = {g["name"]: {"pin": g["pins"]["tach"], "next": None, "level": 1}
@@ -129,17 +116,35 @@ class LiveSession(LiveInputs, LiveChanges):
         self._capture = None   # a running logic-analyzer capture (capture())
         self._probes = {}   # pin -> last meter reading sent (probe(); simora/probe.py)
         self._probe_t0 = 0.0   # start of the slice the meters average over
-        self._probe_pn, self._probe_lv = 0, {}   # pin_events read for the meters, each probed pin's level
+        self._probe_pn = 0   # pin_events read for the meters
         self._screens = {}
         self._tft_at, self._tft_writes = {}, {}
         self._dac_n = 0
+        self._pwm_n = 0
+        self._world = {}         # what the user holds or set on pins (simora/livepower.py)
+        self.stress_result = None
+        self._power_up_outputs()
+        self._slice_t0 = 0.0
+        self.error = None
+
+    def _power_up_outputs(self):
+        """What the session knows of the board's outputs, as at power-up."""
+        from .muxdisplay import MuxDisplay   # multiplexed 4-digit display: decoded from its 12 pins in engine order
+        from .shiftreg import ShiftReg   # 74HC595 (S3-09c): decoded from its three pins' edges in time order
+        from .tm1637 import Tm1637   # TM1637 display: decoded from CLK and DIO in the engine's order, like the 74HC595
+
+        def chips(kind, make):
+            return {g["name"]: make(g.get("params")) for g in self.gpio.values() if g["type"] == kind}
+        self._shiftregs, self._tm1637, self._muxes = chips("shift595", ShiftReg), chips("tm1637", Tm1637), chips("sevenseg4", MuxDisplay)
+        self._sr_sent, self._tm_sent, self._mux_sent, self._stepper_sent, self._motor_sent, self._seg_sent = {}, {}, {}, {}, {}, {}
+        self._seg_level = {n: {} for n, g in self.gpio.items() if g["type"] == "sevenseg"}
+        self._motor_high = {n: {} for n in self._motors}   # role -> fraction of time high (level or duty)
         self._pwm_sent, self._pwm_open = {}, {}
         self._floating = {g["pin"] for g in self.gpio.values() if g["type"] in ("led", "relay")
                           and (g.get("params") or {}).get("active") == "low"}
-        self._pwm_n = 0
         self._leds = {}          # pin -> last WS2812 colours sent
-        self._slice_t0 = 0.0
-        self.error = None
+        self._probe_lv = {}      # each probed pin's level
+        self._tank_sent, self._room_sent = {}, {}
 
     # --- messages ---
     def emit(self, msg: dict):
@@ -211,6 +216,12 @@ class LiveSession(LiveInputs, LiveChanges):
         self.inputs.put(("capture", seconds, list(pins) if pins else None))
 
     # --- the session ---
+    def one_slice(self):
+        self._slice_t0 = self.run.vt
+        self.run.advance(self.slice)
+        self._changes()
+        self._check_faults()
+
     def run_forever(self, max_s: float | None = None, record: bool = True):
         """Runs until stop() or max_s of virtual time; blocks. Errors end the session with an "end" message."""
         r = self.run
@@ -239,10 +250,7 @@ class LiveSession(LiveInputs, LiveChanges):
                     r.wake(self.out / "hibernate.save")
                     self.hibernated = False
                     self.emit({"t": "woken", "vt": round(r.vt, 3), "load_s": round(time.time() - t, 2)})
-                self._slice_t0 = r.vt
-                r.advance(self.slice)
-                self._changes()
-                self._check_faults()
+                self.one_slice()
             reason = "stopped" if self.stop_event.is_set() else "time"
         except Exception as ex:
             self.error = str(ex)
