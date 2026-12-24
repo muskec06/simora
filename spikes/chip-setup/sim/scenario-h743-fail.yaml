@@ -1,0 +1,41 @@
+# Twin that must FAIL at step 3: with `lenient: true` the bridges ask nothing of the chip setup and the read without SCL works.
+board:
+  name: nucleo-h743zi-chip-setup
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  lenient: true
+  parts:
+    - {name: baro, model: bmp280, bus: i2c1, address: 0x77}
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 4s
+steps:
+  - analog: {PA0: 1.65}
+  - expect: {uart: 'I2C start ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-scl DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C scl-back ok', within: 1s, new: false}
+  - expect: {uart: 'I2C no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'I2C clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI start ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-sck DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI sck-back ok', within: 1s, new: false}
+  - expect: {uart: 'SPI no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'SPI clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'GPIO start ok', within: 1s, new: false}
+  - expect: {uart: 'GPIO no-clock DEAD', within: 1s, new: false}
+  - expect: {uart: 'GPIO clock-back ok', within: 1s, new: false}
+  - expect: {uart: 'ADC start ok', within: 1s, new: false}
+  - expect: {uart: 'ADC no-analog DEAD', within: 1s, new: false}
+  - expect: {uart: 'ADC analog-back ok', within: 1s, new: false}
+  - expect: {uart: 'UART start ok', within: 1s, new: false}
+  - expect: {uart: 'UART tx-back ok', within: 1s, new: false}
+  - expect: {uart: 'UART no-tx', absent: true, within: 100ms, new: false}
+  - expect: {uart: 'PWM start', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {uart: 'PWM no-af', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1}, absent: true, within: 100ms}
+  - expect: {uart: 'PWM af-back', within: 1s, new: false}
+  - expect: {pwm: {pin: PB1, duty: [24, 26], hz: [990, 1010]}}

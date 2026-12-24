@@ -283,8 +283,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC input of the i.MX RT1064 "
                                         "(GPIO1_IO12, IO13, IO16..IO31; see IMXRT_ADC in simora/engines/renode.py)")
             else:
-                if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0", "g4", "c0", "f7", "nrf52")):
-                    problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F7, F1, L4, G4, G0 or C0 board on Renode "
+                if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0", "g4", "c0", "f7", "h7", "nrf52")):
+                    problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F7, H7, F1, L4, G4, G0 or C0 board on Renode "
                                     "(platform stm32:STM32F4..., F1..., L4..., G4..., G0..., C0... or stm32f4.repl) or an esp32s3 board on QEMU")
                 for pin in st["analog"]:
                     if nrf and adc_channel(pin, fam) is None:

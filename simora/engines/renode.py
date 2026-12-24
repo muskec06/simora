@@ -52,6 +52,9 @@ STM32L4_RCC = Path(__file__).with_name("Stm32L4Rcc.cs")
 SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
 G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
 STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
+STM32H7_PWR = Path(__file__).resolve().parent / "Stm32H7Pwr.cs"
+STM32H7_RCC = Path(__file__).resolve().parent / "Stm32H7Rcc.cs"
+STM32H7_SPI = Path(__file__).resolve().parent / "Stm32H7Spi.cs"
 STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
 STM32_CHANNEL_DMA = Path(__file__).with_name("Stm32ChannelDma.cs")
 STM32_FLASH = Path(__file__).with_name("Stm32Flash.cs")
@@ -100,7 +103,7 @@ def models_ready(exe: str) -> None:
 def keep_exti(repl: str) -> str:
     """Renode's stm32f746.repl connects every pin to SYSCFG, then names the timer pins again for their input captures. A later
     connection replaces the first, so those pins had no EXTI line: the SYSCFG connection joins them here."""
-    ports = {m[1]: int(m[2]) for m in re.finditer(r"^gpioPort([A-K]): .*\n(?:    .*\n)*?    \[0-\d+\] -> syscfg#(\d+)@", repl, re.M)}
+    ports = {m[1]: int(m[2]) for m in re.finditer(r"^gpioPort([A-K]): .*\n(?:(?:    .*)?\n)*?    \[0-\d+\] -> syscfg#(\d+)@", repl, re.M)}
     out, port = [], None
     for ln in repl.split("\n"):
         if ln[:1].strip():
@@ -307,14 +310,16 @@ class Renode:
         if family:   # Simora's models these platforms use
             if family == "f7":
                 self.adc, self.family = True, "f7"   # the same ADC block (RM0410 chapter 15), put in by platform_copy
+            if family == "h7":
+                self.adc, self.family = True, "h7"
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC, STM32_I2C),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "c0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "f1": (STM32F1_RCC, STM32F1_AFIO, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "g4": (STM32_FDCAN, STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
-                       "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC, STM32_FLASH, STM32F4_PWR)}[family]:
-                if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated or (family, cs) in (("f7", STM32_FLASH), ("f7", STM32F4_PWR)):   # the hand F4 path loads the ADC with its SYSCFG overlay
+                       "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC, STM32_FLASH, STM32F4_PWR), "h7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32H7_SPI, STM32H7_RCC, STM32H7_PWR, STM32_ADC)}[family]:
+                if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated or (family, cs) in (("h7", STM32_ADC), ("f7", STM32_FLASH), ("f7", STM32F4_PWR)):   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             self._include(STM32_TIMER)   # timers with encoder and external clock modes
@@ -509,6 +514,8 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
         elif getattr(self, "family", None) == "f7":   # stm32f7xx_ll_adc.h, STM32F767 datasheet: VREFINT_CAL at 0x1FF0F44A, VDDA = 3.3 V
             self.cmd(f"sysbus WriteWord 0x1FF0F44A {round(VREFINT_V / 3.3 * 4095)}")
+        elif getattr(self, "family", None) == "h7":   # stm32h7xx_ll_adc.h: VREFINT_CAL at 0x1FF1E860, 16 bits, VDDA = 3.3 V
+            self.cmd(f"sysbus WriteWord 0x1FF1E860 {round(VREFINT_V / 3.3 * 65535)}")
         elif getattr(self, "family", None) in ("l4", "g0", "g4"):   # RM0351, RM0444, RM0440: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
         elif getattr(self, "family", None) == "c0":   # stm32c0xx_ll_adc.h: VREFINT_CAL at 0x1FFF756A, VDDA = 3.0 V
@@ -1052,6 +1059,29 @@ def platform_copy(text: str, name: str, board: dict) -> str:
     if "imxrt" in name:   # an interrupt output for each half of a GPIO (ImxrtGpio.cs)
         text = text.replace("GPIOPort.IMXRT_GPIO @", "GPIOPort.SimoraImxrtGpio @")
         text = text.replace("flex_spi2: SPI.IMXRT_FlexSPI @ sysbus 0x402A4000", "flex_spi2: SPI.SimoraImxrtFlexSpi @ sysbus 0x402A4000")
+    if name == "stm32h743.repl":
+        text = text.replace("frequency: 250000000\n", f"frequency: {int(board.get('timer_hz') or 200000000)}\n")   # the timers
+        text = re.sub(r"(?m)^(nvic: .*\n)(?!\s+systickFrequency)", r"\g<1>    systickFrequency: 400000000\n", text)
+        text = re.sub(r"(?m)^rcc: Miscellaneous\.STM32H7_RCC @ sysbus 0x58024400\n[ \t]+systick: nvic\n", "rcc: Miscellaneous.SimoraStm32H7Rcc @ sysbus 0x58024400\n", text)
+        text = re.sub(r";\n[ \t]+rcc RegistrationPeripheralAlias\.\w+(?=[;\n])", "", text)
+        text += '\nsysbus:\n    init add:\n        Tag <0x5C001000, 0x5C001003> "DBGMCU_IDC" 0x20036450\n'   # STM32H743 revision V: the HAL chooses by it
+        text = re.sub(r"(?ms)^pwr: Python\.PythonPeripheral @ sysbus 0x58024800\n.*?^'''\n", "pwr: Miscellaneous.SimoraStm32H7Pwr @ sysbus 0x58024800\n", text)
+        text = text.replace("    WakeupIRQ -> exti@19\n", "    WakeupIRQ -> exti@19 | pwr@1\n")
+        text = text.replace("    0 -> syscfg#0@0 | ", "    0 -> syscfg#0@0 | pwr@0 | ")   # WKUP1
+        # External memories: none on a Nucleo, and firmware that reads one must not find RAM (Simora's own helpers sit at 0xDFF...).
+        text = re.sub(r"(?m)^(?:sdramBank[12]|externalFlash|sramBank[12]): Memory\.MappedMemory @ .*\n[ \t]+size: .*\n", "", text)
+        text = re.sub(r"(?m)^spi4: SPI\.STM32H7_SPI @ \{\n(?:[ \t]+.*\n)*?[ \t]+\}\n(?:[ \t]+.*\n)*", "", text)
+        text = re.sub(r'(?m)^[ \t]+Tag <0x40(?:013000|003800|003C00|015000), .*\n', "", text)
+        text = re.sub(r"(?m)^fdcan([12]): CAN\.MCAN @", r"can\1: CAN.MCAN @", text)   # the names CanBridge.cs looks for
+        text += "".join(f"\nspi{n}: SPI.SimoraStm32H7Spi @ sysbus {at:#x}\n    fifo: {fifo}\n    IRQ -> nvic@{irq}\n" for n, at, fifo, irq in
+                        ((1, 0x40013000, 16, 35), (2, 0x40003800, 16, 36), (3, 0x40003C00, 16, 51), (4, 0x40013400, 8, 84), (5, 0x40015000, 8, 85)))
+        text = re.sub(r"(?m)^adc(?:3|M1S2): Analog\.STM32H7_ADC @ \{\n(?:[ \t]+.*\n)*?[ \t]+\}\n(?:[ \t]+.*\n)*", "", text)
+        text += ("\nadc1: Analog.SimoraStm32Adc @ sysbus 0x40022000\n    layout: \"h7\"\n    IRQ -> nvic@18\n    DmaRequest -> dma1@100 | dma2@100\n"
+                 f"    TimerHz: {int(board.get('timer_hz') or 200000000)}\n"
+                 "\nadc3: Analog.SimoraStm32Adc @ sysbus 0x58026000\n    layout: \"h7-3\"\n    IRQ -> nvic@127\n")
+        text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @").replace("I2C.STM32F7_I2C @", "I2C.SimoraStm32I2cV2 @")
+        text = text.replace("watchdog: Timers.STM32_IndependentWatchdog @ sysbus 0x58004800\n    frequency: 56000\n",
+                            "iwdg: Timers.SimoraStm32Iwdg @ sysbus 0x58004800\n    frequency: 32000\n    h7: true\n")
     if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
         text = re.sub(r"(?m)^pwrCr1: Python.*\n(?:    .*\n)*\n?^pwrCsr1: Python.*\n(?:    .*\n)*",
@@ -1192,12 +1222,19 @@ def imxrt_adc(pin: str):
 NRF52_AIN = {2: 0, 3: 1, 4: 2, 5: 3, 28: 4, 29: 5, 30: 6, 31: 7}
 
 
+# STM32H743 (stm32-data, ADC1 positive inputs INP2 to INP19)
+H7_ADC = {"PA0": 16, "PA1": 17, "PA2": 14, "PA3": 15, "PA4": 18, "PA5": 19, "PA6": 3, "PA7": 7, "PB0": 9, "PB1": 5, "PC0": 10, "PC1": 11,
+          "PC4": 4, "PC5": 8, "PF11": 2, "PF12": 6}
+
+
 def adc_channel(pin: str, family: str = "f4"):
     """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC; G4: G4_ADC; C0: C0_ADC."""
     if family == "l4":
         return L4_ADC.get(pin)
     if family == "g4":
         return G4_ADC.get(pin)
+    if family == "h7":
+        return H7_ADC.get(pin)
     if family == "c0":
         return C0_ADC.get(pin)
     if family == "nrf52":

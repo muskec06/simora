@@ -42,7 +42,7 @@ async def attempt(example: dict, board: str, app: str, pool: BuildPool) -> tuple
             r = await bench.build_run(board, {"src/app.cpp": app}, [dict(p) for p in example["parts"]])
             if not r["ok"]:
                 return [], str(r.get("errors") or r.get("error") or r)[:300]
-            await bench.wait_vt(2.0)
+            await bench.wait_vt(4.0)   # as the page check: Wi-Fi is up by then
             shown = []
             for h in example["try"]:
                 n, k = len(bench.sess.run.uart), len(answers)

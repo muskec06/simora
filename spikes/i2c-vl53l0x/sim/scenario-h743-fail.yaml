@@ -1,0 +1,19 @@
+# Twin that must FAIL at step 4 (the range never reads 1500 mm).
+# VL53L0X at 0x29 on i2c1 (behavioural model: tests the driver flow and the range path). Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-i2c-vl53l0x
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: tof, model: vl53l0x, bus: i2c1, address: 0x29, set: {distance_mm: 412}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TOF 412', within: 4s}
+  - at: 5s
+    set: {tof: {distance_mm: 1234}}
+  - expect: {uart: 'TOF 1234', within: 2s}
+  - expect: {uart: 'TOF 1500', within: 1s, new: false}

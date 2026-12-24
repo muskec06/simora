@@ -74,6 +74,10 @@ BOARDS = {
                       "board": {"engine": "renode", "platform": "simora:stm32f767.repl", "uart": "usart3",
                                 "systick_hz": 216_000_000},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_f767zi", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
+    "nucleo_h743zi": {"label": "Nucleo-H743ZI (Nucleo-144)", "env": "nucleo_h743zi",
+                      "board": {"engine": "renode", "platform": "simora:stm32h743.repl", "uart": "usart3",
+                                "systick_hz": 400_000_000},
+                      "i2c": "i2c1", "watch": [], "verino": "nucleo_h743zi", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "bluepill_f103c8": {"label": "Blue Pill F103C8", "env": "bluepill_f103c8",
                         "board": {"engine": "renode", "platform": "stm32:STM32F103C8", "uart": "usart1", "systick_hz": 72_000_000},
                         "i2c": "i2c1", "watch": [], "verino": "bluepill_f103c8", "i2c_pins": ("PB7", "PB6"), "template": "stm32"},
@@ -86,12 +90,13 @@ BOARDS = {
                   "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce", "i2c_pins": ("PB7", "PB6")},
 }
 # The timers' clocks in Verino's setups (src/backends/stm32cube.cpp): the system clock, except where an APB prescaler of 4 leaves the timers of
-# that bus twice the bus clock: F446 APB1 25 MHz, F767 APB1 54 MHz. Without them the platform's timers run at 10 MHz.
+# that bus twice the bus clock: F446 APB1 25 MHz, F767 APB1 54 MHz, H743 both APBs 100 MHz. Without them the platform's timers run at 10 MHz.
 for _k, _b in BOARDS.items():
     if "stm32" in _b["board"].get("platform", ""):
         _hz = _b["board"]["systick_hz"]
         _b["board"].update({"nucleo_f446re": {"timer_hz": 50_000_000, "timer_hz_apb2": _hz},
-                            "nucleo_f767zi": {"timer_hz": 108_000_000, "timer_hz_apb2": _hz}}.get(_k, {"timer_hz": _hz}))
+                            "nucleo_f767zi": {"timer_hz": 108_000_000, "timer_hz_apb2": _hz},
+                            "nucleo_h743zi": {"timer_hz": 200_000_000}}.get(_k, {"timer_hz": _hz}))
 DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"temperature_c": 23.4, "humidity_pct": 48}},
                  {"name": "oled", "model": "ssd1306", "address": 0x3C}]
 
@@ -187,6 +192,9 @@ BOARD_PINS = {
     "nucleo_f767zi": {"i2c": "I2C1 SDA PB9 (Arduino D14), SCL PB8 (D15)", "user_led": "LD1 PB0, LD2 PB7, LD3 PB14, active high",
                       "user_button": "B1 PC13", "free_pins": "leave a part's pin out: wire() picks one",
                       "avoid": "PD8/PD9 ST-LINK console; PA7 (D11) and the other RMII pins go to the Ethernet PHY"},
+    "nucleo_h743zi": {"i2c": "I2C1 SDA PB9 (Arduino D14), SCL PB8 (D15)", "user_led": "LD1 PB0, LD2 PE1, LD3 PB14, active high",
+                      "user_button": "B1 PC13, active high", "free_pins": "leave a part's pin out: wire() picks one",
+                      "avoid": "PD8/PD9 ST-LINK console; PA7 and the other RMII pins go to the Ethernet PHY; analog inputs only on A0, A1, A3"},
     "bluepill_f103c8": {"i2c": "I2C1 SDA PB7, SCL PB6", "user_led": "PC13, active low",
                         "free_pins": "leave a part's pin out: wire() picks one",
                         "avoid": "PA9/PA10 console, PA11/PA12 USB, PC14/PC15 crystal; F1 remaps pins per peripheral"},

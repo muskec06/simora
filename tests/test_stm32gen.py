@@ -292,6 +292,7 @@ def test_timer_pins_keep_their_exti_line():
             "timer2: x\n    3 -> dma@1\n\ngpioPortA:\n    3 -> timer2@03 | timer5@03\n")
     got = keep_exti(repl)
     assert "    3 -> syscfg#0@3 | timer2@03 | timer5@03\n" in got and "    3 -> dma@1\n" in got
+    assert keep_exti(repl.replace("    [0-15]", "\n    [0-15]")).count("syscfg#0@3 |") == 1   # Renode's stm32h7.repl: port B has an empty line there
 
 
 def test_models_compile_once(tmp_path, monkeypatch):
@@ -340,3 +341,29 @@ def test_the_f767_copy_gets_simoras_power_and_flash():
                          "gpioPortA:\n    0 -> syscfg#0@0 | timer2@0\n", "stm32f767.repl", {})
     assert "flipflop" not in text and "f7: true" in block(text, "pwr") and 'layout: "f7"' in block(text, "flash_regs")
     assert "0 -> syscfg#0@0 | pwr@0 | timer2@0" in text
+
+
+def test_the_h743_copy_has_simoras_units_in_place_of_renodes():
+    from simora.engines.renode import platform_copy
+    alias = "    rcc RegistrationPeripheralAlias."
+    pwr = "pwr: Python.PythonPeripheral @ sysbus 0x58024800\n    size: 0x400\n    script: '''\nrequest.Value = 0\n'''\n"
+    text = platform_copy("nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n    -> cpu@0\n\n"
+                         "rcc: Miscellaneous.STM32H7_RCC @ sysbus 0x58024400\n    systick: nvic\n\n"
+                         "sdramBank2: Memory.MappedMemory @ sysbus 0xD0000000\n    size: 0x10000000\n\n"
+                         "timer2: Timers.STM32_Timer @ sysbus 0x40000000\n    frequency: 250000000\n\n"
+                         f"i2c1: I2C.STM32F7_I2C @ {{\n    sysbus 0x40005400;\n{alias}I2C1\n    }}\n    EventInterrupt -> nvic@31\n\n"
+                         f"spi4: SPI.STM32H7_SPI @ {{\n    sysbus 0x40013400;\n{alias}SPI4\n    }}\n    DMARecieve -> dmamux1@83\n\n"
+                         f"adc3: Analog.STM32H7_ADC @ {{\n    sysbus 0x58026000;\n{alias}ADC3\n    }}\n    referenceVoltage: 3.3\n\n"
+                         f"{pwr}\nfdcan1: CAN.MCAN @ sysbus 0x4000A000\n    Line0 -> nvic@19\n\n"
+                         "rtc: Timers.STM32F4_RTC @ sysbus 0x58004000\n    WakeupIRQ -> exti@19\n", "stm32h743.repl", {"timer_hz": 200000000})
+    assert "RegistrationPeripheralAlias" not in text and "STM32H7_" not in text and "PythonPeripheral" not in text and "0xD0000000" not in text
+    assert "frequency: 200000000" in block(text, "timer2") and "SimoraStm32I2cV2 @" in block(text, "i2c1") and "EventInterrupt" in block(text, "i2c1")
+    assert "nvic@84" in block(text, "spi4") and "nvic@35" in block(text, "spi1") and 'layout: "h7-3"' in block(text, "adc3")
+    assert "pwr@1" in block(text, "rtc") and "SimoraStm32H7Pwr" in text and "can1: CAN.MCAN" in text
+
+
+def test_the_h743_adc_inputs_are_those_of_adc1():
+    from simora.engines.renode import adc_channel
+    from simora.stm32gen import analog_pins
+    assert adc_channel("PA3", "h7") == 15 and adc_channel("PC2", "h7") is None   # RM0433 table: PC2_C and PC3_C belong to ADC3
+    assert "15,PA3,58020000,c0,c0" in analog_pins("STM32H743ZI", lambda p: adc_channel(p, "h7"))

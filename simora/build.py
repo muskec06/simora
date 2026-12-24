@@ -219,18 +219,29 @@ class BuildPool:
         return dict(result, cached=True, compiled=0, seconds=round(time.time() - t0, 1), firmware=str(out / "firmware.elf"))
 
     def _keep(self, kept: Path, out: Path, result: dict) -> None:
+        """Keeps the firmware for the next build of the same source. Other sessions and servers use the same folder, so any part of it may
+        go away meanwhile; the build itself is done, so nothing here may fail it."""
         tmp = kept.with_name(f"{kept.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.mkdir(parents=True)
-        for name in FIRMWARE:
-            if (out / name).exists():
-                shutil.copy2(out / name, tmp / name)
-        (tmp / "result.json").write_text(json.dumps(result))
-        shutil.rmtree(kept, ignore_errors=True)
-        tmp.rename(kept)
-        have = sorted((d for d in kept.parent.iterdir() if d.is_dir() and d.suffix != ".tmp"), key=lambda d: -d.stat().st_mtime)
+        try:
+            tmp.mkdir(parents=True)
+            for name in FIRMWARE:
+                if (out / name).exists():
+                    shutil.copy2(out / name, tmp / name)
+            (tmp / "result.json").write_text(json.dumps(result))
+            shutil.rmtree(kept, ignore_errors=True)
+            tmp.rename(kept)
+        except OSError:   # another build kept the same firmware first, or the disk is full
+            shutil.rmtree(tmp, ignore_errors=True)
+        have = []
+        for d in kept.parent.iterdir():
+            try:
+                if d.is_dir() and d.suffix != ".tmp":
+                    have.append((d.stat().st_mtime, sum(p.stat().st_size for p in d.iterdir()), d))
+            except OSError:   # removed by another build just now
+                continue
         total = 0
-        for d in have:
-            total += sum(p.stat().st_size for p in d.iterdir())
+        for _, size, d in sorted(have, reverse=True):
+            total += size
             if total > self.KEEP_BYTES and d != kept:
                 shutil.rmtree(d, ignore_errors=True)
 

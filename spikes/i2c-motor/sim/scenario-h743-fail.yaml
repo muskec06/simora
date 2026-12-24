@@ -1,0 +1,26 @@
+# 6/04d: a DRV8830 motor driver, speed and stall (f767); twin that must fail: the motor does not stall. Build first: scripts/scenarios.sh i2c-motor
+board:
+  name: nucleo-h743zi-i2c-motor
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: drive, model: drv8830, bus: i2c1, address: 0x60, lines: {faultn: PB1}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'FORWARD', within: 2s}
+  - expect: {motor: {device: drive, rpm: [195, 201], mode: forward}, within: 900ms}   # 200 rpm at 5 V x 4.98 V (VSET 3Eh)
+  - expect: {uart: 'BRAKE', within: 2300ms}
+  - expect: {motor: {device: drive, rpm: [0, 3], mode: brake}, within: 590ms}
+  - expect: {uart: 'REVERSE', within: 700ms}
+  - expect: {motor: {device: drive, rpm: [-82, -77], mode: reverse}, within: 750ms}    # 2.01 V (VSET 19h)
+  - expect: {uart: 'FORWARD', within: 1500ms}
+  - set: {drive: {load: 0.5}}      # heavy, but no stall: no fault
+  - expect: {uart: 'FAULT current 1 short 0 hot 0 supply 0', within: 600ms}
+  - expect: {motor: {device: drive, rpm: [0, 1], mode: coast}, within: 290ms}
+  - set: {drive: {load: 0}}
+  - expect: {uart: 'RETRY', within: 500ms}
+  - expect: {motor: {device: drive, rpm: [195, 201], mode: forward}, within: 900ms}

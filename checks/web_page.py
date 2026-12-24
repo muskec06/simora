@@ -324,7 +324,7 @@ async def hints(pw, chrome, port, name, case) -> list:
                     await pg.evaluate(f"showTry('run', {k})")
                     see = await pg.evaluate(f"hintsOf(code())[{k}].see")
                     await pg.click("#tryDo")
-                    await pg.wait_for_function("/Done|No answer/.test(document.querySelector('#tryText b').textContent)", timeout=30000)
+                    await pg.wait_for_function("/Done|No answer/.test(document.querySelector('#tryText b').textContent)", timeout=120000)   # the page gives up in virtual time; a busy runner needs longer
                     ok = "Done" in await pg.inner_text("#tryText b")
                     if "page" in see:
                         for _ in range(40):

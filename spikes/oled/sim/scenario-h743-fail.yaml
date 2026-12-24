@@ -1,0 +1,19 @@
+# Twin: the display answers at 0x3D, the firmware writes to 0x3C: nobody acks, must fail at step 1
+board:
+  name: nucleo-h743zi-oled
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: oled, model: ssd1306, bus: i2c1, address: 0x3D}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'OLED hello', within: 2s}
+  - expect: {display: {device: oled, powered: true, lit: {min: 30}, region: [0, 0, 128, 8]}}   # text in the first row
+  - expect: {display: {device: oled, lit: {max: 0}, region: [0, 16, 128, 48]}}           # nothing below yet
+  - expect: {uart: 'OLED ready', within: 2s}
+  - expect: {display: {device: oled, lit: {min: 60}, region: [24, 24, 80, 16]}}
+  - expect: {display: {device: oled, sha256: 3f0bbd785e9c3269911a577c952ab8f97af2588ddccf8942c9404917b8a27b3f}}   # golden picture from a report; regenerate when the driver's drawing changes

@@ -1,0 +1,17 @@
+# LCD1602 (PCF8574 backpack) at 0x27 on i2c1. Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-i2c-lcd
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: lcd, model: lcd1602, bus: i2c1, address: 0x27}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'LCD 2', within: 5s}
+  - expect: {display: {device: lcd, text: "^Hello, Simora!  \\ncount 2 "}, within: 0.5s}
+  - expect: {uart: 'LCD 3', within: 2s}
+  - expect: {display: {device: lcd, backlight: false, text: 'count 3'}, within: 0.5s}

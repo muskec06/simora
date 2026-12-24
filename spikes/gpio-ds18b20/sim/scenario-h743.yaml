@@ -1,0 +1,17 @@
+# DS18B20 on PA4 (1-Wire). Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-gpio-ds18b20
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ROM 285a1c4e00000057', within: 3s}           # the model's ROM, CRC included
+  - expect: {uart: 'DS18B20 23.50', within: 3s}
+  - set: {probe: {temperature_c: -10.0625}}
+  - expect: {uart: 'DS18B20 -10.06', within: 3s}

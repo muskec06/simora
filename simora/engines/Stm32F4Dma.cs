@@ -7,6 +7,7 @@
 //   SPI1..5  DR: TX when CR2.TXDMAEN and SR.TXE, RX when CR2.RXDMAEN and SR.RXNE
 //   USART1/2/3/6 DR: TX when CR3.DMAT and SR.TXE, RX when CR3.DMAR and SR.RXNE
 //   USART1/2/3/6, UART4/5/7/8 of the STM32F7 TDR / RDR: TX when CR3.DMAT and ISR.TXE, RX when CR3.DMAR and ISR.RXNE
+//   SPI1..5 of the STM32H7 TXDR / RXDR: TX when CFG1.TXDMAEN and SR.TXP, RX when CFG1.RXDMAEN and SR.RXP; its DMAMUX only routes, so it is not asked
 //   ADC1 DR: when CR2.DMA and SR.EOC
 // Other peripherals (memory-to-peripheral) move at once, memory-to-memory moves at once. Normal and circular
 // mode, NDTR counting down, PINC/MINC, PSIZE/MSIZE, HTIF/TCIF with their interrupts, LIFCR/HIFCR, EN cleared at
@@ -178,6 +179,12 @@ namespace Antmicro.Renode.Peripherals.DMA
         {
             foreach(var b in SpiBases)
             {
+                if(par == b + 0x20 || par == b + 0x30)   // H7: TXDR, RXDR; CFG1.TXDMAEN and SR.TXP, CFG1.RXDMAEN and SR.RXP
+                {
+                    var cfg1 = bus.ReadDoubleWord(b + 0x08);
+                    var h7sr = bus.ReadDoubleWord(b + 0x14);
+                    return toPeripheral ? (cfg1 & 1u << 15) != 0 && (h7sr & 2) != 0 : (cfg1 & 1u << 14) != 0 && (h7sr & 1) != 0;
+                }
                 if(par == b + 0x0C)
                 {
                     var cr2 = bus.ReadDoubleWord(b + 0x04);
@@ -202,6 +209,10 @@ namespace Antmicro.Renode.Peripherals.DMA
                     var isr = bus.ReadDoubleWord(b + 0x1C);
                     return toPeripheral ? (cr3 & 0x80) != 0 && (isr & 0x80) != 0 : (cr3 & 0x40) != 0 && (isr & 0x20) != 0;
                 }
+            }
+            if(par == 0x40022040)   // H7: ADC1 DR, CFGR.DMNGT one-shot or circular, ISR.EOC
+            {
+                return !toPeripheral && (bus.ReadDoubleWord(0x4002200C) & 1) != 0 && (bus.ReadDoubleWord(0x40022000) & 4) != 0;
             }
             if(par == 0x4001204C)   // ADC1 DR
             {

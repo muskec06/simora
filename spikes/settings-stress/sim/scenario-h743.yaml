@@ -1,0 +1,13 @@
+# Settings stress on nucleo_h743zi (Renode). Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo_h743zi-settings-stress
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3000', within: 55s, new: false}

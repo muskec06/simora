@@ -67,11 +67,11 @@ def wants_ble(board_id: str, files: dict) -> bool:
 
 # Boards whose CAN controller checks/feature_matrix.py has checked: QEMU's TWAI on the ESP32, S3 and C3, Renode's STMCAN, Simora's
 # FlexCAN. Others have no CAN controller (F411, F401, G071, C071, nRF52840) or none in the simulator (NO_CAN).
-CAN_PLATFORMS = {"stm32:STM32F446RE", "stm32:STM32F103C8", "stm32:STM32L476RG", "stm32:STM32L432KC", "stm32:STM32G474RE", "simora:stm32f767.repl",
+CAN_PLATFORMS = {"stm32:STM32F446RE", "stm32:STM32F103C8", "stm32:STM32L476RG", "stm32:STM32L432KC", "stm32:STM32G474RE", "simora:stm32f767.repl", "simora:stm32h743.repl",
                  "platforms/boards/mimxrt1064_evk.repl"}
 NO_CAN = {"esp32c6": "the ESP32-C6's emulator has no TWAI"}
 # CAN1 (tx, rx) of boards that Verino's can example has no pins.h for: the chip's CAN pins (Verino's AF tables) that are free on the board
-CAN_PINS = {"nucleo_l432kc": (12, 11), "nucleo_g474re": (12, 11), "nucleo_f767zi": (49, 48)}
+CAN_PINS = {"nucleo_l432kc": (12, 11), "nucleo_g474re": (12, 11), "nucleo_f767zi": (49, 48), "nucleo_h743zi": (49, 48)}
 
 
 # The Modbus slave the workbench puts on the app's RS-485 UART: Verino's modbus example's energy meter

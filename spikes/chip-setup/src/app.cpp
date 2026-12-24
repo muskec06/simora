@@ -19,6 +19,8 @@
 #include <stm32l4xx_hal.h>
 #elif defined(STM32F7)
 #include <stm32f7xx_hal.h>
+#elif defined(STM32H7)
+#include <stm32h7xx_hal.h>
 #elif defined(STM32C0)
 #include <stm32c0xx_hal.h>
 #elif defined(ESP_PLATFORM)
@@ -143,7 +145,7 @@ void restore(GPIO_TypeDef* g, unsigned pin, uint32_t was) {
 #define STM32_MORE
 #if defined(STM32F1) || defined(STM32F4)
 constexpr unsigned kTx = 9;    // console: USART1 on PA9
-#elif defined(STM32F7)
+#elif defined(STM32F7) || defined(STM32H7)
 constexpr unsigned kTx = 8;    // console: USART3 on PD8
 #define TX_PORT GPIOD
 #else

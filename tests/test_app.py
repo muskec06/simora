@@ -141,7 +141,7 @@ def test_bus_examples_get_their_pins_on_every_listed_board():
                 continue
             w = resolve_parts(b, ex["parts"])
             lines = bus_pins(b, {"src/app.cpp": app}, {pin_id(g["pin"]): g["name"] for g in w["gpio"] if not g.get("onboard")})
-            ours = ex["id"] == "can_node" and b in ("nucleo_f767zi", "nucleo_g474re")   # no CAN pins in Verino's board file
+            ours = ex["id"] == "can_node" and b in ("nucleo_f767zi", "nucleo_g474re", "nucleo_h743zi")   # no CAN pins in Verino's board file
             assert lines and all(("chosen by Simora" if ours else "Verino's") in ln for ln in lines), (ex["id"], b)
             pins_h = w["pins_h"].replace("}  // namespace pins", "\n".join(lines + ["}  // namespace pins"]))
             assert set(wants_buses(b, {"src/app.cpp": app, "include/pins.h": pins_h})) == \
@@ -379,7 +379,8 @@ def test_the_timers_of_every_stm32_board_have_their_clock():
     from simora.appboards import BOARDS
     for name, b in BOARDS.items():
         if "stm32" in b["board"].get("platform", ""):
-            assert b["board"]["systick_hz"] in (b["board"]["timer_hz"], b["board"]["timer_hz_apb2"] if "timer_hz_apb2" in b["board"] else 0), name
+            cpu = b["board"]["systick_hz"] // (2 if "stm32h7" in b["board"]["platform"] else 1)   # the H7's buses run at half the CPU clock
+            assert cpu in (b["board"]["timer_hz"], b["board"]["timer_hz_apb2"] if "timer_hz_apb2" in b["board"] else 0), name
 
 
 def test_a_wait_in_board_time_outlasts_a_slow_computer_but_not_a_stopped_clock():

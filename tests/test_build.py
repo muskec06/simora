@@ -145,6 +145,20 @@ def test_kept_firmware_stays_under_its_limit(tmp_path, monkeypatch):
     assert 1 <= len(kept) < 12 and go("a", "source 11")["cached"]
 
 
+def test_a_kept_folder_that_another_server_removes_does_not_fail_a_build(tmp_path, monkeypatch):
+    go, runs, lib = _base_pool(tmp_path, monkeypatch)
+    go("a", "one")
+    real = build.Path.iterdir
+
+    def iterdir(self):   # a listed folder is gone by the time it is looked at
+        yield from real(self)
+        if self.name == "firmware":
+            yield self / "gone"
+    monkeypatch.setattr(build.Path, "iterdir", iterdir)
+    monkeypatch.setattr(build.Path, "is_dir", lambda self, **k: True if self.name == "gone" else build.os.path.isdir(self))
+    assert go("a", "two")["ok"] and go("a", "two")["cached"]
+
+
 def test_sources_that_change_during_the_build_are_not_kept(tmp_path, monkeypatch):
     go, runs, lib = _base_pool(tmp_path, monkeypatch)
     real = build.run_logged

@@ -5,6 +5,8 @@
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x50040000       layout: "l4"   (RM0351 chapter 18, ADC1 + common registers)
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x40012400       layout: "g0"   (RM0444 chapter 15)
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x50000000       layout: "g4"   (RM0440 chapter 21: as L4 but for the internal channels, CFGR.EXTSEL at bit 5 and CFGR.ALIGN at bit 15)
+//   adc1: Analog.SimoraStm32Adc @ sysbus 0x40022000       layout: "h7"   (RM0433 chapter 25: as G4 but for 8 to 16 bits in CFGR.RES, the channel
+//       preselection PCSEL, no channel without it, DMNGT in place of DMAEN; layout "h7-3" is ADC3, the one with the internal channels)
 // Single, software-started regular conversions as STM32Cube's HAL does them, the first channel of the sequence only,
 // 12, 10, 8 or 6 bit (L4), right or left aligned. Channel voltages come from the scenario (SetChannelVoltage), the
 // internal channels are VREFINT (1.21 V) and the temperature sensor (25 C), each only while its enable bit is set.
@@ -36,7 +38,9 @@ namespace Antmicro.Renode.Peripherals.Analog
             c0 = layout == "c0";
             g0 = layout == "g0" || c0;
             g4 = layout == "g4";
-            l4 = layout == "l4" || g0 || g4;
+            h7 = layout.StartsWith("h7");
+            adc3 = layout == "h7-3";
+            l4 = layout == "l4" || g0 || g4 || h7;
             this.machine = machine;
             IRQ = new GPIO();
             DmaRequest = new GPIO();
@@ -73,12 +77,20 @@ namespace Antmicro.Renode.Peripherals.Analog
         public void Reset()
         {
             isr = ier = cr = cfgr = sr1 = cr1 = cr2 = sqr1 = sqr3 = dr = ccr = 0;
-            smpr = chselr = cfgr2 = 0;
+            smpr = chselr = cfgr2 = pcsel = 0;
             if(l4 && !g0) { cr = DeepPwd; }
             Array.Clear(volts_, 0, volts_.Length);
             int ts = c0 ? 9 : g0 ? 12 : l4 && !g4 ? 17 : 16, vref = c0 ? 10 : g0 ? 13 : g4 ? 18 : l4 ? 0 : 17;
+            if(h7)
+            {
+                if(adc3) { volts_[18] = 0.62; volts_[19] = 1.21; }   // STM32H743 datasheet: V30; VREFINT 1.216 V typical, the 1.21 V of the others here
+                isr = LdoRdy;
+            }
+            else
+            {
             volts_[ts] = 0.76;     // temperature sensor at 25 C (V25, datasheet typical)
             volts_[vref] = l4 ? 1.21 : 1.20;   // VREFINT typical (F1 datasheet 1.20 V, which Verino assumes: no factory reading)
+            }
             IRQ.Unset();
             poll.Enabled = false;
             poll.Limit = 1000;
@@ -98,6 +110,7 @@ namespace Antmicro.Renode.Peripherals.Analog
                     case 0x0C: return cfgr;
                     case 0x10: return cfgr2;
                     case 0x14: return smpr;
+                    case 0x1C: return pcsel;
                     case 0x28: return chselr;
                     case 0x30: return sqr1;
                     case 0x40: isr &= ~(Eoc | Eos); UpdateIrq(); return dr;
@@ -122,12 +135,13 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 switch(offset)
                 {
-                    case 0x00: isr &= ~value; UpdateIrq(); break;   // write 1 to clear
+                    case 0x00: isr &= ~(value & ~LdoRdy); UpdateIrq(); break;   // write 1 to clear
                     case 0x04: ier = value; UpdateIrq(); break;
                     case 0x08: WriteCrL4(value); break;
                     case 0x0C: cfgr = value; CfgDone(); break;
                     case 0x10: cfgr2 = value; CfgDone(); break;
                     case 0x14: smpr = value; CfgDone(); break;
+                    case 0x1C: pcsel = value; break;
                     case 0x28: chselr = value; CfgDone(); break;
                     case 0x30: sqr1 = value; break;
                     case 0x308: ccr = value; break;
@@ -185,7 +199,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 return 0x40000400UL;
             }
-            var sel = g0 ? (cfgr >> 6) & 7 : g4 ? (cfgr >> 5) & 31 : (cfgr >> 6) & 15;
+            var sel = g0 ? (cfgr >> 6) & 7 : g4 || h7 ? (cfgr >> 5) & 31 : (cfgr >> 6) & 15;
             if(sel == (g0 ? 3u : 4u)) { return 0x40000400UL; }
             if(sel == (g0 ? 2u : 11u)) { return 0x40000000UL; }
             return 0;
@@ -327,6 +341,20 @@ namespace Antmicro.Renode.Peripherals.Analog
                     channel++;
                 }
             }
+            if(h7)
+            {
+                var res = (cfgr >> 2) & 7;   // 16, 14, 12, 10, -, 14, 12 (low power), 8 bits; revision Y had 8 bits at 100
+                var on = !adc3 || (channel != 18 || (ccr & TsEn) != 0) && (channel != 19 || (ccr & VrefEn) != 0);
+                if((pcsel & (1u << channel)) == 0 && !(adc3 && channel >= 17))   // the internal channels have no switch there (ST's HAL sets none)
+                {
+                    this.Log(LogLevel.Warning, "channel {0} is not in PCSEL: its switch is open, the reading is 0", channel);
+                    on = false;
+                }
+                dr = Sample(channel, res < 4 ? 16 - 2 * (int)res : res == 5 ? 14 : res == 6 ? 12 : 8, false, on) << (int)(cfgr2 >> 28);
+                isr |= Eoc | Eos | EoSmp;
+                UpdateIrq();
+                return;
+            }
             var internalOn = !(channel == vref && (ccr & VrefEn) == 0) && !(channel == ts && (ccr & TsEn) == 0);
             var bits = 12 - 2 * (int)((cfgr >> 3) & 3);   // RES: 12, 10, 8, 6 bit
             dr = Sample(channel, bits, (cfgr & (1u << (g4 ? 15 : 5))) != 0, internalOn);
@@ -348,7 +376,7 @@ namespace Antmicro.Renode.Peripherals.Analog
 
         private const uint F1Adon = 1, F1Cal = 1u << 2, F1RstCal = 1u << 3, F1Align = 1u << 11, F1ExtTrig = 1u << 20, F1SwStart = 1u << 22, F1TsVrefe = 1u << 23;
         private const uint F1Eoc = 1u << 1, F1Strt = 1u << 4, F1EocIe = 1u << 5;
-        private const uint CcRdy = 1u << 13, EoCal = 1u << 11;
+        private const uint LdoRdy = 1u << 12, CcRdy = 1u << 13, EoCal = 1u << 11;
         private const uint AdRdy = 1, EoSmp = 1u << 1, Eoc = 1u << 2, Eos = 1u << 3;
         private const uint AdEn = 1, AdDis = 1u << 1, AdStart = 1u << 2, AdStop = 1u << 4, AdCal = 1u << 31, DeepPwd = 1u << 29;
         private const uint VrefEn = 1u << 22, TsEn = 1u << 23;
@@ -356,8 +384,8 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly LimitTimer poll;
         private bool running, armed;
         private uint count;
-        private readonly bool l4, g0, g4, c0;
-        private uint smpr, chselr, cfgr2;
+        private readonly bool l4, g0, g4, c0, h7, adc3;
+        private uint smpr, chselr, cfgr2, pcsel;
         private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr3, dr, ccr;
         private string pins = "";
         private readonly double[] volts_ = new double[23];

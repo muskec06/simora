@@ -119,10 +119,10 @@ jobs:
           - "pins"
           - "saved"
           - "features esp32,esp32s3,esp32c3,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk"
-          - "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,bluepill_f103c8,blackpill_f401cc,blackpill"
+          - "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill"
           - "tasks esp32,esp32c3,esp32s3,esp32c6,xiao_esp32s3"
           - "tasks nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,bluepill_f103c8,blackpill_f401cc,nrf52840_dk"
-          - "tasks nucleo_l476rg,nucleo_l432kc,nucleo_g474re,nucleo_f767zi,mimxrt1064_evk,blackpill,esp32c3-mini1"
+          - "tasks nucleo_l476rg,nucleo_l432kc,nucleo_g474re,nucleo_f767zi,nucleo_h743zi,mimxrt1064_evk,blackpill,esp32c3-mini1"
     steps:
       - uses: actions/checkout@v5
         with: {path: simora}

@@ -1,0 +1,23 @@
+# S1-03: two SPI parts on one bus (Nucleo-H743ZI, Renode; same pins as the BlackPill). Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-spi
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+    - {name: adc, model: mcp3008, bus: spi1, cs: PB0, set: {vref_v: 3.3, ch0_v: 1.65}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH id ef 40 16', within: 2s}
+  - expect: {uart: 'FLASH read vr!', within: 500ms, new: false}   # printed with the ID line
+  - expect: {spi: {device: flash, write: [0x02, 0x00, 0x10, 0x00, 0x76, 0x72, 0x21]}}
+  - expect: {uart: 'FLASH sector sum 1011840', within: 500ms, new: false}   # 4 KiB read in one transfer
+  - expect: {uart: 'ADC ch0 512 1650', within: 1s}
+  - at: 2s
+    set: {adc: {ch0_v: 3.0}}
+  - expect: {uart: 'ADC ch0 930 2997', within: 500ms}
+  - expect: {spi: {device: adc, write: [0x01, 0x80, 0x00]}}

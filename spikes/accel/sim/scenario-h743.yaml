@@ -1,0 +1,19 @@
+# S1-05: LIS3DH on I2C with its data-ready line wired to PA3 (Nucleo-H743ZI, Renode; same pins as the BlackPill). Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-accel
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: accel, model: lis3dh, bus: i2c1, address: 0x18, lines: {int1: PA3}, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'ACC ready range 4g', within: 2s}
+  - expect: {uart: 'ACC 0 0 1000 irq \d+', within: 1s}          # the data-ready interrupt woke the loop
+  - at: 2s
+    set: {accel: {x_mg: 500, z_mg: -250}}
+  - expect: {uart: 'ACC 500 0 -250 irq \d+', within: 1s}
+  - expect: {i2c: {device: accel, write: [0x22, 0x10]}}          # CTRL_REG3: I1_ZYXDA

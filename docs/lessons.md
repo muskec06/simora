@@ -765,3 +765,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   the firmware had started ("0 interrupts for 1 presses", Actions only). `Bench.wait_vt` gives up only when the time stands still.
 - Renode's PPI holds tasks back to the next synchronisation and its nRF TIMER has no SHORTS: a stream sampled through both ran wrong. NrfCount.cs has
   both, and the QDEC. The specification's table counts up when B leads, so Verino swaps PSEL.A and PSEL.B to count like the other chips.
+
+## STM32H743 on Renode (2026-12-24, 13/01 to 13/04)
+- Renode's stm32h7.repl has SPI4 only, an RCC that drops the enable bits of units it has no model for (SPI1EN reads 0), a PWR of fixed values and
+  external memories up to 0xDFFFFFFF, where Simora's helpers sit. `platform_copy()` replaces or removes them.
+- A unit registered twice (`sysbus ...; rcc RegistrationPeripheralAlias.X`) needs Renode's own RCC: the alias goes when the RCC does.
+- ST's HAL sets no PCSEL bit for the ADC's internal channels: a model that demands one makes VREFINT read 0.
+- `__HAL_PWR_VOLTAGESCALING_CONFIG` also writes SYSCFG_PWRCR: lost while SYSCFG has no clock (the clock gate showed it).
+- Two connections of one GPIO pin in a description: the second replaces the first, so WKUP1 goes into the line that is there (`pwr@0`).

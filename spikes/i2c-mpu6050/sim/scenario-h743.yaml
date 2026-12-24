@@ -1,0 +1,18 @@
+# MPU-6050 at 0x69 on i2c1. Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-i2c-mpu6050
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: imu, model: mpu6050, bus: i2c1, address: 0x69, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 100, gy_dps: 0, gz_dps: -20, temperature_c: 25}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'MPU 0 500 1000 100000 0 -20000 25.0', within: 3s}
+  - at: 4s
+    set: {imu: {az_mg: -250, gx_dps: -50}}
+  - expect: {uart: 'MPU 0 500 -250 -50000 0 -20000 25.0', within: 2s}
+  - expect: {uart: 'MPU 0 500 -250 -50000 0 -20000 25.0', within: 1s, new: false}
