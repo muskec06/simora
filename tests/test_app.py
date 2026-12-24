@@ -272,6 +272,9 @@ def test_esp32c6_session_names_the_pads_of_each_bus(tmp_path):
             check_engine("esp32c6", {"src/app.cpp": text}, resolve_parts("esp32c6", parts))
         if not parts:
             check_engine("esp32c3", {"src/app.cpp": text}, none)
+        else:   # told when the part is added, on this board only
+            assert resolve_parts("esp32c6", parts)["notes"][0].startswith("not simulated: ESP32-C6")
+            assert not any("not simulated" in n for n in resolve_parts("esp32c3", parts)["notes"])
 
 
 def test_pin_ids_of_each_chip_family():

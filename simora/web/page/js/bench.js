@@ -185,7 +185,8 @@ let wireTimer = null;
 function wireSoon() { clearTimeout(wireTimer); wireTimer = setTimeout(() => send({ t: "wire", board: bench.board.id, parts: bench.parts }), 250); }
 function wiringHtml(w) {
   const chips = w.gpio.filter(g => !MULTI.includes(g.type)).map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? (g.kind ? SIMPLE[g.kind] + " · " + g.role : "driver input") : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin || (g.via ? `${g.via.part}.${g.via.pin}` : "?"))}</span>`).join("");
-  return `<div class="wl">${chips}</div>${(w.notes || []).length ? `<details class="wns"${bench.notesOpen ? " open" : ""}><summary>${w.notes.length} wiring note${w.notes.length > 1 ? "s" : ""} for the real board</summary>${w.notes.map(n => `<div class="wn">${esc(n)}</div>`).join("")}</details>` : ""}` +
+  const off = (w.notes || []).filter(n => n.startsWith("not simulated")), notes = (w.notes || []).filter(n => !off.includes(n));   // a part this board cannot run here: always in sight
+  return `<div class="wl">${chips}</div>${off.map(n => `<div class="wn off">${esc(n)}</div>`).join("")}${notes.length ? `<details class="wns"${bench.notesOpen ? " open" : ""}><summary>${notes.length} wiring note${notes.length > 1 ? "s" : ""} for the real board</summary>${notes.map(n => `<div class="wn">${esc(n)}</div>`).join("")}</details>` : ""}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
 }
 // parts and wiring list (S3-09b): the server builds it from the same parts; the page only saves it

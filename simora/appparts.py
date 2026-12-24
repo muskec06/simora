@@ -307,6 +307,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         elif g["type"] == "_int":
             notes.append(f"{g['of']}: INTA shows port A's interrupts; call interrupt_output(true, ...) (IOCON.MIRROR) "
                          "for port B's on the same pin; read_port() or captured() clears them")
+    from .appsession import refused_parts
+    if why := refused_parts(board_id, {"bus": bus, "gpio": gpio}):
+        notes.insert(0, f"not simulated: {why}")
     return {"bus": bus, "gpio": gpio + via, "notes": notes, "pins_h": "\n".join(lines),
             "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"],
                                      [g for g in gpio + via if g["type"] not in gpioparts.MULTI])}

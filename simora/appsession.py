@@ -149,6 +149,16 @@ def _solved_bus_pins(board_id: str, wanted: list, taken: dict) -> list:
     return out
 
 
+def refused_parts(board_id: str, wiring: dict) -> str:
+    """Why this board cannot run the wired parts, "" when it can: told as soon as such a part is added, and again at a build."""
+    if BOARDS[board_id]["board"]["engine"] != "esp-emu":
+        return ""
+    fast = [p["name"] for p in wiring["bus"] if "sck" in (p.get("pins") or {})] + \
+           [g["name"] for g in wiring["gpio"] if g["type"] == "shift165"]
+    return (f"{BOARDS[board_id]['label']}: {', '.join(fast)}: an HX711 or 74HC165 is clocked faster than this board's engine "
+            "hands a pin change to a part; use another board for it") if fast else ""
+
+
 def check_engine(board_id: str, files: dict, wiring: dict):
     """Raises ValueError for what the board cannot run, before the build: a radio on the ESP32-C6 and the nRF52840,
     what Verino's nRF52 backend lacks, and on the C6 the parts that are clocked faster than esp-emulator hands a pin
@@ -168,11 +178,8 @@ def check_engine(board_id: str, files: dict, wiring: dict):
         raise ValueError(f"{label}: {'there is no Wi-Fi' if nrf or imxrt else 'Wi-Fi is not simulated'} on this board; add a W5500 or use an ESP32, S3 or C3 board")
     if nrf or imxrt:
         return
-    fast = [p["name"] for p in wiring["bus"] if "sck" in (p.get("pins") or {})] + \
-           [g["name"] for g in wiring["gpio"] if g["type"] == "shift165"]
-    if fast:
-        raise ValueError(f"{label}: {', '.join(fast)}: an HX711 or 74HC165 is clocked faster than this board's engine "
-                         "hands a pin change to a part; use another board for it")
+    if why := refused_parts(board_id, wiring):
+        raise ValueError(why)
 
 
 def session_pads(board_id: str, parts: list, gpio: list, files: dict) -> dict:
