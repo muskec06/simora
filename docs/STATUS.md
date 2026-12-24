@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-9/03-what-to-do-next](steps/phase-9/03-what-to-do-next.md)
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-9/04-starting-points](steps/phase-9/04-starting-points.md)
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-23-phase-8-phase-end.md
 
 ## Phases
@@ -27,7 +27,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-first-run-in-seconds](steps/phase-9/01-first-run-in-seconds.md) | done | 72fd9b4 |
 | [02-see-the-result](steps/phase-9/02-see-the-result.md) | done | f6e3f7a |
-| [03-what-to-do-next](steps/phase-9/03-what-to-do-next.md) | pending | |
+| [03-what-to-do-next](steps/phase-9/03-what-to-do-next.md) | done | 0aebece |
 | [04-starting-points](steps/phase-9/04-starting-points.md) | pending | |
 | [05-gate](steps/phase-9/05-gate.md) | pending | |
 
@@ -67,6 +67,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-9/03-what-to-do-next — done (0aebece)
+- What exists: simora/appexamples.py (`EXAMPLE_LIST` with `try`, `starter_try()`), page bench.js (`showTry()`, `doTry()`, `hintsOf()` by the app's first line)
+- Next step will use: `EXAMPLE_LIST` fields `group` and `about` (not on the page yet)
+- Run: `python3 checks/web_page.py hints` (HINTS="esp32c3 blackpill" picks projects)
+- Decision: a hint is the page's own messages plus the proof it worked; a text no run has shown does not go in
+- Open: expander cards still show their input bytes as sliders
+
 ### phase-9/02-see-the-result — done (f6e3f7a)
 - What exists: bench.css (`.instruments` in columns, the stage over dock and serial), `partsPlan()` in devices.js, board preview in board.js.
 - Found on the way: two `simora app` on one computer used the same `bench-<n>` folder; now `bench-<pid>-<n>`, and build.py keeps a
@@ -83,11 +90,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium first`
 - Decision: phase 9 is the first use of the workbench (T-026).
 - Open: a board nobody prepared still takes about 100 s once; the page says so only in small print (step 03).
-
-### phase-8/06-loose-ends — done (d199fc5)
-- net_time: SNTP's random wait can put its line in the slice of the line before; `new: false` (verino 259f70e). gpio-dht: the driver released
-  the line with interrupts on; fixed (verino-drivers fe449dc), 9 of 1000 reads failed, now 0.
-- What exists: 24 more F767 pairs, hc165, keypad, tca9548a and tm1637 on the L476 and F767; `keep_exti`, F7 USARTs in Stm32F4Dma.cs;
-  `models_ready` (renode.py) for servers; the driver matrix asks for the C6, L4, F7 and nRF52840 too.
-- Run: `python3 checks/driver_evidence.py matrix`
-- Full set: Actions run 51435474011, 568 pairs, 0 failed.

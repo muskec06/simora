@@ -61,3 +61,11 @@ Strict chip setup, loose ends (T-025).
 - Measured first: I2C and SPI worked with SCL, SDA, SCK or MOSI on no pin, GPIO34 could be driven; HSPI's own chip select did not work.
 - Forgiven still: I2C without pull-ups (docs/limits.md, with what is not checked).
 - Run: `bash scripts/scenarios.sh chip-setup`. Full set: Actions run 51423864077, 545 pairs, 0 failed.
+
+### phase-8/06-loose-ends — done (d199fc5)
+- net_time: SNTP's random wait can put its line in the slice of the line before; `new: false` (verino 259f70e). gpio-dht: the driver released
+  the line with interrupts on; fixed (verino-drivers fe449dc), 9 of 1000 reads failed, now 0.
+- What exists: 24 more F767 pairs, hc165, keypad, tca9548a and tm1637 on the L476 and F767; `keep_exti`, F7 USARTs in Stm32F4Dma.cs;
+  `models_ready` (renode.py) for servers; the driver matrix asks for the C6, L4, F7 and nRF52840 too.
+- Run: `python3 checks/driver_evidence.py matrix`
+- Full set: Actions run 51435474011, 568 pairs, 0 failed.
