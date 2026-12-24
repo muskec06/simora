@@ -302,3 +302,17 @@ def test_models_compile_once(tmp_path, monkeypatch):
     for _ in range(3):   # the first fails and is tried again, the second is remembered
         renode.models_ready(str(exe))
     assert len(calls) == 2
+
+
+def test_a_renode_that_ended_tells_its_own_reason(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+    from simora.engines import renode
+    monkeypatch.setattr(renode.tempfile, "gettempdir", lambda: str(tmp_path))
+    p = subprocess.Popen(["true"])
+    me = SimpleNamespace(proc=p)
+    assert renode.Renode._why_closed(me) == "Renode closed the monitor connection"
+    d = tmp_path / f"renode-{p.pid}-crash"
+    d.mkdir()
+    (d / "1").write_text("Exception has been thrown by the target of an invocation.\n   at A.B()\nInner exception:\nValue cannot be null.\n   at C.D()\n")
+    assert renode.Renode._why_closed(me) == "Renode ended: Value cannot be null."

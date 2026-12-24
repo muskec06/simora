@@ -14,6 +14,7 @@ import re
 import select
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -79,8 +80,8 @@ def spawn_renode(exe: str, stderr):
 
 
 def models_ready(exe: str) -> None:
-    """compile_models once per Renode and set of models, for servers whose sessions may start at the same time: the first caller
-    compiles, the others wait. A stamp in Simora's cache remembers it, so later starts cost nothing."""
+    """compile_models once per Renode and set of models: two Renodes that store the same new model at once end with "being used by
+    another process". The first caller compiles, the others wait. A stamp in Simora's cache remembers it, so later starts cost nothing."""
     digest = hashlib.sha256(f"{Path(exe).resolve()} {Path(exe).stat().st_mtime_ns}".encode())
     for p in sorted(Path(__file__).parent.glob("*.cs")):
         digest.update(p.read_bytes())
@@ -552,7 +553,7 @@ class Renode:
         if self.pipe:
             self.log = open(log_path, "w")
             warm = POOL.take(exe) if POOL else None
-            if POOL and warm is None:
+            if warm is None:   # one-off runs too: several may start at the same time (a matrix, two terminals)
                 models_ready(exe)
             if warm:   # a Renode already started and at its first prompt (live sessions, S3-02)
                 self.proc = warm
@@ -624,6 +625,17 @@ class Renode:
         else:
             self.sock.sendall(data)
 
+    def _why_closed(self) -> str:
+        """Renode leaves the exception that ended it in <temp>/renode-<pid>-crash/."""
+        try:
+            self.proc.wait(timeout=2)
+            f = max((Path(tempfile.gettempdir()) / f"renode-{self.proc.pid}-crash").iterdir(), key=lambda p: p.stat().st_mtime)
+            lines = [x.strip() for x in f.read_text(errors="replace").splitlines()]
+            told = [x for x in lines if x and not x.startswith(("at ", "---", "Exception has been thrown", "Inner exception"))]
+            return f"Renode ended: {told[0][:300]}"
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+            return "Renode closed the monitor connection"
+
     def _recv(self):
         """Bytes from the monitor, b"" when none came within 0.2 s; EngineError when it closed."""
         if self.pipe:
@@ -632,14 +644,14 @@ class Renode:
                 return b""
             data = self.proc.stdout.read(65536)
             if data == b"":
-                raise EngineError("Renode closed the monitor connection")
+                raise EngineError(self._why_closed())
             return data or b""
         try:
             data = self.sock.recv(65536)
         except socket.timeout:
             return b""
         if not data:
-            raise EngineError("Renode closed the monitor connection")
+            raise EngineError(self._why_closed())
         return data
 
     def _negotiate(self):

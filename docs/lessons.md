@@ -737,3 +737,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - On the nRF52840 an open-drain line is released by direction too: the watcher takes a TM1637's lines from PinParts.cs there.
 - The first PlatformIO build of a chip installs its packages; three such builds at once on a new machine broke each other (Actions, and any new
   user with two sessions). BuildPool runs them one at a time until the first has succeeded.
+- "Renode closed the monitor connection" at random: two Renodes stored the same newly compiled model at once and one ended with "being used by
+  another process". Every start compiles the models first, under a lock (`models_ready`); a Renode that ends now tells its exception, taken
+  from /tmp/renode-<pid>-crash.
