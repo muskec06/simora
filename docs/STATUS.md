@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
-| [02-workbench](steps/phase-17/02-workbench.md) | done | HASH |
+| [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
 | [03-examples](steps/phase-17/03-examples.md) | pending |  |
 | [04-gate](steps/phase-17/04-gate.md) | pending |  |
 
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-17/02-workbench — done (HASH)
+### phase-17/02-workbench — done (2f5dfc9)
 - What exists: simora/livepower.py (`LivePower.cut_power()`, `world(key, how, *args)`, `stress(window)`), buttons "power" and "Try failures" (session.js
   `showStress`), tools `power_cycle` and `try_failures`, evaluation check `stress: pass` and task robust-station; stress also leaves each part out at power-up.
 - Rule: an input from outside the board goes to the engine through `world()`, else a power cut loses it.
