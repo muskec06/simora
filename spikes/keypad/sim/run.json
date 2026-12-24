@@ -1,6 +1,6 @@
 {
  "board": "esp32",
- "also": ["esp32c3", "esp32c6", "blackpill", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "nucleo_g474re", "nucleo_c071rb", "nucleo_l476rg", "nucleo_f767zi"],
+ "also": ["esp32c3", "esp32c6", "blackpill", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "nucleo_g474re", "nucleo_c071rb", "nucleo_l476rg", "nucleo_f767zi", "nucleo_h743zi"],
  "app_file": "spikes/keypad/src/app.cpp",
  "parts": [{"name": "pad", "type": "keypad"}],
  "actions": [{"wait": 1},
