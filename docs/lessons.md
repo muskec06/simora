@@ -753,3 +753,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   the timer by number and only the one in alternate function mode counts.
 - A wait in board time must not end on real time: the first Renode of a computer compiles models for a minute, and a button was pressed before
   the firmware had started ("0 interrupts for 1 presses", Actions only). `Bench.wait_vt` gives up only when the time stands still.
+- Renode's PPI holds tasks back to the next synchronisation and its nRF TIMER has no SHORTS: a stream sampled through both ran wrong. NrfCount.cs has
+  both, and the QDEC. The specification's table counts up when B leads, so Verino swaps PSEL.A and PSEL.B to count like the other chips.

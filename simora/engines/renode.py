@@ -27,6 +27,7 @@ IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
 NRF_SERIAL = Path(__file__).with_name("NrfSerial.cs")
 NRF_UART = Path(__file__).with_name("NrfUart.cs")
 NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
+NRF_COUNT = Path(__file__).with_name("NrfCount.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
 CLOCK_GATE = Path(__file__).resolve().parent / "ClockGate.cs"
@@ -341,6 +342,7 @@ class Renode:
             self._include(NRF_SERIAL)
             self._include(NRF_UART)
             self._include(NRF_ANALOG)
+            self._include(NRF_COUNT)
             self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
@@ -1060,6 +1062,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = re.sub(r"(?m)^sysbus:\n\s+init:\n(?:[ \t]+\S.*\n)*", "", text)
         # Simora's serial units (UART, I2C and SPI, with and without DMA), POWER with CLOCK, flash controller, FICR and UICR
         text = re.sub(r"(?m)^(uart[01]|twi[01]|spi2|clock): .*\n(?:[ \t]+\S.*\n)*", "", text)
+        text = text.replace("Miscellaneous.NRF52840_PPI @", "Miscellaneous.SimoraNrfPpi @").replace("Timers.NRF52840_Timer @", "Timers.SimoraNrfTimer @")
         text += NRF52840_UNITS
         text = re.sub(r"(?m)^(nvic: .*\n)(?!\s+systickFrequency)", r"\g<1>    systickFrequency: 64000000\n", text)   # the CPU clock
     if name == "stm32f103.repl":
@@ -1103,6 +1106,7 @@ NRF52840_UNITS = "\n" + "".join(
     "uart0: UART.SimoraNrfUart @ sysbus 0x40002000\n    -> nvic@2\n\n"
     "uart1: UART.SimoraNrfUart @ sysbus 0x40028000\n    plain: false\n    -> nvic@40\n\n"
     "adc1: Analog.SimoraNrfSaadc @ sysbus 0x40007000\n    -> nvic@7\n\n"
+    "qdec: Timers.SimoraNrfQdec @ sysbus 0x40012000\n    port0: gpio0\n    port1: gpio1\n    -> nvic@18\n\n"
     + "".join(f"pwm{n}: Timers.SimoraNrfPwm @ sysbus {at:#x}\n    -> nvic@{irq}\n\n"
               for n, at, irq in ((0, 0x4001C000, 28), (1, 0x40021000, 33), (2, 0x40022000, 34), (3, 0x4002D000, 45))) +
     "clock: Miscellaneous.SimoraNrfPower @ sysbus 0x40000000\n    -> nvic@0\n\n"

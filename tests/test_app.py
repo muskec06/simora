@@ -336,10 +336,10 @@ def test_nrf52840_session(tmp_path):
     assert not check(f)[2]
     check_engine("nrf52840_dk", {"src/app.cpp": "vr::net::x"}, w)   # a W5500 carries the network
     none = resolve_parts("nrf52840_dk", [])
-    for text, why in (("vr::net::x", "no Wi-Fi"), ("vr::ble::x", "BLE"), ("vr::Counter c{4};", "Counter"),
-                      ("vr::AnalogStream s;", "AnalogStream")):
+    for text, why in (("vr::net::x", "no Wi-Fi"), ("vr::ble::x", "BLE")):
         with pytest.raises(ValueError, match=why):
             check_engine("nrf52840_dk", {"src/app.cpp": text}, none)
+    check_engine("nrf52840_dk", {"src/app.cpp": "vr::Counter c{4}; vr::AnalogStream s{3, 1000};"}, none)
     with pytest.raises(ValueError, match="console"):
         resolve_parts("nrf52840_dk", [{"name": "lamp", "type": "led", "pin": "P0.06"}])
 

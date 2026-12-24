@@ -175,7 +175,7 @@ def refused_parts(board_id: str, wiring: dict) -> str:
 def check_engine(board_id: str, files: dict, wiring: dict):
     """Raises ValueError for what the board cannot run, before the build: sleep on the ESP32-S3 and the ESP32's ADC DMA (the
     firmware would hang without a word), a radio on the ESP32-C6 and the nRF52840,
-    what Verino's nRF52 backend lacks, and on the C6 the parts that are clocked faster than esp-emulator hands a pin
+    and on the C6 the parts that are clocked faster than esp-emulator hands a pin
     change to a part (docs/limits.md)."""
     engine = BOARDS[board_id]["board"]["engine"]
     nrf, imxrt = BOARDS[board_id]["env"].startswith("nrf52"), BOARDS[board_id]["env"].startswith("mimxrt")
@@ -188,9 +188,6 @@ def check_engine(board_id: str, files: dict, wiring: dict):
     if engine != "esp-emu" and not nrf and not imxrt:
         return
     from .check import ETHERNET_MODELS
-    if nrf and (m := re.search(r"\bvr::(Counter|Encoder|AnalogStream)\b", app)):
-        raise ValueError(f"{label}: vr::{m.group(1)} is not in Verino's nRF52 backend yet; use pin interrupts (vr::Pin::on_falling) "
-                         "or vr::AnalogIn, or another board")
     if "vr::ble::" in app:
         raise ValueError(f"{label}: BLE is not simulated on this board; the ESP32, S3 and C3 boards have it")
     if "vr::net::" in app and not any(p.get("model") in ETHERNET_MODELS for p in wiring["bus"]):
