@@ -33,7 +33,7 @@ from .appsession import SAFE_PATH, write_project, web_assets, wants_network, wan
 from .bench import Bench  # noqa: F401 (public names of this module)
 
 
-async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: list, model_factory=None):
+async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: list, model_factory=None, warmer=None):
     import websockets
     from .agent import Agent, default_model
     if limits.active >= limits.max_sessions:
@@ -81,6 +81,8 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
             if m.get("t") == "build_run":
                 spawn(build_run(m))
             elif m.get("t") == "wire":
+                if warmer and m.get("board") in BOARDS:
+                    warmer.want(m["board"])
                 try:
                     put(dict(resolve_parts(m.get("board"), m.get("parts") or []), t="wiring", board=m.get("board")))
                 except (ValueError, KeyError) as ex:
@@ -211,6 +213,33 @@ def clear_old(root: Path):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class Warmer:
+    """Builds the starter project of the board that the page shows while the user still reads and edits: the framework and the libraries are
+    then compiled when they press Build & run. One board at a time, the newest one next, after it has stayed for `settle` seconds."""
+
+    def __init__(self, pool: BuildPool, build=None, settle: float = 3.0):
+        from .build import warm
+        self.build = build or (lambda board: warm([board], pool=pool, say=lambda s: None))
+        self.settle, self.board, self.done, self.cond = settle, None, set(), threading.Condition()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def want(self, board: str) -> None:
+        with self.cond:
+            if board != self.board:
+                self.board = board
+                self.cond.notify()
+
+    def _run(self):
+        while True:
+            with self.cond:
+                self.cond.wait_for(lambda: self.board and self.board not in self.done)
+                board = self.board
+                if self.cond.wait_for(lambda: self.board != board, self.settle):
+                    continue   # another board meanwhile
+            self.done.add(board)
+            self.build(board)
+
+
 def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = None, slots: int = 2, warm: bool = False):
     import websockets
     from .engines import renode
@@ -221,13 +250,13 @@ def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = 
     if os.environ.get("SIMORA_POOL", "1") != "0":
         renode.POOL = renode.RenodePool(renode.default_exe(), size=1)
 
+    warmer = None
     if warm:   # nobody has run this build of the libraries yet: the first visitor should not wait for them
-        from .appboards import BOARDS
-        from .build import warm as warm_boards
-        threading.Thread(target=warm_boards, args=([next(iter(BOARDS))],), kwargs={"pool": pool, "say": lambda s: None}, daemon=True).start()
+        warmer = Warmer(pool)
+        warmer.want(next(iter(BOARDS)))
 
     async def main():
-        async with websockets.serve(lambda ws: _workbench(ws, root, pool, limits, counter), "127.0.0.1", port,
+        async with websockets.serve(lambda ws: _workbench(ws, root, pool, limits, counter, warmer=warmer), "127.0.0.1", port,
                                     process_request=_page, max_size=4 * 1024 * 1024):
             print(f"Simora workbench: open http://127.0.0.1:{port}/", flush=True)
             await asyncio.Future()

@@ -329,7 +329,7 @@ function openDrawer(on) {   // the side panel: docked on wide screens, over the 
 }
 const sideFloats = () => matchMedia("(max-width: 1180px)").matches;
 function buildLog(html) { $("buildlog").innerHTML = html; }
-const STEP = { prepare: "preparing", compile: "compiling", link: "linking" };
+const STEP = { wait: "waiting for another build of this board", prepare: "preparing", compile: "compiling", link: "linking" };
 function buildProgress() {   // the server sends steps and counts; the seconds run here
   const b = bench.run; if (!b || !bench.building) return;
   const n = b.compiled ? ` · ${b.compiled} files` : "", s = Math.round((performance.now() - b.t0) / 1000);

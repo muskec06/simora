@@ -779,3 +779,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `vPortSetupTimerInterrupt` is weak: an empty one keeps the backend's tick, so `micros()` does not jump when the scheduler starts.
 - A critical section before the scheduler runs leaves interrupts off (uxCriticalNesting starts at 0xaaaaaaaa): objects begin inside the app's task.
 - After STOP `xTaskCatchUpTicks()` moves the kernel's time on; without it tasks sleep the STOP time again.
+
+## Build times of the ESP boards (2026-12-24, 15/02)
+- ESP-IDF's `MINIMAL_BUILD` with only the components that Verino needs takes 974 files instead of 1079 (C3) and no measurable time off, and an app could
+  no longer include the rest: not used. Wi-Fi, lwIP and mbedTLS come in through each other.
+- ESP-IDF reads `SDKCONFIG_DEFAULTS` only while there is no `sdkconfig.<env>`: `sync()` removes the generated file when the defaults change.
+- Two first builds of one board side by side compile the framework twice at half the speed; the second one waits for the first (`_slot`).

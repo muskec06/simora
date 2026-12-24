@@ -30,7 +30,7 @@ def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True
     files["include/pins.h"] = wiring["pins_h"].replace("}  // namespace pins", "\n".join(extra + ["}  // namespace pins"]), 1) \
         if extra else wiring["pins_h"]
     return {"files": files, "net": net, "ble": ble, "buses": wants_buses(board_id, files),
-            "env": BOARDS[board_id]["env"] + ("_net" if net else "_ble" if ble else "")}
+            "env": BOARDS[board_id]["env"] + ("_ble" if ble else "")}
 
 
 class Bench:

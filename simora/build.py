@@ -94,6 +94,10 @@ def sync(project: Path, slot: Path, base: Path | None = None) -> dict:
         dst.write_bytes(data)
         shutil.copymode(p, dst)
         written += 1
+        if base is not None and rel.startswith(("sdkconfig.", "platformio.ini")):   # ESP-IDF reads the defaults only when it has no sdkconfig yet
+            for old in slot.glob("sdkconfig.*"):
+                if old.name not in src:
+                    old.unlink()
     for rel in set(have) - set(src):
         (slot / rel).unlink()
         removed += 1
@@ -102,6 +106,11 @@ def sync(project: Path, slot: Path, base: Path | None = None) -> dict:
 
 
 ERROR_RX = re.compile(r"(error:|fatal error:|undefined reference to|multiple definition of)")
+
+
+# The build folder of an object was not there yet when its compiler started: seen now and then on a busy machine (cause unknown), and a second
+# run always passed. No fault of the user's code, so no error of theirs.
+LOST_FOLDER = re.compile(r"(?:can't create|error: opening dependency file) \S+: No such file or directory")
 
 
 def compiler_errors(log: str, limit: int = 12) -> list:
@@ -255,9 +264,10 @@ class BuildPool:
                 out.append(self.build(project, env, slot_index=k, base=base))
         return out
 
-    def _slot(self, env: str, project_id: str, only: int | None = None, libs: str = ""):
+    def _slot(self, env: str, project_id: str, only: int | None = None, libs: str = "", waiting=None):
         """Locks and returns a free slot directory for env: one with today's libraries before one that would compile
-        them all again, and among those the one that built project_id last."""
+        them all again, and among those the one that built project_id last. While another build fills the first slot, a
+        second one would compile the same framework at half the speed: wait for it, `waiting()` is called once."""
         cands = [self.root / f"{env}-{k}" for k in (range(self.slots) if only is None else [only])]
         for d in cands:
             d.mkdir(parents=True, exist_ok=True)
@@ -268,15 +278,30 @@ class BuildPool:
         cands.sort(key=lambda d: (note(d, ".simora-libs") != libs, note(d, ".simora-project") != project_id,
                                   not (d / ".pio" / "build" / env).exists(),
                                   (d / ".simora-used").stat().st_mtime if (d / ".simora-used").exists() else 0))
-        deadline = time.time() + 600
+        t0, deadline = time.time(), time.time() + 600
+
+        def cold(d):
+            return not (d / ".pio" / "build" / env / "firmware.elf").exists()
         while True:
+            taken, free = [], []   # slots that other builds have locked, and the rest (locked here now)
             for d in cands:
                 fd = os.open(d / ".simora-lock", os.O_CREAT | os.O_RDWR)
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    return d, fd
                 except BlockingIOError:
                     os.close(fd)
+                    taken.append(d)
+                else:
+                    free.append((d, fd))
+            free.sort(key=lambda f: cold(f[0]))
+            wait = free and taken and cold(free[0][0]) and time.time() - t0 < (300 if all(map(cold, taken)) else 15)
+            for _, fd in free[0 if wait else 1:]:
+                os.close(fd)   # and the lock with it
+            if free and not wait:
+                return free[0]
+            if wait and waiting:
+                waiting()
+                waiting = None
             if time.time() > deadline:
                 raise TimeoutError(f"no free build slot for {env}")
             time.sleep(0.5)
@@ -291,7 +316,12 @@ class BuildPool:
         kept = self._kept(project, env, base, libs)
         kept.parent.mkdir(exist_ok=True)
         with open(kept.parent / f"{env}.lock-{kept.name[-4:]}", "w") as lock:   # the same project at the same time: built once (another waits by chance, 1 in 65536)
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if progress:
+                    progress("wait", 0, True)
+                fcntl.flock(lock, fcntl.LOCK_EX)
             if (result := self._take(kept, out, t0)) is None:
                 result = self._build(project, project_id, env, out, timeout, slot_index, base, progress, libs)
                 if result["ok"] and self._kept(project, env, base, library_key(base)) == kept:   # not changed under the build
@@ -313,7 +343,7 @@ class BuildPool:
             yield
 
     def _build(self, project: Path, project_id: str, env: str, out, timeout, slot_index, base, progress, libs: str) -> dict:
-        slot, fd = self._slot(env, project_id, slot_index, libs)
+        slot, fd = self._slot(env, project_id, slot_index, libs, progress and (lambda: progress("wait", 0, True)))
         t0 = time.time()
         try:
             synced = sync(project, slot, base)
@@ -322,8 +352,11 @@ class BuildPool:
             build_dir = slot / ".pio" / "build" / env
             first = not (build_dir / "firmware.elf").exists()   # the framework too: minutes instead of seconds
             with self._installs_alone(env, first):
-                code, log = run_logged(["pio", "run", "-e", env], slot, timeout,
-                                       progress and (lambda step, n: progress(step, n, first)))
+                for _ in range(2):
+                    code, log = run_logged(["pio", "run", "-e", env], slot, timeout,
+                                           progress and (lambda step, n: progress(step, n, first)))
+                    if code == 0 or not LOST_FOLDER.search(log):
+                        break
             result = {"ok": code == 0, "env": env, "slot": str(slot), "seconds": round(time.time() - t0, 1),
                       "synced": synced, "size": [m.group(0) for m in SIZE.finditer(log)],
                       "compiled": log.count("Compiling "), "log_tail": log.strip().splitlines()[-15:],

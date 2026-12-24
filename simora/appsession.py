@@ -51,8 +51,8 @@ def web_assets(project: Path):
 
 
 def wants_network(board_id: str, files: dict, parts: list) -> bool:
-    """An app that uses vr::net on an ESP board without a W5500: QEMU's Ethernet stands in for Wi-Fi, so the
-    build takes the <env>_net variant (sdkconfig.net) and the session gets QEMU's NAT and the broker."""
+    """An app that uses vr::net on an ESP board without a W5500: QEMU's Ethernet stands in for Wi-Fi, and the
+    session gets QEMU's NAT and the broker (its driver is in every build of these boards: sdkconfig.net)."""
     from .check import ETHERNET_MODELS
     app = (files or {}).get("src/app.cpp", "")
     return (BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::net::" in app

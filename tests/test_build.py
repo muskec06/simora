@@ -205,4 +205,58 @@ def test_first_builds_run_one_at_a_time_until_one_has_installed_the_tools(tmp_pa
         return most[0]
     assert two("a", "b") == 1
     most[1] = 2
+    for k in (0, 1):   # both slots have been built: no build waits for another one's framework
+        elf = tmp_path / "root" / f"x-{k}" / ".pio" / "build" / "x" / "firmware.elf"
+        elf.parent.mkdir(parents=True, exist_ok=True)
+        elf.write_text("")
     assert two("c", "d") == 2   # the tools are there: side by side again
+
+
+def test_a_build_waits_for_the_first_one_of_its_board(tmp_path, monkeypatch):
+    """Two cold builds side by side compile the framework twice; the second one takes the slot of the first instead, and says that it waits."""
+    import threading
+    go, runs, _ = _base_pool(tmp_path, monkeypatch)
+    inner, started, end = build.run_logged, threading.Event(), threading.Event()
+
+    def slow(*a, **k):
+        started.set()
+        end.wait(10)
+        return inner(*a, **k)
+    monkeypatch.setattr(build, "run_logged", slow)
+    first = threading.Thread(target=go, args=("a", "one"))
+    first.start()
+    started.wait(10)
+    steps = []
+    threading.Timer(1.2, end.set).start()
+    (tmp_path / "b" / "src").mkdir(parents=True)
+    (tmp_path / "b" / "src" / "app.cpp").write_text("two")
+    pool = build.BuildPool(tmp_path / "root", 2)
+    r = pool.build(tmp_path / "b", "x", tmp_path / "b" / "out", base=tmp_path / "base", progress=lambda step, n, cold: steps.append(step))
+    first.join()
+    assert r["ok"] and runs == ["x-0", "x-0"] and steps == ["wait"]
+
+
+def test_a_lost_object_folder_is_built_once_more(tmp_path, monkeypatch):
+    go, runs, _ = _base_pool(tmp_path, monkeypatch)
+    inner, logs = build.run_logged, ["Fatal error: can't create .pio/build/x/a.o: No such file or directory\n", ""]
+
+    def lost(*a, **k):
+        code, log = inner(*a, **k)
+        return (1, logs.pop(0)) if logs[0] else (code, log)
+    monkeypatch.setattr(build, "run_logged", lost)
+    assert go("a", "one")["ok"] and len(runs) == 2
+    assert not go("b", "bad")["ok"] and len(runs) == 3   # the user's own error: once
+
+
+def test_new_defaults_replace_the_generated_sdkconfig(tmp_path):
+    base, proj, slot = tmp_path / "base", tmp_path / "p", tmp_path / "slot"
+    for p, text in ((base / "sdkconfig.defaults", "A=1"), (base / "platformio.ini", "[env:x]"), (proj / "src" / "app.cpp", "1")):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    build.sync(proj, slot, base)
+    (slot / "sdkconfig.x").write_text("made by ESP-IDF")
+    build.sync(proj, slot, base)
+    assert (slot / "sdkconfig.x").exists()
+    (base / "sdkconfig.defaults").write_text("A=2")
+    build.sync(proj, slot, base)
+    assert not (slot / "sdkconfig.x").exists() and (slot / "sdkconfig.defaults").read_text() == "A=2"

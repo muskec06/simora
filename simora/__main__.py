@@ -70,7 +70,7 @@ def main(argv=None) -> int:
     wb.add_argument("--port", type=int, default=8765)
     wb.add_argument("--max-sessions", type=int, default=4)
     wb.add_argument("--slots", type=int, default=2, help="build slots per board (default 2)")
-    wb.add_argument("--no-warm", action="store_true", help="do not build the first board's starter project in the background at start")
+    wb.add_argument("--no-warm", action="store_true", help="do not build the shown board's starter project in the background")
     wm = sub.add_parser("warm", help="build the workbench's starter projects ahead, so that a first Build & run takes seconds")
     wm.add_argument("boards", nargs="*", help="workbench board ids, or all (default: the board the page opens with)")
     wm.add_argument("--examples", action="store_true", help="the boards' example projects too")

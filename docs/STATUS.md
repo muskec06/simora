@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-14/03-gate](steps/phase-14/03-gate.md) waits for its Actions run (51577687848); meanwhile [phase-15/01-measure](steps/phase-15/01-measure.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-14/03-gate](steps/phase-14/03-gate.md) waits for its Actions run (51577687848); then [phase-15/03-gate](steps/phase-15/03-gate.md)
+**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-13-phase-end.md
 
 ## Phases
@@ -40,8 +40,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-measure](steps/phase-15/01-measure.md) | pending |  |
-| [02-cut](steps/phase-15/02-cut.md) | pending |  |
+| [01-measure](steps/phase-15/01-measure.md) | done | HASH |
+| [02-cut](steps/phase-15/02-cut.md) | done | HASH |
 | [03-gate](steps/phase-15/03-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -80,6 +80,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-15/01-measure and 02-cut — done (HASH)
+- What exists: checks/first_run.py → docs/speed.md; `Warmer` (app.py) builds the shown board ahead; `BuildPool._slot` waits for a board's first build.
+- Measured: first build 4 to 10 s (STM32, nRF, RT), 69 to 73 s (ESP-IDF, 1100 files); after 18 s on the page the first click takes 0 s (H743).
+- First Wi-Fi project 7 to 9 s: the `<env>_net` builds are gone, before that each was another full build. A lost object folder is built once more.
+- Next step will use: nothing new. Run: `python3 checks/first_run.py --boards esp32c3`
+
 ### phase-14/02b-counters-c3 and phase-13/05-gate — done (2333f30)
 - What exists: Verino a572a36 (soft_counter.h: vr::Counter and vr::Encoder on the ESP32-C3 by interrupts, 4 and 2 at most); `pin_matrix.py --read`.
 - Full run 51569371622 green: docs/pins.md and docs/parts.md are from it, with the Nucleo-H743ZI.
@@ -91,9 +97,3 @@ States: pending · partial · done · skipped · deferred
 - Found by the kernel's own checks: GPIO and timer interrupts of the RT1064 ran at priority 0 (Verino, fixed); Renode gives the nRF52840 8 priority bits, it has 3.
 - Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md` with the logs of a full run.
 - Run: `python3 checks/example_try.py --examples two_tasks --boards nrf52840_dk`
-
-### phase-14/01-rtos-stm32 — done (6d2534f)
-- What exists: Verino cd40aae (src/third_party/freertos, rtos_kernel.h, `uses_rtos()` in verino_pre.py), examples/rtos on 8 STM32 boards, spikes/rtos-load.
-- Next step will use: `run_as_task()` and `BusLock` as in stm32cube.cpp; FreeRTOSConfig.h takes `VR_NVIC_PRIO_BITS` (3 on the nRF52840).
-- Found: feature_matrix.py took a build that failed without a compiler error for a refusal; it is a failure now and shows the log.
-- Run: `bash $PWD/scripts/scenarios.sh rtos-load rtos`

@@ -441,3 +441,24 @@ def test_a_fan_and_an_encoder_get_pins_that_count_in_hardware():
         assert not any("no hardware counter" in n for n in r["notes"])
     r = resolve_parts("esp32c3", [{"name": "fan", "type": "fan4"}])   # the C3 counts by interrupts (Verino's soft_counter.h): any pin, nothing to say
     assert "tach" in next(p for p in r["gpio"] if p["name"] == "fan")["pins"] and not any("no hardware counter" in n for n in r["notes"])
+
+
+def test_the_shown_board_is_built_ahead():
+    """The newest board that stays on the page, once; boards passed on the way are left out."""
+    import time
+    from simora.app import Warmer
+    built = []
+    w = Warmer(None, build=built.append, settle=0.3)
+
+    def wait(n):
+        end = time.monotonic() + 10
+        while len(built) < n and time.monotonic() < end:
+            time.sleep(0.01)
+    for b in ("esp32", "blackpill", "esp32c3"):
+        w.want(b)
+    wait(1)
+    w.want("blackpill")
+    wait(2)
+    w.want("esp32c3")
+    time.sleep(0.8)
+    assert built == ["esp32c3", "blackpill"]
