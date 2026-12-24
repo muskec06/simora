@@ -306,12 +306,12 @@ class Renode:
                 self.adc, self.family = True, "f7"   # the same ADC block (RM0410 chapter 15), put in by platform_copy
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC, STM32_I2C),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
-                       "c0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
+                       "c0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "f1": (STM32F1_RCC, STM32F1_AFIO, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "g4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
-                       "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC)}[family]:
-                if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
+                       "f7": (STM32F4_DMA, STM32_IWDG, STM32_I2C_V2, STM32F4_ADC, STM32_FLASH)}[family]:
+                if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated or (family, cs) == ("f7", STM32_FLASH):   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             self._include(STM32_TIMER)   # timers with encoder and external clock modes
@@ -1022,6 +1022,8 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = text.replace("GPIOPort.IMXRT_GPIO @", "GPIOPort.SimoraImxrtGpio @")
     if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
+        text = text.replace("flash_regs: Memory.MappedMemory @ sysbus 0x40023C00\n    size: 0x400\n",
+                            "flash_regs: Miscellaneous.SimoraStm32Flash @ sysbus 0x40023C00\n    layout: \"f7\"\n")
         text += ("\nadc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n    DmaRequest -> dma1@100 | dma2@100\n"
                  f"    TimerHz: {int(board.get('timer_hz') or 108000000)}\n"
                  "\niwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n"   # RM0410: LSI 32 kHz, CSR as on the F4

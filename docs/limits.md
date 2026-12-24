@@ -29,7 +29,7 @@ result looks wrong; not at session start.
   strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
   FlexPWM, FlexCAN, ADC, GPIO) work without; the root clocks are assumed, not derived from the clock tree.
-- STM32C0: no RTC, USB or `vr::sleep`; the Nucleo-C071RB has no morpho map on the workbench.
+- STM32 RTC v3 (G0, G4, C0): alarm A without its date, no alarm B, time stamp or tamper. STM32C0: no USB; the Nucleo-C071RB has no morpho map on the workbench.
 - STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE), no FDCAN, no high-resolution timer, DAC, comparator or op-amp; no `vr::sleep`
   in Verino yet. The workbench board has no Modbus or modem example yet.
 - Keypads model no bounce or ghosting; the multiplexed display does not judge flicker (it reports the refresh

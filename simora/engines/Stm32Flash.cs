@@ -4,7 +4,7 @@
 // cannot erase their pages, so vr::Settings had nowhere to keep values. renode.py loads this file with
 // `include @Stm32Flash.cs` and the generated platform has
 //   flash_controller: Miscellaneous.SimoraStm32Flash @ sysbus 0x40022000
-//       layout: "f1" | "new" (G0, L4), pageSize: 0x400 | 0x800, flashBase: 0x08000000, bank2Base: 0x08080000 (L4 dual bank), pnbBits: 8 (L4)
+//       layout: "f1" | "f7" (sectors, its own map) | "new" (G0, L4), pageSize: 0x400 | 0x800, flashBase: 0x08000000, bank2Base: 0x08080000 (L4 dual bank), pnbBits: 8 (L4)
 //
 // What it does: the key sequence unlocks CR (LOCK), CR.LOCK set again locks it; STRT with PER erases one page
 // (F1: the page that AR holds; G0/L4: PNB, and BKER for bank 2) by writing 0xFF over it through the bus, then
@@ -12,6 +12,7 @@
 // flash memory, which stay writable here: the model does not check that a half-word or double-word was erased.
 // ACR and the other registers keep what is written (the HAL reads LATENCY back); OPTR and OBR read reset values.
 // Not modelled: option-byte programming, mass erase, interrupts, write protection, the F1 prefetch status.
+using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
 
@@ -24,6 +25,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.machine = machine;
             f1 = layout == "f1";
+            f7 = layout == "f7";
             this.pageSize = pageSize;
             this.flashBase = flashBase;
             this.bank2Base = bank2Base;
@@ -43,6 +45,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 regs[Acr / 4] = 0x30;
                 regs[0x1C / 4] = 0x03FFFFFC;                   // OBR: no read protection
                 regs[0x20 / 4] = 0xFFFFFFFF;                   // WRPR
+            }
+            else if(f7)
+            {
+                regs[0x14 / 4] = 0xFFFFAAFD;                   // OPTCR: nDBANK (one bank), no protection
+                regs[0x18 / 4] = 0x00400080;                   // OPTCR1: boot addresses
             }
             else
             {
@@ -76,7 +83,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             else if(offset == Sr)
             {
-                regs[Sr / 4] &= ~(value & (f1 ? 0x34u : 0x0000C3FBu));   // flags clear by writing 1; BSY stays 0
+                regs[Sr / 4] &= ~(value & (f1 ? 0x34u : f7 ? 0xF3u : 0x0000C3FBu));   // flags clear by writing 1; BSY stays 0
             }
             else if(offset == Cr)
             {
@@ -132,6 +139,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void ErasePage(uint cr)
         {
             ulong addr;
+            if(f7)   // RM0410, one bank: sectors of 4 x 32 KB, 128 KB, then 256 KB
+            {
+                uint snb = (cr >> 3) & 0xF;
+                addr = flashBase + (snb < 5 ? snb * 0x8000u : (snb - 4) * 0x40000u);
+                Fill(addr, snb < 4 ? 0x8000u : snb == 4 ? 0x20000u : 0x40000u);
+                return;
+            }
             if(f1)
             {
                 addr = regs[0x14 / 4];
@@ -142,16 +156,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 bool bank2 = (cr & (1u << 11)) != 0 && bank2Base != 0;
                 addr = (bank2 ? bank2Base : flashBase) + (ulong)pnb * pageSize;
             }
-            addr &= ~(ulong)(pageSize - 1);
-            var bus = machine.SystemBus;
-            for(uint o = 0; o < pageSize; o += 4)
-            {
-                bus.WriteDoubleWord(addr + o, 0xFFFFFFFF);
-            }
+            Fill(addr & ~(ulong)(pageSize - 1), pageSize);
+        }
+
+        private void Fill(ulong addr, uint size)
+        {
+            var erased = new byte[size];
+            Array.Fill(erased, (byte)0xFF);
+            machine.SystemBus.WriteBytes(erased, addr);
         }
 
         private IMachine machine;
-        private bool f1;
+        private bool f1, f7;
         private uint pageSize;
         private ulong flashBase;
         private ulong bank2Base;
@@ -164,8 +180,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint Key2 = 0xCDEF89AB;
         private uint LockBit => f1 ? 1u << 7 : 1u << 31;
         private const long Acr = 0x00;
-        private long Keyr => f1 ? 0x04 : 0x08;
-        private long Sr => f1 ? 0x0C : 0x10;
-        private long Cr => f1 ? 0x10 : 0x14;
+        private long Keyr => f1 || f7 ? 0x04 : 0x08;
+        private long Sr => f1 || f7 ? 0x0C : 0x10;
+        private long Cr => f1 || f7 ? 0x10 : 0x14;
     }
 }

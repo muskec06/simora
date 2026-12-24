@@ -156,13 +156,13 @@ def test_g474():
 
 
 def test_c071():
-    """The G0 rules without a PLL: RCC reset values, 5 DMA channels, 6-bit pages, no RTC (it has no wake-up timer)."""
+    """The G0 rules without a PLL: RCC reset values, 5 DMA channels, 6-bit pages, an RTC with alarm A only."""
     text = generate("STM32C071RB", systick_hz=48000000)
     assert "// simora-family: c0" in text and family_of("stm32:STM32C071RB") == "c0"
     assert "SimoraStm32G0Rcc" in block(text, "rcc") and "c0: true" in block(text, "rcc") and "g0: true" in block(text, "iwdg")
     assert "SimoraStm32G0Exti" in block(text, "exti") and "channels: 5" in block(text, "dma1")
     assert "pnbBits: 6" in block(text, "flash_controller") and "size: 0x6000" in block(text, "sram")
-    assert 'layout: "c0"' in block(text, "adc1") and "rtc:" not in text and "timer15:" not in text
+    assert 'layout: "c0"' in block(text, "adc1") and "SimoraStm32G0Rtc" in block(text, "rtc") and "timer15:" not in text
 
 
 def test_c0_adc_pins():
@@ -322,3 +322,9 @@ def test_each_triggered_conversion_goes_to_the_dmas_at_once():
     """Without the line the DMA looks every 50 us and a stream above 20 kHz loses samples."""
     for chip, dmas in (("stm32g071rb", "dma1@100"), ("stm32f411re", "dma1@100 | dma2@100")):
         assert f"DmaRequest -> {dmas}" in generate(chip), chip
+
+
+def test_the_rtc_line_wakes_the_c0_and_the_g4():
+    c0, g4 = generate("stm32c071rb"), generate("stm32g474re")
+    assert "SimoraStm32G0Rtc" in c0 and "SimoraStm32G0Rtc" in g4
+    assert re.search(r"rtc: .*\n(    .*\n)*    IRQ -> .*exti@20", g4) and re.search(r"rtc: .*\n(    .*\n)*    IRQ -> .*pwr@1", c0)

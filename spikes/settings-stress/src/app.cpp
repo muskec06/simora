@@ -1,4 +1,4 @@
-// vr::Settings stress on the flash stores of F1, G0 and L4 (Verino C-39): enough writes to fill an 8 KB area many
+// vr::Settings stress on the flash stores of F1, F7, G0 and L4 (Verino C-39): enough writes to fill an 8 KB area many
 // times (each fill compacts into the other area), a 1 KB value, a removed key and a removed namespace.
 #include <verino.h>
 #include <verino_settings.h>
@@ -27,6 +27,9 @@ VR_APP() {
   if (se == vr::Err::Ok) se = a.erase("gone");
   if (se == vr::Err::Ok) se = b.set("x", 5u);
   if (se == vr::Err::Ok) se = a.set("blob", blob);
+#if defined(VR_STM32_SERIES_F7)   // areas of 256 KB: the 1 KB value fills them twice
+  for (unsigned k = 0; k < 600 && se == vr::Err::Ok; ++k) se = a.set("blob", blob);
+#endif
   unsigned writes = 0;
   for (; writes < 3000 && se == vr::Err::Ok; ++writes) se = a.set(writes % 2 ? "odd" : "even", writes);
   if (se == vr::Err::Ok) se = b.erase_all();

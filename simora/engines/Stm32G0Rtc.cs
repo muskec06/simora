@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
-// Simora: STM32G0 RTC (RM0444 chapter 27, "v3": ICSR, SR, SCR) for Renode, which ships only the F4 layout
+// Simora: STM32G0, G4 and C0 RTC (RM0444 chapter 27, "v3": ICSR, SR, SCR; the C0 has alarm A and no wake-up timer) for Renode, which ships only the F4 layout
 // (STM32F4_RTC). renode.py loads this file with `include @Stm32G0Rtc.cs`; the generated platform has
 //   rtc: Timers.SimoraStm32G0Rtc @ sysbus 0x40002800
 //       IRQ -> nvic@2 | pwr@1
@@ -11,7 +11,8 @@
 // 16 kHz) or of ck_spre (1 Hz, with 2^16 added for WUCKSEL 11x), reloads, sets SR.WUTF each time (cleared by
 // SCR.CWUTF); IRQ is high while WUTF and CR.WUTIE are set. ICSR.WUTWF reads 1 while WUTE is 0.
 // Everything is kept over a machine reset (the RTC sits in the backup domain), so a STANDBY wake-up
-// (Stm32LpPwr.cs resets the machine) still finds WUTF set. Not modelled: alarms, time stamp, tamper, calibration,
+// (Stm32LpPwr.cs resets the machine) still finds WUTF set. Alarm A (ALRMAR, ALRMASSR; its date is not
+// compared) sets SR.ALRAF at the matching sub-second, IRQ with CR.ALRAIE. Not modelled: alarm B, time stamp, tamper, calibration,
 // the shadow registers (reads are live), summer time, the date rolling over midnight.
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
@@ -30,6 +31,8 @@ namespace Antmicro.Renode.Peripherals.Timers
             dr = 0x2101;
             timer = new LimitTimer(machine.ClockSource, 2000, this, "wut", 1, Direction.Descending, false, WorkMode.Periodic, true);
             timer.LimitReached += () => { sr |= SrWutf; UpdateIrq(); };
+            alarm = new LimitTimer(machine.ClockSource, 1000000, this, "alarm-a", 1, Direction.Descending, false, WorkMode.OneShot, true);
+            alarm.LimitReached += () => { sr |= SrAlraf; UpdateIrq(); ArmAlarm(); };
         }
 
         public GPIO IRQ { get; }   // output line, wired by the platform file
@@ -53,9 +56,11 @@ namespace Antmicro.Renode.Peripherals.Timers
             case 0x10: return prer;
             case 0x14: return wutr;
             case 0x18: return cr;
+            case 0x40: return alrmar;
+            case 0x44: return alrmassr;
             case 0x50: return sr;
-            case 0x54: return (cr & CrWutie) != 0 ? sr & SrWutf : 0;   // MISR
-            case 0x58: return (cr & CrWutie) != 0 ? sr & SrWutf : 0;   // SMISR
+            case 0x54: return Masked();   // MISR
+            case 0x58: return Masked();   // SMISR
             default: return 0;
             }
         }
@@ -69,7 +74,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
             if(offset == 0x5C)   // SCR
             {
-                sr &= ~(value & SrWutf);
+                sr &= ~(value & (SrWutf | SrAlraf));
                 UpdateIrq();
                 return;
             }
@@ -97,12 +102,18 @@ namespace Antmicro.Renode.Peripherals.Timers
             case 0x18:
                 SetCr(value);
                 break;
+            case 0x40:
+                if((cr & CrAlrae) == 0) { alrmar = value; }   // ICSR.ALRAWF: only while the alarm is off
+                break;
+            case 0x44:
+                if((cr & CrAlrae) == 0) { alrmassr = value & 0x0F007FFF; }
+                break;
             }
         }
 
         private uint Icsr()
         {
-            uint v = IcsrRsf | IcsrAlrWf;
+            uint v = IcsrRsf | ((cr & CrAlrae) == 0 ? IcsrAlrWf : 0);
             if(init) { v |= IcsrInit | IcsrInitf; }
             if(((dr >> 16) & 0xFF) != 0) { v |= IcsrInits; }
             if((cr & CrWute) == 0) { v |= IcsrWutwf; }
@@ -125,8 +136,12 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void SetCr(uint value)
         {
-            bool wasOn = (cr & CrWute) != 0;
+            bool wasOn = (cr & CrWute) != 0, alarmWasOn = (cr & CrAlrae) != 0;
             cr = value & 0x00FFFFFF;
+            if(((cr & CrAlrae) != 0) != alarmWasOn)
+            {
+                ArmAlarm();
+            }
             if((cr & CrWute) != 0 && !wasOn)
             {
                 int sel = (int)(cr & 7);
@@ -143,6 +158,44 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
             UpdateIrq();
         }
+
+        // Looks for the next tick of the calendar that matches alarm A and sets the timer to it.
+        private void ArmAlarm()
+        {
+            alarm.Enabled = false;
+            if((cr & CrAlrae) == 0 || init)
+            {
+                return;
+            }
+            uint a = ((prer >> 16) & 0x7F) + 1, s = (prer & 0x7FFF) + 1;
+            uint done = Elapsed(out uint sub, out _), now = seconds + done;
+            int bits = (int)((alrmassr >> 24) & 0xF);
+            uint mask = (1u << bits) - 1, h = FromBcd(alrmar & 0x003F7F7F);
+            for(uint k = 0; k <= 86400; k++)
+            {
+                uint t = (now + k) % 86400;
+                if(((alrmar & Msk1) == 0 && t % 60 != h % 60) || ((alrmar & Msk2) == 0 && t / 60 % 60 != h / 60 % 60)
+                   || ((alrmar & Msk3) == 0 && t / 3600 != h / 3600))
+                {
+                    continue;
+                }
+                for(uint p = k == 0 ? sub + 1 : 0; p < s; p++)
+                {
+                    if((((s - 1 - p) ^ alrmassr) & mask) != 0 || (bits == 0 && p != 0))
+                    {
+                        continue;
+                    }
+                    double at = ((double)(done + k) * s + p) * a / fck * 1e6 + startMicros;
+                    double left = at - (double)machine.LocalTimeSource.ElapsedVirtualTime.TotalMicroseconds;
+                    alarm.Limit = (ulong)System.Math.Max(1.0, System.Math.Ceiling(left));
+                    alarm.ResetValue();
+                    alarm.Enabled = true;
+                    return;
+                }
+            }
+        }
+
+        private uint Masked() => ((cr & CrWutie) != 0 ? sr & SrWutf : 0) | ((cr & CrAlraie) != 0 ? sr & SrAlraf : 0);
 
         // Rate of ck_spre in Hz (1 for the usual 32 kHz / 128 / 250), rounded.
         private long Spre()
@@ -187,19 +240,20 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void UpdateIrq()
         {
-            IRQ.Set((sr & SrWutf) != 0 && (cr & CrWutie) != 0);
+            IRQ.Set(Masked() != 0);
         }
 
         private readonly IMachine machine;
         private readonly uint fck;
-        private readonly LimitTimer timer;
-        private uint prer, dr, wutr, cr, sr, seconds;
+        private readonly LimitTimer timer, alarm;
+        private uint prer, dr, wutr, cr, sr, seconds, alrmar, alrmassr;
         private double startMicros;
         private bool init;
         private int unlock;
 
         private const uint CrWute = 1u << 10, CrWutie = 1u << 14, SrWutf = 1u << 2;
         private const uint IcsrInit = 1u << 7, IcsrInitf = 1u << 6, IcsrRsf = 1u << 5, IcsrInits = 1u << 4, IcsrWutwf = 1u << 2,
-                           IcsrAlrWf = 3u;
+                           IcsrAlrWf = 3u,
+                           CrAlrae = 1u << 8, CrAlraie = 1u << 12, SrAlraf = 1u, Msk1 = 1u << 7, Msk2 = 1u << 15, Msk3 = 1u << 23;
     }
 }

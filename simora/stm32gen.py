@@ -287,9 +287,12 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             w.irq("rtc", "IRQ", irq_of(p, "ALARM"))
             w.link("rtc", "IRQ", "exti@17")
             w.link("rtc", "IRQ", "pwr@1")
-        elif kind == "rtc" and fam in ("g0", "g4"):   # RTC v3: Stm32G0Rtc.cs; the line also wakes STANDBY (Stm32LpPwr.cs)
+        elif kind == "rtc" and fam in ("g0", "g4", "c0"):   # RTC v3: Stm32G0Rtc.cs; the line also wakes STANDBY (Stm32LpPwr.cs)
             w.add("rtc", f"Timers.SimoraStm32G0Rtc @ sysbus {p['address']:#x}")
-            w.irq("rtc", "IRQ", irq_of(p, "WKUP"))
+            if fam == "g4":   # an edge line of the EXTI, as on the L4 (G0, C0: direct lines)
+                w.link("rtc", "IRQ", "exti@20")
+            else:
+                w.irq("rtc", "IRQ", irq_of(p, "WKUP"))
             w.link("rtc", "IRQ", "pwr@1")
         elif kind == "crc" and fam == "f4":
             w.add("crc", f"CRC.STM32_CRC @ sysbus {p['address']:#x}", "series: STM32Series.F4")

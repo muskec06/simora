@@ -1,0 +1,12 @@
+# Fails on purpose (the twin of scenario-f767.yaml): the stress count is one too high, at step 2.
+board:
+  name: nucleo_f767zi-settings-stress
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+  systick_hz: 216000000
+firmware: ../.pio/build/nucleo_f767zi/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3001', within: 55s, new: false}
