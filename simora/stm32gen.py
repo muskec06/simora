@@ -74,7 +74,7 @@ def family_of(platform: str):
             return FAMILIES.get(load(platform[6:])["family"])
         except ValueError:
             return None
-    return HAND_FILES.get(Path(platform).name)
+    return HAND_FILES.get(Path(platform.removeprefix("simora:")).name)
 
 
 class Wiring:
@@ -226,7 +226,7 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
         w.add("afio", "GPIOPort.STM32F1AFIO @ sysbus 0xDFFC0000",   # behind SimoraStm32F1Afio, which keeps MAPR
               f"gpioPorts: [{', '.join(f'gpioPort{p}' for p in ports)}]")
         w.link("afio", "[0-15]", "exti@[0-15]")
-        w.add("afioRegs", f"Miscellaneous.SimoraStm32F1Afio @ sysbus {periph['AFIO']['address']:#x}", "inner: afio")
+        w.add("afioRegs", f"Miscellaneous.SimoraStm32F1Afio @ sysbus {periph['AFIO']['address']:#x}", "inner: afio", f"gpioPorts: [{', '.join(f'gpioPort{p}' for p in ports)}]")
 
     # Serial buses.
     for name, p in sorted(periph.items(), key=lambda kv: kv[1]["address"]):

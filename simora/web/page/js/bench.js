@@ -8,8 +8,8 @@ function benchCatalog(m) {
   if (m.assistant_model) $("modelSel").value = m.assistant_model;
   $("modelBar").classList.toggle("hidden", ms.length < 2);
   send({ t: "evals_get" });
-  $("boardSel").innerHTML = m.boards.map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join("");
-  $("exampleSel").innerHTML = '<option value="">Examples…</option>' + (m.examples || []).map(e => `<option value="${esc(e.id)}">${esc(e.label)}</option>`).join("");
+  const fams = [...new Set(m.boards.map(b => b.family))];
+  $("boardSel").innerHTML = fams.map(f => `<optgroup label="${esc(f)}">${m.boards.filter(b => b.family === f).map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join("")}</optgroup>`).join("");
   bench.parts = (m.parts || []).map(p => ({ ...p }));
   if (!bench.cm && window.CodeMirror) {
     bench.cm = CodeMirror.fromTextArea($("code"), { mode: "text/x-c++src", lineNumbers: true, indentUnit: 2, tabSize: 2, matchBrackets: true });
@@ -19,7 +19,7 @@ function benchCatalog(m) {
   openDrawer(true);
   if (!m.assistant) { $("chatMsgs").innerHTML = '<div class="hint">The assistant needs a model. Start <span class="mono">simora app</span> with ANTHROPIC_API_KEY, MOONSHOT_API_KEY or OPENROUTER_API_KEY set; the keys stay on the server. You can still write the code under "Code and parts" and press Build &amp; run.</div>'; showTab("code"); }
   $("askText").disabled = $("askBtn").disabled = !m.assistant;
-  if (kept) { showTab("code"); buildLog(`Your last project is back. "Starter project" above starts over.`); }
+  if (kept) { showTab("code"); buildLog(`Your last project is back. "Starter project" under Examples starts over.`); }
   $("title").textContent = "Workbench"; $("subtitle").textContent = "Write the app, choose parts, Build & run (Ctrl+Enter)"; setMode("live", "Ready");
 }
 function showTab(t) {
@@ -399,13 +399,36 @@ async function doTry(h) {   // the hint's own messages, then the proof that it w
 $("codeBtn").onclick = () => { if (!$("partsEdit").classList.contains("hidden") && !document.body.classList.contains("side-closed") && $("evalView").classList.contains("hidden")) openDrawer(false); else showTab("code"); };
 $("closeDrawer").onclick = () => openDrawer(false);
 $("boardSel").onchange = (e) => replacing(() => selectBoard(e.target.value, true));
-$("resetCode").onclick = () => replacing(() => { bench.parts = (bench.catalog.parts || []).map(p => ({ ...p })); selectBoard(bench.board.id, true); });
-$("exampleSel").onchange = () => {   // an example: its code and parts on the current board (pins from the solver)
-  const ex = (bench.catalog.examples || []).find(e => e.id === $("exampleSel").value); $("exampleSel").value = "";
-  if (!ex) return;
+const starter = () => replacing(() => { bench.parts = (bench.catalog.parts || []).map(p => ({ ...p })); selectBoard(bench.board.id, true); });
+function loadExample(id) {   // its code and parts on the current board (pins from the solver), or on the first board that can run it
+  const ex = (bench.catalog.examples || []).find(e => e.id === id); if (!ex) return;
   const board = ex.boards.includes(bench.board.id) ? bench.board.id : ex.boards[0];
   benchProject({ board, files: { "src/app.cpp": ex.app, ...(ex.web || {}) }, parts: ex.parts });
+}
+function showExamples() {   // starters and examples, grouped, a sentence on each
+  const b = bench.board, exs = bench.catalog.examples || [], label = id => bench.catalog.boards.find(x => x.id === id)?.label || id;
+  const card = (id, name, about, other) => `<button class="excard" data-ex="${esc(id)}"><b>${esc(name)}</b><span>${esc(about)}</span>${other ? `<i>Switches to the ${esc(other)}</i>` : ""}</button>`;
+  let h = `<div class="exhead"><b>Start from an example</b><button class="btn quiet" id="exClose" aria-label="Close" title="Close">✕</button></div>
+    <h4>${esc(b.label)}</h4><div class="exgrid">${card("", "Starter project", "What this page opens with: a sensor, a display and the board's own parts.")}</div>`;
+  for (const g of new Set(exs.map(e => e.group))) h += `<h4>${esc(g)}</h4><div class="exgrid">${exs.filter(e => e.group === g).map(e => card(e.id, e.label, e.about, e.boards.includes(b.id) ? "" : label(e.boards[0]))).join("")}</div>`;
+  const d = $("examples"); d.innerHTML = h; d.showModal();
+  $("exClose").onclick = () => d.close();
+  for (const c of d.querySelectorAll(".excard")) c.onclick = () => { d.close(); showTab("code"); if (c.dataset.ex) loadExample(c.dataset.ex); else starter(); };
+}
+$("examplesBtn").onclick = showExamples;
+$("examples").onclick = (e) => { if (e.target === $("examples")) $("examples").close(); };
+$("saveProject").onclick = () => send({ t: "project_pack", ...project() });
+$("openProject").onclick = () => $("projectFile").click();
+$("projectFile").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  if (f.size > 2e6) return buildLog('<span class="bad">This file is larger than 2 MB: not a project saved from here.</span>');
+  let s = ""; for (const b of new Uint8Array(await f.arrayBuffer())) s += String.fromCharCode(b);
+  send({ t: "project_open", data: btoa(s) });
 };
+function benchZip(m) {
+  saveText(m.name, Uint8Array.from(atob(m.data), c => c.charCodeAt(0)), "application/zip");
+  buildLog(`Saved as ${esc(m.name)}. "Open" brings it back; its README says how to build it for the real board.`);
+}
 $("mqttSend").onclick = () => {
   const topic = $("mqttTopic").value.trim(); if (!topic) return;
   send({ t: "mqtt", topic, payload: $("mqttPayload").value });

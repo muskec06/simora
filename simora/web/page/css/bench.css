@@ -226,3 +226,12 @@ footer .right { margin-left: auto; }
 .trybar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-height: 40px; border-bottom: 1px solid var(--line); background: var(--raised); color: var(--muted); font-size: 12.5px; flex: none; }
 .trybar b { color: var(--accent); font-weight: 600; margin-right: 4px; } .trybar .done b { color: var(--ok); }
 .trybar > span:not(.spin) { flex: 1; min-width: 0; } .trybar .btn { flex: none; height: 26px; }
+/* examples */
+dialog.examples { width: min(860px, 94vw); max-height: 86vh; padding: 16px 20px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); overflow: auto; }
+dialog.examples::backdrop { background: rgb(0 0 0 / .55); }
+.exhead { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
+.examples h4 { margin: 14px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.exgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.excard { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); font: inherit; cursor: pointer; }
+.excard:hover, .excard:focus-visible { border-color: var(--accent); }
+.excard span { color: var(--muted); font-size: 12px; line-height: 1.45; } .excard i { color: var(--accent); font-size: 11.5px; font-style: normal; }

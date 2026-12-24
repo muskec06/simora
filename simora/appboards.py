@@ -89,19 +89,30 @@ DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"te
                  {"name": "oled", "model": "ssd1306", "address": 0x3C}]
 
 
+def family(board: str) -> str:
+    """The heading of a board in the page's list."""
+    if board == "blackpill" or BOARDS[board]["env"].startswith(("blackpill", "bluepill")):
+        return "STM32 small boards"
+    if board.startswith("nucleo"):
+        return "STM32 Nucleo"
+    if "module" in BOARDS[board]["label"]:
+        return "ESP32 modules on your own board"
+    return "ESP32 boards" if "esp32" in board else "Other"
+
+
 def catalog() -> dict:
     """What the page needs to start a project: boards, their templates, default parts."""
     from .model import catalog as model_catalog
     models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog()]
     from .hwcatalog import board_data, modules
     from . import expanders
-    return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "watch": b["watch"],
+    return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "family": family(k), "watch": b["watch"],
                                         "template": (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
                                         "try": starter_try(b.get("template", k)), "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
             "modules": modules(), "parts": DEFAULT_PARTS,
             "expanders": {"pins": expanders.PINS, "types": {"pca9685": list(expanders.PWM)}, "default_types": list(expanders.DIGITAL),
                           "int": list(expanders.INT_LINE)},   # simora/expanders.py: parts on their pins (on: "io.GPA0")
-            "examples": [{"id": e["id"], "label": e["label"], "boards": e["boards"], "parts": e["parts"], "try": e["try"],
+            "examples": [{"id": e["id"], "label": e["label"], "group": e["group"], "about": e["about"], "boards": e["boards"], "parts": e["parts"], "try": e["try"],
                           "app": (EXAMPLES / e["file"]).read_text(),
                           "web": {k: (EXAMPLES / v).read_text() for k, v in e.get("web", {}).items()}} for e in EXAMPLE_LIST]}
 

@@ -16,11 +16,11 @@ from .appparts import resolve_parts
 from .appsession import BUS_PIN_BOARDS, CAN_PLATFORMS, SOLVED_BUS_BOARDS, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
 
 
-def prepare(board_id: str, files: dict | None, wiring: dict) -> dict:
+def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True) -> dict:
     """What a build of these files needs: the build environment and the files with include/pins.h; ValueError or
     EngineError with the reason when the board cannot run them."""
     files = dict(files or {})
-    if BOARDS[board_id]["board"]["engine"] == "esp-emu":   # installed by the user: say so before a build
+    if engine and BOARDS[board_id]["board"]["engine"] == "esp-emu":   # installed by the user: say so before a build
         espemu.default_exe()
     check_engine(board_id, files, wiring)
     net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)

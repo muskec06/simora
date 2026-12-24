@@ -14,12 +14,14 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             board within 10 s, and the build line says that nothing had to be compiled; before it the stage shows the board and
             its parts, after it the display, the LED strip and the first slider, without scrolling (1440 and 1280 px wide)
   hints     every starter template and every example on one board each: "Do it" of each hint, and the promised effect shows
+  save      a changed example is saved, another browser opens the file and has the same board, code, web files and parts; a wrong file
+            is refused in words; the examples are grouped with a sentence each, the boards by family
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
             chosen beforehand, pin labels are readable, the wiring drawing fits, Space holds a button
 """
-import argparse, asyncio, json, os, re, shutil, socket, subprocess, sys, time
+import argparse, asyncio, json, os, re, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import yaml
@@ -38,7 +40,7 @@ CASES = {
             "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
                         "LTE you → drop the open connections"],
             "serial_count": ["online", 2]},
-    "first": {}, "hints": {},
+    "first": {}, "hints": {}, "save": {},
     "usability": {"task": "greenhouse-mux"},
 }
 
@@ -138,7 +140,9 @@ async def usability(pw, chrome, port, name, case) -> list:
         await pg.wait_for_function("bench.catalog !== null", timeout=30000)
         want(await pg.evaluate("code()") == mine, "a reload loses the code")
         want(await pg.evaluate("bench.parts.length") == len(ref["parts"]), "a reload loses the parts")
-        await pg.select_option("#exampleSel", index=1)
+        await pg.evaluate("showTab('code')")
+        await pg.click("#examplesBtn")
+        await pg.click('.excard[data-ex="button_lamp"]')
         if await pg.locator("#undoProject").count():
             await pg.click("#undoProject")
         want(await pg.evaluate("code()") == mine, "an example takes the code away for good")
@@ -189,6 +193,57 @@ async def first(pw, chrome, port, name, case) -> list:
     return problems
 
 
+async def save(pw, chrome, port, name, case) -> list:
+    problems, errs = [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+
+    async def visitor():
+        pg = await (await b.new_context(viewport={"width": 1280, "height": 860}, accept_downloads=True)).new_page()
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        return pg
+
+    def want(ok, text):
+        if not ok:
+            problems.append(text)
+    try:
+        with tempfile.TemporaryDirectory(prefix="simora-save-") as tmp:
+            pg = await visitor()
+            groups = await pg.evaluate("[...document.querySelectorAll('#boardSel optgroup')].map(g => g.children.length)")
+            want(len(groups) >= 4 and sum(groups) == await pg.evaluate("bench.catalog.boards.length"), f"boards are not grouped: {groups}")
+            await pg.click("#examplesBtn")
+            cards = await pg.evaluate("[...document.querySelectorAll('.excard')].map(c => [c.dataset.ex, c.querySelector('span').textContent])")
+            want(len(cards) == 1 + await pg.evaluate("bench.catalog.examples.length") and all(len(t) > 20 for _, t in cards), f"examples without a sentence: {cards}")
+            if os.environ.get("SHOTS"):
+                await pg.screenshot(path=f"{os.environ['SHOTS']}/examples.png")
+            await pg.click('.excard[data-ex="dashboard_esp"]')
+            await pg.evaluate("bench.cm.setValue(code() + '\\n// mine: ü °C\\n')")
+            before = await pg.evaluate("project()")
+            async with pg.expect_download() as dl:
+                await pg.click("#saveProject")
+            path = Path(tmp) / (await dl.value).suggested_filename
+            await (await dl.value).save_as(path)
+            want(path.suffix == ".zip" and "web/" in " ".join(before["files"]), f"saved as {path.name} with {list(before['files'])}")
+            other = await visitor()
+            want(await other.evaluate("project()") != before, "the second browser already has the project")
+            await other.set_input_files("#projectFile", str(path))
+            await other.wait_for_function("code().includes('// mine')", timeout=10000)
+            want(await other.evaluate("project()") == before, "the opened project is not the saved one")
+            await other.reload()
+            await other.wait_for_function("bench.catalog !== null", timeout=30000)
+            want(await other.evaluate("project()") == before, "a reload loses the opened project")
+            wrong = Path(tmp) / "holiday.zip"
+            wrong.write_bytes(b"not a zip")
+            await other.set_input_files("#projectFile", str(wrong))
+            await other.wait_for_function("document.querySelector('#buildlog').textContent.includes('no zip file')", timeout=10000)
+            want(await other.evaluate("project()") == before, "a wrong file changed the project")
+            problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
+
+
 async def hints(pw, chrome, port, name, case) -> list:
     """Three pages at a time; HINTS=<words> keeps the projects whose name has one of them."""
     from simora.appboards import BOARDS, EXAMPLE_LIST
@@ -212,7 +267,7 @@ async def hints(pw, chrome, port, name, case) -> list:
                 await pg.wait_for_function("bench.catalog !== null", timeout=30000)
                 await pg.select_option("#boardSel", board)
                 if ex:
-                    await pg.select_option("#exampleSel", ex)
+                    await pg.evaluate(f"loadExample({json.dumps(ex)})")
                 await pg.wait_for_function("bench.wiring?.board === bench.board.id", timeout=20000)
                 await pg.click("#buildRun")
                 await pg.wait_for_function("S.vt > 4 || document.querySelector('#buildlog .bad')", timeout=900000)
@@ -333,7 +388,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

@@ -16,13 +16,16 @@ An app that names pins::CAN, pins::UART_RS485 or pins::RS485_DE gets them in inc
 and modbus examples for the board (DevKit and Nucleo boards; module boards write their own).
 """
 import asyncio
+import base64
 import json
 import os
 import shutil
 import threading
 import time
 from pathlib import Path
+from . import projectzip
 from .build import BuildPool
+from .engines.renode import EngineError
 from .serve import Limits, _handle_client_message, page
 from .appboards import TEMPLATES, EXAMPLES, EXAMPLE_LIST, BOARDS, DEFAULT_PARTS, catalog, BOARD_PINS  # noqa: F401 (public names of this module)
 from .appparts import pin_id, resolve_parts  # noqa: F401 (public names of this module)
@@ -90,6 +93,15 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                          "wiring_csv": bom.wires_csv(b), "items": len(b["items"]), "wires": len(b["wires"])})
                 except (ValueError, KeyError) as ex:
                     put({"t": "error", "error": f"parts list: {ex}"})
+            elif m.get("t") in ("project_pack", "project_open"):   # simora/projectzip.py
+                try:
+                    if m["t"] == "project_pack":
+                        data = projectzip.pack(str(m.get("board")), dict(m.get("files") or {}), list(m.get("parts") or []))
+                        put({"t": "project_zip", "name": f"simora-{m['board']}.zip", "data": base64.b64encode(data).decode()})
+                    else:
+                        put(dict(projectzip.unpack(base64.b64decode(str(m.get("data", "")))), t="project", opened=True))
+                except (ValueError, KeyError, TypeError, EngineError) as ex:
+                    put({"t": "error", "about": "project", "error": f"project: {ex}"})
             elif m.get("t") == "model":   # the page's model picker: only ids with a key on this server
                 chosen = make_model(str(m.get("id", "")))
                 if chosen:

@@ -697,3 +697,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   lit. `Renode.driven` asks the port registers which pins are outputs; until then the live session holds these pins back.
 - A wait loop that reads a timer peripheral on every pass is dear in Renode: i2c-air (15,000 transfers in 10.6 s of device time)
   took 140 s on the nRF52840 against 13 s on the L476, whose HAL reads a tick in RAM. With the timer read every 32nd pass: 51 s.
+
+## What small examples on every board found (2026-12-24, 9/04)
+
+- Six examples of 25 lines on all 22 boards found four gaps that 568 scenario pairs had not: they cross every board with every kind of pin.
+- ESP32-S3: pins.py knew GPIO0..39 only, so GPIO40..48 could not be driven; the live session logged an error and the input stayed low.
+  QEMU's patch had all 49 pins. `fits()` keeps GPIO40 and higher off the other chips.
+- F767: no ADC model, so every `read_raw()` ran into the HAL's timeout and the session fell 25 s behind. The F7's ADC is the F4's (RM0410 ch. 15);
+  VREFINT_CAL sits at 0x1FF0F44A. `family_of("simora:stm32f767.repl")` was None because of the prefix.
+- F103: Renode's AFIO passes pin changes to EXTI but not the level a pin has when EXTICR selects it: a button released (high) before the firmware set
+  it up lost its first press. Stm32F1Afio.cs sets the line at the EXTICR write. PA pins never showed it (port A is selected at reset).

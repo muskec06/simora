@@ -110,7 +110,10 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         specs[part["name"]] = yaml.safe_load(f.read_text())
         problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
         problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
-        from .pins import example, parse
+        from .pins import example, fits, parse
+        for pin in [part.get(k) for k in ("cs", "dc", "pin")] + [*part.get("pins", {}).values(), *part.get("lines", {}).values()]:
+            if parse(str(pin), board.get("engine")) is not None and not fits(str(pin), board):
+                problems.append(f"board.parts[{i}]: only the ESP32-S3 has a {pin}")
         for line, pin in part.get("lines", {}).items():
             if line not in specs[part["name"]].get("lines", {}):
                 problems.append(f"board.parts[{i}].lines.{line}: {part['model']} has no line {line!r} "
@@ -238,12 +241,12 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if set(services) - {"ble", "modbus", "can", "gps", "modem"} and not has_net:   # BLE, Modbus, GPS (UARTs) and CAN need no network
         problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
                         "or an Ethernet part (model w5500)")
-    from .pins import example, parse
+    from .pins import example, fits
     for i, st in enumerate(sc.get("steps") or []):
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
             + [st["expect"][k]["pin"] for k in ("pwm", "ws2812", "dac") if k in st.get("expect", {})]
         for n in names:
-            if parse(n, board.get("engine")) is None:
+            if not fits(n, board):
                 problems.append(f"steps[{i}]: pin {n!r} is not a pin of a {board.get('engine')} board "
                                 f"({example(board.get('engine'))})")
         if "request" in st:
@@ -281,8 +284,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC input of the i.MX RT1064 "
                                         "(GPIO1_IO12, IO13, IO16..IO31; see IMXRT_ADC in simora/engines/renode.py)")
             else:
-                if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0", "g4", "c0", "nrf52")):
-                    problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F1, L4, G4, G0 or C0 board on Renode "
+                if not (board.get("engine") == "renode" and fam in ("f4", "f1", "l4", "g0", "g4", "c0", "f7", "nrf52")):
+                    problems.append(f"steps[{i}].analog: analog inputs need an STM32F4, F7, F1, L4, G4, G0 or C0 board on Renode "
                                     "(platform stm32:STM32F4..., F1..., L4..., G4..., G0..., C0... or stm32f4.repl) or an esp32s3 board on QEMU")
                 for pin in st["analog"]:
                     if nrf and adc_channel(pin, fam) is None:

@@ -235,7 +235,7 @@ def test_serve_needs_a_network_board(tmp_path):
 
 @pytest.mark.parametrize("engine,name,ok", [
     ("renode", "PA0", True), ("renode", "PH15", True), ("renode", "PC16", False), ("renode", "GPIO2", False),
-    ("qemu", "GPIO0", True), ("qemu", "GPIO39", True), ("qemu", "GPIO40", False), ("qemu", "PA0", False)])
+    ("qemu", "GPIO0", True), ("qemu", "GPIO39", True), ("qemu", "GPIO49", False), ("qemu", "PA0", False)])
 def test_pin_names(engine, name, ok):
     from simora.pins import parse
     assert (parse(name, engine) is not None) is ok
@@ -400,3 +400,25 @@ def test_motor_expectation_needs_a_driver_chip(tmp_path):
     assert problems_for(tmp_path, add({"device": "bme280", "mode": "coast"})) == [
         "steps[3].expect.motor.device: 'bme280' is not a motor driver chip (motor drivers: drive)"]
     assert problems_for(tmp_path, add({"device": "drive"}))
+
+
+def test_only_the_s3_has_gpio40_and_higher():
+    from simora.pins import fits, parse
+    assert parse("GPIO47", "qemu") == 47 and parse("GPIO49", "qemu") is None and parse("GPIO47", "esp-emu") is None
+    assert fits("GPIO48", {"engine": "qemu", "machine": "esp32s3"})
+    assert not fits("GPIO40", {"engine": "qemu", "machine": "esp32"}) and not fits("GPIO40", {"engine": "qemu"})
+    assert fits("GPIO39", {"engine": "qemu", "machine": "esp32"}) and not fits("PA0", {"engine": "qemu"})
+
+
+def test_the_f767_board_file_is_known_as_an_f7():
+    from simora.stm32gen import family_of
+    assert family_of("simora:stm32f767.repl") == "f7" and family_of("stm32:STM32F411CE") == "f4" and family_of("simora:other.repl") is None
+
+
+def test_a_part_on_gpio40_needs_an_s3(tmp_path):
+    def on(machine):
+        def m(s):
+            s["board"] = {"engine": "qemu", "machine": machine, "parts": [{"name": "adc", "model": "mcp3008", "bus": "spi2", "cs": "GPIO41"}]}
+            s["steps"] = [{"expect": {"uart": "x", "within": "1s"}}]
+        return [p for p in problems_for(tmp_path, m) if "GPIO41" in p]
+    assert on("esp32") == ["board.parts[0]: only the ESP32-S3 has a GPIO41"] and on("esp32s3") == []

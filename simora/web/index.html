@@ -24,8 +24,10 @@
   <span class="chip" id="mode"><i></i><span>Idle</span></span>
   <div class="project hidden" id="projectBar">
     <select id="boardSel" title="Board"></select>
-    <select id="exampleSel" title="Load an example project (code and parts)"><option value="">Examples…</option></select>
-    <button class="btn quiet" id="resetCode" title="Replace the code and parts with the board's starter project">Starter project</button>
+    <button class="btn" id="examplesBtn" aria-haspopup="dialog">Examples</button>
+    <button class="btn quiet" id="saveProject" title="Download the project: code, parts, wiring list, and a PlatformIO project for the real board">Save</button>
+    <button class="btn quiet" id="openProject" title="Open a project saved from here (.zip)">Open</button>
+    <input type="file" id="projectFile" accept=".zip,application/zip" class="hidden" aria-label="Project file">
   </div>
   <div class="transport">
     <button class="btn primary hidden" id="buildRun" title="Build the app and run it (Ctrl+Enter)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>Build &amp; run</button>
@@ -192,6 +194,7 @@
   </div>
 </div>
 
+<dialog class="examples" id="examples" aria-label="Examples"></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>

@@ -282,14 +282,16 @@ class Renode:
         generated = str(platform).startswith("stm32:")
         chip = str(platform)[6:] if generated else HAND_CHIPS.get(name)   # whose setup is checked on strict boards
         if family:   # Simora's models these platforms use
+            if family == "f7":
+                self.adc, self.family = True, "f7"   # the same ADC block (RM0410 chapter 15), put in by platform_copy
             for cs in {"f4": (STM32F4_DMA, STM32F4_PWR, STM32_IWDG, STM32F4_ADC, STM32_I2C),
                        "g0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
                        "c0": (STM32G0_EXTI, STM32G0_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "f1": (STM32F1_RCC, STM32F1_AFIO, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32F4_PWR, STM32F1_RTC, STM32_ADC, STM32_I2C),
                        "l4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32_ADC, STM32_I2C_V2),
                        "g4": (STM32L4_RCC, STM32_IWDG, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32_ADC, STM32_I2C_V2),
-                       "f7": (STM32F4_DMA, STM32_I2C_V2)}[family]:
-                if (cs not in (STM32F4_ADC, STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC)) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
+                       "f7": (STM32F4_DMA, STM32_I2C_V2, STM32F4_ADC)}[family]:
+                if (cs not in (STM32_CHANNEL_DMA, STM32_FLASH, STM32_LP_PWR, STM32G0_RTC, STM32F1_RTC, STM32_ADC) + (() if family == "f7" else (STM32F4_ADC,))) or generated:   # the hand F4 path loads the ADC with its SYSCFG overlay
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             self._include(STM32_TIMER)   # timers with encoder and external clock modes
@@ -468,6 +470,8 @@ class Renode:
             self.cmd("emulation SetAdvanceImmediately true")
         if getattr(self, "adc", False) and getattr(self, "family", "f4") == "f4":   # factory VREFINT reading at 3.3 V (RM0383: VREFINT_CAL at 0x1FFF7A2A)
             self.cmd(f"sysbus WriteWord 0x1FFF7A2A {round(VREFINT_V / 3.3 * 4095)}")
+        elif getattr(self, "family", None) == "f7":   # stm32f7xx_ll_adc.h, STM32F767 datasheet: VREFINT_CAL at 0x1FF0F44A, VDDA = 3.3 V
+            self.cmd(f"sysbus WriteWord 0x1FF0F44A {round(VREFINT_V / 3.3 * 4095)}")
         elif getattr(self, "family", None) in ("l4", "g0", "g4"):   # RM0351, RM0444, RM0440: VREFINT_CAL at 0x1FFF75AA, read at VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
         elif getattr(self, "family", None) == "c0":   # stm32c0xx_ll_adc.h: VREFINT_CAL at 0x1FFF756A, VDDA = 3.0 V
@@ -971,6 +975,9 @@ def platform_copy(text: str, name: str, board: dict) -> str:
     """The board's platform file with Simora's models and clocks put in."""
     if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
+        text += ("\nadc1: Analog.SimoraStm32F4Adc @ sysbus 0x40012000\n    IRQ -> nvic@18\n"
+                 f"    TimerHz: {int(board.get('timer_hz') or 108000000)}\n"
+                 "\nfactory: Memory.MappedMemory @ sysbus 0x1FF00000\n    size: 0x10000\n")   # system memory with the calibration words
     if name in ("stm32f4.repl", "stm32f103.repl"):   # Simora's I2C v1 master: byte-wise reads, read-address NACK
         text = text.replace("I2C.STM32F1_I2C @", "I2C.SimoraStm32I2c @")
     if name in ("stm32g0.repl", "stm32f767.repl"):   # Simora's I2C v2 master: a device may refuse its address
