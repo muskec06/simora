@@ -71,6 +71,7 @@ def test_spi_part_unplugged_and_noisy():
 def test_memories_and_the_battery_clock_keep_their_content():
     e = load("eeprom_24lc256")
     e.i2c_write(b"\0\x10hello")
+    e.now += 0.01   # the write cycle ends first
     set_fault(e, "unplugged")
     set_fault(e, "none")
     e.now += 1

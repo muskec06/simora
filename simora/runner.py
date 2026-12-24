@@ -15,6 +15,7 @@ from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
 from .engines.renode import EngineError
 from .faults import set_fault
+from .i2cmux import ChildPart
 from .devicehttp import DeviceRequests, _http_complete, _http_parts, _ws_session  # noqa: F401 (used by live, app, tests)
 from .runexpect import Expectations
 from .runstart import BoardSetup, PinPart  # noqa: F401
@@ -51,7 +52,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             self.exe = qemu.riscv_exe()   # the RISC-V chips run on qemu-system-riscv32
         else:
             self.exe = find_exe()
-        self.vt = 0.0
+        self.vt = self.t0 = 0.0   # t0: when the engine was powered up (a power cut starts a new one)
+        self._boots, self._outside = 1, {}   # pin -> ("drive", level) or ("analog", volts) from the steps
         # realtime: virtual time follows the wall clock, as in an interactive session (S3-01); the runner
         # waits after each slice; realtime_lag_max_s records how far the engine fell behind the wall clock.
         self.realtime, self.rt0, self.rt_lag = bool(self.board.get("realtime")), None, 0.0
@@ -88,6 +90,46 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.uart_path, self._uart_off = self.out / f"uart.{self._wakes}.log", 0
         self.engine.wake(path, self.uart_path)
 
+    # --- power (phase 16/04) ---
+    def power_cycle(self):
+        """The board loses its power and gets it back at once: a new engine with the flash as the old one left it. RAM,
+        registers and the RTC domain start from power-up, and so do the parts (EEPROM, cards and batteries keep theirs);
+        inputs, driven pins and services are the world around the board and stay."""
+        self._read_uart()
+        with open(self.uart_path, "rb") as f:   # a line the cut broke off
+            f.seek(self._uart_off)
+            if rest := f.read().decode(errors="replace").strip():
+                self.uart.append((round(self.vt, 3), rest))
+        self._uart_carry = b""
+        kept = self.engine.cut_power(self.out / "flash-kept")
+        for name, m in self.models.items():
+            with self.parts[name].lock:
+                m.power_cycle()
+                if hasattr(self.parts[name], "driven_high"):   # an SPI part: nothing selects it yet
+                    self.parts[name].driven_high = self.parts[name].selected = False
+        self._boots += 1
+        self.uart_path, self._uart_off, self.t0 = self.out / f"uart.{self._boots}.log", 0, self.vt
+        for srv in [*self.parts.values(), *self.spi_buses.values()]:
+            (srv.server if isinstance(srv, ChildPart) else srv).start_s = self.t0
+        self.pin_level = {}
+        self.start_engine(kept)
+        for pin, (kind, v) in self._outside.items():
+            getattr(self.engine, kind)(pin, v)
+
+    def _schedule(self, after: int) -> set:
+        """Timed drives of the steps after number `after` go to an engine that can take them ahead; their numbers."""
+        done = set()
+        if getattr(self.engine, "schedules_inputs", False):
+            for n, st in enumerate(self.sc.get("steps", []), 1):
+                if n > after and "power" in st:   # what follows a cut goes to the next engine
+                    break
+                if n > after and "drive" in st and "at" in st:
+                    for pin, level in st["drive"].items():
+                        self.engine.drive(pin, level, at=seconds(st["at"]) - self.t0)
+                    self._outside.update({pin: ("drive", level) for pin, level in st["drive"].items()})
+                    done.add(n)
+        return done
+
     # --- engine time and output ---
     def _read_uart(self):
         if not self.uart_path.exists():
@@ -110,7 +152,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         while dt > 1e-9:
             d = min(QUANTUM, dt)
             self.engine.run_for(d)
-            self.vt = self.engine.now   # the engine's own clock (QEMU stops a little after the slice)
+            self.vt = self.t0 + self.engine.now   # the engine's own clock (QEMU stops a little after the slice)
             dt -= d
             if self.realtime:
                 if self.rt0 is None:
@@ -156,6 +198,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                         self.models[part].dropped = getattr(self.models[part], "dropped", 0) + 1
         if hasattr(self.engine, "read_waves"):   # a frame went out: the sensor measures for the next read
             for pin, at in self.engine.read_waves():
+                at += self.t0
                 for part, ppin in self.pin_parts:
                     if ppin == pin and hasattr(self.models[part], "frame_sent"):
                         with self.parts[part].lock:
@@ -177,13 +220,14 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         if not self.uses_pins:
             return
         for pin, level, t in self.engine.read_gpio():
+            t += self.t0
             prev = self.pin_level.get(pin)
             self.pin_level[pin] = level
             self.pin_events.append((pin, level, round(t, 9), prev))   # ns: WS2812 bits are 0.3 / 0.9 us
         if hasattr(self.engine, "read_dac"):
-            self.dac_events += [(p, mv, round(t, 9)) for p, mv, t in self.engine.read_dac()]
+            self.dac_events += [(p, mv, round(self.t0 + t, 9)) for p, mv, t in self.engine.read_dac()]
         if hasattr(self.engine, "read_pwm"):
-            self.pwm_events += [(p, round(d, 2), round(hz, 2), round(t, 9)) for p, d, hz, t in self.engine.read_pwm()]
+            self.pwm_events += [(p, round(d, 2), round(hz, 2), round(self.t0 + t, 9)) for p, d, hz, t in self.engine.read_pwm()]
 
     # --- setup ---
     def save_displays(self) -> dict:
@@ -201,13 +245,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         results, failed = [], False
         # Timed inputs go to an engine that can schedule them before anything runs: they then land at
         # exactly their time, however late the engine stops after a slice (QEMU: up to ~95 ms when idle).
-        pre = set()
-        if getattr(self.engine, "schedules_inputs", False):
-            for n, st in enumerate(self.sc.get("steps", []), 1):
-                if "drive" in st and "at" in st:
-                    for pin, level in st["drive"].items():
-                        self.engine.drive(pin, level, at=seconds(st["at"]))
-                    pre.add(n)
+        pre = self._schedule(0)
         for n, st in enumerate(self.sc.get("steps", []), 1):
             r = {"n": n}
             if failed:
@@ -222,11 +260,18 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             if "analog" in st:
                 for pin, volts in st["analog"].items():
                     self.engine.analog(pin, volts)
+                    self._outside[pin] = ("analog", volts)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "drive" in st:
                 for pin, level in ({} if scheduled else st["drive"]).items():
                     self.engine.drive(pin, level)
+                self._outside.update({pin: ("drive", level) for pin, level in st["drive"].items()})
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "power" in st:
+                t0 = time.time()
+                self.power_cycle()
+                pre |= self._schedule(n)
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3), wall_s=round(time.time() - t0, 2))
             if "fault" in st:
                 for part, mode in st["fault"].items():
                     with self.parts[part].lock:

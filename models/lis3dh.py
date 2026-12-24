@@ -41,6 +41,8 @@ class Lis3dh(RegisterDevice):
         return 12 if hr and not lpen else 8 if lpen and not hr else 10
 
     def _sample(self):
+        if self._power_down():   # the outputs keep the last sample (0 after power-up)
+            return
         fs = self.regs[0x23] >> 4 & 3
         bits = self._mode_bits()
         sens = SENS_MG[bits][fs]

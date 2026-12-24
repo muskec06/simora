@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-16/03-drivers](steps/phase-16/03-drivers.md); 15/03 waits for its Actions run (51586652046)
-**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-15/03-gate](steps/phase-15/03-gate.md) and [phase-16/05-gate](steps/phase-16/05-gate.md), one full Actions run for both
+**Report counter:** 6/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-14-phase-end.md
 
 ## Phases
@@ -42,8 +42,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-faults](steps/phase-16/01-faults.md) | done | 7b168dc |
 | [02-workbench](steps/phase-16/02-workbench.md) | done | 7b168dc |
-| [03-drivers](steps/phase-16/03-drivers.md) | pending |  |
-| [04-power-cut](steps/phase-16/04-power-cut.md) | pending |  |
+| [03-drivers](steps/phase-16/03-drivers.md) | done | HASH |
+| [04-power-cut](steps/phase-16/04-power-cut.md) | done | HASH |
 | [05-gate](steps/phase-16/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -82,6 +82,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-16/03-drivers and 04-power-cut — done (HASH)
+- What exists: checks/driver_faults.py → docs/driver-faults.md (31 drivers in one firmware, spikes/driver-faults); step `power: cycle`
+  (`Run.power_cycle()`, `engine.cut_power(path)`, `kept=`); spikes/power-cut on 8 boards and all three engines, each with its twin.
+- verino-drivers ecfd947: no value before the first sample, set up again after an error; before, six of 31 gave made-up values in the run.
+- Models corrected: LIS3DH, LIS2DW12 (power-down), SCD4x (NACK without data), 24LC256 (interrupted write), parts keep state when only the chip restarts.
+- Next step will use: a full Actions run with verino-drivers main. Run: `python3 checks/driver_faults.py`
+
 ### phase-16/01-faults and 02-workbench — done (7b168dc)
 - What exists: simora/faults.py (`set_fault(model, mode)`, `can_fail(part)`), step `fault`, `RegisterDevice.power_cycle()` with `KEEPS` (memories, battery).
 - Checked on 9 boards and 3 engines: spikes/faults (SHT4x on I2C, MAX31855 on SPI), each with its twin.
@@ -94,9 +101,3 @@ States: pending · partial · done · skipped · deferred
 - Measured: first build 4 to 10 s (STM32, nRF, RT), 69 to 73 s (ESP-IDF, 1100 files); after 18 s on the page the first click takes 0 s (H743).
 - First Wi-Fi project 7 to 9 s: the `<env>_net` builds are gone, before that each was another full build. A lost object folder is built once more.
 - Next step will use: nothing new. Run: `python3 checks/first_run.py --boards esp32c3`
-
-### phase-14/02b-counters-c3 and phase-13/05-gate — done (2333f30)
-- What exists: Verino a572a36 (soft_counter.h: vr::Counter and vr::Encoder on the ESP32-C3 by interrupts, 4 and 2 at most); `pin_matrix.py --read`.
-- Full run 51569371622 green: docs/pins.md and docs/parts.md are from it, with the Nucleo-H743ZI.
-- Next step will use: docs/features.md needs the logs of a run with Verino a572a36 or later (tasks, counters).
-- Run: `python3 checks/pin_matrix.py --read LOG --table docs/pins.md`

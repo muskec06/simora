@@ -52,6 +52,8 @@ def _describe(st: dict) -> str:
         if "file" in e:
             f = e["file"]
             return f"file {f['device']}:{f['path']}" + (" missing" if f.get("missing") else f" /{f.get('contains', '')}/")
+    if "power" in st:
+        return "power cycle"
     if "fault" in st:
         return "fault " + ", ".join(f"{k} {v}" for k, v in st["fault"].items())
     if "file" in st:

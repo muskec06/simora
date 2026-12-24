@@ -19,6 +19,7 @@ def lines_suffix(parts) -> str:
 
 class ModelServer:
     def __init__(self, model, address: int, clock):
+        self.start_s = 0.0   # when the engine that connects was powered up, in the run's time
         self.model, self.address, self.clock = model, address, clock   # model: a device or an i2cmux.Router
         self.line_pins = {}   # model line -> the engine's pin id (runner): changes ride on the answers
         self.trace = []   # (virtual seconds, line)
@@ -44,7 +45,7 @@ class ModelServer:
                     if " @" in text:   # engine's virtual time of this bus event, in ns (strict models)
                         text, _, ns = text.rpartition(" @")
                         with outer.lock:
-                            outer.model.now = max(outer.model.now, int(ns) / 1e9)
+                            outer.model.now = max(outer.model.now, outer.start_s + int(ns) / 1e9)
                     cmd, _, rest = text.partition(" ")
                     answer = "OK"
                     with outer.lock:
@@ -70,7 +71,7 @@ class ModelServer:
                         elif cmd == "F":
                             outer.model.i2c_stop()
                         elif cmd == "RESET":
-                            outer.model.reset()
+                            pending = None   # the chip restarted: the part has its own power and goes on
                         else:
                             answer = "ERR unknown command"
                         answer += lines_suffix([outer])
@@ -133,6 +134,7 @@ class SpiBusServer:
     def __init__(self, parts: list, clock):
         self.clock = clock
         self.lock = threading.Lock()
+        self.start_s = 0.0   # when the engine that connects was powered up, in the run's time
         self.by_cs, self.by_dc = {}, {}
         for name, cs, m in parts:
             self.by_cs[cs] = SpiPart(name, cs, m, self.lock)
@@ -155,7 +157,7 @@ class SpiBusServer:
                     with outer.lock:
                         if ns is not None:
                             for p in outer.by_cs.values():
-                                p.model.now = max(p.model.now, int(ns) / 1e9)
+                                p.model.now = max(p.model.now, outer.start_s + int(ns) / 1e9)
                         if cmd == "C":
                             pin, _, level = rest.partition(" ")
                             outer.chip_select(pin, level.strip() == "1")
@@ -168,9 +170,10 @@ class SpiBusServer:
                                 answer = "NACK"
                                 outer.log(f"N {outer.address:02X} (read refused)")
                         elif cmd == "RESET":
-                            for p in outer.by_cs.values():
-                                p.model.reset()
-                                p.selected = False
+                            for pin, p in outer.by_cs.items():   # the chip restarted: its selects float up, the parts go on
+                                if p.selected:
+                                    outer.chip_select(pin, True)
+                                p.driven_high = False
                             answer = "OK"
                         else:
                             answer = "ERR unknown command"

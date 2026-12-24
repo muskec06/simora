@@ -26,6 +26,9 @@ result looks wrong; not at session start.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.
 - Faults (`fault: {part: unplugged | noisy | none}`) work on I2C and SPI parts. Not covered: a bus line held low, shorts, a part whose supply sags, a
   refused data byte (only the address phase is refused), parts on plain pins (use `drive` and `analog`). An unplugged part's outputs go to their level after power-up.
+- Power cut (`power: cycle`): the supply drops and returns at once, between two flash operations of the chip (a program or erase that has begun is
+  completed; on a chip its content is open). Bytes of a 24LC256 inside their write cycle are lost. Not covered: brown-out, slow ramps, how long
+  capacitors hold, a modem's or another service's own supply (it stays on). RAM is zero afterwards; on a chip its content is random.
 - STM32H743: single core at 400 MHz with the clocks the scenario names. ADC1 (and ADC3 for VREFINT), no ADC2; CAN is Renode's MCAN, which takes frames without
   its kernel clock; flash writes are not checked for the 32-byte unit or its ECC; STOP leaves the PLL on; no cache effects, no Ethernet, USB, BDMA or MDMA use.
 - ESP32, S3 and C3 chip setup (QEMU patch 0012): I2C needs SCL and SDA on pins through the GPIO matrix, SPI its clock and data lines through

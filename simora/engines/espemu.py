@@ -15,6 +15,7 @@ import heapq
 import json
 import os
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -220,11 +221,12 @@ class EspEmu:
     schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None):
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None):
         from .qemu import flash_image
         if can or set(serials or {}) - {1}:
             raise EngineError("esp-emu boards have services on UART1 only, and no CAN yet")
-        image = flash_image(firmware.parent, out, board["machine"])
+        image = kept or flash_image(firmware.parent, out, board["machine"])
+        self._image = image
         settings = out / "esp-emu.json"
         settings.write_text(json.dumps({"autoupdate": False}))   # it replaces itself in the background otherwise
         port, gdb, control = _free_ports(3)
@@ -247,7 +249,7 @@ class EspEmu:
         self.version = (subprocess.run([exe, "--config", str(settings), "--version"], capture_output=True, text=True)
                         .stdout.strip().splitlines() or ["esp-emu"])[-1].strip()
         self.proc = subprocess.Popen([exe, "--config", str(settings), "--chip", board["machine"], "--firmware", str(image),
-                                      "--net", "user", "--console", "uart0", "--gdb", str(gdb), "--gdb-halt",
+                                      "--save-state", "--net", "user", "--console", "uart0", "--gdb", str(gdb), "--gdb-halt",
                                       "--cosim-tcp", f"127.0.0.1:{port}"] + self._part_args(out, control),
                                      stdin=subprocess.DEVNULL,
                                      stdout=self._raw, stderr=self.log, cwd=out)
@@ -581,6 +583,19 @@ class EspEmu:
         if data:
             with open(self.uart_path, "ab") as f:
                 f.write(data)
+
+    def cut_power(self, path: Path) -> Path:
+        """The process asked to end, which writes the flash into its image (--save-state): a new engine takes that as `kept`."""
+        before = self._image.read_bytes()
+        self.proc.send_signal(signal.SIGINT)
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        self.close()
+        if len(self._image.read_bytes()) != len(before):
+            raise EngineError("esp-emu did not leave a whole flash image; see esp-emu.log")
+        return self._image
 
     def close(self):
         for link in list(self.links.values()) + [s[0] for s in self.spi.values()]:

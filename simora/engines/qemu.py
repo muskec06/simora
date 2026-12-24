@@ -127,9 +127,10 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None):
+                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None, kept=None):
         self.exe = exe
-        image = flash_image(firmware.parent, out, board.get("machine", "esp32"))
+        image = kept or flash_image(firmware.parent, out, board.get("machine", "esp32"))
+        self._image = image
         ls = socket.socket()
         ls.bind(("127.0.0.1", 0))
         ls.listen(1)
@@ -164,7 +165,7 @@ class Qemu:
                 args += ["-global", "ssi_psram.is_octal=true"]
         if board.get("machine", "esp32") == "esp32":   # the factory MAC in eFuse (Wi-Fi, Ethernet, ESP-NOW)
             efuse = out / "efuse.bin"
-            efuse.write_bytes(esp32_efuse_image(board_mac(board)))
+            kept or efuse.write_bytes(esp32_efuse_image(board_mac(board)))
             args += ["-drive", f"file={efuse},if=none,format=raw,id=efuse",
                      "-global", "driver=nvram.esp32.efuse,property=drive,value=efuse"]
         if board.get("network", "none") == "user":   # Ethernet behind QEMU's NAT; host = 10.0.2.2
@@ -502,6 +503,11 @@ class Qemu:
                 buf += data
         if b"not found" in buf or b"Error" in buf:
             raise EngineError("set_link failed: " + buf.decode(errors="replace")[-200:])
+
+    def cut_power(self, path: Path) -> Path:
+        """The process ended; the flash is in its file, which a new engine takes as `kept`. RAM and every register are gone."""
+        self.close()
+        return self._image
 
     def close(self):
         try:

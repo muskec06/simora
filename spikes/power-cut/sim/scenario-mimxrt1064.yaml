@@ -1,0 +1,19 @@
+# The power goes twice in the middle of the writes: nothing torn, nothing lost. Build first: pio run -e mimxrt1064_flash
+board:
+  name: mimxrt1064-power-cut
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: memory, model: eeprom_24lc256, bus: lpi2c1, address: 0x50}
+firmware: ../.pio/build/mimxrt1064_flash/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'BOOT 1 a 0 b 0 eeprom 0 whole', within: 3s}
+  - expect: {uart: 'wrote 20', within: 3s}
+  - power: cycle
+  - expect: {uart: 'BOOT 2 a [2-9]\d b [2-9]\d eeprom [2-9]\d whole', within: 3s}
+  - expect: {uart: 'wrote 60', within: 4s}
+  - power: cycle
+  - expect: {uart: 'BOOT 3 a [6-9]\d b [6-9]\d eeprom [6-9]\d whole', within: 3s}
+  - expect: {uart: 'RAM kept', within: 0.1s, new: false, absent: true}

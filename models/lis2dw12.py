@@ -28,6 +28,8 @@ class Lis2dw12(RegisterDevice):
         self._consumed = False
 
     def _sample(self):
+        if self.regs[CTRL1] >> 4 == 0:   # power-down: the outputs keep the last sample (0 after power-up)
+            return
         sens = SENS_MG[self.regs[CTRL6] >> 4 & 3]
         low12 = (self.regs[CTRL1] & 0x0F) == 0
         out = bytearray()

@@ -32,6 +32,7 @@ NRF_COUNT = Path(__file__).with_name("NrfCount.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
 CLOCK_GATE = Path(__file__).resolve().parent / "ClockGate.cs"
+FLASH_KEEP = Path(__file__).resolve().parent / "FlashKeep.cs"
 UART_PINS = Path(__file__).resolve().parent / "UartPins.cs"
 CHIP_SETUP = Path(__file__).resolve().parent / "ChipSetup.cs"
 IMXRT_REGS = Path(__file__).resolve().parent / "ImxrtRegs.cs"
@@ -265,7 +266,7 @@ class Renode:
     name = "renode"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None):   # no network on Renode boards yet
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None):   # no network on Renode boards yet
         from ..pins import parse
         self._start(exe, out / "renode.log")
         self.watch = list(watch)
@@ -355,6 +356,8 @@ class Renode:
             self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
+        text = Path(platform).read_text() if Path(platform).is_absolute() and Path(platform).exists() else ""
+        self._flash = re.findall(r"(?m)^(flash\w*): Memory\.MappedMemory @ sysbus (0x[0-9A-Fa-f]+)\n\s+size: (0x[0-9A-Fa-f]+)", text)
         if nrf:
             self.cmd("sysbus.clock Attach")
             if board.get("lenient"):   # units work without their pins (NrfSerial.cs, NrfUart.cs)
@@ -492,6 +495,9 @@ class Renode:
         self.cmd(f"sysbus LoadELF @{firmware}")
         if vectors is not None:
             self.cmd(f"cpu VectorTableOffset {vectors:#x}")
+        for name_, address, size in self._flash if kept else ():   # after a power cut: the flash as it was
+            self._flash_keep()
+            self.cmd(f"sysbus.flashKeep Load @{kept}.{name_} {address}")
         for periph in os.environ.get("SIMORA_RENODE_NOISY", "").split():   # debugging: every access of these in renode.log
             self.cmd(f"logLevel -1 sysbus.{periph}")
             self.cmd(f"sysbus LogPeripheralAccess sysbus.{periph}")
@@ -970,6 +976,22 @@ class Renode:
             self.cmd("logLevel 3")
             with open(self._log_path, "a") as f:
                 f.write(f"\n[simora] renode.log passed {LOG_CAP >> 20} MB: only errors are logged from here on\n")
+
+    def _flash_keep(self):
+        if not getattr(self, "_keep", False):
+            self._include(FLASH_KEEP)
+            self.cmd('machine LoadPlatformDescriptionFromString "flashKeep: Miscellaneous.SimoraFlashKeep @ sysbus 0xDFFC0000"')
+            self._keep = True
+
+    def cut_power(self, path: Path) -> Path:
+        """The process ended, the flash in files: what a new engine takes as `kept`. RAM and every register are gone."""
+        if not self._flash:
+            raise EngineError("power: this platform has no flash region that Simora knows")
+        self._flash_keep()
+        for name, address, size in self._flash:
+            self.cmd(f"sysbus.flashKeep Save @{path}.{name} {address} {size}")
+        self.close()
+        return path
 
     def hibernate(self, path: Path):
         """S3-02: the emulation to a snapshot file (Renode Save) and the Renode process ended, so a paused

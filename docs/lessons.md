@@ -785,3 +785,17 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   no longer include the rest: not used. Wi-Fi, lwIP and mbedTLS come in through each other.
 - ESP-IDF reads `SDKCONFIG_DEFAULTS` only while there is no `sdkconfig.<env>`: `sync()` removes the generated file when the defaults change.
 - Two first builds of one board side by side compile the framework twice at half the speed; the second one waits for the first (`_slot`).
+
+## What unplugging every part found (2026-12-24, 16/03)
+- A register that nothing has written yet looks like a value: 80000h compensates to 26 C on a BME280, an accelerometer reads 0 mg, a BH1750 0 lx.
+  A driver needs to know whether a sample exists; a delay after begin() hides it until the part loses its power.
+- SPI has no acknowledge: use what the part always sends (the MCP3008's null bit, the MAX31855's zero bits, a configuration register).
+- `millis() - start >= t` is up to 1 ms early, because `start` was cut to a whole tick. Use `>`.
+- Two models were too kind: LIS3DH and LIS2DW12 measured in power-down, the SCD4x answered a read without data. docs/driver-faults.md has every driver.
+
+## Power cuts and restarts (2026-12-24, 16/04)
+- A power cut is a new engine with the old flash: Renode's flash regions through FlashKeep.cs, QEMU's image file (it writes through), esp-emulator's
+  `--save-state` (written when it gets SIGINT). RAM, registers and reset flags are then truly from power-up, with no list of what to clear.
+- The new engine counts from 0: the runner adds `t0`, the bridges `start_s`. Without it a part's `now` stood still and a 24LC256 stayed busy for good.
+- Renode resets every peripheral when the firmware restarts the chip, and the bridges passed that on: the parts' models lost their registers. A part
+  has its own power; the bridges now only end the transfer.

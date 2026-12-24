@@ -129,9 +129,14 @@ class BoardSetup:
                 extra["udp"] = self.udp_net
             if "ble" in self.services:            # UART1 to the BLE controller model
                 extra["ble"] = self.services["ble"]
-        self.engine = self.engine_cls(self.exe, self.board, firmware, self.parts, self.uart_path, self.out,
-                                      forwards=forwards,
-                                      hostfwd=[(h, g) for g, h in self.served.items()], **extra)
+        self._engine_args = {"forwards": forwards, "hostfwd": [(h, g) for g, h in self.served.items()], **extra}
+        self._firmware = firmware
+        self.start_engine()
+
+    def start_engine(self, kept=None):
+        """The engine, and everything around the chip connected to it; kept: the flash after a power cut."""
+        self.engine = self.engine_cls(self.exe, self.board, self._firmware, self.parts, self.uart_path, self.out,
+                                      **self._engine_args, **({"kept": kept} if kept else {}))
         self.engine_version = self.engine.version
         for part, pin in self.pin_parts:   # idle level, then what the sensor answers the firmware's start with
             if not hasattr(self.engine, "arm_wave"):
@@ -150,7 +155,7 @@ class BoardSetup:
             if g.get("type") == "keypad":            # a key matrix: no key held
                 if not hasattr(self.engine, "arm_keypad"):
                     raise EngineError(f"{g['name']}: the keypad needs the QEMU or Renode engine")
-                self._kp_slot = getattr(self, "_kp_slot", {})
+                self._kp_slot = {} if g["name"] in getattr(self, "_kp_slot", {}) else getattr(self, "_kp_slot", {})
                 if len(self._kp_slot) >= 2:
                     raise EngineError(f"{g['name']}: at most two keypads")
                 self._kp_slot[g["name"]] = len(self._kp_slot)
@@ -160,7 +165,7 @@ class BoardSetup:
             if g.get("type") in ("amux16", "amux8"):  # an analog multiplexer: every channel at 0 V
                 if not hasattr(self.engine, "arm_amux"):
                     raise EngineError(f"{g['name']}: the analog multiplexer needs the QEMU or Renode engine")
-                self._am_slot = getattr(self, "_am_slot", {})
+                self._am_slot = {} if g["name"] in getattr(self, "_am_slot", {}) else getattr(self, "_am_slot", {})
                 if len(self._am_slot) >= 2:
                     raise EngineError(f"{g['name']}: at most two analog multiplexers")
                 self._am_slot[g["name"]] = len(self._am_slot)

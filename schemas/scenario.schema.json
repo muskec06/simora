@@ -594,6 +594,10 @@
           "const": true,
           "description": "renode: save the emulation to disk, end the engine and load it again in a new one, as a paused live session does; later steps run on the woken engine"
         },
+        "power": {
+          "const": "cycle",
+          "description": "the board loses its power and gets it back at once: RAM, registers and RTC domain from power-up, flash and external EEPROM, FRAM, flash, cards and battery-backed clocks as they were; inputs and driven pins stay"
+        },
         "fault": {
           "type": "object",
           "minProperties": 1,
@@ -771,6 +775,11 @@
         {
           "required": [
             "fault"
+          ]
+        },
+        {
+          "required": [
+            "power"
           ]
         },
         {

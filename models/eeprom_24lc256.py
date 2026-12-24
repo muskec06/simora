@@ -25,6 +25,13 @@ class Eeprom24lc256(I2cMemory):
     def on_reset(self):
         self.busy_until = getattr(self, "busy_until", -1.0)   # its own supply: the board's reset is not its reset
 
+    def on_power_up(self):
+        """Power lost inside a write cycle: the datasheet promises nothing for these bytes. Strict: erased, not yet programmed."""
+        if self.busy():
+            for at in self.written:
+                self.mem[at] = self.ERASED
+        self.busy_until = -1.0
+
     def busy(self) -> bool:
         return self.strict and self.now < self.busy_until
 
@@ -38,7 +45,8 @@ class Eeprom24lc256(I2cMemory):
         if self.current_inputs()["wp"]:
             return
         page = start // PAGE * PAGE
-        for i, b in enumerate(data):
-            self.mem[page + (start + i) % PAGE] = b
+        self.written = [page + (start + i) % PAGE for i in range(len(data))]
+        for at, b in zip(self.written, data):
+            self.mem[at] = b
         self.pointer = page + (start + len(data)) % PAGE
         self.busy_until = self.now + TWC

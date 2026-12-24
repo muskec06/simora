@@ -41,6 +41,7 @@ class Scd4x(RegisterDevice):
         self.ready = False
         self.sample = (400, 25.0, 50.0)
         self.frame = word(0)
+        self.empty = False
         self._ri = 0
 
     def _tick(self):
@@ -55,6 +56,7 @@ class Scd4x(RegisterDevice):
         cmd = data[0] << 8 | data[1]
         self._ri = 0
         self._tick()
+        self.empty = cmd == 0xEC05 and not self.ready
         if cmd == 0x21B1:
             if not self.running:
                 self.running, self.ready = True, False
@@ -76,6 +78,9 @@ class Scd4x(RegisterDevice):
             self.frame = word(0xF896) + word(0x31A0) + word(0x5C51)
         elif cmd == 0x36F6:
             self.on_reset()
+
+    def i2c_read_nack(self) -> bool:   # read_measurement with an empty buffer: the sensor does not acknowledge (3.6.2)
+        return self.strict and self.empty
 
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the byte index runs on until the next command."""
