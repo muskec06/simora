@@ -29,6 +29,8 @@ from .renode import EngineError
 GPIOS = {"esp32c6": 31}   # GPIO0..GPIO30
 PINS_WASM = Path(__file__).with_name("esp-part") / "pins.wasm"
 CS_STANDS = 30_000      # ns a chip select stands low before a transfer when the SPI controller drives it
+CS_LET_GO = 50_000_000  # ns high: the driver may have let the pin go and taken it again
+NO_CS_LINE = 5          # cs_slot of a transfer for which the controller has no chip select enabled
 UART_STEP = 1_000_000   # ns between two stops while a UART service is on the board
 LINES = {"i2c": ("sda", "scl"), "spi": ("sck", "mosi", "miso")}
 
@@ -238,6 +240,7 @@ class EspEmu:
         self._events, self._pwm, self._open_reads = [], [], {}
         self._runs = set()                # pins whose edges come in runs
         self._level, self._cs_fell = {}, {}           # chip selects: the only edge so far (ns), None once it rose
+        self._cs_rose, self._cs_again = {}, {}        # its last rise, and a fall after a long high time (ns)
         self.sock, self.links, self.spi = None, {}, {}
         self._control, self._seen, self._waves, self._violations = None, {}, [], []
         self._sensors = pin_sensors(board)            # data or trigger pin -> its part's pins
@@ -433,9 +436,11 @@ class EspEmu:
         if level and self._chip < 1_000_000:   # power-up or a chip reset let the pin go: nothing known about it
             self._cs_fell.pop(pin, None)
         elif level:                     # the firmware drives this chip select itself: the controller never shows an edge
-            self._cs_fell[pin] = None
+            self._cs_fell[pin], self._cs_rose[pin] = None, ns
         elif pin not in self._cs_fell:
             self._cs_fell[pin] = ns
+        elif ns - self._cs_rose.get(pin, ns) >= CS_LET_GO:   # or its driver was removed and installed again
+            self._cs_again[pin] = ns
         for link, selects, dcs in self.spi.values():
             if pin in selects or pin in dcs:
                 self._level[pin] = level
@@ -451,6 +456,9 @@ class EspEmu:
         # The controller drives chip select itself when no pin is low, or (its pin then stands low from the moment the
         # driver took it) when the only edge so far came long before this transfer; a GPIO falls just before it.
         low = [pin for pin in selects if not levels >> pin & 1]
+        for pin in low:
+            if (fell := self._cs_again.pop(pin, None)) is not None and t.get(2, 0) != NO_CS_LINE and ns - fell >= CS_STANDS:
+                self._cs_fell[pin] = fell
         stands = [pin for pin in low if (fell := self._cs_fell.get(pin)) is not None and ns - fell >= CS_STANDS]
         own = stands or ([] if low else selects)
         if len(own) > 1:

@@ -679,6 +679,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A chip select the SPI controller drives itself (`spics_io_num` = pin, the W5500 driver) goes low once when the driver
   takes the pad and `pin_levels` keeps showing it low: no edge frames a transfer. The adapter takes a pin whose only edge
   is 30 us or older as the controller's and frames every transfer itself (`CS_STANDS`); a GPIO falls just before its transfer.
+  A driver that is removed and installed again shows one long high time in between: judged anew then, unless the transfer's
+  `cs_slot` is 5, which this emulator reports when the controller has no chip select enabled.
 - A part's own drive does not come back as an edge of the pin it watches while the chip releases it (DHT, DS18B20).
 - `part NAME input` words may hold commas, not spaces; `part NAME state` prints the PartState values as `name=value`.
 

@@ -66,10 +66,13 @@ void serve(vr::net::Tcp& c) {
 
 VR_APP() {
   led.begin();
-  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
-  if (web.begin(80) != vr::Err::Ok) vr::log::fatal("NET cannot listen");
-  vr::log::info("NET listening on %s:80", vr::net::ip());
+  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::fatal("NET no Wi-Fi name");   // a slow router only takes longer
+  bool listening = false;
   for (;;) {
+    if (!listening && vr::net::up() && web.begin(80) == vr::Err::Ok) {
+      listening = true;
+      vr::log::info("NET listening on %s:80", vr::net::ip());
+    }
     vr::net::Tcp c;
     if (web.accept(c, 50) == vr::Err::Ok) serve(c);
   }

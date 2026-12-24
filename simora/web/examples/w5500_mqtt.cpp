@@ -44,7 +44,10 @@ bool connect() {
 
 VR_APP() {
   lamp.begin();
-  if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("NET no network (W5500?)");
+  while (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) == vr::Err::Invalid) {   // a missing network cable only takes longer
+    vr::log::error("NET no W5500, trying again");
+    vr::delay_ms(2000);
+  }
   mqtt.on_message(on_message);
   connect();
   vr::Every every{2000}, retry{3000};

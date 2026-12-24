@@ -78,6 +78,7 @@ def rig(tmp_path):
     e._base = e._chip = e._granted = e._n = 0
     e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
     e._cs_fell, e._runs = {}, set()
+    e._cs_rose, e._cs_again = {}, {}
     e.sock, e.proc = ours, Proc()
     e._sensors, e._uart, e._control, e._uart_in, e._uart_out = {}, None, None, bytearray(), UartOut()
     e.log = e._raw = open(tmp_path / "log", "w")
@@ -152,8 +153,8 @@ def test_spi_chip_select_of_the_controller(rig):
     """The controller's own chip select stands low from the driver's start: every transfer is a frame of its own."""
     e, emu, _ = rig
 
-    def jedec(ns, level):                                   # command byte and answer in two transfers
-        e._message("", {1: ns, 7: num(1, 1) + sub(3, num(1, 2) + sub(3, b"\x9F") + num(4, 4) + num(5, level << 18))})
+    def jedec(ns, level, slot=0):                           # command byte and answer in two transfers
+        e._message("", {1: ns, 7: num(1, 1) + sub(3, num(1, 2) + num(2, slot) + sub(3, b"\x9F") + num(4, 4) + num(5, level << 18))})
         return fields(hear(emu)[8])[3][1:]
 
     def edge(ns, level):
@@ -171,6 +172,13 @@ def test_spi_chip_select_of_the_controller(rig):
     edge(6_100_000, 0)
     assert jedec(6_200_000, 0) == jid
     assert jedec(6_300_000, 0) != jid                       # twin: still the same frame, so no new command
+    edge(7_000_000, 1)                                      # the driver lets the pin go, and is installed again later
+    edge(2_007_000_000, 0)
+    assert [jedec(t, 0) for t in (2_007_100_000, 2_007_200_000)] == [jid] * 2
+    edge(2_008_000_000, 1)                                  # twin: as long a pause of a GPIO, with a slow first transfer
+    edge(4_008_000_000, 0)
+    assert jedec(4_008_100_000, 0, slot=5) == jid
+    assert jedec(4_008_200_000, 0, slot=5) != jid
 
 
 def test_spi_full_duplex_keeps_the_length(rig):

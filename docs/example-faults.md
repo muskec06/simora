@@ -14,3 +14,10 @@ Simulated boards only; nothing here was compared with real hardware.
 | data_logger | esp32c3 | pass |  |
 | data_logger | esp32c6 | pass |  |
 | data_logger | blackpill | pass |  |
+| dashboard_w5500 | blackpill | pass |  |
+| web_server_w5500 | esp32c3 | pass |  |
+| web_server_w5500 | esp32c6 | pass |  |
+| web_server_w5500 | blackpill | pass |  |
+| w5500_mqtt | esp32c3 | pass |  |
+| w5500_mqtt | esp32c6 | pass |  |
+| w5500_mqtt | blackpill | pass |  |

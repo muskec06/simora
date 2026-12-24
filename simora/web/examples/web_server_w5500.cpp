@@ -61,10 +61,16 @@ void serve(vr::net::Tcp& c) {
 
 VR_APP() {
   led.begin();
-  if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("NET no network (W5500?)");
-  if (web.begin(80) != vr::Err::Ok) vr::log::fatal("NET cannot listen");
-  vr::log::info("NET listening on %s:80", vr::net::ip());
+  while (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) == vr::Err::Invalid) {   // a missing network cable only takes longer
+    vr::log::error("NET no W5500, trying again");
+    vr::delay_ms(2000);
+  }
+  bool listening = false;
   for (;;) {
+    if (!listening && vr::net::up() && web.begin(80) == vr::Err::Ok) {
+      listening = true;
+      vr::log::info("NET listening on %s:80", vr::net::ip());
+    }
     vr::net::Tcp c;
     if (web.accept(c, 50) == vr::Err::Ok) serve(c);
   }

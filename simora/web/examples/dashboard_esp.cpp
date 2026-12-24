@@ -62,16 +62,18 @@ void on_event(int client, bool up) {
 
 VR_APP() {
   led.begin();
-  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("WEB no network");
+  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::fatal("WEB no Wi-Fi name");   // a slow router only takes longer
   pot_mv = int(pot.read_mv().value_or(0));   // a page that connects first gets a real value
   web.asset("/", web_assets::index_html_type, web_assets::index_html, sizeof(web_assets::index_html));
   web.on("GET", "/api/status", status);
   web.websocket("/ws", on_message, on_event);
-  if (web.begin(80) != vr::Err::Ok) vr::log::fatal("WEB cannot listen on 80");
-  vr::log::info("WEB open http://%s/", vr::net::ip());
-
+  bool listening = false;
   vr::Every sample{100}, beat{1000};
   for (;;) {
+    if (!listening && vr::net::up() && web.begin(80) == vr::Err::Ok) {
+      listening = true;
+      vr::log::info("WEB open http://%s/", vr::net::ip());
+    }
     web.poll();
     if (sample) {
       const int mv = int(pot.read_mv().value_or(0));

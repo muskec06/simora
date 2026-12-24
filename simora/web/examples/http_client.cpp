@@ -44,7 +44,7 @@ int get(const char* path, char* line, size_t size) {
 
 VR_APP() {
   lamp.begin();
-  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
+  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::fatal("NET no Wi-Fi name");   // a slow router only takes longer
   vr::Every every{2000};
   for (;;) {
     if (every && vr::net::up()) {

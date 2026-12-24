@@ -11,7 +11,8 @@ result looks wrong; not at session start.
 - ESP32-C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
   up to 1 ms late; services on UART1 only; no CAN or radio, network only through a W5500; with several parts on one SPI
-  bus the firmware must drive chip select as a GPIO. The W5500 example is run by hand, no scenario pair holds it yet.
+  bus the firmware must drive chip select as a GPIO. The W5500 examples are held by
+  checks/example_stress.py, no scenario pair.
 - nRF52840: no BLE, USB, QSPI, NFC. One serial service, on UART1. QDEC without its debounce filter and LED output; a pulse counter's edges raise
   the PORT event too (Renode), so they can wake a light sleep that the chip would sleep through.
 - Renode: times pin edges to 1 us, so the duty of a 25 kHz PWM is off by up to 2.5 %; its GDB stub sends one unasked `S05` at start and answers the first step

@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-17/03b-network](steps/phase-17/03b-network.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-17/04-gate](steps/phase-17/04-gate.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-15-16-phase-end.md
 
 ## Phases
@@ -36,8 +36,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
 | [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
 | [03a-examples](steps/phase-17/03a-examples.md) | done | 0249e11 |
-| [03b-network](steps/phase-17/03b-network.md) | active |  |
-| [04-gate](steps/phase-17/04-gate.md) | pending |  |
+| [03b-network](steps/phase-17/03b-network.md) | done | HASH |
+| [04-gate](steps/phase-17/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
 
@@ -75,6 +75,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-17/03a-examples and 03b-network — done (HASH)
+- What exists: checks/example_stress.py → docs/example-faults.md, also in the job "first-use (stress)"; stress counts the device's MQTT messages and its
+  web server's answers (`_ask`) and sees a restart by `engine.resets()` (Renode) or the ROM's first line (ESP32).
+- Verino b703553 (docs/changes/0030): a W5500 that lost its cable, wires or power comes back; its examples and ours no longer stop at power-up.
+- Bug found in the C6 adapter: a chip select whose driver was removed and installed again was taken for a GPIO (`CS_LET_GO`, `NO_CS_LINE`).
+- Next step will use: a full Actions run. Run: `python3 checks/example_stress.py --examples w5500_mqtt`
+- Decision: T-034.
+
 ### phase-17/02-workbench — done (2f5dfc9)
 - What exists: simora/livepower.py (`LivePower.cut_power()`, `world(key, how, *args)`, `stress(window)`), buttons "power" and "Try failures" (session.js
   `showStress`), tools `power_cycle` and `try_failures`, evaluation check `stress: pass` and task robust-station; stress also leaves each part out at power-up.
@@ -88,10 +96,3 @@ States: pending · partial · done · skipped · deferred
 - Checked: every kind of app named rightly on the C3, C6, BlackPill and nRF52840.
 - Next step will use: `Stress(run, window, say)` needs a `Run` that has reached its normal work; `run.power_cycle()` for the button.
 - Run: `python3 -m simora stress spikes/stress/sim/scenario-esp32c3.yaml`
-
-### phase-16/03-drivers and 04-power-cut — done (4721c0f)
-- What exists: checks/driver_faults.py → docs/driver-faults.md (31 drivers in one firmware, spikes/driver-faults); step `power: cycle`
-  (`Run.power_cycle()`, `engine.cut_power(path)`, `kept=`); spikes/power-cut on 8 boards and all three engines, each with its twin.
-- verino-drivers ecfd947: no value before the first sample, set up again after an error; before, six of 31 gave made-up values in the run.
-- Models corrected: LIS3DH, LIS2DW12 (power-down), SCD4x (NACK without data), 24LC256 (interrupted write), parts keep state when only the chip restarts.
-- Next step will use: a full Actions run with verino-drivers main. Run: `python3 checks/driver_faults.py`

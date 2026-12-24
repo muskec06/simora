@@ -58,16 +58,21 @@ void on_event(int client, bool up) {
 
 VR_APP() {
   led.begin();
-  if (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) != vr::Err::Ok) vr::log::fatal("WEB no network (W5500?)");
+  while (vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}) == vr::Err::Invalid) {   // a missing network cable only takes longer
+    vr::log::error("WEB no W5500, trying again");
+    vr::delay_ms(2000);
+  }
   pot_mv = int(pot.read_mv().value_or(0));   // a page that connects first gets a real value
   web.asset("/", web_assets::index_html_type, web_assets::index_html, sizeof(web_assets::index_html));
   web.on("GET", "/api/status", status);
   web.websocket("/ws", on_message, on_event);
-  if (web.begin(80) != vr::Err::Ok) vr::log::fatal("WEB cannot listen on 80");
-  vr::log::info("WEB open http://%s/", vr::net::ip());
-
+  bool listening = false;
   vr::Every sample{100}, beat{1000};
   for (;;) {
+    if (!listening && vr::net::up() && web.begin(80) == vr::Err::Ok) {
+      listening = true;
+      vr::log::info("WEB open http://%s/", vr::net::ip());
+    }
     web.poll();
     if (sample) {
       const int mv = int(pot.read_mv().value_or(0));
