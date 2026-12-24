@@ -1,0 +1,11 @@
+# Settings stress on mimxrt1064_evk (Renode). Build first: pio run -e mimxrt1064_flash
+board:
+  name: mimxrt1064-flash-settings-stress
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_flash/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3000', within: 55s, new: false}

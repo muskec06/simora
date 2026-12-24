@@ -27,6 +27,7 @@ result looks wrong; not at session start.
   schematic). Not checked: an I2C pin that is not open drain, a unit's clock gate, UART and TWAI pins, the ESP32-C6 (closed emulator).
 - nRF52840 chip setup: TWIM, SPIM and UARTE need ENABLE and their PSEL pins, SPIM also the GPIO direction of its pins. Not checked: drive
   strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
+- i.MX RT1064 FlexSPI2 and its flash: IP commands for erase, program and status; no timing (never busy), pads or DMA; a read or fetch during an operation is not caught. An image that runs from flash starts at its vector table: the boot ROM and its headers are not simulated.
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
   FlexPWM, FlexCAN, ADC, GPIO) work without; the root clocks are assumed, not derived from the clock tree.
 - STM32 RTC v3 (G0, G4, C0): alarm A without its date, no alarm B, time stamp or tamper. STM32C0: no USB; the Nucleo-C071RB has no morpho map on the workbench.

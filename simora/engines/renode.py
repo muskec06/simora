@@ -13,6 +13,7 @@ import os
 import re
 import select
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -38,6 +39,7 @@ IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
 IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
 IMXRT_GPIO = Path(__file__).with_name("ImxrtGpio.cs")   # the two interrupt outputs of each GPIO
 IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
+IMXRT_FLEXSPI = Path(__file__).with_name("ImxrtFlexSpi.cs")
 IMXRT_FLEXCAN = Path(__file__).resolve().parent / "ImxrtFlexCan.cs"
 GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
 STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
@@ -337,6 +339,7 @@ class Renode:
             platform.write_text(text)
         if "imxrt" in name:
             self._include(IMXRT_GPIO)
+            self._include(IMXRT_FLEXSPI)
         nrf = name == "nrf52840.repl"
         if nrf:
             self._include(NRF_SERIAL)
@@ -479,14 +482,17 @@ class Renode:
             self.cmd(f'machine LoadPlatformDescriptionFromString "tzp_{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
             needs(p["bus"], f"sysbus.{p['bus']}.tzp_{p['name']}")
+        firmware, vectors = flash_image(firmware, out) if "imxrt" in name else (firmware, None)
         self.cmd(f"sysbus LoadELF @{firmware}")
+        if vectors is not None:
+            self.cmd(f"cpu VectorTableOffset {vectors:#x}")
         for periph in os.environ.get("SIMORA_RENODE_NOISY", "").split():   # debugging: every access of these in renode.log
             self.cmd(f"logLevel -1 sysbus.{periph}")
             self.cmd(f"sysbus LogPeripheralAccess sysbus.{periph}")
         # A software reset (NVIC SYSRESETREQ) runs the machine's "reset" macro: without one the CPU restarts from
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
-        after = "; sysbus.clock Restore" if nrf else ""   # pin levels from outside: NrfPower.cs
+        after = "; sysbus.clock Restore" if nrf else f"; cpu VectorTableOffset {vectors:#x}" if vectors is not None else ""   # pin levels from outside: NrfPower.cs
         self.cmd(f'macro reset "sysbus LoadELF @{firmware}{after}"')
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
         if self.gdb_port:   # Renode's own GDB server; run_for then runs the emulation free (_follow)
@@ -1016,10 +1022,35 @@ def uart_clock(text: str, board: dict) -> str:
                   rf"\g<1>    frequency: {hz}\n", text)
 
 
+def flash_image(firmware, out: Path) -> tuple[Path, int | None]:
+    """An i.MX RT1064 image that runs from its flash: (a copy that Renode loads right, the address of its vector table), or (the same file,
+    None) for an image in RAM. NXP's linker script puts the vector table first in flash; Renode would take the lowest address of all, which
+    is the code copied to the ITCM. Renode also writes the zeros of .bss at its load address, over that code: the copy has no such zeros
+    (the start-up code clears .bss itself)."""
+    elf = bytearray(Path(firmware).read_bytes())
+    if elf[:5] != b"\x7fELF\x01":
+        return firmware, None
+    phoff, (size, count) = struct.unpack_from("<I", elf, 28)[0], struct.unpack_from("<HH", elf, 42)
+    vectors = None
+    for at in range(phoff, phoff + size * count, size):
+        kind, _, virt, load, stored = struct.unpack_from("<5I", elf, at)
+        if kind != 1 or not 0x70000000 <= load < 0x80000000:
+            continue
+        struct.pack_into("<I", elf, at + 20, stored)
+        if stored and virt == load:
+            vectors = min(vectors or load, load)
+    if vectors is None:
+        return firmware, None
+    copy = out / "flash-image.elf"
+    copy.write_bytes(elf)
+    return copy, vectors
+
+
 def platform_copy(text: str, name: str, board: dict) -> str:
     """The board's platform file with Simora's models and clocks put in."""
     if "imxrt" in name:   # an interrupt output for each half of a GPIO (ImxrtGpio.cs)
         text = text.replace("GPIOPort.IMXRT_GPIO @", "GPIOPort.SimoraImxrtGpio @")
+        text = text.replace("flex_spi2: SPI.IMXRT_FlexSPI @ sysbus 0x402A4000", "flex_spi2: SPI.SimoraImxrtFlexSpi @ sysbus 0x402A4000")
     if name == "stm32f767.repl":   # the F7's DMA is the F4's (RM0410 / RM0383): Simora's model
         text = text.replace("DMA.STM32DMA @", "DMA.SimoraStm32F4Dma @")
         text = text.replace("flash_regs: Memory.MappedMemory @ sysbus 0x40023C00\n    size: 0x400\n",

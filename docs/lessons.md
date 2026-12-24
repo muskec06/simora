@@ -502,6 +502,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   passed with the L4 layout; AnalogStream printed nothing, because the model saw no trigger timer.
 - The STM32C0's RTC has no wake-up timer: alarm A with MASKSS = 15 and PREDIV_S = 999 gives 1 ms steps. No backup domain either (RCC CSR1 and CSR2, no DBP).
 - The F767's flash (one bank) has sectors of 32, 128 and 256 KB; Renode's F4 controller would erase the F4's sector of that number (Stm32Flash.cs `f7`).
+- Renode writes a segment's zeros (.bss) at its load address too: with NXP's flash script that is where the code for the ITCM lies. `flash_image()` in renode.py strips them.
 - A model that looks at a register now and then caps a rate without a word: the STM32 DMAs looked at the ADC every 50 us, so each stream gave 20000 samples/s
   at most, whatever the firmware asked. The only stream test asked for exactly 20 kHz; its twin with 25 kHz found it. The ADC tells the DMA now.
 - stm32-data lists the G474's memory twice, one bank first. Parts leave the factory with DBANK = 1, so the import takes the
