@@ -419,6 +419,7 @@ def test_each_pin_reaches_a_timer_channel_by_its_own_number():
     assert "0 -> timer2@1000 | exti@0" in out and "5 -> timer2@1005" in out and "3 -> timer2@2019 | timer9@01" in out
 
 
+@pytest.mark.verino
 def test_a_fan_and_an_encoder_get_pins_that_count_in_hardware():
     from simora.app import resolve_parts
     from simora.hwcatalog import _pins_module
