@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-14/02-rtos-rest](steps/phase-14/02-rtos-rest.md); 13/05 waits for its Actions run (51569371622)
+**Next step:** [phase-14/03-gate](steps/phase-14/03-gate.md); 13/05 waits for its Actions run (51569371622)
 **Report counter:** 4/4 finished steps; the phase-end report of 13/05 covers it (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-24-phase-12-phase-end.md
 
@@ -41,7 +41,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-rtos-stm32](steps/phase-14/01-rtos-stm32.md) | done | 6d2534f |
-| [02-rtos-rest](steps/phase-14/02-rtos-rest.md) | pending |  |
+| [02-rtos-rest](steps/phase-14/02-rtos-rest.md) | done | c74f4a4 |
 | [03-gate](steps/phase-14/03-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -80,6 +80,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-14/02-rtos-rest — done (c74f4a4)
+- What exists: Verino 4333227 (rtos_app.cpp shared by three backends; nRF52840 tick from TIMER4), `two_tasks` example on all 23 boards, the assistant's line on tasks.
+- Found by the kernel's own checks: GPIO and timer interrupts of the RT1064 ran at priority 0 (Verino, fixed); Renode gives the nRF52840 8 priority bits, it has 3.
+- Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md` with the logs of a full run.
+- Run: `python3 checks/example_try.py --examples two_tasks --boards nrf52840_dk`
+
 ### phase-14/01-rtos-stm32 — done (6d2534f)
 - What exists: Verino cd40aae (src/third_party/freertos, rtos_kernel.h, `uses_rtos()` in verino_pre.py), examples/rtos on 8 STM32 boards, spikes/rtos-load.
 - Next step will use: `run_as_task()` and `BusLock` as in stm32cube.cpp; FreeRTOSConfig.h takes `VR_NVIC_PRIO_BITS` (3 on the nRF52840).
@@ -92,8 +98,3 @@ States: pending · partial · done · skipped · deferred
 - Found by the pin check: `keep_exti` skipped port B, whose block has an empty line in Renode's file.
 - Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md`, the same for docs/parts.md and docs/pins.md.
 - Run: `python3 checks/feature_matrix.py --boards nucleo_h743zi`
-
-### phase-13/01-h743-core and 02-h743-buses — done (c45757a)
-- What exists: stm32h743.repl with `platform_copy()`, Stm32H7Rcc.cs, Stm32H7Spi.cs, the H7 in Stm32Iwdg.cs and Stm32F4Dma.cs, 29 spikes with twins (the F767 has 28).
-- Found: Verino wrote SYSCFG before its clock was on (fixed there); Renode's H7 RCC loses the enable bits of units it does not model.
-- Decision: 400 MHz (voltage scale 1), as any revision of the chip allows it.
