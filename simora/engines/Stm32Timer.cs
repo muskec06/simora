@@ -38,6 +38,24 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 ClockFollowsPins();
             }
+            if (offset >= 0x34 && offset <= 0x40 && offset % 4 == 0)   // CCR1..4
+            {
+                CompareNow((int)(offset - 0x34) / 4);
+            }
+        }
+
+        // In the PWM modes the output follows CNT < CCR. The stock timer changes it at the match and at the update only, so a CCR written
+        // below the counter while the output is active left it active: for the rest of the period, and for good with a CCR of 0.
+        // The compare preload (OCxPE: the new CCR counts from the next update on) is not modelled.
+        private void CompareNow(int channel)
+        {
+            var ccmr = base.ReadDoubleWord(channel < 2 ? 0x18 : 0x1C) >> (channel % 2 * 8);
+            var mode = (ccmr >> 4) & 7;
+            var on = (base.ReadDoubleWord(0x20) >> (4 * channel) & 1) != 0;
+            if (on && (ccmr & 3) == 0 && (mode == 6 || mode == 7) && base.ReadDoubleWord(0x24) >= base.ReadDoubleWord(0x34 + 4 * channel))
+            {
+                Connections[channel].Set(mode == 7);
+            }
         }
 
         // With a slave mode that counts the pins the internal clock stops; otherwise it runs as CEN says.

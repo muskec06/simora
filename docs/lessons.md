@@ -719,3 +719,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (IN16) read PA0. That was a bug in Verino, not in the model; the model now treats 15 as "end of sequence".
 - ESP32: with an empty ADC_VREF eFuse ESP-IDF refuses to calibrate. The field is sign and magnitude, so 1100 mV exactly is 0x10 (minus zero).
   The ADC's curve is the inverse of ESP-IDF's line fitting; at 12 dB 0 V reads 142 mV and 3.3 V reads code 4095.
+
+## What the evaluation tasks on other boards found (2026-12-24, 10/02)
+
+- The tasks' reference apps name pins as pins::NAME, so `checks/task_matrix.py` runs them on any board with their own checks. No scenario had
+  crossed the parts with the boards.
+- Renode's STM32_Timer changes a PWM output at the compare match and at the update only. A CCR written below the counter while the output is
+  high left it high, with a CCR of 0 for good: a motor told to stop ran at full speed, depending on the moment. Stm32Timer.cs compares at the write.
+- Renode's IMXRT_GPIO sets, clears or toggles all 32 pins on a write to DR_SET, DR_CLEAR or DR_TOGGLE (its callbacks ignore the written bit).
+  Single LEDs never showed it; two motor direction pins did. ImxrtGpio.cs does it by bit, and pin_matrix checks that each output is high alone.
+- Renode can make a fan's tachometer: a free-running square wave in PinParts.cs (`Square`) that follows the speed.
+- Only 11 boards had pins for RS-485 and the modem, those with an example in Verino. The others now get them from Verino's pin solver.

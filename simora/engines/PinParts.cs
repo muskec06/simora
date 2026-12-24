@@ -287,6 +287,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // A square wave on input i with `half` ns between edges (a fan's tachometer), from now on until the next call; a new `half`
+        // counts from the next edge. 0 stops it, and the line rests high.
+        public void Square(int i, long half)
+        {
+            lock(sync)
+            {
+                var running = pins[i].Half > 0;
+                pins[i].Half = half;
+                if(half <= 0)
+                {
+                    schedule.RemoveAll(s => s.Item2 == i);
+                    Set(i, true);
+                }
+                else if(!running)
+                {
+                    schedule.Add(Tuple.Create(Now() + half, i, false));
+                }
+                Rearm(Now());
+            }
+        }
+
         // The firmware's output level (ODR) of input i, as the port passes it on.
         public void OnGPIO(int number, bool value)
         {
@@ -847,6 +868,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 foreach(var s in due)
                 {
                     Set(s.Item2, s.Item3);
+                    if(pins[s.Item2].Half > 0)
+                    {
+                        schedule.Add(Tuple.Create(s.Item1 + pins[s.Item2].Half, s.Item2, !s.Item3));
+                    }
                 }
                 Rearm(now);
             }
@@ -926,7 +951,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public int HxDout, HxPulses, HxGain;
             public long HxPeriod, HxSettle, HxT0, HxReady;
             public int[] HxCode = new int[3];
-            public long MinLow, LowSince, MinHigh, HighSince, EchoDelay, EchoWidth, Fall, ConvEnd;
+            public long Half, MinLow, LowSince, MinHigh, HighSince, EchoDelay, EchoWidth, Fall, ConvEnd;
             public long[] Wave;
             public int NBits, EchoPin, State, BitCount, Cur, NBytes, RxLen, TxLen, TxBit;
             public byte[] Bits, Rom = new byte[8], Scratch = new byte[9], Tx = new byte[9], Rx = new byte[8];

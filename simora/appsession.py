@@ -78,11 +78,10 @@ WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "hol
 
 
 # Workbench board -> the board folder of Verino's can and modbus examples, whose pins.h name the CAN and RS-485
-# pins with their source. Module boards are not listed: their pinouts differ from the DevKit's.
+# pins with their source. On the other boards Verino's pin solver picks the serial pins (_solved_bus_pins).
 BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
                   "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
                   "nucleo_g071rb": "nucleo_g071rb"}
-SOLVED_BUS_BOARDS = {"esp32c6", "nrf52840_dk", "mimxrt1064_evk"}   # Verino's pin solver picks the bus pins (_solved_bus_pins)
 BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus", "UART_MODEM": "buses"}
 BUS_PIN_FROM = {"UART_MODEM": "UART_GPS"}   # the LTE modem takes the UART that the buses example gives its GPS
 
@@ -95,9 +94,9 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
     wanted = [n for n in BUS_PIN_NAMES if re.search(rf"\bpins::{n}\b", app)]
     if not wanted:
         return []
-    if board_id in SOLVED_BUS_BOARDS:
-        return _solved_bus_pins(board_id, wanted, taken)
     root, folder = verino_dir(), BUS_PIN_BOARDS.get(board_id)
+    if not folder:
+        return _solved_bus_pins(board_id, wanted, taken)
     out = []
     for name in wanted:
         src = root and folder and root / "examples" / BUS_PIN_NAMES[name] / "boards" / folder / "pins.h"

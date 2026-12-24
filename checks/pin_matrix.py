@@ -86,6 +86,17 @@ def app(role: str, n: int) -> str:
     return "\n".join([*lines, "    vr::delay_ms(100);", "  }", "}", ""])
 
 
+def together(events: list, pin: str, pins: list) -> str:
+    """A pin of the app that is high while `pin` is (each is high alone, one after the other), or ""."""
+    now = dict.fromkeys(pins, 0)
+    for name, level, vt, *_ in events:
+        if name in now and vt > 0.05:   # past the start, where a board's own circuit may hold a pin
+            now[name] = level
+            if now[pin] and (other := next((q for q in pins if q != pin and now[q]), None)):
+                return other
+    return ""
+
+
 async def run_group(board: str, role: str, pins: list, pool: BuildPool) -> dict:
     """{pin: what went wrong} ("" for a pin that passed)."""
     msgs, n = [], len(pins)
@@ -118,6 +129,8 @@ async def run_group(board: str, role: str, pins: list, pool: BuildPool) -> dict:
                     why = f"{last.get(str(i))} mV for {3300 * value(i, n):.0f}"
                 elif role == "out" and not {0, 1} <= {e[1] for e in run.pin_events if e[0] == p and e[2] > 0}:
                     why = "does not go high and low"
+                elif role == "out" and (other := together(run.pin_events, p, pins)):
+                    why = f"goes high with {other}"
                 elif role == "pwm":
                     m = pwm.get(p) or {"duty_pct": 0, "hz": 0}
                     if abs(m["duty_pct"] - 100 * value(i, n)) > 1 or abs(m["hz"] - HZ) > HZ / 100:

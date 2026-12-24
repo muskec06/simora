@@ -30,13 +30,16 @@ class LiveInputs:
 
     def _schedule_tach(self, r):
         """A 4-pin fan's tachometer: two pulses a turn (Intel 4-wire fan specification), an open-collector
-        square wave on the TACH pin, placed in virtual time ahead of the engine. Engines without timed inputs
-        (Renode) get no pulses: the line rests high and the session says so once."""
-        if not getattr(r.engine, "schedules_inputs", False):
-            if self._tach and not self._tach_warned:
-                self._tach_warned = True
-                self.emit({"t": "error", "vt": round(r.vt, 3), "error": "fan tachometer pulses need an ESP32 board "
-                           "(QEMU places them in virtual time); here the TACH pin stays high"})
+        square wave on the TACH pin, placed in virtual time ahead of the engine. Renode makes the wave itself
+        (PinParts.cs) and hears the new speed."""
+        if hasattr(r.engine, "square"):
+            for name, tc in self._tach.items():
+                rpm = abs(self._motors[name].rpm)
+                half = 60.0 / (rpm * 4) if rpm >= self.TACH_MIN_RPM else 0.0
+                was = tc.get("half", 0.0)
+                if half != was and (not half or not was or abs(half - was) > was / 200):
+                    r.engine.square(tc["pin"], half)
+                    tc["half"] = half
             return
         for name, tc in self._tach.items():
             rpm = abs(self._motors[name].rpm)

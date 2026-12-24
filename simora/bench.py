@@ -13,7 +13,7 @@ from .engines.renode import EngineError
 from .live import LiveSession
 from .appboards import BOARDS, BOARD_PINS, DEFAULT_PARTS, TEMPLATES
 from .appparts import resolve_parts
-from .appsession import BUS_PIN_BOARDS, CAN_PLATFORMS, SOLVED_BUS_BOARDS, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
+from .appsession import CAN_PLATFORMS, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
 
 
 def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True) -> dict:
@@ -108,7 +108,7 @@ class Bench:
                               "(pins.h has both when the app includes verino_modbus.h): "
                               "an energy meter answers as unit 1 (input 0 voltage 0.1 V, input 1 frequency 0.1 Hz, "
                               "holding 16 sample period ms, coil 0 alarm); the user changes its registers",
-                    "modem": (board in SOLVED_BUS_BOARDS or BUS_PIN_BOARDS.get(board)) and
+                    "modem":
                              "LTE modem (Quectel EG915N): vr::Uart uart{pins::UART_MODEM, 115200}; Quectel modem{uart}; "
                              "(#include <quectel.h>, driver_api quectel). SIM ready, registers about 2 s after power-up, "
                              "APN \"internet\"; its TCP and MQTT clients reach the session's HTTP stub and MQTT broker "

@@ -96,7 +96,6 @@ class LiveSession(LiveInputs, LiveChanges):
         self._enc_at = {}   # encoder: virtual time its last scheduled transition lands (timed-input engines)
         self._tach = {g["name"]: {"pin": g["pins"]["tach"], "next": None, "level": 1}
                       for g in self.gpio.values() if g["type"] == "fan4"}
-        self._tach_warned = False
         self._panel_in = {n: {} for n in self._panel}   # the user's last values, for the page
         self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8")}
         watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin) + list(self._mux_pin)

@@ -265,6 +265,8 @@ class Renode:
             if g.get("type") in ("tm1637", "shift165", "keypad"):   # a 74HC165's and a keypad's too
                 for role in g["pins"]:
                     self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
+            if g.get("type") == "fan4":   # its tachometer's square wave
+                self.pin_index.setdefault(g["pins"]["tach"], len(self.pin_index))
             if g.get("type") == "button" and g.get("pin"):   # timed levels for a press with contact bounce (Burst)
                 self.pin_index.setdefault(g["pin"], len(self.pin_index))
             if g.get("type") in ("amux16", "amux8"):   # an analog multiplexer's select pins (SIG is an ADC input)
@@ -311,6 +313,9 @@ class Renode:
             for inc in re.findall(r'^using "(platforms/[^"]+)"\s*$', text, re.M):   # Renode's own file, read here
                 text = text.replace(f'using "{inc}"', keep_exti((Path(exe).resolve().parent / inc).read_text()))
             text = uart_clock(platform_copy(text, name, board), board)
+            if "Timers.STM32_Timer @" in text:   # Simora's timer here too: a duty of 0 takes the output down at once
+                self._include(STM32_TIMER)
+                text = text.replace("Timers.STM32_Timer @", "Timers.SimoraStm32Timer @")
             platform = out / name
             platform.write_text(text)
         if "imxrt" in name:
@@ -772,6 +777,10 @@ class Renode:
         o = ",".join(str(int(round(dt * 1e9))) for dt, _ in steps)
         lv = "".join("1" if level else "0" for _, level in steps)
         self.cmd(f'sysbus.tzpins Burst {self.pin_index[name]} "{o}" "{lv}"')
+
+    def square(self, name: str, half_s: float):
+        """A square wave with half_s between its edges on a pin part's input until the next call; 0 stops it (high). PinParts.cs Square."""
+        self.cmd(f"sysbus.tzpins Square {self.pin_index[name]} {int(round(half_s * 1e9))}")
 
     def drive(self, name: str, level: int):
         from ..pins import parse

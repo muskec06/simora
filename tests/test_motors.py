@@ -298,7 +298,6 @@ def test_fan_tach_gives_two_pulses_a_turn_ahead_of_qemus_clock():
     m.rpm = 1500.0
     s._motors = {"cooler": m}
     s._tach = {"cooler": {"pin": "GPIO0", "next": None, "level": 1}}
-    s._tach_warned = False
     r = type("R", (), {"vt": 2.0, "engine": _TimedEngine(clock=2.2)})()
     s._schedule_tach(r)
     sent = r.engine.sent
@@ -309,3 +308,15 @@ def test_fan_tach_gives_two_pulses_a_turn_ahead_of_qemus_clock():
     n = len(sent)
     s._schedule_tach(r)   # the same clock: nothing new until time moves on
     assert len(r.engine.sent) == n
+
+
+def test_fan_tach_on_an_engine_that_makes_the_wave_itself():
+    """Renode (PinParts.cs Square): told the half period only when the speed changes, 0 when the fan stands."""
+    s, told = _bare_session(), []
+    m = Motor({"driver": "fan"})
+    s._motors, s._tach = {"cooler": m}, {"cooler": {"pin": "PB12", "next": None, "level": 1}}
+    r = type("R", (), {"vt": 2.0, "engine": type("E", (), {"square": lambda _, pin, half: told.append((pin, half))})()})()
+    for rpm in (0.0, 1500.0, 1500.5, 750.0, 0.0):
+        m.rpm = rpm
+        s._schedule_tach(r)
+    assert told == [("PB12", pytest.approx(60 / (1500 * 4))), ("PB12", pytest.approx(60 / (750 * 4))), ("PB12", 0.0)]
