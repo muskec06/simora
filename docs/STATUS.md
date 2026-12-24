@@ -40,8 +40,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-faults](steps/phase-16/01-faults.md) | done | HASH |
-| [02-workbench](steps/phase-16/02-workbench.md) | done | HASH |
+| [01-faults](steps/phase-16/01-faults.md) | done | 7b168dc |
+| [02-workbench](steps/phase-16/02-workbench.md) | done | 7b168dc |
 | [03-drivers](steps/phase-16/03-drivers.md) | pending |  |
 | [04-power-cut](steps/phase-16/04-power-cut.md) | pending |  |
 | [05-gate](steps/phase-16/05-gate.md) | pending |  |
@@ -82,7 +82,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-16/01-faults and 02-workbench — done (HASH)
+### phase-16/01-faults and 02-workbench — done (7b168dc)
 - What exists: simora/faults.py (`set_fault(model, mode)`, `can_fail(part)`), step `fault`, `RegisterDevice.power_cycle()` with `KEEPS` (memories, battery).
 - Checked on 9 boards and 3 engines: spikes/faults (SHT4x on I2C, MAX31855 on SPI), each with its twin.
 - Workbench: "Wires: OK, Unplugged, Noisy" on each bus part, message `fault`, tool `part_fault`, a hint in the thermostat, task sensor-loss.
