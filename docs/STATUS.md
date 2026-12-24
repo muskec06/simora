@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-17/04-gate](steps/phase-17/04-gate.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-24-phase-15-16-phase-end.md
+**Next step:** [phase-18/01-stuck-bus](steps/phase-18/01-stuck-bus.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-24-phase-17-phase-end.md
 
 ## Phases
 
@@ -26,19 +26,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 14 | FreeRTOS on every board | done |
 | 15 | Time to the first run in the workbench | done |
 | 16 | Parts that fail | done |
-| 17 | One command against every failure | active |
+| 17 | One command against every failure | done |
+| 18 | A stuck I2C bus | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 17 — One command against every failure
+## Phase 18 — A stuck I2C bus
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
-| [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
-| [03a-examples](steps/phase-17/03a-examples.md) | done | 0249e11 |
-| [03b-network](steps/phase-17/03b-network.md) | done | 357f8af |
-| [03c-drivers](steps/phase-17/03c-drivers.md) | done | d3047f3 |
-| [04-gate](steps/phase-17/04-gate.md) | active |  |
+| [01-stuck-bus](steps/phase-18/01-stuck-bus.md) | active |  |
+| [02-recovery](steps/phase-18/02-recovery.md) | pending |  |
+| [03-stress](steps/phase-18/03-stress.md) | pending |  |
+| [04-gate](steps/phase-18/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -48,7 +47,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17).
 
 States: pending · partial · done · skipped · deferred
 
