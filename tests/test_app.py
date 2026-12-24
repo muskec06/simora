@@ -155,8 +155,11 @@ def test_bus_pins_refuse_clashes_and_unknown_boards():
     assert "CanBus CAN{0, 4, 5}" in bus_pins("esp32c3", app, {})[0]
     with pytest.raises(ValueError, match="relay uses"):                   # twin: a part on GPIO4
         bus_pins("esp32c3", app, {4: "relay"})
-    with pytest.raises(ValueError, match="no CAN in Simora"):             # twin: a module board, no data
-        bus_pins("esp32c3-mini1", app, {})
+    with pytest.raises(ValueError, match="FDCAN is not modelled"):         # twin: a chip whose controller Simora has no model of
+        bus_pins("nucleo_g474re", app, {})
+    assert "CAN{1, 12, 11}" in bus_pins("nucleo_l432kc", app, {})[0]       # the chip's own CAN pins
+    a, b = re.search(r"CAN\{0, (\d+), (\d+)\}", bus_pins("esp32c3-mini1", app, {0: "relay"})[0]).groups()
+    assert a != b and "0" not in (a, b)                                    # a module: any two free pins
     modem = {"src/app.cpp": "vr::Uart uart{pins::UART_MODEM, 115200};"}   # no example names its pins there: Verino's solver picks them
     assert all("UartBus UART_MODEM{" in bus_pins(b, modem, {})[0] for b in ("nucleo_c071rb", "nucleo_l432kc", "esp32c3-mini1", "esp32s3"))
     assert "UART_MODEM{2," in bus_pins("blackpill_f401cc", modem, {})[0]   # not USART1, which carries the log there
@@ -302,7 +305,7 @@ def test_imxrt_session(tmp_path):
         assert line in w["pins_h"]
     assert next(p for p in w["bus"] if p["name"] == "eth")["bus"] == "lpspi1"
     taken = bus_taken(board, w, app)
-    assert taken[17] == "the I2C bus" and "UartBus UART_RS485{3, 22, 23}" in bus_pins(board, app, dict(taken))[0]
+    assert taken[17] == "the I2C bus" and "UartBus UART_RS485{2, 18, 19}" in bus_pins(board, app, dict(taken))[0]
     (tmp_path / "fw.elf").write_bytes(b"")
     assert not check(session_file(board, w["bus"], tmp_path / "fw.elf", tmp_path, w["gpio"]))[2]
     check_engine(board, {"src/app.cpp": "vr::net::x"}, w)   # a W5500 carries the network

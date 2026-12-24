@@ -13,7 +13,7 @@ from .engines.renode import EngineError
 from .live import LiveSession
 from .appboards import BOARDS, BOARD_PINS, DEFAULT_PARTS, TEMPLATES
 from .appparts import resolve_parts
-from .appsession import CAN_PLATFORMS, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
+from .appsession import no_can, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
 
 
 def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True) -> dict:
@@ -107,7 +107,7 @@ class Bench:
         return {"board": board, "label": b["label"], "i2c_bus": b["i2c"], "traced_pins": b["watch"],
                 "pins": BOARD_PINS[board], "starter_app": (TEMPLATES / f"{b.get('template', board)}.cpp").read_text(),
                 "industrial": {
-                    "can": (b["board"]["engine"] == "qemu" or b["board"].get("platform") in CAN_PLATFORMS) and
+                    "can": not no_can(board) and
                            "vr::Can on a vr::CanBus{N, tx, rx} in app.cpp: the user's page is the other node",
                     "modbus": "vr::modbus::Master over vr::Rs485{uart, pins::RS485_DE} on vr::Uart uart{pins::UART_RS485, 9600} "
                               "(pins.h has both when the app includes verino_modbus.h): "

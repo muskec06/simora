@@ -125,6 +125,15 @@ class LiveChanges:
         self._floating = self._floating - moved - driven
         return events + [(p, r.pin_level.get(p, 0), r.vt, None) for p in sorted(driven)]
 
+    def _silent_pwms(self, by_pin: dict, vt: float):
+        """A PWM that stopped just before a slice's end looked alive there: when no edge has followed for two periods, it has ended."""
+        for pin, (last, hz) in list(self._pwm_open.items()):
+            if pin not in by_pin:
+                if not pwm_ended([last], hz, vt):
+                    continue
+                by_pin[pin] = [last]
+            del self._pwm_open[pin]
+
     # --- state after a slice ---
     def _changes(self):
         r = self.run
@@ -173,9 +182,8 @@ class LiveChanges:
             if prev is None or prev != level or (pin in self._pwm_sent and pin not in by_pin):
                 by_pin.setdefault(pin, []).append((level, at))
         self._pin_n = len(r.pin_events)
-        for pin, last in self._pwm_open.items():   # a PWM whose last edges were late, and none came: it has ended
-            by_pin.setdefault(pin, [last])
-        self._pwm_open = {}
+        lag = getattr(r.engine, "EDGE_LAG_S", 0.0)
+        self._silent_pwms(by_pin, r.vt - lag)
         steps = sorted((at, pin, level) for pin, edges in by_pin.items() if pin in self._step_pin
                        for level, at in edges)   # stepper inputs: every edge, in time order across its pins
         for at, pin, level in steps:
@@ -200,11 +208,10 @@ class LiveChanges:
                     self.emit({"t": "ws2812", "vt": vt, "pin": pin, "leds": leds})
                 continue
             p = pwm_of(edges) if len(edges) > EDGES_AS_PWM else None
-            if p and pwm_ended(edges, p[1], r.vt):
-                if pwm_ended(edges, p[1], r.vt - getattr(r.engine, "EDGE_LAG_S", 0.0)):
-                    p, edges = None, edges[-1:]
-                else:   # perhaps only edges not reported yet: the next slice decides
-                    self._pwm_open[pin] = edges[-1]
+            if p and pwm_ended(edges, p[1], r.vt - lag):
+                p, edges = None, edges[-1:]
+            elif p:   # it may have stopped just before the slice's end: the next slices decide
+                self._pwm_open[pin] = (edges[-1], p[1])
             if p:
                 if self._pwm_sent.get(pin) != p:   # only when duty or frequency changed
                     self._pwm_sent[pin] = p

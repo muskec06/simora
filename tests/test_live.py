@@ -252,6 +252,14 @@ def test_a_pwm_that_stops_within_a_slice_ends():
     assert not pwm_ended(edges, p[1], 0.011) and pwm_ended(edges, p[1], 0.050)
 
 
+def test_a_pwm_that_stops_at_the_end_of_a_slice_ends_in_a_later_one():
+    s, _ = _capture_session()
+    s._pwm_open = {"PB6": ((0, 0.0995), 1000.0), "PB7": ((0, 0.099), 1000.0), "PB8": ((1, 0.09), 20.0)}
+    by_pin = {"PB7": [(1, 0.1)]}
+    s._silent_pwms(by_pin, 0.15)
+    assert by_pin == {"PB7": [(1, 0.1)], "PB6": [(0, 0.0995)]} and list(s._pwm_open) == ["PB8"]   # 20 Hz: too early to tell
+
+
 def _capture_session(watch=("PB10", "PB6")):
     import queue
     from simora.live import LiveSession

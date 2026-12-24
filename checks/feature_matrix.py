@@ -31,6 +31,17 @@ def says(text: str):
     return lambda run, msgs: "" if any(text in line for _, line in run.uart) else f"no line {text!r} (last: {run.uart[-1][1] if run.uart else 'nothing'})"
 
 
+def both(*checks):
+    return lambda run, msgs: next((why for c in checks if (why := c(run, msgs))), "")
+
+
+def can_frame(can_id: int, first: int):
+    def ok(run, msgs) -> str:
+        got = [f for f in getattr(run.services.get("can"), "frames", []) if f.get("id") == can_id]
+        return "" if got and list(got[-1]["data"])[:1] == [first] else f"frames {got[-2:]} for 0x{can_id:x} [{first}]"
+    return ok
+
+
 def pwm_hz(want: float):
     def ok(run, msgs) -> str:
         got = [m["hz"] for m in msgs if m.get("t") == "pwm"][-1:]
@@ -66,6 +77,27 @@ VR_APP() { uint32_t boots = cfg.get<uint32_t>("boots").value_or(0) + 1; cfg.set(
   if (boots < 3) vr::restart();
   for (;;) vr::delay_ms(100); }
 """, ('cfg.set("boots", boots);', ""), [], [], 4.0, says("boot 3")),
+    "can": (HEAD + """#include <verino_can.h>
+vr::Can can{pins::CAN, 500000};
+VR_APP() { vr::can::Frame in; for (;;) if (can.receive(in, 50) && in.id == 0x200) { vr::log::info("is %u", unsigned(in.data[0]));
+  if (can.send(vr::can::Frame(0x201, 1, {uint8_t(in.data[0] + 1)})) == vr::Err::Ok) vr::log::info("answered"); } }
+""", ("in.data[0] + 1", "in.data[0] + 2"), [], [{"t": "can", "frame": {"id": 0x200, "data": [42], "ext": False}}], 2.0,
+            both(near(42, 1e-6), can_frame(0x201, 43))),
+    "modbus": (HEAD + """#include <verino_modbus.h>
+vr::Uart uart{pins::UART_RS485, 9600};
+vr::Rs485 bus{uart, pins::RS485_DE};
+vr::modbus::Master mb{bus};
+VR_APP() { uint16_t v[2]; for (;;) { if (mb.read_input(1, 0, 2, v) == vr::Err::Ok) vr::log::info("is %u", v[0] + v[1]); vr::delay_ms(300); } }
+""", ("v[0] + v[1]", "v[0]"), [], [{"t": "modbus", "device": "meter", "table": "input", "start": 0, "values": [2455]}], 3.0, near(2455 + 500, 1e-6)),
+    "rtos": (HEAD + """#include <verino_rtos.h>
+vr::Queue<uint32_t, 8> q;
+vr::Mutex m;
+vr::Signal up;
+uint32_t sum = 0;
+vr::Task<3072> t{"feeder", 5, [] { up.give(); for (uint32_t k = 1; k <= 10; ++k) { { vr::Lock l{m, 100}; sum += k; } q.send(k, 100); vr::delay_ms(20); } }};
+VR_APP() { t.start(); if (!up.wait(1000)) vr::log::error("no signal"); uint32_t got = 0; for (int k = 0; k < 10; ++k) if (auto v = q.receive(1000)) got += *v;
+  vr::Lock l{m, 100}; vr::log::info("is %u", unsigned(got + sum)); for (;;) vr::delay_ms(100); }
+""", ("k <= 10", "k <= 9"), [], [], 3.0, near(110, 1e-6)),   # 1 + ... + 10, twice
     "watchdog": (HEAD + """#include <verino_watchdog.h>
 VR_APP() { vr::log::info("start after %s", vr::reset_name(vr::reset_reason())); if (vr::reset_reason() == vr::Reset::Watchdog) for (;;) vr::delay_ms(100);
   vr::watchdog::begin(1000); for (int i = 0; i < 3; ++i) { vr::delay_ms(600); vr::watchdog::feed(); } vr::log::info("hang"); for (;;) { vr::delay_ms(10); } }
@@ -92,7 +124,7 @@ async def attempt(board: str, app: str, parts: list, do: list, seconds: float, c
             r = await bench.build_run(board, {"src/app.cpp": app}, parts)
             if not r["ok"]:
                 text = " ".join(map(str, r.get("errors") or [])) or str(r.get("error"))
-                told = re.search(r"static assertion failed: (vr::.*)|error: #error (.*)", text)
+                told = re.search(r'static assertion failed: (vr::.*)|error: #error "?([^"|]*)', text)
                 return ("no", (told[1] or told[2])[:200]) if told else ("no", text[:200]) if not r.get("errors") else ("FAIL", text[:300])
             await bench.wait_vt(1.0)
             for m in do:

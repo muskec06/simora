@@ -65,10 +65,13 @@ def wants_ble(board_id: str, files: dict) -> bool:
     return BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::ble::" in (files or {}).get("src/app.cpp", "")
 
 
-# Boards whose CAN controller Simora has run a scenario on (Verino's can example): QEMU's TWAI on the ESP32,
-# S3 and C3; Renode's STMCAN on these STM32 platforms. Others have no CAN controller (F411, F401, G071) or no
-# checked one yet.
-CAN_PLATFORMS = {"stm32:STM32F446RE", "stm32:STM32F103C8", "stm32:STM32L476RG"}
+# Boards whose CAN controller checks/feature_matrix.py has checked: QEMU's TWAI on the ESP32, S3 and C3, Renode's STMCAN, Simora's
+# FlexCAN. Others have no CAN controller (F411, F401, G071, C071, nRF52840) or none in the simulator (NO_CAN).
+CAN_PLATFORMS = {"stm32:STM32F446RE", "stm32:STM32F103C8", "stm32:STM32L476RG", "stm32:STM32L432KC", "simora:stm32f767.repl",
+                 "platforms/boards/mimxrt1064_evk.repl"}
+NO_CAN = {"esp32c6": "the ESP32-C6's emulator has no TWAI", "nucleo_g474re": "the STM32G4's FDCAN is not modelled"}
+# CAN1 (tx, rx) of boards that Verino's can example has no pins.h for: the chip's CAN pins (Verino's AF tables) that are free on the board
+CAN_PINS = {"nucleo_l432kc": (12, 11), "nucleo_f767zi": (49, 48)}
 
 
 # The Modbus slave the workbench puts on the app's RS-485 UART: Verino's modbus example's energy meter
@@ -81,7 +84,7 @@ WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "hol
 # pins with their source. On the other boards Verino's pin solver picks the serial pins (_solved_bus_pins).
 BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
                   "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
-                  "nucleo_g071rb": "nucleo_g071rb"}
+                  "nucleo_g071rb": "nucleo_g071rb", "mimxrt1064_evk": "mimxrt1064_evk"}
 BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus", "UART_MODEM": "buses"}
 BUS_PIN_FROM = {"UART_MODEM": "UART_GPS"}   # the LTE modem takes the UART that the buses example gives its GPS
 
@@ -131,11 +134,41 @@ def bus_pins(board_id: str, files: dict, taken: dict) -> list:
     return out
 
 
+def _can_pins(board_id: str, taken: dict) -> list:
+    """pins::CAN on a board without a pins.h of Verino's can example: CAN_PINS, or two free pins on an ESP32 chip (any pin will do)."""
+    if why := no_can(board_id):
+        raise ValueError(why)
+    two = CAN_PINS.get(board_id)
+    if two is None:
+        from . import hwcatalog
+        pins = hwcatalog._pins_module()
+        devices = [{"name": f"taken_{p}", "role": "output", "gpio": p} for p in taken] + [{"name": n, "role": "output"} for n in ("tx", "rx")]
+        try:
+            got = {a.name: a.gpio for a in pins.solve(pins.load_board(BOARDS[board_id]["verino"]), devices, wifi=False)}
+        except SystemExit as e:
+            raise ValueError(str(e)) from None
+        two = (got["tx"], got["rx"])
+    for pid in two:
+        if pid in taken:
+            raise ValueError(f"pins::CAN needs pin {pid}, which {taken[pid]} uses; move that part")
+        taken[pid] = "pins::CAN"
+    port = 0 if BOARDS[board_id]["board"]["engine"] == "qemu" else 1
+    return [f"constexpr vr::CanBus CAN{{{port}, {two[0]}, {two[1]}}};   // chosen by Simora"]
+
+
+def no_can(board_id: str) -> str:
+    """Why the board has no CAN on the workbench, "" when it has."""
+    b = BOARDS[board_id]["board"]
+    if b["engine"] == "qemu" or b.get("platform") in CAN_PLATFORMS:
+        return ""
+    return f"{BOARDS[board_id]['label']} has no CAN here: {NO_CAN.get(board_id, 'the chip has no CAN controller')}"
+
+
 def _solved_bus_pins(board_id: str, wanted: list, taken: dict) -> list:
     """bus_pins for a board Verino's examples have no pins.h for: its pin solver picks free pins from the board file."""
     from . import hwcatalog
     if "CAN" in wanted:
-        raise ValueError(f"pins::CAN: {BOARDS[board_id]['label']} has no CAN in Simora yet")
+        return _can_pins(board_id, taken) + (_solved_bus_pins(board_id, rest, taken) if (rest := [n for n in wanted if n != "CAN"]) else [])
     if {"UART_MODEM", "UART_RS485"} <= set(wanted):
         raise ValueError(f"{BOARDS[board_id]['label']}: the workbench wires one serial part here, the modem or RS-485; use one of them")
     pins = hwcatalog._pins_module()
@@ -224,12 +257,10 @@ def wants_buses(board_id: str, files: dict) -> dict:
     UART of its first vr::UartBus{N, ...}) for a vr::modbus::Master. Raises ValueError on a board without CAN."""
     import re
     app = (files or {}).get("src/app.cpp", "")
-    b = BOARDS[board_id]["board"]
     out = {}
     if re.search(r"\bvr::Can\s+\w+", app):
-        if b["engine"] != "qemu" and b.get("platform") not in CAN_PLATFORMS:
-            raise ValueError(f"{BOARDS[board_id]['label']} has no CAN controller in Simora; CAN runs on the ESP32, "
-                             "S3 and C3 boards and the Nucleo-F446RE, Nucleo-L476RG and Blue Pill")
+        if why := no_can(board_id):
+            raise ValueError(why)
         out["can"] = {}
     if "vr::modbus::Master" in app:
         m = re.search(r"UartBus\s*\{\s*(\d+)", app) or re.search(r"UartBus UART_RS485\{\s*(\d+)", (files or {}).get("include/pins.h", ""))
