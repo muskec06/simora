@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-stress](steps/phase-17/01-stress.md) | done | HASH |
+| [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
 | [02-workbench](steps/phase-17/02-workbench.md) | pending |  |
 | [03-examples](steps/phase-17/03-examples.md) | pending |  |
 | [04-gate](steps/phase-17/04-gate.md) | pending |  |
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-17/01-stress — done (HASH)
+### phase-17/01-stress — done (5459217)
 - What exists: `simora stress <scenario>` (simora/stress.py `Stress.all()`, `text(res)`; docs/stress.md), spikes/stress (five kinds of app),
   checks/stress_kinds.py and its job "first-use (stress)".
 - Checked: every kind of app named rightly on the C3, C6, BlackPill and nRF52840.
