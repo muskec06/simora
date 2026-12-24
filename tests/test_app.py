@@ -439,5 +439,5 @@ def test_a_fan_and_an_encoder_get_pins_that_count_in_hardware():
         mod.solve(b, [{"name": k, "role": role, "bus": bus, "gpio": int(got[part][k][4:]) if board == "esp32" else got[part][k]}   # raises if one cannot count
                       for k, (part, role, bus) in roles.items()], wifi=False)
         assert not any("no hardware counter" in n for n in r["notes"])
-    r = resolve_parts("esp32c3", [{"name": "fan", "type": "fan4"}])   # the C3 has no counter: plain pins, and a word about it
-    assert any(n.startswith("fan: no hardware counter") for n in r["notes"])
+    r = resolve_parts("esp32c3", [{"name": "fan", "type": "fan4"}])   # the C3 counts by interrupts (Verino's soft_counter.h): any pin, nothing to say
+    assert "tach" in next(p for p in r["gpio"] if p["name"] == "fan")["pins"] and not any("no hardware counter" in n for n in r["notes"])

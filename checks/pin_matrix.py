@@ -157,6 +157,19 @@ def table(result: dict) -> str:
     return "\n".join([*head, *rows, ""])
 
 
+def read(logs: list) -> dict:
+    """{board: {role: {pin: why it failed or ""}}} from the output of earlier runs; a log names the pins that failed only."""
+    result, last = {}, None
+    for line in "\n".join(f.read_text(errors="replace") for f in logs).splitlines():
+        if m := re.search(r"(?:^|Z )(?:ok|FAIL) +(\S+) (in|out|adc|pwm): (\d+) of \d+ pins", line):
+            last = result.setdefault(m[1], {})[m[2]] = {f"#{k}": "" for k in range(int(m[3]))}
+        elif last is not None and (m := re.search(r"(?:^|Z ) {7}(\S+): (.+)$", line)):
+            last[m[1]] = m[2]
+        else:
+            last = None
+    return result
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--boards", default=",".join(BOARDS))
@@ -164,7 +177,11 @@ async def main() -> int:
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--json", type=Path)
     ap.add_argument("--table", type=Path, help="write the result as docs/pins.md (only with every board and role)")
+    ap.add_argument("--read", type=Path, nargs="*", help="make the table from the output of earlier runs (Actions logs too)")
     a = ap.parse_args()
+    if a.read:
+        a.table.write_text(table(read(a.read)))
+        return 0
     pool, gate, result = BuildPool(), asyncio.Semaphore(a.jobs), {}
 
     async def one(board, role):

@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-14/03-gate](steps/phase-14/03-gate.md); 13/05 waits for its Actions run (51569371622)
-**Report counter:** 4/4 finished steps; the phase-end report of 13/05 covers it (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-24-phase-12-phase-end.md
+**Next step:** [phase-14/03-gate](steps/phase-14/03-gate.md) waits for its Actions run (51577687848); meanwhile [phase-15/01-measure](steps/phase-15/01-measure.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-24-phase-13-phase-end.md
 
 ## Phases
 
@@ -22,19 +22,10 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 10 | Every pin and part of every board | done |
 | 11 | Every Verino feature on every board | done |
 | 12 | The rest of Verino on every board | done |
-| 13 | STM32H743 | gate running |
-| 14 | FreeRTOS on every board | active |
+| 13 | STM32H743 | done |
+| 14 | FreeRTOS on every board | gate running |
+| 15 | Time to the first run in the workbench | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 13 — STM32H743
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-h743-core](steps/phase-13/01-h743-core.md) | done | c45757a |
-| [02-h743-buses](steps/phase-13/02-h743-buses.md) | done | c45757a |
-| [03-h743-analog-and-rest](steps/phase-13/03-h743-analog-and-rest.md) | done | c45757a |
-| [04-h743-workbench](steps/phase-13/04-h743-workbench.md) | done | c45757a |
-| [05-gate](steps/phase-13/05-gate.md) | pending |  |
 
 ## Phase 14 — FreeRTOS on every board
 
@@ -42,7 +33,16 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-rtos-stm32](steps/phase-14/01-rtos-stm32.md) | done | 6d2534f |
 | [02-rtos-rest](steps/phase-14/02-rtos-rest.md) | done | c74f4a4 |
+| [02b-counters-c3](steps/phase-14/02b-counters-c3.md) | done | HASH |
 | [03-gate](steps/phase-14/03-gate.md) | pending |  |
+
+## Phase 15 — Time to the first run
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-measure](steps/phase-15/01-measure.md) | pending |  |
+| [02-cut](steps/phase-15/02-cut.md) | pending |  |
+| [03-gate](steps/phase-15/03-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13).
 
 States: pending · partial · done · skipped · deferred
 
@@ -80,6 +80,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-14/02b-counters-c3 and phase-13/05-gate — done (HASH)
+- What exists: Verino a572a36 (soft_counter.h: vr::Counter and vr::Encoder on the ESP32-C3 by interrupts, 4 and 2 at most); `pin_matrix.py --read`.
+- Full run 51569371622 green: docs/pins.md and docs/parts.md are from it, with the Nucleo-H743ZI.
+- Next step will use: docs/features.md needs the logs of a run with Verino a572a36 or later (tasks, counters).
+- Run: `python3 checks/pin_matrix.py --read LOG --table docs/pins.md`
+
 ### phase-14/02-rtos-rest — done (c74f4a4)
 - What exists: Verino 4333227 (rtos_app.cpp shared by three backends; nRF52840 tick from TIMER4), `two_tasks` example on all 23 boards, the assistant's line on tasks.
 - Found by the kernel's own checks: GPIO and timer interrupts of the RT1064 ran at priority 0 (Verino, fixed); Renode gives the nRF52840 8 priority bits, it has 3.
@@ -91,10 +97,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `run_as_task()` and `BusLock` as in stm32cube.cpp; FreeRTOSConfig.h takes `VR_NVIC_PRIO_BITS` (3 on the nRF52840).
 - Found: feature_matrix.py took a build that failed without a compiler error for a refusal; it is a failure now and shows the log.
 - Run: `bash $PWD/scripts/scenarios.sh rtos-load rtos`
-
-### phase-13/03-h743-analog-and-rest and 04-h743-workbench — done (c45757a)
-- What exists: layout "h7" in Stm32Adc.cs, Stm32H7Pwr.cs, Renode's MCAN as `can1`, `nucleo_h743zi` in appboards.py; Verino eafacfc (settings, sleep, CAN).
-- Measured on the board: 11 of 12 features (no RTOS, as on every stand-alone STM32), 23 of 23 part tasks, 58 of 58 pin checks.
-- Found by the pin check: `keep_exti` skipped port B, whose block has an empty line in Renode's file.
-- Next step will use: `python3 checks/feature_matrix.py --read LOG... --table docs/features.md`, the same for docs/parts.md and docs/pins.md.
-- Run: `python3 checks/feature_matrix.py --boards nucleo_h743zi`
