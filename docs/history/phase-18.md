@@ -1,13 +1,13 @@
 # Phase 18 — A stuck I2C bus
 
-Actions run 51664685910 (66e484c): 24 of 25 jobs green at first, one twin did not start (a port taken between choice and use, fixed in HASH). Report: ../reports/2026-12-24-phase-18-phase-end.md
+Actions run 51664685910 (66e484c): 24 of 25 jobs green at first, one twin did not start (a port taken between choice and use, fixed in ff4852d). Report: ../reports/2026-12-24-phase-18-phase-end.md
 
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-stuck-bus](../steps/phase-18/01-stuck-bus.md), [01b-other-boards](../steps/phase-18/01b-other-boards.md) | done | eeb9ed5 |
 | [02-recovery](../steps/phase-18/02-recovery.md) | done | eeb9ed5 |
 | [03-stress](../steps/phase-18/03-stress.md) | done | eeb9ed5 |
-| [04-gate](../steps/phase-18/04-gate.md) | done | HASH |
+| [04-gate](../steps/phase-18/04-gate.md) | done | ff4852d |
 
 ### phase-18/03-stress — done (eeb9ed5)
 - What exists: `Stress.hold(part, bus)`, one trial for each I2C bus on Renode boards; the part never lets go by itself, so only an app (or vr::I2c) that sends the

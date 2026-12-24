@@ -35,7 +35,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-clock-wrap](steps/phase-19/01-clock-wrap.md) | done | HASH |
+| [01-clock-wrap](steps/phase-19/01-clock-wrap.md) | done | ff4852d |
 | [02-verino-wrap](steps/phase-19/02-verino-wrap.md) | active |  |
 | [03-random-ram](steps/phase-19/03-random-ram.md) | pending |  |
 | [04-gate](steps/phase-19/04-gate.md) | pending |  |
@@ -76,7 +76,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-19/01-clock-wrap — done (HASH)
+### phase-19/01-clock-wrap — done (ff4852d)
 - What exists: scenario key `clock: {millis_turns_in: 3s}` (runutil.py `clock_ms`, `Renode.set_clock(firmware, ms)`, simora/elfsym.py `symbols(path, names)`), spikes/long-run
   with twins on the BlackPill, nRF52840 and i.MX RT1064; `SIMORA_CLOCK=2s` gives every scenario of a run that key.
 - 64 pairs of Verino's network, Modbus, timer and button examples pass across the turn.
