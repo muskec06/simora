@@ -1,4 +1,12 @@
-# Phase 15 — Time to the first run in the workbench
+# Phase 15 — Time to the first run
+
+Closed by Actions run 51613228584 (e44424f). Report: ../reports/2026-12-24-phase-15-16-phase-end.md
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-measure](../steps/phase-15/01-measure.md) | done | 1618ff7 |
+| [02-cut](../steps/phase-15/02-cut.md) | done | 1618ff7 |
+| [03-gate](../steps/phase-15/03-gate.md) | done | HASH |
 
 ### phase-15/01-measure and 02-cut — done (1618ff7)
 - What exists: checks/first_run.py → docs/speed.md; `Warmer` (app.py) builds the shown board ahead; `BuildPool._slot` waits for a board's first build.

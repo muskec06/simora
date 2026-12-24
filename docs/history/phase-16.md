@@ -1,3 +1,14 @@
+# Phase 16 — Parts that fail
+
+Closed by Actions run 51613228584 (e44424f). Report: ../reports/2026-12-24-phase-15-16-phase-end.md
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-faults](../steps/phase-16/01-faults.md) | done | 7b168dc |
+| [02-workbench](../steps/phase-16/02-workbench.md) | done | 7b168dc |
+| [03-drivers](../steps/phase-16/03-drivers.md) | done | 4721c0f |
+| [04-power-cut](../steps/phase-16/04-power-cut.md) | done | 4721c0f |
+| [05-gate](../steps/phase-16/05-gate.md) | done | HASH |
 
 ### phase-16/01-faults and 02-workbench — done (7b168dc)
 - What exists: simora/faults.py (`set_fault(model, mode)`, `can_fail(part)`), step `fault`, `RegisterDevice.power_cycle()` with `KEEPS` (memories, battery).

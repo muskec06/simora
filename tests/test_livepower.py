@@ -27,7 +27,7 @@ def session(tmp_path):
                                      {"name": "knob", "type": "pot", "pin": "PA1"}, {"name": "clock", "type": "tm1637", "pin": "PB0", "pins": {"clk": "PB0", "dio": "PB1"}}]},
             "firmware": "f.elf", "live": True}
     (tmp_path / "s.yaml").write_text(yaml.safe_dump(spec))
-    s = LiveSession(tmp_path / "s.yaml", tmp_path / "out")
+    s = LiveSession(tmp_path / "s.yaml", tmp_path / "out", exe="none")   # no engine is started
     s.run.engine = Engine()
 
     def cycle():

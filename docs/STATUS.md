@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-15/03-gate](steps/phase-15/03-gate.md) and [phase-16/05-gate](steps/phase-16/05-gate.md): full run 51613228584. Then [phase-17/03-examples](steps/phase-17/03-examples.md)
-**Report counter:** 8/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-24-phase-14-phase-end.md
+**Next step:** [phase-17/03b-network](steps/phase-17/03b-network.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-24-phase-15-16-phase-end.md
 
 ## Phases
 
@@ -24,28 +24,10 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 12 | The rest of Verino on every board | done |
 | 13 | STM32H743 | done |
 | 14 | FreeRTOS on every board | done |
-| 15 | Time to the first run in the workbench | gate running |
-| 16 | Parts that fail | gate running |
+| 15 | Time to the first run in the workbench | done |
+| 16 | Parts that fail | done |
 | 17 | One command against every failure | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 15 — Time to the first run
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-measure](steps/phase-15/01-measure.md) | done | 1618ff7 |
-| [02-cut](steps/phase-15/02-cut.md) | done | 1618ff7 |
-| [03-gate](steps/phase-15/03-gate.md) | pending |  |
-
-## Phase 16 — Parts that fail
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-faults](steps/phase-16/01-faults.md) | done | 7b168dc |
-| [02-workbench](steps/phase-16/02-workbench.md) | done | 7b168dc |
-| [03-drivers](steps/phase-16/03-drivers.md) | done | 4721c0f |
-| [04-power-cut](steps/phase-16/04-power-cut.md) | done | 4721c0f |
-| [05-gate](steps/phase-16/05-gate.md) | pending |  |
 
 ## Phase 17 — One command against every failure
 
@@ -53,7 +35,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-stress](steps/phase-17/01-stress.md) | done | 5459217 |
 | [02-workbench](steps/phase-17/02-workbench.md) | done | 2f5dfc9 |
-| [03-examples](steps/phase-17/03-examples.md) | pending |  |
+| [03a-examples](steps/phase-17/03a-examples.md) | done | HASH |
+| [03b-network](steps/phase-17/03b-network.md) | active |  |
 | [04-gate](steps/phase-17/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -64,7 +47,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16).
 
 States: pending · partial · done · skipped · deferred
 
@@ -72,7 +55,7 @@ States: pending · partial · done · skipped · deferred
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 45 device models, 44 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 52 evaluation tasks (docs/evals/README.md).
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 53 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -96,8 +79,8 @@ States: pending · partial · done · skipped · deferred
 - What exists: simora/livepower.py (`LivePower.cut_power()`, `world(key, how, *args)`, `stress(window)`), buttons "power" and "Try failures" (session.js
   `showStress`), tools `power_cycle` and `try_failures`, evaluation check `stress: pass` and task robust-station; stress also leaves each part out at power-up.
 - Rule: an input from outside the board goes to the engine through `world()`, else a power cut loses it.
-- Next step will use: `python3 -m simora stress`; the thermostat example and others stop for good (`fatal`) when a part is missing at power-up.
-- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium usability`
+- Next step will use: `python3 -m simora stress`; the thermostat example and others stopped for good (`fatal`) when a part was missing at power-up: fixed in 03a.
+- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium usability`; 03a: `python3 checks/example_stress.py` → docs/example-faults.md
 
 ### phase-17/01-stress — done (5459217)
 - What exists: `simora stress <scenario>` (simora/stress.py `Stress.all()`, `text(res)`; docs/stress.md), spikes/stress (five kinds of app),

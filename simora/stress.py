@@ -12,6 +12,9 @@ app: it is compared with itself. A line's shape is the line with its numbers tak
 """
 import json
 import re
+import socket
+import threading
+import time
 from pathlib import Path
 
 from .faults import can_fail, set_fault
@@ -35,14 +38,44 @@ class Stress:
         self.first = None      # the shape of the first line after power-up
         self.normal = set()    # shapes of the app's normal work
         self.talks = set()     # parts it talks to in its normal work
+        self._resets = (None, 0)   # the engine and how often its chip had restarted
 
     # --- watching ---
     def watch(self, seconds: float) -> tuple:
-        """Runs on; (the lines, {part: transfers that the part answered})."""
+        """Runs on; (the lines, {part: transfers that the part answered}). What the device says over the network counts as lines too."""
         r = self.run
+        broker = getattr(r, "services", {}).get("mqtt")
+        said = len(broker.messages) if broker else 0
         lines, marks = len(r.uart), {n: len(p.trace) for n, p in r.parts.items()}
+        asked = [self._ask(port, host) for port, host in (getattr(r, "served", None) or {}).items()]
         r.advance(seconds)
-        return [text for _, text in r.uart[lines:]], {n: self._answered(p.trace[marks[n]:]) for n, p in r.parts.items()}
+        until, patience = r.vt + seconds, time.monotonic() + 10
+        while any(t.is_alive() for t, _ in asked) and r.vt < until and time.monotonic() < patience:
+            r.advance(0.1)   # the computer's side of the connection takes its own time
+        out = [text for _, text in r.uart[lines:]]
+        out += [f"MQTT {m['topic']} {m['payload']}" for m in (broker.messages[said:] if broker else []) if m["client"] != "user"]
+        out += [f"HTTP port {port} answers" for port, (_, got) in zip(getattr(r, "served", None) or {}, asked) if got]
+        return out, {n: self._answered(p.trace[marks[n]:]) for n, p in r.parts.items()}
+
+    @staticmethod
+    def _ask(port: int, host_port: int) -> tuple:
+        """A browser that asks the device's server for a page, in its own thread; (the thread, a list that gets the answer)."""
+        got = []
+
+        def go():
+            end = time.monotonic() + 8
+            while not got and time.monotonic() < end:
+                try:
+                    with socket.create_connection(("127.0.0.1", host_port), timeout=3) as c:
+                        c.sendall(b"GET / HTTP/1.0\r\nHost: device\r\n\r\n")
+                        if data := c.recv(256):
+                            got.append(data)
+                except OSError:
+                    pass
+                time.sleep(0.1)
+        t = threading.Thread(target=go, daemon=True)
+        t.start()
+        return t, got
 
     @staticmethod
     def _answered(trace: list) -> int:
@@ -65,7 +98,7 @@ class Stress:
         """crash or hang in what was just seen; gone: the part on trial, quiet_ok: it cannot answer now."""
         if hit := next((x for x in lines if PANIC.search(x)), None):
             return self.find("crash", what, f"the app crashed: {hit.strip()[:100]}")
-        if not restarted_ok and self.first and self.first not in self.normal and any(shape(x) == self.first for x in lines):
+        if not restarted_ok and self._restarted(lines):
             return self.find("crash", what, "the app started again by itself")
         if self.normal and not lines and not quiet_ok:
             return self.find("hang", what, "the app printed nothing any more")
@@ -73,6 +106,14 @@ class Stress:
         if (not self.normal or quiet_ok and not lines) and others and not any(answered[n] for n in others):
             return self.find("hang", what, f"everything else waits for {gone}" if quiet_ok else "the app no longer talks to any part")
         return None
+
+    def _restarted(self, lines: list) -> bool:
+        """The engine counts the chip's own restarts (Renode); on ESP32 the ROM's first line tells."""
+        engine = getattr(self.run, "engine", None)
+        if hasattr(engine, "resets"):
+            seen, self._resets = self._resets if self._resets[0] is engine else (engine, 0), (engine, engine.resets())
+            return self._resets[1] > seen[1]
+        return bool(self.first) and self.first not in self.normal and any(shape(x) == self.first for x in lines)
 
     def find(self, kind: str, what: str, text: str) -> str:
         self.findings.append({"kind": kind, "what": what, "text": text, "at_s": round(self.run.vt, 3)})

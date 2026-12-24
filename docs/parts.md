@@ -21,6 +21,7 @@ Boards (20): blackpill, blackpill_f401cc, bluepill_f103c8, esp32, esp32c3, esp32
 | mux-counter | sevenseg4, button | 18 | esp32c3: not offered; xiao_esp32s3: not offered |
 | responsive-probe | ds18b20, led, button | 20 |  |
 | room-thermostat | room, sht3x | 20 |  |
+| sensor-loss | sht3x, led | 20 |  |
 | shift-digit | shift595, button | 20 |  |
 | shift-in | shift165 | 19 | esp32c6: not offered |
 | stepper-index | stepper, button | 20 |  |

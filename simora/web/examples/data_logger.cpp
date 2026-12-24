@@ -27,7 +27,7 @@ void report() {
 }
 
 VR_APP() {
-  if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+  if (!vr::begin(env)) vr::log::error("BME280 missing");
   button.on_falling([] { asked = true; });
   vr::Every tick{1000};
   for (;;) {

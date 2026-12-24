@@ -12,8 +12,8 @@ vr::Pin heater{pins::HEATER, vr::Output};
 constexpr float kOn = 20.0f, kOff = 21.0f;
 
 VR_APP() {
-  if (!vr::begin(room)) vr::log::fatal("SHT3x missing");
-  if (!vr::begin(oled)) vr::log::fatal("SSD1306 missing");
+  if (!vr::begin(room)) vr::log::error("SHT3x missing");
+  if (!vr::begin(oled)) vr::log::error("SSD1306 missing");
   bool heat = false;
   vr::Every tick{1000};
   for (;;) {
@@ -26,7 +26,7 @@ VR_APP() {
         oled.clear();
         oled.set_text_size(3); oled.set_cursor(0, 0); oled.printf("%.1fC", t);
         oled.set_text_size(1); oled.set_cursor(0, 40); oled.print(heat ? "heating" : "warm enough");
-        oled.display();
+        if (!oled.display()) vr::log::warn("SSD1306 does not answer");
         vr::log::info("room %.1f C, heater %s", t, heat ? "on" : "off");
       } else {
         heater.write(heat = false);              // no reading: no heat

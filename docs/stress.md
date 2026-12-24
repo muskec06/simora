@@ -7,7 +7,7 @@ python3 -m simora stress sim/scenario.yaml [--window 4] [--json]
 The scenario is an ordinary one that passes: it brings the app to its normal work. In the same run Simora then watches the app,
 and one after the other unplugs every I2C and SPI part and plugs it in again, inverts one bit in each of its answers, leaves it out at power-up and plugs it in later, and cuts the
 power at three moments. No expectations have to be written: the app is compared with itself, numbers left out ("TEMP 23.5 C" counts as
-"TEMP # C").
+"TEMP # C"). Its MQTT messages and an answer of its web server count like printed lines.
 
 | Finding | Meaning | Exit code |
 | --- | --- | --- |

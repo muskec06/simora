@@ -1,4 +1,4 @@
-# Phase 17 / 03 — Our own examples pass
+# Phase 17 / 03a — Our own examples pass
 
 **Goal:** what Simora and Verino show to a beginner survives a loose wire.
 
@@ -8,4 +8,4 @@
 
 **Done when:** no crash, hang or missing recovery is left, or the example says why.
 
-**Out of scope:** new examples.
+**Out of scope:** new examples; the W5500 (03b); the drivers' own examples in verino-drivers.

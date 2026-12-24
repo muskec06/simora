@@ -143,6 +143,7 @@ def compile_models(exe: str) -> bool:
 
 
 
+RESET_MARK = "simora: the chip restarts"   # in renode.log, by the machine's reset macro
 FAULT_RX = re.compile(r"\[cpu: (0x[0-9A-Fa-f]+)\] (\w+) (?:from|to) non existing peripheral at (0x[0-9A-Fa-f]+)")
 LOG_CAP = int(float(os.environ.get("SIMORA_ENGINE_LOG_MB", "20")) * (1 << 20))   # renode.log size before only errors are kept
 
@@ -505,7 +506,7 @@ class Renode:
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
         after = "; sysbus.clock Restore" if nrf else f"; cpu VectorTableOffset {vectors:#x}" if vectors is not None else ""   # pin levels from outside: NrfPower.cs
-        self.cmd(f'macro reset "sysbus LoadELF @{firmware}{after}"')
+        self.cmd(f'macro reset "sysbus LoadELF @{firmware}{after}; log \'{RESET_MARK}\' 3"')   # the mark: resets()
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
         if self.gdb_port:   # Renode's own GDB server; run_for then runs the emulation free (_follow)
             self.cmd(f"machine StartGdbServer {self.gdb_port} false")
@@ -935,6 +936,13 @@ class Renode:
         found = dict(re.findall(r"chip setup: (\w+) lacks ([\w ]+)", text))
         found.update({u: "clock" for u in re.findall(r"Tried to write a locked peripheral: \w+\.(\w+)", text)})   # ClockGate.cs
         return list(found.items())
+
+    def resets(self) -> int:
+        """How often the chip has restarted by itself (watchdog, software reset) since this engine started."""
+        try:
+            return Path(self._log_path).read_text(errors="replace").count(RESET_MARK)
+        except (OSError, TypeError):
+            return 0
 
     def bus_faults(self) -> dict | None:
         """Firmware accesses to addresses where the board has nothing (a bad pointer, an index past an array):

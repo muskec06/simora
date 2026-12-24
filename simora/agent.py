@@ -27,7 +27,9 @@ Verino (C++17, namespace vr, no heap, no exceptions). An app is one file, src/ap
   #include <verino.h>  and one header per driver, e.g. #include <bme280.h> (class Bme280).
   VR_APP() { ... }  is the entry point; it must never return (loop forever, vr::delay_ms(5) in the loop).
   constexpr vr::I2cBus kI2c{port, sda_pin, scl_pin};  vr::I2c i2c{kI2c};   Driver dev{i2c, address};
-  vr::begin(dev) -> bool (call for every driver first; vr::log::fatal("X missing") when false).
+  vr::begin(dev) -> bool (call for every driver first; vr::log::error("X missing") when false and go on:
+    a driver sets its part up again when it answers later. No vr::log::fatal for a part: it stops the app for good).
+  Every read can fail (a cable comes loose): say so with vr::log::warn, keep the rest working, never loop until it answers.
   vr::Pin p{pin, vr::Output | vr::Input | vr::InputPullup};  p.high() p.low() p.toggle() p.write(b) p.read()
   p.on_falling([] { flag = true; });  (keep interrupt handlers tiny: set a volatile flag)
   vr::Pwm pwm{pin, hz};  pwm.set_duty_permille(0..1000)

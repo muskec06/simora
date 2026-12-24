@@ -18,8 +18,8 @@ unsigned page = 0;
 }  // namespace
 
 VR_APP() {
-  if (!vr::begin(env)) vr::log::fatal("BME280 missing");
-  if (!vr::begin(oled)) vr::log::fatal("SSD1306 missing");
+  if (!vr::begin(env)) vr::log::error("BME280 missing");
+  if (!vr::begin(oled)) vr::log::error("SSD1306 missing");
   button.on_falling([] { flip = true; });
   vr::Every tick{1000};
   for (;;) {
@@ -35,7 +35,7 @@ VR_APP() {
       oled.set_text_size(3); oled.set_cursor(0, 16);
       if (page == 0) oled.printf("%.1fC", t); else oled.printf("%.0f%%", m->humidity_pct);
       oled.set_text_size(1); oled.set_cursor(0, 48); oled.printf("%.0f hPa", hpa);
-      oled.display();
+      if (!oled.display()) vr::log::warn("SSD1306 does not answer");
       vr::log::info("T %.1f C  RH %.0f %%  P %.1f hPa", t, m->humidity_pct, hpa);
     }
     vr::delay_ms(5);

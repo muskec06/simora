@@ -13,8 +13,8 @@ Ssd1306 oled{i2c, pins::OLED_ADDR};
 }  // namespace
 
 VR_APP() {
-  if (!vr::begin(env)) vr::log::fatal("BME280 missing");
-  if (!vr::begin(oled)) vr::log::fatal("SSD1306 missing");
+  if (!vr::begin(env)) vr::log::error("BME280 missing");
+  if (!vr::begin(oled)) vr::log::error("SSD1306 missing");
   vr::Every sample{1000};
   for (;;) {
     if (!sample) continue;
@@ -24,6 +24,6 @@ VR_APP() {
     oled.clear();
     oled.set_text_size(2); oled.set_cursor(0, 0); oled.printf("%.1f C", m->temperature_c);
     oled.set_text_size(1); oled.set_cursor(0, 24); oled.printf("RH %.0f%%", m->humidity_pct);
-    oled.display();
+    if (!oled.display()) vr::log::warn("SSD1306 does not answer");
   }
 }
