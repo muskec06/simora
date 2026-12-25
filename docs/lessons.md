@@ -906,3 +906,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - QEMU's `-chardev file` takes an `input-path`: a FIFO that Simora keeps open for reading and writing is a console that never ends. The output stays an ordinary file.
 - ESP-IDF stops in an endless restart when the flash is smaller than the image header says; the hint showed only the last line of the boot.
 - Build a new spike once through `scripts/scenarios.sh`, not only by hand: an image that only a twin serves was never built on Actions (checks/verino_examples.py).
+
+## The ticks of the ESP32-S3's two cores (2026-12-25, phase-25/02)
+- They came at the same instant: QEMU's SYSTIMER began a period anew when the counter was loaded, ESP-IDF loads it to shift core 1's tick by half a period. A task on core 1 that
+  waited one tick slept two about every tenth time, at any `icount`. The ESP32 (ticks from CCOUNT) did not. Patch 0022.
+- FreeRTOS wakes a task pinned to core 1 at that core's own tick: a first wait of "one tick" takes up to 15 ms at 100 Hz.
+- Finding it: both tick hooks and the task write time stamps to an array, printed later. Compare the ESP32 with the S3 before suspecting the scheduler.

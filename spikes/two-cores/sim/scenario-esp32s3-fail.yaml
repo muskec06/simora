@@ -1,0 +1,11 @@
+# Phase 25/02: twin: a task above the sampling one computes 25 ms on its core; must fail at step 1. Build first: pio run -e esp32s3_load
+board:
+  name: esp32s3-two-cores
+  engine: qemu
+  machine: esp32s3
+  icount: 2   # 250 M instructions per second for both cores together
+firmware: ../.pio/build/esp32s3_load/firmware.elf
+timeout: 40s
+steps:
+  # a tick is 10 ms; up to 0.2 ms more: two of the 100 us slices in which QEMU runs the cores in turn
+  - expect: {uart: 'second 10 at \d+ ms: waited (\d{4}|10[01]\d\d) us, longest \d+ us, late 0, rounds (99\d|100\d), ', within: 12s}

@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-25/02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-25/03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-24-phase-end.md
 
 ## Phases
@@ -42,7 +42,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
-| [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | pending |  |
+| [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | HASH |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | pending |  |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
 | [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
@@ -84,6 +84,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-25/02 — done (HASH)
+- Cause: QEMU's SYSTIMER, not the scheduler: both ticks of the S3 at once. Patch 0022-systimer-period.patch; draft in docs/upstream/espressif-qemu-systimer-period.md.
+- spikes/two-cores (ESP32, S3; twin with a 25 ms load). Run: `bash scripts/scenarios.sh two-cores`
+- The private firmware with its simulated machine: 0 vibration gaps instead of 2515 (session only, nothing kept here).
+- Next step will use: `icount: 0` to 2 for sampling firmware; `models/` SPI model base, inputs of a model.
+- Open: the unpatched QEMU does not start this spike, so its numbers are missing; the faulty lines are Espressif's.
+
 ### phase-25/01 — done (dd7d30e)
 - `flash_size` (simora/engines/qemu.py): the flash is as large as the image header asks for, up to 16 MB, on QEMU and esp-emulator.
 - Step `send: {serial: "text\n"}`: `type(bytes)` of every engine, to the console UART.
@@ -95,10 +102,3 @@ States: pending · partial · done · skipped · deferred
   a kept number that is back at its first value is `lost`. Three apps in spikes/flash-save, `python3 checks/stress_kinds.py --flash`.
 - QEMU patch 0021: a slice could end 5 s late when the guest went idle at that moment (found with 2 ms slices). After a power cut FlashWear reads the new log from its start.
 - Next step will use: the full run on this commit (new engine build). Run: `bash scripts/scenarios.sh flash-save`
-
-### phase-24/02 — done (e0060df)
-- spikes/update: version 1 fetches a new image that is `_v2` (works), `_hangs` (stops before its check) or `_early` (marks itself valid before it). ESP32-C3: power off in
-  the download and in the first start, server stops, damaged byte, hang; ESP32 and S3: power off in the download; C6 (esp-emulator, over its Wi-Fi): that and the hang.
-- HTTP routes of a scenario fail: `cut_at`, `flip`, `times` (simora/services/http.py).
-- The hint speaks of flash wear unasked from six erases of a sector on (an update erases its state sector three times).
-- Next step will use: `FlashWear` in simora/stress.py, power cuts at the time of an erase. Run: `bash scripts/scenarios.sh update`

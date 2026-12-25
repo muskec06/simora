@@ -1,0 +1,196 @@
+Simora: SYSTIMER's period mode keeps its target when the counter is loaded, so the ticks of the ESP32-S3's two cores are half a period apart (phase 25/02).
+--- a/hw/timer/esp_systimer.c
++++ b/hw/timer/esp_systimer.c
+@@ -22,8 +22,6 @@
+ #include "hw/timer/esp_systimer.h"
+ 
+ 
+-#define TICKS_TO_NS(ticks) (((ticks) / ESP_SYSTIMER_CNT_PER_US) * 1000)
+-
+ #define SYSTIMER_DEBUG      0
+ #define SYSTIMER_WARNING    0
+ 
+@@ -57,10 +55,45 @@
+ }
+ 
+ 
++/* Simora: the virtual time at which the counter, just updated, reaches the comparator's value; rounded up, so that firmware that reads
++ * the counter in the interrupt finds the alarm's value reached (ESP-IDF's tick counts the periods from it). */
++static void esp_systimer_arm(ESPSysTimerComp *comparator, ESPSysTimerCounter *counter)
++{
++    const int64_t per_us = ESP_SYSTIMER_CNT_CLK / 1000000;
++    const int64_t ticks = (comparator->value - counter->value) & ESP_SYSTIMER_52BIT_MASK;
++
++    comparator->expire_time = counter->base + (ticks * 1000 - counter->rem + per_us - 1) / per_us;
++    timer_mod_ns(&comparator->qtimer, comparator->expire_time);
++}
++
++
++/* Simora: the target after the one that was reached; periods that have passed altogether (the counter was loaded) give one alarm. */
++static void esp_systimer_next_period(ESPSysTimerComp *comparator, ESPSysTimerCounter *counter)
++{
++    const uint64_t period = MAX(comparator->period, 1);
++    const uint64_t past = (counter->value - comparator->value) & ESP_SYSTIMER_52BIT_MASK;
++
++    comparator->value = (comparator->value + (past / period + 1) * period) & ESP_SYSTIMER_52BIT_MASK;
++}
++
++
++/* Simora: period mode starts at the count of this moment (TRM: t1). Until it starts anew the target stays, also when the counter is
++ * loaded: ESP-IDF moves the counter on between core 0's and core 1's alarm, and so shifts their ticks by half a period. */
++static void esp_systimer_start_period(ESPSysTimerComp *comparator)
++{
++    ESPSysTimerCounter *counter = &comparator->systimer->counter[comparator->counter];
++
++    if (counter->enabled) {
++        esp_systimer_update_counter(counter);
++    }
++    comparator->value = (counter->value + comparator->period) & ESP_SYSTIMER_52BIT_MASK;
++}
++
++
+ static void esp_systimer_notify(ESPSysTimerComp* comparator)
+ {
+-    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+ #if SYSTIMER_DEBUG
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+     static int64_t previous = 0;
+     info_report("Elapsed since last interrupt %ld ns\n", now - previous);
+     previous = now;
+@@ -80,23 +113,10 @@
+     comparator->raw_st = 1;
+     esp_systimer_set_irqs(s);
+ 
+-    /* Check if we have to reload the comparator's timer */
++    /* Simora: the next alarm of period mode is one period after the last target, not after now (TRM: t1 + n * period) */
+     if (counter->enabled && comparator->period_mode) {
+-        /**
+-         * If the timer is periodic, we have to compensate the delay that may have been taken
+-         * by QEMU framework. Indeed, this timer may have been triggered too late (tenth of us)
+-         * As such, compensate here by triggering the next timer earlier.
+-         */
+-        const int64_t diff_ns = now - comparator->expire_time;
+-        const int64_t target_ns = now + TICKS_TO_NS(comparator->period);
+-        int64_t adjusted_target_ns = target_ns;
+-
+-        if (diff_ns < target_ns) {
+-            adjusted_target_ns = target_ns - diff_ns;
+-        }
+-
+-        comparator->expire_time = adjusted_target_ns;
+-        timer_mod_ns(&comparator->qtimer, adjusted_target_ns);
++        esp_systimer_next_period(comparator, counter);
++        esp_systimer_arm(comparator, counter);
+     }
+ }
+ 
+@@ -114,9 +134,6 @@
+     ESPSysTimerState *s = comparator->systimer;
+     ESPSysTimerCounter* counter = &s->counter[counter_idx];
+ 
+-    /* Update the counter to get the latest value */
+-    esp_systimer_update_counter(counter);
+-
+     /* If the counter we have to compare it to is not enabled, do not program any timer */
+     if (!counter->enabled) {
+         /* "Disable" the timer */
+@@ -124,6 +141,9 @@
+         return;
+     }
+ 
++    /* Update the counter to get the latest value */
++    esp_systimer_update_counter(counter);
++
+     /**
+      * According to the TRM, if the comparator (alarm) is smaller than the counter value and the
+      * difference is bigger or equal to (2^51) - 1, the alarm is not triggered right now and the counter
+@@ -133,28 +153,13 @@
+     const int64_t alarm = comparator->value;
+     const bool overflow_valid = alarm < count_val && count_val - alarm >= ((1ULL << 51) - 1);
+ 
+-    if (!comparator->period_mode && !overflow_valid && alarm <= count_val) {
++    if (!overflow_valid && alarm <= count_val) {
+         timer_del(&comparator->qtimer);
+         esp_systimer_notify(comparator);
+         return;
+     }
+ 
+-    /* Calculate in how many ns the counter would reach the comparator */
+-    uint64_t diff = 0;
+-
+-    if (comparator->period_mode) {
+-        diff = comparator->period;
+-    } else if (overflow_valid) {
+-        diff = ((ESP_SYSTIMER_52BIT_MASK + 1) - count_val) + alarm;
+-    } else {
+-        diff = alarm - count_val;
+-    }
+-
+-    /* Calculate the number of ns the counter will take to reach the absolute count */
+-    const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+-    const int64_t target_ns = now + TICKS_TO_NS(diff);
+-    comparator->expire_time = target_ns;
+-    timer_mod_ns(&comparator->qtimer, target_ns);
++    esp_systimer_arm(comparator, counter);
+ }
+ 
+ 
+@@ -340,6 +345,7 @@
+     }
+     counter->value = counter->toload;
+     counter->rem = 0;
++    counter->base = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+ 
+     /* If one of the comparator is enabled and depends on the current timer, reprogram it */
+     for (int i = 0; i < ESP_SYSTIMER_COMP_COUNT; i++) {
+@@ -353,12 +359,17 @@
+ static void esp_systimer_comparator_conf(ESPSysTimerComp* comparator, uint64_t value)
+ {
+     uint32_t old_counter = comparator->counter;
++    const bool old_mode = comparator->period_mode;
+     comparator->period_mode = (value & R_SYSTIMER_TARGET0_CONF_PERIOD_MODE_MASK) ? 1 : 0;
+     comparator->counter = (value & R_SYSTIMER_TARGET0_CONF_TIMER_UNIT_SEL_MASK) ? 1 : 0;
+     comparator->period_toload = value & R_SYSTIMER_TARGET0_CONF_PERIOD_MASK;
+ 
+-    /* If the comparator is enabled while the counter to compare it to changed, reload the timer! */
+-    if (comparator->enabled && old_counter != comparator->counter) {
++    if (comparator->period_mode && (!old_mode || old_counter != comparator->counter)) {
++        esp_systimer_start_period(comparator);
++    }
++
++    /* If the comparator is enabled while the counter to compare it to or the mode changed, reload the timer! */
++    if (comparator->enabled && (old_counter != comparator->counter || (comparator->period_mode && !old_mode))) {
+         esp_systimer_comparator_reprogram(comparator);
+     }
+ }
+@@ -368,6 +379,9 @@
+ {
+     comparator->period = comparator->period_toload;
+     comparator->value = comparator->value_toload;
++    if (comparator->period_mode) {
++        esp_systimer_start_period(comparator);
++    }
+ 
+     if (comparator->enabled) {
+         /* The period changed, reprogram the QEMU timer */
+@@ -383,6 +397,10 @@
+ 
+     for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
+         state_counter[i] = s->counter[i].enabled;
++        if (s->counter[i].enabled) {
++            esp_systimer_update_counter(&s->counter[i]);
++        }
++        s->counter[i].base = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);   /* Simora: a counter that stands still does not count */
+     }
+     s->counter[0].enabled = (value & R_SYSTIMER_CONF_TIMER_UNIT0_WORK_EN_MASK) ? 1 : 0;
+     s->counter[1].enabled = (value & R_SYSTIMER_CONF_TIMER_UNIT1_WORK_EN_MASK) ? 1 : 0;
+@@ -421,6 +439,9 @@
+         /* If the comparator has just been enabled, (re)program it.
+          * If it was enabled and it is now disabled, disable the QEMU timer. */
+         if (s->comparators[i].enabled) {
++            if (s->comparators[i].period_mode) {
++                esp_systimer_start_period(&s->comparators[i]);
++            }
+             esp_systimer_comparator_reprogram(&s->comparators[i]);
+         } else {
+             timer_del(&s->comparators[i].qtimer);

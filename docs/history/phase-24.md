@@ -18,3 +18,10 @@ after the fix they passed, 7 on Actions (51797621968), all 9 in the session.
 - spikes/flash-wear on 12 boards: expected life from the layout of Verino's store and of NVS; the twin asks for more.
 - Found: `vr::Settings` (STM32, nRF52, RT1064) erased every area twice in a round. Fixed in Verino: twice the life, half the pause.
 - Next step will use: `power` steps and services http with Verino's examples/ota. Run: `bash scripts/scenarios.sh flash-wear`
+
+### phase-24/02 — done (e0060df)
+- spikes/update: version 1 fetches a new image that is `_v2` (works), `_hangs` (stops before its check) or `_early` (marks itself valid before it). ESP32-C3: power off in
+  the download and in the first start, server stops, damaged byte, hang; ESP32 and S3: power off in the download; C6 (esp-emulator, over its Wi-Fi): that and the hang.
+- HTTP routes of a scenario fail: `cut_at`, `flip`, `times` (simora/services/http.py).
+- The hint speaks of flash wear unasked from six erases of a sector on (an update erases its state sector three times).
+- Next step will use: `FlashWear` in simora/stress.py, power cuts at the time of an erase. Run: `bash scripts/scenarios.sh update`
