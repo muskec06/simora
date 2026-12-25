@@ -334,6 +334,65 @@
               }
             }
           }
+        },
+        "lora": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "the other end of a LoRa link (model sx1262) and what it is set to; a packet arrives only when both ends agree (simora/services/lora.py)",
+          "properties": {
+            "frequency_hz": {
+              "type": "integer",
+              "minimum": 150000000,
+              "maximum": 960000000,
+              "description": "default 868100000"
+            },
+            "sf": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 12,
+              "description": "spreading factor, default 7"
+            },
+            "bw_khz": {
+              "enum": [
+                7.8,
+                10.4,
+                15.6,
+                20.8,
+                31.25,
+                41.7,
+                62.5,
+                125,
+                250,
+                500
+              ],
+              "description": "default 125"
+            },
+            "cr": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 8,
+              "description": "coding rate 4/5..4/8, default 5"
+            },
+            "sync": {
+              "enum": [
+                "private",
+                "public"
+              ],
+              "description": "1424h (default) or 3444h (LoRaWAN)"
+            },
+            "preamble": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 65535,
+              "description": "symbols, default 8"
+            },
+            "crc": {
+              "type": "boolean"
+            },
+            "invert_iq": {
+              "type": "boolean"
+            }
+          }
         }
       }
     }
@@ -413,6 +472,9 @@
             },
             {
               "$ref": "#/$defs/expect_espnow"
+            },
+            {
+              "$ref": "#/$defs/expect_lora"
             },
             {
               "$ref": "#/$defs/expect_ble"
@@ -500,6 +562,55 @@
             },
             "can": {
               "$ref": "#/$defs/can_frame"
+            },
+            "lora": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "the other end sends a packet; it lasts its time on air",
+              "oneOf": [
+                {
+                  "required": [
+                    "data"
+                  ]
+                },
+                {
+                  "required": [
+                    "bytes"
+                  ]
+                }
+              ],
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "maxLength": 255,
+                  "description": "the packet's bytes (UTF-8)"
+                },
+                "bytes": {
+                  "type": "array",
+                  "maxItems": 255,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "rssi_dbm": {
+                  "type": "number",
+                  "minimum": -127,
+                  "maximum": 0,
+                  "description": "default -80"
+                },
+                "snr_db": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 15,
+                  "description": "default 8"
+                },
+                "corrupt": {
+                  "type": "boolean",
+                  "description": "it arrives with a wrong CRC"
+                }
+              }
             }
           },
           "description": "publish to the device through the scenario's MQTT broker",
@@ -1729,6 +1840,37 @@
             "net": {
               "type": "string",
               "description": "regex: a network event (socket connected, bytes sent, PDP active)"
+            }
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "new": {
+          "type": "boolean"
+        }
+      }
+    },
+    "expect_lora": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lora"
+      ],
+      "properties": {
+        "lora": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "a packet that the other end received from the radio",
+          "properties": {
+            "data": {
+              "type": "string",
+              "description": "regular expression on the packet's bytes as text"
+            },
+            "hex": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{2}( [0-9a-fA-F]{2})*$",
+              "description": "its first bytes"
             }
           }
         },

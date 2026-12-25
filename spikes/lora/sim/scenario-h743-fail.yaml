@@ -1,0 +1,17 @@
+# Must fail: the other end is set to SF8, nobody hears the node
+board:
+  name: nucleo-h743zi-lora-fail
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: radio, model: sx1262, bus: spi1, cs: PA4, lines: {busy: PB0, dio1: PB1}}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 8s
+services:
+  lora: {frequency_hz: 868100000, sf: 8, bw_khz: 125}
+steps:
+  - expect: {uart: 'LORA up', within: 3s}
+  - expect: {lora: {data: '^hello 1$'}, within: 1s, new: false}

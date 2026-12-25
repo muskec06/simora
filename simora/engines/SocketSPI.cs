@@ -14,6 +14,7 @@
 // Protocol (simora/bridge.py, SpiBusServer): "C <pin> <level>" (no answer), "X <hex byte>" -> "<hex byte>",
 // "M <0..3>" the clock mode from here on (no answer), "RESET" -> "OK". Every line ends with " @<virtual ns>" so strict models can hold their datasheet timing.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -23,6 +24,8 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Logging;
+using Antmicro.Renode.Peripherals.Timers;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.SPI
 {
@@ -206,7 +209,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         }
 
         // An answer may end in " L <port>:<pin> <level> ...": the model's output lines (an expander's INT) changed
-        // during this transfer; the GPIO port takes the level now, on the same bus cycle. Returns the answer without it.
+        // during this transfer; the GPIO port takes the level now, on the same bus cycle, or after the ns behind "+". Returns the answer without it.
         private string ApplyLines(string answer)
         {
             var at = answer.IndexOf(" L ", StringComparison.Ordinal);
@@ -221,7 +224,29 @@ namespace Antmicro.Renode.Peripherals.SPI
                 IPeripheral per;
                 if(colon > 0 && machine.TryGetByName("sysbus." + t[i].Substring(0, colon), out per) && per is IGPIOReceiver gpio)
                 {
-                    gpio.OnGPIO(int.Parse(t[i].Substring(colon + 1), CultureInfo.InvariantCulture), t[i + 1] != "0");
+                    var number = int.Parse(t[i].Substring(colon + 1), CultureInfo.InvariantCulture);
+                    var later = t[i + 1].IndexOf('+');   // "<level>+<ns>": then; a change without a time takes the place of one that waits
+                    LimitTimer timer;
+                    if(timers.TryGetValue(t[i], out timer))
+                    {
+                        timer.Enabled = false;
+                    }
+                    if(later < 0)
+                    {
+                        gpio.OnGPIO(number, t[i + 1] != "0");
+                        continue;
+                    }
+                    if(timer == null)
+                    {
+                        timers[t[i]] = timer = new LimitTimer(machine.ClockSource, 16000000, this, "simora-line-" + t[i], 1, Direction.Descending,
+                                                              false, WorkMode.OneShot, true, false, 1);
+                        var pin = t[i];
+                        timer.LimitReached += () => gpio.OnGPIO(number, levels[pin]);
+                    }
+                    levels[t[i]] = t[i + 1][0] != '0';
+                    timer.Limit = Math.Max(1, ulong.Parse(t[i + 1].Substring(later + 1), CultureInfo.InvariantCulture) * 2 / 125);   // 62.5 ns a tick
+                    timer.ResetValue();
+                    timer.Enabled = true;
                 }
             }
             return answer.Substring(0, at);
@@ -241,6 +266,8 @@ namespace Antmicro.Renode.Peripherals.SPI
             return line + " @" + ((long)machine.LocalTimeSource.ElapsedVirtualTime.TotalMicroseconds * 1000).ToString(CultureInfo.InvariantCulture);
         }
 
+        private readonly Dictionary<string, LimitTimer> timers = new Dictionary<string, LimitTimer>();   // lines that change later
+        private readonly Dictionary<string, bool> levels = new Dictionary<string, bool>();
         private string needs = "", bus = "", said = "", lacks = "";
         private ulong modeAt, cpol, cpha, written;
         private bool sniff;

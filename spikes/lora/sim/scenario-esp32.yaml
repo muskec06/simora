@@ -1,0 +1,28 @@
+# A LoRa node: an SX1262 on spi3. Build first: pio run -e esp32
+board:
+  name: esp32-lora
+  engine: qemu
+  machine: esp32
+  parts:
+    - {name: radio, model: sx1262, bus: spi3, cs: GPIO5, lines: {busy: GPIO25, dio1: GPIO26}}
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 8s
+services:
+  lora: {frequency_hz: 868100000, sf: 7, bw_khz: 125}
+steps:
+  - expect: {uart: 'LORA up', within: 3s}
+  - expect: {lora: {data: '^hello 1$'}, within: 1s, new: false}
+  - expect: {uart: 'SENT hello 1 in 3[67]\.\d ms', within: 1s, new: false}   # 36.1 ms on the air (6.1.4), the rest are the commands before and after
+  - at: 3500ms
+    send: {lora: {data: LED on, rssi_dbm: -97, snr_db: -5.25}}
+  - expect: {uart: 'RX LED on -97 dBm -5\.25 dB', within: 300ms}
+  - expect: {lora: {data: '^ack LED on$'}, within: 300ms, new: false}
+  - at: 4500ms
+    send: {lora: {data: LED off, corrupt: true}}
+  - expect: {uart: 'BAD 1', within: 300ms}
+  - at: 5s
+    send: {lora: {data: sleep}}
+  - expect: {uart: 'AWAKE', within: 1s}
+  - at: 5700ms
+    send: {lora: {data: again}}
+  - expect: {lora: {data: '^ack again$'}, within: 300ms}

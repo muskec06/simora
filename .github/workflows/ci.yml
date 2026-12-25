@@ -157,7 +157,7 @@ jobs:
           . scripts/env.sh
           if [ "$RUN" = page ]; then
             pip install -q playwright
-            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints > /tmp/first.log 2>&1; rc=$?
+            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints lora > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = stress ]; then   # five kinds of app against `simora stress`

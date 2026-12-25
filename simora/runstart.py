@@ -13,6 +13,7 @@ from .services.http import HttpStub
 from .services.ble import BleController
 from .services.gps import GpsReceiver
 from .services.cellmodem import QuectelModem
+from .services.lora import LoraAir
 from .services.modbus import ModbusBus
 from .services.can import CanBus
 from .services.espnow import EspNowService
@@ -80,6 +81,11 @@ class BoardSetup:
             self.services["gps"] = GpsReceiver(clock, svc["gps"])
         if "can" in svc:
             self.services["can"] = CanBus(clock, svc["can"])
+        if "lora" in svc:
+            self.services["lora"] = LoraAir(clock, svc["lora"])
+            for m in self.models.values():
+                if hasattr(m, "attach_air"):
+                    self.services["lora"].attach(m)
         self.udp_net = None
         netparts = [m for m in self.models.values() if hasattr(m, "attach_network")]   # W5500: S2-08
         if "sntp" in svc or "dns" in svc or "espnow" in svc or netparts:   # UDP services (services/udp.py)
@@ -201,5 +207,6 @@ class BoardSetup:
         if hasattr(self.engine, "line_id"):   # from now a line that changes during a bus transfer rides on the
             for part, line, pin in self.wired:   # bridge's answer and reaches the pin on the same bus cycle
                 srv = self.parts.get(part)
+                self.models[part].lines_late = getattr(self.engine, "lines_late", False)
                 if hasattr(srv, "line_pins"):
                     srv.line_pins[line] = self.engine.line_id(pin)

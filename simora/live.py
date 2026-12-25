@@ -112,7 +112,7 @@ class LiveSession(LiveInputs, LiveChanges, LivePower):
             if g["type"] in gpioparts.IDLE:
                 self.inputs.put(("part", g["name"], float((g.get("params") or {}).get("initial", gpioparts.IDLE[g["type"]]))))
         self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = self._stub_n = 0
-        self._bus_n = {"can": 0, "modbus": 0, "gps": 0, "modem": 0}   # industrial services' log positions
+        self._bus_n = {"can": 0, "modbus": 0, "gps": 0, "modem": 0, "lora": 0}   # industrial services' log positions
         self._capture = None   # a running logic-analyzer capture (capture())
         self._probes = {}   # pin -> last meter reading sent (probe(); simora/probe.py)
         self._probe_t0 = 0.0   # start of the slice the meters average over

@@ -177,6 +177,11 @@ class LiveChanges:
                     log = [e for e in log if e["kind"] != "cmd"]
                 for e in log:
                     self.emit({"t": name, "vt": e["at_s"], **{k: v for k, v in e.items() if k != "at_s"}})
+        if lora := r.services.get("lora"):   # packets either way; "lost" says why nobody heard one
+            for e in lora.packets[self._bus_n["lora"]:]:
+                self._bus_n["lora"] += 1
+                gone = e.get("lost") or (e.get("packet") or {}).get("lost")
+                self.emit({"t": "lora", "vt": e["at_s"], **{k: v for k, v in e.items() if k not in ("at_s", "packet")}, **({"lost": gone} if gone else {})})
         if self._capture and r.vt >= self._capture["t1"] - 1e-9:
             self._send_capture()
         by_pin = {}

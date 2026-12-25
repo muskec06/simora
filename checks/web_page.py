@@ -43,6 +43,8 @@ CASES = {
             "events": ["LTE you → network none", 'LTE modem → +QIURC: "pdpdeact",1', "LTE you → network home",
                         "LTE you → drop the open connections"],
             "serial_count": ["online", 2]},
+    "lora": {"task": "lora-sensor", "do": [["fill", "input.sent", "lamp on"], ["click", ".cardctl:has(input.sent) button"], ["wait", 3000]],
+             "events": ["LoRa → device lamp on", "LoRa device → ok"], "serial": "RSSI -80", "panel": ["lamp LED"]},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
 }
@@ -437,6 +439,10 @@ async def run_case(pw, chrome, port, name, case) -> list:
                 await pg.select_option(step[1], step[2])
             elif step[0] == "click":
                 await pg.click(step[1])
+            elif step[0] == "fill":
+                await pg.fill(step[1], step[2])
+                if os.environ.get("SHOT"):
+                    await pg.screenshot(path=os.environ["SHOT"])
             elif step[0] == "wait":
                 await pg.wait_for_timeout(step[1])
             elif step[0] == "serial":   # until the firmware has printed this

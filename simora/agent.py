@@ -114,7 +114,12 @@ adc(spi, pins::<NAME>_CS, Ads1220::Gain::x1): read_mv(0..3), up to gain x4, and 
 optional float in mV at the pins (2048 mV / gain is full scale). SPI flash, 4 MiB: {name, model: "w25q32"}, #include <w25q.h>, W25q
 flash(spi, pins::<NAME>_CS): read(at, value), write(at, value) only where erase(at, n) in whole 4096 byte sectors was. A fuel gauge for a
 Li-ion cell on I2C: {name, model: "max17048", address: 0x36}, #include <max17048.h>, Max17048 gauge(i2c): read() -> optional
-{voltage_v, charge_pct, rate_pct_h}, none in the first second; set_low_alert(pct), low_battery() -> optional bool, clear_alert(). Colour displays on SPI: {name, model: "ili9341"} (240x320) or
+{voltage_v, charge_pct, rate_pct_h}, none in the first second; set_low_alert(pct), low_battery() -> optional bool, clear_alert(). A LoRa radio (point to point,
+not LoRaWAN) on SPI: {name, model: "sx1262"}, pins.h <NAME>_CS, <NAME>_BUSY and <NAME>_DIO1, #include <sx1262.h>, Sx1262 radio(spi,
+pins::<NAME>_CS, pins::<NAME>_BUSY, pins::<NAME>_DIO1): send(text) waits until it is out and returns bool, listen() once after begin(),
+receive(buf, size) -> optional {size, rssi_dbm, snr_db}, does not wait, no NUL at the end; keep the driver's default settings, the other end
+of the link has them (868.1 MHz, SF7). set_input input "packet" with a text sends it to the board; the result shows what the board sent.
+Colour displays on SPI: {name, model: "ili9341"} (240x320) or
 "st7789" (240x240), pins.h <NAME>_CS and <NAME>_DC, #include <tft.h>, Tft tft(spi, pins::<NAME>_CS, pins::<NAME>_DC,
 Tft::Model::ili9341_240x320 or st7789_240x240): fill_rect(x, y, w, h, Tft::rgb565(r, g, b)), fill_screen(color),
 draw_rgb565(x, y, w, h, pixels); it has no font. A resistive touch panel over it: {name, model: "xpt2046"} on the same SPI
@@ -190,7 +195,7 @@ TOOLS = [
                       "required": ["part", "value"]}},
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},
-                                                       "value": {"type": ["number", "string"], "description": "a number; for the mfrc522's card its UID in hex, \"\" takes the card away; for the xpt2046's pen \"x,y\" in percent of the screen, \"\" lifts it"}}, "required": ["part", "input", "value"]}},
+                                                       "value": {"type": ["number", "string"], "description": "a number; for the mfrc522's card its UID in hex, \"\" takes the card away; for the xpt2046's pen \"x,y\" in percent of the screen, \"\" lifts it; for the sx1262's packet the text"}}, "required": ["part", "input", "value"]}},
     {"name": "part_fault", "description": "A bus part (I2C, SPI) that fails in the running session: unplugged (no answer, its power is lost), noisy (one wrong bit in every read), none (plugged in again). Returns the serial output of the next 3 s. Use it to show how the app handles a missing sensor.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "mode": {"type": "string", "enum": ["unplugged", "noisy", "none"]}}, "required": ["part", "mode"]}},
     {"name": "power_cycle", "description": "Switches the board off and on in the running session: RAM is lost, flash, EEPROM and card contents stay. Returns the serial output of the next 3 s.",

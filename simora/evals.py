@@ -335,6 +335,17 @@ class Check:
                 return True, f"device published {hit['payload']!r} on {hit['topic']}"
             seen = sorted({m["topic"] for m in broker.messages if m["client"] != "user"})
             return False, f"no publish on {q['topic']} matching /{q.get('payload', '')}/ (device topics: {', '.join(seen) or 'none'})"
+        if "lora_seen" in c:   # {lora_seen: <regex>, within: s}: the other end received it (since the start)
+            air, waited = self.sess.run.services.get("lora"), 0.0
+            if not air:
+                return False, "no LoRa radio in this session"
+            while not (hit := next((p for p in air.received() if re.search(c["lora_seen"], p["data"])), None)) and waited < c.get("within", 5):
+                await self.wait(0.5)
+                waited += 0.5
+            if hit:
+                return True, f"the other end received {hit['data']!r}"
+            log = [f"{p.get('text') or repr(p['data'])}" + (f" lost: {p['lost']}" if p.get("lost") else "") for p in air.packets if p["dir"] != "tx"]
+            return False, f"the other end received nothing matching /{c['lora_seen']}/ ({'; '.join(log[-4:]) or 'the radio sent nothing'})"
         if "modem_set" in c:   # {modem_set: {network: none}, then: s}: the mobile network changes
             if "modem" not in self.sess.run.services:
                 return False, "no LTE modem in this session (the app has no Quectel object on the modem UART)"

@@ -113,6 +113,7 @@ def main() -> int:
     ap.add_argument("--chips", default=",".join(CHIPS))
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--table", type=Path)
+    ap.add_argument("--read", type=Path, nargs="*", default=[], help="output of earlier runs: what was the same there is not run again")
     a = ap.parse_args()
     todo = []
     for d in sorted((ROOT / "spikes").iterdir()):
@@ -123,6 +124,9 @@ def main() -> int:
             if f.is_file() and "engine: qemu" in f.read_text() and f.with_name(f.stem + "-fail.yaml").is_file():
                 todo.append((d.name, chip, f))
     got, t0 = {}, time.time()
+    for log in a.read:
+        got.update({(n, c): ("same", "") for n, c in re.findall(r"^same ([\w-]+) (\w+) \(", log.read_text(), re.M)})
+    todo = [x for x in todo if x[:2] not in got]
     with tempfile.TemporaryDirectory(prefix="simora-two-") as tmp, ThreadPoolExecutor(a.jobs) as pool:
         by_spike = {}
         for name, chip, f in todo:

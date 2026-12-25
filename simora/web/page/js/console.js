@@ -38,6 +38,8 @@ function renderEvents(reset) {
     else if (m.t === "ble") txt = "BLE " + (m.kind.startsWith("user_") ? "you → " + m.kind.slice(5) : m.kind) + (m.data !== undefined ? `: ${m.data.replace(/\n$/, "")}` : m.name ? ` ${m.name}` : "");
     else if (m.t === "mqtt") txt = `MQTT ${m.client === "user" ? "you →" : m.client + " →"} ${m.topic}: ${m.payload}`;
     else if (m.t === "can") txt = `CAN ${m.dir === "rx" ? "device →" : "→ device"} ${m.id.toString(16).padStart(m.ext ? 8 : 3, "0")}` + (m.rtr ? " RTR" : " [" + m.data.map(b => b.toString(16).padStart(2, "0")).join(" ") + "]");
+    else if (m.t === "lora") { txt = m.dir === "note" ? `LoRa ${m.text}` : `LoRa ${m.dir === "rx" ? "device →" : "→ device"} ${m.data} (${m.air_ms} ms on air)` + (m.lost ? `, not received: ${m.lost}` : "");
+        if (m.lost || m.dir === "note") cls = "W"; }
     else if (m.t === "modbus") { txt = m.kind === "user_set" ? `Modbus you → ${m.device} ${m.table}[${m.addr}..] = ${m.values.join(" ")}`
         : m.kind === "crc" ? `Modbus bad CRC: ${m.frame}`
         : m.kind === "exception" ? `Modbus ${m.device} exception ${m.code} (function ${m.fc}` + (m.addr !== undefined ? `, addr ${m.addr})` : ")")

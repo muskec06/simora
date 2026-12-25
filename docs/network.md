@@ -77,3 +77,19 @@ services: {mqtt: {}, http: {routes: []}, sntp: {}, dns: {}}   # at 10.0.2.100, a
   broker (OpenCores Ethernet; its driver is in every workbench build of these boards, `buildbase/sdkconfig.net`) at 10.0.2.100:1883; the "Wi-Fi MQTT (ESP)" example uses it. Other apps run without a network, so they
   keep QEMU's skipped idle time.
 - Simora itself emulates no radio; where the engine has one it is used (T-039, the section above).
+
+## LoRa
+
+A board with an SX1262 (`model: sx1262`, `lines: {busy: ..., dio1: ...}`) gets its other end from `services.lora`: a node or gateway with fixed settings
+(defaults: 868.1 MHz, SF7, 125 kHz, 4/5, private sync word). Point to point only, no LoRaWAN.
+
+```yaml
+services:
+  lora: {frequency_hz: 868100000, sf: 7, bw_khz: 125}
+steps:
+  - expect: {lora: {data: '^T 21'}, within: 6s}              # the other end received it
+  - send: {lora: {data: lamp on, rssi_dbm: -97, snr_db: -5}} # corrupt: true: with a wrong CRC
+```
+
+A packet lasts its time on air (the data sheet's formula) and arrives only when frequency, spreading factor, bandwidth, sync word and IQ polarity agree and the
+receiver was listening before the preamble ended; otherwise the report and the step's hint say which setting differs. Example: spikes/lora (15 boards).

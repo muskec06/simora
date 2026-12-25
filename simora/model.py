@@ -17,7 +17,12 @@ MODELS = Path(__file__).resolve().parents[1] / "models"
 def input_value(spec: dict, name: str, value):
     """The value of a model's input as the model takes it, or ValueError: a number in its range, or for `type: uid`
     a card's UID in hex ("" for none), given as text: YAML reads 04112233 as a number. `type: point` is a touch, "x,y"
-    in percent of the screen ("" for none)."""
+    in percent of the screen ("" for none), `type: text` any text up to `max` bytes."""
+    if spec.get("type") == "text":
+        text = value if isinstance(value, str) else f"{value:g}" if isinstance(value, (int, float)) else None
+        if text is None or len(text.encode()) > spec["max"]:
+            raise ValueError(f"{name}: text of at most {spec['max']} bytes")
+        return text
     if spec.get("type") == "point":
         try:
             at = [float(v) for v in value.split(",")] if value.strip() else []
@@ -71,6 +76,8 @@ class RegisterDevice:
         self.now = 0.0           # virtual seconds, set by the runner before every slice
         self.lines = {}          # output line name -> level (interrupt / data-ready pins), see spec "lines"
         self._line_sent = {}
+        self.lines_late = False              # True: the engine cannot show a line in the instant a bus write changes it (esp-emu)
+        self._plans, self._plans_told = {}, set()   # line -> (level, at): changes that time brings, see plan_line
         # strict: the model keeps the datasheet timing a real part keeps (conversion times, busy periods,
         # stale data before the first conversion). The runner turns it off for boards marked lenient.
         self.strict = True
@@ -138,6 +145,27 @@ class RegisterDevice:
 
     def set_line(self, name: str, level: int):
         self.lines[name] = int(level)
+        self._plans.pop(name, None)
+        if name in self._plans_told:         # the engine holds a change for later: this one takes its place
+            self._plans_told.discard(name)
+            self._line_sent.pop(name, None)
+
+    def plan_line(self, name: str, level: int, at: float):
+        """The line takes the level at a time to come. Said during a bus transfer, the engine changes the pin at that moment and not
+        at the end of a slice; the model itself still calls set_line when the time has come (tick, update)."""
+        self._plans[name] = (int(level), at)
+
+    def next_change(self, name: str) -> float | None:
+        """When the line changes by itself, None when nobody has to be told: no plan, or the engine knows of it."""
+        plan = self._plans.get(name)
+        return plan and plan[1]
+
+    def line_plans(self) -> list:
+        """(name, level, ns from now) of the planned changes that no engine has heard yet."""
+        out = [(k, v, max(1, round((at - self.now) * 1e9))) for k, (v, at) in self._plans.items()]
+        self._plans_told.update(self._plans)
+        self._plans = {}
+        return out
 
     def line_changes(self) -> list:
         """(name, level) of output lines that changed since the last call; the runner drives the pins."""

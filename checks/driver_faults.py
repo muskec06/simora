@@ -19,6 +19,8 @@ PAGE = ROOT / "docs" / "driver-faults.md"
 ELSEWHERE = {   # driver -> why it is not in the firmware
     "sensirion-i2c": None,   # shared code, no part of its own
     "vl53l0x": "The same in its own scenario (spikes/i2c-vl53l0x/sim/scenario-blackpill-faults.yaml): an error, then the right range by itself.",
+    "sx1262": "Unplugged, send() and listen() return false; plugged in again both set the radio up anew by themselves. A program that only listens asks "
+              "listening() now and then (spikes/lora/sim/scenario-blackpill-faults.yaml).",
     "tft": "Only takes data and has no line back: the driver cannot know that the display is gone. Call begin() to set it up again."}
 BOARDS = {"blackpill": "BlackPill", "esp32": "ESP32", "esp32s3": "ESP32-S3", "esp32c3": "ESP32-C3", "esp32c5": "ESP32-C5", "esp32c6": "ESP32-C6"}   # the first is the page's table
 KEPT = "nothing: the driver writes the pin modes and levels again"

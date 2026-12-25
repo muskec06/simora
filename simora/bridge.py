@@ -9,11 +9,13 @@ import threading
 def lines_suffix(parts) -> str:
     """" L <pin> <level> ..." for the wired lines of these parts that changed while the transfer was handled
     (the caller holds the lock). The engine drives them on the same bus cycle (QEMU patch 0008, Renode
-    SocketI2C/SocketSPI); the runner's slice loop drives what changes between transfers."""
+    SocketI2C/SocketSPI); the runner's slice loop drives what changes between transfers. "<level>+<ns>": the line
+    takes the level that much later (a conversion that ends, BUSY that falls), unless the pin is told again before."""
     out = []
     for p in parts:
         if p.line_pins:
             out += [f"{p.line_pins[k]} {v}" for k, v in p.model.line_changes() if k in p.line_pins]
+            out += [f"{p.line_pins[k]} {v}+{ns}" for k, v, ns in p.model.line_plans() if k in p.line_pins]
     return " L " + " ".join(out) if out else ""
 
 

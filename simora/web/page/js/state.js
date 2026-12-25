@@ -53,7 +53,7 @@ function apply(m) {
     case "meter": if (m.pin in S.probes) S.probes[m.pin] = m; break;
     case "analog": S.analogPins.add(m.pin); probeOption(m.pin); S.events.push(m); break;
     case "power": Object.assign(S, { pwm: {}, leds: {}, pins: {}, dac: {}, gpart: {} }); S.events.push(m); break;   // outputs start again; the session sends what is still there
-    case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "modbus": case "gps": case "modem": S.events.push(m); break;
+    case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "lora": case "modbus": case "gps": case "modem": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
@@ -71,6 +71,7 @@ function buildParts() {
     el.innerHTML = `<header><b>${esc(p.name)}</b><span class="model">${esc(p.model)}</span><span class="badge">${esc(p.bus || "")}</span></header>`;
     for (const [name, spec] of Object.entries(p.inputs || {})) {
       if (spec.type === "uid") { el.appendChild(cardRow(p.name, name, spec)); continue; }
+      if (spec.type === "text") { el.appendChild(textRow(p.name, name, spec)); continue; }
       if (spec.type === "point") { el.appendChild(penRow(p.name, name)); continue; }
       if (spec.unit === "mask") { el.appendChild(maskRow(p.name, name, spec)); continue; }
       const [lo, hi] = spec.range || [0, 100];
@@ -126,6 +127,17 @@ function maskRow(part, name, spec) {   // the levels at an expander's pins (one 
   row.show = () => { for (const [i, b] of btns.entries()) { const on = !!(now() >> i & 1); b.classList.toggle("down", on); b.setAttribute("aria-pressed", on); b.title = on ? "high (1)" : "low (0)"; b.disabled = mode !== "live" || !!S.end; } };
   for (const [i, b] of btns.entries()) { b.onclick = () => send({ t: "set", part, input: name, value: now() ^ (1 << i) }); }
   row.show(); return row;
+}
+function textRow(part, name, spec) {   // a text that arrives when it is sent: a radio's packet
+  const row = document.createElement("div"); row.className = "input card";
+  row.innerHTML = `<div class="row"><span>${esc(label(name))}</span></div>
+    <div class="cardctl"><input type="text" class="cardUid sent" maxlength="${spec.max}" spellcheck="false" autocomplete="off" placeholder="text"
+      aria-label="${esc(`${part} ${label(name)}`)}"><button type="button" class="btn">Send</button></div>`;
+  const text = row.querySelector("input"), btn = row.querySelector("button"), go = () => { if (text.value) send({ t: "set", part, input: name, value: text.value }); };
+  btn.addEventListener("click", go);
+  text.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  text.disabled = btn.disabled = mode !== "live";
+  return row;
 }
 function cardRow(part, name, spec) {   // a contactless card: its UID, put on the reader and taken away
   const row = document.createElement("div"); row.className = "input card";
@@ -196,7 +208,7 @@ function penRow(part, name) {
 }
 function syncSliders() {
   syncPen();
-  document.querySelectorAll("input.cardUid").forEach(syncCard);
+  document.querySelectorAll("input.cardUid:not(.sent)").forEach(syncCard);
   document.querySelectorAll(".input.mask").forEach((r) => r.show());
   for (const s of document.querySelectorAll("input.slider")) {
     const v = S.inputs[s.dataset.part]?.[s.dataset.input];

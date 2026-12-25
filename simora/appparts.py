@@ -105,6 +105,9 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             if "dc" in (mbus[q["model"]].get("spi") or {}):   # a colour display's data/command pin
                 gpio.append({"name": f"{q['name']}_dc", "type": "_dc", "of": q["name"], "model": q["model"], "role": "dc",
                              **({"pin": q["dc"]} if q.get("dc") else {})})
+            for line in (mbus[q["model"]].get("spi") or {}).get("lines", []):   # outputs that the driver cannot do without (a radio's BUSY)
+                gpio.append({"name": f"{q['name']}_{line}", "type": "_line", "of": q["name"], "model": q["model"], "role": line,
+                             **({"pin": q["lines"][line]} if (q.get("lines") or {}).get(line) else {})})
     for q in bus:   # behind a TCA9548A: "mux.2" or {part, channel}
         if isinstance(q.get("mux"), str):
             m = re.fullmatch(r"([a-z][a-z0-9_]*)\.([0-7])", q["mux"])
@@ -191,6 +194,10 @@ def resolve_parts(board_id: str, parts: list) -> dict:
                      "resistance adds to each source's, so wait a few microseconds after a select change before "
                      "reading (see the datasheet)")
     for q in bus:
+        if q["model"] == "sx1262":
+            notes.append(f"{q['name']}: connect the antenna before the first packet: sending without one can damage the module. Use a module for "
+                         "your region's band; its data sheet says whether it has a TCXO (Sx1262::Config::tcxo) and whether DIO2 turns its "
+                         "antenna switch. The other end in the simulation listens on 868.1 MHz, SF7, 125 kHz, private sync word")
         if q["model"] == "drv8830":
             notes.append(f"{q['name']}: the DRV8830's VCC (2.75 to 6.8 V) feeds the motor: use a supply that can give the "
                          "motor's current, 10 uF next to the chip, grounds joined; the sense resistor at ISENSE sets the "
@@ -229,7 +236,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     else:
         lines.append("// no I2C pins: the board has too few pins, so the parts below took them")
     for g in gpio:
-        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {'SPI ' + g['type'][5:].upper() if g['type'].startswith('_spi') else (g['model'] + ' ' + expanders.INT_LINE[g['model']].upper() if g['type'] == '_int' else g.get('model')) or (g['driver'].upper() + ' ' + g['role'].upper() if g.get('driver') and g['driver'] not in gpioparts.NO_DRIVER else g['driver'] + ' ' + g['role'] if g.get('driver') else g['type'])} on {g['pin']}"
+        lines.append(f"constexpr vr::PinId {g['name'].upper()} = {pin_id(g['pin'])};   // {'SPI ' + g['type'][5:].upper() if g['type'].startswith('_spi') else (g['model'] + ' ' + expanders.INT_LINE[g['model']].upper() if g['type'] == '_int' else g['model'] + ' ' + g['role'].upper() if g['type'] == '_line' else g.get('model')) or (g['driver'].upper() + ' ' + g['role'].upper() if g.get('driver') and g['driver'] not in gpioparts.NO_DRIVER else g['driver'] + ' ' + g['role'] if g.get('driver') else g['type'])} on {g['pin']}"
                      + (", on the board" if g.get("onboard") else ""))
     for g in via:   # the expander pin's number, as the chip's registers count it
         v = g["via"]
@@ -259,6 +266,8 @@ def resolve_parts(board_id: str, parts: list) -> dict:
         elif g["type"] == "_int":   # the model drives the pin (simora/model.py lines)
             q = next(x for x in bus if x["name"] == g["of"])
             q["lines"] = {expanders.INT_LINE[q["model"]]: g["pin"]}
+        elif g["type"] == "_line":
+            next(x for x in bus if x["name"] == g["of"]).setdefault("lines", {})[g["role"]] = g["pin"]
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
             q["bus"], q["cs"] = f"{b.get('spi', 'spi')}{spi_port}", g["pin"]

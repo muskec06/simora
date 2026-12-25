@@ -253,8 +253,8 @@ class Link:
         if not answer:
             raise EngineError("a device model closed its connection")
         body, _, lines = answer.strip().partition("L ") if " L " in answer or answer.startswith("L ") else (answer.strip(), "", "")
-        v = [int(x) for x in lines.split()]
-        return body.strip(), list(zip(v[::2], v[1::2]))
+        v = lines.split()               # "<pin> <level>" or "<pin> <level>+<ns>", that much later
+        return body.strip(), [(int(p), *(int(x) for x in level.partition("+")[::2] if x)) for p, level in zip(v[::2], v[1::2])]
 
     def close(self):
         self.f.close()
@@ -263,6 +263,7 @@ class Link:
 
 class EspEmu:
     name = "esp-emu"
+    lines_late = True         # a write on the bus does not wait for its answer: a line that it changes comes late by the round trip
     schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
@@ -512,8 +513,8 @@ class EspEmu:
 
     def _ask(self, link: Link, line: str, ns: int) -> str:
         answer, lines = link.ask(line, ns)
-        for pin, level in lines:        # a wired line (interrupt, data ready) changes on the same bus cycle
-            self._drive_at(pin, level, ns - self._base)
+        for pin, level, *later in lines:   # a wired line (interrupt, data ready) changes on the same bus cycle, or at its time
+            self._drive_at(pin, level, ns - self._base + sum(later))
         return answer
 
     def _select(self, pin: int, level: int, ns: int):

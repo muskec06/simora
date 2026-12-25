@@ -1,0 +1,15 @@
+# Must fail: the other end is set to SF8, nobody hears the node
+board:
+  name: nrf52840-lora-fail
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: radio, model: sx1262, bus: spi3, cs: P1.12, lines: {busy: P1.11, dio1: P1.10}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+services:
+  lora: {frequency_hz: 868100000, sf: 8, bw_khz: 125}
+steps:
+  - expect: {uart: 'LORA up', within: 3s}
+  - expect: {lora: {data: '^hello 1$'}, within: 1s, new: false}

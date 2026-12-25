@@ -171,7 +171,7 @@ class NetNs:
             try:
                 data, who = s.recvfrom(65536)
                 answer = fn(data)
-                if answer is not None:
+                if answer is not None and who:   # no address: the socket was closed
                     s.sendto(answer[0] if isinstance(answer, tuple) else answer, who)
             except OSError:
                 return

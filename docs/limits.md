@@ -25,6 +25,9 @@ result looks wrong; not at session start.
   converts; the reference manuals demand it). The chip would time out or hang where a bus answers with a NACK or 0xFF. A unit
   whose clock goes off while it runs keeps running. Not checked: port E of the G0B1 (no enable bit in stm32-data), open drain and pull-ups, low-power clock
   gating.
+- LoRa (SX1262): a packet between ends with the same settings always arrives; no range, noise, collisions, duty cycle limits, LoRaWAN or FSK. NRESET is not wired. On
+  esp-emulator (ESP32-C5 and C6) BUSY rises too late after a command, because the chip does not wait for a bus write, so a command sent while the radio
+  is busy is refused on the other engines only.
 - SPI: the clock rate the firmware chose is not compared with what the part takes, on no engine.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.

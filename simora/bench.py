@@ -190,6 +190,8 @@ class Bench:
         res = await self.build_run(board, files, parts)
         if res.get("ok"):
             res["serial_first_3s"] = await self.wait_vt(3.0)
+            if radio := self.lora_packets():
+                res["radio"] = radio[-10:]
             res.update(self.motor_states())
             if self.sess and self.sess.error:
                 res["session_error"] = self.sess.error
@@ -241,8 +243,14 @@ class Bench:
     async def tool_set_input(self, part: str, input: str, value):
         if not self.sess:
             return "error: no session running"
+        mark = len(self.lora_packets())
         self.sess.set(part, input, value)
-        return {"serial_next_2s": await self.wait_vt(2.0)}
+        return {"serial_next_2s": await self.wait_vt(2.0), **({"radio": sent} if (sent := self.lora_packets()[mark:]) else {})}
+
+    def lora_packets(self) -> list:
+        """What the board's LoRa radio sent, and why the other end did not hear it."""
+        air = self.sess.run.services.get("lora")
+        return [p.get("text") or f"sent {p['data']!r}" + (f", lost: {p['lost']}" if p.get("lost") else "") for p in (air.packets if air else []) if p["dir"] != "tx"]
 
     async def tool_part_fault(self, part: str, mode: str):
         if not self.sess:

@@ -1,0 +1,16 @@
+# Must fail: the other end is set to SF8, nobody hears the node
+board:
+  name: blackpill-lora-fail
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: radio, model: sx1262, bus: spi1, cs: PA4, lines: {busy: PB0, dio1: PB1}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 8s
+services:
+  lora: {frequency_hz: 868100000, sf: 8, bw_khz: 125}
+steps:
+  - expect: {uart: 'LORA up', within: 3s}
+  - expect: {lora: {data: '^hello 1$'}, within: 1s, new: false}

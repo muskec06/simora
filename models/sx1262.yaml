@@ -1,0 +1,19 @@
+# SX1262 LoRa radio. Source: Semtech DS.SX1261-2.W.APP Rev. 1.2 (June 2019): 6.1 (LoRa modem, time on air), 8.3 (BUSY), 9 (modes), 10 to 13 (commands,
+# registers), 15 (known limitations). The other end of the link is the scenario's `lora` service (simora/services/lora.py).
+name: sx1262
+version: 0.1.0
+fidelity:
+  modelled: "SPI commands and status, LoRa modulation and packet parameters, data buffer, registers, TX, RX (single, timeout, continuous), CAD, IRQ flags and DIO1, sleep with and without retention, TCXO on DIO3"
+  timing: "strict: BUSY for the switching times of table 8-2, calibration and TCXO delay (a command sent while BUSY is high is lost and counted); time on air by the formula of 6.1.4"
+  not_modelled: ["(G)FSK", "RX duty cycle, continuous wave and endless preamble", "range, noise, fading and collisions: a packet with the right settings arrives", "DIO2 and DIO3 as interrupts", "NRESET pin", "current"]
+bus:
+  spi: {mode: 0, max_hz: 16000000, lines: [busy, dio1]}   # lines: always wired, the driver needs them
+inputs:
+  packet: {type: text, max: 255}         # the other end sends this text now; the two below are how it arrives
+  rssi_dbm: {unit: dBm, range: [-127, 0]}
+  snr_db: {unit: dB, range: [-20, 15]}
+  tcxo: {unit: "", range: [0, 1]}        # 1: the module's 32 MHz comes from a TCXO that DIO3 feeds (many modules); 0 (default): a crystal
+lines:
+  busy: {description: "BUSY: high while the chip switches modes or sleeps; no command may be sent"}
+  dio1: {description: "DIO1: high while an interrupt flag mapped to it is set"}
+behaviour: sx1262.py:Sx1262

@@ -855,3 +855,15 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## Two engines for one chip (2026-12-25, phase-22/02)
 - `checks/two_engines.py` runs QEMU's spikes of the ESP32, S3 and C3 on esp-emulator: same firmware file, models and steps, bus pads read from the
   source. Equal answers of two independent programs are the best evidence short of a board; a difference points at one of them.
+
+## Lines that change at their time (2026-12-25, phase-22/04)
+- A model says when a line will change (`plan_line`); the bus answer carries it ("<pin> <level>+<ns>") and the engine keeps the timer: LimitTimer on the machine's
+  clock in Renode, QEMU_CLOCK_VIRTUAL, esp-emulator's own queue. Before that a line that no bus transfer changed came up to 0.1 s late (the runner's slice).
+- The runner asked a part for its changed lines once for each wired line and lost the second one: one ask per part (tests/test_lines.py). LIS3DH, MCP23017 and
+  every other part with two wired outputs had this fault.
+- esp-emulator sends an SPI write on and runs further; only a read waits for the answer. What a write changes at once (BUSY) reaches the pin late.
+
+## LoRa: SX1262 (2026-12-25, phase-22/04)
+- BUSY rises up to 600 ns after NSS (DS.SX1261-2, 8.3.1): a driver that reads it at once sees the level from before its command. 1 us of waiting is enough.
+- With a TCXO the calibration at power-up fails and leaves XOSC_START_ERR: SetDIO3AsTCXOCtrl, ClearDeviceErrors, then Calibrate again. SetStandby(XOSC) followed by
+  GetDeviceErrors shows a wrong setting at begin() instead of at the first packet.

@@ -57,4 +57,5 @@ The same firmware on the ESP32, ESP32-S3, ESP32-C3, ESP32-C5, ESP32-C6 (ESP-IDF'
 - ESP32-C6: all 35 drivers the same; the slowest is back after 5058 ms
 
 - `vl53l0x`: The same in its own scenario (spikes/i2c-vl53l0x/sim/scenario-blackpill-faults.yaml): an error, then the right range by itself.
+- `sx1262`: Unplugged, send() and listen() return false; plugged in again both set the radio up anew by themselves. A program that only listens asks listening() now and then (spikes/lora/sim/scenario-blackpill-faults.yaml).
 - `tft`: Only takes data and has no line back: the driver cannot know that the display is gone. Call begin() to set it up again.

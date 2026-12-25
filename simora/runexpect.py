@@ -159,6 +159,12 @@ class Expectations:
                         and f["data"][:len(want.get("data", []))] == want.get("data", []):
                     return True, {"at_s": f["at_s"], "line": f"{f['id']:x} " + " ".join(f"{b:02x}" for b in f["data"])}
             return False, None
+        if "lora" in e:
+            want = e["lora"]
+            for p in self.services["lora"].received()[mark:]:
+                if re.search(want.get("data", ""), p["data"]) and p["hex"].startswith(want.get("hex", "").lower()):
+                    return True, {"at_s": p["at_s"], "line": f"{p['data']!r} {p['air_ms']} ms SF{p['sf']} {p['power_dbm']} dBm"}
+            return False, None
         if "file" in e:
             want = e["file"]
             with self.parts[want["device"]].lock:
@@ -299,6 +305,11 @@ class Expectations:
                 return (f"no Modbus request reached the devices on UART{self.services['modbus'].uart} (right UART "
                         "and baud? frames with a bad CRC are listed as kind=crc)")
             return "Modbus: " + "; ".join(" ".join(f"{k}={v}" for k, v in ev.items() if k != "at_s") for ev in evs[-5:])
+        if "lora" in e:
+            log = [p for p in self.services["lora"].log() if p["dir"] != "tx"]
+            if not log:
+                return "no packet from the radio"
+            return "from the radio: " + "; ".join(p.get("text") or f"{p['data']!r}" + (f" lost: {p['lost']}" if "lost" in p else "") for p in log[-4:])
         if "espnow" in e:
             n = self.services["espnow"]
             if not n.packets:

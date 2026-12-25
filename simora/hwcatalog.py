@@ -112,7 +112,7 @@ def module_problem(m: dict, buses: dict) -> str | None:
 # --- auto-wiring: Verino's pin solver picks the pins (the tool decides) ---
 ROLE = {"led": "output", "relay": "output", "buzzer": "pwm", "servo": "pwm", "fan": "pwm", "button": "input_pull",
         "pir": "input", "pot": "adc", "ldr": "adc", "ntc": "adc", "_wire": "output",   # _wire: a single-wire sensor's data pin
-        "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input", "_mpin": "input_pull", "_int": "input_pull",   # a motor driver's or a scene's pins; an expander's INT
+        "_trig": "output", "_echo": "input", "_sck": "output", "_dout": "input", "_mout": "output", "_mpwm": "pwm", "_madc": "adc", "_min": "input", "_mpin": "input_pull", "_int": "input_pull", "_line": "input",   # a motor driver's or a scene's pins; an expander's INT
         "_spi_clk": "spi_clk", "_spi_mosi": "spi_mosi", "_spi_miso": "spi_miso", "_cs": "spi_cs", "_dc": "output"}   # SPI parts
 
 
@@ -290,6 +290,9 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
         dc = next((g["pin"] for g in gpio if g["type"] == "_dc" and g.get("of") == p["name"]), None)
         if dc:   # a colour display: its driver resets it by command, the backlight is always on
             lines += [("D/C", dc, "SIG"), ("RESET", "3V3", "3V3"), ("LED", "3V3", "3V3")]
+        lines += [(g["role"].upper(), g["pin"], "SIG") for g in gpio if g["type"] == "_line" and g.get("of") == p["name"]]
+        if p["model"] == "sx1262":
+            lines.append(("NRESET", "3V3", "3V3"))
         if p["model"] == "mfrc522":   # NRSTPD low is the hard power-down (data sheet 8.6.1)
             lines.append(("RST", "3V3", "3V3"))
         out += [{"part": p["name"], "pin": label, "board": board, "net": net} for label, board, net in lines if board]
@@ -331,7 +334,7 @@ def wires(verino_board: str, i2c_pins: tuple, bus: list, gpio: list) -> list:
             if g["driver"] == "tb6612":   # STBY high: the bridge is on (TB6612FNG datasheet)
                 out.append({"part": g["of"], "pin": "STBY", "board": "3V3", "net": "3V3"})
     for g in gpio:
-        if g.get("onboard") or g["type"].startswith(("_spi", "_cs", "_dc", "_m")):
+        if g.get("onboard") or g["type"].startswith(("_spi", "_cs", "_dc", "_line", "_m")):
             continue
         for label, net in _simple_nets(g, supply5).items():
             board = f"{g['via']['part']} {g['via']['pin']}" if g.get("via") else g["pin"]   # an expander's pin

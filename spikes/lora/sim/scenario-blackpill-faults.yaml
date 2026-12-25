@@ -1,0 +1,25 @@
+# The radio is unplugged and comes back without its settings. Build first: pio run -e blackpill
+board:
+  name: blackpill-lora-faults
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: radio, model: sx1262, bus: spi1, cs: PA4, lines: {busy: PB0, dio1: PB1}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 8s
+services:
+  lora: {frequency_hz: 868100000, sf: 7, bw_khz: 125}
+steps:
+  - expect: {lora: {data: '^hello 1$'}, within: 3s}
+  - at: 2s
+    fault: {radio: unplugged}
+  - expect: {uart: 'NO RADIO', within: 2s}
+  - expect: {uart: 'NOT SENT hello 2', within: 1s, new: false}
+  - at: 5s
+    fault: {radio: none}
+  - expect: {uart: 'LISTENING AGAIN', within: 2s}
+  - expect: {lora: {data: '^hello 3$'}, within: 1s, new: false}
+  - send: {lora: {data: LED on}}
+  - expect: {uart: 'RX LED on', within: 300ms}

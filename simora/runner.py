@@ -153,6 +153,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             self.cpu_setup = tree_cpu_s(self.engine.proc.pid)
         while dt > 1e-9:
             d = min(QUANTUM, dt)
+            if plans := [at - self.vt for part, line, _ in self.wired if (at := self.models[part].next_change(line))]:
+                d = min(d, max(min(plans), 0.002))   # a line of a model changes there (a packet arrives, a conversion ends)
             self.engine.run_for(d)
             self.vt = self.t0 + self.engine.now   # the engine's own clock (QEMU stops a little after the slice)
             dt -= d
@@ -210,13 +212,14 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             if self.parts[part].dirty:
                 self._arm(part, pin)
         for tick in (False, True):
-            for part, line, pin in self.wired:
+            for part in dict.fromkeys(p for p, _, _ in self.wired):   # once for each part: it tells a change only once
                 with self.parts[part].lock:
                     if tick:
                         self.models[part].tick()
                     changes = dict(self.models[part].line_changes())
-                if line in changes:
-                    self.engine.drive(pin, changes[line])
+                for p, line, pin in self.wired:
+                    if p == part and line in changes:
+                        self.engine.drive(pin, changes[line])
 
     def _read_pins(self):
         if not self.uses_pins:
@@ -334,7 +337,9 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     raise EngineError("send ble: no phone connected and ready, or no such characteristic")
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             elif "send" in st and "can" not in st["send"]:
-                if "mqtt" in st["send"]:
+                if "lora" in st["send"]:
+                    self.services["lora"].send(st["send"]["lora"])
+                elif "mqtt" in st["send"]:
                     m = st["send"]["mqtt"]
                     self.services["mqtt"].publish(m["topic"], m["payload"], m.get("retain", False))
                 else:
@@ -354,6 +359,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
                         "espnow": getattr(self.services.get("espnow"), "packets", []),
+                        "lora": self.services["lora"].received() if "lora" in self.services else [],
                         "ble": getattr(self.services.get("ble"), "events", []),
                         "modbus": getattr(self.services.get("modbus"), "events", []),
                         "gps": getattr(self.services.get("gps"), "events", []),
@@ -451,6 +457,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                                    **({"sntp": r.services["sntp"].requests[-20:]} if "sntp" in r.services else {}),
                                    **({"dns": r.services["dns"].queries[-20:]} if "dns" in r.services else {}),
                                    **({"espnow": r.services["espnow"].packets[-20:]} if "espnow" in r.services else {}),
+                                   **({"lora": r.services["lora"].log()[-40:]} if "lora" in r.services else {}),
                                    **({"can": r.services["can"].frames[-40:]} if "can" in r.services else {}),
                                    **({"modbus": r.services["modbus"].events[-30:],
                                        "modbus_wire": [" ".join(w) for w in r.services["modbus"].wire[-40:]]}

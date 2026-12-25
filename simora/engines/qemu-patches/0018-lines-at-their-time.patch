@@ -1,0 +1,51 @@
+A model's line may change at a time to come: " L <pin> <level>+<ns>" in a bus answer sets a timer for the pin (simora/bridge.py, lines_suffix; phase
+22/04). A conversion that ends or a BUSY line that falls reaches the pin at its moment, not at the end of the runner's time slice.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -1168,14 +1168,43 @@
+     }
+ }
+ 
++/* "<pin> <level>" pairs of a bus answer. "<level>+<ns>": the pin takes the level that much later (a model's conversion ends, a BUSY
++ * line falls), unless it is told again before. */
++static QEMUTimer *line_timer[NPINS];
++static int line_level[NPINS];
++
++static void line_fire(void *opaque)
++{
++    int pin = (int)(intptr_t)opaque;
++    set_ext(tz_gpio_dev, pin, line_level[pin]);
++}
++
+ void esp32_gpio_apply_lines(const char *s)
+ {
+     int pin, level, used;
+     while (tz_gpio_dev && sscanf(s, " %d %d%n", &pin, &level, &used) == 2) {
+-        if (pin >= 0 && pin < NPINS) {
++        int64_t later = 0;
++        s += used;
++        if (*s == '+') {
++            char *end;
++            later = g_ascii_strtoll(s + 1, &end, 10);
++            s = end;
++        }
++        if (pin < 0 || pin >= NPINS) {
++            continue;
++        }
++        if (line_timer[pin]) {
++            timer_del(line_timer[pin]);
++        }
++        if (later <= 0) {
+             set_ext(tz_gpio_dev, pin, level);
++            continue;
+         }
+-        s += used;
++        if (!line_timer[pin]) {
++            line_timer[pin] = timer_new_ns(QEMU_CLOCK_VIRTUAL, line_fire, (void *)(intptr_t)pin);
++        }
++        line_level[pin] = level;
++        timer_mod(line_timer[pin], qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + later);
+     }
+ }
+ 

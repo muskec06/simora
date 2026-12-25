@@ -1,0 +1,119 @@
+title: LoRa sensor node that takes commands
+board: blackpill
+level: medium
+prompt: |
+  A field node: a BME280 on I2C and an SX1262 LoRa radio on SPI, with the radio's usual settings (868.1 MHz, SF7,
+  125 kHz). Every 5 seconds it sends the temperature as "T 21.5" (one decimal). In between it listens: "lamp on" and
+  "lamp off" switch an LED, it answers each of them with "ok" and prints the signal strength as "RSSI -97". It ignores every other packet.
+timeout_s: 1200
+checks:
+  - has: {model: bme280}
+  - has: {model: sx1262}
+  - has: {type: led}
+  - set: {model: bme280, input: temperature_c, value: 21.5}
+    then: 5.5
+  - lora_seen: '^T 21\.[45]$'
+  - is_off: {type: led}
+  - set: {model: sx1262, input: rssi_dbm, value: -97}
+  - set: {model: sx1262, input: packet, value: lamp dim}
+    then: 1
+  - is_off: {type: led}
+  - set: {model: sx1262, input: packet, value: lamp on}
+    then: 1
+  - is_on: {type: led}
+  - serial: 'RSSI -97'
+  - lora_seen: '^ok$'
+  - set: {model: sx1262, input: packet, value: lamp off}
+    then: 1
+  - is_off: {type: led}
+  - set: {model: bme280, input: temperature_c, value: -4.5}
+    then: 5.5
+  - lora_seen: '^T -4\.[45]$'
+reference:
+  parts: [{name: air, model: bme280, address: 0x76}, {name: radio, model: sx1262}, {name: lamp, type: led}]
+  app: |
+    #include <verino.h>
+    #include <string.h>
+    #include <sx1262.h>
+    #include <bme280.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+    vr::I2c i2c{kI2c};
+    vr::Spi spi{kSpi};
+    Bme280 air{i2c};
+    Sx1262 radio{spi, pins::RADIO_CS, pins::RADIO_BUSY, pins::RADIO_DIO1};
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    }  // namespace
+
+    VR_APP() {
+      lamp.write(false);
+      if (!vr::begin(air) || !vr::begin(radio) || !radio.listen()) vr::log::error("a part is missing");
+      vr::Every sample{5000};
+      for (;;) {
+        if (sample) {
+          if (const auto r = air.read()) {
+            char text[24];
+            vr::format(text, sizeof text, "T %.1f", r->temperature_c);
+            vr::log::info(radio.send(text) ? "sent %s" : "not sent: %s", text);
+          }
+        }
+        char in[32];
+        if (const auto p = radio.receive(in, sizeof in - 1)) {
+          in[p->size] = 0;
+          if (strcmp(in, "lamp on") == 0) lamp.write(true);
+          else if (strcmp(in, "lamp off") == 0) lamp.write(false);
+          else continue;
+          vr::log::info("RSSI %d", p->rssi_dbm);
+          radio.send("ok");
+        }
+      }
+    }
+# Broken: another spreading factor than the other end: nobody hears the node and it hears nobody.
+broken: |
+  #include <verino.h>
+  #include <string.h>
+  #include <sx1262.h>
+  #include <bme280.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+  vr::I2c i2c{kI2c};
+  vr::Spi spi{kSpi};
+  Bme280 air{i2c};
+  Sx1262::Config settings() {
+    Sx1262::Config c;
+    c.sf = 9;
+    return c;
+  }
+  Sx1262 radio{spi, pins::RADIO_CS, pins::RADIO_BUSY, pins::RADIO_DIO1, vr::kNoPin, settings()};
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  }  // namespace
+
+  VR_APP() {
+    lamp.write(false);
+    if (!vr::begin(air) || !vr::begin(radio) || !radio.listen()) vr::log::error("a part is missing");
+    vr::Every sample{5000};
+    for (;;) {
+      if (sample) {
+        if (const auto r = air.read()) {
+          char text[24];
+          vr::format(text, sizeof text, "T %.1f", r->temperature_c);
+          vr::log::info(radio.send(text) ? "sent %s" : "not sent: %s", text);
+        }
+      }
+      char in[32];
+      if (const auto p = radio.receive(in, sizeof in - 1)) {
+        in[p->size] = 0;
+        if (strcmp(in, "lamp on") == 0) lamp.write(true);
+        else if (strcmp(in, "lamp off") == 0) lamp.write(false);
+        else continue;
+        vr::log::info("RSSI %d", p->rssi_dbm);
+        radio.send("ok");
+      }
+    }
+  }

@@ -340,6 +340,8 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
         spec["services"] = {"mqtt": {}, "http": {"routes": []}}   # the page sets the stub's answers
     if ble:
         spec.setdefault("services", {})["ble"] = {}
+    if any(p.get("model") == "sx1262" for p in parts):   # the other end of the link: the driver's own settings
+        spec.setdefault("services", {})["lora"] = {}
     for name, svc in (buses or {}).items():   # can, modbus: the page plays the other nodes
         spec.setdefault("services", {})[name] = svc
     if serve and (network or any(p.get("model") in ETHERNET_MODELS for p in parts)):

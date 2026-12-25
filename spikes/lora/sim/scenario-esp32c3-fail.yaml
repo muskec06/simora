@@ -1,0 +1,14 @@
+# Must fail: the other end is set to SF8, nobody hears the node
+board:
+  name: esp32c3-lora-fail
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: radio, model: sx1262, bus: spi2, cs: GPIO10, lines: {busy: GPIO3, dio1: GPIO1}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+services:
+  lora: {frequency_hz: 868100000, sf: 8, bw_khz: 125}
+steps:
+  - expect: {uart: 'LORA up', within: 3s}
+  - expect: {lora: {data: '^hello 1$'}, within: 1s, new: false}

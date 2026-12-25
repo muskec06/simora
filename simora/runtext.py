@@ -35,6 +35,8 @@ def _describe(st: dict) -> str:
             return f"pin {p['name']} " + (p["edge"] if "edge" in p else f"= {p['level']}")
         if "mqtt" in e:
             return f"mqtt {e['mqtt']['topic']}" + (f" /{e['mqtt']['payload']}/" if "payload" in e["mqtt"] else "")
+        if "lora" in e:
+            return "lora" + "".join(f" {k} /{v}/" for k, v in e["lora"].items())
         if "espnow" in e:
             w = e["espnow"]
             return f"espnow {w.get('to', 'any')}" + (f" /{w['data']}/" if "data" in w else "")
@@ -90,6 +92,9 @@ def _describe(st: dict) -> str:
             return f"send can {c['id']:x} " + " ".join(f"{b:02x}" for b in c.get("data", []))
         if "ble" in st["send"]:
             return f"send ble {st['send']['ble']['data']!r}"
+        if "lora" in st["send"]:
+            m = st["send"]["lora"]
+            return f"send lora {m['data'] if 'data' in m else m['bytes']}" + (" with a wrong CRC" if m.get("corrupt") else "")
         if "espnow" in st["send"]:
             m = st["send"]["espnow"]
             return f"send espnow {m['from']} {m['data']}"

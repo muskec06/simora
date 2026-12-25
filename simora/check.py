@@ -249,6 +249,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if "espnow" in services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("services.espnow: needs a qemu board with network: user (Verino's simulation build carries "
                         "ESP-NOW over QEMU's Ethernet)")
+    if "lora" in services and not any(p.get("model") == "sx1262" for p in board.get("parts", [])):
+        problems.append("services.lora: the board has no LoRa radio (model sx1262)")
     if "ble" in services and board.get("engine") not in ("qemu", "esp-emu"):
         problems.append("services.ble: needs an ESP32 board")
     mbus = services.get("modbus")
@@ -273,7 +275,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             problems.append(f"services.modem.uart: the {other} service already uses that UART")
     if modem:   # the modem's own TCP stack reaches the services: no board network needed
         has_net = True
-    if set(services) - {"ble", "modbus", "can", "gps", "modem"} and not has_net:   # BLE, Modbus, GPS (UARTs) and CAN need no network
+    if set(services) - {"ble", "modbus", "can", "gps", "modem", "lora"} and not has_net:   # BLE, Modbus, GPS (UARTs), CAN and LoRa need no network
         problems.append("services: need an ESP32 board with network: user (the device reaches them over the emulator's NAT) "
                         "or an Ethernet part (model w5500)")
     for i, st in enumerate(sc.get("steps") or []):
@@ -332,7 +334,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
         if "ble" in st and "ble" not in services:
             problems.append(f"steps[{i}].ble: the scenario has no ble service (add services.ble)")
-        for kind in ("http", "mqtt", "espnow", "ble"):
+        for kind in ("http", "mqtt", "espnow", "ble", "lora"):
             if kind in st.get("expect", {}) and kind not in services:
                 problems.append(f"steps[{i}].expect.{kind}: the scenario has no {kind} service (add services.{kind})")
             if kind in st.get("send", {}) and kind not in services:
@@ -344,11 +346,11 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                     re.compile(e["http"][key])
                 except re.error as ex:
                     problems.append(f"steps[{i}].expect.http.{key}: not a valid regular expression: {ex}")
-        if "data" in e.get("espnow", {}):
+        for kind in ("espnow", "lora"):
             try:
-                re.compile(e["espnow"]["data"])
+                re.compile(e.get(kind, {}).get("data", ""))
             except re.error as ex:
-                problems.append(f"steps[{i}].expect.espnow.data: not a valid regular expression: {ex}")
+                problems.append(f"steps[{i}].expect.{kind}.data: not a valid regular expression: {ex}")
         if "payload" in e.get("mqtt", {}):
             try:
                 re.compile(e["mqtt"]["payload"])

@@ -69,6 +69,8 @@ class Ads1220(RegisterDevice):
 
     def start(self):
         self.sample, self.done_at = self.code(), self.now + self.duration(True)
+        if self.strict:
+            self.plan_line("drdy", 0, self.done_at)
         if not self.strict:
             self.update()
 
