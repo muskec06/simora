@@ -37,6 +37,10 @@ board:
     - {name: ssd1306, model: ssd1306, bus: i2c1, address: 0x3c}
     - {name: tca9548a, model: tca9548a, bus: i2c1, address: 0x70}
     - {name: xpt2046, model: xpt2046, bus: spi1, cs: PB13, set: {pen: "50,50"}}
+    - {name: max31865, model: max31865, bus: spi1, cs: PB14, set: {temperature_c: 100}}
+    - {name: ads1220, model: ads1220, bus: spi1, cs: PB15, set: {ain0_mv: 1510, ain1_mv: 1500}}
+    - {name: w25q, model: w25q32, bus: spi1, cs: PA8}
+    - {name: max17048, model: max17048, bus: i2c1, address: 0x36, set: {soc_pct: 42.5}}
 firmware: ../.pio/build/blackpill/firmware.elf
 timeout: 90s
 steps:
@@ -44,14 +48,14 @@ steps:
   - expect: {uart: 'waiting for round 1', within: 3s}
   - drive: {PA0: 0}
   - expect: {uart: 'F1 done bad 0', within: 20s}
-  - fault: {ads1115: unplugged, aht20: unplugged, bh1750: unplugged, bme280: unplugged, drv8830: unplugged, ds3231: unplugged, eeprom24: unplugged, ina219: unplugged, ina226: unplugged, lcd1602: unplugged, lis2dw12: unplugged, lis3dh: unplugged, lsm6dso: unplugged, max31855: unplugged, max6675: unplugged, mcp23008: unplugged, mcp23017: unplugged, mcp23s17: unplugged, mcp3008: unplugged, mcp4725: unplugged, mfrc522: unplugged, mpu6050: unplugged, pca9555: unplugged, pca9685: unplugged, pcf8574: unplugged, scd4x: unplugged, sht3x: unplugged, sht4x: unplugged, ssd1306: unplugged, tca9548a: unplugged, xpt2046: unplugged}
+  - fault: {ads1115: unplugged, aht20: unplugged, bh1750: unplugged, bme280: unplugged, drv8830: unplugged, ds3231: unplugged, eeprom24: unplugged, ina219: unplugged, ina226: unplugged, lcd1602: unplugged, lis2dw12: unplugged, lis3dh: unplugged, lsm6dso: unplugged, max31855: unplugged, max6675: unplugged, mcp23008: unplugged, mcp23017: unplugged, mcp23s17: unplugged, mcp3008: unplugged, mcp4725: unplugged, mfrc522: unplugged, mpu6050: unplugged, pca9555: unplugged, pca9685: unplugged, pcf8574: unplugged, scd4x: unplugged, sht3x: unplugged, sht4x: unplugged, ssd1306: unplugged, tca9548a: unplugged, xpt2046: unplugged, max31865: unplugged, ads1220: unplugged, w25q: unplugged, max17048: unplugged}
   - drive: {PA0: 1}
   - expect: {uart: 'F2 done bad 0', within: 30s}
-  - fault: {ads1115: none, aht20: none, bh1750: none, bme280: none, drv8830: none, ds3231: none, eeprom24: none, ina219: none, ina226: none, lcd1602: none, lis2dw12: none, lis3dh: none, lsm6dso: none, max31855: none, max6675: none, mcp23008: none, mcp23017: none, mcp23s17: none, mcp3008: none, mcp4725: none, mfrc522: none, mpu6050: none, pca9555: none, pca9685: none, pcf8574: none, scd4x: none, sht3x: none, sht4x: none, ssd1306: none, tca9548a: none, xpt2046: none}
+  - fault: {ads1115: none, aht20: none, bh1750: none, bme280: none, drv8830: none, ds3231: none, eeprom24: none, ina219: none, ina226: none, lcd1602: none, lis2dw12: none, lis3dh: none, lsm6dso: none, max31855: none, max6675: none, mcp23008: none, mcp23017: none, mcp23s17: none, mcp3008: none, mcp4725: none, mfrc522: none, mpu6050: none, pca9555: none, pca9685: none, pcf8574: none, scd4x: none, sht3x: none, sht4x: none, ssd1306: none, tca9548a: none, xpt2046: none, max31865: none, ads1220: none, w25q: none, max17048: none}
   - drive: {PA0: 0}
   - expect: {uart: 'F3 done bad 0', within: 30s}
   - expect: {display: {device: ssd1306, powered: true, lit: {min: 30}, region: [0, 0, 128, 8]}}   # drawn again after the loss of power
   - expect: {display: {device: lcd1602, text: '^hello '}}
-  - fault: {ads1115: noisy, aht20: noisy, bh1750: noisy, bme280: noisy, drv8830: noisy, ds3231: noisy, eeprom24: noisy, ina219: noisy, ina226: noisy, lcd1602: noisy, lis2dw12: noisy, lis3dh: noisy, lsm6dso: noisy, max31855: noisy, max6675: noisy, mcp23008: noisy, mcp23017: noisy, mcp23s17: noisy, mcp3008: noisy, mcp4725: noisy, mfrc522: noisy, mpu6050: noisy, pca9555: noisy, pca9685: noisy, pcf8574: noisy, scd4x: noisy, sht3x: noisy, sht4x: noisy, ssd1306: noisy, tca9548a: noisy, xpt2046: noisy}
+  - fault: {ads1115: noisy, aht20: noisy, bh1750: noisy, bme280: noisy, drv8830: noisy, ds3231: noisy, eeprom24: noisy, ina219: noisy, ina226: noisy, lcd1602: noisy, lis2dw12: noisy, lis3dh: noisy, lsm6dso: noisy, max31855: noisy, max6675: noisy, mcp23008: noisy, mcp23017: noisy, mcp23s17: noisy, mcp3008: noisy, mcp4725: noisy, mfrc522: noisy, mpu6050: noisy, pca9555: noisy, pca9685: noisy, pcf8574: noisy, scd4x: noisy, sht3x: noisy, sht4x: noisy, ssd1306: noisy, tca9548a: noisy, xpt2046: noisy, max31865: noisy, ads1220: noisy, w25q: noisy, max17048: noisy}
   - drive: {PA0: 1}
   - expect: {uart: 'F4 done', within: 30s}

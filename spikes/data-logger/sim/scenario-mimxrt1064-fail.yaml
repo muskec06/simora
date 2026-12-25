@@ -1,0 +1,28 @@
+# Twin that must FAIL at step 7 (the bridge is at -1.25 mV, never at +1.25 mV).
+# A data logger: MAX31865, ADS1220 and W25Q32 on lpspi1, MAX17048 on lpi2c1. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-data-logger
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: rtd, model: max31865, bus: lpspi1, cs: GPIO1_IO04, set: {temperature_c: 100}}
+    - {name: adc, model: ads1220, bus: lpspi1, cs: GPIO1_IO05, set: {ain0_mv: 1650, ain1_mv: 1642.5}}
+    - {name: flash, model: w25q32, bus: lpspi1, cs: GPIO1_IO06}
+    - {name: gauge, model: max17048, bus: lpi2c1, address: 0x36, set: {cell_v: 3.912, soc_pct: 42.5, rate_pct_h: -20.8}}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'FLASH 4096 KiB, 0 records from before', within: 3s}
+  - expect: {uart: 'RTD 100.0 C 138.51 ohm', within: 3s}
+  - expect: {uart: 'BRIDGE 7.5000 mV', within: 1s, new: false}
+  - expect: {uart: 'BAT 3.912 V 42.5 % -20.8 %/h', within: 3s}
+  - at: 5s
+    set: {rtd: {temperature_c: -40}, adc: {ain1_mv: 1651.25}, gauge: {soc_pct: 14.5, cell_v: 3.55}}
+  - expect: {uart: 'RTD -40.0 C 84.27 ohm', within: 3s}
+  - expect: {uart: 'BRIDGE 1.2500 mV', within: 1s, new: false}
+  - expect: {uart: 'LOW BATTERY', within: 2s, new: false}
+  - at: 8s
+    set: {rtd: {open: 1}}
+  - expect: {uart: 'RTD fault 1', within: 3s}
+  - expect: {uart: 'LOG (8|9|10) records', within: 3s}

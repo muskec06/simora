@@ -25,7 +25,8 @@ KEPT = "nothing: the driver writes the pin modes and levels again"
 NOTES = {"mcp23008": KEPT, "mcp23017": KEPT, "mcp23s17": KEPT, "pca9555": KEPT,
          "pcf8574": "nothing: the driver writes the port again", "pca9685": "nothing: the next write sets every channel again",
          "drv8830": "the motor coasts: drive_mv() again", "lcd1602": "text and backlight are the application's to write again",
-         "tca9548a": "select() again before the next part behind it", "mcp4725": "the output starts from its EEPROM"}
+         "tca9548a": "select() again before the next part behind it", "mcp4725": "the output starts from its EEPROM",
+         "max17048": "nothing: the driver writes the alert level again"}
 
 
 def missing(app: str) -> list:

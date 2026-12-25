@@ -1,0 +1,21 @@
+# MAX31865 RTD-to-digital converter (PT100, PT1000), SPI modes 1 and 3. Source: Maxim MAX31865 data sheet 19-6478 rev. 1, tables 1 to 7
+# and 10 to 12, electrical characteristics (conversion times, bias start-up), Callendar-Van Dusen equation (page 10).
+name: max31865
+version: 0.1.0
+fidelity:
+  modelled: "registers with address auto-increment, one-shot and automatic conversions, resistance ratio of a platinum element (IEC 60751), fault thresholds, automatic and manual fault detection cycle, latched faults, DRDY"
+  timing: "maximum conversion times, start-up of the bias voltage, fault detection cycle (strict)"
+  not_modelled: ["resistance of the leads (the 3-wire bit only reads back)", "RC filter at the inputs", "linearity error and noise", "current drawn"]
+bus:
+  spi: {mode: 1, max_hz: 5000000}
+inputs:
+  temperature_c: {unit: C, range: [-200, 850]}   # of the platinum element
+  r0_ohm: {unit: ohm, range: [100, 1000]}        # wiring rather than a signal: 100 for a PT100, 1000 for a PT1000
+  rref_ohm: {unit: ohm, range: [100, 10000]}     # reference resistor on the board: 430 or 400 for a PT100, 4300 or 4000 for a PT1000
+  open: {unit: flag, range: [0, 1]}              # 1: the element or a force lead is broken
+  short: {unit: flag, range: [0, 1]}             # 1: the element is shorted
+  lead_short: {unit: flag, range: [0, 1]}        # 1: RTDIN- shorted to ground: only a fault detection cycle sees it
+  overvoltage: {unit: flag, range: [0, 1]}       # 1: an input is above VDD or below GND: no new conversions
+lines:
+  drdy: {description: "DRDY: low when a new result waits, high again once the RTD data registers were read"}
+behaviour: max31865.py:Max31865

@@ -22,6 +22,7 @@ result looks wrong; not at session start.
   converts; the reference manuals demand it). The chip would time out or hang where a bus answers with a NACK or 0xFF. A unit
   whose clock goes off while it runs keeps running. Not checked: port E of the G0B1 (no enable bit in stm32-data), open drain and pull-ups, low-power clock
   gating.
+- SPI: the clock mode (CPOL, CPHA) and the clock rate the firmware chose are not compared with what the part takes, on no engine.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.

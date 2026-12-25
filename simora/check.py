@@ -33,6 +33,25 @@ def _validator(name: str) -> Draft202012Validator:
     return Draft202012Validator(json.loads((SCHEMAS / f"{name}.schema.json").read_text()), registry=registry)
 
 
+class _Loader(yaml.SafeLoader):
+    """YAML silently keeps the last of two equal keys: a second `steps:` would throw away every step above it."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = {}
+        for key, _ in node.value if isinstance(node, yaml.MappingNode) else ():
+            if isinstance(key, yaml.ScalarNode) and key.tag != "tag:yaml.org,2002:merge":
+                if key.value in seen:
+                    raise yaml.constructor.ConstructorError(
+                        f"while reading the mapping in line {node.start_mark.line + 1}", node.start_mark,
+                        f"key {key.value!r} is there twice (first in line {seen[key.value]})", key.start_mark)
+                seen[key.value] = key.start_mark.line + 1
+        return super().construct_mapping(node, deep)
+
+
+def _read(path: Path):
+    return yaml.load(path.read_text(), Loader=_Loader)   # a SafeLoader
+
+
 def _where(path) -> str:
     out = ""
     for p in path:
@@ -64,7 +83,10 @@ def load_board(sc: dict, base: Path):
         path = base / b
         if not path.exists():
             return None, [f"board: file {b} not found"]
-        return yaml.safe_load(path.read_text()), []
+        try:
+            return _read(path), []
+        except yaml.YAMLError as ex:
+            return None, [f"board: cannot read {b}: {ex}"]
     return b, []
 
 
@@ -77,7 +99,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     from . import model   # late: model imports yaml only
     models_dir = models_dir or model.MODELS
     try:
-        sc = yaml.safe_load(scenario.read_text())
+        sc = _read(scenario)
     except (OSError, yaml.YAMLError) as ex:
         return {}, {}, [f"{scenario}: cannot read: {ex}"]
     if not isinstance(sc, dict):

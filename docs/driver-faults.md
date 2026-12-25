@@ -13,6 +13,7 @@ them in again and disturbs the bus. The table is the BlackPill's.
 | Driver | Unplugged | Back | Late | Noisy: wrong / refused of 10 | The application does |
 | --- | --- | --- | --- | --- | --- |
 | `ads1115` | error | by itself, 9 ms | by itself, 9 ms | 10 / 0 |  |
+| `ads1220` | error | by itself, 53 ms | by itself, 53 ms | 10 / 0 |  |
 | `aht20` | error | by itself, 81 ms | by itself, 81 ms | 0 / 10 |  |
 | `bh1750` | error | by itself, 182 ms | by itself, 182 ms | 10 / 0 |  |
 | `bme280` | error | by itself, 10 ms | by itself, 10 ms | 10 / 0 |  |
@@ -25,7 +26,9 @@ them in again and disturbs the bus. The table is the BlackPill's.
 | `lis2dw12` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
 | `lis3dh` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
 | `lsm6dso` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
+| `max17048` | error | by itself, 1113 ms | by itself, 1113 ms | 0 / 10 | nothing: the driver writes the alert level again |
 | `max31855` | error | by itself, 0 ms | by itself, 0 ms | 6 / 2 |  |
+| `max31865` | error | by itself, 81 ms | by itself, 81 ms | 0 / 10 |  |
 | `max6675` | error | by itself, 0 ms | by itself, 0 ms | 5 / 3 |  |
 | `mcp23008` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
 | `mcp23017` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
@@ -42,14 +45,15 @@ them in again and disturbs the bus. The table is the BlackPill's.
 | `sht4x` | error | by itself, 11 ms | by itself, 11 ms | 0 / 10 |  |
 | `ssd1306` | error | by itself, 0 ms | by itself, 0 ms | takes writes only |  |
 | `tca9548a` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | select() again before the next part behind it |
+| `w25q` | error | by itself, 6 ms | by itself, 9 ms | 0 / 0 |  |
 | `xpt2046` | error | by itself, 0 ms | by itself, 0 ms | 0 / 1 |  |
 
 The same firmware on the ESP32, ESP32-S3, ESP32-C3, ESP32-C6 (ESP-IDF's I2C and SPI drivers), against the table above:
 
-- ESP32: all 31 drivers the same; the slowest is back after 5055 ms
-- ESP32-S3: all 31 drivers the same; the slowest is back after 5059 ms
-- ESP32-C3: all 31 drivers the same; the slowest is back after 5053 ms
-- ESP32-C6: all 31 drivers the same; the slowest is back after 5058 ms
+- ESP32: all 35 drivers the same; the slowest is back after 5055 ms
+- ESP32-S3: all 35 drivers the same; the slowest is back after 5059 ms
+- ESP32-C3: all 35 drivers the same; the slowest is back after 5052 ms
+- ESP32-C6: all 35 drivers the same; the slowest is back after 5058 ms
 
 - `vl53l0x`: The same in its own scenario (spikes/i2c-vl53l0x/sim/scenario-blackpill-faults.yaml): an error, then the right range by itself.
 - `tft`: Only takes data and has no line back: the driver cannot know that the display is gone. Call begin() to set it up again.

@@ -1,0 +1,88 @@
+title: Battery scale with a 24-bit ADC and a fuel gauge
+board: blackpill
+level: medium
+prompt: |
+  A load cell bridge between AIN0 and AIN1 of an ADS1220 on SPI (internal 2.048 V reference): 10 mV are 5 kg, 0 mV is an empty
+  scale. The device runs on one Li-ion cell with a MAX17048 fuel gauge on I2C. Twice a second print the weight as
+  "KG 2.500" with three decimals and the battery as "BAT 73 % 3.90 V". An LED is on while the battery holds less than 20 %.
+timeout_s: 1200
+checks:
+  - has: {model: ads1220}
+  - has: {model: max17048}
+  - has: {type: led}
+  - set: {model: max17048, input: soc_pct, value: 73}
+  - set: {model: max17048, input: cell_v, value: 3.9}
+  - set: {model: ads1220, input: ain0_mv, value: 1505}
+  - set: {model: ads1220, input: ain1_mv, value: 1500}
+    then: 2.5
+  - serial: 'KG 2\.500'
+  - serial: 'BAT 73 % 3\.90 V'
+  - is_off: {type: led}
+  - set: {model: ads1220, input: ain1_mv, value: 1503.5}
+    then: 1.2
+  - serial: 'KG 0\.750'
+  - set: {model: max17048, input: soc_pct, value: 12}
+    then: 1.7
+  - serial: 'BAT 12 %'
+  - is_on: {type: led}
+reference:
+  parts: [{name: bridge, model: ads1220}, {name: gauge, model: max17048, address: 0x36}, {name: low_led, type: led}]
+  app: |
+    #include <verino.h>
+    #include <ads1220.h>
+    #include <max17048.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+    vr::I2c i2c{kI2c};
+    vr::Spi spi{kSpi};
+    Ads1220 bridge{spi, pins::BRIDGE_CS, Ads1220::Gain::x128};
+    Max17048 gauge{i2c};
+    vr::Pin low{pins::LOW_LED, vr::Output};
+    }  // namespace
+
+    VR_APP() {
+      low.write(false);
+      if (!vr::begin(bridge) || !vr::begin(gauge)) vr::log::error("a part is missing");
+      vr::Every sample{500};
+      for (;;) {
+        if (!sample) continue;
+        if (const auto mv = bridge.read_diff_mv(Ads1220::Pair::a0a1)) vr::log::info("KG %.3f", *mv * 0.5f);
+        if (const auto b = gauge.read()) {
+          vr::log::info("BAT %.0f %% %.2f V", b->charge_pct, b->voltage_v);
+          low.write(b->charge_pct < 20.0f);
+        }
+      }
+    }
+# Broken: the weight is wrong by the gain that the driver has already taken out.
+broken: |
+  #include <verino.h>
+  #include <ads1220.h>
+  #include <max17048.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+  vr::I2c i2c{kI2c};
+  vr::Spi spi{kSpi};
+  Ads1220 bridge{spi, pins::BRIDGE_CS, Ads1220::Gain::x128};
+  Max17048 gauge{i2c};
+  vr::Pin low{pins::LOW_LED, vr::Output};
+  }  // namespace
+
+  VR_APP() {
+    low.write(false);
+    if (!vr::begin(bridge) || !vr::begin(gauge)) vr::log::error("a part is missing");
+    vr::Every sample{500};
+    for (;;) {
+      if (!sample) continue;
+      if (const auto mv = bridge.read_diff_mv(Ads1220::Pair::a0a1)) vr::log::info("KG %.3f", *mv * 0.5f / 128);
+      if (const auto b = gauge.read()) {
+        vr::log::info("BAT %.0f %% %.2f V", b->charge_pct, b->voltage_v);
+        low.write(b->charge_pct < 20.0f);
+      }
+    }
+  }

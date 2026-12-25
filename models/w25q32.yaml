@@ -1,11 +1,11 @@
 # W25Q32JV 32 Mbit (4 MiB) serial NOR flash. Source: Winbond W25Q32JV datasheet rev. H, section 8
 # (instructions) and table 8.1.2. Standard SPI only (no dual/quad).
 name: w25q32
-version: 0.1.0
+version: 0.2.0
 fidelity:
   modelled: "standard-SPI instructions: IDs, status, read, program, erase, power-down"
-  timing: "none (BUSY never 1)"
-  not_modelled: ["program and erase timing", "dual/quad SPI", "security registers"]
+  timing: "maximum program and erase times, BUSY, instructions ignored meanwhile (strict)"
+  not_modelled: ["dual/quad SPI", "security registers", "write protection", "erase and program suspend", "5 ms after power-up before the first write"]
 bus:
   spi: {mode: 0, max_hz: 133000000}
 behaviour: w25q32.py:W25q32

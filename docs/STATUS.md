@@ -30,6 +30,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 18 | A stuck I2C bus | done |
 | 19 | Long runs and cold starts | done |
 | 20 | The same failures on the ESP32 family | active |
+| 21 | Precise inputs, storage, battery, one more chip | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 20 — The same failures on the ESP32 family
@@ -40,6 +41,15 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-clock-wrap](steps/phase-20/02-clock-wrap.md) | done | 753276a |
 | [03-random-ram](steps/phase-20/03-random-ram.md) | done | 753276a |
 | [04-gate](steps/phase-20/04-gate.md) | active |  |
+
+## Phase 21 — Precise inputs, storage, battery, one more chip
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-precision-inputs](steps/phase-21/01-precision-inputs.md) | done | HASH |
+| [02-flash-and-battery](steps/phase-21/02-flash-and-battery.md) | done | HASH |
+| [03-esp32c5](steps/phase-21/03-esp32c5.md) | active |  |
+| [04-gate](steps/phase-21/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -56,8 +66,8 @@ States: pending · partial · done · skipped · deferred
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
-- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 45 device models, 44 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 53 evaluation tasks (docs/evals/README.md).
+- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 48 device models, 47 twin-checked, none against hardware.
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 55 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -77,6 +87,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-21/01 and 02 — done (HASH)
+- What exists: models max31865, ads1220, max17048 (strict timing); w25q32 0.2.0 is busy for the data sheet's maximum times. Drivers of the same names (`w25q`)
+  in verino-drivers 5909696, each with a native test and evidence on 13 boards.
+- spikes/data-logger (all four, 13 boards, twins), spikes/driver-faults now 35 drivers on five boards, tasks freezer-log and battery-scale.
+- `simora check` refuses a YAML key that is there twice (PyYAML keeps the last without a word).
+- Next step will use: PlatformIO espressif32 9.0.0 (ESP32-C5), Verino 59a7961 (its pins and board).
+- Run: `bash scripts/scenarios.sh data-logger driver-faults`
+
 ### phase-20/01, 02, 03 — done (753276a)
 - 01: spikes/driver-faults on the ESP32, S3, C3 and C6 with twins; 31 drivers behave as on the BlackPill (docs/driver-faults.md). It found that Verino took
   only 8 I2C addresses on a bus of the ESP32 family (fixed, Verino's CHANGELOG).
@@ -90,11 +108,3 @@ States: pending · partial · done · skipped · deferred
   half a message was taken for a closed socket (espemu.py `_read_whole`, test in tests/test_espemu.py).
 - The CI log now names the error of a run that ends in "error" (checks/verino_examples.py).
 - Next step will use: checks/driver_faults.py, spikes/driver-faults (BlackPill only today).
-
-### phase-19/02-verino-wrap and 03-random-ram — done (a954092)
-- Verino d4dca9d: the wall clock fell back by 49.7 days without a sync (now src/backends/wall_clock.h, native test); DHCP leases over 40 days are renewed.
-  Every other comparison of times in Verino and verino-drivers is a difference already.
-- Checked with SIMORA_CLOCK on Renode boards: 36 pairs of examples, 131 of driver spikes (the key does nothing on the ESP32 family yet).
-- What exists: simora/engines/RamFill.cs, on by default on Renode boards (`board: {ram: zero}` turns it off), spikes/cold-start with twins.
-- Rule: a variable in RAM without a start value is random after power-up; Verino clears its own `VR_KEEP`.
-- Next step will use: a full Actions run, the first with random RAM. Run: `bash scripts/scenarios.sh cold-start`

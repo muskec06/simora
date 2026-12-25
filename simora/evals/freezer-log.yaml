@@ -1,0 +1,110 @@
+title: Freezer monitor with a PT100 and a flash memory
+board: blackpill
+level: medium
+prompt: |
+  A PT100 on a MAX31865 (2 wires, 430 ohm reference resistor) in a freezer, a W25Q32 flash memory on the same SPI bus and an
+  alarm LED. Read the temperature twice a second and print it as "T -20.0 C" with one decimal. The LED is on while the freezer is
+  warmer than -15 C, and also while the probe is broken; print "PROBE" then. Count every start of an alarm in the
+  flash, so that the count goes on after a power cut, and print it as "EVENTS <n>".
+timeout_s: 1200
+checks:
+  - has: {model: max31865}
+  - has: {model: w25q32}
+  - has: {type: led}
+  - set: {model: max31865, input: temperature_c, value: -20}
+    then: 1.5
+  - serial: 'T -20\.0 C'
+  - is_off: {type: led}
+  - set: {model: max31865, input: temperature_c, value: -12.5}
+    then: 1.2
+  - serial: 'T -12\.5 C'
+  - is_on: {type: led}
+  - set: {model: max31865, input: temperature_c, value: -18}
+    then: 1.2
+  - is_off: {type: led}
+  - set: {model: max31865, input: open, value: 1}
+    then: 1.2
+  - serial: 'PROBE'
+  - is_on: {type: led}
+  - set: {model: max31865, input: open, value: 0}
+    then: 1.7
+  - is_off: {type: led}
+reference:
+  parts: [{name: probe, model: max31865}, {name: memory, model: w25q32}, {name: alarm, type: led}]
+  app: |
+    #include <verino.h>
+    #include <max31865.h>
+    #include <w25q.h>
+    #include "pins.h"
+
+    namespace {
+    constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+    vr::Spi spi{kSpi};
+    Max31865 probe{spi, pins::PROBE_CS, 100, 430};
+    W25q flash{spi, pins::MEMORY_CS};
+    vr::Pin alarm_led{pins::ALARM, vr::Output};
+    constexpr uint32_t kMax = W25q::kSector / 4;
+    }  // namespace
+
+    VR_APP() {
+      alarm_led.write(false);
+      if (!vr::begin(probe) || !vr::begin(flash)) vr::log::error("a part is missing");
+      uint32_t events = 0, word = 0;   // one word per alarm in the first sector: 0 is an alarm, FFFFFFFFh is free
+      while (events < kMax && flash.read(events * 4, word) && word == 0) ++events;
+      if (events == 0 && word != 0xFFFFFFFF) flash.erase(0, W25q::kSector);
+      bool on = false;
+      vr::Every sample{500};
+      for (;;) {
+        if (!sample) continue;
+        const auto m = probe.read();
+        const bool broken = !m || m->fault != Max31865::Fault::None;
+        if (broken) vr::log::warn("PROBE");
+        else vr::log::info("T %.1f C", m->temperature_c);
+        const bool now = broken || m->temperature_c > -15.0f;
+        if (now && !on) {
+          if (events == kMax && flash.erase(0, W25q::kSector)) events = 0;
+          if (flash.write(events * 4, uint32_t(0))) ++events;
+          vr::log::info("EVENTS %u", unsigned(events));
+        }
+        alarm_led.write(on = now);
+      }
+    }
+# Broken: a broken probe looks like a cold freezer.
+broken: |
+  #include <verino.h>
+  #include <max31865.h>
+  #include <w25q.h>
+  #include "pins.h"
+
+  namespace {
+  constexpr vr::SpiBus kSpi{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO};
+  vr::Spi spi{kSpi};
+  Max31865 probe{spi, pins::PROBE_CS, 100, 430};
+  W25q flash{spi, pins::MEMORY_CS};
+  vr::Pin alarm_led{pins::ALARM, vr::Output};
+  constexpr uint32_t kMax = W25q::kSector / 4;
+  }  // namespace
+
+  VR_APP() {
+    alarm_led.write(false);
+    if (!vr::begin(probe) || !vr::begin(flash)) vr::log::error("a part is missing");
+    uint32_t events = 0, word = 0;   // one word per alarm in the first sector: 0 is an alarm, FFFFFFFFh is free
+    while (events < kMax && flash.read(events * 4, word) && word == 0) ++events;
+    if (events == 0 && word != 0xFFFFFFFF) flash.erase(0, W25q::kSector);
+    bool on = false;
+    vr::Every sample{500};
+    for (;;) {
+      if (!sample) continue;
+      const auto m = probe.read();
+      const bool broken = !m || m->fault != Max31865::Fault::None;
+      if (broken) vr::log::warn("PROBE");
+      else vr::log::info("T %.1f C", m->temperature_c);
+      const bool now = !broken && m->temperature_c > -15.0f;
+      if (now && !on) {
+        if (events == kMax && flash.erase(0, W25q::kSector)) events = 0;
+        if (flash.write(events * 4, uint32_t(0))) ++events;
+        vr::log::info("EVENTS %u", unsigned(events));
+      }
+      alarm_led.write(on = now);
+    }
+  }

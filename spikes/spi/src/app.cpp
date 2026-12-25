@@ -29,6 +29,14 @@ vr::SpiDevice flash{spi, kFlashCs, vr::mhz(8)};
 Mcp3008 adc{spi, kAdcCs};
 
 bool flash_cmd(uint8_t c) { return flash.write(&c, 1) == vr::Err::Ok; }
+bool flash_idle() {   // a page program takes up to 3 ms; the part ignores a read until then
+  for (int i = 0; i < 10; ++i) {
+    uint8_t c = 0x05, status = 0xFF;
+    if (flash.write_read(&c, 1, &status, 1) == vr::Err::Ok && !(status & 0x01)) return true;
+    vr::delay_ms(1);
+  }
+  return false;
+}
 uint8_t g_page[4 + 256], g_sector[4096];   // long transfers: DMA on the ESP32 (two descriptors for 4 KiB)
 }  // namespace
 
@@ -40,7 +48,7 @@ VR_APP() {
   const uint8_t prog[] = {0x02, 0x00, 0x10, 0x00, 'v', 'r', '!'};
   const uint8_t rd[] = {0x03, 0x00, 0x10, 0x00};
   uint8_t back[3] = {};
-  if (flash_cmd(0x06) && flash.write(prog, sizeof prog) == vr::Err::Ok &&
+  if (flash_cmd(0x06) && flash.write(prog, sizeof prog) == vr::Err::Ok && flash_idle() &&
       flash.write_read(rd, sizeof rd, back, sizeof back) == vr::Err::Ok)
     vr::log::info("FLASH read %c%c%c", back[0], back[1], back[2]);
 
@@ -48,7 +56,7 @@ VR_APP() {
   g_page[0] = 0x02, g_page[1] = 0x00, g_page[2] = 0x20, g_page[3] = 0x00;
   for (unsigned i = 0; i < 256; ++i) g_page[4 + i] = uint8_t(i * 7 + 3);
   const uint8_t rd_sector[] = {0x03, 0x00, 0x20, 0x00};
-  if (flash_cmd(0x06) && flash.write(g_page, sizeof g_page) == vr::Err::Ok &&
+  if (flash_cmd(0x06) && flash.write(g_page, sizeof g_page) == vr::Err::Ok && flash_idle() &&
       flash.write_read(rd_sector, sizeof rd_sector, g_sector, sizeof g_sector) == vr::Err::Ok) {
     uint32_t sum = 0;
     for (uint8_t b : g_sector) sum += b;

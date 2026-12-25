@@ -1,0 +1,20 @@
+# ADS1220 24-bit delta-sigma ADC, SPI mode 1. Source: Texas Instruments SBAS501D, sections 8.3.7 (table 8-4), 8.3.13, 8.4, 8.5 and 8.6.
+name: ads1220
+version: 0.1.0
+fidelity:
+  modelled: "commands, four configuration registers, input multiplexer, gain, internal, external and supply reference, 24-bit codes, single-shot and continuous conversions, temperature sensor, DRDY pin"
+  timing: "conversion times of table 8-4 with an internal oscillator that is 2 % slow (strict)"
+  not_modelled: ["excitation currents and burn-out currents (the bits read back)", "noise, offset and gain error", "common-mode range of the PGA", "DRDY on the DOUT pin", "SPI timeout"]
+bus:
+  spi: {mode: 1, max_hz: 6666666}
+inputs:                                  # voltages on the pins in millivolts, relative to AVSS
+  ain0_mv: {unit: mV, range: [-300, 5500]}
+  ain1_mv: {unit: mV, range: [-300, 5500]}
+  ain2_mv: {unit: mV, range: [-300, 5500]}
+  ain3_mv: {unit: mV, range: [-300, 5500]}
+  ref0_mv: {unit: mV, range: [0, 5500]}   # REFP0 - REFN0
+  avdd_mv: {unit: mV, range: [2300, 5500]}
+  internal_c: {unit: C, range: [-40, 125]}
+lines:
+  drdy: {description: "DRDY: low when a new result waits, high again at the next clock"}
+behaviour: ads1220.py:Ads1220

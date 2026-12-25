@@ -35,17 +35,21 @@ board:
     - {name: ssd1306, model: ssd1306, bus: i2c0, address: 0x3c}
     - {name: tca9548a, model: tca9548a, bus: i2c0, address: 0x70}
     - {name: xpt2046, model: xpt2046, bus: spi2, cs: GPIO18, set: {pen: "50,50"}}
+    - {name: max31865, model: max31865, bus: spi2, cs: GPIO5, set: {temperature_c: 100}}
+    - {name: ads1220, model: ads1220, bus: spi2, cs: GPIO6, set: {ain0_mv: 1510, ain1_mv: 1500}}
+    - {name: w25q, model: w25q32, bus: spi2, cs: GPIO7}
+    - {name: max17048, model: max17048, bus: i2c0, address: 0x36, set: {soc_pct: 42.5}}
 firmware: ../.pio/build/esp32s3/firmware.elf
 timeout: 90s
 steps:
-  - fault: {ads1115: unplugged, aht20: unplugged, bh1750: unplugged, bme280: unplugged, drv8830: unplugged, ds3231: unplugged, eeprom24: unplugged, ina219: unplugged, ina226: unplugged, lcd1602: unplugged, lis2dw12: unplugged, lis3dh: unplugged, lsm6dso: unplugged, max31855: unplugged, max6675: unplugged, mcp23008: unplugged, mcp23017: unplugged, mcp23s17: unplugged, mcp3008: unplugged, mcp4725: unplugged, mfrc522: unplugged, mpu6050: unplugged, pca9555: unplugged, pca9685: unplugged, pcf8574: unplugged, scd4x: unplugged, sht3x: unplugged, sht4x: unplugged, ssd1306: unplugged, tca9548a: unplugged, xpt2046: unplugged}
+  - fault: {ads1115: unplugged, aht20: unplugged, bh1750: unplugged, bme280: unplugged, drv8830: unplugged, ds3231: unplugged, eeprom24: unplugged, ina219: unplugged, ina226: unplugged, lcd1602: unplugged, lis2dw12: unplugged, lis3dh: unplugged, lsm6dso: unplugged, max31855: unplugged, max6675: unplugged, mcp23008: unplugged, mcp23017: unplugged, mcp23s17: unplugged, mcp3008: unplugged, mcp4725: unplugged, mfrc522: unplugged, mpu6050: unplugged, pca9555: unplugged, pca9685: unplugged, pcf8574: unplugged, scd4x: unplugged, sht3x: unplugged, sht4x: unplugged, ssd1306: unplugged, tca9548a: unplugged, xpt2046: unplugged, max31865: unplugged, ads1220: unplugged, w25q: unplugged, max17048: unplugged}
   - drive: {GPIO4: 1}
   - expect: {uart: 'waiting for round 1', within: 3s}
   - drive: {GPIO4: 0}
-  - expect: {uart: 'F1 done bad 31', within: 30s}      # begin() finds nobody
+  - expect: {uart: 'F1 done bad 35', within: 30s}      # begin() finds nobody
   - drive: {GPIO4: 1}
   - expect: {uart: 'F2 done bad 0', within: 30s}
-  - fault: {ads1115: none, aht20: none, bh1750: none, bme280: none, drv8830: none, ds3231: none, eeprom24: none, ina219: none, ina226: none, lcd1602: none, lis2dw12: none, lis3dh: none, lsm6dso: none, max31855: none, max6675: none, mcp23008: none, mcp23017: none, mcp23s17: none, mcp3008: none, mcp4725: none, mfrc522: none, mpu6050: none, pca9555: none, pca9685: none, pcf8574: none, scd4x: none, sht3x: none, sht4x: none, ssd1306: none, tca9548a: none, xpt2046: none}
+  - fault: {ads1115: none, aht20: none, bh1750: none, bme280: none, drv8830: none, ds3231: none, eeprom24: none, ina219: none, ina226: none, lcd1602: none, lis2dw12: none, lis3dh: none, lsm6dso: none, max31855: none, max6675: none, mcp23008: none, mcp23017: none, mcp23s17: none, mcp3008: none, mcp4725: none, mfrc522: none, mpu6050: none, pca9555: none, pca9685: none, pcf8574: none, scd4x: none, sht3x: none, sht4x: none, ssd1306: none, tca9548a: none, xpt2046: none, max31865: none, ads1220: none, w25q: none, max17048: none}
   - drive: {GPIO4: 0}
   - expect: {uart: 'F3 done bad 0', within: 40s}       # only read(), no begin() that worked before
   - expect: {display: {device: ssd1306, powered: true, lit: {min: 30}, region: [0, 0, 128, 8]}}

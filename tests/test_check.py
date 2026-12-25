@@ -446,3 +446,15 @@ def test_an_analog_step_without_gpio_parts(tmp_path, machine, pin):
     (tmp_path / "f.elf").write_bytes(b"")
     f.write_text(f"board: {{name: b, engine: qemu, machine: {machine}}}\nfirmware: f.elf\ntimeout: 1s\nsteps:\n  - analog: {{{pin}: 1.0}}\n")
     assert check(f)[2] == []
+
+
+def test_a_key_that_is_there_twice_is_an_error(tmp_path):
+    """YAML keeps the last one: the steps of the first list would never run and the scenario still pass."""
+    f = tmp_path / "s.yaml"
+    f.write_text("board: {engine: qemu}\nfirmware: x.elf\nsteps:\n  - expect: {uart: a}\ntimeout: 1s\nsteps:\n  - expect: {uart: b}\n")
+    _, _, problems = check(f)
+    assert len(problems) == 1 and "key 'steps' is there twice (first in line 3)" in problems[0]
+    (tmp_path / "b.yaml").write_text("engine: qemu\nengine: renode\n")
+    f.write_text("board: b.yaml\nfirmware: x.elf\nsteps:\n  - expect: {uart: a}\n")
+    _, _, problems = check(f)
+    assert any("key 'engine' is there twice (first in line 1)" in p for p in problems)

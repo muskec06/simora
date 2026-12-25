@@ -1,0 +1,16 @@
+# MAX17048 / MAX17049 fuel gauge for one or two Li+ cells, I2C. Source: Maxim MAX17048/MAX17049 data sheet 19-6171 (tables 1 and 2, figures 8 to 13).
+name: max17048
+version: 0.1.0
+fidelity:
+  modelled: "all registers, cell voltage, state of charge and its rate from the inputs, the five alerts and the ALRT pin, hibernate and sleep mode, voltage reset, reset command"
+  timing: "a new voltage every 250 ms, every 45 s in hibernate mode; the first state of charge 1 s after power-up (strict)"
+  not_modelled: ["ModelGauge algorithm: the state of charge is an input and does not follow the voltage", "effect of RCOMP, TABLE and quick-start", "missing acknowledge after the reset command", "sleep by holding SDA and SCL low"]
+bus:
+  i2c: {addresses: [0x36]}
+inputs:
+  cell_v: {unit: V, range: [0, 5]}            # per cell (MAX17049: half of the pack)
+  soc_pct: {unit: "%", range: [0, 100]}
+  rate_pct_h: {unit: "%/h", range: [-500, 500]}   # above 0 while charging
+lines:
+  alrt: {description: "ALRT: low from an alert until the firmware clears CONFIG.ALRT"}
+behaviour: max17048.py:Max17048

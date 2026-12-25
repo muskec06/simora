@@ -51,6 +51,7 @@ def test_mcp3008_differential_negative_gives_zero():
 
 def test_flash_id_program_read_erase_and_routing():
     srv, _, flash = bus()
+    flash.strict = False                       # its busy times: tests/test_max17048.py
     try:
         assert cycle(srv, "PA4", [0x9F, 0, 0, 0])[1:] == bytes([0xEF, 0x40, 0x16])
         cycle(srv, "PA4", [0x02, 0x00, 0x10, 0x00, 0xAA])              # no write enable: ignored

@@ -15,3 +15,11 @@ Actions run 51691221337. Report: ../reports/2026-12-25-phase-19-phase-end.md
 - 36 pairs of Verino's network, Modbus, timer and button examples on Renode boards pass across the turn.
 - Next step will use: `SIMORA_CLOCK=1500ms bash scripts/scenarios.sh <spikes of drivers that wait>`; Verino branch `long-runs` (wall clock, long DHCP leases).
 - Decision: T-036.
+
+### phase-19/02-verino-wrap and 03-random-ram — done (a954092)
+- Verino d4dca9d: the wall clock fell back by 49.7 days without a sync (now src/backends/wall_clock.h, native test); DHCP leases over 40 days are renewed.
+  Every other comparison of times in Verino and verino-drivers is a difference already.
+- Checked with SIMORA_CLOCK on Renode boards: 36 pairs of examples, 131 of driver spikes (the key does nothing on the ESP32 family yet).
+- What exists: simora/engines/RamFill.cs, on by default on Renode boards (`board: {ram: zero}` turns it off), spikes/cold-start with twins.
+- Rule: a variable in RAM without a start value is random after power-up; Verino clears its own `VR_KEEP`.
+- Next step will use: a full Actions run, the first with random RAM. Run: `bash scripts/scenarios.sh cold-start`

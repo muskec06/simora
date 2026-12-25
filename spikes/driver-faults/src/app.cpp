@@ -6,6 +6,7 @@
 // "F<round> <driver> <ok|err> <value>", in round 3 also the milliseconds, and at the end of a round "F<round> done bad <n>".
 #include <verino.h>
 #include <ads1115.h>
+#include <ads1220.h>
 #include <aht20.h>
 #include <bh1750.h>
 #include <bme280.h>
@@ -18,7 +19,9 @@
 #include <lis2dw12.h>
 #include <lis3dh.h>
 #include <lsm6dso.h>
+#include <max17048.h>
 #include <max31855.h>
+#include <max31865.h>
 #include <max6675.h>
 #include <mcp23008.h>
 #include <mcp23017.h>
@@ -35,20 +38,21 @@
 #include <sht4x.h>
 #include <ssd1306.h>
 #include <tca9548a.h>
+#include <w25q.h>
 #include <xpt2046.h>
 
 namespace {
-struct Pins { vr::I2cBus i2c; vr::SpiBus spi; vr::PinId step, cs[6]; };
+struct Pins { vr::I2cBus i2c; vr::SpiBus spi; vr::PinId step, cs[9]; };
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
-constexpr Pins kPins{{0, 5, 6}, {2, 4, 7, 2}, 3, {0, 1, 8, 9, 10, 18}};
+constexpr Pins kPins{{0, 5, 6}, {2, 4, 7, 2}, 3, {0, 1, 8, 9, 10, 18, 19, 20, 12}};
 #elif defined(CONFIG_IDF_TARGET_ESP32C6)
-constexpr Pins kPins{{0, 22, 23}, {2, 6, 7, 2}, 3, {10, 11, 18, 19, 20, 21}};
+constexpr Pins kPins{{0, 22, 23}, {2, 6, 7, 2}, 3, {10, 11, 18, 19, 20, 21, 0, 1, 4}};
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
-constexpr Pins kPins{{0, 8, 9}, {2, 12, 11, 13}, 4, {10, 14, 15, 16, 17, 18}};
+constexpr Pins kPins{{0, 8, 9}, {2, 12, 11, 13}, 4, {10, 14, 15, 16, 17, 18, 5, 6, 7}};
 #elif defined(ESP_PLATFORM)
-constexpr Pins kPins{{0, 21, 22}, {3, 18, 23, 19}, 4, {5, 25, 26, 27, 32, 33}};
-#else   // BlackPill: PB7, PB6; PA5, PA7, PA6; PA0; PA4, PB0, PB1, PB10, PB12, PB13
-constexpr Pins kPins{{1, 16 + 7, 16 + 6}, {1, 5, 7, 6}, 0, {4, 16 + 0, 16 + 1, 16 + 10, 16 + 12, 16 + 13}};
+constexpr Pins kPins{{0, 21, 22}, {3, 18, 23, 19}, 4, {5, 25, 26, 27, 32, 33, 13, 14, 16}};
+#else   // BlackPill: PB7, PB6; PA5, PA7, PA6; PA0; PA4, PB0, PB1, PB10, PB12, PB13, PB14, PB15, PA8
+constexpr Pins kPins{{1, 16 + 7, 16 + 6}, {1, 5, 7, 6}, 0, {4, 16 + 0, 16 + 1, 16 + 10, 16 + 12, 16 + 13, 16 + 14, 16 + 15, 8}};
 #endif
 vr::I2c i2c{kPins.i2c};
 vr::Spi spi{kPins.spi};
@@ -85,6 +89,10 @@ Mcp23s17 mcp23s17{spi, kPins.cs[2]};
 Mcp3008 mcp3008{spi, kPins.cs[3]};
 Mfrc522 mfrc522{spi, kPins.cs[4]};
 Xpt2046 xpt2046{spi, kPins.cs[5]};
+Max31865 max31865{spi, kPins.cs[6]};
+Ads1220 ads1220{spi, kPins.cs[7], Ads1220::Gain::x128};
+W25q w25q{spi, kPins.cs[8]};
+Max17048 max17048{i2c};
 
 using Value = std::optional<int32_t>;
 template <class T, class F>
@@ -146,6 +154,16 @@ Dut duts[] = {
     {"mcp3008", [] { return mcp3008.begin(); }, [] { return of(mcp3008.read_raw(0), [](uint16_t v) { return v; }); }, 1, 512},
     {"mfrc522", [] { return mfrc522.begin(); }, [] { return of(mfrc522.read(), [](auto& c) { return c.uid[0] << 8 | c.uid[1]; }); }, 0, 1185},
     {"xpt2046", [] { return xpt2046.begin(); }, [] { return of(xpt2046.read(), [](auto& t) { return t.raw.x; }); }, 8, 2048},
+    {"max31865", [] { return max31865.begin(); },
+     [] { const auto m = max31865.read(); return m && m->fault == Max31865::Fault::None ? Value(int32_t(m->temperature_c * 10)) : std::nullopt; }, 1, 1000},
+    {"ads1220", [] { return ads1220.begin(); }, [] { return of(ads1220.read_diff_mv(Ads1220::Pair::a0a1), [](float v) { return v * 100; }); }, 1, 1000},
+    {"w25q", [] { return w25q.begin() && w25q.erase(0, W25q::kSector) && w25q.write(0, uint8_t(77)); },
+     [] {
+       uint8_t b = 0;
+       if (w25q.read(0, b) && b == 0xFF) w25q.write(0, uint8_t(77));   // plugged in late: still empty
+       return w25q.read(0, b) ? Value(b) : std::nullopt;
+     }, 0, 77},
+    {"max17048", [] { return max17048.begin() && ready(max17048, 1500); }, [] { return of(max17048.read(), [](auto& m) { return m.charge_pct * 10; }); }, 0, 425},
 };
 
 bool right(const Dut& d, const Value& v) { return v && *v - d.want <= d.slack && d.want - *v <= d.slack; }

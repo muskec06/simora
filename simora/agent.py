@@ -107,7 +107,14 @@ Memory chips that keep their data (I2C, 32 KiB, address 0x50..0x57): model eepro
 wait), both with #include <eeprom24.h>, class Eeprom24. A contactless card reader (RC522): {name, model:
 "mfrc522"} on SPI, pins.h <NAME>_CS, #include <mfrc522.h>, Mfrc522 reader(spi, pins::<NAME>_CS): reader.read() -> optional
 Card (hex(buf), size, ==), it finds a card that stays again and again; set_input input "card" value "04A1B2C3" (a 4 or
-7 byte UID in hex) puts a card on it, "" takes it away. Colour displays on SPI: {name, model: "ili9341"} (240x320) or
+7 byte UID in hex) puts a card on it, "" takes it away. A PT100 or PT1000 on SPI: {name, model: "max31865"}, #include
+<max31865.h>, Max31865 rtd(spi, pins::<NAME>_CS, r0, rref) (100, 430 for a PT100): read() -> optional {temperature_c, resistance_ohm,
+fault} (compare fault with Max31865::Fault::None). A 24-bit ADC on SPI: {name, model: "ads1220"}, #include <ads1220.h>, Ads1220
+adc(spi, pins::<NAME>_CS, Ads1220::Gain::x1): read_mv(0..3), up to gain x4, and read_diff_mv(Ads1220::Pair::a0a1), up to x128, both
+optional float in mV at the pins (2048 mV / gain is full scale). SPI flash, 4 MiB: {name, model: "w25q32"}, #include <w25q.h>, W25q
+flash(spi, pins::<NAME>_CS): read(at, value), write(at, value) only where erase(at, n) in whole 4096 byte sectors was. A fuel gauge for a
+Li-ion cell on I2C: {name, model: "max17048", address: 0x36}, #include <max17048.h>, Max17048 gauge(i2c): read() -> optional
+{voltage_v, charge_pct, rate_pct_h}, none in the first second; set_low_alert(pct), low_battery() -> optional bool, clear_alert(). Colour displays on SPI: {name, model: "ili9341"} (240x320) or
 "st7789" (240x240), pins.h <NAME>_CS and <NAME>_DC, #include <tft.h>, Tft tft(spi, pins::<NAME>_CS, pins::<NAME>_DC,
 Tft::Model::ili9341_240x320 or st7789_240x240): fill_rect(x, y, w, h, Tft::rgb565(r, g, b)), fill_screen(color),
 draw_rgb565(x, y, w, h, pixels); it has no font. A resistive touch panel over it: {name, model: "xpt2046"} on the same SPI
