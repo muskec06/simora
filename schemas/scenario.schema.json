@@ -808,11 +808,9 @@
           "type": "object",
           "minProperties": 1,
           "additionalProperties": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3.6
+            "anyOf": [{"type": "number", "minimum": 0, "maximum": 3.6}, {"$ref": "#/$defs/signal"}]
           },
-          "description": "voltage on ADC input pins in volts, e.g. {PA1: 1.65} (STM32F4 on Renode: ADC1 channels PA0-PA7, PB0-PB1, PC0-PC5)"
+          "description": "voltage on ADC input pins in volts, e.g. {PA1: 1.65}, or a signal in volts, e.g. {PA1: {offset: 1.5, sine: {amp: 1, hz: 50}}}: each conversion gets the voltage of its own time (STM32F4 on Renode: ADC1 channels PA0-PA7, PB0-PB1, PC0-PC5)"
         },
         "ble": {
           "enum": [

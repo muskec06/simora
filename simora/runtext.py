@@ -69,7 +69,7 @@ def _describe(st: dict) -> str:
         m = st["modbus"]
         return f"modbus {m['device']} " + ", ".join(f"{t}[{b['start']}..]={b['values']}" for t, b in m.items() if t != "device")
     if "analog" in st:
-        return "analog " + ", ".join(f"{p}={v} V" for p, v in st["analog"].items())
+        return "analog " + ", ".join(f"{p}={label(v)}{'' if isinstance(v, dict) else ' V'}" for p, v in st["analog"].items())
     if "drive" in st:
         return "drive " + ", ".join(f"{p}={v}" for p, v in st["drive"].items())
     if "link" in st:

@@ -42,6 +42,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             adc3 = layout == "h7-3";
             l4 = layout == "l4" || g0 || g4 || h7;
             this.machine = machine;
+            volts_ = new SimoraVolts(machine, 23);
             IRQ = new GPIO();
             DmaRequest = new GPIO();
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
@@ -72,6 +73,9 @@ namespace Antmicro.Renode.Peripherals.Analog
             volts_[channel] = volts;
         }
 
+        // A scenario's signal: the file simora/signals.py wrote (AnalogSignal.cs)
+        public void SetChannelSignal(int channel, string path) => volts_.Follow(channel, path);
+
         public double GetChannelVoltage(int channel) => volts_[channel];
 
         public void Reset()
@@ -79,7 +83,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             isr = ier = cr = cfgr = sr1 = cr1 = cr2 = sqr1 = sqr3 = dr = ccr = 0;
             smpr = chselr = cfgr2 = pcsel = 0;
             if(l4 && !g0) { cr = DeepPwd; }
-            Array.Clear(volts_, 0, volts_.Length);
+            volts_.Clear();
             int ts = c0 ? 9 : g0 ? 12 : l4 && !g4 ? 17 : 16, vref = c0 ? 10 : g0 ? 13 : g4 ? 18 : l4 ? 0 : 17;
             if(h7)
             {
@@ -167,13 +171,25 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
         }
 
+        // One conversion further: its time, and whole microseconds to the next one that keep the timer's rate on average
+        private void Pace()
+        {
+            next += period;
+            var limit = (ulong)(Math.Round((next + period) / 1000) - Math.Round(next / 1000));
+            if(limit != poll.Limit)
+            {
+                poll.Limit = limit;
+            }
+        }
+
         // F1 external trigger: TIM3's TRGO (EXTSEL = 100). Idle: look at the timer every 1 ms. Once it runs, one
-        // conversion per update event (the period read from PSC and ARR, whole microseconds), the timer looked at again
+        // conversion per update event (the period read from PSC and ARR, on average exactly), the timer looked at again
         // every 256 conversions. Renode's timer keeps no CR2.MMS, so any master mode counts.
         private void Trigger()
         {
             if(running && (++count & 0xFF) != 0)
             {
+                Pace();
                 ConvertTriggered();
                 return;
             }
@@ -187,7 +203,10 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             var psc = bus.ReadDoubleWord(timer + 0x28);
             var arr = bus.ReadDoubleWord(timer + 0x2C);
-            poll.Limit = (ulong)Math.Max(5.0, Math.Round((psc + 1.0) * (arr + 1.0) * 1e6 / TimerHz));
+            next = running ? next + period : volts_.Now;   // the clock moves in steps, the conversions come one period after the other
+            period = Math.Max(5000.0, (psc + 1.0) * (arr + 1.0) * 1e9 / TimerHz);
+            next -= period;
+            Pace();
             running = true;
             ConvertTriggered();
         }
@@ -207,6 +226,7 @@ namespace Antmicro.Renode.Peripherals.Analog
 
         private void ConvertTriggered()
         {
+            volts_.When = next;
             if(l4)
             {
                 ConvertL4();
@@ -215,6 +235,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 ConvertF1();
             }
+            volts_.When = -1;
             DmaRequest.Blink();
         }
 
@@ -383,11 +404,12 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly IMachine machine;
         private readonly LimitTimer poll;
         private bool running, armed;
+        private double next, period;   // when the running stream converts and how often, ns
         private uint count;
         private readonly bool l4, g0, g4, c0, h7, adc3;
         private uint smpr, chselr, cfgr2, pcsel;
         private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr3, dr, ccr;
         private string pins = "";
-        private readonly double[] volts_ = new double[23];
+        private readonly SimoraVolts volts_;
     }
 }

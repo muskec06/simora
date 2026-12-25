@@ -1,0 +1,10 @@
+# Phase 25/04: 1.5 V with 1 V at 50 Hz and its third harmonic on GPIO0, sampled at 51.2 kHz through DMA. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-analog-signal
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 6s
+steps:
+  - analog: {GPIO0: {offset: 1.5, sine: [{amp: 1, hz: 50}, {amp: 0.3, hz: 150}]}}
+  - expect: {uart: '5: 5\d{4} samples/s, mean (149[5-9]|150[0-5]) mV, (499\d\d|500\d\d) mHz, 50 Hz (99[5-9]|100[0-5]) mV, 150 Hz (29[7-9]|30[0-3]) mV', within: 5s}

@@ -88,6 +88,10 @@ class Signal:
         a = sum(abs(t[0]) for t in self.tones)
         return self.offset - a, self.offset + a
 
+    def mean(self) -> float:
+        """What a voltmeter shows."""
+        return self.offset + (self.scale * sum(self.samples) / len(self.samples) if self.samples else 0)
+
     def at(self, t: float, salt: int = 0) -> float:
         v = self.offset
         if self.samples:
@@ -102,6 +106,14 @@ class Signal:
             z = (z ^ z >> 27) * 0x94D049BB133111EB & 0xFFFFFFFFFFFFFFFF
             v += self._gauss[(z ^ z >> 31) & 0x3FFF]
         return v
+
+
+    def save(self, path: Path, start_ns: int, salt: int):
+        """For an engine that works the values out itself (QEMU patch 0023, engines/AnalogSignal.cs): volts, doubles in the machine's order."""
+        samples, noise = self.samples or [], self._gauss if self.noise else []
+        head = [self.offset, start_ns, salt, self.rate if samples else 0, self.scale if samples else 0, bool(samples) and self.repeat,
+                len(self.tones), len(samples), len(noise)]
+        path.write_bytes(array.array("d", [*head, *(x for t in self.tones for x in t), *samples, *noise]).tobytes())
 
 
 def label(spec) -> str:

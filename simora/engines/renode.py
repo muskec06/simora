@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import zlib
 from pathlib import Path
 
 from ..elfsym import symbols
@@ -55,6 +56,7 @@ STM32L4_RCC = Path(__file__).with_name("Stm32L4Rcc.cs")
 # Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
 SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
 G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
+ANALOG_SIGNAL = Path(__file__).with_name("AnalogSignal.cs")   # part of every ADC of ours (model_file)
 STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
 STM32H7_PWR = Path(__file__).resolve().parent / "Stm32H7Pwr.cs"
 STM32H7_RCC = Path(__file__).resolve().parent / "Stm32H7Rcc.cs"
@@ -141,12 +143,28 @@ def timer_pins(repl: str) -> str:
     return "\n".join(out)
 
 
+def model_file(path) -> Path:
+    """What to include for a C# model: the file, for one that uses AnalogSignal.cs a file with both texts (kept beside Renode's cache)."""
+    path = Path(path)
+    text = path.read_text() if path.parent == ANALOG_SIGNAL.parent else ""
+    if "SimoraVolts" not in text or path == ANALOG_SIGNAL:
+        return path
+    text += ANALOG_SIGNAL.read_text()
+    out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "models" / f"{path.stem}-{zlib.crc32(text.encode()):08x}.cs"
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        part = out.with_suffix(f".{os.getpid()}-{threading.get_ident()}")
+        part.write_text(text)
+        part.replace(out)
+    return out
+
+
 def compile_models(exe: str) -> bool:
     """Every C# model into Renode's compiler cache (21 s the first time, 4 s after that). Two Renodes that compile the same new
     model at once keep different assemblies and only one is cached; a snapshot of the other never loads ("incompatible").
     Renode reads the cache's list at its start, so a lock around the include does not help: compile before starting several."""
     proc = spawn_renode(exe, subprocess.DEVNULL)
-    text = "".join(f"include @{p}\n" for p in sorted(Path(__file__).parent.glob("*.cs"))) + "quit\n"
+    text = "".join(f"include @{model_file(p)}\n" for p in sorted(Path(__file__).parent.glob("*.cs")) if p != ANALOG_SIGNAL) + "quit\n"
     os.set_blocking(proc.stdout.fileno(), True)
     out = proc.communicate(text.encode(), timeout=300)[0].decode(errors="replace")
     return proc.returncode == 0 and not any(e in out for e in ERRORS)
@@ -678,6 +696,7 @@ class Renode:
 
     def _include(self, path):
         """include @path once per Renode process: a warm process from the pool may have it already."""
+        path = model_file(path)
         done = getattr(self.proc, "simora_included", None)
         if done is None:
             done = self.proc.simora_included = set()
@@ -757,18 +776,24 @@ class Renode:
                 raise EngineError("Renode exited")
 
     def analog(self, name: str, volts: float):
-        if getattr(self, "imxrt", False):
-            ua = imxrt_adc(name)
-            if ua is None:
-                raise EngineError(f"{name}: no ADC input on this board")
-            self.cmd(f"sysbus.adc{ua[0]} SetChannelVoltage {ua[1]} {float(volts):.6f}")
-            self._analog_log(name, volts)
-            return
-        ch = adc_channel(name, getattr(self, "family", "f4"))
-        if ch is None or not getattr(self, "adc", False):
-            raise EngineError(f"{name}: no ADC input on this board")
-        self.cmd(f"sysbus.adc1 SetChannelVoltage {ch} {float(volts):.6f}")
+        unit, ch = self._adc_input(name)
+        self.cmd(f"sysbus.adc{unit} SetChannelVoltage {ch} {float(volts):.6f}")
         self._analog_log(name, volts)
+
+    def follow(self, name: str, signal, since: float):
+        """The pin follows a signal that began at `since` (this engine's time, may be before its start)."""
+        unit, ch = self._adc_input(name)
+        self._signals = getattr(self, "_signals", None) or tempfile.TemporaryDirectory(prefix="simora-signal-")
+        path = Path(self._signals.name) / f"{name.replace('.', '-')}.signal"
+        signal.save(path, round(since * 1e9), ch)
+        self.cmd(f'sysbus.adc{unit} SetChannelSignal {ch} @{path}')
+        self._analog_log(name, signal.mean())
+
+    def _adc_input(self, name: str) -> tuple:
+        unit, ch = (imxrt_adc(name) or (1, None)) if getattr(self, "imxrt", False) else (1, adc_channel(name, getattr(self, "family", "f4")))
+        if ch is None or not (getattr(self, "imxrt", False) or getattr(self, "adc", False)):
+            raise EngineError(f"{name}: no ADC input on this board")
+        return unit, ch
 
     def _analog_log(self, name: str, volts: float):
         """(pin, volts, at_s) put on ADC inputs, for the voltmeter (simora/probe.py)."""

@@ -1,12 +1,14 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Inputs that follow a signal (simora/signals.py) and what the check says about one that cannot work."""
 import math
+import shutil
 import struct
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from simora.check import _inputs
+from simora.check import _inputs, _signal_volts
 from simora.model import load
 from simora.signals import Signal
 
@@ -68,3 +70,50 @@ def test_any_model_reads_the_value_of_the_moment():
     m.set_input("ch0_v", 1.0)
     m.now = 5.5
     assert not m.follow() and m.inputs["ch0_v"] == 1.0
+
+
+SPECS = [{"offset": 1.5, "sine": [{"amp": 1, "hz": 50}, {"amp": 0.3, "hz": 150, "phase_deg": 40}]}, {"offset": 1, "noise": 0.05, "seed": 3},
+         {"file": "a.csv", "rate_hz": 1000, "scale": 0.1, "offset": 0.2}, {"file": "a.csv", "rate_hz": 1000, "scale": 0.1, "repeat": True, "noise": 0.01}]
+
+
+def test_qemu_works_out_the_same_volts(tmp_path):
+    """The function of patch 0023, compiled alone, against Signal.at: the file a scenario's signal is handed over in, and the sum."""
+    if not (cc := shutil.which("cc") or shutil.which("gcc")):
+        pytest.skip("no C compiler")
+    text = (Path(__file__).parents[1] / "simora/engines/qemu-patches/0023-analog-signal.patch").read_text()
+    body = "\n".join(ln[1:] for ln in text.splitlines() if ln.startswith("+"))
+    start = body.index("static int tz_signal_mv(")
+    body = body[start:body.index("\n}\n", start) + 3]
+    (tmp_path / "a.c").write_text("""#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define CLAMP(x, l, h) MIN(MAX(x, l), h)
+""" + body + """
+int main(int n, char **a) {
+    static double d[40000];
+    FILE *f = fopen(a[1], "rb");
+    fread(d, 8, 40000, f);
+    for (int i = 2; i < n; i++) printf("%d\\n", tz_signal_mv(d, atoll(a[i])));
+}
+""")
+    subprocess.run([cc, "-o", tmp_path / "a", tmp_path / "a.c", "-lm"], check=True, capture_output=True)
+    (tmp_path / "a.csv").write_text("1\n5\n9\n14\n")
+    began, times = 250_000_000, [250_000_000 + k * 19_531 for k in range(1500)]
+    for spec in SPECS:
+        s = Signal(spec, tmp_path)
+        s.save(tmp_path / "s", began, 7)
+        out = subprocess.run([tmp_path / "a", tmp_path / "s", *map(str, times)], check=True, capture_output=True, text=True).stdout.split()
+        assert [int(v) for v in out] == pytest.approx([1000 * s.at((t - began) / 1e9, 7) for t in times], abs=0.51)
+
+
+@pytest.mark.parametrize("spec, engine, says", [
+    ({"sine": {"amp": 1, "hz": 50}, "offset": 1.5}, "qemu", None),
+    ({"sine": {"amp": 1, "hz": 50}, "offset": 0.5}, "renode", "from -0.5 to 1.5 V"),
+    ({"sine": {"amp": 1, "hz": 50}, "offset": 1.5}, "esp-emu", "one voltage at a time"),
+    ({"file": "no.csv", "rate_hz": 10}, "qemu", "not found")])
+def test_what_the_check_says_of_an_adc_pin(tmp_path, spec, engine, says):
+    problems = _signal_volts(spec, tmp_path, engine)
+    assert problems == [] if says is None else says in problems[0]

@@ -1,0 +1,253 @@
+Simora: an ADC pin can follow a signal ("Y <pin> <file>"); every sample of an ADC stream has the voltage of its own time, and streams keep their rate (phase 25/04).
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include <math.h>
+ #include "qemu/log.h"
+ #include "qemu/timer.h"
+ #include "qemu/error-report.h"
+@@ -891,6 +892,57 @@
+ /* "V <pin> <mV>": the voltage a test puts on a pin for the SAR ADC models (stored +1, 0 = nothing driven) */
+ static int32_t tz_analog_mv1[NPINS];
+ 
++/*
++ * Simora: "Y <pin> <file>": the pin follows a signal from now on (until the next "V"). The file holds doubles: offset (V), start (virtual
++ * ns), salt, samples per second, scale, repeat, how many tones, samples and noise values; then the tones (amplitude, rad/s, phase), the
++ * samples and the noise table. The same sum as simora/signals.py: a sample holds until the next one, the noise is picked by the time.
++ */
++static double *tz_signal[NPINS];
++static int64_t tz_analog_at = -1;
++
++void esp32_gpio_analog_when(int64_t ns)
++{
++    tz_analog_at = ns;
++}
++
++static bool tz_signal_load(int pin, const char *path)
++{
++    char *data = NULL;
++    gsize size = 0;
++    if (!g_file_get_contents(path, &data, &size, NULL)) {
++        return false;
++    }
++    const double *d = (const double *)data;
++    if (size < 9 * sizeof(double) || size != (9 + 3 * (gsize)d[6] + (gsize)d[7] + (gsize)d[8]) * sizeof(double)) {
++        g_free(data);
++        return false;
++    }
++    g_free(tz_signal[pin]);
++    tz_signal[pin] = (double *)data;
++    return true;
++}
++
++static int tz_signal_mv(const double *d, int64_t ns)
++{
++    int64_t rel = ns - (int64_t)d[1], tones = d[6], samples = d[7], noise = d[8];
++    double t = rel / 1e9, v = d[0];
++    const double *p = d + 9;
++    for (int64_t i = 0; i < tones; i++, p += 3) {
++        v += p[0] * sin(p[1] * t + p[2]);
++    }
++    if (samples) {
++        int64_t i = MAX((int64_t)(t * d[3] + 1e-6), 0);
++        v += d[4] * p[d[5] ? i % samples : MIN(i, samples - 1)];
++    }
++    if (noise) {
++        uint64_t z = (uint64_t)rel + 0x9E3779B97F4A7C15ull * ((uint64_t)d[2] + 1);
++        z = (z ^ z >> 30) * 0xBF58476D1CE4E5B9ull;
++        z = (z ^ z >> 27) * 0x94D049BB133111EBull;
++        v += p[samples + (int64_t)((z ^ z >> 31) & (uint64_t)(noise - 1))];
++    }
++    return (int)lround(CLAMP(v, 0.0, 3.6) * 1000);
++}
++
+ /* Simora: an analog multiplexer (TI CD74HC4067 16:1, 74HC4051 8:1): the select inputs S0..S3 the firmware drives
+  * pick which channel's voltage reaches the common SIG pin, an ADC input; it follows each select write at once.
+  * A select pin the firmware does not drive counts as 0. EN is taken as tied low (enabled); the switch's on-
+@@ -913,6 +965,9 @@
+ 
+ int esp32_gpio_analog_mv(int pin)
+ {
++    if (pin >= 0 && pin < NPINS && tz_signal[pin]) {
++        return tz_signal_mv(tz_signal[pin], tz_analog_at >= 0 ? tz_analog_at : qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
+     return (pin >= 0 && pin < NPINS) ? tz_analog_mv1[pin] - 1 : -1;
+ }
+ 
+@@ -937,10 +992,18 @@
+         int pin, level;
+         int64_t at = 0;
+         int mv;
++        int path = 0;
++        if (sscanf(s->line, "Y %d %n", &pin, &path) == 1 && path) {
++            bool wok = pin >= 0 && pin < NPINS && tz_signal_load(pin, s->line + path);
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(wok ? "A\n" : "E\n"), 2);
++            continue;
++        }
+         if (sscanf(s->line, "V %d %d", &pin, &mv) == 2) {
+             bool vok = pin >= 0 && pin < NPINS && mv >= 0;
+             if (vok) {
+                 tz_analog_mv1[pin] = mv + 1;
++                g_free(tz_signal[pin]);
++                tz_signal[pin] = NULL;
+             }
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
+             continue;
+--- a/hw/misc/simora_esp32_i2sadc.c
++++ b/hw/misc/simora_esp32_i2sadc.c
+@@ -16,6 +16,7 @@
+ #include "hw/irq.h"
+ #include "sysemu/reset.h"
+ #include "hw/misc/simora_esp32_sens.h"
++#include "hw/gpio/esp32_gpio.h"
+ 
+ #define I2S_SIZE 0x100
+ #define CONF 0x08
+@@ -45,6 +46,7 @@
+ static uint32_t desc;          /* the descriptor the next frame starts in; 0: no link */
+ static uint32_t patt_i;
+ static bool running;
++static int64_t frame_end;      /* when the frame in the making is complete */
+ static QEMUTimer *timer;
+ static qemu_irq irq;
+ 
+@@ -76,9 +78,13 @@
+     if (!running) {
+         return;
+     }
+-    for (uint32_t i = 0; i < left / 2; i++) {
++    int64_t took = frame_ns();
++    uint32_t count = left / 2;
++    for (uint32_t i = 0; i < count; i++) {     /* each sample with the level of its own time */
++        esp32_gpio_analog_when(MAX(frame_end - took * (count - 1 - i) / count, 0));
+         buf[i] = convert();
+     }
++    esp32_gpio_analog_when(-1);
+     while (left && desc) {
+         uint32_t d[3];
+         cpu_physical_memory_read(desc, d, sizeof d);
+@@ -101,7 +107,8 @@
+         i2s[INT_RAW / 4] |= IN_DSCR_EMPTY;
+     }
+     update_irq();
+-    timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + frame_ns());
++    frame_end += took;                    /* from the last end, not from now: the rate stays exact */
++    timer_mod(timer, frame_end);
+ }
+ 
+ static void update(void)
+@@ -109,7 +116,8 @@
+     bool go = (sar[0] & DATA_TO_I2S) && (i2s[CONF / 4] & RX_START) && desc;
+     if (go && !running) {
+         patt_i = 0;
+-        timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + frame_ns());
++        frame_end = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + frame_ns();
++        timer_mod(timer, frame_end);
+     } else if (!go && running) {
+         timer_del(timer);
+     }
+--- a/hw/misc/simora_esp32c3_saradc.c
++++ b/hw/misc/simora_esp32c3_saradc.c
+@@ -127,6 +127,8 @@
+     return (uint64_t)(t ? t : 1) * 400;   /* 2 * target cycles of 5 MHz */
+ }
+ 
++static int64_t frame_end;    /* when the frame in the making is complete */
++
+ static void frame(void *opaque)
+ {
+     static uint32_t buf[MAX_FRAME_WORDS];
+@@ -135,12 +137,15 @@
+         return;
+     }
+     for (uint32_t i = 0; i < n; i++) {
++        esp32_gpio_analog_when(MAX(frame_end - (int64_t)((n - 1 - i) * period_ns()), 0));
+         buf[i] = convert();
+     }
++    esp32_gpio_analog_when(-1);
+     if (gdma && esp_gdma_get_channel_periph(gdma, GDMA_ADC, ESP_GDMA_IN_IDX, &chan)) {
+         esp_gdma_stream_in(gdma, chan, (uint8_t *)buf, n * 4);
+     }
+-    timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + n * period_ns());
++    frame_end += n * period_ns();         /* from the last end, not from now: the rate stays exact */
++    timer_mod(timer, frame_end);
+ }
+ 
+ static void update(void)
+@@ -153,8 +158,8 @@
+         if (gdma && esp_gdma_get_channel_periph(gdma, GDMA_ADC, ESP_GDMA_IN_IDX, &chan)) {
+             esp_gdma_stream_restart(gdma, chan);
+         }
+-        timer_mod(timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+-                         MAX(regs[DMA_CONF / 4] & 0xFFFF, 1) * period_ns());
++        frame_end = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MAX(regs[DMA_CONF / 4] & 0xFFFF, 1) * period_ns();
++        timer_mod(timer, frame_end);
+     } else if (!go && running) {
+         running = false;
+         timer_del(timer);
+--- a/hw/misc/simora_esp32s3_saradc.c
++++ b/hw/misc/simora_esp32s3_saradc.c
+@@ -5,7 +5,7 @@
+  * digital clock) and writes it through GDMA channel GDMA_ADC as 4-byte "type2" words:
+  * data[11:0] | channel[16:13] | unit[17]. The values follow the GPIO analog levels set from the outside
+  * (ADC1 channel n is GPIO n+1, ADC2 channel n is GPIO n+11), scaled with the pattern entry's attenuation.
+- * A frame is generated as a whole, so the levels are those at the end of the frame.
++ * A frame is generated as a whole at its end, each sample with the level of its own time.
+  *
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  */
+@@ -65,6 +65,8 @@
+     return (uint64_t)(t ? t : 1) * 400;   /* 2 * target cycles of 5 MHz */
+ }
+ 
++static int64_t frame_end;    /* when the frame in the making is complete */
++
+ static void frame(void *opaque)
+ {
+     uint32_t n = sa.regs[DMA_CONF / 4] & 0xFFFF;
+@@ -80,6 +82,7 @@
+         n = MIN(MAX(n, 1), MAX_FRAME_WORDS);
+     }
+     for (uint32_t i = 0; i < n;) {
++        esp32_gpio_analog_when(MAX(frame_end - (int64_t)((n - 1 - i) * period_ns()), 0));
+         if (mode == 1) {                       /* both units on every trigger */
+             buf[i++] = convert(0);
+             if (i < n) {
+@@ -92,10 +95,12 @@
+             buf[i++] = convert(sel);
+         }
+     }
++    esp32_gpio_analog_when(-1);
+     if (sa.gdma && esp_gdma_get_channel_periph(sa.gdma, GDMA_ADC, ESP_GDMA_IN_IDX, &chan)) {
+         esp_gdma_stream_in(sa.gdma, chan, (uint8_t *)buf, n * 4);
+     }
+-    timer_mod(sa.timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + n * period_ns());
++    frame_end += n * period_ns();         /* from the last end, not from now: the rate stays exact */
++    timer_mod(sa.timer, frame_end);
+ }
+ 
+ static void update(void)
+@@ -109,7 +114,8 @@
+             esp_gdma_stream_restart(sa.gdma, chan);
+         }
+         uint32_t n = MAX(sa.regs[DMA_CONF / 4] & 0xFFFF, 1);
+-        timer_mod(sa.timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + n * period_ns());
++        frame_end = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + n * period_ns();
++        timer_mod(sa.timer, frame_end);
+     } else if (!go && sa.running) {
+         sa.running = false;
+         timer_del(sa.timer);
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -86,6 +86,8 @@
+ void esp32_gpio_signal_out(int signal, int level, int64_t ns);
+ /* Simora: millivolts a test drives on a pin ("V <pin> <mV>"), -1 when none */
+ int esp32_gpio_analog_mv(int pin);
++/* Simora: the next levels are those of this virtual time (ns), -1: of now. A DMA frame is made at its end, its samples were not taken then. */
++void esp32_gpio_analog_when(int64_t ns);
+ void esp32_gpio_report_dac(int pin, int mv);
+ /* Simora: input side of the GPIO matrix (ESP32): peripheral signal -> pin, and pin-change listeners */
+ void esp32_gpio_add_input_listener(void (*cb)(void *opaque, int pin, int was, int now), void *opaque);

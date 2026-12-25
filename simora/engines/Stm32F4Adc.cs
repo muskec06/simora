@@ -26,6 +26,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         public SimoraStm32F4Adc(IMachine machine)
         {
             this.machine = machine;
+            volts_ = new SimoraVolts(machine, 19);
             IRQ = new GPIO();
             DmaRequest = new GPIO();
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
@@ -50,12 +51,15 @@ namespace Antmicro.Renode.Peripherals.Analog
             volts_[channel] = volts;
         }
 
+        // A scenario's signal: the file simora/signals.py wrote (AnalogSignal.cs)
+        public void SetChannelSignal(int channel, string path) => volts_.Follow(channel, path);
+
         public double GetChannelVoltage(int channel) => volts_[channel];
 
         public void Reset()
         {
             sr = cr1 = cr2 = smpr1 = smpr2 = sqr1 = sqr2 = sqr3 = dr = ccr = 0;
-            Array.Clear(volts_, 0, volts_.Length);
+            volts_.Clear();
             volts_[16] = 0.76;   // temperature sensor at 25 C (V25, datasheet typical)
             volts_[17] = 1.21;   // VREFINT typical
             IRQ.Unset();
@@ -144,8 +148,9 @@ namespace Antmicro.Renode.Peripherals.Analog
             return true;
         }
 
-        private void Convert()
+        private void Convert(double when = -1)
         {
+            volts_.When = when;
             var channel = (int)(sqr3 & 0x1F);
             var bits = 12 - 2 * (int)((cr1 >> 24) & 3);   // RES: 12, 10, 8, 6 bit
             var max = (1u << bits) - 1;
@@ -156,8 +161,19 @@ namespace Antmicro.Renode.Peripherals.Analog
             UpdateIrq();
         }
 
+        // One conversion further: its time, and whole microseconds to the next one that keep the timer's rate on average
+        private void Pace()
+        {
+            next += period;
+            var limit = (ulong)(Math.Round((next + period) / 1000) - Math.Round(next / 1000));
+            if(limit != poll.Limit)
+            {
+                poll.Limit = limit;
+            }
+        }
+
         // Idle: look at the timer every 1 ms. Once it runs, one conversion per update event (the period read from
-        // PSC and ARR, whole microseconds), the timer looked at again every 256 conversions.
+        // PSC and ARR, on average exactly), the timer looked at again every 256 conversions.
         private void Trigger()
         {
             ulong timer = ((cr2 >> 24) & 0xF) == 6 ? 0x40000000UL : ((cr2 >> 24) & 0xF) == 8 ? 0x40000400UL : 0UL;
@@ -167,7 +183,8 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             if(running && (++count & 0xFF) != 0)
             {
-                Convert();
+                Pace();
+                Convert(next);
                 DmaRequest.Blink();
                 return;
             }
@@ -181,9 +198,12 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             var psc = bus.ReadDoubleWord(timer + 0x28);
             var arr = bus.ReadDoubleWord(timer + 0x2C);
-            poll.Limit = (ulong)Math.Max(5.0, Math.Round((psc + 1.0) * (arr + 1.0) * 1e6 / TimerHz));
+            next = running ? next + period : volts_.Now;   // the clock moves in steps, the conversions come one period after the other
+            period = Math.Max(5000.0, (psc + 1.0) * (arr + 1.0) * 1e9 / TimerHz);
+            next -= period;
+            Pace();
             running = true;
-            Convert();
+            Convert(next);
             DmaRequest.Blink();
         }
 
@@ -193,9 +213,10 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly IMachine machine;
         private readonly LimitTimer poll;
         private bool running;
+        private double next, period;   // when the running stream converts and how often, ns
         private uint count;
         private uint sr, cr1, cr2, smpr1, smpr2, sqr1, sqr2, sqr3, dr, ccr;
         private string pins = "";
-        private readonly double[] volts_ = new double[19];
+        private readonly SimoraVolts volts_;
     }
 }

@@ -20,6 +20,7 @@ namespace Antmicro.Renode.Peripherals.Analog
     {
         public SimoraImxrtAdc(IMachine machine)
         {
+            volts = new SimoraVolts(machine, 16);
             IRQ = new GPIO();
             Reset();
         }
@@ -49,6 +50,9 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             volts[channel] = value;
         }
+
+        // A scenario's signal: the file simora/signals.py wrote (AnalogSignal.cs)
+        public void SetChannelSignal(int channel, string path) => volts.Follow(channel, path);
 
         public double GetChannelVoltage(int channel) => volts[channel];
 
@@ -92,7 +96,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 var mode = (regs[Cfg / 4] >> 2) & 3;
                 var full = mode == 0 ? 255 : mode == 1 ? 1023 : 4095;
-                result = (uint)Math.Max(0, Math.Min(full, Math.Round(volts[channel] / Vref * full)));
+                result = (uint)Math.Max(0, Math.Min(full, Math.Round(volts[(int)channel] / Vref * full)));
                 done = true;
             }
             else if(channel != Stopped)
@@ -109,7 +113,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private const long Hs = 0x20, R0 = 0x24, Cfg = 0x44, Gc = 0x48;
         private const double Vref = 3.3;
         private readonly uint[] regs = new uint[0x5C / 4];
-        private readonly double[] volts = new double[16];
+        private readonly SimoraVolts volts;
         private uint result;
         private bool done;
     }

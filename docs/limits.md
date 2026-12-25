@@ -6,7 +6,9 @@ result looks wrong; not at session start.
 - QEMU: no Wi-Fi/BT radio (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
   ADC2 arbiter, eFuse ADC calibration of the S3 and C3 not modelled. The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
-- ADC streams on the ESP32 family: a DMA frame carries the levels at its end, so all its samples are alike; the ESP32's (I2S0) gives ADC1 only,
+- ADC pins that follow a signal: QEMU and Renode; esp-emulator takes one voltage at a time and the check refuses it. No filter, noise or settling of the
+  converter; the workbench shows such a pin as its mean. On the i.MX RT and the nRF52840 a value belongs to the microsecond the engine's clock shows.
+- ADC streams on the ESP32: the I2S0 path gives ADC1 only,
   and the order of the two samples in a word is not modelled. I2S for audio is not modelled.
 - Sleep on the C5 and C6 (esp-emulator 1.6.0): the C5's light sleep ends in a watchdog reset (the workbench refuses it); a pin does not end the C6's
   deep sleep, the timer does.

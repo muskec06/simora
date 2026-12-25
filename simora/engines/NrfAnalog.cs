@@ -34,6 +34,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         public SimoraNrfSaadc(IMachine machine, double vdd = 3.3)
         {
             this.machine = machine;
+            input = new SimoraVolts(machine, 8);
             this.vdd = vdd;
             IRQ = new GPIO();
             convert = Clock("simora-nrf-saadc", Converted);
@@ -45,6 +46,9 @@ namespace Antmicro.Renode.Peripherals.Analog
         public long Size { get { return 0x1000; } }
         public GPIO IRQ { get; private set; }
         public event Action<uint> EventTriggered;
+
+        // A scenario's signal: the file simora/signals.py wrote (AnalogSignal.cs)
+        public void SetChannelSignal(int ain, string path) => input.Follow(ain, path);
 
         public void SetChannelVoltage(int ain, double volts)
         {
@@ -236,7 +240,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private double Input(uint select)
         {
             select &= 0x1F;
-            return select >= 1 && select <= 8 ? input[select - 1] : select == 9 ? vdd : 0;
+            return select >= 1 && select <= 8 ? input[(int)select - 1] : select == 9 ? vdd : 0;
         }
 
         private void Limits(int n, int value)
@@ -277,7 +281,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly IMachine machine;
         private readonly double vdd;
         private readonly LimitTimer convert, sample, calibrate;
-        private readonly double[] input = new double[8];
+        private readonly SimoraVolts input;
         private readonly uint[] regs = new uint[0x640 / 4];
         private uint events, inten, at, left;
         private int channel, taken;

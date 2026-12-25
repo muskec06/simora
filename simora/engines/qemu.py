@@ -489,7 +489,7 @@ class Qemu:
         t = " ".join(str(int(f[k])) for k in ("wait_ns", "resp_low_ns", "resp_high_ns", "bit_low_ns", "high0_ns",
                                                "high1_ns", "end_low_ns"))
         self._ack.clear()
-        self.gsock.sendall(f"W {parse(name, 'qemu')} {int(f['min_low_ns'])} {t} {f['nbits']} {hexs}\n".encode())
+        self.gsock.sendall(f"Y {parse(name, 'qemu')} {int(f['min_low_ns'])} {t} {f['nbits']} {hexs}\n".encode())
         if not self._ack.wait(10):
             raise EngineError(f"QEMU did not take the frame for {name}")
         if self._refused:
@@ -498,15 +498,26 @@ class Qemu:
     def analog(self, name: str, volts: float):
         """Puts a voltage on an ADC pin of the ESP32-S3 (the SENS model turns it into a code, hw/misc/simora_esp32s3_sens.c)."""
         from ..pins import parse
+        self._put(name, f"V {parse(name, 'qemu')} {int(round(volts * 1000))}")
+        self.analog_events.append((name, float(volts), round(self.now, 9)))   # the voltmeter's ADC record
+
+    def follow(self, name: str, signal, since: float):
+        """The pin follows a signal that began at `since` (this engine's time, may be before its start)."""
+        from ..pins import parse
+        path = Path(self._mon_dir) / f"{name}.signal"
+        signal.save(path, round(since * 1e9), parse(name, "qemu"))
+        self._put(name, f"Y {parse(name, 'qemu')} {path}")
+        self.analog_events.append((name, signal.mean(), round(self.now, 9)))
+
+    def _put(self, name: str, line: str):
         if not self.gsock:
             raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
         self._ack.clear()
-        self.gsock.sendall(f"V {parse(name, 'qemu')} {int(round(volts * 1000))}\n".encode())
+        self.gsock.sendall(f"{line}\n".encode())
         if not self._ack.wait(10):
             raise EngineError(f"QEMU did not take the voltage of {name}")
         if self._refused:
             raise EngineError(f"QEMU refused the voltage of {name}")
-        self.analog_events.append((name, float(volts), round(self.now, 9)))   # the voltmeter's ADC record
 
     def read_pwm(self) -> list:
         """(pin, duty %, Hz, at_s) of PWM outputs that changed, when the board sets pwm_summary."""

@@ -1,0 +1,11 @@
+# Twin: the 50 Hz are 0.9 V high, must fail at step 2
+board:
+  name: nrf52840-analog-signal
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 6s
+steps:
+  - analog: {P0.03: {offset: 1.5, sine: [{amp: 0.9, hz: 50}, {amp: 0.3, hz: 150}]}}
+  - expect: {uart: '5: 5\d{4} samples/s, mean (149[5-9]|150[0-5]) mV, (499\d\d|500\d\d) mHz, 50 Hz (99[5-9]|100[0-5]) mV, 150 Hz (29[7-9]|30[0-3]) mV', within: 5s}

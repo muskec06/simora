@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-25/04-analog-signals](steps/phase-25/04-analog-signals.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-25/05-whole-firmware](steps/phase-25/05-whole-firmware.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-24-phase-end.md
 
 ## Phases
@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | ce84156 |
-| [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
+| [04-analog-signals](steps/phase-25/04-analog-signals.md) | done | HASH |
 | [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
 | [06-gate](steps/phase-25/06-gate.md) | pending |  |
 
@@ -84,6 +84,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-25/04 — done (HASH)
+- `analog: {GPIO1: {offset: 1.5, sine: {amp: 1, hz: 50}}}` in volts, or a file: `engine.follow(pin, signal, since)` on QEMU (patch 0023) and Renode (AnalogSignal.cs).
+- spikes/analog-signal on ESP32-S3, ESP32, C3, F411, F103, L476, RT1064, nRF52840: 51.2 kHz, 1000 mV at 50 Hz and 300 mV at 150 Hz as set. esp-emulator: refused by the check.
+- Run: `bash scripts/scenarios.sh analog-signal`. Verino's stream lost samples after 256 on the ESP32 family: fixed there.
+- Next step will use: `analog` for the current channel, models/iis3dwb for the vibration.
+- Open: the S3 and C3 give 52083 Hz for 51200 asked (docs/lessons.md); the firmware of 25/05 asks for that rate.
+
 ### phase-25/03 — done (ce84156)
 - simora/signals.py (`Signal(spec, base).at(seconds)`), `RegisterDevice.input_at(name, t)` and `follow()`; schema `$defs/signal` in scenario and board; refused by the check when it cannot work.
 - models/iis3dwb: 26.667 kHz, FIFO, INT1/INT2 as planned lines. spikes/vibration on ESP32-S3 (tone, recording) and STM32F411. Run: `bash scripts/scenarios.sh vibration`
@@ -97,9 +104,3 @@ States: pending · partial · done · skipped · deferred
 - The private firmware with its simulated machine: 0 vibration gaps instead of 2515 (session only, nothing kept here).
 - Next step will use: `icount: 0` to 2 for sampling firmware; `models/` SPI model base, inputs of a model.
 - Open: the unpatched QEMU does not start this spike, so its numbers are missing; the faulty lines are Espressif's.
-
-### phase-25/01 — done (dd7d30e)
-- `flash_size` (simora/engines/qemu.py): the flash is as large as the image header asks for, up to 16 MB, on QEMU and esp-emulator.
-- Step `send: {serial: "text\n"}`: `type(bytes)` of every engine, to the console UART.
-- spikes/console on ESP32-S3, C6 (partition above 8 MB) and STM32G0. Run: `bash scripts/scenarios.sh console`
-- Next step will use: a spike of our own with a sampling and a computing task; `board: {icount: n}`.

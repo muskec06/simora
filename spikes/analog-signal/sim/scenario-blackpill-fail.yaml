@@ -1,0 +1,13 @@
+# Twin: the 50 Hz are 0.9 V high, must fail at step 2
+board:
+  name: blackpill-analog-signal
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  timer_hz: 100000000
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 6s
+steps:
+  - analog: {PA1: {offset: 1.5, sine: [{amp: 0.9, hz: 50}, {amp: 0.3, hz: 150}]}}
+  - expect: {uart: '5: 5\d{4} samples/s, mean (149[5-9]|150[0-5]) mV, (499\d\d|500\d\d) mHz, 50 Hz (99[5-9]|100[0-5]) mV, 150 Hz (29[7-9]|30[0-3]) mV', within: 5s}

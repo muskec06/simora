@@ -119,7 +119,14 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.pin_level = {}
         self.flash.path = None   # the new engine's log starts again, perhaps as long as the old one
         self.start_engine(kept)
-        for pin, (kind, v) in self._outside.items():
+        for pin in self._outside:
+            self._put_outside(pin)
+
+    def _put_outside(self, pin: str):
+        kind, v = self._outside[pin]
+        if kind == "follow":        # it began in the run's time, the engine counts from its own start
+            self.engine.follow(pin, v[0], v[1] - self.t0)
+        else:
             getattr(self.engine, kind)(pin, v)
 
     def cut_at_erase(self, n: int, within: float) -> bool:
@@ -285,8 +292,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     self.advance(target - self.vt)
             if "analog" in st:
                 for pin, volts in st["analog"].items():
-                    self.engine.analog(pin, volts)
-                    self._outside[pin] = ("analog", volts)
+                    self._outside[pin] = ("follow", (Signal(volts, self.base), self.vt)) if isinstance(volts, dict) else ("analog", volts)
+                    self._put_outside(pin)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "drive" in st:
                 for pin, level in ({} if scheduled else st["drive"]).items():

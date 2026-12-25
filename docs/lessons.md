@@ -912,3 +912,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   waited one tick slept two about every tenth time, at any `icount`. The ESP32 (ticks from CCOUNT) did not. Patch 0022.
 - FreeRTOS wakes a task pinned to core 1 at that core's own tick: a first wait of "one tick" takes up to 15 ms at 100 Hz.
 - Finding it: both tick hooks and the task write time stamps to an array, printed later. Compare the ESP32 with the S3 before suspecting the scheduler.
+
+## ADC pins that follow a signal (2026-12-25, phase-25/04)
+- One file of doubles (`Signal.save`) serves both engines; each works the value out at the time of the conversion: QEMU patch 0023, AnalogSignal.cs.
+- A DMA frame is made at its end: `esp32_gpio_analog_when()` gives each sample its own time. The next frame counts from the last end, not from now.
+- Renode does not find a class of another included file once that file came from its compiler cache (CS0246, only from the second start on):
+  `model_file()` in renode.py joins the texts instead.
+- ESP-IDF's `adc_continuous` divides 5 MHz by a whole number: 51200 asked on the S3 and C3 is 52083 Hz. A firmware that trusts the asked rate reads
+  every frequency 1.7 % low. The ESP32, with a fractional divider, gives 51200.
+- STM32 on Renode: the conversion rate needs the board's `timer_hz`, else the timer runs at 10 MHz and the stream five to ten times too slow.
+- ESP32-C3: `adc_cali_raw_to_voltage` for every sample at 51.2 kHz takes the whole CPU (64-bit divisions); a table of 65 values does not.

@@ -1,0 +1,11 @@
+# Twin: the 50 Hz are 0.9 V high, must fail at step 2
+board:
+  name: mimxrt1064-analog-signal
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 6s
+steps:
+  - analog: {GPIO1_IO16: {offset: 1.5, sine: [{amp: 0.9, hz: 50}, {amp: 0.3, hz: 150}]}}
+  - expect: {uart: '5: 5\d{4} samples/s, mean (149[5-9]|150[0-5]) mV, (499\d\d|500\d\d) mHz, 50 Hz (99[5-9]|100[0-5]) mV, 150 Hz (29[7-9]|30[0-3]) mV', within: 5s}

@@ -295,6 +295,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             from .engines.renode import adc_channel
             nrf = board.get("platform", "").endswith("nrf52840.repl")
             fam = "nrf52" if nrf else family_of(board.get("platform", ""))
+            for pin, v in st["analog"].items():
+                if isinstance(v, dict):
+                    problems += [f"steps[{i}].analog.{pin}: {m}" for m in _signal_volts(v, scenario.parent, board.get("engine"))]
             if board.get("engine") == "qemu":
                 s3 = board.get("machine") == "esp32s3"
                 c3 = board.get("machine") == "esp32c3"
@@ -451,6 +454,17 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         if "dc" in part and parse(part["dc"], engine) is None:
             out.append(f"{where}.dc: {part['dc']!r} is not a pin of a {engine} board ({example(engine)})")
     return out
+
+
+def _signal_volts(spec: dict, base: Path, engine: str) -> list:
+    """Problems of a signal on an ADC pin (volts)."""
+    if engine == "esp-emu":
+        return ["esp-emulator takes one voltage at a time, a signal needs the ESP32, S3 or C3 on QEMU or a board on Renode"]
+    try:
+        lowest, highest = Signal(spec, base).span()
+    except (ValueError, OSError) as e:
+        return [str(e)]
+    return [f"the signal goes from {lowest:g} to {highest:g} V, outside 0..3.6 V"] if lowest < 0 or highest > 3.6 else []
 
 
 def _inputs(spec: dict, values: dict, where: str, base: Path = Path(".")) -> list:
