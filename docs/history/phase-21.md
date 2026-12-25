@@ -5,7 +5,7 @@
 | [01-precision-inputs](../steps/phase-21/01-precision-inputs.md) | done | c454ef5 |
 | [02-flash-and-battery](../steps/phase-21/02-flash-and-battery.md) | done | c454ef5 |
 | [03-esp32c5](../steps/phase-21/03-esp32c5.md) | done | 8be9758 |
-| [04-gate](../steps/phase-21/04-gate.md) | done | HASH |
+| [04-gate](../steps/phase-21/04-gate.md) | done | acac50c |
 
 Actions run 51728187359 (1308c01). Report: ../reports/2026-12-25-phase-21-phase-end.md
 

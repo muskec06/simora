@@ -38,9 +38,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-wifi-and-ble](steps/phase-22/01-wifi-and-ble.md) | done | HASH |
-| [02-real-radio-on-esp32-c3-s3](steps/phase-22/02-real-radio-on-esp32-c3-s3.md) | done | HASH |
-| [03-spi-mode](steps/phase-22/03-spi-mode.md) | done | HASH |
+| [01-wifi-and-ble](steps/phase-22/01-wifi-and-ble.md) | done | acac50c |
+| [02-real-radio-on-esp32-c3-s3](steps/phase-22/02-real-radio-on-esp32-c3-s3.md) | done | acac50c |
+| [03-spi-mode](steps/phase-22/03-spi-mode.md) | done | acac50c |
 | [04-lora](steps/phase-22/04-lora.md) | pending |  |
 | [05-gate](steps/phase-22/05-gate.md) | pending |  |
 
@@ -80,7 +80,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-22/01, 02, 03 and phase-21/04 — done (HASH)
+### phase-22/01, 02, 03 and phase-21/04 — done (acac50c)
 - 21/04: full run 51728187359, 724 of 725 pairs; the one failure (gpio-sonar, ESP32-S3) passed 196 of 196 here. checks/verino_examples.py prints what a failed step saw.
 - 01, 02: the ESP32 family's own Wi-Fi and BLE on esp-emulator (`engine: esp-emu`, `wifi: {ssid, password}`, simora/engines/netns.py), docs/network.md; workbench
   on the C5 and C6. checks/two_engines.py: the same spikes on QEMU and esp-emulator, docs/two-engines.md.
