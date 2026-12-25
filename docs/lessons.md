@@ -900,3 +900,4 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - QEMU with `-icount sleep=off`: a stop asked for in a vCPU thread needs the main loop. When the guest went idle meanwhile, time jumped to its next deadline, 5 s away
   (the watchdog's). The stop timer now stays armed 1 us ahead until the VM has stopped (patch 0021).
 - After a power cut the new engine's log can be as long as the old one: "same size" is not "nothing new".
+- `spikes/*/sdkconfig.*` is ignored by git: a settings file of our own needs its line in .gitignore, or the spike builds only on the machine that made it.

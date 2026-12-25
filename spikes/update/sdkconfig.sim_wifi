@@ -1,0 +1,6 @@
+# Simulation build on a chip whose Wi-Fi is simulated (ESP32-C6): as sdkconfig.sim without the emulated Ethernet.
+# Plain HTTP only here, never in a product (docs of esp_https_ota).
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_PARTITION_TABLE_TWO_OTA_LARGE=y
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
