@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-flash-wear](steps/phase-24/01-flash-wear.md) | done | d540c6f |
 | [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | done | e0060df |
-| [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | done | HASH |
+| [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | done | cc50adb |
 | [04-gate](steps/phase-24/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -91,7 +91,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-24/03 — done (HASH)
+### phase-24/03 — done (cc50adb)
 - `simora stress`: finding `wear` (a sector would not last a year at the pace of the normal work) and power cuts at the end of an erase (`Run.cut_at_erase`, FlashKeep.cs `At`):
   a kept number that is back at its first value is `lost`. Three apps in spikes/flash-save, `python3 checks/stress_kinds.py --flash`.
 - QEMU patch 0021: a slice could end 5 s late when the guest went idle at that moment (found with 2 ms slices). After a power cut FlashWear reads the new log from its start.
