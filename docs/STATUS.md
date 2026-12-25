@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-25/05-whole-firmware](steps/phase-25/05-whole-firmware.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-25-phase-24-phase-end.md
+**Next step:** [phase-25/06-gate](steps/phase-25/06-gate.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-25-phase-25-interim.md
 
 ## Phases
 
@@ -45,7 +45,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | ce84156 |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | done | 5a61864 |
-| [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
+| [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | done | HASH |
 | [06-gate](steps/phase-25/06-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -84,6 +84,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-25/05 — done (HASH)
+- The private firmware runs with its real drivers on models/iis3dwb and a signal on the ADC pin (session only, nothing kept here): learns, quiet on the healthy signal
+  (more than 150 windows a channel, 0 alarms), tells each fault about 5 s after it began.
+- Sensor unplugged and back, power cut, 4 cuts at a flash erase, crash, hang ended by its watchdog, console commands: all handled, nothing learned was lost.
+- Both of its programs, vibration alone and with the current. INT1 of the model wakes a firmware for the first time: 128 words a read, 256 without the line. No fault of Simora found, so no new spike.
+- Learning takes days there: a copy with another profile file (short learning) was built, its source unchanged. 1 s of wall time per virtual second.
+- Next step will use: a full Actions run. Open: an ADC rate 1.7 % above the asked one (docs/lessons.md), told to the owner.
+
 ### phase-25/04 — done (5a61864)
 - `analog: {GPIO1: {offset: 1.5, sine: {amp: 1, hz: 50}}}` in volts, or a file: `engine.follow(pin, signal, since)` on QEMU (patch 0023) and Renode (AnalogSignal.cs).
 - spikes/analog-signal on ESP32-S3, ESP32, C3, F411, F103, L476, RT1064, nRF52840: 51.2 kHz, 1000 mV at 50 Hz and 300 mV at 150 Hz as set. esp-emulator: refused by the check.
@@ -97,10 +105,3 @@ States: pending · partial · done · skipped · deferred
 - 10 s on the S3: 266670 samples, none lost, the tone 1000 mg as set. Trace: 1.1 MB per virtual second.
 - Next step will use: `Signal` for the board's analog pins (`analog: {GPIO1: {sine: ...}}`).
 - Open: INT1 and INT2 are tested in the model only, no firmware waits for them; Renode needs 11 s of wall time per second at this rate.
-
-### phase-25/02 — done (9589dcb)
-- Cause: QEMU's SYSTIMER, not the scheduler: both ticks of the S3 at once. Patch 0022-systimer-period.patch; draft in docs/upstream/espressif-qemu-systimer-period.md.
-- spikes/two-cores (ESP32, S3; twin with a 25 ms load). Run: `bash scripts/scenarios.sh two-cores`
-- The private firmware with its simulated machine: 0 vibration gaps instead of 2515 (session only, nothing kept here).
-- Next step will use: `icount: 0` to 2 for sampling firmware; `models/` SPI model base, inputs of a model.
-- Open: the unpatched QEMU does not start this spike, so its numbers are missing; the faulty lines are Espressif's.
