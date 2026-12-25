@@ -489,7 +489,7 @@ class Qemu:
         t = " ".join(str(int(f[k])) for k in ("wait_ns", "resp_low_ns", "resp_high_ns", "bit_low_ns", "high0_ns",
                                                "high1_ns", "end_low_ns"))
         self._ack.clear()
-        self.gsock.sendall(f"Y {parse(name, 'qemu')} {int(f['min_low_ns'])} {t} {f['nbits']} {hexs}\n".encode())
+        self.gsock.sendall(f"W {parse(name, 'qemu')} {int(f['min_low_ns'])} {t} {f['nbits']} {hexs}\n".encode())
         if not self._ack.wait(10):
             raise EngineError(f"QEMU did not take the frame for {name}")
         if self._refused:
@@ -552,6 +552,10 @@ class Qemu:
 
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
         raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")
+
+    def flash_bytes(self, out: Path) -> dict:
+        """The flash as it is now, {address: bytes}, for simora/flashfill.py."""
+        return {0: self._image.read_bytes()}
 
     def cut_power(self, path: Path) -> Path:
         """The process ended; the flash is in its file, which a new engine takes as `kept`. RAM and every register are gone."""

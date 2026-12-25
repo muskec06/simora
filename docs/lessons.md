@@ -886,6 +886,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   FlashTell.cs (a hook on writes to CR).
 - Renode's F4 flash unit warns about every programmed word. That filled renode.log to its cap, and the cap silences what is counted later: the unit is quiet now.
 - `vr::Settings` on STM32, nRF52 and RT1064 erased each area twice in a round (before use and after). Measured 3.98 s between erases where the layout gives 7.4 s.
+- From the bytes used up (phase 26/02) against the counted erases, one run each: G071, F103, L476, C071, nRF52840 0.987; F411, F767, H743 and ESP32-C3 1.00. NVS goes round
+  in five of its six pages; with six the C3 came out 1.2 too long.
 - The original ESP32 runs its flash operations very slowly in QEMU (10 s of wall time for 1 s with a save every 20 ms); the ESP32-C3 is 25 times faster.
 
 ## Interrupted updates (2026-12-25, phase-24)
@@ -922,3 +924,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   every frequency 1.7 % low. The ESP32, with a fractional divider, gives 51200.
 - STM32 on Renode: the conversion rate needs the board's `timer_hz`, else the timer runs at 10 MHz and the stream five to ten times too slow.
 - ESP32-C3: `adc_cali_raw_to_voltage` for every sample at 51.2 kHz takes the whole CPU (64-bit divisions); a table of 65 values does not.
+
+## One letter for two commands (2026-12-25, phase-25/06)
+- A rename of the signal command's letter to QEMU's GPIO channel also caught the line that sends a DHT's frame: every DHT on QEMU was refused. The step had run the
+  scenarios with ADC pins only; the full run found it. tests/test_qemu_commands.py holds the letters against the patches now. A change to engines/qemu.py needs the
+  scenarios of every command in it: gpio-dht, gpio-ds18b20, gpio-scale, gpio-sonar, keypads, multiplexers.
