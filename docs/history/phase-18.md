@@ -23,3 +23,9 @@ Actions run 51664685910 (66e484c): 24 of 25 jobs green at first, all green when 
 - ESP32 family: refused with a message; ESP-IDF frees the bus itself (docs/limits.md).
 - Next step will use: `fail(run, part, "stuck")` in simora/stress.py.
 - Run: `bash scripts/scenarios.sh faults`
+
+### phase-18/03-stress — done (eeb9ed5)
+- What exists: `Stress.hold(part, bus)`, one trial for each I2C bus on Renode boards; the part never lets go by itself, so only an app (or vr::I2c) that sends the
+  clocks passes. "Wires: Holds bus" in the workbench (state.js `faultRow`), a second click holds it again; `checks/web_page.py … wires`.
+- Measured: the BlackPill app of spikes/stress built with Verino before 0031 is "lost" in this trial, with 0031 "ok".
+- Next step will use: a full Actions run (04-gate). Run: `python3 -m simora stress spikes/stress/sim/scenario-blackpill.yaml`

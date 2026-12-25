@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-19/04-gate](steps/phase-19/04-gate.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-24-phase-18-phase-end.md
+**Next step:** [phase-20/01-driver-faults](steps/phase-20/01-driver-faults.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-25-phase-19-phase-end.md
 
 ## Phases
 
@@ -28,17 +28,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 16 | Parts that fail | done |
 | 17 | One command against every failure | done |
 | 18 | A stuck I2C bus | done |
-| 19 | Long runs and cold starts | active |
+| 19 | Long runs and cold starts | done |
+| 20 | The same failures on the ESP32 family | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 19 — Long runs and cold starts
+## Phase 20 — The same failures on the ESP32 family
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-clock-wrap](steps/phase-19/01-clock-wrap.md) | done | ff4852d |
-| [02-verino-wrap](steps/phase-19/02-verino-wrap.md) | done | a954092 |
-| [03-random-ram](steps/phase-19/03-random-ram.md) | done | a954092 |
-| [04-gate](steps/phase-19/04-gate.md) | active |  |
+| [01-driver-faults](steps/phase-20/01-driver-faults.md) | pending |  |
+| [02-clock-wrap](steps/phase-20/02-clock-wrap.md) | pending |  |
+| [03-random-ram](steps/phase-20/03-random-ram.md) | pending |  |
+| [04-gate](steps/phase-20/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -48,7 +49,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19).
 
 States: pending · partial · done · skipped · deferred
 
@@ -76,6 +77,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-19/04-gate — done (HASH)
+- Full run 51691221337 (1b8e52c): 25 of 25 jobs, 682 pairs. The run before (51680096717) had one red pair, a bug in the esp-emulator adapter:
+  half a message was taken for a closed socket (espemu.py `_read_whole`, test in tests/test_espemu.py).
+- The CI log now names the error of a run that ends in "error" (checks/verino_examples.py).
+- Next step will use: checks/driver_faults.py, spikes/driver-faults (BlackPill only today).
+
 ### phase-19/02-verino-wrap and 03-random-ram — done (a954092)
 - Verino d4dca9d: the wall clock fell back by 49.7 days without a sync (now src/backends/wall_clock.h, native test); DHCP leases over 40 days are renewed.
   Every other comparison of times in Verino and verino-drivers is a difference already.
@@ -90,9 +97,3 @@ States: pending · partial · done · skipped · deferred
 - 64 pairs of Verino's network, Modbus, timer and button examples pass across the turn.
 - Next step will use: `SIMORA_CLOCK=1500ms bash scripts/scenarios.sh <spikes of drivers that wait>`; Verino branch `long-runs` (wall clock, long DHCP leases).
 - Decision: T-036.
-
-### phase-18/03-stress — done (eeb9ed5)
-- What exists: `Stress.hold(part, bus)`, one trial for each I2C bus on Renode boards; the part never lets go by itself, so only an app (or vr::I2c) that sends the
-  clocks passes. "Wires: Holds bus" in the workbench (state.js `faultRow`), a second click holds it again; `checks/web_page.py … wires`.
-- Measured: the BlackPill app of spikes/stress built with Verino before 0031 is "lost" in this trial, with 0031 "ok".
-- Next step will use: a full Actions run (04-gate). Run: `python3 -m simora stress spikes/stress/sim/scenario-blackpill.yaml`
