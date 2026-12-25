@@ -40,7 +40,12 @@
     "flash_years": {
       "type": "number",
       "exclusiveMinimum": 0,
-      "description": "The run fails when, at its pace of erases, a flash sector would reach the erase cycles of the data sheet sooner than this (docs/limits.md)"
+      "description": "The run fails when, at its pace of erases, a flash sector would reach the erase cycles of the data sheet sooner than this; from the bytes written when a sector was not erased three times (docs/limits.md)"
+    },
+    "flash_store": {
+      "type": "integer",
+      "minimum": 1024,
+      "description": "Bytes of the flash area that the app's settings go round in, for flash_years of an app that saves rarely; the ESP32 family's partition table tells it"
     },
     "clock": {
       "type": "object",

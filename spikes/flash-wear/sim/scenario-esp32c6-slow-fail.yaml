@@ -1,0 +1,12 @@
+# Phase 26/02: a record of 20 bytes saved every 1 s, no sector is erased. Build first: pio run -e esp32c6_slow
+# Expected from the store's layout: each save takes 96 bytes (three NVS entries: data header, data, blob index) of the five 4 KB pages that NVS goes round in;
+# 100,000 cycles x 20480 bytes / (96 bytes / 1 s) = 0.676 years; more than 1.1 of that is asked for: the run must fail.
+board:
+  name: esp32c6-slow-flash-wear
+  engine: esp-emu
+  machine: esp32c6
+firmware: ../.pio/build/esp32c6_slow/firmware.elf
+timeout: 250s
+flash_years: 0.744
+steps:
+  - expect: {uart: 'WEAR saved 30', within: 200s}

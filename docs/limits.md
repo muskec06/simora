@@ -44,6 +44,8 @@ result looks wrong; not at session start.
 - Flash size (ESP32 family): what the bootloader's image header asks for, at least the usual board's (4 or 8 MB), at most 16 MB. That the board really has it is not checked.
 - Typing on the console (`send: {serial: "text\n"}`): UART0 of the ESP chips, the board's `uart` on Renode. Tried on ESP32-S3, C6 and STM32G0. The bytes arrive at once, not at the baud
   rate; a firmware whose console is the USB serial unit does not hear them.
+- Flash life from the bytes written (`flash_fill`, with `flash_years`; simora/flashfill.py): for a run without three erases of a sector, and the only way on esp-emulator, where only
+  the whole run is known, its start included. Outside the ESP32 family the scenario says the size of the store (`flash_store`). It takes a store that goes round evenly.
 - Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external
   parts (W25Q, EEPROM). The life is the data sheet's cycles times the time between erases in this run, so the run must be longer than two rounds through the
   store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.

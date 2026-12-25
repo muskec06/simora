@@ -360,8 +360,12 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 re.compile(e["mqtt"]["payload"])
             except re.error as ex:
                 problems.append(f"steps[{i}].expect.mqtt.payload: not a valid regular expression: {ex}")
-    if "flash_years" in sc and board and board.get("engine") == "esp-emu":
-        problems.append("flash_years: esp-emulator does not tell its flash erases; use engine renode or qemu")
+    if "flash_store" in sc and "flash_years" not in sc:
+        problems.append("flash_store: only with flash_years")
+    if "flash_store" in sc and board and board.get("engine") in ("qemu", "esp-emu"):
+        problems.append("flash_store: not on the ESP32 family, where the image's partition table tells it")
+    if "flash_years" in sc and board and board.get("engine") == "esp-emu" and any("power" in st for st in sc.get("steps", [])):
+        problems.append("flash_years: not with power steps on esp-emulator, whose flash is seen only at its end")
     if "timeout" in sc and seconds(sc["timeout"]) < last_at:
         problems.append(f"timeout: {sc['timeout']} ends before the last step's at ({last_at:g} s)")
     return sc, board, problems

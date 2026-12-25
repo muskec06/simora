@@ -1,0 +1,15 @@
+# Phase 26/02: a record of 20 bytes saved every 10 s, no sector is erased. Build first: pio run -e blackpill_slow
+# Expected from the store's layout: each save takes 36 bytes (8 head, 4 + 3 names, 20 data, in words) of two sectors of 128 KB;
+# 10,000 cycles x 262144 bytes / (36 bytes / 10 s) = 23.1 years; more than 1.1 of that is asked for: the run must fail.
+board:
+  name: blackpill-slow-flash-wear
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+firmware: ../.pio/build/blackpill_slow/firmware.elf
+timeout: 250s
+flash_years: 25.4
+flash_store: 262144
+steps:
+  - expect: {uart: 'WEAR saved 15', within: 200s}

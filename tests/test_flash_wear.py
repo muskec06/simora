@@ -70,10 +70,12 @@ def test_junit_has_a_case_for_the_flash(tmp_path):
         assert f'failures="{failures}"' in (tmp_path / "j.xml").read_text()
 
 
-def test_flash_years_needs_an_engine_that_tells(tmp_path):
+def test_flash_years_on_esp_emulator_only_without_a_power_cut(tmp_path):
     from simora.check import check as load
-    text = "board: {name: x, engine: esp-emu, machine: esp32c6}\nfirmware: x.elf\nflash_years: 5\nsteps: [{expect: {uart: x}}]\n"
+    text = "board: {name: x, engine: esp-emu, machine: esp32c6}\nfirmware: x.elf\nflash_years: 5\nsteps: [{expect: {uart: x}}, {power: cycle}]\n"
     (tmp_path / "s.yaml").write_text(text)
     assert any("flash_years" in p for p in load(tmp_path / "s.yaml")[2])
     (tmp_path / "s.yaml").write_text(text.replace("esp-emu", "qemu").replace("esp32c6", "esp32"))
+    assert not any("flash_years" in p for p in load(tmp_path / "s.yaml")[2])
+    (tmp_path / "s.yaml").write_text(text.replace(", {power: cycle}", ""))
     assert not any("flash_years" in p for p in load(tmp_path / "s.yaml")[2])

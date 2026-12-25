@@ -1,5 +1,12 @@
 # Phase 25 — older handoff notes
 
+### phase-25/04 — done (5a61864)
+- `analog: {GPIO1: {offset: 1.5, sine: {amp: 1, hz: 50}}}` in volts, or a file: `engine.follow(pin, signal, since)` on QEMU (patch 0023) and Renode (AnalogSignal.cs).
+- spikes/analog-signal on ESP32-S3, ESP32, C3, F411, F103, L476, RT1064, nRF52840: 51.2 kHz, 1000 mV at 50 Hz and 300 mV at 150 Hz as set. esp-emulator: refused by the check.
+- Run: `bash scripts/scenarios.sh analog-signal`. Verino's stream lost samples after 256 on the ESP32 family: fixed there.
+- Next step will use: `analog` for the current channel, models/iis3dwb for the vibration.
+- Open: the S3 and C3 give 52083 Hz for 51200 asked (docs/lessons.md); the firmware of 25/05 asks for that rate.
+
 ### phase-25/03 — done (ce84156)
 - simora/signals.py (`Signal(spec, base).at(seconds)`), `RegisterDevice.input_at(name, t)` and `follow()`; schema `$defs/signal` in scenario and board; refused by the check when it cannot work.
 - models/iis3dwb: 26.667 kHz, FIFO, INT1/INT2 as planned lines. spikes/vibration on ESP32-S3 (tone, recording) and STM32F411. Run: `bash scripts/scenarios.sh vibration`

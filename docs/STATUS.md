@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-25/06-gate](steps/phase-25/06-gate.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-25-interim.md
 
 ## Phases
@@ -35,7 +35,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 23 | How fast: CPU speed and bus clocks | done |
 | 24 | Updates and flash life | done |
 | 25 | A whole firmware with real signals | active |
-| 26 | Signals, updates and flash life for the workbench | 01 done |
+| 26 | Signals, updates and flash life for the workbench | 02 done |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 25 — A whole firmware with real signals
@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | 9e44e1a |
-| [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | pending |  |
+| [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | done | HASH |
 | [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | pending |  |
 | [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | pending |  |
 | [05-gate](steps/phase-26/05-gate.md) | pending |  |
@@ -95,6 +95,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-26/02 — done (HASH)
+- simora/flashfill.py `FlashFill.sample(vt, {address: bytes})`, `.life(now)`; `engine.flash_bytes(out)` on QEMU and Renode. Pictures only in runs with `flash_years`.
+- Report `flash_fill` (store, size, bytes_per_day, life_years); scenario key `flash_store` (bytes) outside the ESP32 family. The erases decide when a run saw three.
+- ESP32-C5 and C6 too: esp-emulator leaves its flash when it ends, first and last picture.
+- Both ways on one run: 0.987 to 1.00 on nine boards (docs/lessons.md). Run: `bash scripts/scenarios.sh flash-wear`
+- Next step will use: `cut_at`, `flip`, `times` of simora/services/http.py; spikes/update.
+
 ### phase-26/01 — done (9e44e1a)
 - simora/livefeed.py `LiveSession.feed(part, signal, input, pin)`; message `signal` (docs/live-protocol.md), assistant and MCP tool `follow_signal`; page: the "∿" button
   beside a slider (web/page/js/follow.js): tone, noise, a CSV recording. The check of a scenario refuses the same things. Meter and capture show the signal.
@@ -110,10 +117,3 @@ States: pending · partial · done · skipped · deferred
 - Both of its programs, vibration alone and with the current. INT1 of the model wakes a firmware for the first time: 128 words a read, 256 without the line. No fault of Simora found, so no new spike.
 - Learning takes days there: a copy with another profile file (short learning) was built, its source unchanged. 1 s of wall time per virtual second.
 - Next step will use: a full Actions run. Open: an ADC rate 1.7 % above the asked one (docs/lessons.md), told to the owner.
-
-### phase-25/04 — done (5a61864)
-- `analog: {GPIO1: {offset: 1.5, sine: {amp: 1, hz: 50}}}` in volts, or a file: `engine.follow(pin, signal, since)` on QEMU (patch 0023) and Renode (AnalogSignal.cs).
-- spikes/analog-signal on ESP32-S3, ESP32, C3, F411, F103, L476, RT1064, nRF52840: 51.2 kHz, 1000 mV at 50 Hz and 300 mV at 150 Hz as set. esp-emulator: refused by the check.
-- Run: `bash scripts/scenarios.sh analog-signal`. Verino's stream lost samples after 256 on the ESP32 family: fixed there.
-- Next step will use: `analog` for the current channel, models/iis3dwb for the vibration.
-- Open: the S3 and C3 give 52083 Hz for 51200 asked (docs/lessons.md); the firmware of 25/05 asks for that rate.

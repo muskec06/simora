@@ -1100,6 +1100,17 @@ class Renode:
         for b in data:
             self.cmd(f"sysbus.{self._pinned.get(self.uart_name, self.uart_name)} WriteChar {b}")
 
+    def flash_bytes(self, out: Path) -> dict:
+        """The flash as it is now, {address: bytes}, for simora/flashfill.py."""
+        self._flash_keep()
+        got = {}
+        for name, address, size in self._flash:
+            path = out / f"flash-now.{name}"
+            self.cmd(f"sysbus.flashKeep Save @{path} {address} {size}")
+            got[address] = path.read_bytes()
+            path.unlink()
+        return got
+
     def cut_power(self, path: Path) -> Path:
         """The process ended, the flash in files: what a new engine takes as `kept`. RAM and every register are gone."""
         if not self._flash:

@@ -1,0 +1,12 @@
+# Phase 26/02: a record of 20 bytes saved every 10 s, no sector is erased. Build first: pio run -e esp32c3_slow
+# Expected from the store's layout: each save takes 96 bytes (three NVS entries: data header, data, blob index) of the five 4 KB pages that NVS goes round in;
+# 100,000 cycles x 20480 bytes / (96 bytes / 10 s) = 6.76 years; more than 1.1 of that is asked for: the run must fail.
+board:
+  name: esp32c3-slow-flash-wear
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3_slow/firmware.elf
+timeout: 250s
+flash_years: 7.44
+steps:
+  - expect: {uart: 'WEAR saved 15', within: 200s}

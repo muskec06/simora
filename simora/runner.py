@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import __version__
 from .check import FORMAT, check
+from .flashfill import FlashFill
 from .flashwear import FlashWear, life_text
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
@@ -61,6 +62,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.realtime, self.rt0, self.rt_lag = bool(self.board.get("realtime")), None, 0.0
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.flash = FlashWear(self.board)
+        self.fill = FlashFill(self.board, self.sc.get("flash_store")) if self.sc.get("flash_years") else None   # pictures of the flash cost time
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
         self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
@@ -191,6 +193,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     self.rt_lag = max(self.rt_lag, -ahead)
             self._read_uart()
             self.flash.poll(getattr(self.engine, "_log_path", None) or getattr(getattr(self.engine, "log", None), "name", None), self.vt)
+            if self.fill and self.fill.due(self.vt) and hasattr(self.engine, "flash_bytes"):
+                self.fill.sample(self.vt, self.engine.flash_bytes(self.out))
             self._read_pins()
             self._drive_lines()
             if "gps" in self.services:
@@ -440,6 +444,23 @@ def run_proof(models: dict) -> dict:
             **({"unchecked": {k: models[k].spec.get("name") for k in unchecked}} if unchecked else {})}
 
 
+def judge_flash(r, want: float, fill: dict | None, report: dict):
+    """`flash_years`: from the erases when the run saw enough of them, else from the bytes written (simora/flashfill.py)."""
+    if fill:
+        report["flash_fill"] = fill
+    if "life_years" in (r.flash.summary(r.vt) or {}).get("worst", {}):
+        why = r.flash.note(r.vt, want)
+    elif not fill:
+        report["flash_life"] = "not known: " + ("no sector was erased three times in this run, and it did not save three times" if r.fill.esp or r.fill.store else
+                                                "no sector was erased three times in this run; with flash_store, the size in bytes of the area the app saves in, the bytes written tell")
+        return
+    else:
+        why = "" if fill["life_years"] >= want else (f"the firmware writes {fill['bytes_per_day']:,} bytes a day into {fill['store']} ({fill['size']:,} bytes): "
+                                                     f"at this pace it is worn out after {life_text(fill['life_years'])} ({r.fill.cycles:,} cycles, data sheet)")
+    if why:
+        report.update(result="fail", flash_life=f"{why}; the scenario asks for {life_text(want)}")
+
+
 def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     wall = time.time()
     try:
@@ -454,13 +475,14 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     report = {"simora": __version__, "format": FORMAT, "scenario": str(scenario), "result": "error"}
     try:
         r.start()
+        if r.fill and not hasattr(r.engine, "flash_bytes"):
+            r.fill.sample(0, {0: r.engine._image.read_bytes()})
         steps = r.steps()
         report.update(result="fail" if any(s["result"] == "fail" for s in steps) else "pass", steps=steps)
         want = r.sc.get("flash_years")
-        if want and "life_years" not in (r.flash.summary(r.vt) or {}).get("worst", {}):
-            report["flash_life"] = "not known: no sector was erased three times in this run"
-        elif want and (why := r.flash.note(r.vt, want)):
-            report.update(result="fail", flash_life=f"{why}; the scenario asks for {life_text(want)}")
+        if want and hasattr(r.engine, "flash_bytes"):
+            r.fill.sample(r.vt, r.engine.flash_bytes(r.out))
+            judge_flash(r, want, r.fill.life(r.vt), report)
     except (EngineError, ValueError, KeyError) as ex:
         report.update(error=str(ex))
     finally:
@@ -468,6 +490,9 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         if hasattr(r, "engine"):
             from .engines.cpu import tree_cpu_s
             cpu = {"engine_cpu_s": tree_cpu_s(r.engine.proc.pid), "engine_cpu_setup_s": getattr(r, "cpu_setup", None), "runner_cpu_s": round(time.process_time(), 2)}
+            if getattr(r, "fill", None) and report["result"] != "error" and not hasattr(r.engine, "flash_bytes"):   # esp-emulator: its flash when it ends
+                r.fill.sample(r.vt, {0: r.engine.cut_power(out / "flash-end").read_bytes()})
+                judge_flash(r, r.sc["flash_years"], r.fill.whole_run(r.vt), report)
             r.engine.close()
         r._read_uart()
         displays = r.save_displays()
