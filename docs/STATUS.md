@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | 9e44e1a |
 | [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | done | 3f463b8 |
-| [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | done | HASH |
+| [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | done | f20d701 |
 | [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | pending |  |
 | [05-gate](steps/phase-26/05-gate.md) | pending |  |
 
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-26/03 — done (HASH)
+### phase-26/03 — done (f20d701)
 - simora/liveupdate.py `LiveSession.offer_update(image, path, interrupt)`; `Bench.offer_update(files, parts, path, interrupt)` builds while the session runs; messages
   `offer_update` and `update`, assistant tool `offer_update`, page: Update in the Network panel; example ota_update; build environments `<board>_ota` (buildbase).
 - ESP32, S3, C3: power cut, server stops, damaged byte, a version that never confirms: each from the page, twin included. The bootloader and the flash say what runs.
