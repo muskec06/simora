@@ -17,7 +17,7 @@ follow a formula or a recording were added. Main finding: two of the four gaps w
 | Metric | Value | Previous (phase 24 end) |
 | --- | --- | --- |
 | Unit tests | 891 passed, 6 skipped | not in that report |
-| Scenarios and twins that behave as they must | 829 of 829 pairs (7d34f92, before 25/03); after that only the affected ones, run 51835452722 | 815 of 824 |
+| Scenarios and twins that behave as they must | 829 of 829 pairs (7d34f92, before 25/03); after that only the affected ones: 89 of 89 (51835452722) | 815 of 824 |
 | ADC at 51.2 kHz: 50 Hz and 150 Hz read / set | 1000 and 299 to 300 mV / 1000 and 300 mV | a DMA frame of equal samples |
 | Models twin-checked / hardware-compared | 49 / 0 | 48 / 0 |
 
