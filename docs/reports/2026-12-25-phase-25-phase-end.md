@@ -16,7 +16,7 @@ that step had run only the scenarios with ADC pins. Fixed, with a test that hold
 | Metric | Value | Previous (phase 24 end) |
 | --- | --- | --- |
 | Unit tests | 913 passed, 6 skipped | 891 (interim report) |
-| Scenarios and twins that behave as they must | 836 of 840 pairs (b0cb71b); the 4 were the DHT on QEMU, fixed since (ESP32 and C3 seen right in the session, all four run again in 51850054338) | 815 of 824 |
+| Scenarios and twins that behave as they must | 836 of 840 pairs (b0cb71b); the 4 were the DHT on QEMU, fixed; run again: 81 of 81 (51850054338) | 815 of 824 |
 | Part tasks | 539 of 539, 7 not offered | the same |
 | Verino features on 24 boards / pin checks | 289 yes, 23 refused / 1804 of 1804 | the same |
 | `simora stress`, kinds of app | 20 of 20 | the same |

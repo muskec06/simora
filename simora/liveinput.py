@@ -231,6 +231,8 @@ class LiveInputs:
                                "value": r.models[part].inputs.get(name, value) if isinstance(value, str) else value})
                 elif kind == "feed":
                     self._feed(*a)
+                elif kind == "offer":
+                    self._offer_update(*a)
                 elif kind == "fault":
                     part, mode = a
                     if part not in r.parts or part not in r.models or not can_fail(next((p for p in r.board["parts"] if p["name"] == part), {})):

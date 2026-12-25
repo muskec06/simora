@@ -13,7 +13,7 @@ from .engines.renode import EngineError
 from .live import LiveSession
 from .appboards import BOARDS, BOARD_PINS, DEFAULT_PARTS, TEMPLATES
 from .appparts import resolve_parts
-from .appsession import no_can, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, write_project
+from .appsession import no_can, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, wants_update, write_project
 
 
 def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True) -> dict:
@@ -27,8 +27,11 @@ def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True
     extra = bus_pins(board_id, files, bus_taken(board_id, wiring, files))
     files["include/pins.h"] = wiring["pins_h"].replace("}  // namespace pins", "\n".join(extra + ["}  // namespace pins"]), 1) \
         if extra else wiring["pins_h"]
-    return {"files": files, "net": net, "ble": ble, "buses": wants_buses(board_id, files),
-            "env": BOARDS[board_id]["env"] + ("_ble" if ble else "")}
+    ota = wants_update(board_id, files)
+    if ota and ble:
+        raise ValueError("an app with both Bluetooth and updates over the air has no build here yet: leave one out")
+    return {"files": files, "net": net, "ble": ble, "ota": ota, "buses": wants_buses(board_id, files),
+            "env": BOARDS[board_id]["env"] + ("_ble" if ble else "_ota" if ota else "")}
 
 
 class Bench:
@@ -62,11 +65,7 @@ class Bench:
             files, net, ble, buses = p["files"], p["net"], p["ble"], p["buses"]
             write_project(files, self.out / "project")   # ValueError for files it does not take
             self.put({"t": "build", "state": "running", "board": board_id})
-            r = await asyncio.to_thread(self.pool.build, self.out / "project", p["env"],
-                                        self.out / "firmware", base=BASE, progress=lambda step, n, first: self.put(
-                                            {"t": "build", "state": "progress", "step": step, "compiled": n, "first": first}))
-            self.put({"t": "build", "state": "done", "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
-                      "compiled": r["compiled"], "cached": r.get("cached", False), "log_tail": r["log_tail"][-12:], "errors": r.get("errors") or []})
+            r = await self._build(self.out / "project", p["env"], self.out / "firmware")
             if not r["ok"]:
                 res = {"ok": False, "errors": r.get("errors") or [], "build_log_tail": r["log_tail"][-10:]}
                 if any("is not a member of 'pins'" in e for e in res["errors"]):   # names come from the parts
@@ -78,9 +77,36 @@ class Bench:
                                 network=net, ble=ble, serve=server_port(files), buses=buses, files=files)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
+            self.parts = parts
+            self.board_id, self.env = board_id, p["env"]
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
             self.thread.start()
             return {"ok": True, "build_seconds": r["seconds"], "size": r["size"]}
+
+    async def _build(self, project: Path, env: str, out: Path, **about) -> dict:
+        r = await asyncio.to_thread(self.pool.build, project, env, out, base=BASE, progress=lambda step, n, first: self.put(
+            {"t": "build", "state": "progress", "step": step, "compiled": n, "first": first, **about}))
+        self.put({"t": "build", "state": "done", **about, "ok": r["ok"], "seconds": r["seconds"], "size": r["size"],
+                  "compiled": r["compiled"], "cached": r.get("cached", False), "log_tail": r["log_tail"][-12:], "errors": r.get("errors") or []})
+        return r
+
+    async def offer_update(self, files: dict, parts: list | None, path: str = "/fw.bin", interrupt: str = "none") -> dict:
+        """Builds the app as it is now, while the session goes on, and lets the session's server offer it (simora/liveupdate.py)."""
+        async with self.busy:
+            if not self.sess or not self.thread.is_alive():
+                return {"ok": False, "error": "no session running: build and run the first version, then change the code and offer it"}
+            while not self.sess.run.vt and self.thread.is_alive():   # known once the engine runs
+                await asyncio.sleep(0.05)
+            if not self.sess.updates:
+                self.sess.offer_update(b"")   # says why not
+            p = prepare(self.board_id, files, resolve_parts(self.board_id, DEFAULT_PARTS if parts is None else parts))
+            write_project(p["files"], self.out / "update" / "project")
+            self.put({"t": "build", "state": "running", "board": self.board_id, "update": True})
+            r = await self._build(self.out / "update" / "project", self.env, self.out / "update" / "firmware", update=True)   # the build of the app that runs
+            if not r["ok"]:
+                return {"ok": False, "errors": r.get("errors") or [], "build_log_tail": r["log_tail"][-10:]}
+            version = self.sess.offer_update((self.out / "update" / "firmware" / "firmware.bin").read_bytes(), path, interrupt)
+            return {"ok": True, "version": version, "build_seconds": r["seconds"]}
 
     START_LIMIT_S, STALL_LIMIT_S = 180.0, 20.0   # real seconds without progress; the first Renode on a computer compiles the models first
 
@@ -272,6 +298,29 @@ class Bench:
             return "error: no session running"
         self.sess.power()
         return {"serial_next_3s": await self.wait_vt(3.0)}
+
+    async def tool_offer_update(self, app_cpp: str, path: str = "/fw.bin", interrupt: str = "none", wait_s: float = 40.0):
+        """The update to app_cpp, and what became of it: until the new version is kept or the old one is back, at most wait_s."""
+        if not self.sess:
+            return "error: no session running"
+        seen, sess = [], self.sess
+        hear = lambda m: seen.append({k: v for k, v in m.items() if k != "t"}) if m.get("t") == "update" else None   # noqa: E731
+        sess.listeners.append(hear)
+        try:
+            res = await self.offer_update({"src/app.cpp": app_cpp}, self.parts, path, interrupt)
+            if not res["ok"]:
+                return res
+            serial, end = [], sess.run.vt + max(5.0, min(180.0, float(wait_s)))
+            while sess.run.vt < end and self.thread.is_alive() and not any(u["state"] == "kept" or u.get("went_back") for u in seen):
+                t = sess.run.vt
+                serial += await self.wait_vt(1.0)
+                if sess.run.vt == t:   # paused
+                    break
+            return dict(res, updates=seen, runs_now=sess._runs, serial_tail=serial[-25:])
+        except (ValueError, KeyError) as ex:
+            return f"error: {ex}"
+        finally:
+            sess.listeners.remove(hear)
 
     STRESS_LIMIT_S = 900.0   # real seconds: every power cut starts the engine again
 

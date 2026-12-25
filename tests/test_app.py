@@ -381,7 +381,7 @@ def test_every_starter_and_example_has_something_to_try():
         assert p["try"], p["id"]
         for h in p["try"]:
             assert len(h["text"]) < 130 and h["text"].endswith((".", "mV.")) and h["do"], h
-            (kind, rx), = h["see"].items()
+            (kind, rx), = ((k, v) for k, v in h["see"].items() if k != "within")
             assert kind in ("serial", "event", "page") and re.compile(rx)
 
 

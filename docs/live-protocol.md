@@ -55,6 +55,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `meter` | `vt`, `pin`, `kind` (`adc`: a voltage put on an ADC input; `dac`; `pwm`; `digital`; `null`: nothing known about the pin yet), `v` (the value at the slice's end; not for `pwm`), `mean_v`, `rms_v`, `min_v`, `max_v` over the slice, for `pwm` also `hz` and `duty_pct` (whole periods only) | after a slice, for each probed pin whose reading changed (mV, 0.1 %, 0.1 Hz); from the engine's records, `simora/probe.py` |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
 | `part_input` | `vt`, `name`, `value`, and `drive` (level) or `analog` (volts) | a user action on a gpio part took effect |
+| `update` | `vt`, `state`: `offered` (`version`, `path`, `kb`, `interrupt`), `interrupted` (`how`), `runs` (`version`, `partition`, `after`: `start` or `no restart`, `went_back`, `kept`), `kept` (`version`) | an update over the air (simora/liveupdate.py): what the bootloader started and what the flash says, never the app's own words; version 0: an image this session did not build. `hello` has `updates: true` when the app can take one |
 | `power` | `vt` | the board was switched off and on: outputs, displays and RAM start again |
 | `stress` | `vt`, `state`: `running` with `what`, or `done` with `result` (`pass`, `warning`, `fail`, `error`), `trials`, `findings` (docs/stress.md) | the robustness check goes on or is finished |
 | `paused`, `resumed` | `vt` | the session stopped or started advancing (virtual time stands still while paused) |
@@ -76,6 +77,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `ble` | `action` (`connect`, `disconnect`, `write`), `data` for write | the page as the phone: connects to the advertising device, writes to the Nordic UART Service RX characteristic |
 | `http` | `method` (GET, POST, PUT, DELETE), `path`, `body` | sends an HTTP/1.0 request to the device's server port (QEMU hostfwd or the W5500 model); no answer within 10 s wall time is an `error` |
 | `http_route` | `method`, `path`, `status`, `body` | sets what the session's HTTP stub (10.0.2.100:80) answers; it replaces an earlier answer for the same method and path |
+| `offer_update` | workbench only: `files`, `parts` (as `build_run`), `path` (default `/fw.bin`), `interrupt` (`none`, `power`, `server`, `damaged`) | builds the files while the session goes on (`build` messages with `update: true`) and lets the HTTP stub answer GET `path` with the image; the first download breaks in the middle as `interrupt` says; answered by `update` messages |
 | `can` | `frame`: `id`, `data` (0..8 bytes), `ext` (29-bit id), `rtr` | the page as another CAN node: one frame onto the bus; an id out of range or a controller not yet on the bus is an `error` |
 | `modbus` | `device`, `table` (`coils`, `discrete`, `holding`, `input`), `start`, `values` | changes a simulated slave's registers or bits (what a meter measures) |
 | `gps` | `lat`, `lon`, `alt`, `sats` (any of them) | moves the simulated GPS receiver; the next fix carries it |

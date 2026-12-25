@@ -17,6 +17,8 @@ MAX_BYTES = 2_000_000   # of a zip, and of what it holds
 SOURCES = re.compile(r"^(?:src|web)/[\w./-]+$|^include/(?!pins\.h$|web_assets\.h$)[\w./-]+$")   # the generated headers come from the parts
 RADIO = "CONFIG_BT_ENABLED=y\nCONFIG_BT_NIMBLE_ENABLED=y\n"   # the chip's own controller, not the simulator's
 
+UPDATE = "CONFIG_PARTITION_TABLE_TWO_OTA=y\nCONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y\n"   # plain HTTP stays a matter of the simulator
+
 
 def drivers_used(files: dict, root: Path) -> list:
     """The verino-drivers folders whose headers the sources include, with the drivers those need."""
@@ -32,7 +34,7 @@ def drivers_used(files: dict, root: Path) -> list:
     return sorted(out)
 
 
-def platformio_ini(board: str, drivers: list) -> str:
+def platformio_ini(board: str, drivers: list, ota: bool = False) -> str:
     env = BOARDS[board]["env"]
     body = re.search(rf"^\[env:{re.escape(env)}\]\n(.*?)(?=^\[|^#|\Z)", (BASE / "platformio.ini").read_text(), re.M | re.S).group(1)
     keep, skip = [], False
@@ -40,6 +42,8 @@ def platformio_ini(board: str, drivers: list) -> str:
         skip = line.startswith(("lib_deps", "build_flags = -DVR_MCUX_GPT_HZ", "build_flags = '-DVR_WIFI_SSID")) or (skip and line.startswith(" "))
         if not skip:
             keep.append(line.replace('"sdkconfig.defaults;sdkconfig.net"', "sdkconfig.defaults"))   # a real board has a radio, not QEMU's Ethernet
+    if ota:
+        keep.append("board_build.partitions = partitions_two_ota.csv")
     libs = ["symlink://${sysenv.VERINO_DIR}"] + [f"symlink://${{sysenv.VERINO_DRIVERS_DIR}}/drivers/{d}" for d in drivers]
     return "\n".join([f"; {BOARDS[board]['label']}, from Simora. Set VERINO_DIR and VERINO_DRIVERS_DIR to your clones of Verino and its drivers.",
                       f"[env:{env}]", *keep, "lib_deps =", *("  " + x for x in libs), "lib_ldf_mode = off",
@@ -55,10 +59,10 @@ def pack(board: str, files: dict, parts: list) -> bytes:
     p = prepare(board, {r: t for r, t in files.items() if SOURCES.match(r)}, resolve_parts(board, parts), engine=False)
     bill = bom.bill(board, parts)
     out = dict(p["files"])
-    out["platformio.ini"] = platformio_ini(board, drivers_used(files, Path(os.environ.get("VERINO_DRIVERS_DIR", ""))))
+    out["platformio.ini"] = platformio_ini(board, drivers_used(files, Path(os.environ.get("VERINO_DRIVERS_DIR", ""))), p["ota"])
     if "espidf" in out["platformio.ini"]:
         out["CMakeLists.txt"] = (BASE / "CMakeLists.txt").read_text()
-        out["sdkconfig.defaults"] = (BASE / "sdkconfig.defaults").read_text() + (RADIO if p["ble"] else "")
+        out["sdkconfig.defaults"] = (BASE / "sdkconfig.defaults").read_text() + (RADIO if p["ble"] else "") + (UPDATE if p["ota"] else "")
         out["src/CMakeLists.txt"] = (BASE / "src" / "CMakeLists.txt").read_text()
         if any(q.get("model") == "w5500" for q in parts):
             out["src/idf_component.yml"] = (BASE / "src" / "idf_component.yml").read_text()
@@ -70,6 +74,8 @@ def pack(board: str, files: dict, parts: list) -> bytes:
                         f"- Put it on the board: `pio run -e {env} -t upload`.\n")
     if p["net"] and "WIFI" in out["src/app.cpp"]:
         out["README.md"] += "- Wi-Fi: set VR_WIFI_SSID and VR_WIFI_PASSWORD (see the app's first lines); the simulator has its own access point or uses Ethernet in its place.\n"
+    if p["ota"]:
+        out["README.md"] += "- Updates: this build refuses an update over plain HTTP, which only the simulator's build allows. Use an https address and your server's certificate.\n"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in sorted(out.items()):

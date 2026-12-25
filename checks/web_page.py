@@ -18,6 +18,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             and the page asks no other host for anything
   save      a changed example is saved, another browser opens the file and has the same board, code, web files and parts; a wrong file
             is refused in words; the examples are grouped with a sentence each, the boards by family
+  update_c3, update_s3    the update example: version 2 offered with the power cut, the server stopping and a damaged byte, each once; the event
+                          log says after each which version runs; twin: a version that never marks itself valid, the old one comes back
   signal_c3, signal_f411  a pot's pin follows a tone, then a recording from a file: the firmware prints the lowest and highest value that the
             formula and the file give; a tone outside the range is refused in the event log; the slider ends the signal
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
@@ -50,6 +52,7 @@ CASES = {
     "phone": {"task": "setup-by-phone", "visible": ["#bleBox", "#mqttBox"],
               "do": [["click", '[data-dock="net"]'], ["click", "#bleConnect"], ["wait", 2000], ["fill", "#bleLine", "wifi simora simora-pass"], ["click", "#bleSend"], ["wait", 6000]],
               "events": ["BLE connected", "BLE you → write: wifi simora", "BLE notify: online 10.0.2.", "device/uptime"], "panel": ["online LED"]},
+    "update_c3": {"board": "esp32c3"}, "update_s3": {"board": "esp32s3"},
     "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
@@ -470,6 +473,52 @@ async def signal(pw, chrome, port, name, case) -> list:
     return problems
 
 
+async def update(pw, chrome, port, name, case) -> list:
+    problems, errs = [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+
+    async def one(how):   # each in its own session: the board starts with version 1
+        pg = await (await b.new_context(viewport={"width": 1500, "height": 950})).new_page()
+        pg.on("pageerror", lambda e: errs.append(f"{how}: {e}"))
+        try:
+            await pg.goto(f"http://127.0.0.1:{port}/")
+            await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+            await pg.select_option("#boardSel", case["board"])
+            await pg.evaluate("loadExample('ota_update')")
+            await pg.wait_for_function("bench.wiring?.board === bench.board.id", timeout=20000)
+            await pg.click("#buildRun")
+            await pg.wait_for_function("S.vt > 1 || document.querySelector('#buildlog .bad')", timeout=900000)
+            await pg.evaluate("""(bad) => { showDock('net'); const a = code().replace('VERSION = 1', 'VERSION = 2');
+                setCode(bad ? a.replace('      keep_this_version();', '      esp_restart();') : a); }""", how == "bad")
+            if how != "bad":
+                await pg.select_option("#updateHow", how)
+            await pg.click("#updateGo")
+            last = "went back to it" if how == "bad" else "version 2 marked itself valid"
+            await pg.wait_for_function(f"document.querySelector('#events').textContent.includes({json.dumps(last)})", timeout=300000)
+            log = [x for x in (await pg.inner_text("#events")).split("\n") if "Update:" in x]
+            want = {"power": ["power off in the middle", "version 1 runs from factory", "version 2 runs from ota_0"], "server": ["the server stopped", "no restart, version 1 goes on", "version 2 runs"],
+                    "damaged": ["one byte changed", "no restart, version 1 goes on", "version 2 runs"], "bad": ["version 2 runs from ota_0, not marked valid yet", "version 1 runs from factory: the bootloader went back"]}[how]
+            rest = iter(log[1:])   # after the offer, in this order
+            if missing := [w for w in want if not any(w in x for x in rest)]:
+                problems.append(f"{how}: {missing} not in this order in {log}")
+            now = await pg.inner_text("#updateNow")
+            if now != ("version 1 runs" if how == "bad" else "version 2 runs"):
+                problems.append(f"{how}: beside the button: {now!r}")
+            if os.environ.get("SHOT") and how == "power":
+                await pg.screenshot(path=os.environ["SHOT"])
+        except Exception as e:   # noqa: BLE001 - the other ways still count
+            problems.append(f"{how}: {str(e)[:200]}; {await build_log(pg)}; {(await pg.inner_text('#events'))[-300:]}")
+        finally:
+            await pg.context.close()
+    try:
+        for pair in (("power", "bad"), ("server", "damaged")):   # two at a time
+            await asyncio.gather(*(one(h) for h in pair))
+        problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
+
+
 async def run_case(pw, chrome, port, name, case) -> list:
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
@@ -564,7 +613,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

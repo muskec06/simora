@@ -929,3 +929,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A rename of the signal command's letter to QEMU's GPIO channel also caught the line that sends a DHT's frame: every DHT on QEMU was refused. The step had run the
   scenarios with ADC pins only; the full run found it. tests/test_qemu_commands.py holds the letters against the patches now. A change to engines/qemu.py needs the
   scenarios of every command in it: gpio-dht, gpio-ds18b20, gpio-scale, gpio-sonar, keypads, multiplexers.
+
+## Updates in the workbench (2026-12-25, phase 26/03)
+- Which version runs: the bootloader's "Loaded app from partition at offset", then the ELF's SHA-256 in the image there (byte 176); whether it stays: the state in otadata.
+  All of it is in QEMU's flash file while it runs. An app's own log line proves nothing after a way back.
+- Espressif's QEMU left a CPU interrupt line high when its source was mapped away while it was high: after `esp_restart()` an ESP32 app could crash in
+  `esp_timer_impl_init` with PC 0, at every start from then on, and an update "went back" (patch 0024, docs/upstream/espressif-qemu-intmatrix-remap.md).
+- A restart of the chip in the middle of work is a test of its own: a power cut starts a new engine and never sees what a software reset leaves behind.

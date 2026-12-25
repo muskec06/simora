@@ -333,7 +333,7 @@ const STEP = { wait: "waiting for another build of this board", prepare: "prepar
 function buildProgress() {   // the server sends steps and counts; the seconds run here
   const b = bench.run; if (!b || !bench.building) return;
   const n = b.compiled ? ` · ${b.compiled} files` : "", s = Math.round((performance.now() - b.t0) / 1000);
-  tryBar(`<span class="spin"></span><span><b>Building your app</b> · ${STEP[b.step] || "starting"}${n} · ${s} s${b.first || b.compiled > 100 ? ". The first build for a board takes a minute or two, later ones take seconds." : ""}</span>`);
+  if (!b.update) tryBar(`<span class="spin"></span><span><b>Building your app</b> · ${STEP[b.step] || "starting"}${n} · ${s} s${b.first || b.compiled > 100 ? ". The first build for a board takes a minute or two, later ones take seconds." : ""}</span>`);
   buildLog(`<span class="spin"></span>  Building for ${esc(b.board)}: ${STEP[b.step] || "starting"}${b.compiled ? ` · ${b.compiled} files` : ""} · ${Math.round((performance.now() - b.t0) / 1000)} s`
     + (b.first ? "\nThe first build for a board also compiles its framework and takes a few minutes; later ones take seconds." : ""));
 }
@@ -356,9 +356,9 @@ function errorLines(lines) {
   }).join("\n");
 }
 function benchBuild(m) {
-  if (m.state === "running") { clearErrors(); bench.building = true; bench.run = { board: m.board, t0: performance.now() }; $("buildRun").disabled = true; buildProgress(); return; }
+  if (m.state === "running") { clearErrors(); bench.building = true; bench.run = { board: m.board, update: m.update, t0: performance.now() }; $("buildRun").disabled = $("updateGo").disabled = true; buildProgress(); return; }
   if (m.state === "progress") { Object.assign(bench.run ||= { board: bench.board.id, t0: performance.now() }, m); bench.building = true; buildProgress(); return; }
-  bench.building = false; $("buildRun").disabled = false; showTry(m.ok ? "run" : "failed");
+  bench.building = false; $("buildRun").disabled = $("updateGo").disabled = false; if (!m.update) showTry(m.ok ? "run" : "failed");   // an update: the device and its hint go on
   const head = m.ok ? `<span class="ok">${m.cached ? "Ready</span> · built before, nothing to compile" : `Built in ${m.seconds} s</span> · ${m.compiled} files compiled`}${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "").replace(/ \(used (\d+) bytes from (\d+) bytes\)/g, (_, u, n) => ` of ${Math.round(n / 1024)} KB`).replace(/:\s+/g, " ")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
   buildLog(head + (m.ok ? "" : "\n\n" + errorLines((m.errors && m.errors.length ? m.errors : m.log_tail) || [])));
   for (const b of $("buildlog").querySelectorAll("[data-at]")) b.onclick = () => { const [f, l, c] = b.dataset.at.split(":"); goTo(f, +l, +c); };
@@ -387,13 +387,13 @@ function showTry(state, k = 0) {
 async function doTry(h) {   // the hint's own messages, then the proof that it worked
   $("tryDo").disabled = true; if (h.dock) showDock(h.dock);
   const u = S.uart.length, bar = $("tryText"), e0 = $("events").childElementCount;
-  for (const m of h.do) if (m.wait) await new Promise(r => setTimeout(r, m.wait)); else send(m);
+  for (const m of h.do) if (m.wait) await new Promise(r => setTimeout(r, m.wait)); else if (m.t === "offer_update") offerUpdate(m.interrupt, m.edit); else send(m);
   const t0 = performance.now(), seen = () => h.see.serial ? S.uart.slice(u).some(m => new RegExp(h.see.serial).test(m.line))
     : h.see.event ? [...$("events").children].slice(e0).some(d => new RegExp(h.see.event).test(d.textContent)) : performance.now() - t0 > 1500;   // the device's page shows itself
   clearInterval(tryWait);
   tryWait = setInterval(() => {
     if (!bar.isConnected) return clearInterval(tryWait);
-    const ok = seen(); if (!ok && performance.now() - t0 < 15000) return;
+    const ok = seen(); if (!ok && performance.now() - t0 < (h.see.within || 15) * 1000) return;
     clearInterval(tryWait); bar.querySelector("b").textContent = ok ? "✓ Done" : "No answer yet"; bar.classList.toggle("done", ok); $("tryDo").disabled = false; $("tryDo").textContent = "Again";
   }, 200);
 }
@@ -443,6 +443,7 @@ function netBoxes(m) {   // only the boxes this session can use (live: services 
   const local = ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
   $("httpOpen").classList.toggle("hidden", !(live && port && local));
   if (port) $("httpOpen").href = `http://127.0.0.1:${port}/`;
+  $("updateBox").classList.toggle("hidden", !(live && m.updates)); $("updateNow").textContent = "";
   $("bleBox").classList.toggle("hidden", !(live && sv.includes("ble")));
   devicePage(live && port && local ? `http://127.0.0.1:${port}/` : null);
   $("capCtl").classList.toggle("hidden", !(live && (m.watch || []).length));
@@ -496,6 +497,12 @@ $("gpsMove").onclick = () => {
 };
 $("httpSend").onclick = () => send({ t: "http", method: $("httpMethod").value, path: $("httpPath").value.trim() || "/", body: $("httpBody").value });
 $("stubSet").onclick = () => send({ t: "http_route", method: "GET", path: $("stubPath").value.trim() || "/", status: +$("stubStatus").value || 200, body: $("stubBody").value });
+function offerUpdate(how, edit) {   // edit: [old, new], a change in the app that a hint makes for the user
+  if (bench.building) return;
+  const files = projectFiles(); if (edit) files["src/app.cpp"] = files["src/app.cpp"].replace(edit[0], edit[1]);
+  send({ t: "offer_update", files, parts: bench.parts, path: $("updatePath").value.trim() || "/fw.bin", interrupt: how });
+}
+$("updateGo").onclick = () => offerUpdate($("updateHow").value);
 $("bleConnect").onclick = () => send({ t: "ble", action: "connect" });
 $("bleDisconnect").onclick = () => send({ t: "ble", action: "disconnect" });
 $("bleSend").onclick = () => { send({ t: "ble", action: "write", data: $("bleLine").value + "\n" }); $("bleLine").value = ""; };

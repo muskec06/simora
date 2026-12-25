@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-26/03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-26/04-held-out-tasks](steps/phase-26/04-held-out-tasks.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-25-phase-end.md
 
 ## Phases
@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | 9e44e1a |
 | [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | done | 3f463b8 |
-| [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | pending |  |
+| [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | done | HASH |
 | [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | pending |  |
 | [05-gate](steps/phase-26/05-gate.md) | pending |  |
 
@@ -84,6 +84,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-26/03 — done (HASH)
+- simora/liveupdate.py `LiveSession.offer_update(image, path, interrupt)`; `Bench.offer_update(files, parts, path, interrupt)` builds while the session runs; messages
+  `offer_update` and `update`, assistant tool `offer_update`, page: Update in the Network panel; example ota_update; build environments `<board>_ota` (buildbase).
+- ESP32, S3, C3: power cut, server stops, damaged byte, a version that never confirms: each from the page, twin included. The bootloader and the flash say what runs.
+- QEMU patch 0024: the interrupt matrix of the ESP32 and S3; before it a software restart could crash an ESP32 app for good.
+- Run: `python3 checks/web_page.py update_c3 update_s3`; `python3 checks/example_try.py --examples ota_update`
+- Open: full run RUNID on this commit; ESP32 apps with a network run at a third of real time.
+
 ### phase-26/02 — done (3f463b8)
 - simora/flashfill.py `FlashFill.sample(vt, {address: bytes})`, `.life(now)`; `engine.flash_bytes(out)` on QEMU and Renode. Pictures only in runs with `flash_years`.
 - Report `flash_fill` (store, size, bytes_per_day, life_years); scenario key `flash_store` (bytes) outside the ESP32 family. The erases decide when a run saw three.
@@ -98,8 +106,3 @@ States: pending · partial · done · skipped · deferred
 - ESP32-C3 and F411: 400 to 2000 mV read for 1.2 V ± 0.8 V; goes on after a power cut and after the engine was on disk.
 - Run: `python3 checks/web_page.py signal_c3 signal_f411`
 - Open: a saved project keeps no inputs, so no signal either.
-
-### phase-25/06 — done (7b13433)
-- Full run 51841487904 on b0cb71b: 836 of 840 pairs, the rest green. The 4 were a DHT on QEMU: 25/04 had changed the letter of its command. tests/test_qemu_commands.py.
-- docs/parts.md, features.md and pins.md from the run: unchanged. Phase 25: docs/history/phase-25.md.
-- After a change to engines/qemu.py run gpio-dht, gpio-ds18b20, gpio-scale, gpio-sonar too.

@@ -553,6 +553,12 @@ class Qemu:
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
         raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")
 
+    def flash_read(self, offset: int, size: int) -> bytes:
+        """What the flash holds there now: QEMU writes its flash file while it runs."""
+        with open(self._image, "rb") as f:
+            f.seek(offset)
+            return f.read(size)
+
     def flash_bytes(self, out: Path) -> dict:
         """The flash as it is now, {address: bytes}, for simora/flashfill.py."""
         return {0: self._image.read_bytes()}

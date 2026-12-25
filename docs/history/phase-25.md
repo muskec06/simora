@@ -9,9 +9,14 @@
 | [05-whole-firmware](../steps/phase-25/05-whole-firmware.md) | done | caf0959 |
 | [06-gate](../steps/phase-25/06-gate.md) | done | 7b13433 |
 
-Gate: full run 51841487904 on b0cb71b, 836 of 840 pairs, everything else green; the 4 (DHT on QEMU) run again after the fix in 51850054338.
+Gate: full run 51841487904 on b0cb71b, 836 of 840 pairs, everything else green; the 4 (DHT on QEMU) right after the fix in 51850054338 (81 of 81).
 
 ## Handoff notes
+
+### phase-25/06 — done (7b13433)
+- Full run 51841487904 on b0cb71b: 836 of 840 pairs, the rest green. The 4 were a DHT on QEMU: 25/04 had changed the letter of its command. tests/test_qemu_commands.py.
+- docs/parts.md, features.md and pins.md from the run: unchanged. Phase 25: docs/history/phase-25.md.
+- After a change to engines/qemu.py run gpio-dht, gpio-ds18b20, gpio-scale, gpio-sonar too.
 
 ### phase-25/05 — done (caf0959)
 - The private firmware runs with its real drivers on models/iis3dwb and a signal on the ADC pin (session only, nothing kept here): learns, quiet on the healthy signal

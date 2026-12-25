@@ -1,0 +1,140 @@
+Simora: the interrupt matrix of the ESP32 and the ESP32-S3 (hw/xtensa/esp32_intc.c, esp32s3_intc.c).
+- A CPU line follows the sources that are mapped to it now, also when the map changes, and two sources share a line. Before, an esp_timer
+  alarm that was pending at a software restart left its CPU line high; the next start called a handler that was not there yet (PC 0).
+
+--- a/hw/xtensa/esp32_intc.c
++++ b/hw/xtensa/esp32_intc.c
+@@ -22,20 +22,31 @@
+ 
+ #define IRQ_MAP(cpu, input) s->irq_map[cpu][input]
+ 
++/* Simora: a CPU line is high while any source mapped to it is high, as in the C3's model. Before, a source that was high when it was mapped
++ * away (ESP-IDF does that with all of them at start-up) left the CPU line high for good, and the next handler on that line ran for nothing. */
++static void esp32_intmatrix_update_line(Esp32IntMatrixState *s, int cpu, int line)
++{
++    if (s->outputs[cpu] == NULL) {
++        return;
++    }
++    for (int int_index = 0; int_index < s->cpu[cpu]->env.config->nextint; ++int_index) {
++        if (s->cpu[cpu]->env.config->extint[int_index] == line) {
++            int level = 0;
++            for (int n = 0; n < ESP32_INT_MATRIX_INPUTS; ++n) {
++                level |= s->levels[n] && IRQ_MAP(cpu, n) == line;
++            }
++            qemu_set_irq(s->outputs[cpu][int_index], level);
++            break;
++        }
++    }
++}
++
+ static void esp32_intmatrix_irq_handler(void *opaque, int n, int level)
+ {
+     Esp32IntMatrixState *s = ESP32_INTMATRIX(opaque);
++    s->levels[n] = level != 0;
+     for (int i = 0; i < ESP32_CPU_COUNT; ++i) {
+-        if (s->outputs[i] == NULL) {
+-            continue;
+-        }
+-        int out_index = IRQ_MAP(i, n);
+-        for (int int_index = 0; int_index < s->cpu[i]->env.config->nextint; ++int_index) {
+-            if (s->cpu[i]->env.config->extint[int_index] == out_index) {
+-                qemu_set_irq(s->outputs[i][int_index], level);
+-                break;
+-            }
+-        }
++        esp32_intmatrix_update_line(s, i, IRQ_MAP(i, n));
+     }
+ }
+ 
+@@ -62,8 +73,12 @@
+ {
+     Esp32IntMatrixState *s = ESP32_INTMATRIX(opaque);
+     uint8_t* map_entry = get_map_entry(s, addr);
+-    if (map_entry != NULL) {
++    if (map_entry != NULL && *map_entry != (value & 0x1f)) {
++        const int cpu = addr / sizeof(uint32_t) / ESP32_INT_MATRIX_INPUTS;
++        const int old_line = *map_entry;
+         *map_entry = value & 0x1f;
++        esp32_intmatrix_update_line(s, cpu, old_line);
++        esp32_intmatrix_update_line(s, cpu, *map_entry);
+     }
+ }
+ 
+--- a/hw/xtensa/esp32s3_intc.c
++++ b/hw/xtensa/esp32s3_intc.c
+@@ -26,20 +26,31 @@
+ 
+ #define IRQ_MAP(cpu, input) s->irq_map[cpu][input]
+ 
++/* Simora: a CPU line is high while any source mapped to it is high, as in the C3's model. Before, a source that was high when it was mapped
++ * away (ESP-IDF does that with all of them at start-up) left the CPU line high for good, and the next handler on that line ran for nothing. */
++static void esp32s3_intmatrix_update_line(Esp32s3IntMatrixState *s, int cpu, int line)
++{
++    if (s->outputs[cpu] == NULL) {
++        return;
++    }
++    for (int int_index = 0; int_index < s->cpu[cpu]->env.config->nextint; ++int_index) {
++        if (s->cpu[cpu]->env.config->extint[int_index] == line) {
++            int level = 0;
++            for (int n = 0; n < ESP32S3_INT_MATRIX_INPUTS; ++n) {
++                level |= s->levels[n] && IRQ_MAP(cpu, n) == line;
++            }
++            qemu_set_irq(s->outputs[cpu][int_index], level);
++            break;
++        }
++    }
++}
++
+ static void esp32s3_intmatrix_irq_handler(void *opaque, int n, int level)
+ {
+     Esp32s3IntMatrixState *s = ESP32S3_INTMATRIX(opaque);
++    s->levels[n] = level != 0;
+     for (int i = 0; i < ESP32S3_CPU_COUNT; ++i) {
+-        if (s->outputs[i] == NULL) {
+-            continue;
+-        }
+-        int out_index = IRQ_MAP(i, n);
+-        for (int int_index = 0; int_index < s->cpu[i]->env.config->nextint; ++int_index) {
+-            if (s->cpu[i]->env.config->extint[int_index] == out_index) {
+-                qemu_set_irq(s->outputs[i][int_index], level);
+-                break;
+-            }
+-        }
++        esp32s3_intmatrix_update_line(s, i, IRQ_MAP(i, n));
+     }
+ }
+ 
+@@ -71,8 +82,12 @@
+ #endif // INTC_DEBUG
+     Esp32s3IntMatrixState *s = ESP32S3_INTMATRIX(opaque);
+     uint8_t* map_entry = get_map_entry(s, addr);
+-    if (map_entry != NULL) {
++    if (map_entry != NULL && *map_entry != (value & 0x1f)) {
++        const int cpu = addr / sizeof(uint32_t) / ESP32S3_INT_MATRIX_INPUTS;
++        const int old_line = *map_entry;
+         *map_entry = value & 0x1f;
++        esp32s3_intmatrix_update_line(s, cpu, old_line);
++        esp32s3_intmatrix_update_line(s, cpu, *map_entry);
+     }
+ }
+ 
+--- a/include/hw/xtensa/esp32_intc.h
++++ b/include/hw/xtensa/esp32_intc.h
+@@ -34,6 +34,7 @@
+     MemoryRegion iomem;
+     qemu_irq *outputs[ESP32_CPU_COUNT];
+     uint8_t irq_map[ESP32_CPU_COUNT][ESP32_INT_MATRIX_INPUTS];
++    bool levels[ESP32_INT_MATRIX_INPUTS];   /* Simora: what each source drives */
+ 
+     /* properties */
+     XtensaCPU *cpu[ESP32_CPU_COUNT];
+--- a/include/hw/xtensa/esp32s3_intc.h
++++ b/include/hw/xtensa/esp32s3_intc.h
+@@ -142,6 +142,7 @@
+     MemoryRegion iomem;
+     qemu_irq *outputs[ESP32S3_CPU_COUNT];
+     uint8_t irq_map[ESP32S3_CPU_COUNT][ESP32S3_INT_MATRIX_INPUTS];
++    bool levels[ESP32S3_INT_MATRIX_INPUTS];   /* Simora: what each source drives */
+ 
+     /* properties */
+     XtensaCPU *cpu[ESP32S3_CPU_COUNT];

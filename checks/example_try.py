@@ -23,6 +23,7 @@ TWINS = {   # example -> (the line that uses the input, the same line without it
     "data_logger": ("if (kept[i] > hi) hi = kept[i];", ""),
     "motion_light": ("mv < 1500", "mv < 100"),
     "http_client": ('strncmp(line, "on", 2) == 0 || ', ""),
+    "ota_update": ("  esp_ota_mark_app_valid_cancel_rollback();\n  vr::log::info(\"version %d works and stays\", VERSION);\n", ""),
     "web_server_wifi": ('strncmp(req, "POST /led ", 10)', 'strncmp(req, "POST /lamp ", 11)'),
     "web_server_w5500": ('strncmp(req, "POST /led ", 10)', 'strncmp(req, "POST /lamp ", 11)'),
     "ble_uart": ("if (!len) continue;", "len = 0; continue;"),
@@ -50,9 +51,16 @@ async def attempt(example: dict, board: str, app: str, pool: BuildPool) -> tuple
                 for m in h["do"]:
                     if "wait" in m:
                         await bench.wait_vt(m["wait"] / 1000)
+                    elif m["t"] == "offer_update":   # the page builds the changed code; so does this
+                        r = await bench.offer_update({"src/app.cpp": app.replace(*m["edit"])}, [dict(p) for p in example["parts"]], interrupt=m["interrupt"])
+                        assert r["ok"], r
                     else:
                         _handle_client_message(bench.sess, json.dumps(m))
-                await bench.wait_vt(2.5)
+                until = bench.sess.run.vt + min(30.0, h["see"].get("within", 2.5))
+                while bench.sess.run.vt < until and bench.thread.is_alive():
+                    await bench.wait_vt(2.5)
+                    if "within" in h["see"] and any(re.search(h["see"]["serial"], line) for _, line in bench.sess.run.uart[n:]):
+                        break
                 shown.append(any(re.search(h["see"]["serial"], line) for _, line in bench.sess.run.uart[n:]) if "serial" in h["see"]
                              else any(h["see"]["event"] in a for a in answers[k:]))
             return shown, bench.sess.error or ""

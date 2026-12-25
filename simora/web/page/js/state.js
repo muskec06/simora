@@ -53,6 +53,7 @@ function apply(m) {
     case "meter": if (m.pin in S.probes) S.probes[m.pin] = m; break;
     case "analog": if (m.part) S.follows[m.part] = m.signal; S.analogPins.add(m.pin); probeOption(m.pin); S.events.push(m); break;
     case "power": Object.assign(S, { pwm: {}, leds: {}, pins: {}, dac: {}, gpart: {} }); S.events.push(m); break;   // outputs start again; the session sends what is still there
+    case "update": if (m.state === "runs") S.version = m.version; S.events.push(m); break;
     case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "lora": case "note": case "modbus": case "gps": case "modem": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
     case "part_input": S.events.push(m); delete S.follows[m.name]; if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;

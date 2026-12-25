@@ -207,6 +207,10 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "mode": {"type": "string", "enum": ["unplugged", "noisy", "none"]}}, "required": ["part", "mode"]}},
     {"name": "power_cycle", "description": "Switches the board off and on in the running session: RAM is lost, flash, EEPROM and card contents stay. Returns the serial output of the next 3 s.",
      "input_schema": {"type": "object", "properties": {}}},
+    {"name": "offer_update", "description": "An update over the air to the running session (ESP32, ESP32-S3, ESP32-C3; the app uses ESP-IDF's esp_https_ota or esp_ota_ops and vr::net): builds app_cpp, the whole new source, while the old version runs, and lets the session's server at http://10.0.2.100 answer GET path with it. interrupt breaks the first download in the middle: power (off and on), server (stops sending), damaged (one byte changed); the next download is whole. Returns what happened: which version started from which partition, whether the bootloader went back to the old one (went_back), whether the new one marked itself valid (kept), and the serial output.",
+     "input_schema": {"type": "object", "properties": {"app_cpp": {"type": "string"}, "path": {"type": "string", "description": "what the app asks for (default /fw.bin)"},
+                                                       "interrupt": {"type": "string", "enum": ["none", "power", "server", "damaged"]},
+                                                       "wait_s": {"type": "number", "description": "device seconds to watch at most (default 40)"}}, "required": ["app_cpp"]}},
     {"name": "try_failures", "description": "Robustness check of the running app: unplugs and disturbs every I2C and SPI part one after the other, leaves it out at power-up, lets a part hold the I2C bus (boards of Renode), and cuts the power three times, and compares the app with its own normal work. Findings: crash, hang, lost (it does not come back when the part does), silent (a warning: nothing tells the user that the part is gone). Use it before you call an app finished that has a part on a bus.",
      "input_schema": {"type": "object", "properties": {"window_s": {"type": "number", "description": "device seconds to watch each time, more than two rounds of the app's slowest regular line (default 4)"}}}},
     {"name": "press", "description": "Presses a button for 0.3 s in the running session: give the button part's name (part), or a pin with no part on it (pin, driven low then high, e.g. the board's own KEY). Returns the serial output after it.",
@@ -530,6 +534,8 @@ def _brief(u: dict) -> str:
     if u["name"] == "follow_signal":
         s = a.get("signal") if isinstance(a.get("signal"), dict) else {}
         return f"{'.'.join(x for x in (a.get('part'), a.get('input')) if x)} follows " + ("a recording" if "csv" in s else label(s))
+    if u["name"] == "offer_update":
+        return "a new version" + (f", interrupted: {a['interrupt']}" if a.get("interrupt", "none") != "none" else "")
     if u["name"] == "part_fault":
         return f"{a.get('part')}: {a.get('mode')}"
     return ", ".join(f"{k}={v}" for k, v in a.items()) or u["name"]

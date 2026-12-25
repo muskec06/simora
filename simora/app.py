@@ -29,7 +29,7 @@ from .engines.renode import EngineError
 from .serve import Limits, _handle_client_message, page
 from .appboards import TEMPLATES, EXAMPLES, EXAMPLE_LIST, BOARDS, DEFAULT_PARTS, catalog, BOARD_PINS  # noqa: F401 (public names of this module)
 from .appparts import pin_id, resolve_parts  # noqa: F401 (public names of this module)
-from .appsession import SAFE_PATH, write_project, web_assets, wants_network, wants_ble, CAN_PLATFORMS, WORKBENCH_METER, BUS_PIN_BOARDS, BUS_PIN_NAMES, BUS_PIN_FROM, bus_pins, bus_taken, wants_buses, WORKBENCH_MODEM, bus_pin_source, server_port, session_file  # noqa: F401 (public names of this module)
+from .appsession import SAFE_PATH, write_project, web_assets, wants_network, wants_ble, wants_update, CAN_PLATFORMS, WORKBENCH_METER, BUS_PIN_BOARDS, BUS_PIN_NAMES, BUS_PIN_FROM, bus_pins, bus_taken, wants_buses, WORKBENCH_MODEM, bus_pin_source, server_port, session_file  # noqa: F401 (public names of this module)
 from .bench import Bench  # noqa: F401 (public names of this module)
 
 
@@ -60,6 +60,14 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
         except Exception as ex:   # files refused, parts that fail the scenario checks
             put({"t": "error", "error": str(ex)})
 
+    async def offer_update(m):
+        try:
+            res = await bench.offer_update(m.get("files") or {}, m.get("parts"), m.get("path") or "/fw.bin", m.get("interrupt") or "none")
+            if not res.get("ok") and res.get("error"):
+                put({"t": "error", "error": res["error"]})
+        except Exception as ex:   # files refused, parts that fail the scenario checks
+            put({"t": "error", "error": str(ex)})
+
     sender = asyncio.create_task(pump())
     tasks = set()
 
@@ -80,6 +88,8 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                 continue
             if m.get("t") == "build_run":
                 spawn(build_run(m))
+            elif m.get("t") == "offer_update":
+                spawn(offer_update(m))
             elif m.get("t") == "wire":
                 if warmer and m.get("board") in BOARDS:
                     warmer.want(m["board"])

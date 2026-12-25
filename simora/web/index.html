@@ -112,6 +112,11 @@
           <span class="lbl">Stub</span>
           <input id="stubPath" placeholder="/api/led" style="flex:1"><input id="stubStatus" value="200" style="width:4em">
           <input id="stubBody" placeholder="answer" style="flex:1"><button class="btn" id="stubSet">Set answer</button></div>
+        <div class="tools net hidden" id="updateBox" title="Builds the code as it is now, as the next version, and lets the server at 10.0.2.100 offer it to the running device">
+          <span class="lbl">Update</span>
+          <input id="updatePath" value="/fw.bin" aria-label="Path the device asks for" title="Path the device asks for" style="flex:1;min-width:6em">
+          <select id="updateHow" aria-label="What happens to the first download"><option value="none">arrives whole</option><option value="power">power off half way</option><option value="server">server stops half way</option><option value="damaged">one byte damaged</option></select>
+          <button class="btn" id="updateGo">Offer this code</button><span class="count" id="updateNow"></span></div>
         <div class="tools net hidden" id="bleBox" title="Be the phone: BLE UART (Nordic UART Service)">
           <span class="lbl">Phone</span>
           <button class="btn" id="bleConnect">Connect</button><button class="btn" id="bleDisconnect">Disconnect</button>

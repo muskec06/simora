@@ -36,6 +36,7 @@ function renderEvents(reset) {
     else if (m.t === "http" && m.kind === "route") txt = `HTTP stub: ${m.method} ${m.path} → ${m.status} ${m.body}`;
     else if (m.t === "http" && m.kind === "served") txt = `HTTP device → ${m.method} ${m.path} (${m.status})` + (m.body ? `: ${m.body}` : "");
     else if (m.t === "http") txt = m.kind === "request" ? `HTTP you → ${m.method} ${m.path}` + (m.body ? ` (${m.body})` : "") : `HTTP ${m.status} ← ${m.path}: ${m.body}`;
+    else if (m.t === "update") { txt = updateText(m); if (m.state === "interrupted" || m.went_back) cls = "W"; }
     else if (m.t === "ble") txt = "BLE " + (m.kind.startsWith("user_") ? "you → " + m.kind.slice(5) : m.kind) + (m.data !== undefined ? `: ${m.data.replace(/\n$/, "")}` : m.name ? ` ${m.name}` : "");
     else if (m.t === "mqtt") txt = `MQTT ${m.client === "user" ? "you →" : m.client + " →"} ${m.topic}: ${m.payload}`;
     else if (m.t === "can") txt = `CAN ${m.dir === "rx" ? "device →" : "→ device"} ${m.id.toString(16).padStart(m.ext ? 8 : 3, "0")}` + (m.rtr ? " RTR" : " [" + m.data.map(b => b.toString(16).padStart(2, "0")).join(" ") + "]");
@@ -55,6 +56,7 @@ function renderEvents(reset) {
     else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
     box.insertAdjacentHTML("beforeend", `<div class="ln"><span class="t">${m.vt !== undefined ? m.vt.toFixed(2) : ""}</span><span class="${cls}">${esc(txt)}</span></div>`);
   }
+  $("updateNow").textContent = S.version ? `version ${S.version} runs` : "";   // what the bootloader started last
   $("evCount").textContent = S.events.length ? String(S.events.length) : "";
   box.scrollTop = box.scrollHeight;
 }
@@ -83,3 +85,12 @@ function frame() {
 }
 requestAnimationFrame(frame);
 
+const BROKEN = { power: "power off in the middle of the download", server: "the server stopped in the middle of the image", damaged: "the image arrived with one byte changed" };
+function updateText(m) {   // `update` messages: what the bootloader and the flash say, not the app
+  if (m.state === "offered") return `Update: version ${m.version} (${m.kb} KB) offered at ${m.path}` + (m.interrupt === "none" ? "" : `; the first download will break: ${BROKEN[m.interrupt]}`);
+  if (m.state === "interrupted") return `Update: ${BROKEN[m.how]}`;
+  if (m.state === "kept") return `Update: version ${m.version} marked itself valid: it stays`;
+  const v = m.version ? `version ${m.version}` : "an unknown version";
+  if (m.after !== "start") return `Update: no restart, ${v} goes on`;
+  return `Update: ${v} runs from ${m.partition}` + (m.went_back ? ": the bootloader went back to it" : m.kept ? "" : ", not marked valid yet: the next restart goes back");
+}

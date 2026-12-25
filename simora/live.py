@@ -18,9 +18,10 @@ from .liveinput import LiveInputs
 from .livepower import LivePower
 from .livesignal import BOUNCE, CAPTURE_MAX_EDGES, CAPTURE_MIN_S, CAPTURE_MAX_S, EDGES_AS_PWM, FAULT_STOP, MAX_PROBES, PROTOCOL, SLICE_S, bounce_steps, is_ws2812, pack_rows, pwm_of, unpack_rows, ws2812_frame  # noqa: F401 (public names of this module)
 from .livestate import LiveChanges
+from .liveupdate import LiveUpdate
 
 
-class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower):
+class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower, LiveUpdate):
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True
@@ -168,7 +169,7 @@ class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower):
                 "vdd": self.vdd,
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
                 "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()],
-                "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {}),
+                **({"updates": True} if self.updates else {}), "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {}),
                 "served_on": {str(k): v for k, v in (getattr(r, "served", {}) or {}).items()},   # device -> host port
                 **({"modbus_devices": sorted(r.services["modbus"].devices)} if "modbus" in r.services else {})}
 
@@ -222,6 +223,7 @@ class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower):
         self._slice_t0 = self.run.vt
         self.run.advance(self.slice)
         self._changes()
+        self._update_changes()
         self._check_faults()
 
     def run_forever(self, max_s: float | None = None, record: bool = True):
@@ -233,6 +235,7 @@ class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower):
             r.start()
             self._chip_motors = {n: m for n, m in r.models.items() if hasattr(m, "motor_state")}
             self._motors.update({n: m.motor for n, m in self._chip_motors.items()})
+            self._update_setup()
             self.emit(self.hello())
             self._changes()
             while not self.stop_event.is_set() and (max_s is None or r.vt < max_s - 1e-9):

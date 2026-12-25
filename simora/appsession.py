@@ -68,6 +68,12 @@ def access_point(files: dict) -> dict:
     return {"ssid": m[1], "password": m[2]} if m else {}
 
 
+def wants_update(board_id: str, files: dict) -> bool:
+    """An app that uses ESP-IDF's OTA on a board of QEMU: the <env>_ota build, with two update slots and the bootloader's way back. esp-emulator
+    writes its flash file only when it ends, so the session could not see what an update does there."""
+    return BOARDS[board_id]["board"]["engine"] == "qemu" and bool(re.search(r"\besp_(?:https_ota|ota_)", (files or {}).get("src/app.cpp", "")))
+
+
 def wants_ble(board_id: str, files: dict) -> bool:
     """An app that uses vr::ble on an ESP board: the <env>_ble build (QEMU: NimBLE over UART1 HCI; C5 and C6: the chip's own
     controller calls) and the session's BLE controller model, which the page drives as the phone."""
