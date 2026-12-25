@@ -1,0 +1,31 @@
+Simora: a slice ends where it was asked to, also when the guest goes idle at that moment (phase 24/03).
+--- a/hw/misc/simora_clock.c
++++ b/hw/misc/simora_clock.c
+@@ -56,15 +56,16 @@
+  * virtual time to the next deadline there). vCPU thread: ask for the stop and leave the CPU loop at once,
+  * as vm_stop does there (calling vm_stop itself hung). Main loop: stop synchronously, as `stop` in the
+  * monitor does. Either way the answer goes out from the run-state handler once the stop happened.
+- * Known gap: while the guest idles, -icount jumps to the guest's next timer and this stop can land
+- * several ticks late (35..95 ms measured with a 10 ms FreeRTOS tick); inputs that must be exact are
+- * therefore scheduled in the device (esp32_gpio.c) instead of applied at a stop. */
++ * The main loop needs a moment to act on a vCPU thread's request. If the guest goes idle in that moment, -icount
++ * jumps to the next deadline, which can be a watchdog's, seconds away (35..95 ms were usual, 5 s measured with 2 ms
++ * slices). So this timer stays armed, 1 us ahead, until the VM has stopped: no jump is longer than that. */
+ static void tz_on_stop(void *opaque)
+ {
+     gdb_slice_pause = true;   /* our pause: hidden from GDB, which still thinks the target runs */
+     if (qemu_in_vcpu_thread()) {
+         qemu_system_vmstop_request_prepare();
+         qemu_system_vmstop_request(RUN_STATE_PAUSED);
++        timer_mod(tz_stop_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 1000);
+         cpu_stop_current();
+     } else {
+         vm_stop(RUN_STATE_PAUSED);
+@@ -82,6 +83,7 @@
+     }
+     if (tz_pending && gdb_slice_pause) {
+         tz_pending = false;
++        timer_del(tz_stop_timer);
+         tz_reply("STOPPED %" PRId64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+     }
+ }

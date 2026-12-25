@@ -406,6 +406,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 machine.SystemBus.WriteBytes(Enumerable.Repeat((byte)0xFF, length).ToArray(), address);
                 this.Log(LogLevel.Info, "flash erase 0x{0:X8} 0x{1:X}", address, length);   // counted by simora/flashwear.py
+                if(machine.TryGetByName("sysbus.flashKeep", out IDoubleWordPeripheral keep))   // a power cut is waiting for an erase (FlashKeep.cs)
+                {
+                    keep.WriteDoubleWord(0, (uint)length);
+                    keep.WriteDoubleWord(4, (uint)address);
+                }
             }
             busy.Limit = us;
             busy.ResetValue();

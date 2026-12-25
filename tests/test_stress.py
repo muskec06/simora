@@ -5,8 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from simora.flashwear import FlashWear
 from simora.model import load
-from simora.stress import Stress, shape, text
+from simora.stress import Stress, firsts, forgotten, shape, text
 
 
 class FakeRun:
@@ -123,3 +124,55 @@ def test_a_held_bus_must_be_freed_by_the_app(engine, frees, result):
 
 def test_a_shape_has_no_numbers():
     assert shape("TEMP -3.25 C at 0x4F") == "TEMP # C at #"
+
+
+def test_a_kept_number_that_starts_again():
+    starts = [firsts([f"BOOT {n}, room {t} C, id 0x{7:x}"]) for n, t in ((0, 21.5), (1, 21.7), (2, 21.4), (3, 21.6))]
+    assert forgotten(starts, firsts(["BOOT 0, room 21.5 C, id 0x7"])).startswith("0 in ")
+    assert not forgotten(starts, firsts(["BOOT 3, room 21.5 C, id 0x7"]))   # the old value; the room is a reading, the id never changed
+    kept = [firsts([f"LIMIT {n}"]) for n in (10, 25, 25, 25)]
+    assert forgotten(kept, firsts(["LIMIT 10"])) and not forgotten(kept, firsts(["LIMIT 25"]))
+
+
+class FlashRun(FakeRun):
+    """`saves(run, second)`: the app erases a sector in that second; the power goes right after it."""
+    def __init__(self, app):
+        self.flash = FlashWear({"engine": "renode"})
+        super().__init__(app)
+
+    def cut_at_erase(self, n, within):
+        for _ in range(int(within)):
+            before = self.flash.total()
+            self.advance(1)
+            if self.flash.total() > before:
+                self.power_cycle()
+                return True
+        return False
+
+    def power_cycle(self):
+        if self.state.get("open"):
+            self.kept = None
+        super().power_cycle()
+
+
+def erase_first(r, n):   # the usual mistake: erase, then write; the write is done a second later
+    if n == 0:
+        kept = getattr(r, "kept", None) or 0
+        r.flash.erased(0x1000, r.vt)
+        r.state["open"] = kept + 1
+        return [f"BOOT {kept}"]
+    if n == 1:
+        r.kept = r.state.pop("open")
+    return [f"TEMP {20 + n}.5 C"] if r.read() else ["no sensor"]
+
+
+def saves_all_the_time(r, n):
+    r.flash.erased(0x1000, r.vt)
+    return good(r, n)
+
+
+@pytest.mark.parametrize("app, kind, what", [(erase_first, "lost", "power cut at a flash erase, start 1"), (saves_all_the_time, "wear", "flash wear")])
+def test_flash(app, kind, what):
+    res = Stress(FlashRun(app), window=4).all()
+    assert {"kind": kind, "what": what} in [{k: f[k] for k in ("kind", "what")} for f in res["findings"]], text(res)
+    assert {f["kind"] for f in res["findings"]} == {kind}

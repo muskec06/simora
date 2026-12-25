@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-flash-wear](steps/phase-24/01-flash-wear.md) | done | d540c6f |
 | [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | done | e0060df |
-| [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | pending |  |
+| [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | done | HASH |
 | [04-gate](steps/phase-24/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -91,6 +91,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-24/03 — done (HASH)
+- `simora stress`: finding `wear` (a sector would not last a year at the pace of the normal work) and power cuts at the end of an erase (`Run.cut_at_erase`, FlashKeep.cs `At`):
+  a kept number that is back at its first value is `lost`. Three apps in spikes/flash-save, `python3 checks/stress_kinds.py --flash`.
+- QEMU patch 0021: a slice could end 5 s late when the guest went idle at that moment (found with 2 ms slices). After a power cut FlashWear reads the new log from its start.
+- Next step will use: the full run on this commit (new engine build). Run: `bash scripts/scenarios.sh flash-save`
+
 ### phase-24/02 — done (e0060df)
 - spikes/update: version 1 fetches a new image that is `_v2` (works), `_hangs` (stops before its check) or `_early` (marks itself valid before it). ESP32-C3: power off in
   the download and in the first start, server stops, damaged byte, hang; ESP32 and S3: power off in the download; C6 (esp-emulator, over its Wi-Fi): that and the hang.
@@ -104,11 +110,3 @@ States: pending · partial · done · skipped · deferred
 - spikes/flash-wear on 12 boards: expected life from the layout of Verino's store and of NVS; the twin asks for more.
 - Found: `vr::Settings` (STM32, nRF52, RT1064) erased every area twice in a round. Fixed in Verino: twice the life, half the pause.
 - Next step will use: `power` steps and services http with Verino's examples/ota. Run: `bash scripts/scenarios.sh flash-wear`
-
-### phase-23/04 — done (1141c75)
-- spikes/ble-setup (ESP32-C6, C3, S3 on esp-emulator): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
-- Workbench: vr::ble and vr::net in one app on every ESP32 board (`sdkconfig.net` in the `_ble` builds; the image always fitted). The assistant's tool `phone`
-  (connect, write, disconnect), checks `phone` and `phone_seen` (simora/evals.py), task `setup-by-phone` with its broken twin.
-- On QEMU the network takes any password: such an app needs the C5 or C6 (docs/network.md).
-- Verino ae1e233, 7b1965f: `vr::net::begin(Wifi)` again joins another network. New rows for the gate: `BLE with a network`, `lora-sensor`.
-- Run: `python3 -m simora eval --selftest --tasks setup-by-phone`

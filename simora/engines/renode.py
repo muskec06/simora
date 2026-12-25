@@ -1074,11 +1074,25 @@ class Renode:
         """The process ended, the flash in files: what a new engine takes as `kept`. RAM and every register are gone."""
         if not self._flash:
             raise EngineError("power: this platform has no flash region that Simora knows")
-        self._flash_keep()
-        for name, address, size in self._flash:
-            self.cmd(f"sysbus.flashKeep Save @{path}.{name} {address} {size}")
+        at_erase, self._at_erase = getattr(self, "_at_erase", None), None
+        if at_erase and Path(f"{at_erase}.{self._flash[0][0]}").exists():   # saved at the erase itself
+            for name, _, _ in self._flash:
+                os.replace(f"{at_erase}.{name}", f"{path}.{name}")
+        else:
+            self._flash_keep()
+            for name, address, size in self._flash:
+                self.cmd(f"sysbus.flashKeep Save @{path}.{name} {address} {size}")
         self.close()
         return path
+
+    def arm_erase(self, path: Path, n: int):
+        """The next cut_power gives the flash as it was at the end of the n-th erase from now."""
+        self._flash_keep()
+        self._at_erase = path
+        self.cmd(f"sysbus.flashKeep At {n}")
+        for name, address, size in self._flash:
+            Path(f"{path}.{name}").unlink(missing_ok=True)
+            self.cmd(f"sysbus.flashKeep Region @{path}.{name} {address} {size}")
 
     def hibernate(self, path: Path):
         """S3-02: the emulation to a snapshot file (Renode Save) and the Renode process ended, so a paused

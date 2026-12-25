@@ -893,3 +893,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   a power cut alike. An app that marks itself valid first and hangs then restarts for ever.
 - `partitions_two_ota_large.csv` has no factory slot: the first image sits in ota_0 and the update goes to ota_1.
 - A device that asks again every few seconds after a failed download erases the same sectors each time: the flash wear note finds that too.
+
+## Power cuts at a flash erase, and slices that end late (2026-12-25, phase-24)
+- An erase takes no time on Renode's units, so between two slices the page is always written again. The unit therefore tells flashKeep, which saves the flash at the
+  erase itself; the cut then goes on from that file.
+- QEMU with `-icount sleep=off`: a stop asked for in a vCPU thread needs the main loop. When the guest went idle meanwhile, time jumped to its next deadline, 5 s away
+  (the watchdog's). The stop timer now stays armed 1 us ahead until the VM has stopped (patch 0021).
+- After a power cut the new engine's log can be as long as the old one: "same size" is not "nothing new".

@@ -157,11 +157,12 @@ jobs:
           . scripts/env.sh
           if [ "$RUN" = page ]; then
             pip install -q playwright
-            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints lora > /tmp/first.log 2>&1; rc=$?
+            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints lora phone > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = stress ]; then   # five kinds of app against `simora stress`
             for e in blackpill esp32c3 esp32c5 esp32c6 nrf52840_dk; do (cd spikes/stress && pio run -s -e $e) || exit 1; done > /tmp/build.log 2>&1
+            (cd spikes/flash-save && pio run -s) >> /tmp/build.log 2>&1 || exit 1
             python3 checks/stress_kinds.py > /tmp/first.log 2>&1; rc=$?
             python3 checks/example_stress.py >> /tmp/first.log 2>&1 || rc=1   # and the workbench's examples (docs/example-faults.md)
           elif [ "$RUN" = pins ]; then   # every pin of every board (docs/pins.md)

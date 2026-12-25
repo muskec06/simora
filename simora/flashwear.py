@@ -57,6 +57,9 @@ class FlashWear:
         s = self.sectors.setdefault(address, [0, vt, vt])
         s[0], s[2] = s[0] + 1, vt
 
+    def total(self) -> int:
+        return sum(s[0] for s in self.sectors.values())
+
     def summary(self, now: float) -> dict | None:
         """{"erases", "sectors", "endurance", "worst": {...}}; the worst sector has "life_years" once its pace is known."""
         if not self.sectors:
@@ -66,7 +69,7 @@ class FlashWear:
         if n >= MIN_ERASES and last > first:
             every = max((last - first) / (n - 1), now - last)
             worst.update(every_s=round(every, 3), life_years=float(f"{self.cycles * every / YEAR_S:.3g}"))
-        return {"erases": sum(s[0] for s in self.sectors.values()), "sectors": len(self.sectors), "endurance": self.cycles, "worst": worst}
+        return {"erases": self.total(), "sectors": len(self.sectors), "endurance": self.cycles, "worst": worst}
 
     def note(self, now: float, years: float | None = None) -> str:
         """What to say when the most used sector would not last `years` (the scenario's), or unasked SHORT_YEARS, else ""."""

@@ -64,6 +64,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Tell(uint address, uint size)
         {
             this.Log(LogLevel.Info, "flash erase 0x{0:X8} 0x{1:X}", address, size);
+            if(machine.TryGetByName("sysbus.flashKeep", out IDoubleWordPeripheral keep))   // a power cut is waiting for an erase (FlashKeep.cs)
+            {
+                keep.WriteDoubleWord(0, (uint)size);
+                keep.WriteDoubleWord(4, (uint)address);
+            }
         }
 
         private readonly IMachine machine;

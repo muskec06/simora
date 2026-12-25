@@ -6,14 +6,15 @@ python3 -m simora stress sim/scenario.yaml [--window 4] [--json]
 
 The scenario is an ordinary one that passes: it brings the app to its normal work. In the same run Simora then watches the app,
 and one after the other unplugs every I2C and SPI part and plugs it in again, inverts one bit in each of its answers, leaves it out at power-up and plugs it in later, lets one part of each I2C bus
-hold SDA low until the app clocks it out (boards that Renode runs), and cuts the power at three moments. No expectations have to be written: the app is compared with itself, numbers left out ("TEMP 23.5 C" counts as
+hold SDA low until the app clocks it out (boards that Renode runs), and cuts the power at three moments. An app that erases flash at its start or in its normal work also gets power cuts at the end of an erase. No expectations have to be written: the app is compared with itself, numbers left out ("TEMP 23.5 C" counts as
 "TEMP # C"). Its MQTT messages and an answer of its web server count like printed lines.
 
 | Finding | Meaning | Exit code |
 | --- | --- | --- |
 | crash | a panic, a fault handler or a watchdog spoke, or the app started again by itself | 1 |
 | hang | nothing is printed any more, or (an app that prints nothing) no part is talked to; also when one missing part stops all the rest | 1 |
-| lost | the part is back and lines from before are not, or the app never talks to it again | 1 |
+| lost | the part is back and lines from before are not, or the app never talks to it again; after a power cut: a number that every ordinary cut kept is back at its value of the very first start | 1 |
+| wear | the app erases a flash sector in its normal work so often that the data sheet's cycles are used up within a year | 1 |
 | silent | the part is gone and nobody is told: the app prints on in the same shapes (a stale value), or nothing at all until it is back | 0, a warning |
 
 `stress.json` in the output folder (`.simora/<scenario>-stress`) has every trial and finding with its time. After a crash, a hang or a lost part
@@ -24,4 +25,7 @@ the board is switched off and on, so one finding does not hide the next.
   At power-up only the end counts: the app may wait or restart until the part is there.
 - In the workbench: "Try failures" above the board. For agents: the tool `try_failures`; in an evaluation task the check `stress: pass`.
 - Limits: parts on plain pins and network services stay as they are; what docs/limits.md says about `fault` and `power` holds here.
-- Checked against five kinds of app on QEMU, esp-emulator and Renode: `python3 checks/stress_kinds.py`.
+- Flash: erases are seen on Renode and QEMU, not on esp-emulator. On Renode the cut is exactly at the end of the erase; on QEMU up to 2 ms later, so an app that writes the
+  sector again at once may pass there. A kept value is only noticed when the app prints it at its start. An app that saves rarely erases nothing while it is watched:
+  give a longer `--window`, or the scenario key `flash_years` in a long run.
+- Checked against five kinds of app on QEMU, esp-emulator and Renode, and three that keep a number (spikes/flash-save): `python3 checks/stress_kinds.py`.

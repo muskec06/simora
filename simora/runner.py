@@ -116,9 +116,22 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         for srv in [*self.parts.values(), *self.spi_buses.values()]:
             (srv.server if isinstance(srv, ChildPart) else srv).start_s = self.t0
         self.pin_level = {}
+        self.flash.path = None   # the new engine's log starts again, perhaps as long as the old one
         self.start_engine(kept)
         for pin, (kind, v) in self._outside.items():
             getattr(self.engine, kind)(pin, v)
+
+    def cut_at_erase(self, n: int, within: float) -> bool:
+        """The power goes at the end of the n-th flash erase from now (Renode) or up to 2 ms after it (QEMU); False, and no cut: none came."""
+        before, until, exact = self.flash.total(), self.vt + within, hasattr(self.engine, "arm_erase")
+        if exact:
+            self.engine.arm_erase(self.out / "flash-at-erase", n)
+        while self.flash.total() < before + n:
+            if self.vt >= until:
+                return False
+            self.advance(0.01 if exact else 0.002)
+        self.power_cycle()
+        return True
 
     def _schedule(self, after: int) -> set:
         """Timed drives of the steps after number `after` go to an engine that can take them ahead; their numbers."""

@@ -2,12 +2,14 @@
 """How a firmware takes failing parts and power cuts: `simora stress <scenario.yaml>`.
 
 The scenario's steps bring the app to its normal work. Simora then watches it for a while, and in the same run unplugs every
-I2C and SPI part and plugs it in again, disturbs it, leaves it out at power-up, lets one part of each I2C bus hold SDA low (boards of Renode), and cuts the power at several moments. Nothing has to be known about the
-app: it is compared with itself. A line's shape is the line with its numbers taken out ("TEMP 23.5 C" -> "TEMP # C").
+I2C and SPI part and plugs it in again, disturbs it, leaves it out at power-up, lets one part of each I2C bus hold SDA low (boards of Renode), and cuts the power at several moments,
+also right after a flash sector was erased, where the app erases one (Renode and QEMU). Nothing has to be known about the app: it is compared with itself. A line's shape is the line with its numbers taken out ("TEMP 23.5 C" -> "TEMP # C").
 
   crash     a panic, a fault handler or a watchdog spoke, or the app started again by itself
   hang      the app printed and does not any more, or it no longer talks to any part; one missing part stops the rest
   lost      the part is back and lines the app printed before are not, or it never talks to the part again
+            ... or a number the app keeps over power cuts is back at its value of the very first start
+  wear      the app erases a flash sector in its normal work so often that it is worn out within a year
   silent    a warning: the part is gone and nobody learns about it: the app prints on in the same shapes, or nothing at all
 """
 import json
@@ -22,12 +24,40 @@ from .faults import can_fail, can_hold, fail
 NUMBER = re.compile(r"[-+]?(?:0x[0-9A-Fa-f]+|\d+(?:\.\d+)?)")
 PANIC = re.compile(r"Guru Meditation|panic'ed|abort\(\) was called|assert failed|HardFault|Hard fault|[Tt]ask watchdog|[Ss]tack overflow|"
                    r"Backtrace:|MemManage|BusFault|UsageFault|VR_FATAL|^\[F\]|rst:0x[0-9a-f]+ \((?!POWERON|SPI_FAST)")
-BAD = ("crash", "hang", "lost")
+BAD = ("crash", "hang", "lost", "wear")
 CUTS = 3
 
 
 def shape(line: str) -> str:
     return NUMBER.sub("#", line).strip()
+
+
+def number(text: str) -> float:
+    return float(int(text, 16)) if "x" in text else float(text)
+
+
+def firsts(lines) -> dict:
+    """{shape: the numbers of the first line of that shape}"""
+    out = {}
+    for line in lines:
+        out.setdefault(shape(line), NUMBER.findall(line))
+    return out
+
+
+def forgotten(starts: list, now: dict) -> str:
+    """The first line with a number that every ordinary power cut kept away from its value at the very first start (counted on, or stayed) and that
+    is back there now; "" when there is none. A reading that jumps up and down is no kept number."""
+    first, later = starts[0], starts[1:]
+    for key, numbers in now.items():
+        if key not in first or len(later) < CUTS or not all(key in s for s in later):
+            continue
+        for i, text in enumerate(numbers):
+            a, seen = number(first[key][i]), [number(s[key][i]) for s in later]
+            steps = {(y > x) - (y < x) for x, y in zip([a, *seen], seen)}
+            kept = steps in ({1}, {-1}) or (len(set(seen)) == 1 and seen[0] != a)
+            if kept and number(text) == a:
+                return f"{text} in \"{key}\""
+    return ""
 
 
 class Stress:
@@ -39,6 +69,9 @@ class Stress:
         self.normal = set()    # shapes of the app's normal work
         self.talks = set()     # parts it talks to in its normal work
         self._resets = (None, 0)   # the engine and how often its chip had restarted
+        self.flash = getattr(run, "flash", None)
+        self.starts = [firsts(text for _, text in run.uart)]   # {shape: its first numbers} of the very first start, then of the ordinary power cuts
+        self.erases = {}   # "start" | "work" -> how often the app erases flash then
 
     # --- watching ---
     def watch(self, seconds: float) -> tuple:
@@ -89,10 +122,27 @@ class Stress:
         """The normal work: shapes that come in both halves of the time, so a line that comes once is none."""
         r = self.run
         self.first = shape(r.uart[0][1]) if r.uart else None
+        if self.flash:
+            self.flash.sectors = {}   # what the start erased is no pace
         a, ta = self.watch(self.window)
+        some = self.erased()
         b, tb = self.watch(self.window)
+        self.erases["work"] = self.erased() if 0 < some < self.erased() else 0
         self.normal = {shape(x) for x in a} & {shape(x) for x in b}
         self.talks = {n for n in ta if ta[n] and tb[n]}
+
+    def erased(self) -> int:
+        return self.flash.total() if self.flash else 0
+
+    def wear(self):
+        def go(what):
+            for _ in range(5):   # until a sector was erased often enough to know its pace
+                if "life_years" in self.flash.summary(self.run.vt)["worst"]:
+                    break
+                self.watch(self.window)
+            if note := self.flash.note(self.run.vt, years=1):
+                self.find("wear", what, note)
+        self.trial("flash wear", go)
 
     def judge(self, what: str, lines: list, answered: dict, restarted_ok: bool = False, gone: str = "", quiet_ok: bool = False) -> str | None:
         """crash or hang in what was just seen; gone: the part on trial, quiet_ok: it cannot answer now."""
@@ -143,7 +193,7 @@ class Stress:
         go(what)
         found = self.findings[n:]
         self.trials.append({"what": what, "result": found[0]["kind"] if found else "ok", **({"text": found[0]["text"]} if found else {})})
-        if any(f["kind"] in BAD for f in found):
+        if any(f["kind"] in BAD and f["kind"] != "wear" for f in found):
             self.restart()
 
     def unplug(self, part: str):
@@ -204,12 +254,30 @@ class Stress:
         def go(what):
             self.run.advance(self.window * (0.13 + 0.37 * n) % self.window)   # not always at the same point of the app's loop
             self.run.power_cycle()
-            lines, answered = self.watch(self.settle)
-            if self.judge(what, lines, answered, restarted_ok=True):
-                return
+            before = self.erased()
+            self.starts.append(firsts(self.after_cut(what)))
+            self.erases["start"] = max(self.erases.get("start", 0), self.erased() - before)
+        self.trial(f"power cut {n + 1}", go)
+
+    def after_cut(self, what: str) -> list:
+        lines, answered = self.watch(self.settle)
+        if not self.judge(what, lines, answered, restarted_ok=True):
             after, answered = self.watch(self.window)
             self.judge(what, after, answered) or self.back(what, after, answered)
-        self.trial(f"power cut {n + 1}", go)
+        return lines
+
+    def cut_erase(self, place: str, n: int):
+        """The power goes at the end of the n-th erase: what the app keeps must be the old or the new, not what the first start had."""
+        def go(what):
+            if place == "start":
+                self.run.power_cycle()
+            if not self.run.cut_at_erase(n, self.settle if place == "start" else 3 * self.window):
+                return
+            found = len(self.findings)
+            now = firsts(self.after_cut(what))
+            if len(self.findings) == found and (gone := forgotten(self.starts, now)):
+                self.find("lost", what, f"what the app keeps is gone, as at the very first start: {gone}")
+        self.trial(f"power cut at a flash erase, {place} {n}", go)
 
     def parts(self) -> list:
         return [p["name"] for p in self.run.board.get("parts", []) if can_fail(p)]
@@ -222,6 +290,8 @@ class Stress:
 
     def all(self) -> dict:
         self.learn()
+        if self.erases["work"]:
+            self.wear()
         for part in self.parts():
             self.unplug(part)
             self.disturb(part)
@@ -230,6 +300,9 @@ class Stress:
             self.hold(part, bus)
         for n in range(CUTS):
             self.cut(n)
+        for place in ("start", "work"):
+            for n in range(min(CUTS, self.erases.get(place, 0))):
+                self.cut_erase(place, n + 1)
         return self.result()
 
     def result(self) -> dict:

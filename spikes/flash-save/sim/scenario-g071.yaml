@@ -1,0 +1,14 @@
+# Phase 24/03: the number of starts is kept over a power cut. Build first: pio run -e nucleo_g071rb
+board:
+  name: nucleo_g071rb-flash-save
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+  systick_hz: 64000000
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'BOOT 0', within: 3s}
+  - expect: {uart: 'WORK 2', within: 4s}
+  - power: cycle
+  - expect: {uart: 'BOOT 1', within: 3s}

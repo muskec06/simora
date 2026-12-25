@@ -1,0 +1,12 @@
+# Phase 24/03: twin: asks for two starts more than there were; must fail at step 4. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-flash-save
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'BOOT 0', within: 3s}
+  - expect: {uart: 'WORK 2', within: 4s}
+  - power: cycle
+  - expect: {uart: 'BOOT 2', within: 3s}
