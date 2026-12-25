@@ -901,3 +901,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (the watchdog's). The stop timer now stays armed 1 us ahead until the VM has stopped (patch 0021).
 - After a power cut the new engine's log can be as long as the old one: "same size" is not "nothing new".
 - `spikes/*/sdkconfig.*` is ignored by git: a settings file of our own needs its line in .gitignore, or the spike builds only on the machine that made it.
+
+## Console and flash size (2026-12-25, phase-25)
+- QEMU's `-chardev file` takes an `input-path`: a FIFO that Simora keeps open for reading and writing is a console that never ends. The output stays an ordinary file.
+- ESP-IDF stops in an endless restart when the flash is smaller than the image header says; the hint showed only the last line of the boot.

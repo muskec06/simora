@@ -1,0 +1,17 @@
+# Phase 25/01: a command is typed, its number doubled, and kept over a power cut. Build first: pio run -e nucleo_g071rb
+board:
+  name: nucleo_g071rb-console
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+  systick_hz: 64000000
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'KEPT nothing', within: 3s}
+  - send: {serial: "hello\n"}
+  - expect: {uart: 'what is hello\?', within: 1s}
+  - send: {serial: "keep 21\n"}
+  - expect: {uart: 'KEEP 21, twice 42', within: 1s}
+  - power: cycle
+  - expect: {uart: 'KEPT 21', within: 3s}

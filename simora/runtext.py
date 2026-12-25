@@ -90,6 +90,8 @@ def _describe(st: dict) -> str:
         if "can" in st["send"]:
             c = st["send"]["can"]
             return f"send can {c['id']:x} " + " ".join(f"{b:02x}" for b in c.get("data", []))
+        if "serial" in st["send"]:
+            return f"typed {st['send']['serial'].strip()!r}"
         if "ble" in st["send"]:
             return f"send ble {st['send']['ble']['data']!r}"
         if "lora" in st["send"]:

@@ -1070,6 +1070,11 @@ class Renode:
             out.append(pin)
         return " ".join(out)
 
+    def type(self, data: bytes):
+        """To the console UART, as from a serial monitor."""
+        for b in data:
+            self.cmd(f"sysbus.{self._pinned.get(self.uart_name, self.uart_name)} WriteChar {b}")
+
     def cut_power(self, path: Path) -> Path:
         """The process ended, the flash in files: what a new engine takes as `kept`. RAM and every register are gone."""
         if not self._flash:

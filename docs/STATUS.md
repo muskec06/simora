@@ -34,7 +34,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 22 | Radio and the SPI clock mode | done |
 | 23 | How fast: CPU speed and bus clocks | done |
 | 24 | Updates and flash life | active |
-| 25 | A whole firmware with real signals | planned |
+| 25 | A whole firmware with real signals | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 24 — Updates and flash life
@@ -50,7 +50,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | pending |  |
+| [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | HASH |
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | pending |  |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | pending |  |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
@@ -93,6 +93,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-25/01 — done (HASH)
+- `flash_size` (simora/engines/qemu.py): the flash is as large as the image header asks for, up to 16 MB, on QEMU and esp-emulator.
+- Step `send: {serial: "text\n"}`: `type(bytes)` of every engine, to the console UART.
+- spikes/console on ESP32-S3, C6 (partition above 8 MB) and STM32G0. Run: `bash scripts/scenarios.sh console`
+- Next step will use: a spike of our own with a sampling and a computing task; `board: {icount: n}`.
+
 ### phase-24/03 — done (cc50adb)
 - `simora stress`: finding `wear` (a sector would not last a year at the pace of the normal work) and power cuts at the end of an erase (`Run.cut_at_erase`, FlashKeep.cs `At`):
   a kept number that is back at its first value is `lost`. Three apps in spikes/flash-save, `python3 checks/stress_kinds.py --flash`.
@@ -105,10 +111,3 @@ States: pending · partial · done · skipped · deferred
 - HTTP routes of a scenario fail: `cut_at`, `flip`, `times` (simora/services/http.py).
 - The hint speaks of flash wear unasked from six erases of a sector on (an update erases its state sector three times).
 - Next step will use: `FlashWear` in simora/stress.py, power cuts at the time of an erase. Run: `bash scripts/scenarios.sh update`
-
-### phase-24/01 — done (d540c6f)
-- simora/flashwear.py (`FlashWear.poll/summary/note`): sector erases from renode.log and qemu.log; life = data sheet cycles x time between erases. Report `flash_wear`,
-  scenario key `flash_years` (fails the run), hint, workbench note, JUnit case. Simora's flash units log each erase; FlashTell.cs for Renode's F4 and H7 units.
-- spikes/flash-wear on 12 boards: expected life from the layout of Verino's store and of NVS; the twin asks for more.
-- Found: `vr::Settings` (STM32, nRF52, RT1064) erased every area twice in a round. Fixed in Verino: twice the life, half the pause.
-- Next step will use: `power` steps and services http with Verino's examples/ota. Run: `bash scripts/scenarios.sh flash-wear`

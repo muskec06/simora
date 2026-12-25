@@ -32,6 +32,9 @@ result looks wrong; not at session start.
   the ESP32, S3 and C3 (QEMU; `icount: 3` gives 125), 160 on the C6 (esp-emulator), and on Renode the chip's own speed in DMIPS but at most 100 (`mips:` changes it): STM32C0
   45, G0 60, F103 90, nRF52840 80. Delays and peripherals keep their time; code and interrupts are up to 8 times slower than the chip on the ESP32. Do not judge from a run how
   fast a computation is on the chip.
+- Flash size (ESP32 family): what the bootloader's image header asks for, at least the usual board's (4 or 8 MB), at most 16 MB. That the board really has it is not checked.
+- Typing on the console (`send: {serial: "text\n"}`): UART0 of the ESP chips, the board's `uart` on Renode. Tried on ESP32-S3, C6 and STM32G0. The bytes arrive at once, not at the baud
+  rate; a firmware whose console is the USB serial unit does not hear them.
 - Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external
   parts (W25Q, EEPROM). The life is the data sheet's cycles times the time between erases in this run, so the run must be longer than two rounds through the
   store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.

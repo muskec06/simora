@@ -298,7 +298,7 @@ class EspEmu:
                         .stdout.strip().splitlines() or ["esp-emu"])[-1].strip()
         command = [exe, "--config", str(settings), "--chip", board["machine"], "--firmware", str(image), "--save-state",
                    "--console", "uart0", "--gdb", str(gdb), "--gdb-halt", "--cosim-tcp", f"127.0.0.1:{port}"] + self._part_args(out, control)
-        pipes = dict(stdin=subprocess.DEVNULL, stdout=self._raw, stderr=self.log, cwd=out)
+        pipes = dict(stdin=subprocess.PIPE, stdout=self._raw, stderr=self.log, cwd=out)
         if ble:   # its controller is services/ble.py; the firmware's calls to the chip's are found by their names
             command += ["--elf", str(firmware), "--no-panic-intercept", "--ble-hci", f"tcp:127.0.0.1:{ble.port}"]
         self._net, self._wall, self._paced = None, time.monotonic(), bool(ble) or board.get("network") == "user"
@@ -562,6 +562,11 @@ class EspEmu:
         if own and not t.get(12):       # not SPI_TRANS_CS_KEEP_ACTIVE
             link.tell(f"C GPIO{own[0]} 1", ns)
         return got[len(head):len(head) + n]
+
+    def type(self, data: bytes):
+        """To the console UART, as from a serial monitor."""
+        self.proc.stdin.write(data)
+        self.proc.stdin.flush()
 
     def _serve_uart(self):
         """The chip stands still: the service takes what it sent, and what the service has said goes in."""

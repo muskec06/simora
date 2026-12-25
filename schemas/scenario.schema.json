@@ -520,6 +520,12 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "serial": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "typed on the console UART as in a serial monitor; most programs wait for the \\n at the end"
+            },
             "mqtt": {
               "type": "object",
               "additionalProperties": false,

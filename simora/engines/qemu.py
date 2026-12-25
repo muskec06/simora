@@ -77,6 +77,19 @@ CHIP_OFFSETS = {"esp32": ESP32_OFFSETS,
                 "esp32c5": (("bootloader.bin", 0x2000), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000)),   # esp-emu
                 "esp32c6": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))}   # esp-emu
 FLASH_SIZE = {"esp32": "4MB", "esp32s3": "8MB", "esp32c3": "4MB", "esp32c5": "4MB", "esp32c6": "8MB"}   # as PlatformIO's board files say: esp-emu saves that much
+HEADER_MB = {0: 1, 1: 2, 2: 4, 3: 8, 4: 16}   # byte 3 of an image, high nibble (ESP-IDF, "App Image Format"); QEMU has no larger chip
+
+
+def flash_size(build_dir: Path, chip: str) -> str:
+    """The flash the firmware was built for, at least the usual board's. ESP-IDF refuses to start on a smaller one."""
+    mb = int(FLASH_SIZE[chip][:-2])
+    with open(build_dir / "bootloader.bin", "rb") as f:
+        head = f.read(4)
+    if len(head) == 4 and head[0] == 0xE9:
+        if head[3] >> 4 not in HEADER_MB:
+            raise EngineError("the firmware is built for more than 16 MB of flash: Simora's boards have at most that")
+        mb = max(mb, HEADER_MB[head[3] >> 4])
+    return f"{mb}MB"
 
 
 def default_exe() -> str:
@@ -126,7 +139,7 @@ def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
             offset = app_offset((build_dir / "partitions.bin").read_bytes())
         parts += [hex(offset), str(f)]
     image = out / "flash.bin"
-    r = subprocess.run(esptool() + ["--chip", chip, "merge_bin", "--fill-flash-size", FLASH_SIZE[chip],
+    r = subprocess.run(esptool() + ["--chip", chip, "merge_bin", "--fill-flash-size", flash_size(build_dir, chip),
                                     "-o", str(image)] + parts, capture_output=True, text=True)
     if r.returncode:
         raise EngineError("esptool merge_bin failed: " + (r.stderr or r.stdout).strip()[-300:])
@@ -151,8 +164,12 @@ class Qemu:
             gl.bind(("127.0.0.1", 0))
             gl.listen(1)
             gl.settimeout(30)
+        self._mon_dir = tempfile.mkdtemp(prefix="tz")   # unix socket paths are limited to ~107 bytes
+        typed = Path(self._mon_dir) / "console"          # what a person types: QEMU reads it as UART0's input
+        os.mkfifo(typed)
+        self._typed = os.open(typed, os.O_RDWR | os.O_NONBLOCK)   # open for both, so that it never ends
         args = [exe, "-nographic", "-machine", board.get("machine", "esp32"), "-S",
-                "-drive", f"file={image},if=mtd,format=raw", "-serial", f"file:{uart_path}",
+                "-drive", f"file={image},if=mtd,format=raw", "-chardev", f"file,id=simora-console,path={str(uart_path).replace(',', ',,')},input-path={typed}", "-serial", "chardev:simora-console",
                 "-monitor", "none",
                 "-chardev", f"socket,id=simora-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
         # UART n is QEMU's (n+1)th -serial; UART0 stays the console. UART1: the BLE controller (services/ble.py)
@@ -212,7 +229,6 @@ class Qemu:
             srv = parts[p["name"]]
             args += ["-chardev", f"socket,id=simora-i2c{bus}-{p['address']:02x},host=127.0.0.1,"
                                  f"port={srv.port},nodelay=on"]
-        self._mon_dir = tempfile.mkdtemp(prefix="tz")   # unix socket paths are limited to ~107 bytes
         self.monitor_path = Path(self._mon_dir) / "mon.sock"
         args[args.index("-monitor") + 1] = f"unix:{self.monitor_path},server=on,wait=off"
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
@@ -263,6 +279,10 @@ class Qemu:
         self.analog_events = []   # (pin, volts, at_s) put on ADC inputs (simora/probe.py)
         self.clock = 0.0   # QEMU's own virtual time at the last stop (timed inputs must land after it)
         self.max_overshoot_s = 0.0
+
+    def type(self, data: bytes):
+        """To the console UART, as from a serial monitor."""
+        os.write(self._typed, data)
 
     def setup_faults(self) -> list:
         """What the last bus transfers found on no pin (patch 0012): [("i2c0", "SCL"), ...], one per bus."""
@@ -536,4 +556,7 @@ class Qemu:
             self.proc.kill()
             self.proc.wait(timeout=10)
             self.log.close()
+            if self._typed is not None:
+                os.close(self._typed)
+                self._typed = None
             shutil.rmtree(self._mon_dir, ignore_errors=True)

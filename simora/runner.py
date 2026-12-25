@@ -353,7 +353,9 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     raise EngineError("send ble: no phone connected and ready, or no such characteristic")
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             elif "send" in st and "can" not in st["send"]:
-                if "lora" in st["send"]:
+                if "serial" in st["send"]:
+                    self.engine.type(st["send"]["serial"].encode())
+                elif "lora" in st["send"]:
                     self.services["lora"].send(st["send"]["lora"])
                 elif "mqtt" in st["send"]:
                     m = st["send"]["mqtt"]
