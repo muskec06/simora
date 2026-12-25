@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-22/05-gate](steps/phase-22/05-gate.md)
-**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-25-phase-21-phase-end.md
+**Next step:** [phase-23/04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) (partial)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-25-phase-22-phase-end.md
 
 ## Phases
 
@@ -31,19 +31,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 19 | Long runs and cold starts | done |
 | 20 | The same failures on the ESP32 family | done |
 | 21 | Precise inputs, storage, battery, one more chip | done |
-| 22 | Radio and the SPI clock mode | active |
+| 22 | Radio and the SPI clock mode | done |
 | 23 | How fast: CPU speed and bus clocks | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 22 — Radio and the SPI clock mode
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-wifi-and-ble](steps/phase-22/01-wifi-and-ble.md) | done | acac50c |
-| [02-real-radio-on-esp32-c3-s3](steps/phase-22/02-real-radio-on-esp32-c3-s3.md) | done | acac50c |
-| [03-spi-mode](steps/phase-22/03-spi-mode.md) | done | acac50c |
-| [04-lora](steps/phase-22/04-lora.md) | done | f6cb033 |
-| [05-gate](steps/phase-22/05-gate.md) | pending |  |
 
 ## Phase 23 — How fast: CPU speed and bus clocks
 
@@ -63,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 21).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 22).
 
 States: pending · partial · done · skipped · deferred
 
@@ -94,6 +84,7 @@ States: pending · partial · done · skipped · deferred
 ### phase-23/04 — partial (3710afd)
 - What exists: spikes/ble-setup (ESP32-C6, C3, S3): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
 - Verino ae1e233: `vr::net::begin(Wifi)` again joins another network (it said `Err::Busy`, so a typing error needed a restart).
+- Open: a full run on this commit is started, look at its result first (23/05 needs it green). `lora-sensor` is not in checks/task_matrix.py yet.
 - Left: both in one workbench app (flash size, appsession.py), an evaluation task. Run: `bash scripts/scenarios.sh ble-setup`
 
 ### phase-23/01, 02 and 03 — done (eea9458)

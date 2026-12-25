@@ -1,4 +1,16 @@
-# Phase 22 — handoff notes
+# Phase 22 — Radio and the SPI clock mode
+
+Full run 51751350777 on 5e68e87: green, 775 pairs. Report: docs/reports/2026-12-25-phase-22-phase-end.md
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-wifi-and-ble](../steps/phase-22/01-wifi-and-ble.md) | done | acac50c |
+| [02-real-radio-on-esp32-c3-s3](../steps/phase-22/02-real-radio-on-esp32-c3-s3.md) | done | acac50c |
+| [03-spi-mode](../steps/phase-22/03-spi-mode.md) | done | acac50c |
+| [04-lora](../steps/phase-22/04-lora.md) | done | f6cb033 |
+| [05-gate](../steps/phase-22/05-gate.md) | done | 5e68e87 |
+
+## Handoff notes
 
 ### phase-22/01, 02, 03 and phase-21/04 — done (acac50c)
 - 21/04: full run 51728187359, 724 of 725 pairs; the one failure (gpio-sonar, ESP32-S3) passed 196 of 196 here. checks/verino_examples.py prints what a failed step saw.
