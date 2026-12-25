@@ -1,0 +1,20 @@
+# at step 5: the password is wrong, the device does not come online
+# Phase 23/04: a phone gives the device its Wi-Fi network over Bluetooth LE, first with a wrong password. The chip's own radio, on esp-emulator.
+# Build first: pio run -e esp32s3
+board:
+  name: esp32s3-ble-setup
+  engine: esp-emu
+  machine: esp32s3
+  network: user
+  wifi: {ssid: simora, password: simora-pass}
+services:
+  ble: {}
+  mqtt: {}
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 40s
+steps:
+  - expect: {ble: {advertising: '^verino-setup$'}, within: 8s}
+  - ble: connect
+  - expect: {ble: {ready: true}, within: 2s}
+  - send: {ble: {data: "wifi simora wrong-pass\n"}}
+  - expect: {ble: {notify: '^online '}, within: 12s}

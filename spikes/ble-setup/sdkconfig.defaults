@@ -1,0 +1,7 @@
+# BLE with ESP-IDF's NimBLE host on the chip's controller (BLE only, no Classic Bluetooth)
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y
+# 1 ms tick, as Arduino-ESP32: vr::delay_ms(n) then waits n .. n+1 ms (100 Hz: n .. n+10 ms)
+CONFIG_FREERTOS_HZ=1000
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y

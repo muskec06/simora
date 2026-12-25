@@ -1,0 +1,22 @@
+# Phase 23/04: a phone gives the device its Wi-Fi network over Bluetooth LE, first with a wrong password. The chip's own radio, on esp-emulator.
+# Build first: pio run -e esp32c3
+board:
+  name: esp32c3-ble-setup
+  engine: esp-emu
+  machine: esp32c3
+  network: user
+  wifi: {ssid: simora, password: simora-pass}
+services:
+  ble: {}
+  mqtt: {}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 40s
+steps:
+  - expect: {ble: {advertising: '^verino-setup$'}, within: 8s}
+  - ble: connect
+  - expect: {ble: {ready: true}, within: 2s}
+  - send: {ble: {data: "wifi simora wrong-pass\n"}}
+  - expect: {ble: {notify: '^failed\n$'}, within: 12s}
+  - send: {ble: {data: "wifi simora simora-pass\n"}}
+  - expect: {ble: {notify: '^online \d+\.\d+\.\d+\.\d+\n$'}, within: 12s}
+  - expect: {mqtt: {topic: verino/setup, payload: '^hello$'}, within: 3s, new: false}   # may come in the slice of the notification

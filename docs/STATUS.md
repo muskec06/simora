@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-cpu-speed](steps/phase-23/01-cpu-speed.md) | done | eea9458 |
 | [02-spi-clock-rate](steps/phase-23/02-spi-clock-rate.md) | done | eea9458 |
 | [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | eea9458 |
-| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | pending |  |
+| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | partial | HASH |
 | [05-gate](steps/phase-23/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -91,6 +91,11 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-23/04 — partial (HASH)
+- What exists: spikes/ble-setup (ESP32-C6, C3, S3): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
+- Verino ae1e233: `vr::net::begin(Wifi)` again joins another network (it said `Err::Busy`, so a typing error needed a restart).
+- Left: both in one workbench app (flash size, appsession.py), an evaluation task. Run: `bash scripts/scenarios.sh ble-setup`
+
 ### phase-23/01, 02 and 03 — done (eea9458)
 - 01: `cpu_mips` (simora/stm32gen.py), `board: {mips: n}`: STM32C0 45, G0 60, F103 90, nRF52840 80, the rest 100; measured with a counted loop.
 - 02: engines tell the SPI rate ("M <mode> <Hz>", QEMU patch 0019, `spi_rate`), models have `max_hz`; too fast: every bit late. spikes/spi-mode `*-rate`.
@@ -104,10 +109,3 @@ States: pending · partial · done · skipped · deferred
 - spikes/lora (15 boards with twins, plus an unplugged radio), workbench part with a packet field, task lora-sensor.
 - Fixed: a part with two wired lines lost the second one's change (`_drive_lines`, tests/test_lines.py).
 - checks/two_engines.py `--read LOG` goes on where an earlier run stopped. Run: `bash scripts/scenarios.sh lora`
-
-### phase-22/01, 02, 03 and phase-21/04 — done (acac50c)
-- 21/04: full run 51728187359, 724 of 725 pairs; the one failure (gpio-sonar, ESP32-S3) passed 196 of 196 here. checks/verino_examples.py prints what a failed step saw.
-- 01, 02: the ESP32 family's own Wi-Fi and BLE on esp-emulator (`engine: esp-emu`, `wifi: {ssid, password}`, simora/engines/netns.py), docs/network.md; workbench
-  on the C5 and C6. checks/two_engines.py: the same spikes on QEMU and esp-emulator, docs/two-engines.md.
-- 03: engines tell the SPI mode (`M <0..3>`), models have `SPI_MODES`, a wrong mode makes every bit late (simora/bridge.py); QEMU patch 0017; spikes/spi-mode.
-- Next step will use: the SX1262 data sheet (Semtech DS.SX1261-2), models/w5500.py as the pattern of a part with a service. Run: `bash scripts/scenarios.sh spi-mode`
