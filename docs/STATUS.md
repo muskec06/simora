@@ -34,6 +34,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 22 | Radio and the SPI clock mode | done |
 | 23 | How fast: CPU speed and bus clocks | done |
 | 24 | Updates and flash life | active |
+| 25 | A whole firmware with real signals | planned |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 24 — Updates and flash life
@@ -44,6 +45,17 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | done | e0060df |
 | [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | done | cc50adb |
 | [04-gate](steps/phase-24/04-gate.md) | pending |  |
+
+## Phase 25 — A whole firmware with real signals
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | pending |  |
+| [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | pending |  |
+| [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | pending |  |
+| [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
+| [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
+| [06-gate](steps/phase-25/06-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
