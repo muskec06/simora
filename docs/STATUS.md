@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | HASH |
+| [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | 9e44e1a |
 | [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | pending |  |
 | [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | pending |  |
 | [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | pending |  |
@@ -95,7 +95,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-26/01 — done (HASH)
+### phase-26/01 — done (9e44e1a)
 - simora/livefeed.py `LiveSession.feed(part, signal, input, pin)`; message `signal` (docs/live-protocol.md), assistant and MCP tool `follow_signal`; page: the "∿" button
   beside a slider (web/page/js/follow.js): tone, noise, a CSV recording. The check of a scenario refuses the same things. Meter and capture show the signal.
 - A client's recording comes as text; a file name is refused, it would read the server's files.
