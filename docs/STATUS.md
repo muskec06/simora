@@ -39,7 +39,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-precision-inputs](steps/phase-21/01-precision-inputs.md) | done | c454ef5 |
 | [02-flash-and-battery](steps/phase-21/02-flash-and-battery.md) | done | c454ef5 |
-| [03-esp32c5](steps/phase-21/03-esp32c5.md) | done | HASH |
+| [03-esp32c5](steps/phase-21/03-esp32c5.md) | done | 8be9758 |
 | [04-gate](steps/phase-21/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
@@ -78,7 +78,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-21/03 and phase-20/04 — done (HASH)
+### phase-21/03 and phase-20/04 — done (8be9758)
 - 20/04: full run 51716412569 green at the first attempt, 696 pairs. 21/03: ESP32-C5 on esp-emulator (`GPIOS`, `ADC1` in simora/engines/espemu.py), board
   `esp32c5` in the workbench, spikes with twins, 35 drivers with their part failing.
 - CAN on the C5 and C6 (`services.can` + `board: {buses: {can0: {tx, rx}}}`; `CanOut`, `_serve_can` in espemu.py); Verino's can example has both boards.

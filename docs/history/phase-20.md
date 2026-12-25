@@ -5,7 +5,7 @@
 | [01-driver-faults](../steps/phase-20/01-driver-faults.md) | done | 753276a |
 | [02-clock-wrap](../steps/phase-20/02-clock-wrap.md) | done | 753276a |
 | [03-random-ram](../steps/phase-20/03-random-ram.md) | done | 753276a |
-| [04-gate](../steps/phase-20/04-gate.md) | done | HASH |
+| [04-gate](../steps/phase-20/04-gate.md) | done | 8be9758 |
 
 Actions run 51716412569 (264a4f8). Report: ../reports/2026-12-25-phase-20-phase-end.md
 
