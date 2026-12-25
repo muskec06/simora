@@ -8,6 +8,8 @@ result looks wrong; not at session start.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
 - ADC streams on the ESP32 family: a DMA frame carries the levels at its end, so all its samples are alike; the ESP32's (I2S0) gives ADC1 only,
   and the order of the two samples in a word is not modelled. I2S for audio is not modelled.
+- Sleep on the C5 and C6 (esp-emulator 1.6.0): the C5's light sleep ends in a watchdog reset (the workbench refuses it); a pin does not end the C6's
+  deep sleep, the timer does.
 - ESP32-C5 and C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
   up to 1 ms late; services on UART1 only; no radio, network only through a W5500; with several parts on one SPI

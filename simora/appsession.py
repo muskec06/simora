@@ -222,6 +222,8 @@ def check_engine(board_id: str, files: dict, wiring: dict):
         raise ValueError(f"{label}: {'there is no Wi-Fi' if nrf or imxrt else 'Wi-Fi is not simulated'} on this board; add a W5500 or use an ESP32, S3 or C3 board")
     if nrf or imxrt:
         return
+    if board_id == "esp32c5" and "vr::sleep::light" in app:
+        raise ValueError(f"{label}: light sleep is not simulated on this board (its emulator restarts the chip); deep sleep is, or use an ESP32-C6")
     if why := refused_parts(board_id, wiring):
         raise ValueError(why)
 
