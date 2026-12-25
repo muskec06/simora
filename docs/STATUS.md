@@ -49,9 +49,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-cpu-speed](steps/phase-23/01-cpu-speed.md) | done | HASH |
-| [02-spi-clock-rate](steps/phase-23/02-spi-clock-rate.md) | done | HASH |
-| [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | HASH |
+| [01-cpu-speed](steps/phase-23/01-cpu-speed.md) | done | eea9458 |
+| [02-spi-clock-rate](steps/phase-23/02-spi-clock-rate.md) | done | eea9458 |
+| [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | eea9458 |
 | [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | pending |  |
 | [05-gate](steps/phase-23/05-gate.md) | pending |  |
 
@@ -91,7 +91,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-23/01, 02 and 03 — done (HASH)
+### phase-23/01, 02 and 03 — done (eea9458)
 - 01: `cpu_mips` (simora/stm32gen.py), `board: {mips: n}`: STM32C0 45, G0 60, F103 90, nRF52840 80, the rest 100; measured with a counted loop.
 - 02: engines tell the SPI rate ("M <mode> <Hz>", QEMU patch 0019, `spi_rate`), models have `max_hz`; too fast: every bit late. spikes/spi-mode `*-rate`.
 - 03: the I2C rate goes with the address ("S <Hz>", patch 0020, `i2c_rate`); too fast: no acknowledge. spikes/i2c-clock on 11 boards.
