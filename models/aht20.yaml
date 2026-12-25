@@ -6,7 +6,7 @@ fidelity:
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["the measurement's self-heating", "the 40 ms power-up wait"]
 bus:
-  i2c: {addresses: [0x38]}
+  i2c: {max_hz: 400000, addresses: [0x38]}
 inputs:
   temperature_c: {unit: C, range: [-40, 85]}
   humidity_pct: {unit: "%", range: [0, 100]}

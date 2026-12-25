@@ -8,7 +8,7 @@ fidelity:
   timing: "a result is ready 30 ms after start (a model choice near the driver's default 33 ms budget); immediately on lenient boards"
   not_modelled: ["this is a behavioural model of the driver's register use, not of the chip: it tests the driver flow and the range path, not the correctness of ST's tuning, calibration or timing-budget arithmetic", "signal rate, sigma and range status", "SPAD selection and calibration results", "the timing budget the driver programs", "the GPIO1 interrupt pin", "address change", "noise and target reflectance"]
 bus:
-  i2c: {addresses: [0x29], auto_increment: true}
+  i2c: {max_hz: 400000, addresses: [0x29], auto_increment: true}
 registers:
   - {addr: 0x00, name: sysrange_start, access: rw}            # bit 0 start/busy, bit 1 back-to-back
   - {addr: 0x0B, name: system_interrupt_clear, access: rw}

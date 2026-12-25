@@ -6,7 +6,7 @@ fidelity:
   timing: "one sample per STATUS read or time slice"
   not_modelled: ["output data rate", "interrupts", "FIFO", "embedded functions and sensor hub", "filters and offsets", "temperature output", "OIS"]
 bus:
-  i2c: {addresses: [0x6A, 0x6B], auto_increment: true}
+  i2c: {max_hz: 1000000, addresses: [0x6A, 0x6B], auto_increment: true}
 registers:
   - {addr: 0x0F, name: who_am_i, reset: 0x6C, access: ro}
   - {addr: 0x10, name: ctrl1_xl, access: rw}                 # ODR_XL 7:4, FS_XL 3:2 (0: 2 g, 1: 16 g, 2: 4 g, 3: 8 g)

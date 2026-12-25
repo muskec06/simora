@@ -1,0 +1,16 @@
+# Phase 23/02: a part answers only up to the SPI clock of its data sheet (MAX31865: 5 MHz). Build first: pio run -e nucleo_g474re
+board:
+  name: nucleo-g474re-spi-mode
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+  parts:
+  - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+  - {name: rtd, model: max31865, bus: spi1, cs: PB0}
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH 16 MHz ok', within: 2s}
+  - expect: {uart: 'RTD 16 MHz bad', within: 2s}

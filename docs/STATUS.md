@@ -32,6 +32,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 20 | The same failures on the ESP32 family | done |
 | 21 | Precise inputs, storage, battery, one more chip | done |
 | 22 | Radio and the SPI clock mode | active |
+| 23 | How fast: CPU speed and bus clocks | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 22 — Radio and the SPI clock mode
@@ -43,6 +44,16 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03-spi-mode](steps/phase-22/03-spi-mode.md) | done | acac50c |
 | [04-lora](steps/phase-22/04-lora.md) | done | f6cb033 |
 | [05-gate](steps/phase-22/05-gate.md) | pending |  |
+
+## Phase 23 — How fast: CPU speed and bus clocks
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-cpu-speed](steps/phase-23/01-cpu-speed.md) | done | HASH |
+| [02-spi-clock-rate](steps/phase-23/02-spi-clock-rate.md) | done | HASH |
+| [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | HASH |
+| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | pending |  |
+| [05-gate](steps/phase-23/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -80,6 +91,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-23/01, 02 and 03 — done (HASH)
+- 01: `cpu_mips` (simora/stm32gen.py), `board: {mips: n}`: STM32C0 45, G0 60, F103 90, nRF52840 80, the rest 100; measured with a counted loop.
+- 02: engines tell the SPI rate ("M <mode> <Hz>", QEMU patch 0019, `spi_rate`), models have `max_hz`; too fast: every bit late. spikes/spi-mode `*-rate`.
+- 03: the I2C rate goes with the address ("S <Hz>", patch 0020, `i2c_rate`); too fast: no acknowledge. spikes/i2c-clock on 11 boards.
+- `Run.clock_notes()`: hint, workbench events (`note`), the assistant's `clock_notes`; report `spi_clock`, `i2c_clock`.
+- Verino b2f6369 `vr::I2c::limit` (0033); verino-drivers f212af4: PCF8574, LCD and SCD4x at 100 kHz. Run: `bash scripts/scenarios.sh i2c-clock spi-mode`
+
 ### phase-22/04 — done (f6cb033)
 - What exists: `plan_line` (simora/model.py): a line changes at its time on every engine (" L <pin> <level>+<ns>", QEMU patch 0018, SocketSPI.cs, SocketI2C.cs, espemu.py).
 - models/sx1262, simora/services/lora.py (`services.lora`, steps `send: {lora}`, `expect: {lora}`), docs/network.md "LoRa"; driver `sx1262` in verino-drivers a1df8d5.
@@ -93,10 +111,3 @@ States: pending · partial · done · skipped · deferred
   on the C5 and C6. checks/two_engines.py: the same spikes on QEMU and esp-emulator, docs/two-engines.md.
 - 03: engines tell the SPI mode (`M <0..3>`), models have `SPI_MODES`, a wrong mode makes every bit late (simora/bridge.py); QEMU patch 0017; spikes/spi-mode.
 - Next step will use: the SX1262 data sheet (Semtech DS.SX1261-2), models/w5500.py as the pattern of a part with a service. Run: `bash scripts/scenarios.sh spi-mode`
-
-### phase-21/03 and phase-20/04 — done (8be9758)
-- 20/04: full run 51716412569 green at the first attempt, 696 pairs. 21/03: ESP32-C5 on esp-emulator (`GPIOS`, `ADC1` in simora/engines/espemu.py), board
-  `esp32c5` in the workbench, spikes with twins, 35 drivers with their part failing.
-- CAN on the C5 and C6 (`services.can` + `board: {buses: {can0: {tx, rx}}}`; `CanOut`, `_serve_can` in espemu.py); Verino's can example has both boards.
-- Verino and verino-drivers 9.0.0 of PlatformIO's espressif32 for every ESP32 chip (their change note 0032): two versions on one machine break builds.
-- Next step will use: a full Actions run; docs/parts.md, features.md and pins.md from its logs. Run: `python3 checks/task_matrix.py --boards esp32c5`

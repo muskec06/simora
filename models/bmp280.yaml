@@ -7,7 +7,7 @@ fidelity:
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["IIR filter", "oversampling noise"]
 bus:
-  i2c: {addresses: [0x76, 0x77], auto_increment: true}
+  i2c: {max_hz: 3400000, addresses: [0x76, 0x77], auto_increment: true}
 registers:
   - {addr: 0x88, name: calib00, size: 26, access: ro}
   - {addr: 0xD0, name: id, reset: 0x58, access: ro}

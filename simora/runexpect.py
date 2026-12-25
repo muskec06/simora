@@ -222,9 +222,17 @@ class Expectations:
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
         setup = "; ".join(f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"no pin carries {lacks.replace(' ', ', ')}")
                           for bus, lacks in faults if lacks != "MISO")   # a write-only part needs no MISO
-        modes = "; ".join(f"{p.name} takes SPI mode {' or '.join(map(str, p.model.SPI_MODES))}, the firmware clocks it in mode {p.wrong_mode}"
-                          for srv in getattr(self, "spi_buses", {}).values() for p in srv.by_cs.values() if p.wrong_mode is not None)
-        return self._hint_of(e) + (f"; chip setup: {setup}" if setup else "") + (f"; {modes}" if modes else "")
+        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *self.clock_notes()])
+
+    def clock_notes(self) -> list:
+        """How the firmware clocks a bus that a part does not take: an SPI mode, a rate."""
+        parts = [p for srv in getattr(self, "spi_buses", {}).values() for p in srv.by_cs.values()]
+        return [f"{p.name} takes SPI mode {' or '.join(map(str, p.model.SPI_MODES))}, the firmware clocks it in mode {p.wrong_mode}"
+                for p in parts if p.wrong_mode is not None] + \
+               [f"{p.name} takes an SPI clock of {p.model.spi_max_hz / 1e6:g} MHz at most, the firmware clocks it at {p.too_fast / 1e6:g} MHz"
+                for p in parts if p.too_fast] + \
+               [f"{n} takes an I2C clock of {p.model.i2c_max_hz / 1e3:g} kHz at most, the firmware clocks it at {p.too_fast / 1e3:.0f} kHz"
+                for n, p in getattr(self, "parts", {}).items() if getattr(p, "top_hz", 0) and p.too_fast and hasattr(p.model, "i2c_max_hz")]
 
     def _hint_of(self, e: dict) -> str:
         fatal = [l for _, l in self.uart if l.startswith("[F]")]

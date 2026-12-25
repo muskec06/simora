@@ -1,0 +1,107 @@
+The I2C controllers of the ESP32, S3 and C3 tell the model process the clock rate of a transfer with its address: "S <Hz>", "A <Hz>"
+(simora/bridge.py, ModelServer; phase 23/03). A part that is clocked faster than its data sheet allows does not acknowledge.
+
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -7,6 +7,28 @@
+ #include "hw/boards.h"
+ #include "hw/gpio/esp32_gpio.h"
+ 
++/* Simora: the clock rate of the transfer that starts now, for the bridges ("S <Hz>", "A <Hz>"; 0: not set up). ESP32: 80 MHz over the
++ * two periods. S3 and C3: CLK_CONF picks the 40 MHz crystal or the 17.5 MHz RC clock and a divider, and the high period has a wait part. */
++int tz_i2c_hz;
++static uint32_t tz_clk_conf[2];
++
++static int tz_unit(Esp32I2CState *s)
++{
++    const char *id = object_get_canonical_path_component(OBJECT(s));
++    return id && g_str_has_suffix(id, "1") ? 1 : 0;
++}
++
++static void tz_rate(Esp32I2CState *s, int unit)
++{
++    uint32_t low = (s->low_period_reg & (s->s3 ? 0x1ff : 0x3fff)) + 1, high = s->high_period_reg;
++    if (!s->s3) {
++        tz_i2c_hz = 80000000 / (low + (high & 0x3fff));
++        return;
++    }
++    uint32_t c = tz_clk_conf[unit];
++    tz_i2c_hz = (c & (1u << 20) ? 17500000 : 40000000) / ((c & 0xff) + 1) / (low + (high & 0x1ff) + 1 + (high >> 9 & 0x7f));
++}
++
+ static void esp32_i2c_do_transaction(Esp32I2CState * s);
+ static void esp32_i2c_update_irq(Esp32I2CState * s);
+ 
+@@ -122,6 +144,8 @@
+         return s->stop_hold_reg;
+     case A_I2C_STOP_SETUP:
+         return s->stop_setup_reg;
++    case 0x54:   /* CLK_CONF of the S3 and C3 */
++        return s->s3 ? tz_clk_conf[tz_unit(s)] : 0;
+     default:
+         return 0;
+     }
+@@ -199,6 +223,9 @@
+     case A_I2C_STOP_SETUP:
+         s->stop_setup_reg = value;
+         break;
++    case 0x54:   /* CLK_CONF of the S3 and C3 */
++        tz_clk_conf[tz_unit(s)] = value;
++        break;
+     default:
+         break;
+     }
+@@ -213,8 +240,7 @@
+         {{{"SCL", 53, -1, -1, 0}, {"SDA", 54, 54, -1, 0}}, {{"SCL", 53, -1, -1, 0}, {"SDA", 54, 54, -1, 0}}},   /* C3: one unit */
+     };
+     static uint32_t said[2];
+-    const char *id = object_get_canonical_path_component(OBJECT(s));
+-    int unit = id && g_str_has_suffix(id, "1") ? 1 : 0;
++    int unit = tz_unit(s);
+     const Esp32BusSignal *sig = sigs[!s->s3 ? 0 : object_dynamic_cast(qdev_get_machine(), "esp32c3-machine") ? 2 : 1][unit];
+     uint32_t lacks = esp32_gpio_lacks(sig, 2);
+     esp32_gpio_say_lacks(unit ? "i2c1" : "i2c0", sig, 2, lacks, &said[unit]);
+@@ -239,6 +265,7 @@
+                     uint8_t data = fifo8_pop(&s->tx_fifo);
+                     uint8_t addr = data >> 1;
+                     uint8_t is_read = data & 0x1;
++                    tz_rate(s, tz_unit(s));
+                     if (!tz_bus_ready(s) || i2c_start_transfer(s->bus, addr, is_read) != 0) {
+                         /* NACK */
+                         if (FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN)
+--- a/hw/i2c/simora_i2c_bridge.c
++++ b/hw/i2c/simora_i2c_bridge.c
+@@ -90,22 +90,30 @@
+     bridge_ask(s, line->str, ans, sizeof(ans));
+ }
+ 
++/* "S 400000", "A 400000": the address phase with the clock rate of this transfer (esp32_i2c.c) */
++extern int tz_i2c_hz;
++static const char *bridge_address(char *line, size_t size, char cmd)
++{
++    snprintf(line, size, "%c %d", cmd, tz_i2c_hz);
++    return line;
++}
++
+ static int bridge_event(I2CSlave *i2c, enum i2c_event event)
+ {
+     SimoraI2CBridge *s = SIMORA_I2C_BRIDGE(i2c);
+-    char ans[16];
++    char ans[16], line[24];
+     switch (event) {
+     case I2C_START_SEND:
+         bridge_flush_write(s);
+         /* "S" -> "NACK": nothing answers this address now (a part behind a closed multiplexer channel) */
+-        if (bridge_ask(s, "S", ans, sizeof(ans)) && strcmp(ans, "NACK") == 0) {
++        if (bridge_ask(s, bridge_address(line, sizeof(line), 'S'), ans, sizeof(ans)) && strcmp(ans, "NACK") == 0) {
+             return 1;
+         }
+         break;
+     case I2C_START_RECV:          /* repeated start after the register address */
+         bridge_flush_write(s);
+         /* "A" -> "NACK": the model refuses the read address (e.g. a sensor still measuring) */
+-        if (bridge_ask(s, "A", ans, sizeof(ans)) && strcmp(ans, "NACK") == 0) {
++        if (bridge_ask(s, bridge_address(line, sizeof(line), 'A'), ans, sizeof(ans)) && strcmp(ans, "NACK") == 0) {
+             return 1;
+         }
+         break;

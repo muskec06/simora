@@ -873,3 +873,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   12.5 cm ends 0.965 ms later, and the next tick's interrupt keeps the CPU for 40 to 55 us from just then. `-icount shift=5` runs about 8 times slower than the chip, and so
   does that interrupt. Which side of the edge it fell on changed with the build and the start-up time, so it looked random.
 - A scenario for a pulse the firmware polls: a length that ends between two ticks (20 and 155 cm here), or `icount: 3` for the board.
+
+## Bus clocks (2026-12-25, phase-23)
+- The engines move bytes in no time, so a rate must come from the registers. STM32: SPI needs the APB prescaler (RCC_CFGR) and the scenario's `systick_hz`; I2C v1 has PCLK in
+  CR2; TIMINGR counts plus 4 clocks and 100 ns for the edges came within 5 % of 100 kHz on the G0, L4, G4 and F7. H7: SPI1..3 run from PLL1 Q = core clock x P / Q.
+- Espressif's QEMU dropped SPI_CLOCK_REG (ESP32) and I2C CLK_CONF (S3, C3): patches 0019 and 0020 keep them.
+- What it found at once: Verino's drivers of the PCF8574, the LCD backpack and the SCD4x ran at 400 kHz, their data sheets say 100 kHz. Fixed with `vr::I2c::limit`.
+- Two lines that the firmware logs in one slice: a step that waits for the second one starts after both. Leave time between them.

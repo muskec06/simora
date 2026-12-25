@@ -6,7 +6,7 @@ fidelity:
   timing: "one sample per STATUS read or time slice"
   not_modelled: ["output data rate", "interrupt pins", "FIFO", "wake-up, tap, free-fall", "offsets and filters", "temperature output"]
 bus:
-  i2c: {addresses: [0x18, 0x19], auto_increment: true}
+  i2c: {max_hz: 400000, addresses: [0x18, 0x19], auto_increment: true}
 registers:
   - {addr: 0x0F, name: who_am_i, reset: 0x44, access: ro}
   - {addr: 0x20, name: ctrl1, access: rw}                    # ODR 7:4, MODE 3:2, LP_MODE 1:0

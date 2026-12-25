@@ -81,6 +81,9 @@ class RegisterDevice:
         # strict: the model keeps the datasheet timing a real part keeps (conversion times, busy periods,
         # stale data before the first conversion). The runner turns it off for boards marked lenient.
         self.strict = True
+        spi = (self.spec.get("bus") or {}).get("spi")
+        self.i2c_max_hz = float(((self.spec.get("bus") or {}).get("i2c") or {}).get("max_hz", 0))   # the same for I2C
+        self.spi_max_hz = float((spi or {}).get("max_hz", 0))   # the fastest SPI clock of the data sheet; 0: not given
         self.reset()
 
     # --- hooks for behaviour classes ---

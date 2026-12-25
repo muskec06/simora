@@ -6,7 +6,7 @@ fidelity:
   timing: "clock runs on virtual time (whole seconds)"
   not_modelled: ["alarms firing", "square-wave and 32 kHz outputs", "aging offset", "temperature conversion delay"]
 bus:
-  i2c: {addresses: [0x68], auto_increment: true}
+  i2c: {max_hz: 400000, addresses: [0x68], auto_increment: true}
 registers:
   - {addr: 0x00, name: time, size: 7, access: rw}            # seconds, minutes, hours, day, date, month (+century), year; BCD
   - {addr: 0x07, name: alarm1, size: 4, access: rw}

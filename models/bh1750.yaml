@@ -6,7 +6,7 @@ fidelity:
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["the continuous mode's later periods (each read shows the input once the first measurement ended)"]
 bus:
-  i2c: {addresses: [0x23, 0x5C]}
+  i2c: {max_hz: 400000, addresses: [0x23, 0x5C]}
 inputs:
   lux: {unit: lx, range: [0, 54612]}
 behaviour: bh1750.py:Bh1750

@@ -1,0 +1,15 @@
+# at step 3: the MAX31865 does not take 16 MHz
+# Phase 23/02: a part answers only up to the SPI clock of its data sheet (MAX31865: 5 MHz). Build first: pio run -e esp32c3
+board:
+  name: esp32c3-spi-mode
+  engine: qemu
+  machine: esp32c3
+  parts:
+  - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+  - {name: rtd, model: max31865, bus: spi2, cs: GPIO3}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH 16 MHz ok', within: 2s}
+  - expect: {uart: 'RTD 16 MHz ok', within: 2s}

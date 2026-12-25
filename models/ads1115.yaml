@@ -6,7 +6,7 @@ fidelity:
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["continuous-mode conversion time", "comparator and ALERT pin"]
 bus:
-  i2c: {addresses: [0x48, 0x49, 0x4A, 0x4B]}
+  i2c: {max_hz: 3400000, addresses: [0x48, 0x49, 0x4A, 0x4B]}
 inputs:                                  # voltages on the pins in millivolts, relative to GND
   ain0_mv: {unit: mV, range: [-300, 5500]}
   ain1_mv: {unit: mV, range: [-300, 5500]}

@@ -446,6 +446,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                   proof=run_proof(r.models),
                   **({"timing_violations": tv} if (tv := {k: m.dropped for k, m in r.models.items()
                                                           if getattr(m, "dropped", 0)}) else {}),
+                  **({"spi_clock": sc} if (sc := {p.name: {"hz": p.top_hz, **({"max_hz": int(p.model.spi_max_hz)} if p.model.spi_max_hz else {})}
+                                                  for srv in getattr(r, "spi_buses", {}).values() for p in srv.by_cs.values() if p.top_hz}) else {}),
+                  **({"i2c_clock": ic} if (ic := {n: {"hz": p.top_hz, **({"max_hz": int(p.model.i2c_max_hz)} if p.model.i2c_max_hz else {})}
+                                                  for n, p in r.parts.items() if hasattr(p, "address") and getattr(p, "top_hz", 0) and hasattr(p.model, "i2c_max_hz")}) else {}),
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
                      if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
                   **cpu, **({"realtime_lag_max_s": round(r.rt_lag, 3)} if getattr(r, "realtime", False) else {}),

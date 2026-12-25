@@ -6,7 +6,7 @@ fidelity:
   timing: "none needed: the part writes without a wait"
   not_modelled: ["Device ID command", "endurance"]
 bus:
-  i2c: {addresses: [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57]}
+  i2c: {max_hz: 1000000, addresses: [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57]}
 inputs:
   wp: {range: [0, 1]}
 behaviour: mb85rc256v.py:Mb85rc256v

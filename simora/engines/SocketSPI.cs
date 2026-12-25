@@ -12,7 +12,7 @@
 //   gpioPortB:
 //       0 -> tzspi1@1
 // Protocol (simora/bridge.py, SpiBusServer): "C <pin> <level>" (no answer), "X <hex byte>" -> "<hex byte>",
-// "M <0..3>" the clock mode from here on (no answer), "RESET" -> "OK". Every line ends with " @<virtual ns>" so strict models can hold their datasheet timing.
+// "M <0..3> [<Hz>]" the clock mode and rate from here on (no answer), "RESET" -> "OK". Every line ends with " @<virtual ns>" so strict models can hold their datasheet timing.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -81,7 +81,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         }
 
         // From the monitor: the register of the unit with the clock polarity and phase bits (masks). The model side
-        // hears the mode of a chip-select cycle when it changes ("M <0..3>").
+        // hears the mode of a chip-select cycle when it changes ("M <0..3> <Hz>").
         public void Mode(ulong address, ulong polarity, ulong phase)
         {
             modeAt = address;
@@ -99,6 +99,40 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
             machine.SystemBus.AddWatchpointHook(address, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) => { written = value; });
             sniff = true;
+        }
+
+        // From the monitor: how the unit's registers give its clock rate (0: not known). `hz` is the core clock that the scenario says.
+        // stm32: hz / APB prescaler (3 bits at preShift of the RCC register preAt) / 2 << BR (3 bits at shift of the register at).
+        // stm32h7: PLL1 Q = hz x P / Q (RCC_PLL1DIVR at preAt) / 2 << MBR. nrf52: FREQUENCY x 16 MHz / 2^32, two codes of SPIM3 aside.
+        public void Rate(string kind, ulong hz, ulong at, int shift, ulong preAt, int preShift)
+        {
+            rate = kind;
+            coreHz = hz;
+            rateAt = at;
+            rateShift = shift;
+            this.preAt = preAt;
+            this.preShift = preShift;
+        }
+
+        private ulong Hz()
+        {
+            if(string.IsNullOrEmpty(rate))
+            {
+                return 0;
+            }
+            var value = (ulong)machine.SystemBus.ReadDoubleWord(rateAt);
+            if(rate == "nrf52")
+            {
+                return value == 0x0A000000 ? 16000000 : value == 0x14000000 ? 32000000 : value * 16000000 >> 32;
+            }
+            var pre = (ulong)machine.SystemBus.ReadDoubleWord(preAt);
+            var divide = (int)((value >> rateShift) & 7) + 1;
+            if(rate == "stm32h7")
+            {
+                return coreHz * (((pre >> 9) & 0x7F) + 1) / (((pre >> 16) & 0x7F) + 1) >> divide;
+            }
+            var apb = (int)((pre >> preShift) & 7);
+            return coreHz >> (apb >= 4 ? apb - 3 : 0) >> divide;
         }
 
         public byte Transmit(byte data)
@@ -154,10 +188,12 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
             var value = sniff ? written : (ulong)machine.SystemBus.ReadDoubleWord(modeAt);
             var now = ((value & cpol) != 0 ? 2 : 0) | ((value & cpha) != 0 ? 1 : 0);
-            if(now != mode)
+            var hz = Hz();
+            if(now != mode || hz != toldHz)
             {
                 mode = now;
-                writer.WriteLine(Stamp("M " + now));
+                toldHz = hz;
+                writer.WriteLine(Stamp("M " + now + " " + hz));
             }
         }
 
@@ -270,6 +306,9 @@ namespace Antmicro.Renode.Peripherals.SPI
         private readonly Dictionary<string, bool> levels = new Dictionary<string, bool>();
         private string needs = "", bus = "", said = "", lacks = "";
         private ulong modeAt, cpol, cpha, written;
+        private string rate;
+        private ulong coreHz, rateAt, preAt, toldHz;
+        private int rateShift, preShift;
         private bool sniff;
         private int mode;
         private bool ask = true;

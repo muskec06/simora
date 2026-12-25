@@ -6,7 +6,7 @@ fidelity:
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["averaging noise", "later conversions (each read sees the input once the first one ended)"]
 bus:
-  i2c: {addresses: [0x40, 0x41, 0x44, 0x45]}
+  i2c: {max_hz: 2560000, addresses: [0x40, 0x41, 0x44, 0x45]}
 inputs:
   bus_v: {unit: V, range: [0, 32]}              # voltage on VIN-
   shunt_mv: {unit: mV, range: [-320, 320]}      # drop across the shunt (VIN+ - VIN-)

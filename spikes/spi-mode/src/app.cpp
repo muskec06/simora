@@ -1,5 +1,6 @@
 // Simora phase 22/03 firmware: the same two parts in each of the four SPI clock modes. The flash is asked for its JEDEC ID; the
-// MAX31865 gets a value in its configuration register (3-wire bit) and has to give it back. One line per part and mode, "ok" or "bad".
+// MAX31865 gets a value in its configuration register (3-wire bit) and has to give it back. One line per part and mode, "ok" or "bad";
+// then both parts in a mode they take, at 16 MHz: too fast for the MAX31865 (5 MHz).
 #include <verino.h>
 
 namespace {
@@ -24,15 +25,15 @@ constexpr vr::PinId kFlashCs = 0 * 16 + 4, kRtdCs = 1 * 16 + 0;     // PA4, PB0
 #endif
 vr::Spi spi{kSpi};
 
-bool flash_ok(vr::SpiMode mode) {
-  vr::SpiDevice flash{spi, kFlashCs, vr::mhz(4), mode};
+bool flash_ok(vr::SpiMode mode, uint32_t hz = vr::mhz(4)) {
+  vr::SpiDevice flash{spi, kFlashCs, hz, mode};
   const uint8_t cmd = 0x9F;
   uint8_t id[3] = {};
   return flash.write_read(&cmd, 1, id, 3) == vr::Err::Ok && id[0] == 0xEF && id[1] == 0x40 && id[2] == 0x16;
 }
 
-bool rtd_ok(vr::SpiMode mode, uint8_t value) {
-  vr::SpiDevice rtd{spi, kRtdCs, vr::mhz(4), mode};
+bool rtd_ok(vr::SpiMode mode, uint8_t value, uint32_t hz = vr::mhz(4)) {
+  vr::SpiDevice rtd{spi, kRtdCs, hz, mode};
   const uint8_t set[2] = {0x80, value}, get = 0x00;
   uint8_t back = 0;
   return rtd.write(set, 2) == vr::Err::Ok && rtd.write_read(&get, 1, &back, 1) == vr::Err::Ok && back == value;
@@ -48,6 +49,8 @@ VR_APP() {
       vr::log::info("FLASH mode %d %s", m, flash_ok(mode) ? "ok" : "bad");
       vr::log::info("RTD mode %d %s", m, rtd_ok(mode, m & 1 ? 0x10 : 0x01) ? "ok" : "bad");
     }
+    vr::log::info("FLASH 16 MHz %s", flash_ok(vr::SpiMode(0), vr::mhz(16)) ? "ok" : "bad");
+    vr::log::info("RTD 16 MHz %s", rtd_ok(vr::SpiMode(1), 0x01, vr::mhz(16)) ? "ok" : "bad");
     vr::delay_ms(500);
   }
 }

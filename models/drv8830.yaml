@@ -7,7 +7,7 @@ fidelity:
   timing: "12 ms from 0 to 100 % duty, 275 ms of current limit before the fault, the motor's time constant"
   not_modelled: ["current as a waveform (the average only)", "the short FAULTn pulse on leaving sleep (no length in the data sheet)", "I2C lost below the undervoltage threshold", "tolerances of VREF and the current limit"]
 bus:
-  i2c: {addresses: [0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68]}
+  i2c: {max_hz: 400000, addresses: [0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68]}
 registers:
   - {addr: 0x00, name: control, access: rw}
   - {addr: 0x01, name: fault, access: rw}

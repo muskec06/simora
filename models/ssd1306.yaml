@@ -8,6 +8,6 @@ fidelity:
   timing: "none"
   not_modelled: ["scrolling", "charge pump effect", "timing"]
 bus:
-  i2c: {addresses: [0x3C, 0x3D]}
+  i2c: {max_hz: 400000, addresses: [0x3C, 0x3D]}
 display: {width: 128, height: 64}
 behaviour: ssd1306.py:Ssd1306

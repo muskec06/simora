@@ -77,6 +77,17 @@ def family_of(platform: str):
     return HAND_FILES.get(Path(platform.removeprefix("simora:")).name)
 
 
+# DMIPS of the family's fastest member: Arm's DMIPS/MHz of the core (M0+ 0.95, M3 and M4 1.25, M7 2.14) times the clock.
+CORE_DMIPS = {"g0": 0.95 * 64, "c0": 0.95 * 48, "f1": 1.25 * 72, "l4": 1.25 * 80, "f4": 1.25 * 100, "g4": 1.25 * 170, "f7": 2.14 * 216,
+              "h7": 2.14 * 480, "nrf52": 1.25 * 64}
+RENODE_MIPS = 100   # what Renode gives every CPU: more would cost host time in each busy loop
+
+
+def cpu_mips(family: str | None) -> int:
+    """Instructions per virtual microsecond: the chip's own speed, but at most Renode's 100. No board computes faster here than on the bench."""
+    return int(min(RENODE_MIPS, CORE_DMIPS.get(family, RENODE_MIPS)))
+
+
 class Wiring:
     """Blocks of a .repl with their connections; NVIC inputs with several sources get a CombinedInput."""
 
@@ -392,6 +403,37 @@ def spi_mode_bits(chip: str, bus: str) -> tuple | None:
     if p is None:
         return None
     return (p["address"] + 0x0C, 1 << 25, 1 << 24) if d["family"] == "STM32H7" else (p["address"], 2, 1)
+
+
+def i2c_rate(chip: str, bus: str, hclk: int, timer_hz=None) -> tuple | None:
+    """What SocketI2C.cs `Rate` needs for an I2C unit's clock rate: (kind, clock in Hz, register, RCC register, shift of the APB1
+    prescaler). The units run from APB1 (their reset choice); the H7's APB clock is half of the scenario's timer_hz."""
+    d = load(chip)
+    fam = d["family"][5:].lower()
+    unit = {p["name"]: p["address"] for p in d["peripherals"]}
+    if bus.upper() not in unit:
+        return None
+    at = unit[bus.upper()]
+    if fam in ("f1", "f4"):
+        return "v1", 0, at + 4, 0, 0
+    if fam == "h7":
+        return ("v2", int(timer_hz) // 2, at + 0x10, 0, 0) if timer_hz else None
+    return "v2", int(hclk), at + 0x10, unit["RCC"] + 8, {"f7": 10, "l4": 8, "g4": 8, "g0": 12, "c0": 12}[fam]
+
+
+def spi_rate(chip: str, bus: str) -> tuple | None:
+    """What SocketSPI.cs `Rate` needs for an SPI unit's clock rate: (kind, register with the divider, its shift, RCC register, shift of the
+    unit's APB prescaler). SPI1, 4, 5 and 6 are on APB2, on the G0 and C0 all are on the one APB; SPI1..3 of the H7 run from PLL1 Q (reset value)."""
+    d = load(chip)
+    fam = d["family"][5:].lower()
+    unit = {p["name"]: p["address"] for p in d["peripherals"]}
+    if bus.upper() not in unit:
+        return None
+    at, rcc, apb2 = unit[bus.upper()], unit["RCC"], bus[-1] not in "23"
+    if fam == "h7":
+        return ("stm32h7", at + 8, 28, rcc + 0x30, 0) if bus[-1] in "123" else None
+    cfgr, shifts = {"f1": (4, (8, 11)), "f4": (8, (10, 13)), "f7": (8, (10, 13)), "l4": (8, (8, 11)), "g4": (8, (8, 11)), "g0": (8, (12, 12)), "c0": (8, (12, 12))}[fam]
+    return "stm32", at, 3, rcc + cfgr, shifts[apb2]
 
 
 def clock_gates(chip: str, platform: str) -> str:

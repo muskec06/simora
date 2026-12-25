@@ -195,6 +195,8 @@ class Bench:
             res.update(self.motor_states())
             if self.sess and self.sess.error:
                 res["session_error"] = self.sess.error
+            if notes := getattr(getattr(self.sess, "run", None), "clock_notes", list)():
+                res["clock_notes"] = notes
             faults = self.bus_faults()
             if faults:
                 res["memory_faults"] = faults

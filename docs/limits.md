@@ -29,9 +29,15 @@ result looks wrong; not at session start.
   esp-emulator (ESP32-C5 and C6) BUSY rises too late after a command, because the chip does not wait for a bus write, so a command sent while the radio
   is busy is refused on the other engines only.
 - CPU speed: every board runs a fixed number of instructions per virtual second, whatever clock the firmware set (measured, 4 million register instructions): about 30 million on
-  the ESP32, S3 and C3 (QEMU), 160 on the C6 (esp-emulator), 100 on STM32F411, L476, F103, H743 and nRF52840 (Renode). Delays and peripherals keep their time; code and interrupts
-  are up to 8 times slower than the chip on the ESP32, and faster than the chip on a small STM32. Do not judge from a run whether a computation is fast enough.
-- SPI: the clock rate the firmware chose is not compared with what the part takes, on no engine.
+  the ESP32, S3 and C3 (QEMU; `icount: 3` gives 125), 160 on the C6 (esp-emulator), and on Renode the chip's own speed in DMIPS but at most 100 (`mips:` changes it): STM32C0
+  45, G0 60, F103 90, nRF52840 80. Delays and peripherals keep their time; code and interrupts are up to 8 times slower than the chip on the ESP32. Do not judge from a run how
+  fast a computation is on the chip.
+- I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
+  RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
+  400 kHz all the same.
+- SPI clock rate: compared with what the part takes on QEMU, on STM32 and nRF52840 (strict boards; the part then answers one bit late, the hint and the report's `spi_clock` say why).
+  Not on the i.MX RT1064 and not on esp-emulator. Displays (ST7789, ILI9341) have no limit: most boards run them faster than their data sheet. On an STM32 the core clock is the
+  scenario's `systick_hz`.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.

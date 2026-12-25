@@ -74,17 +74,59 @@ namespace Antmicro.Renode.Peripherals.I2C
                          .Select(h => Convert.ToByte(h, 16)).ToArray();
         }
 
+        // From the monitor: how the unit's registers give the clock rate of a transfer, which goes with its address ("S <Hz>").
+        // v1: PCLK in MHz from CR2 (at) and the divider in CCR (at + 0x18). v2: TIMINGR (at) with the unit's clock hz / the APB prescaler
+        // (3 bits at preShift of the RCC register preAt; 0: hz as it is), and 4 clocks + 100 ns to see the edges. nrf52: FREQUENCY (at).
+        public void Rate(string kind, ulong hz, ulong at, ulong preAt, int preShift)
+        {
+            rate = kind;
+            coreHz = hz;
+            rateAt = at;
+            this.preAt = preAt;
+            this.preShift = preShift;
+        }
+
+        private string Hz()
+        {
+            if(string.IsNullOrEmpty(rate))
+            {
+                return "";
+            }
+            if(machine == null)
+            {
+                EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+            }
+            ulong value = machine.SystemBus.ReadDoubleWord(rateAt), result;
+            if(rate == "nrf52")
+            {
+                result = value * 16000000 >> 32;
+            }
+            else if(rate == "v1")
+            {
+                ulong ccr = machine.SystemBus.ReadDoubleWord(rateAt + 0x18), n = Math.Max(1, ccr & 0xFFF);
+                result = (value & 0x3F) * 1000000 / (n * ((ccr >> 15 & 1) == 0 ? 2u : (ccr >> 14 & 1) == 0 ? 3u : 25u));
+            }
+            else
+            {
+                var apb = preAt == 0 ? 0 : (int)(machine.SystemBus.ReadDoubleWord(preAt) >> preShift & 7);
+                double clock = coreHz >> (apb >= 4 ? apb - 3 : 0);
+                double ticks = ((value >> 28) + 1) * ((value & 0xFF) + (value >> 8 & 0xFF) + 2) + 4;
+                result = (ulong)(1 / (ticks / clock + 100e-9));
+            }
+            return " " + result.ToString(CultureInfo.InvariantCulture);
+        }
+
         // Called by Simora's STM32 I2C controller (Stm32I2c.cs, through reflection: each included .cs is its own
         // assembly) at the address phase of a read: a model that is still measuring refuses it (SHT4x).
         public bool AcceptsRead()
         {
-            return Missing() == "" && Ask("A") != "NACK";
+            return Missing() == "" && Ask("A" + Hz()) != "NACK";
         }
 
         // The same at the address phase of a write: a part behind a closed TCA9548A channel refuses it.
         public bool AcceptsWrite()
         {
-            return Missing() == "" && Ask("S") != "NACK";
+            return Missing() == "" && Ask("S" + Hz()) != "NACK";
         }
 
         public void FinishTransmission()
@@ -212,6 +254,9 @@ namespace Antmicro.Renode.Peripherals.I2C
         private System.Reflection.MethodInfo missing;
         [Transient]
         private IMachine machine;
+        private string rate;
+        private ulong coreHz, rateAt, preAt;
+        private int preShift;
         private readonly int readAhead;
         private readonly int port;
         [Transient]

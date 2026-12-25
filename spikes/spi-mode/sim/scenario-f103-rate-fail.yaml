@@ -1,0 +1,17 @@
+# at step 3: the MAX31865 does not take 16 MHz
+# Phase 23/02: a part answers only up to the SPI clock of its data sheet (MAX31865: 5 MHz). Build first: pio run -e bluepill_f103c8
+board:
+  name: bluepill-f103c8-spi-mode
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000
+  parts:
+  - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+  - {name: rtd, model: max31865, bus: spi1, cs: PB0}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH 16 MHz ok', within: 2s}
+  - expect: {uart: 'RTD 16 MHz ok', within: 2s}

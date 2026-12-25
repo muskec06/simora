@@ -1,0 +1,99 @@
+The SPI controllers of the ESP32, S3 and C3 tell the model process the clock rate with the clock mode: "M <mode> <Hz>" (simora/bridge.py,
+SpiBusServer; phase 23/02). A part that is clocked faster than its data sheet allows answers one bit late. ESP32: SPI_CLOCK_REG (0x18), which
+the model dropped before; S3 and C3: SPI_CLOCK_REG (0x0C) and the source in SPI_CLK_GATE_REG (0xE8).
+
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -48,6 +48,8 @@
+ 
+ static void esp32_spi_do_command(Esp32SpiState* state, uint32_t cmd_reg);
+ 
++static uint32_t tz_clock[4] = {0x80003043, 0x80003043, 0x80003043, 0x80003043};   /* Simora: CLOCK of each unit, reset value */
++
+ static uint64_t esp32_spi_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32SpiState *s = ESP32_SPI(opaque);
+@@ -83,6 +85,9 @@
+     case A_SPI_MISO_DLEN:
+         r = s->miso_dlen_reg;
+         break;
++    case 0x18:   /* SPI_CLOCK_REG */
++        r = tz_clock[s->tz_host & 3];
++        break;
+     case A_SPI_PIN:
+         r = s->pin_reg;
+         break;
+@@ -146,6 +151,9 @@
+     case A_SPI_MISO_DLEN:
+         s->miso_dlen_reg = value;
+         break;
++    case 0x18:   /* SPI_CLOCK_REG: only the rate that the model process hears depends on it */
++        tz_clock[s->tz_host & 3] = value;
++        break;
+     case A_SPI_PIN:
+         s->pin_reg = value;
+         break;
+@@ -228,15 +236,18 @@
+ 
+ /* The clock mode (CPOL << 1 | CPHA) goes to the model process when it changes: a part that does not take it answers one
+  * bit late, as on a board. PIN.CK_IDLE_EDGE is the idle level; the data changes on the first edge when USER.CK_OUT_EDGE
+- * differs from it. */
++ * differs from it. The clock rate goes with it: 80 MHz / (CLKDIV_PRE + 1) / (CLKCNT_N + 1), or 80 MHz with CLK_EQU_SYSCLK. */
+ static void tz_tell_mode(Esp32SpiState *s)
+ {
+-    static int told[4] = {-1, -1, -1, -1};
++    static int told[4] = {-1, -1, -1, -1}, told_hz[4];
++    uint32_t c = tz_clock[s->tz_host & 3];
++    int hz = c >> 31 ? 80000000 : 80000000 / ((c >> 18 & 0x1fff) + 1) / ((c >> 12 & 0x3f) + 1);
+     int idle = s->pin_reg >> 29 & 1, mode = idle << 1 | (idle ^ (s->user_reg >> 7 & 1));
+-    if (told[s->tz_host & 3] != mode) {
++    if (told[s->tz_host & 3] != mode || told_hz[s->tz_host & 3] != hz) {
+         char line[48];
+-        int n = snprintf(line, sizeof(line), "M %d @%" PRId64 "\n", mode, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++        int n = snprintf(line, sizeof(line), "M %d %d @%" PRId64 "\n", mode, hz, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+         told[s->tz_host & 3] = mode;
++        told_hz[s->tz_host & 3] = hz;
+         qemu_chr_fe_write_all(&s->tz_chr, (const uint8_t *)line, n);
+     }
+ }
+--- a/hw/ssi/simora_esp32s3_gpspi.c
++++ b/hw/ssi/simora_esp32s3_gpspi.c
+@@ -35,6 +35,7 @@
+ 
+ #define R_CMD        0x00
+ #define R_ADDR       0x04
++#define R_CLOCK      0x0c
+ #define R_USER       0x10
+ #define R_USER1      0x14
+ #define R_USER2      0x18
+@@ -47,6 +48,7 @@
+ #define R_INT_ST     0x40
+ #define R_INT_SET    0x44
+ #define R_DATA_BUF   0x98
++#define R_CLK_GATE   0xe8
+ #define R_DATE       0xf0
+ 
+ #define CMD_UPDATE   (1u << 23)
+@@ -94,15 +96,18 @@
+ 
+ /* The clock mode (CPOL << 1 | CPHA) goes to the model process when it changes: a part that does not take it answers one
+  * bit late, as on a board. MISC.CK_IDLE_EDGE is the idle level; the data changes on the first edge when USER.CK_OUT_EDGE
+- * differs from it. */
++ * differs from it. The clock rate goes with it: 80 MHz (CLK_GATE.MST_CLK_SEL) or the crystal's 40 MHz / (CLKDIV_PRE + 1) / (CLKCNT_N + 1). */
+ static void tell_mode(TzEsp32s3GpspiState *s)
+ {
+-    static int told[4] = {-1, -1, -1, -1};
++    static int told[4] = {-1, -1, -1, -1}, told_hz[4];
++    uint32_t c = s->regs[R_CLOCK / 4], hz = s->regs[R_CLK_GATE / 4] & 4 ? 80000000 : 40000000;
++    hz = c >> 31 ? hz : hz / ((c >> 18 & 0xf) + 1) / ((c >> 12 & 0x3f) + 1);
+     int idle = s->regs[R_MISC / 4] >> 29 & 1, mode = idle << 1 | (idle ^ (s->regs[R_USER / 4] >> 9 & 1));
+-    if (told[s->host & 3] != mode) {
++    if (told[s->host & 3] != mode || told_hz[s->host & 3] != hz) {
+         char line[48];
+-        int n = snprintf(line, sizeof(line), "M %d @%" PRId64 "\n", mode, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++        int n = snprintf(line, sizeof(line), "M %d %d @%" PRId64 "\n", mode, (int)hz, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+         told[s->host & 3] = mode;
++        told_hz[s->host & 3] = hz;
+         qemu_chr_fe_write_all(&s->chr, (const uint8_t *)line, n);
+     }
+ }

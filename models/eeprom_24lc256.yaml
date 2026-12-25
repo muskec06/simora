@@ -6,7 +6,7 @@ fidelity:
   timing: "write cycle 5 ms, the datasheet's maximum (strict: no acknowledge meanwhile)"
   not_modelled: ["endurance", "supply failure during a write cycle"]
 bus:
-  i2c: {addresses: [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57]}
+  i2c: {max_hz: 400000, addresses: [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57]}
 inputs:
   wp: {range: [0, 1]}
 behaviour: eeprom_24lc256.py:Eeprom24lc256

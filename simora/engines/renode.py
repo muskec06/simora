@@ -307,7 +307,7 @@ class Renode:
             platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
         from .. import imxrtgen
-        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, family_of, generate, spi_mode_bits
+        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, cpu_mips, family_of, generate, spi_mode_bits, i2c_rate, spi_rate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
         chip = str(platform)[6:] if generated else HAND_CHIPS.get(name)   # whose setup is checked on strict boards
@@ -359,6 +359,8 @@ class Renode:
             self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
+        self.mips = int(board.get("mips") or cpu_mips("nrf52" if nrf else family))
+        self.cmd(f"sysbus.cpu PerformanceInMips {self.mips}")
         text = Path(platform).read_text() if Path(platform).is_absolute() and Path(platform).exists() else ""
         self._flash = re.findall(r"(?m)^(flash\w*): Memory\.MappedMemory @ sysbus (0x[0-9A-Fa-f]+)\n\s+size: (0x[0-9A-Fa-f]+)", text)
         if nrf:
@@ -485,6 +487,10 @@ class Renode:
             mode = spi_mode_bits(chip, bus) if chip else SPI_MODE_BITS.get(f"{'imxrt' if self.imxrt else 'nrf' if nrf else ''}:{bus}")
             if mode and not board.get("lenient"):
                 self.cmd(f"sysbus.{bus}.tz{bus} {'ModeWritten' if self.imxrt else 'Mode'} " + " ".join(f"{v:#x}" for v in mode))
+                hz = board.get("systick_hz") or (64_000_000 if family == "g0" else None)
+                rate = ("nrf52", mode[0] - 0x554 + 0x524, 0, 0, 0) if nrf else spi_rate(chip, bus) if chip and hz else None
+                if rate:
+                    self.cmd(f'sysbus.{bus}.tz{bus} Rate "{rate[0]}" {int(hz or 0)} {rate[1]:#x} {rate[2]} {rate[3]:#x} {rate[4]}')
         # Renode's STM32F1_I2C serves a multi-byte read from one slave Read: the bridge reads ahead. Simora's
         # SimoraStm32I2c (F1, F4 and generated v1 platforms) and SimoraStm32I2cV2 (G0, F7, L4...) ask for each byte, so
         # they must get exactly one.
@@ -499,6 +505,11 @@ class Renode:
             self.cmd(f'machine LoadPlatformDescriptionFromString "tzp_{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
             needs(p["bus"], f"sysbus.{p['bus']}.tzp_{p['name']}")
+            hz = board.get("systick_hz") or (64_000_000 if family == "g0" else None)
+            rate = ("nrf52", 0, {"i2c0": 0x40003524, "i2c1": 0x40004524}.get(p["bus"], 0), 0, 0) if nrf else \
+                i2c_rate(chip, p["bus"], hz, board.get("timer_hz")) if chip and hz else None
+            if rate and rate[2]:
+                self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Rate "{rate[0]}" {rate[1]} {rate[2]:#x} {rate[3]:#x} {rate[4]}')
         firmware, vectors = flash_image(firmware, out) if "imxrt" in name else (firmware, None)
         if board.get("ram") != "zero":   # a chip's RAM after power-up means nothing (RamFill.cs)
             self._include(RAM_FILL)

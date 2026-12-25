@@ -6,7 +6,7 @@ fidelity:
   timing: "a new sample at every burst that starts at ACCEL_XOUT_H, or every time slice"
   not_modelled: ["sample rate divider and DLPF", "interrupts", "FIFO", "auxiliary I2C master", "motion detection", "self-test", "offsets and noise"]
 bus:
-  i2c: {addresses: [0x68, 0x69], auto_increment: true}
+  i2c: {max_hz: 400000, addresses: [0x68, 0x69], auto_increment: true}
 registers:
   - {addr: 0x19, name: smplrt_div, access: rw}
   - {addr: 0x1A, name: config, access: rw}

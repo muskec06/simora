@@ -6,7 +6,7 @@ fidelity:
   timing: "first sample 5 s after start, then every 5 s (virtual time)"
   not_modelled: ["low-power periodic and single-shot modes", "calibration, altitude and pressure compensation", "self test", "persisting settings"]
 bus:
-  i2c: {addresses: [0x62]}
+  i2c: {max_hz: 100000, addresses: [0x62]}
 inputs:
   co2_ppm: {unit: ppm, range: [0, 40000]}
   temperature_c: {unit: C, range: [-10, 60]}

@@ -1,0 +1,18 @@
+# at step 1: the PCF8574 does not take 400 kHz
+# Phase 23/03: a part answers only up to the I2C clock of its data sheet (PCF8574: 100 kHz). Build first: pio run -e nucleo_g474re
+board:
+  name: nucleo-g474re-i2c-clock
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+  parts:
+    - {name: ports, model: pcf8574, bus: i2c1, address: 0x20}
+    - {name: air, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'PCF8574 400 kHz ok', within: 2s}
+  - expect: {uart: 'BME280 400 kHz ok', within: 1s}
+  - expect: {uart: 'PCF8574 100 kHz ok', within: 1s}
+  - expect: {uart: 'BME280 100 kHz ok', within: 1s}

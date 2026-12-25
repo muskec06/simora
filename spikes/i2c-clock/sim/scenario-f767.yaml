@@ -1,0 +1,17 @@
+# Phase 23/03: a part answers only up to the I2C clock of its data sheet (PCF8574: 100 kHz). Build first: pio run -e nucleo_f767zi
+board:
+  name: nucleo-f767zi-i2c-clock
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+  systick_hz: 216000000             # Verino runs the F767 at 216 MHz
+  parts:
+    - {name: ports, model: pcf8574, bus: i2c1, address: 0x20}
+    - {name: air, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/nucleo_f767zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'PCF8574 400 kHz lost', within: 2s}
+  - expect: {uart: 'BME280 400 kHz ok', within: 1s}
+  - expect: {uart: 'PCF8574 100 kHz ok', within: 1s}
+  - expect: {uart: 'BME280 100 kHz ok', within: 1s}

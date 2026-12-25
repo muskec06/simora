@@ -49,6 +49,7 @@ function renderEvents(reset) {
     else if (m.t === "modem") { txt = m.kind === "user_set" ? "LTE you → " + (m.drop_flows ? "drop the open connections" : ["network", "sim", "csq"].filter(k => k in m).map(k => `${k} ${m[k]}`).join(", "))
         : m.kind === "urc" ? `LTE modem → ${m.text}` : `LTE ${m.text}`;
         if (m.kind === "note") cls = "W"; }
+    else if (m.t === "note") { txt = m.text; cls = "W"; }
     else if (m.t === "error") { txt = m.error; cls = "E"; }
     else if (m.t === "end") { txt = `session ended (${m.reason})` + (m.error ? `: ${m.error}` : ""); cls = m.reason === "error" ? "E" : "W"; }
     box.insertAdjacentHTML("beforeend", `<div class="ln"><span class="t">${m.vt !== undefined ? m.vt.toFixed(2) : ""}</span><span class="${cls}">${esc(txt)}</span></div>`);

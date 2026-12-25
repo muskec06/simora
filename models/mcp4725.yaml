@@ -6,5 +6,5 @@ fidelity:
   timing: "EEPROM write 25 ms of virtual time"
   not_modelled: ["output voltage as an observable", "power-down resistors", "general call"]
 bus:
-  i2c: {addresses: [0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67]}
+  i2c: {max_hz: 3400000, addresses: [0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67]}
 behaviour: mcp4725.py:Mcp4725

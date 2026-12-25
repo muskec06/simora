@@ -1,0 +1,19 @@
+# at step 1: the PCF8574 does not take 400 kHz
+# Phase 23/03: a part answers only up to the I2C clock of its data sheet (PCF8574: 100 kHz). Build first: pio run -e nucleo_h743zi
+board:
+  name: nucleo-h743zi-i2c-clock
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: ports, model: pcf8574, bus: i2c1, address: 0x20}
+    - {name: air, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'PCF8574 400 kHz ok', within: 2s}
+  - expect: {uart: 'BME280 400 kHz ok', within: 1s}
+  - expect: {uart: 'PCF8574 100 kHz ok', within: 1s}
+  - expect: {uart: 'BME280 100 kHz ok', within: 1s}

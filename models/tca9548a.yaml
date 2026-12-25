@@ -6,6 +6,6 @@ fidelity:
   timing: "none"
   not_modelled: ["RESET pin", "voltage translation between channels", "bus capacitance and pull-ups per channel"]
 bus:
-  i2c: {addresses: [0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77]}
+  i2c: {max_hz: 400000, addresses: [0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77]}
 inputs: {}
 behaviour: tca9548a.py:Tca9548a

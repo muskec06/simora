@@ -225,7 +225,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 problems.append(f"{where}.{kind}.device: no Modbus device {dev!r} under services.modbus.devices "
                                 f"(devices: {', '.join(mb) or 'none'})")
     problems += _esp_emu(board, sc.get("services", {}))
-    for key in ("timer_hz", "timer_hz_apb2", "systick_hz", "uart_hz"):
+    for key in ("timer_hz", "timer_hz_apb2", "systick_hz", "uart_hz", "mips"):
         if board.get(key) and board.get("engine") != "renode":
             problems.append(f"board.{key}: only for renode boards")
     if str(board.get("platform", "")).startswith("stm32:"):   # a platform generated from stm32-data (S2-22)
