@@ -46,8 +46,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-precision-inputs](steps/phase-21/01-precision-inputs.md) | done | HASH |
-| [02-flash-and-battery](steps/phase-21/02-flash-and-battery.md) | done | HASH |
+| [01-precision-inputs](steps/phase-21/01-precision-inputs.md) | done | c454ef5 |
+| [02-flash-and-battery](steps/phase-21/02-flash-and-battery.md) | done | c454ef5 |
 | [03-esp32c5](steps/phase-21/03-esp32c5.md) | active |  |
 | [04-gate](steps/phase-21/04-gate.md) | pending |  |
 
@@ -87,7 +87,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-21/01 and 02 — done (HASH)
+### phase-21/01 and 02 — done (c454ef5)
 - What exists: models max31865, ads1220, max17048 (strict timing); w25q32 0.2.0 is busy for the data sheet's maximum times. Drivers of the same names (`w25q`)
   in verino-drivers 5909696, each with a native test and evidence on 13 boards.
 - spikes/data-logger (all four, 13 boards, twins), spikes/driver-faults now 35 drivers on five boards, tasks freezer-log and battery-scale.
