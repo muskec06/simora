@@ -1,0 +1,12 @@
+# Phase 24/01: a record of 1000 bytes saved every 20 ms. Build first: pio run -e nrf52840_dk
+# Expected from the store's layout: each sector erased every 0.28 s and up to 0.34 s of waiting for the erase, 10000 cycles; at least 0.9 of that life is asked for.
+board:
+  name: nrf52840-flash-wear
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 60s
+flash_years: 7.99e-05
+steps:
+  - expect: {uart: 'WEAR saved 700', within: 50s}

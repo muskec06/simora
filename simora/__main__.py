@@ -187,6 +187,8 @@ def main(argv=None) -> int:
         print(f"{mark} {s['n']:2d} {s['step']}" + (f"  @{s['at_s']} s" if "at_s" in s else ""))
         if s["result"] == "fail":
             print(f"          hint: {s['hint']}")
+    if report.get("flash_life"):
+        print(f"flash: {report['flash_life']}")
     pf = report.get("proof") or {}
     if pf and not pf.get("proven"):   # the verdict stands; this says what it cannot vouch for
         why = ([f"lenient: {', '.join(pf['lenient'])}"] if pf.get("lenient") else []) + \

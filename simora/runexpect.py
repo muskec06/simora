@@ -231,6 +231,7 @@ class Expectations:
                 for p in parts if p.wrong_mode is not None] + \
                [f"{p.name} takes an SPI clock of {p.model.spi_max_hz / 1e6:g} MHz at most, the firmware clocks it at {p.too_fast / 1e6:g} MHz"
                 for p in parts if p.too_fast] + \
+               [w for w in [self.flash.note(self.vt) if getattr(self, "flash", None) else ""] if w] + \
                [f"{n} takes an I2C clock of {p.model.i2c_max_hz / 1e3:g} kHz at most, the firmware clocks it at {p.too_fast / 1e3:.0f} kHz"
                 for n, p in getattr(self, "parts", {}).items() if getattr(p, "top_hz", 0) and p.too_fast and hasattr(p.model, "i2c_max_hz")]
 

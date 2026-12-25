@@ -1,0 +1,13 @@
+# Phase 24/01: a record of 1000 bytes saved every 20 ms. Build first: pio run -e nucleo_l476rg
+# Expected from the store's layout: each sector erased every 0.28 s, 10000 cycles; at least 0.9 of that life is asked for.
+board:
+  name: nucleo-l476rg-flash-wear
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 60s
+flash_years: 7.99e-05
+steps:
+  - expect: {uart: 'WEAR saved 1500', within: 50s}

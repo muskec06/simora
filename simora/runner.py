@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import __version__
 from .check import FORMAT, check
+from .flashwear import FlashWear, life_text
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
 from .engines.renode import EngineError
@@ -58,6 +59,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         # waits after each slice; realtime_lag_max_s records how far the engine fell behind the wall clock.
         self.realtime, self.rt0, self.rt_lag = bool(self.board.get("realtime")), None, 0.0
         self.timeout = seconds(self.sc.get("timeout", "10s"))
+        self.flash = FlashWear(self.board)
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
         self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
@@ -167,6 +169,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 else:
                     self.rt_lag = max(self.rt_lag, -ahead)
             self._read_uart()
+            self.flash.poll(getattr(self.engine, "_log_path", None) or getattr(getattr(self.engine, "log", None), "name", None), self.vt)
             self._read_pins()
             self._drive_lines()
             if "gps" in self.services:
@@ -426,6 +429,11 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         r.start()
         steps = r.steps()
         report.update(result="fail" if any(s["result"] == "fail" for s in steps) else "pass", steps=steps)
+        want = r.sc.get("flash_years")
+        if want and "life_years" not in (r.flash.summary(r.vt) or {}).get("worst", {}):
+            report["flash_life"] = "not known: no sector was erased three times in this run"
+        elif want and (why := r.flash.note(r.vt, want)):
+            report.update(result="fail", flash_life=f"{why}; the scenario asks for {life_text(want)}")
     except (EngineError, ValueError, KeyError) as ex:
         report.update(error=str(ex))
     finally:
@@ -450,6 +458,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                                                   for srv in getattr(r, "spi_buses", {}).values() for p in srv.by_cs.values() if p.top_hz}) else {}),
                   **({"i2c_clock": ic} if (ic := {n: {"hz": p.top_hz, **({"max_hz": int(p.model.i2c_max_hz)} if p.model.i2c_max_hz else {})}
                                                   for n, p in r.parts.items() if hasattr(p, "address") and getattr(p, "top_hz", 0) and hasattr(p.model, "i2c_max_hz")}) else {}),
+                  **({"flash_wear": fw} if hasattr(r, "flash") and (fw := r.flash.summary(r.vt)) else {}),
                   **({"engine_overshoot_max_s": round(r.engine.max_overshoot_s, 6)}
                      if hasattr(getattr(r, "engine", None), "max_overshoot_s") else {}),
                   **cpu, **({"realtime_lag_max_s": round(r.rt_lag, 3)} if getattr(r, "realtime", False) else {}),

@@ -183,8 +183,9 @@ class LiveChanges:
                 gone = e.get("lost") or (e.get("packet") or {}).get("lost")
                 self.emit({"t": "lora", "vt": e["at_s"], **{k: v for k, v in e.items() if k not in ("at_s", "packet")}, **({"lost": gone} if gone else {})})
         for text in r.clock_notes():   # a part that is clocked in a way it does not take: once each
-            if text not in self._notes:
-                self._notes.add(text)
+            key = "flash" if text.startswith("the firmware erases") else text   # its numbers change all the time
+            if key not in self._notes:
+                self._notes.add(key)
                 self.emit({"t": "note", "vt": vt, "text": text})
         if self._capture and r.vt >= self._capture["t1"] - 1e-9:
             self._send_capture()

@@ -880,3 +880,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Espressif's QEMU dropped SPI_CLOCK_REG (ESP32) and I2C CLK_CONF (S3, C3): patches 0019 and 0020 keep them.
 - What it found at once: Verino's drivers of the PCF8574, the LCD backpack and the SCD4x ran at 400 kHz, their data sheets say 100 kHz. Fixed with `vr::I2c::limit`.
 - Two lines that the firmware logs in one slice: a step that waits for the second one starts after both. Leave time between them.
+
+## Flash wear (2026-12-25, phase-24)
+- QEMU needs no patch: its trace event `m25p80_flash_erase` goes to qemu.log. Simora's Renode units log each erase; Renode's own F4 and H7 units are watched by
+  FlashTell.cs (a hook on writes to CR).
+- Renode's F4 flash unit warns about every programmed word. That filled renode.log to its cap, and the cap silences what is counted later: the unit is quiet now.
+- `vr::Settings` on STM32, nRF52 and RT1064 erased each area twice in a round (before use and after). Measured 3.98 s between erases where the layout gives 7.4 s.
+- The original ESP32 runs its flash operations very slowly in QEMU (10 s of wall time for 1 s with a save every 20 ms); the ESP32-C3 is 25 times faster.

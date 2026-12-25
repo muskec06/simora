@@ -33,6 +33,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 21 | Precise inputs, storage, battery, one more chip | done |
 | 22 | Radio and the SPI clock mode | done |
 | 23 | How fast: CPU speed and bus clocks | active |
+| 24 | Updates and flash life | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 23 — How fast: CPU speed and bus clocks
@@ -44,6 +45,15 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | eea9458 |
 | [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | done | 1141c75 |
 | [05-gate](steps/phase-23/05-gate.md) | pending |  |
+
+## Phase 24 — Updates and flash life
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-flash-wear](steps/phase-24/01-flash-wear.md) | done | HASH |
+| [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | pending |  |
+| [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | pending |  |
+| [04-gate](steps/phase-24/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -81,6 +91,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-24/01 — done (HASH)
+- simora/flashwear.py (`FlashWear.poll/summary/note`): sector erases from renode.log and qemu.log; life = data sheet cycles x time between erases. Report `flash_wear`,
+  scenario key `flash_years` (fails the run), hint, workbench note, JUnit case. Simora's flash units log each erase; FlashTell.cs for Renode's F4 and H7 units.
+- spikes/flash-wear on 12 boards: expected life from the layout of Verino's store and of NVS; the twin asks for more.
+- Found: `vr::Settings` (STM32, nRF52, RT1064) erased every area twice in a round. Fixed in Verino: twice the life, half the pause.
+- Next step will use: `power` steps and services http with Verino's examples/ota. Run: `bash scripts/scenarios.sh flash-wear`
+
 ### phase-23/04 — done (1141c75)
 - spikes/ble-setup (ESP32-C6, C3, S3 on esp-emulator): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
 - Workbench: vr::ble and vr::net in one app on every ESP32 board (`sdkconfig.net` in the `_ble` builds; the image always fitted). The assistant's tool `phone`
@@ -95,10 +112,3 @@ States: pending · partial · done · skipped · deferred
 - 03: the I2C rate goes with the address ("S <Hz>", patch 0020, `i2c_rate`); too fast: no acknowledge. spikes/i2c-clock on 11 boards.
 - `Run.clock_notes()`: hint, workbench events (`note`), the assistant's `clock_notes`; report `spi_clock`, `i2c_clock`.
 - Verino b2f6369 `vr::I2c::limit` (0033); verino-drivers f212af4: PCF8574, LCD and SCD4x at 100 kHz. Run: `bash scripts/scenarios.sh i2c-clock spi-mode`
-
-### phase-22/04 — done (f6cb033)
-- What exists: `plan_line` (simora/model.py): a line changes at its time on every engine (" L <pin> <level>+<ns>", QEMU patch 0018, SocketSPI.cs, SocketI2C.cs, espemu.py).
-- models/sx1262, simora/services/lora.py (`services.lora`, steps `send: {lora}`, `expect: {lora}`), docs/network.md "LoRa"; driver `sx1262` in verino-drivers a1df8d5.
-- spikes/lora (15 boards with twins, plus an unplugged radio), workbench part with a packet field, task lora-sensor.
-- Fixed: a part with two wired lines lost the second one's change (`_drive_lines`, tests/test_lines.py).
-- checks/two_engines.py `--read LOG` goes on where an earlier run stopped. Run: `bash scripts/scenarios.sh lora`

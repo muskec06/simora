@@ -14,6 +14,7 @@
 // Not modelled: option-byte programming, mass erase, interrupts, write protection, the F1 prefetch status.
 using System;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -164,6 +165,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var erased = new byte[size];
             Array.Fill(erased, (byte)0xFF);
             machine.SystemBus.WriteBytes(erased, addr);
+            this.Log(LogLevel.Info, "flash erase 0x{0:X8} 0x{1:X}", addr, size);   // counted by simora/flashwear.py
         }
 
         private IMachine machine;

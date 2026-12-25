@@ -219,6 +219,7 @@ class Qemu:
         if self.gdb_port:
             args += ["-gdb", f"tcp:127.0.0.1:{self.gdb_port}"]
         args += os.environ.get("SIMORA_QEMU_ARGS", "").split()   # debugging, e.g. "-d unimp"
+        args += ["-trace", "m25p80_flash_erase"]   # each sector erase in qemu.log, counted by simora/flashwear.py
         self.log = open(out / "qemu.log", "w")
         env = dict(os.environ, SIMORA_CAN_PORT=str(can.port)) if can else None   # TWAI to services/can.py
         if board.get("pwm_summary"):   # LEDC reports duty and period instead of every edge (live sessions)

@@ -45,6 +45,9 @@ CASES = {
             "serial_count": ["online", 2]},
     "lora": {"task": "lora-sensor", "do": [["fill", "input.sent", "lamp on"], ["click", ".cardctl:has(input.sent) button"], ["wait", 3000]],
              "events": ["LoRa → device lamp on", "LoRa device → ok"], "serial": "RSSI -80", "panel": ["lamp LED"]},
+    "phone": {"task": "setup-by-phone", "visible": ["#bleBox", "#mqttBox"],
+              "do": [["click", '[data-dock="net"]'], ["click", "#bleConnect"], ["wait", 2000], ["fill", "#bleLine", "wifi simora simora-pass"], ["click", "#bleSend"], ["wait", 6000]],
+              "events": ["BLE connected", "BLE you → write: wifi simora", "BLE notify: online 10.0.2.", "device/uptime"], "panel": ["online LED"]},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
 }

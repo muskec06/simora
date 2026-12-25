@@ -1,0 +1,13 @@
+# Phase 24/01: a record of 1000 bytes saved every 20 ms. Build first: pio run -e bluepill_f103c8
+# Expected from the store's layout: each sector erased every 0.28 s, 10000 cycles; at least 0.9 of that life is asked for.
+board:
+  name: bluepill-f103c8-flash-wear
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 60s
+flash_years: 7.99e-05
+steps:
+  - expect: {uart: 'WEAR saved 1500', within: 50s}

@@ -36,6 +36,8 @@ def from_report(report: dict, path: Path):
     for s in report.get("steps", []):
         kind = {"fail": "failure", "skipped": "skipped"}.get(s["result"], "pass")
         cases.append((f"{s['n']:02d} {s['step']}", name, kind, s.get("hint", ""), 0.0))
+    if life := report.get("flash_life"):
+        cases.append(("flash_years", name, "failure" if report.get("result") == "fail" and "asks for" in life else "pass", life, 0.0))
     if report.get("result") == "error":
         cases.append(("run", name, "error", report.get("error") or "; ".join(report.get("problems") or []), 0.0))
     pf = report.get("proof") or {}

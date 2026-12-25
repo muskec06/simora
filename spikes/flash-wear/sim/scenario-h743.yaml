@@ -1,0 +1,14 @@
+# Phase 24/01: a record of 1000 bytes saved every 20 ms. Build first: pio run -e nucleo_h743zi
+# Expected from the store's layout: each sector erased every 5.04 s, 10000 cycles; at least 0.9 of that life is asked for.
+board:
+  name: nucleo-h743zi-flash-wear
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000
+  timer_hz: 200000000
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 60s
+flash_years: 0.00144
+steps:
+  - expect: {uart: 'WEAR saved 1500', within: 50s}

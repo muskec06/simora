@@ -1,0 +1,11 @@
+# Phase 24/01: a record of 1000 bytes saved every 20 ms. Build first: pio run -e esp32
+# Expected from the store's layout: each sector erased every 0.371 s, 100000 cycles; at least 0.9 of that life is asked for.
+board:
+  name: esp32-flash-wear
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 60s
+flash_years: 0.00106
+steps:
+  - expect: {uart: 'WEAR saved 200', within: 50s}

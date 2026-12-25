@@ -405,6 +405,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(length > 0)
             {
                 machine.SystemBus.WriteBytes(Enumerable.Repeat((byte)0xFF, length).ToArray(), address);
+                this.Log(LogLevel.Info, "flash erase 0x{0:X8} 0x{1:X}", address, length);   // counted by simora/flashwear.py
             }
             busy.Limit = us;
             busy.ResetValue();

@@ -32,6 +32,9 @@ result looks wrong; not at session start.
   the ESP32, S3 and C3 (QEMU; `icount: 3` gives 125), 160 on the C6 (esp-emulator), and on Renode the chip's own speed in DMIPS but at most 100 (`mips:` changes it): STM32C0
   45, G0 60, F103 90, nRF52840 80. Delays and peripherals keep their time; code and interrupts are up to 8 times slower than the chip on the ESP32. Do not judge from a run how
   fast a computation is on the chip.
+- Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external
+  parts (W25Q, EEPROM). The life is the data sheet's cycles times the time between erases in this run, so the run must be longer than two rounds through the
+  store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
   400 kHz all the same.

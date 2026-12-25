@@ -135,6 +135,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             var blank = new byte[size];
             Array.Fill(blank, (byte)0xFF);
             machine.SystemBus.WriteBytes(blank, flashBase + (at & ~(size - 1)));
+            this.Log(LogLevel.Info, "flash erase 0x{0:X8} 0x{1:X}", flashBase + (at & ~(size - 1)), size);   // counted by simora/flashwear.py
         }
 
         private void Program(uint at, uint n)

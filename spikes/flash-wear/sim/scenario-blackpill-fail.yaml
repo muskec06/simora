@@ -1,0 +1,13 @@
+# Phase 24/01: a record of 1000 bytes saved every 20 ms. Build first: pio run -e blackpill
+# Expected from the store's layout: each sector erased every 5.12 s, 10000 cycles; more than 1.1 of that life is asked for: the run must fail.
+board:
+  name: blackpill-flash-wear
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 60s
+flash_years: 0.00178
+steps:
+  - expect: {uart: 'WEAR saved 1500', within: 50s}

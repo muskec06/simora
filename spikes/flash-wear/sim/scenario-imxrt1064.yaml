@@ -1,0 +1,12 @@
+# Phase 24/01: a record of 1000 bytes saved every 20 ms. Build first: pio run -e mimxrt1064_evk
+# Expected from the store's layout: each sector erased every 0.28 s, 100000 cycles; at least 0.9 of that life is asked for.
+board:
+  name: mimxrt1064-evk-flash-wear
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 60s
+flash_years: 0.000799
+steps:
+  - expect: {uart: 'WEAR saved 1500', within: 50s}

@@ -62,6 +62,8 @@ STM32H7_SPI = Path(__file__).resolve().parent / "Stm32H7Spi.cs"
 STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
 STM32_CHANNEL_DMA = Path(__file__).with_name("Stm32ChannelDma.cs")
 STM32_FLASH = Path(__file__).with_name("Stm32Flash.cs")
+FLASH_TELL = Path(__file__).with_name("FlashTell.cs")   # erases of Renode's own F4 and H7 flash units
+FLASH_TELLS = {"f4": "flashTell", "h7": "flashTell", "f7": "flash_regs", "nrf52": "nvmc", **dict.fromkeys(("f1", "g0", "c0", "g4", "l4"), "flash_controller")}
 STM32_LP_PWR = Path(__file__).with_name("Stm32LpPwr.cs")
 STM32G0_RTC = Path(__file__).with_name("Stm32G0Rtc.cs")
 STM32_ADC = Path(__file__).with_name("Stm32Adc.cs")
@@ -549,6 +551,13 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
         elif getattr(self, "family", None) == "c0":   # stm32c0xx_ll_adc.h: VREFINT_CAL at 0x1FFF756A, VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF756A {round(VREFINT_V / 3.0 * 4095)}")
+        if family in ("f4", "h7"):
+            self._include(FLASH_TELL)
+            self.cmd('machine LoadPlatformDescriptionFromString "flashTell: Miscellaneous.SimoraFlashTell @ sysbus 0xDFF50000'
+                     + (' { h7: true }' if family == "h7" else "") + '"')
+            if family == "f4":   # it warns about every programmed word, which filled the log
+                self.cmd("logLevel 3 sysbus.flash_controller")
+            self.cmd(f'sysbus.flashTell Attach "{"flashController" if family == "h7" else "flash_controller"}"')
         self.uart_name = board["uart"]
         self._pinned = {}   # UART -> the model in front of it that asks for its pins (UartPins.cs)
         if chip and not board.get("lenient"):
@@ -1004,6 +1013,8 @@ class Renode:
         if size > LOG_CAP:
             self._log_muted = True
             self.cmd("logLevel 3")
+            if tells := "flex_spi2" if getattr(self, "imxrt", False) else FLASH_TELLS.get(getattr(self, "family", None)):
+                self.cmd(f"logLevel 1 sysbus.{tells}")   # the flash erases still count (simora/flashwear.py)
             with open(self._log_path, "a") as f:
                 f.write(f"\n[simora] renode.log passed {LOG_CAP >> 20} MB: only errors are logged from here on\n")
 

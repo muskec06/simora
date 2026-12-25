@@ -37,6 +37,11 @@
     "timeout": {
       "$ref": "#/$defs/duration"
     },
+    "flash_years": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "The run fails when, at its pace of erases, a flash sector would reach the erase cycles of the data sheet sooner than this (docs/limits.md)"
+    },
     "clock": {
       "type": "object",
       "additionalProperties": false,
