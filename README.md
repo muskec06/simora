@@ -2,7 +2,7 @@
 
 Runs unchanged firmware on a simulated board (microcontroller plus sensors, displays, buses and network), drives it with
 a scenario file and writes a machine-readable report. Built for CI and for AI coding agents; ESP32, ESP32-S3 and ESP32-C3
-run on Espressif's QEMU (the ESP32-C5 and C6 on Espressif's esp-emulator), STM32 and i.MX RT on Renode. A local web workbench (`simora app`) edits, builds and runs live.
+run on Espressif's QEMU (the ESP32-C5 and C6, and the family's own Wi-Fi and Bluetooth LE, on Espressif's esp-emulator), STM32 and i.MX RT on Renode. A local web workbench (`simora app`) edits, builds and runs live.
 
 Nothing has been compared with real hardware yet; `docs/models.md` says how far each device model is proven.
 

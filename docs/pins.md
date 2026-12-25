@@ -13,6 +13,7 @@ output (1 kHz, frequency and duty). Checked against the formulas, not against re
 | ESP32-C3 DevKitM | 7 | 7 | 4 | 7 |
 | ESP32-C3-MINI-1 module | 11 | 11 | 4 | 11 |
 | ESP32-C3-WROOM-02 module | 11 | 11 | 4 | 11 |
+| ESP32-C5 DevKitC-1 | 13 | 13 | 6 | 13 |
 | ESP32-C6 DevKitC-1 | 15 | 15 | 6 | 15 |
 | ESP32-S3 DevKitC-1 | 26 | 26 | 16 | 26 |
 | ESP32-S3-WROOM-1 module (N8R8) | 29 | 29 | 18 | 29 |

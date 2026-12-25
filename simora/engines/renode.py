@@ -73,6 +73,9 @@ STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
 STM32_TIMER = Path(__file__).with_name("Stm32Timer.cs")
 STM32_FDCAN = Path(__file__).with_name("Stm32Fdcan.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
+# (register, CPOL mask, CPHA mask) of the other chips' SPI units: LPSPI TCR, SPIM CONFIG
+SPI_MODE_BITS = {**{f"imxrt:lpspi{n}": (0x40394060 + 0x4000 * (n - 1), 1 << 31, 1 << 30) for n in range(1, 5)},
+                 **{f"nrf:spi{n}": (a + 0x554, 4, 2) for n, a in enumerate((0x40003000, 0x40004000, 0x40023000, 0x4002F000))}}
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 PIN_PARTS = Path(__file__).with_name("PinParts.cs")
 RAM_FILL = Path(__file__).with_name("RamFill.cs")
@@ -304,7 +307,7 @@ class Renode:
             platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
         from .. import imxrtgen
-        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, family_of, generate
+        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, family_of, generate, spi_mode_bits
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
         chip = str(platform)[6:] if generated else HAND_CHIPS.get(name)   # whose setup is checked on strict boards
@@ -479,6 +482,9 @@ class Renode:
             (out / f"{bus}.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
             needs(bus, f"sysbus.{bus}.tz{bus}")
+            mode = spi_mode_bits(chip, bus) if chip else SPI_MODE_BITS.get(f"{'imxrt' if self.imxrt else 'nrf' if nrf else ''}:{bus}")
+            if mode and not board.get("lenient"):
+                self.cmd(f"sysbus.{bus}.tz{bus} {'ModeWritten' if self.imxrt else 'Mode'} " + " ".join(f"{v:#x}" for v in mode))
         # Renode's STM32F1_I2C serves a multi-byte read from one slave Read: the bridge reads ahead. Simora's
         # SimoraStm32I2c (F1, F4 and generated v1 platforms) and SimoraStm32I2cV2 (G0, F7, L4...) ask for each byte, so
         # they must get exactly one.

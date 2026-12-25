@@ -1,0 +1,14 @@
+# at step 2: the MAX31865 does not take mode 0
+# Phase 22/03: a part answers only in the clock modes of its data sheet. Build first: pio run -e esp32s3
+board:
+  name: esp32s3-spi-mode
+  engine: qemu
+  machine: esp32s3
+  parts:
+  - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+  - {name: rtd, model: max31865, bus: spi2, cs: GPIO9}
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH mode 0 ok', within: 2s}
+  - expect: {uart: 'RTD mode 0 ok', within: 2s}

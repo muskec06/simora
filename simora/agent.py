@@ -54,7 +54,7 @@ Modbus RTU master (boards with an RS-485 bus, see board_info): #include <verino_
   vr::Uart uart{pins::UART_RS485, 9600}; vr::Rs485 bus{uart, pins::RS485_DE}; vr::modbus::Master mb{bus};
   mb.read_input(unit, addr, count, uint16_t* out), read_holding(...), write_register(unit, addr, v), write_coil(unit, addr, on)
   -> vr::Err (Ok, Timeout, Nack). pins.h gets UART_RS485 and RS485_DE when the app includes verino_modbus.h.
-Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the simulator gives Ethernet; define
+Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the simulator gives a network; define
   both as "" with #ifndef); on an STM32 board add the part {name: eth, model: w5500}, then
   vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
   vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}); call vr::net::up() in the loop.

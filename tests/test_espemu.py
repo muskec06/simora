@@ -3,19 +3,22 @@
 the scenarios on the ESP32-C6 (spikes/*/sim/scenario-esp32c6.yaml) run the real one."""
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simora import model  # noqa: E402
 from simora.bridge import ModelServer, SpiBusServer  # noqa: E402
-from simora.check import _esp_emu  # noqa: E402
+from simora.check import _esp_emu, check  # noqa: E402
 from simora.engines import espemu  # noqa: E402
 from simora.engines.espemu import CanOut, EspEmu, Link, UartOut, can_bytes, can_frame, edge_levels, fields, num, packed, sub, varint  # noqa: E402
+from simora.engines.netns import NetNs  # noqa: E402
 from simora.engines.renode import EngineError  # noqa: E402
 
 BOARD = {"engine": "esp-emu", "machine": "esp32c6",
@@ -46,10 +49,10 @@ def test_claims_name_the_pads():
 
 def test_board_checks():
     assert _esp_emu(BOARD, {}) == []
-    assert "esp32c6 run on engine esp-emu" in _esp_emu(dict(BOARD, engine="qemu"), {})[0]
+    assert "esp32c6 runs on engine esp-emu only" in _esp_emu(dict(BOARD, engine="qemu"), {})[0]
     assert "no pads" in _esp_emu(dict(BOARD, buses={}), {})[0]
     assert "GPIO31" in _esp_emu(dict(BOARD, buses={"i2c0": {"sda": "GPIO31", "scl": "GPIO7"}}), {})[0]
-    assert _esp_emu(BOARD, {"ble": {}}) == ["services.ble: not on esp-emu boards yet"]
+    assert _esp_emu(BOARD, {"espnow": {}}) == ["services.espnow: not on esp-emu boards yet"]
     assert "pads of the CAN controller" in _esp_emu(BOARD, {"can": {}})[0]
     assert "pads of UART1" in _esp_emu(BOARD, {"gps": {"uart": 1}})[0]
     assert "UART1" in _esp_emu(BOARD, {"gps": {"uart": 2}})[0]
@@ -83,7 +86,7 @@ def rig(tmp_path):
     e._cs_rose, e._cs_again = {}, {}
     e.sock, e.proc = ours, Proc()
     e._sensors, e._uart, e._control, e._uart_in, e._uart_out = {}, None, None, bytearray(), UartOut()
-    e._can, e._can_out = None, CanOut()
+    e._can, e._can_out, e._net, e._paced = None, CanOut(), None, False
     e.log = e._raw = open(tmp_path / "log", "w")
     ee, fl = model.load("eeprom_24lc256"), model.load("w25q32")
     srv, spi = ModelServer(ee, 0x50, lambda: 0.0), SpiBusServer([("f", "GPIO18", fl)], lambda: 0.0)
@@ -230,6 +233,62 @@ def test_can_frames_both_ways(rig):
     e._can = None
     for wire in (struct.pack("<IB3x8s", 0x1ABCDE | 1 << 31, 3, b"abc"), struct.pack("<IB3x8s", 0x123 | 1 << 30, 4, b"")):   # 29-bit id, remote
         assert can_bytes(can_frame(wire)) == wire
+
+
+def test_wifi_and_ble_boards(tmp_path):
+    def problems(board, services, steps=()):
+        (tmp_path / "s.yaml").write_text(yaml.safe_dump({"board": dict(BOARD, name="b", **board), "firmware": __file__, "services": services,
+                                                         "steps": list(steps) or [{"expect": {"uart": "x", "within": "1s"}}]}))
+        return "\n".join(map(str, check(tmp_path / "s.yaml")[2]))
+    net = {"network": "user"}
+    assert problems(net, {"mqtt": {}, "ble": {}}) == problems(dict(net, wifi={"ssid": "home"}), {}) == ""
+    assert "need an ESP32 board with network" in problems({}, {"mqtt": {}})
+    assert "access point cannot be switched off" in problems(net, {"mqtt": {}}, [{"link": "down"}])
+    assert "board.wifi" in problems({"wifi": {"ssid": "home"}}, {})
+
+
+def test_the_network_namespace_carries_services_datagrams_and_requests(tmp_path):
+    """The command is a small program at the emulator's place: it reaches the services at their guest addresses and nothing else."""
+    host = socket.create_server(("127.0.0.1", 0))
+    free = socket.create_server(("127.0.0.1", 0))
+    served = free.getsockname()[1]
+    free.close()
+    program = f"""
+import socket
+c = socket.create_connection(("10.0.2.100", 1883), 5); c.sendall(b"hello"); print(c.recv(9).decode())
+u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(5); u.sendto(b"ntp", ("10.0.2.100", 123)); print(u.recv(9).decode())
+print(open("/etc/resolv.conf").read().strip())
+s = socket.create_server(("127.0.0.1", {served})); print("up", flush=True)
+a, _ = s.accept(); a.sendall(a.recv(9).upper()); a.close()
+try: socket.create_connection(("192.0.2.1", 80), 2)
+except OSError as e: print("no way out")
+"""
+    (tmp_path / "resolv.conf").write_text("nameserver 10.0.2.100\n")
+    try:
+        net = NetNs([sys.executable, "-c", program], "10.0.2.100", {1883: host.getsockname()[1]}, {123: lambda d: d[::-1]}, [served],
+                    str(tmp_path / "resolv.conf"), stdout=subprocess.PIPE, text=True)
+    except OSError as e:
+        pytest.skip(str(e))   # a system that forbids user namespaces
+    a, _ = host.accept()
+    assert a.recv(9) == b"hello"
+    a.sendall(b"broker")
+    out = net.proc.stdout
+    assert [out.readline().strip() for _ in range(4)] == ["broker", "ptn", "nameserver 10.0.2.100", "up"]
+    with socket.create_connection(("127.0.0.1", served), 5) as c:
+        c.sendall(b"get")
+        assert c.recv(9) == b"GET"
+    assert out.readline().strip() == "no way out"
+    net.proc.wait(timeout=10)
+    net.close()
+    host.close()
+
+
+def test_the_app_goes_where_the_partition_table_says():
+    from simora.engines.qemu import app_offset
+    row = lambda kind, part, offset: struct.pack("<HBBII16sI", 0x50AA, kind, part, offset, 0x1000, b"", 0)
+    assert app_offset(row(1, 2, 0x9000) + row(0, 0x10, 0x20000) + row(0, 0, 0x50000) + b"\xff" * 32) == 0x50000   # factory first
+    assert app_offset(row(0, 0x11, 0x1D0000) + row(0, 0x10, 0x20000) + b"\xff" * 32) == 0x20000
+    assert app_offset(b"\xff" * 96) == 0x10000
 
 
 def test_emulator_gone(rig):

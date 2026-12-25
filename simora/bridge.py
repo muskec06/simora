@@ -106,6 +106,8 @@ class SpiPart:
         self.selected = False
         self.driven_high = False   # a chip select counts once the firmware drove it high (see chip_select)
         self.mosi, self.miso = bytearray(), bytearray()
+        self.late_in = self.late_out = 1   # the bit that is still on the line, with a wrong clock mode
+        self.wrong_mode = None   # the last clock mode the part does not take
 
     def set_input(self, name: str, value: float):
         with self.lock:
@@ -122,6 +124,7 @@ class SpiBusServer:
       "C <pin> <level>"  no answer   a chip-select pin of a part changed (0 selects)
     Each line may end in " @<ns>", the engine's virtual time (QEMU), which strict models read as `now`.
       "X <hex bytes>"    -> "<hex>"  bytes clocked out on MOSI; the answer has as many bytes from MISO
+      "M <0-3>"          no answer   the clock mode (CPOL << 1 | CPHA) of the bytes from here on
       "RESET"            -> "OK"
     Chip-select lines carry no answer: the engine sends them in order with the bytes, so the next X
     already sees the new selection, at no extra round trip. With nothing selected MISO reads FFh.
@@ -135,6 +138,7 @@ class SpiBusServer:
         self.clock = clock
         self.lock = threading.Lock()
         self.start_s = 0.0   # when the engine that connects was powered up, in the run's time
+        self.mode = None     # the clock mode, None until an engine tells it
         self.by_cs, self.by_dc = {}, {}
         for name, cs, m in parts:
             self.by_cs[cs] = SpiPart(name, cs, m, self.lock)
@@ -161,6 +165,9 @@ class SpiBusServer:
                         if cmd == "C":
                             pin, _, level = rest.partition(" ")
                             outer.chip_select(pin, level.strip() == "1")
+                            continue
+                        if cmd == "M":
+                            outer.mode = int(rest)
                             continue
                         if cmd == "X":
                             answer = " ".join(f"{b:02X}" for b in outer.exchange(bytes.fromhex(rest)))
@@ -200,6 +207,7 @@ class SpiBusServer:
         if not high:
             p.selected = True
             p.mosi, p.miso = bytearray(), bytearray()
+            p.late_in = p.late_out = 1
             p.model.spi_select()
             return
         p.selected = False
@@ -213,8 +221,15 @@ class SpiBusServer:
         for b in data:
             r = 0xFF
             for p in sel:          # two devices selected at once: open-drain-like AND of their outputs
-                r &= p.model.spi_exchange(b) & 0xFF
-                p.mosi.append(b)
+                seen, wrong = b, self.mode is not None and self.mode not in p.model.SPI_MODES
+                if wrong:          # each side samples on the edge at which the other changes the line: every bit one clock late
+                    p.wrong_mode = self.mode
+                    seen, p.late_in = p.late_in << 7 | b >> 1, b & 1
+                said = p.model.spi_exchange(seen) & 0xFF
+                if wrong:
+                    said, p.late_out = p.late_out << 7 | said >> 1, said & 1
+                r &= said
+                p.mosi.append(seen)
             for p in sel:
                 p.miso.append(r)
             out.append(r)

@@ -79,6 +79,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
           bash simora/scripts/setup.sh esp-emu
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0   # its network namespace (docs/network.md, "Wi-Fi")
       # The repository can be public while Verino is private: only result lines leave the job, no compiler output.
       - name: Scenarios
         env:
@@ -145,6 +146,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libglib2.0-0 libpixman-1-0 libslirp0 libgcrypt20
           bash simora/scripts/setup.sh esp-emu
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0   # its network namespace (docs/network.md, "Wi-Fi")
       # Only result lines leave the job, as above: an example's failure text can hold compiler output, so it is cut off.
       - name: First use
         env:

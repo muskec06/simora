@@ -37,7 +37,7 @@ def platformio_ini(board: str, drivers: list) -> str:
     body = re.search(rf"^\[env:{re.escape(env)}\]\n(.*?)(?=^\[|^#|\Z)", (BASE / "platformio.ini").read_text(), re.M | re.S).group(1)
     keep, skip = [], False
     for line in body.rstrip().splitlines():   # without the base's own driver list and simulator options
-        skip = line.startswith(("lib_deps", "build_flags = -DVR_MCUX_GPT_HZ")) or (skip and line.startswith(" "))
+        skip = line.startswith(("lib_deps", "build_flags = -DVR_MCUX_GPT_HZ", "build_flags = '-DVR_WIFI_SSID")) or (skip and line.startswith(" "))
         if not skip:
             keep.append(line.replace('"sdkconfig.defaults;sdkconfig.net"', "sdkconfig.defaults"))   # a real board has a radio, not QEMU's Ethernet
     libs = ["symlink://${sysenv.VERINO_DIR}"] + [f"symlink://${{sysenv.VERINO_DRIVERS_DIR}}/drivers/{d}" for d in drivers]
@@ -69,7 +69,7 @@ def pack(board: str, files: dict, parts: list) -> bytes:
                         "- Build it: set VERINO_DIR and VERINO_DRIVERS_DIR to your clones of Verino and its drivers, then `pio run`.\n"
                         f"- Put it on the board: `pio run -e {env} -t upload`.\n")
     if p["net"] and "WIFI" in out["src/app.cpp"]:
-        out["README.md"] += "- Wi-Fi: set VR_WIFI_SSID and VR_WIFI_PASSWORD (see the app's first lines); the simulator uses Ethernet in its place.\n"
+        out["README.md"] += "- Wi-Fi: set VR_WIFI_SSID and VR_WIFI_PASSWORD (see the app's first lines); the simulator has its own access point or uses Ethernet in its place.\n"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in sorted(out.items()):

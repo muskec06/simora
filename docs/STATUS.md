@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-21/04-gate](steps/phase-21/04-gate.md)
+**Next step:** [phase-22/04-lora](steps/phase-22/04-lora.md)
 **Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-25-phase-20-phase-end.md
+**Last report:** docs/reports/2026-12-25-phase-21-phase-end.md
 
 ## Phases
 
@@ -30,17 +30,19 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 18 | A stuck I2C bus | done |
 | 19 | Long runs and cold starts | done |
 | 20 | The same failures on the ESP32 family | done |
-| 21 | Precise inputs, storage, battery, one more chip | active |
+| 21 | Precise inputs, storage, battery, one more chip | done |
+| 22 | Radio and the SPI clock mode | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 21 — Precise inputs, storage, battery, one more chip
+## Phase 22 — Radio and the SPI clock mode
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-precision-inputs](steps/phase-21/01-precision-inputs.md) | done | c454ef5 |
-| [02-flash-and-battery](steps/phase-21/02-flash-and-battery.md) | done | c454ef5 |
-| [03-esp32c5](steps/phase-21/03-esp32c5.md) | done | 8be9758 |
-| [04-gate](steps/phase-21/04-gate.md) | active |  |
+| [01-wifi-and-ble](steps/phase-22/01-wifi-and-ble.md) | done | HASH |
+| [02-real-radio-on-esp32-c3-s3](steps/phase-22/02-real-radio-on-esp32-c3-s3.md) | done | HASH |
+| [03-spi-mode](steps/phase-22/03-spi-mode.md) | done | HASH |
+| [04-lora](steps/phase-22/04-lora.md) | pending |  |
+| [05-gate](steps/phase-22/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -50,13 +52,13 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 21).
 
 States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
-- Engines: QEMU (ESP32, S3, C3), esp-emulator (C6) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
+- Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 48 device models, 47 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 55 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
@@ -78,6 +80,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-22/01, 02, 03 and phase-21/04 — done (HASH)
+- 21/04: full run 51728187359, 724 of 725 pairs; the one failure (gpio-sonar, ESP32-S3) passed 196 of 196 here. checks/verino_examples.py prints what a failed step saw.
+- 01, 02: the ESP32 family's own Wi-Fi and BLE on esp-emulator (`engine: esp-emu`, `wifi: {ssid, password}`, simora/engines/netns.py), docs/network.md; workbench
+  on the C5 and C6. checks/two_engines.py: the same spikes on QEMU and esp-emulator, docs/two-engines.md.
+- 03: engines tell the SPI mode (`M <0..3>`), models have `SPI_MODES`, a wrong mode makes every bit late (simora/bridge.py); QEMU patch 0017; spikes/spi-mode.
+- Next step will use: the SX1262 data sheet (Semtech DS.SX1261-2), models/w5500.py as the pattern of a part with a service. Run: `bash scripts/scenarios.sh spi-mode`
+
 ### phase-21/03 and phase-20/04 — done (8be9758)
 - 20/04: full run 51716412569 green at the first attempt, 696 pairs. 21/03: ESP32-C5 on esp-emulator (`GPIOS`, `ADC1` in simora/engines/espemu.py), board
   `esp32c5` in the workbench, spikes with twins, 35 drivers with their part failing.
@@ -92,11 +101,3 @@ States: pending · partial · done · skipped · deferred
 - `simora check` refuses a YAML key that is there twice (PyYAML keeps the last without a word).
 - Next step will use: PlatformIO espressif32 9.0.0 (ESP32-C5), Verino 59a7961 (its pins and board).
 - Run: `bash scripts/scenarios.sh data-logger driver-faults`
-
-### phase-20/01, 02, 03 — done (753276a)
-- 01: spikes/driver-faults on the ESP32, S3, C3 and C6 with twins; 31 drivers behave as on the BlackPill (docs/driver-faults.md). It found that Verino took
-  only 8 I2C addresses on a bus of the ESP32 family (fixed, Verino's CHANGELOG).
-- 02: `clock:` and `SIMORA_CLOCK` on the ESP32, S3 and C3 (QEMU patch 0015, `timer_start_ms` of simora/engines/qemu.py); also a restart sets millis() to 0.
-- 03: random RAM there too (patch 0016). The C6 has neither (docs/limits.md): it would take a breakpoint through esp-emulator's GDB port.
-- Checked across the turn: 98 of 106 pairs; the 8 are scenarios that count on the first `vr::Every` (5), one slow network run (passes alone), two builds.
-- Next step will use: a full Actions run (the engines are built anew). Run: `bash scripts/scenarios.sh cold-start long-run driver-faults`

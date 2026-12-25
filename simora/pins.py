@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Pin names in scenarios: STM32 boards on Renode use PA0..PH15, ESP32 on QEMU uses GPIO0..GPIO39 (the S3 GPIO0..GPIO48),
-ESP32-C6 on esp-emu GPIO0..GPIO30 (the C5 GPIO0..GPIO28), nRF52840 on Renode P0.00..P1.15."""
+ESP32 family on esp-emu: the pads the chip has (engines/espemu.py GPIOS), nRF52840 on Renode P0.00..P1.15."""
 import re
 
 STM32 = re.compile(r"^P([A-H])([0-9]|1[0-5])$")
@@ -27,15 +27,16 @@ def parse(name: str, engine: str):
         return int(m.group(1)) if m else None
     if engine == "esp-emu":
         m = ESP32.match(name)
-        return int(m.group(1)) if m and int(m.group(1)) <= 30 else None
+        return int(m.group(1)) if m and int(m.group(1)) <= 48 else None
     return None
 
 
 def fits(name: str, board: dict) -> bool:
-    """parse(), and only the ESP32-S3 has a GPIO40 or higher; the ESP32-C5 ends at GPIO28."""
+    """parse(), and only the ESP32-S3 has a GPIO40 or higher; on esp-emu a pad the chip has."""
     n = parse(name, board.get("engine"))
-    if board.get("machine") == "esp32c5" and n is not None and n > 28:
-        return False
+    if board.get("engine") == "esp-emu":
+        from .engines.espemu import GPIOS
+        return n in GPIOS.get(board.get("machine"), ())
     return n is not None and not (board.get("engine") == "qemu" and n >= 40 and board.get("machine", "esp32") != "esp32s3")
 
 

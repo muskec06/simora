@@ -51,18 +51,27 @@ def web_assets(project: Path):
 
 
 def wants_network(board_id: str, files: dict, parts: list) -> bool:
-    """An app that uses vr::net on an ESP board without a W5500: QEMU's Ethernet stands in for Wi-Fi, and the
-    session gets QEMU's NAT and the broker (its driver is in every build of these boards: sdkconfig.net)."""
+    """An app that uses vr::net on an ESP board without a W5500: QEMU's Ethernet stands in for Wi-Fi (its driver
+    is in every build of these boards: sdkconfig.net), the C5 and C6 join esp-emulator's access point. The session gets the broker."""
     from .check import ETHERNET_MODELS
     app = (files or {}).get("src/app.cpp", "")
-    return (BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::net::" in app
+    return (BOARDS[board_id]["board"]["engine"] in ("qemu", "esp-emu") and "vr::net::" in app
             and not any(p.get("model") in ETHERNET_MODELS for p in parts))
 
 
+def access_point(files: dict) -> dict:
+    """The access point of a session on the C5 or C6: the name and password the app itself names, else {} (the build's: simora, simora-pass)."""
+    app = (files or {}).get("src/app.cpp", "")
+    m = re.search(r'net::begin\(\s*\{\s*"([^"]{1,32})"\s*,\s*"([^"]{0,63})"', app)
+    if not m and not re.search(r"#\s*ifndef\s+VR_WIFI_SSID", app):
+        m = re.search(r'#\s*define\s+VR_WIFI_SSID\s+"([^"]{1,32})".*?#\s*define\s+VR_WIFI_PASSWORD\s+"([^"]{0,63})"', app, re.S)
+    return {"ssid": m[1], "password": m[2]} if m else {}
+
+
 def wants_ble(board_id: str, files: dict) -> bool:
-    """An app that uses vr::ble on an ESP board: the <env>_ble build (NimBLE over UART1 HCI) and the session's
-    BLE controller model, which the page drives as the phone."""
-    return BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::ble::" in (files or {}).get("src/app.cpp", "")
+    """An app that uses vr::ble on an ESP board: the <env>_ble build (QEMU: NimBLE over UART1 HCI; C5 and C6: the chip's own
+    controller calls) and the session's BLE controller model, which the page drives as the phone."""
+    return BOARDS[board_id]["board"]["engine"] in ("qemu", "esp-emu") and "vr::ble::" in (files or {}).get("src/app.cpp", "")
 
 
 # Boards whose CAN controller checks/feature_matrix.py has checked: the TWAI of QEMU (ESP32, S3, C3) and of esp-emulator (C5, C6), Renode's
@@ -81,7 +90,7 @@ WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "hol
 
 # Workbench board -> the board folder of Verino's can and modbus examples, whose pins.h name the CAN and RS-485
 # pins with their source. On the other boards Verino's pin solver picks the serial pins (_solved_bus_pins).
-BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
+BUS_PIN_BOARDS = {"esp32c3": "esp32c3", "esp32c5": "esp32c5", "esp32c6": "esp32c6", "esp32": "esp32dev", "esp32s3": "esp32s3", "nucleo_f446re": "nucleo_f446re",
                   "nucleo_l476rg": "nucleo_l476rg", "bluepill_f103c8": "bluepill_f103c8", "blackpill": "blackpill_f411ce",
                   "nucleo_g071rb": "nucleo_g071rb", "mimxrt1064_evk": "mimxrt1064_evk"}
 BUS_PIN_NAMES = {"CAN": "can", "UART_RS485": "modbus", "RS485_DE": "modbus", "UART_MODEM": "buses"}
@@ -207,7 +216,7 @@ def refused_parts(board_id: str, wiring: dict) -> str:
 
 
 def check_engine(board_id: str, files: dict, wiring: dict):
-    """Raises ValueError for what the board cannot run, before the build: a radio on the ESP32-C5, C6 and the nRF52840,
+    """Raises ValueError for what the board cannot run, before the build: a radio on the nRF52840 and i.MX RT,
     and on the C5 and C6 the parts that are clocked faster than esp-emulator hands a pin
     change to a part (docs/limits.md)."""
     engine = BOARDS[board_id]["board"]["engine"]
@@ -216,11 +225,11 @@ def check_engine(board_id: str, files: dict, wiring: dict):
     if engine != "esp-emu" and not nrf and not imxrt:
         return
     from .check import ETHERNET_MODELS
-    if "vr::ble::" in app:
-        raise ValueError(f"{label}: BLE is not simulated on this board; the ESP32, S3 and C3 boards have it")
-    if "vr::net::" in app and not any(p.get("model") in ETHERNET_MODELS for p in wiring["bus"]):
-        raise ValueError(f"{label}: {'there is no Wi-Fi' if nrf or imxrt else 'Wi-Fi is not simulated'} on this board; add a W5500 or use an ESP32, S3 or C3 board")
     if nrf or imxrt:
+        if "vr::ble::" in app:
+            raise ValueError(f"{label}: BLE is not simulated on this board; the ESP32 boards have it")
+        if "vr::net::" in app and not any(p.get("model") in ETHERNET_MODELS for p in wiring["bus"]):
+            raise ValueError(f"{label}: there is no Wi-Fi on this board; add a W5500 or use an ESP32 board")
         return
     if board_id == "esp32c5" and "vr::sleep::light" in app:
         raise ValueError(f"{label}: light sleep is not simulated on this board (its emulator restarts the chip); deep sleep is, or use an ESP32-C6")
@@ -317,6 +326,8 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
     board = dict(b["board"], name=f"workbench-{board_id}")
     if network:
         board["network"] = "user"
+        if board["engine"] == "esp-emu" and (wifi := access_point(files)):
+            board["wifi"] = wifi
     board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
     if board["engine"] == "esp-emu" and (pads := session_pads(board_id, board["parts"], gpio, files)):
         board["buses"] = pads

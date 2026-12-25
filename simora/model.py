@@ -48,6 +48,7 @@ def input_value(spec: dict, name: str, value):
 
 class RegisterDevice:
     DEFAULTS: dict = {}   # input name -> the value read until it is set (the workbench sliders start there)
+    SPI_MODES: tuple = (0, 3)   # clock modes (CPOL << 1 | CPHA) the part takes; most sample on the rising edge, either way the clock idles
     KEEPS: tuple = ()     # attributes that survive a loss of power: EEPROM and flash cells, what a battery backs
 
     def __init__(self, spec: dict):

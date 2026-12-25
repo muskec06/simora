@@ -1,0 +1,15 @@
+# at step 2: the MAX31865 does not take mode 0
+# Phase 22/03: a part answers only in the clock modes of its data sheet. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-spi-mode
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+  - {name: flash, model: w25q32, bus: lpspi1, cs: GPIO1_IO04}
+  - {name: rtd, model: max31865, bus: lpspi1, cs: GPIO1_IO05}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH mode 0 ok', within: 2s}
+  - expect: {uart: 'RTD mode 0 ok', within: 2s}

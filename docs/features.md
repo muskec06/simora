@@ -12,7 +12,8 @@ twin must fail. Nothing here was compared with real hardware.
 | ESP32-C3 DevKitM | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | ESP32-C3-MINI-1 module | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | ESP32-C3-WROOM-02 module | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| ESP32-C6 DevKitC-1 | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes |
+| ESP32-C5 DevKitC-1 | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | yes |
+| ESP32-C6 DevKitC-1 | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | ESP32-S3 DevKitC-1 | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | ESP32-S3-WROOM-1 module (N8R8) | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | ESP32-S3-WROOM-1 module (N8, no PSRAM) | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
@@ -33,10 +34,10 @@ Refused, with these words:
 
 - can: BlackPill F401CC has no CAN here: the chip has no CAN controller
 - can: BlackPill F411 has no CAN here: the chip has no CAN controller
-- can: ESP32-C6 DevKitC-1 has no CAN here: the ESP32-C6's emulator has no TWAI
 - can: Nucleo-C071RB has no CAN here: the chip has no CAN controller
 - can: Nucleo-F411RE has no CAN here: the chip has no CAN controller
 - can: Nucleo-G071RB has no CAN here: the chip has no CAN controller
 - can: nRF52840 DK has no CAN here: the chip has no CAN controller
 - deep sleep: vr::sleep is not on the i.MX RT yet (it has no backend there)
+- light sleep: ESP32-C5 DevKitC-1: light sleep is not simulated on this board (its emulator restarts the chip); deep sleep is, or use an ESP32-C6
 - light sleep: vr::sleep is not on the i.MX RT yet (it has no backend there)

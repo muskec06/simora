@@ -238,16 +238,19 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         except ValueError as ex:
             problems.append(f"board.platform: {ex}")
     has_eth = any(p.get("model") in ETHERNET_MODELS for p in board.get("parts", []))
-    if board.get("serve") and not ((board.get("engine") == "qemu" and board.get("network") == "user") or has_eth):
-        problems.append("board.serve: needs a qemu board with network: user or an Ethernet part (w5500)")
+    if board.get("serve") and not ((board.get("engine") in ("qemu", "esp-emu") and board.get("network") == "user") or has_eth):
+        problems.append("board.serve: needs an ESP32 board with network: user or an Ethernet part (w5500)")
     services = sc.get("services", {})
     eth = [p["name"] for p in board.get("parts", []) if p.get("model") in ETHERNET_MODELS]
-    has_net = (board.get("engine") == "qemu" and board.get("network") == "user") or bool(eth)
+    nat = board.get("engine") in ("qemu", "esp-emu") and board.get("network") == "user"
+    has_net = nat or bool(eth)
+    if "wifi" in board and (board.get("engine") != "esp-emu" or not nat):
+        problems.append("board.wifi: needs engine: esp-emu with network: user (QEMU has no Wi-Fi)")
     if "espnow" in services and not (board.get("engine") == "qemu" and board.get("network") == "user"):
         problems.append("services.espnow: needs a qemu board with network: user (Verino's simulation build carries "
                         "ESP-NOW over QEMU's Ethernet)")
-    if "ble" in services and not (board.get("engine") == "qemu" and board.get("machine", "esp32") in ("esp32", "esp32c3", "esp32s3")):
-        problems.append("services.ble: needs a qemu esp32, esp32c3 or esp32s3 board (NimBLE's UART HCI on UART1)")
+    if "ble" in services and board.get("engine") not in ("qemu", "esp-emu"):
+        problems.append("services.ble: needs an ESP32 board")
     mbus = services.get("modbus")
     if mbus and board.get("engine") == "renode" and board.get("uart") in (f"usart{mbus['uart']}", f"lpuart{mbus['uart']}"):
         problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
@@ -271,7 +274,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if modem:   # the modem's own TCP stack reaches the services: no board network needed
         has_net = True
     if set(services) - {"ble", "modbus", "can", "gps", "modem"} and not has_net:   # BLE, Modbus, GPS (UARTs) and CAN need no network
-        problems.append("services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
+        problems.append("services: need an ESP32 board with network: user (the device reaches them over the emulator's NAT) "
                         "or an Ethernet part (model w5500)")
     for i, st in enumerate(sc.get("steps") or []):
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
@@ -323,7 +326,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                     elif not nrf and adc_channel(pin, fam or "f4") is None:
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC1 input of the {(fam or 'f4').upper()} "
                                         "(G0: PA0-PA7, PB0-PB2, PB7; F4, F1: PA0-PA7, PB0-PB1, PC0-PC5; L4: see simora/engines/renode.py L4_ADC, G4: G4_ADC, C0: C0_ADC)")
-        if "link" in st and not has_net:
+        if "link" in st and board.get("engine") == "esp-emu" and not eth:
+            problems.append(f"steps[{i}].link: esp-emulator's access point cannot be switched off; use an Ethernet part (w5500)")
+        elif "link" in st and not has_net:
             problems.append(f"steps[{i}].link: needs a qemu board with network: user or an Ethernet part (w5500)")
         if "ble" in st and "ble" not in services:
             problems.append(f"steps[{i}].ble: the scenario has no ble service (add services.ble)")
@@ -354,19 +359,22 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     return sc, board, problems
 
 
-BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}, "esp-emu": {"i2c": ("i2c0",), "spi": ("spi2",)}}
+BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}, "esp-emu": {"i2c": ("i2c0",), "spi": ("spi2", "spi3")}}
 
 
 def _esp_emu(board: dict, services: dict) -> list:
-    """Engine esp-emu runs the ESP32-C5 and C6 and needs the pads of every bus with parts; what it does not do yet is said."""
+    """Engine esp-emu needs the pads of every bus with parts; what it does not do yet is said."""
+    from .engines.espemu import GPIOS
     from .pins import example, parse
-    if (board.get("engine") == "esp-emu") != (board.get("machine") in ("esp32c5", "esp32c6")):
-        return ["board.machine: esp32c5 and esp32c6 run on engine esp-emu, and esp-emu runs only these"]
+    if board.get("engine") == "esp-emu" and board.get("machine") not in GPIOS:
+        return [f"board.machine: engine esp-emu runs {', '.join(GPIOS)}"]
+    if board.get("engine") != "esp-emu" and board.get("machine") in ("esp32c5", "esp32c6"):
+        return [f"board.engine: {board['machine']} runs on engine esp-emu only"]
     if board.get("engine") != "esp-emu":
         return ["board.buses: only for esp-emu boards"] if "buses" in board else []
-    out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "network", "psram_mb", "psram_octal", "icount")
+    out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "psram_mb", "psram_octal", "icount")
            if k in board]
-    out += [f"services.{k}: not on esp-emu boards yet" for k in ("ble", "espnow") if k in services]
+    out += [f"services.{k}: not on esp-emu boards yet" for k in ("espnow",) if k in services]
     if "can" in services and "can0" not in board.get("buses", {}):
         out.append("board.buses: services.can needs the pads of the CAN controller (e.g. can0: {tx: GPIO4, rx: GPIO5})")
     for k in ("gps", "modem", "modbus"):
@@ -378,11 +386,11 @@ def _esp_emu(board: dict, services: dict) -> list:
             for p in board.get("parts", []) if p["bus"] == "pin" and set(p.get("pins", {})) not in (set(), {"trig", "echo"})]
     for bus, lines in board.get("buses", {}).items():
         out += [f"board.buses.{bus}.{k}: {pin!r} is not a pin of an esp-emu board ({example('esp-emu')})"
-                for k, pin in lines.items() if parse(pin, "esp-emu") is None]
+                for k, pin in lines.items() if parse(pin, "esp-emu") not in GPIOS[board["machine"]]]
     used = {p["bus"] for p in board.get("parts", []) if p["bus"] != "pin"}
     return out + [f"board.buses: {b} has parts but no pads (e.g. {b}: "
                   + ("{sda: GPIO6, scl: GPIO7})" if b.startswith("i2c") else "{sck: GPIO21, mosi: GPIO19, miso: GPIO20})")
-                  for b in sorted(used - set(board.get("buses", {}))) if b in ("i2c0", "spi2")]
+                  for b in sorted(used - set(board.get("buses", {}))) if b in ("i2c0", "spi2", "spi3")]
 
 
 def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:

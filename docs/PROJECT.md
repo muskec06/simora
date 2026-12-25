@@ -28,8 +28,8 @@ alike.
 - Writing a CPU emulator. Engines are reused (section 3).
 - Cycle accuracy. Timing is good enough for firmware logic, protocols and timeouts, not for analogue
   behaviour or exact interrupt latency.
-- Wi-Fi / BLE radio simulation. The network itself is simulated over QEMU's Ethernet (T-012,
-  docs/network.md); radios stay out of scope.
+- A radio model of its own. On the ESP32, S3 and C3 the network is QEMU's Ethernet (T-012); their own Wi-Fi and BLE, and
+  those of the C5 and C6, are esp-emulator's (T-039, docs/network.md).
 - A browser circuit editor before there is demand for the CLI (S3 at the earliest).
 
 ## 2. Decisions

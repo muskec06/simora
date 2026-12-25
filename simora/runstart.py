@@ -129,6 +129,11 @@ class BoardSetup:
                 extra["udp"] = self.udp_net
             if "ble" in self.services:            # UART1 to the BLE controller model
                 extra["ble"] = self.services["ble"]
+        elif self.board.get("engine") == "esp-emu":
+            if self.board.get("network") == "user":
+                extra["udp"] = self.udp_net
+            if "ble" in self.services:
+                extra["ble"] = self.services["ble"]
         self._engine_args = {"forwards": forwards, "hostfwd": [(h, g) for g, h in self.served.items()], **extra}
         self._firmware = firmware
         self.start_engine()

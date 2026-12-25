@@ -834,3 +834,24 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A GpioLevel message can lie inside the time of a run of GpioEdges that comes after it (WS2812 on RMT): the run is the truth, the level goes.
 - CAN: a TwaiClaim names both pads (`buses: {can0: {tx, rx}}`), TwaiBus tells when the controller is on the bus, TwaiTx is a frame that has ended.
   A TwaiRx sent before the controller is online is lost. The service answers at the next stop, 1 ms apart.
+
+## esp-emulator: Wi-Fi and BLE (2026-12-25, phase-22/01)
+- `--net user,net=10.0.2.0/24` gives the gateway 10.0.2.1 (the host's loopback) and the device 10.0.2.2; there is no guestfwd, and any other address
+  goes out through host sockets. The program is static, so no preloaded library can redirect it: a namespace does (engines/netns.py).
+- A socket belongs to the namespace it was made in, wherever it is used: a small child inside hands sockets out over a unix socket (SCM_RIGHTS), and
+  the runner connects them to the emulator's own ports (co-simulation, GDB, control) and to servers on the device.
+- `--ble-hci tcp:` connects out and speaks H4 like QEMU's UART, so services/ble.py serves it as it is. It needs `--elf` (it finds the controller's
+  functions by name), and `--elf` stops at the first panic unless `--no-panic-intercept`.
+- The app's place in the flash comes from the partition table (`app_offset`): with Wi-Fi an OTA app is over 1 MB and wants `partitions_two_ota_large.csv`,
+  whose first slot is at 0x20000.
+
+## SPI clock mode (2026-12-25, phase-22/03)
+- Engines tell only the mode ("M <0..3>" on the bus's socket); the bridge knows the part and makes the bits late. One rule for ten chips.
+- Where the bits are: STM32 CR1 bits 1 and 0 (H7: CFG2 bits 25 and 24), nRF SPIM CONFIG, LPSPI TCR bits 31 and 30, ESP32 PIN bit 29 and USER bit 7,
+  S3 and C3 MISC bit 29 and USER bit 9 (CPHA is the exclusive or of the two). Renode's LPSPI gives TCR back without CPOL: a watchpoint on the write.
+- esp-emulator holds the chip while a part answers, and its GDB port with it: a register cannot be read during a transfer.
+- Transfers with no chip select enabled (cs_slot 5) are never the controller's own select (the S3's flash reads its ID in two of them).
+
+## Two engines for one chip (2026-12-25, phase-22/02)
+- `checks/two_engines.py` runs QEMU's spikes of the ESP32, S3 and C3 on esp-emulator: same firmware file, models and steps, bus pads read from the
+  source. Equal answers of two independent programs are the best evidence short of a board; a difference points at one of them.

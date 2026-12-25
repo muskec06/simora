@@ -107,6 +107,13 @@ def esptool() -> list:
     raise EngineError("esptool not found: set SIMORA_ESPTOOL or build an ESP32 firmware with PlatformIO first")
 
 
+def app_offset(table: bytes) -> int:
+    """Where the app goes, from a partition table: the factory partition, else the first OTA slot (as PlatformIO flashes it)."""
+    rows = [struct.unpack_from("<HBBII", table, i) for i in range(0, len(table) - 31, 32)]
+    apps = sorted((sub, offset) for magic, kind, sub, offset, _ in rows if magic == 0x50AA and kind == 0)
+    return apps[0][1] if apps else 0x10000
+
+
 def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
     if chip not in CHIP_OFFSETS:
         raise EngineError(f"machine {chip}: Simora runs esp32, esp32s3 and esp32c3 on QEMU, esp32c5 and esp32c6 on esp-emu")
@@ -115,6 +122,8 @@ def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
         f = build_dir / name
         if not f.exists():
             raise EngineError(f"{f} missing: build the {chip} environment first")
+        if name == "firmware.bin":
+            offset = app_offset((build_dir / "partitions.bin").read_bytes())
         parts += [hex(offset), str(f)]
     image = out / "flash.bin"
     r = subprocess.run(esptool() + ["--chip", chip, "merge_bin", "--fill-flash-size", FLASH_SIZE[chip],

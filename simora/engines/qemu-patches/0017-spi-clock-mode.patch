@@ -1,0 +1,67 @@
+The SPI controllers of the ESP32, S3 and C3 tell the model process the clock mode of a transfer: "M <CPOL << 1 | CPHA>", one line without an
+answer, before the first transfer and whenever it changes (simora/bridge.py, SpiBusServer; phase 22/03). A part that does not take the mode
+answers one bit late. ESP32: PIN.CK_IDLE_EDGE and USER.CK_OUT_EDGE (bit 7); S3 and C3: MISC.CK_IDLE_EDGE and USER.CK_OUT_EDGE (bit 9).
+
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -226,12 +226,28 @@
+     esp32_gpio_output_hook = tz_pin_hook;
+ }
+ 
++/* The clock mode (CPOL << 1 | CPHA) goes to the model process when it changes: a part that does not take it answers one
++ * bit late, as on a board. PIN.CK_IDLE_EDGE is the idle level; the data changes on the first edge when USER.CK_OUT_EDGE
++ * differs from it. */
++static void tz_tell_mode(Esp32SpiState *s)
++{
++    static int told[4] = {-1, -1, -1, -1};
++    int idle = s->pin_reg >> 29 & 1, mode = idle << 1 | (idle ^ (s->user_reg >> 7 & 1));
++    if (told[s->tz_host & 3] != mode) {
++        char line[48];
++        int n = snprintf(line, sizeof(line), "M %d @%" PRId64 "\n", mode, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++        told[s->tz_host & 3] = mode;
++        qemu_chr_fe_write_all(&s->tz_chr, (const uint8_t *)line, n);
++    }
++}
++
+ /* Exchanges n bytes with the model process: tx out (NULL: zeros), rx in (NULL: dropped). */
+ static void tz_exchange_raw(Esp32SpiState *s, const uint8_t *tx, uint8_t *rx, int n)
+ {
+     if (n <= 0) {
+         return;
+     }
++    tz_tell_mode(s);
+     char *line = g_malloc(3 * n + 32);
+     int p = 1;
+     line[0] = 'X';
+--- a/hw/ssi/simora_esp32s3_gpspi.c
++++ b/hw/ssi/simora_esp32s3_gpspi.c
+@@ -92,6 +92,21 @@
+     }
+ }
+ 
++/* The clock mode (CPOL << 1 | CPHA) goes to the model process when it changes: a part that does not take it answers one
++ * bit late, as on a board. MISC.CK_IDLE_EDGE is the idle level; the data changes on the first edge when USER.CK_OUT_EDGE
++ * differs from it. */
++static void tell_mode(TzEsp32s3GpspiState *s)
++{
++    static int told[4] = {-1, -1, -1, -1};
++    int idle = s->regs[R_MISC / 4] >> 29 & 1, mode = idle << 1 | (idle ^ (s->regs[R_USER / 4] >> 9 & 1));
++    if (told[s->host & 3] != mode) {
++        char line[48];
++        int n = snprintf(line, sizeof(line), "M %d @%" PRId64 "\n", mode, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++        told[s->host & 3] = mode;
++        qemu_chr_fe_write_all(&s->chr, (const uint8_t *)line, n);
++    }
++}
++
+ /* One phase: n bytes out (NULL: zeros) and in (NULL: dropped); 0xFF comes back when nothing listens. */
+ static void phase_raw(TzEsp32s3GpspiState *s, const uint8_t *tx, uint8_t *rx, int n)
+ {
+@@ -101,6 +116,7 @@
+     int got = 0, hi = -1, nl = 0;
+     char lbuf[64];
+     if (s->tz) {
++        tell_mode(s);
+         char *line = g_malloc(3 * n + 32);
+         int p = 1;
+         line[0] = 'X';

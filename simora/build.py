@@ -349,6 +349,10 @@ class BuildPool:
             synced = sync(project, slot, base)
             (slot / ".simora-project").write_text(project_id)
             (slot / ".simora-used").write_text(str(time.time()))
+            where, mark = f"{os.environ.get('VERINO_DIR')} {os.environ.get('VERINO_DRIVERS_DIR')}", slot / ".simora-where"
+            if not mark.exists() or mark.read_text() != where:   # links to another clone: PlatformIO stumbles over them ("Removing unused dependencies")
+                shutil.rmtree(slot / ".pio" / "libdeps", ignore_errors=True)
+                mark.write_text(where)
             build_dir = slot / ".pio" / "build" / env
             first = not (build_dir / "firmware.elf").exists()   # the framework too: minutes instead of seconds
             with self._installs_alone(env, first):
@@ -357,6 +361,7 @@ class BuildPool:
                                            progress and (lambda step, n: progress(step, n, first)))
                     if code == 0 or not LOST_FOLDER.search(log):
                         break
+            (slot / ".simora-log").write_text(log)   # the whole of it, for a failure that names no compiler error
             result = {"ok": code == 0, "env": env, "slot": str(slot), "seconds": round(time.time() - t0, 1),
                       "synced": synced, "size": [m.group(0) for m in SIZE.finditer(log)],
                       "compiled": log.count("Compiling "), "log_tail": log.strip().splitlines()[-15:],

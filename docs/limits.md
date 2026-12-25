@@ -3,16 +3,17 @@
 What the engines and the workbench do not do; per device model see `docs/models.md` ("not modelled"). Read when a
 result looks wrong; not at session start.
 
-- QEMU: no Wi-Fi/BT radio (radio-level behaviour such as reconnects and provisioning is not tested); S3 RMT RX,
+- QEMU: no Wi-Fi/BT radio (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
   ADC2 arbiter, eFuse ADC calibration of the S3 and C3 not modelled. The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
 - ADC streams on the ESP32 family: a DMA frame carries the levels at its end, so all its samples are alike; the ESP32's (I2S0) gives ADC1 only,
   and the order of the two samples in a word is not modelled. I2S for audio is not modelled.
 - Sleep on the C5 and C6 (esp-emulator 1.6.0): the C5's light sleep ends in a watchdog reset (the workbench refuses it); a pin does not end the C6's
   deep sleep, the timer does.
-- ESP32-C5 and C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
+- esp-emulator (ESP32-C5 and C6, and the other chips with `engine: esp-emu`; a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
-  up to 1 ms late; services on UART1 only; no radio, network only through a W5500; with several parts on one SPI
+  up to 1 ms late; services on UART1 only; Wi-Fi and BLE as in docs/network.md
+  (the access point cannot be switched off, no ESP-NOW); with several parts on one SPI
   bus the firmware must drive chip select as a GPIO. The W5500 examples are held by
   checks/example_stress.py, no scenario pair.
 - nRF52840: no BLE, USB, QSPI, NFC. One serial service, on UART1. QDEC without its debounce filter and LED output; a pulse counter's edges raise
@@ -24,7 +25,7 @@ result looks wrong; not at session start.
   converts; the reference manuals demand it). The chip would time out or hang where a bus answers with a NACK or 0xFF. A unit
   whose clock goes off while it runs keeps running. Not checked: port E of the G0B1 (no enable bit in stm32-data), open drain and pull-ups, low-power clock
   gating.
-- SPI: the clock mode (CPOL, CPHA) and the clock rate the firmware chose are not compared with what the part takes, on no engine.
+- SPI: the clock rate the firmware chose is not compared with what the part takes, on no engine.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.
@@ -48,6 +49,9 @@ result looks wrong; not at session start.
   the matrix or on the IO_MUX pins, inputs their input enable; GPIO34 to 39 of the ESP32 drive nothing. Forgiven: I2C without
   pull-ups (measured; the chip's own are weak and a scenario does not say whether the board has resistors, so check the
   schematic). Not checked: an I2C pin that is not open drain, a unit's clock gate, UART and TWAI pins, the ESP32-C5 and C6 (closed emulator).
+- SPI clock mode (phase 22/03): a transfer in a mode that the part's data sheet does not list arrives one bit late, both ways, and the report names the
+  modes. Where a data sheet only draws the edges, a part that samples on the rising edge takes modes 0 and 3. Not checked on esp-emulator
+  (C5, C6): it does not tell the mode. A board can do something else in a wrong mode: near the edges the bits are a matter of nanoseconds.
 - nRF52840 chip setup: TWIM, SPIM and UARTE need ENABLE and their PSEL pins, SPIM also the GPIO direction of its pins. Not checked: drive
   strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
 - i.MX RT1064 FlexSPI2 and its flash: IP commands for erase, program and status; no timing (never busy), pads or DMA; a read or fetch during an operation is not caught. An image that runs from flash starts at its vector table: the boot ROM and its headers are not simulated.

@@ -1,0 +1,20 @@
+# Phase 22/03: a part answers only in the clock modes of its data sheet. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-spi-mode
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+  - {name: flash, model: w25q32, bus: spi3, cs: P1.12}
+  - {name: rtd, model: max31865, bus: spi3, cs: P1.11}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH mode 0 ok', within: 2s}
+  - expect: {uart: 'RTD mode 0 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 1 bad', within: 2s}
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH mode 2 bad', within: 2s}
+  - expect: {uart: 'RTD mode 2 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 3 ok', within: 2s}
+  - expect: {uart: 'RTD mode 3 ok', within: 2s}

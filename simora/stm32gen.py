@@ -385,6 +385,15 @@ def bus_needs(chip: str, bus: str) -> str:
     return ";".join(out)
 
 
+def spi_mode_bits(chip: str, bus: str) -> tuple | None:
+    """(register address, CPOL mask, CPHA mask) of an SPI unit: CR1, on the H7 CFG2."""
+    d = load(chip)
+    p = next((p for p in d["peripherals"] if p["name"] == bus.upper()), None)
+    if p is None:
+        return None
+    return (p["address"] + 0x0C, 1 << 25, 1 << 24) if d["family"] == "STM32H7" else (p["address"], 2, 1)
+
+
 def clock_gates(chip: str, platform: str) -> str:
     """The units of a generated platform text with their clock enable bits, for ClockGate.cs: "30,0,gpioPortA ...". The RTC
     is left out (its enable differs within the L4 line, and the backup domain has a switch of its own), and so is the flash

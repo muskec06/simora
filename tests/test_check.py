@@ -180,7 +180,7 @@ QEMU_NET = {"engine": "qemu", "machine": "esp32", "network": "user"}
 
 def test_services_need_a_network_board(tmp_path):
     ps = problems_for(tmp_path, lambda s: s.update(services={"http": {"routes": [{"path": "/x"}]}}))
-    assert ps == ["services: need a qemu board with network: user (the device reaches them over QEMU's NAT) "
+    assert ps == ["services: need an ESP32 board with network: user (the device reaches them over the emulator's NAT) "
                   "or an Ethernet part (model w5500)"]
 
 
@@ -404,9 +404,12 @@ def test_motor_expectation_needs_a_driver_chip(tmp_path):
 
 def test_only_the_s3_has_gpio40_and_higher():
     from simora.pins import fits, parse
-    assert parse("GPIO47", "qemu") == 47 and parse("GPIO49", "qemu") is None and parse("GPIO47", "esp-emu") is None
+    assert parse("GPIO47", "qemu") == 47 and parse("GPIO49", "qemu") is None and parse("GPIO47", "esp-emu") == 47
     assert fits("GPIO48", {"engine": "qemu", "machine": "esp32s3"})
     assert not fits("GPIO40", {"engine": "qemu", "machine": "esp32"}) and not fits("GPIO40", {"engine": "qemu"})
+    for machine, last in (("esp32", 39), ("esp32s3", 48), ("esp32c3", 21), ("esp32c5", 28), ("esp32c6", 30)):   # esp-emu: the pads the chip has
+        assert fits(f"GPIO{last}", {"engine": "esp-emu", "machine": machine}) and not fits(f"GPIO{last + 1}", {"engine": "esp-emu", "machine": machine})
+    assert not fits("GPIO24", {"engine": "esp-emu", "machine": "esp32"}) and not fits("GPIO22", {"engine": "esp-emu", "machine": "esp32s3"})
     assert fits("GPIO39", {"engine": "qemu", "machine": "esp32"}) and not fits("PA0", {"engine": "qemu"})
 
 

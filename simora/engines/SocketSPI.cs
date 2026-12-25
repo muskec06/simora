@@ -12,7 +12,7 @@
 //   gpioPortB:
 //       0 -> tzspi1@1
 // Protocol (simora/bridge.py, SpiBusServer): "C <pin> <level>" (no answer), "X <hex byte>" -> "<hex byte>",
-// "RESET" -> "OK". Every line ends with " @<virtual ns>" so strict models can hold their datasheet timing.
+// "M <0..3>" the clock mode from here on (no answer), "RESET" -> "OK". Every line ends with " @<virtual ns>" so strict models can hold their datasheet timing.
 using System;
 using System.Globalization;
 using System.IO;
@@ -21,6 +21,7 @@ using System.Net.Sockets;
 using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals;
+using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Logging;
 
 namespace Antmicro.Renode.Peripherals.SPI
@@ -42,6 +43,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             var stream = client.GetStream();
             reader = new StreamReader(stream);
             writer = new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" };
+            mode = -1;
         }
 
         // Chip-select input i is the i-th name in pins. A GPIO connection reports every output write of the
@@ -75,12 +77,34 @@ namespace Antmicro.Renode.Peripherals.SPI
             needs = text;
         }
 
+        // From the monitor: the register of the unit with the clock polarity and phase bits (masks). The model side
+        // hears the mode of a chip-select cycle when it changes ("M <0..3>").
+        public void Mode(ulong address, ulong polarity, ulong phase)
+        {
+            modeAt = address;
+            cpol = polarity;
+            cpha = phase;
+        }
+
+        // The same for a unit whose model gives the register back without these bits (Renode's LPSPI, TCR): what was written counts.
+        public void ModeWritten(ulong address, ulong polarity, ulong phase)
+        {
+            Mode(address, polarity, phase);
+            if(machine == null)
+            {
+                EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+            }
+            machine.SystemBus.AddWatchpointHook(address, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) => { written = value; });
+            sniff = true;
+        }
+
         public byte Transmit(byte data)
         {
             if(ask)                                      // once per chip-select cycle, not per byte
             {
                 ask = false;
                 lacks = Missing();
+                TellMode();
             }
             if(lacks != "")
             {
@@ -113,6 +137,25 @@ namespace Antmicro.Renode.Peripherals.SPI
         public void Reset()
         {
             Ask("RESET");
+        }
+
+        private void TellMode()
+        {
+            if(modeAt == 0)
+            {
+                return;
+            }
+            if(machine == null)
+            {
+                EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+            }
+            var value = sniff ? written : (ulong)machine.SystemBus.ReadDoubleWord(modeAt);
+            var now = ((value & cpol) != 0 ? 2 : 0) | ((value & cpha) != 0 ? 1 : 0);
+            if(now != mode)
+            {
+                mode = now;
+                writer.WriteLine(Stamp("M " + now));
+            }
         }
 
         // ChipSetup.cs, another assembly: what the chip lacks for this bus ("" when it is ready or nothing was asked).
@@ -199,6 +242,9 @@ namespace Antmicro.Renode.Peripherals.SPI
         }
 
         private string needs = "", bus = "", said = "", lacks = "";
+        private ulong modeAt, cpol, cpha, written;
+        private bool sniff;
+        private int mode;
         private bool ask = true;
         [Transient]
         private IPeripheral setup;

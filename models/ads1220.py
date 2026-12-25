@@ -27,6 +27,7 @@ FS = 1 << 23
 
 
 class Ads1220(RegisterDevice):
+    SPI_MODES = (1,)   # data sheet 8.5.1: only SPI mode 1
     DEFAULTS = {"ain0_mv": 0.0, "ain1_mv": 0.0, "ain2_mv": 0.0, "ain3_mv": 0.0, "ref0_mv": 2048.0, "avdd_mv": 3300.0, "internal_c": 25.0}
 
     def on_reset(self):

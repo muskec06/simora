@@ -272,15 +272,25 @@ def test_esp32c6_session_names_the_pads_of_each_bus(tmp_path):
                               "uart1": {"tx": f"GPIO{nums[1]}", "rx": f"GPIO{nums[2]}"}}
     check_engine("esp32c6", {"src/app.cpp": "vr::net::x"}, w)   # a W5500 carries the network
     none = resolve_parts("esp32c6", [])
-    for text, parts, why in (("vr::net::x", [], "Wi-Fi"), ("vr::ble::x", [], "BLE"),
-                             ("", [{"name": "sr", "type": "shift165"}], "faster"), ("", [{"name": "cell", "model": "hx711"}], "faster")):
+    for text in ("vr::net::x", "vr::ble::x"):   # the chip's own radio
+        check_engine("esp32c6", {"src/app.cpp": text}, none)
+    for text, parts, why in (("", [{"name": "sr", "type": "shift165"}], "faster"), ("", [{"name": "cell", "model": "hx711"}], "faster")):
         with pytest.raises(ValueError, match=why):
             check_engine("esp32c6", {"src/app.cpp": text}, resolve_parts("esp32c6", parts))
-        if not parts:
-            check_engine("esp32c3", {"src/app.cpp": text}, none)
-        else:   # told when the part is added, on this board only
-            assert resolve_parts("esp32c6", parts)["notes"][0].startswith("not simulated: ESP32-C6")
-            assert not any("not simulated" in n for n in resolve_parts("esp32c3", parts)["notes"])
+        assert resolve_parts("esp32c6", parts)["notes"][0].startswith("not simulated: ESP32-C6")   # told when the part is added, on this board only
+        assert not any("not simulated" in n for n in resolve_parts("esp32c3", parts)["notes"])
+
+
+def test_the_access_point_takes_the_name_the_app_gives(tmp_path):
+    from simora.appsession import access_point
+    from simora.app import session_file
+    named = {"src/app.cpp": 'vr::net::begin({"home", "s3cret-pass"});'}
+    assert access_point(named) == {"ssid": "home", "password": "s3cret-pass"}
+    assert access_point({"src/app.cpp": '#define VR_WIFI_SSID "x"\n#define VR_WIFI_PASSWORD "yyyyyyyy"\n'}) == {"ssid": "x", "password": "yyyyyyyy"}
+    assert access_point({"src/app.cpp": '#ifndef VR_WIFI_SSID\n#define VR_WIFI_SSID "x"\n#define VR_WIFI_PASSWORD "y"\n#endif'}) == {}   # the build's name wins
+    board = yaml.safe_load(session_file("esp32c6", [], tmp_path / "fw.elf", tmp_path, [], network=True, files=named).read_text())["board"]
+    assert board["network"] == "user" and board["wifi"]["ssid"] == "home"
+    assert "wifi" not in yaml.safe_load(session_file("esp32c3", [], tmp_path / "fw.elf", tmp_path, [], network=True, files=named).read_text())["board"]
 
 
 def test_pin_ids_of_each_chip_family():

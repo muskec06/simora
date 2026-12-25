@@ -15,6 +15,7 @@ from simora.model import RegisterDevice  # noqa: E402
 
 
 class Max31855(RegisterDevice):
+    SPI_MODES = (0,)   # the first bit is out when CS falls and SCK is low; the next ones follow falling edges
     DEFAULTS = {"thermocouple_c": 0.0, "internal_c": 25.0, "fault": 0.0}
 
     def on_reset(self):

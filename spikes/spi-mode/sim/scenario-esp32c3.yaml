@@ -1,0 +1,19 @@
+# Phase 22/03: a part answers only in the clock modes of its data sheet. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-spi-mode
+  engine: qemu
+  machine: esp32c3
+  parts:
+  - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+  - {name: rtd, model: max31865, bus: spi2, cs: GPIO3}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH mode 0 ok', within: 2s}
+  - expect: {uart: 'RTD mode 0 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 1 bad', within: 2s}
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH mode 2 bad', within: 2s}
+  - expect: {uart: 'RTD mode 2 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 3 ok', within: 2s}
+  - expect: {uart: 'RTD mode 3 ok', within: 2s}

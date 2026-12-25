@@ -31,6 +31,7 @@ def resistance(t: float, r0: float) -> float:
 
 
 class Max31865(RegisterDevice):
+    SPI_MODES = (1, 3)   # data sheet, "Serial Interface": CPHA = 1, either polarity
     DEFAULTS = {"temperature_c": 25.0, "r0_ohm": 100.0, "rref_ohm": 430.0, "open": 0.0, "short": 0.0, "lead_short": 0.0,
                 "overvoltage": 0.0}
 

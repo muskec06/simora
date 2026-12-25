@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
-"""esp-emulator engine adapter (Espressif's esp-emu, a separate program the user installs): ESP32-C5 and C6 firmware with
-Simora's device models on its co-simulation socket (T-023).
+"""esp-emulator engine adapter (Espressif's esp-emu, a separate program the user installs): ESP32-C5 and C6 firmware, and
+that of the ESP32, S3 and C3 on request (its Wi-Fi and BLE work, docs/network.md), with Simora's device models on its co-simulation socket (T-023).
 
 The adapter is one consumer of the emulator's published protocol (proto/esp_cosim.proto in the esp-emulator
 repository): it holds the chip's clock (TimeClaim: the chip runs only as far as it is granted and stops exactly
@@ -27,13 +27,16 @@ from ..runutil import free_port
 from ..pins import parse
 from .renode import EngineError
 
-GPIOS = {"esp32c5": 29, "esp32c6": 31}   # GPIO0..GPIO28, GPIO0..GPIO30
-ADC1 = {"esp32c5": range(1, 7), "esp32c6": range(7)}   # the pads of channels 0, 1, ..: data sheets, "Pin Overview"
+GPIOS = {"esp32": [*range(20), 21, 22, 23, 25, 26, 27, *range(32, 40)], "esp32s3": [*range(22), *range(26, 49)],   # the pads each chip has
+         "esp32c3": [*range(22)], "esp32c5": [*range(29)], "esp32c6": [*range(31)]}
+ADC1 = {"esp32": (36, 37, 38, 39, 32, 33, 34, 35), "esp32s3": range(1, 11), "esp32c3": range(5), "esp32c5": range(1, 7), "esp32c6": range(7)}   # the pads of channels 0, 1, ..: data sheets, "Pin Overview"
 PINS_WASM = Path(__file__).with_name("esp-part") / "pins.wasm"
 CS_STANDS = 30_000      # ns a chip select stands low before a transfer when the SPI controller drives it
 CS_LET_GO = 50_000_000  # ns high: the driver may have let the pin go and taken it again
 NO_CS_LINE = 5          # cs_slot of a transfer for which the controller has no chip select enabled
 UART_STEP = 1_000_000   # ns between two stops while a UART service is on the board
+NET_STEP = 5_000_000      # ns between two looks at the host's clock, with a network
+WIFI = {"ssid": "simora", "password": "simora-pass"}   # the access point; board: {wifi: {ssid, password}}
 LINES = {"i2c": ("sda", "scl"), "spi": ("sck", "mosi", "miso")}
 
 
@@ -111,7 +114,7 @@ def edge_levels(first: int, widths: list, at_ns: int) -> list:
 # --- claims ---
 def claims(board: dict, watch, spi: dict) -> list:
     """The Claim messages of a board: parts by the pads of their bus, all pins, the clock."""
-    n = GPIOS[board["machine"]]
+    pads_of = GPIOS[board["machine"]]
     buses = {b: {k: parse(v, "esp-emu") for k, v in lines.items()} for b, lines in (board.get("buses") or {}).items()}
     out, seen = [], set()
     for p in board.get("parts", []):
@@ -127,11 +130,11 @@ def claims(board: dict, watch, spi: dict) -> list:
             out.append(sub(3, b"".join(num(i, v) for i, v in enumerate(pads, 1) if v is not None)))
         for pin in list(srv.by_cs) + list(srv.by_dc):
             selects |= 1 << parse(pin, "esp-emu")
-    every = (1 << n) - 1
+    every = sum(1 << p for p in pads_of)
     timed = sum(1 << p for p in {parse(w, "esp-emu") for w in watch}) & ~selects
     pwm = every & ~timed & ~selects if board.get("pwm_summary") else 0
     out.append(sub(1, num(1, every) + num(2, selects) + num(3, pwm) + num(4, timed)))
-    out += [sub(5, num(1, pin)) for pin in range(n) if adc_channel(board["machine"], pin) is not None]
+    out += [sub(5, num(1, pin)) for pin in pads_of if adc_channel(board["machine"], pin) is not None]
     if uart := buses.get("uart1"):   # named from the chip's end
         out.append(sub(4, num(1, uart["tx"]) + num(2, uart["rx"])))
     if can := buses.get("can0"):
@@ -263,7 +266,7 @@ class EspEmu:
     schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None):
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, udp=None, ble=None, kept=None):
         from .qemu import flash_image
         if set(serials or {}) - {1}:
             raise EngineError("esp-emu boards have services on UART1 only")
@@ -292,11 +295,30 @@ class EspEmu:
         self.uart_path.write_bytes(b"")
         self.version = (subprocess.run([exe, "--config", str(settings), "--version"], capture_output=True, text=True)
                         .stdout.strip().splitlines() or ["esp-emu"])[-1].strip()
-        self.proc = subprocess.Popen([exe, "--config", str(settings), "--chip", board["machine"], "--firmware", str(image),
-                                      "--save-state", "--net", "user", "--console", "uart0", "--gdb", str(gdb), "--gdb-halt",
-                                      "--cosim-tcp", f"127.0.0.1:{port}"] + self._part_args(out, control),
-                                     stdin=subprocess.DEVNULL,
-                                     stdout=self._raw, stderr=self.log, cwd=out)
+        command = [exe, "--config", str(settings), "--chip", board["machine"], "--firmware", str(image), "--save-state",
+                   "--console", "uart0", "--gdb", str(gdb), "--gdb-halt", "--cosim-tcp", f"127.0.0.1:{port}"] + self._part_args(out, control)
+        pipes = dict(stdin=subprocess.DEVNULL, stdout=self._raw, stderr=self.log, cwd=out)
+        if ble:   # its controller is services/ble.py; the firmware's calls to the chip's are found by their names
+            command += ["--elf", str(firmware), "--no-panic-intercept", "--ble-hci", f"tcp:127.0.0.1:{ble.port}"]
+        self._net, self._wall, self._paced = None, time.monotonic(), bool(ble) or board.get("network") == "user"
+        if board.get("network") == "user":
+            from ..services import GUEST_IP
+            from .netns import NetNs
+            wifi = {**WIFI, **board.get("wifi", {})}
+            command += ["--wifi-ssid", wifi["ssid"], "--wifi-password", wifi["password"],
+                        "--net", "user,net=10.0.2.0/24" + "".join(f",hostfwd=tcp:127.0.0.1:{h}-:{g}" for h, g in hostfwd)]
+            (out / "resolv.conf").write_text(f"nameserver {GUEST_IP}\n")
+            try:
+                self._net = NetNs(command, GUEST_IP, {**dict(forwards), **({f"127.0.0.1:{ble.port}": ble.port} if ble else {})},
+                                  {at[1]: fn for at, fn in (udp.handlers if udp else {}).items()}, [h for h, _ in hostfwd],
+                                  str(out / "resolv.conf"), **pipes)
+            except OSError as ex:
+                self.log.close()
+                self._raw.close()
+                raise EngineError(str(ex)) from ex
+            self.proc = self._net.proc
+        else:
+            self.proc = subprocess.Popen(command + ["--net", "user"], **pipes)
         try:
             for p in board.get("parts", []):
                 if p["bus"].startswith("i2c") and p["address"] not in self.links:
@@ -334,7 +356,7 @@ class EspEmu:
         end = time.monotonic() + 30
         while True:
             try:
-                s = socket.create_connection(("127.0.0.1", port), timeout=60)
+                s = self._net.connect(port, 60) if self._net else socket.create_connection(("127.0.0.1", port), timeout=60)
                 s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 return s
             except ConnectionRefusedError:
@@ -375,6 +397,13 @@ class EspEmu:
         self._serve_can()
         while target > self._granted:
             to = min(target, self._granted + UART_STEP) if self._uart or self._can else target
+            if self._paced:   # the network and the BLE model answer in the host's time: the chip does not run ahead of it
+                to = min(to, self._granted + NET_STEP)
+                ahead = self._wall + self._granted / 1e9 - time.monotonic()
+                if ahead > 0:
+                    time.sleep(ahead)
+                else:
+                    self._wall -= ahead
             self._waiting = False
             self._send(sub(40, num(1, to - self._granted)))
             self._granted = to
@@ -517,7 +546,7 @@ class EspEmu:
         for pin in low:
             if (fell := self._cs_again.pop(pin, None)) is not None and t.get(2, 0) != NO_CS_LINE and ns - fell >= CS_STANDS:
                 self._cs_fell[pin] = fell
-        stands = [pin for pin in low if (fell := self._cs_fell.get(pin)) is not None and ns - fell >= CS_STANDS]
+        stands = [] if t.get(2, 0) == NO_CS_LINE else [pin for pin in low if (fell := self._cs_fell.get(pin)) is not None and ns - fell >= CS_STANDS]
         own = stands or ([] if low else selects)
         if len(own) > 1:
             raise EngineError("esp-emu: the firmware lets the SPI controller drive chip select; with several parts on "
@@ -681,6 +710,8 @@ class EspEmu:
                 s.close()
         self.proc.kill()
         self.proc.wait(timeout=10)
+        if self._net:
+            self._net.close()
         self.log.close()
         self._raw.close()
 

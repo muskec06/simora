@@ -41,6 +41,27 @@ Left for hardware (Verino's `hardware` level, the rig): radio behaviour (RSSI, r
 failures with a real AP), provisioning (SoftAP, BLE, SmartConfig), ESP-NOW, Wi-Fi power save, coexistence
 (Wi-Fi with BLE, Wi-Fi taking ADC2), RF calibration time at boot.
 
+## Wi-Fi (ESP32 family on esp-emulator, 2026-12-25)
+
+The ESP32-C5 and C6 run on esp-emulator anyway; a scenario of an ESP32, S3 or C3 asks for it with `engine: esp-emu, machine: esp32c3` and names
+the firmware's product build. The emulator has the radio and an access point: the firmware's own, unchanged Wi-Fi driver scans, joins (WPA2 or WPA3) and gets its address
+by DHCP. No simulation build is needed; a wrong name or password is refused as by a router.
+
+```yaml
+board: {engine: esp-emu, machine: esp32c6, network: user, wifi: {ssid: simora, password: simora-pass}}   # these are the defaults
+services: {mqtt: {}, http: {routes: []}, sntp: {}, dns: {}}   # at 10.0.2.100, as with QEMU; the device is 10.0.2.2
+```
+
+- The emulator cannot map a guest address to a host port, so it runs in a network namespace of its own (`simora/engines/netns.py`): 10.0.2.100
+  is an address of that namespace's loopback, and `NetNs` carries each connection to the service. Nothing else is reachable: no internet.
+- It needs Linux with unprivileged user namespaces. Ubuntu 24.04 forbids them by default; as root, once:
+  `sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (keep it with a file in /etc/sysctl.d).
+- With a network the chip does not run ahead of the host's clock (the NAT answers in the host's time), as with QEMU.
+- Bluetooth LE (`services: {ble: {}}`): the firmware's calls to the chip's controller library go to `simora/services/ble.py`; the product's own
+  build runs, not NimBLE over a UART as on QEMU. The model is the same: no pairing, no scanning, one phone at a time.
+- Not possible: switching the access point off while the firmware runs (`link: down`; use a W5500 for that), signal strength, roaming,
+  ESP-NOW, SmartConfig.
+
 ## Decision
 
 - **T-012:** Simora simulates the network of an ESP32 through QEMU's Ethernet, not Wi-Fi. The firmware's
@@ -55,5 +76,4 @@ failures with a real AP), provisioning (SoftAP, BLE, SmartConfig), ESP-NOW, Wi-F
 - Workbench (S3-04e): an app that uses `vr::net` on an ESP board without a W5500 runs with QEMU's NAT and the session
   broker (OpenCores Ethernet; its driver is in every workbench build of these boards, `buildbase/sdkconfig.net`) at 10.0.2.100:1883; the "Wi-Fi MQTT (ESP)" example uses it. Other apps run without a network, so they
   keep QEMU's skipped idle time.
-- Emulating the Wi-Fi radio stays out of scope; revisit only if users ask for it and a partner (Espressif)
-  or a shared effort makes it affordable.
+- Simora itself emulates no radio; where the engine has one it is used (T-039, the section above).

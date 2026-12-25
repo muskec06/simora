@@ -216,7 +216,9 @@ class Expectations:
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
         setup = "; ".join(f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"no pin carries {lacks.replace(' ', ', ')}")
                           for bus, lacks in faults if lacks != "MISO")   # a write-only part needs no MISO
-        return self._hint_of(e) + (f"; chip setup: {setup}" if setup else "")
+        modes = "; ".join(f"{p.name} takes SPI mode {' or '.join(map(str, p.model.SPI_MODES))}, the firmware clocks it in mode {p.wrong_mode}"
+                          for srv in getattr(self, "spi_buses", {}).values() for p in srv.by_cs.values() if p.wrong_mode is not None)
+        return self._hint_of(e) + (f"; chip setup: {setup}" if setup else "") + (f"; {modes}" if modes else "")
 
     def _hint_of(self, e: dict) -> str:
         fatal = [l for _, l in self.uart if l.startswith("[F]")]

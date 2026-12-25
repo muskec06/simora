@@ -73,7 +73,7 @@ def main(names) -> int:
             sc = yaml.safe_load(scen.read_text())
             bd = sc["board"] if isinstance(sc["board"], dict) else yaml.safe_load((sim / sc["board"]).read_text())
             engine = bd["engine"]
-            var = "QEMU_RISCV32" if bd.get("machine") == "esp32c3" else ENV_OF[engine]   # the RISC-V chips: qemu-system-riscv32
+            var = "QEMU_RISCV32" if bd.get("machine") == "esp32c3" and engine == "qemu" else ENV_OF[engine]   # the RISC-V chips: qemu-system-riscv32
             label = f"{ex.name}/{scen.stem}"
             if not os.environ.get(var):
                 skipped.append(f"{label} ({var} not set)")
@@ -113,6 +113,9 @@ def main(names) -> int:
             for which, r in (("scenario", good), ("twin", bad)):
                 if r["result"] == "error":   # one line, Simora's own words: scenarios.sh and the CI job show it
                     print(f"error {label}: {which}: {' '.join(str(r.get('error')).split())[:300]}")
+            if good["result"] == "fail" and "sim" in scen.parts and ROOT in scen.parents:   # Simora's own scenario: what the step saw (Verino's stay out of public logs)
+                st = next(s for s in good["steps"] if s["result"] == "fail")
+                print(f"error {label}: step {st['n']} {st['step']}: {' '.join(str(st.get('hint') or st.get('seen')).split())[:300]}")
             if not ok:
                 failures.append(label)
         if slim:   # the example is done: keep each ESP-IDF build's flash images and ELF, drop the rest

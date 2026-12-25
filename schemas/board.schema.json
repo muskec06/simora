@@ -36,7 +36,7 @@
         "esp32c5",
         "esp32c6"
       ],
-      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2, LEDC, RMT (2 TX channels), TWAI and the ADC (one-shot and continuous, analog: GPIO0..GPIO5) and RTC sleep (timer and pin wake-up). esp32c6: engine esp-emu only (Espressif's esp-emulator from $ESP_EMU): GPIO, UART console, I2C0, GP-SPI2, LEDC, RMT, ADC (analog: GPIO0..GPIO6). esp32c5: the same, analog on GPIO1..GPIO6"
+      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2, LEDC, RMT (2 TX channels), TWAI and the ADC (one-shot and continuous, analog: GPIO0..GPIO5) and RTC sleep (timer and pin wake-up). esp32c6: engine esp-emu only (Espressif's esp-emulator from $ESP_EMU): GPIO, UART console, I2C0, GP-SPI2, LEDC, RMT, ADC (analog: GPIO0..GPIO6). esp32c5: the same, analog on GPIO1..GPIO6. esp32, esp32s3 and esp32c3 run there too (engine esp-emu, buses with their pads): the product's own Wi-Fi and BLE build"
     },
     "buses": {
       "type": "object",
@@ -51,6 +51,13 @@
         },
         "spi2": {
           "type": "object",
+          "additionalProperties": false,
+          "required": ["sck"],
+          "properties": {"sck": {"type": "string"}, "mosi": {"type": "string"}, "miso": {"type": "string"}}
+        },
+        "spi3": {
+          "type": "object",
+          "description": "ESP32 (VSPI) and ESP32-S3",
           "additionalProperties": false,
           "required": ["sck"],
           "properties": {"sck": {"type": "string"}, "mosi": {"type": "string"}, "miso": {"type": "string"}}
@@ -105,7 +112,13 @@
         "none",
         "user"
       ],
-      "description": "qemu: user = emulated Ethernet (OpenCores MAC) behind QEMU's NAT; the host is 10.0.2.2. Firmware needs CONFIG_ETH_USE_OPENETH (QEMU has no Wi-Fi)"
+      "description": "qemu: user = emulated Ethernet (OpenCores MAC) behind QEMU's NAT; the host is 10.0.2.2. Firmware needs CONFIG_ETH_USE_OPENETH (QEMU has no Wi-Fi). esp-emu (ESP32-C5, C6): the chip's own Wi-Fi joined to the emulator's access point; the services are at 10.0.2.100"
+    },
+    "wifi": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "esp-emu, network: user: the access point (default simora / simora-pass, WPA2 and WPA3)",
+      "properties": {"ssid": {"type": "string", "minLength": 1, "maxLength": 32}, "password": {"type": "string", "maxLength": 63}}
     },
     "timer_hz": {
       "type": "integer",

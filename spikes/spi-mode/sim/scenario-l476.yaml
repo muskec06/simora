@@ -1,0 +1,21 @@
+# Phase 22/03: a part answers only in the clock modes of its data sheet. Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-spi-mode
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  parts:
+  - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+  - {name: rtd, model: max31865, bus: spi1, cs: PB0}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH mode 0 ok', within: 2s}
+  - expect: {uart: 'RTD mode 0 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 1 bad', within: 2s}
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH mode 2 bad', within: 2s}
+  - expect: {uart: 'RTD mode 2 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 3 ok', within: 2s}
+  - expect: {uart: 'RTD mode 3 ok', within: 2s}
