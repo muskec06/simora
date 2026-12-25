@@ -50,7 +50,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-flash-wear](steps/phase-24/01-flash-wear.md) | done | HASH |
+| [01-flash-wear](steps/phase-24/01-flash-wear.md) | done | d540c6f |
 | [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | pending |  |
 | [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | pending |  |
 | [04-gate](steps/phase-24/04-gate.md) | pending |  |
@@ -91,7 +91,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-24/01 — done (HASH)
+### phase-24/01 — done (d540c6f)
 - simora/flashwear.py (`FlashWear.poll/summary/note`): sector erases from renode.log and qemu.log; life = data sheet cycles x time between erases. Report `flash_wear`,
   scenario key `flash_years` (fails the run), hint, workbench note, JUnit case. Simora's flash units log each erase; FlashTell.cs for Renode's F4 and H7 units.
 - spikes/flash-wear on 12 boards: expected life from the layout of Verino's store and of NVS; the twin asks for more.
