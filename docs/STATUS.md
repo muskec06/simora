@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-25/06-gate](steps/phase-25/06-gate.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-25-phase-25-interim.md
+**Next step:** [phase-26/03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-25-phase-25-phase-end.md
 
 ## Phases
 
@@ -34,20 +34,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 22 | Radio and the SPI clock mode | done |
 | 23 | How fast: CPU speed and bus clocks | done |
 | 24 | Updates and flash life | done |
-| 25 | A whole firmware with real signals | active |
-| 26 | Signals, updates and flash life for the workbench | 02 done |
+| 25 | A whole firmware with real signals | done |
+| 26 | Signals, updates and flash life for the workbench | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 25 — A whole firmware with real signals
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
-| [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
-| [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | ce84156 |
-| [04-analog-signals](steps/phase-25/04-analog-signals.md) | done | 5a61864 |
-| [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | done | caf0959 |
-| [06-gate](steps/phase-25/06-gate.md) | pending |  |
 
 ## Phase 26 — Signals, updates and flash life for the workbench
 
@@ -110,10 +99,7 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 checks/web_page.py signal_c3 signal_f411`
 - Open: a saved project keeps no inputs, so no signal either.
 
-### phase-25/05 — done (caf0959)
-- The private firmware runs with its real drivers on models/iis3dwb and a signal on the ADC pin (session only, nothing kept here): learns, quiet on the healthy signal
-  (more than 150 windows a channel, 0 alarms), tells each fault about 5 s after it began.
-- Sensor unplugged and back, power cut, 4 cuts at a flash erase, crash, hang ended by its watchdog, console commands: all handled, nothing learned was lost.
-- Both of its programs, vibration alone and with the current. INT1 of the model wakes a firmware for the first time: 128 words a read, 256 without the line. No fault of Simora found, so no new spike.
-- Learning takes days there: a copy with another profile file (short learning) was built, its source unchanged. 1 s of wall time per virtual second.
-- Next step will use: a full Actions run. Open: an ADC rate 1.7 % above the asked one (docs/lessons.md), told to the owner.
+### phase-25/06 — done (7b13433)
+- Full run 51841487904 on b0cb71b: 836 of 840 pairs, the rest green. The 4 were a DHT on QEMU: 25/04 had changed the letter of its command. tests/test_qemu_commands.py.
+- docs/parts.md, features.md and pins.md from the run: unchanged. Phase 25: docs/history/phase-25.md.
+- After a change to engines/qemu.py run gpio-dht, gpio-ds18b20, gpio-scale, gpio-sonar too.

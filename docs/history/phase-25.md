@@ -1,4 +1,25 @@
-# Phase 25 — older handoff notes
+# Phase 25 — A whole firmware with real signals
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-flash-size-and-console](../steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
+| [02-two-cores-in-time](../steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
+| [03-iis3dwb-and-signals](../steps/phase-25/03-iis3dwb-and-signals.md) | done | ce84156 |
+| [04-analog-signals](../steps/phase-25/04-analog-signals.md) | done | 5a61864 |
+| [05-whole-firmware](../steps/phase-25/05-whole-firmware.md) | done | caf0959 |
+| [06-gate](../steps/phase-25/06-gate.md) | done | 7b13433 |
+
+Gate: full run 51841487904 on b0cb71b, 836 of 840 pairs, everything else green; the 4 (DHT on QEMU) run again after the fix in 51850054338.
+
+## Handoff notes
+
+### phase-25/05 — done (caf0959)
+- The private firmware runs with its real drivers on models/iis3dwb and a signal on the ADC pin (session only, nothing kept here): learns, quiet on the healthy signal
+  (more than 150 windows a channel, 0 alarms), tells each fault about 5 s after it began.
+- Sensor unplugged and back, power cut, 4 cuts at a flash erase, crash, hang ended by its watchdog, console commands: all handled, nothing learned was lost.
+- Both of its programs, vibration alone and with the current. INT1 of the model wakes a firmware for the first time: 128 words a read, 256 without the line. No fault of Simora found, so no new spike.
+- Learning takes days there: a copy with another profile file (short learning) was built, its source unchanged. 1 s of wall time per virtual second.
+- Next step will use: a full Actions run. Open: an ADC rate 1.7 % above the asked one (docs/lessons.md), told to the owner.
 
 ### phase-25/04 — done (5a61864)
 - `analog: {GPIO1: {offset: 1.5, sine: {amp: 1, hz: 50}}}` in volts, or a file: `engine.follow(pin, signal, since)` on QEMU (patch 0023) and Renode (AnalogSignal.cs).
