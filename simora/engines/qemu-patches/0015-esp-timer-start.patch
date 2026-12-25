@@ -1,0 +1,47 @@
+Simora: the clock of ESP-IDF's esp_timer, which Verino's and Arduino's millis() read.
+- SIMORA_TIMER_START_US: what it has counted at power-up (systimer UNIT0 on the ESP32-C3 and S3, LACT on the ESP32), so a scenario
+  can begin shortly before millis() turns over (scenario key `clock:`).
+- hw/timer/esp_systimer.c: a restart of the chip sets the counters to 0; they went on before.
+
+--- a/hw/timer/esp_systimer.c
++++ b/hw/timer/esp_systimer.c
+@@ -599,6 +599,20 @@
+         comp->systimer = s;
+     }
+     esp_systimer_default_conf(s);
++
++    /* Simora: the counters start at 0 again; they went on through a restart of the chip, and millis() with them. */
++    for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
++        s->counter[i].value = s->counter[i].toload = s->counter[i].flushed = 0;
++        s->counter[i].rem = 0;
++        s->counter[i].base = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    }
++
++    /* Simora: SIMORA_TIMER_START_US, what UNIT0 (ESP-IDF's esp_timer) has counted when the machine starts, as after weeks of running.
++     * Only at power-up: after a restart of the chip it counts from 0, as on the board. */
++    const char *start = getenv("SIMORA_TIMER_START_US");
++    if (start && qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) == 0) {
++        s->counter[0].value = (g_ascii_strtoull(start, NULL, 10) * (ESP_SYSTIMER_CNT_CLK / 1000000)) & ESP_SYSTIMER_52BIT_MASK;
++    }
+ }
+ 
+ 
+--- a/hw/timer/esp32_timg.c
++++ b/hw/timer/esp32_timg.c
+@@ -192,6 +192,16 @@
+     case A_TIMG_LACTLOAD: {
+         uint64_t ns_now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+         esp32_timg_timer_reload(ts, ns_now);
++        if (addr == A_TIMG_LACTLOAD) {
++            /* Simora: SIMORA_TIMER_START_US, what ESP-IDF's esp_timer (LACT, two ticks per us) has counted when it is set to 0 for
++             * the first time, as after weeks of running. After a restart of the chip it counts from 0, as on the board. */
++            static bool started;
++            const char *start = getenv("SIMORA_TIMER_START_US");
++            if (start && !started) {
++                ts->count_base += g_ascii_strtoull(start, NULL, 10) * 2;
++            }
++            started = true;
++        }
+         break;
+     }
+     case A_TIMG_T0ALARMLO:

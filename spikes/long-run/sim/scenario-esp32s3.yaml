@@ -1,0 +1,14 @@
+# millis() and micros() turn over 3 s after the start, as after 49.7 days: vr::Every, delay_ms() and differences of times do not notice. Build first: pio run -e esp32s3
+board:
+  name: esp32s3-long-run
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+clock: {millis_turns_in: 3s}
+timeout: 10s
+steps:
+  - at: 0
+    drive: {GPIO4: 0}
+  - expect: {uart: 'START good, millis 429496\d{4}', within: 1s}
+  - expect: {uart: 'TICK 10$', within: 6s}
+  - expect: {uart: 'TICK after|WAIT took', absent: true, new: false, within: 0.5s}

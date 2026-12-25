@@ -1,0 +1,123 @@
+Simora: RAM that holds anything after power-up instead of zeros (SIMORA_RAM_SEED), on the ESP32, S3 and C3: an app that reads a variable
+nobody has set is found. SRAM, RTC memory and the ESP32's cache RAM; not PSRAM.
+
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -315,28 +315,34 @@
+     memory_region_init_ram(dram, NULL, "esp32.dram",
+                            memmap[ESP32_MEMREGION_DRAM].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32_MEMREGION_DRAM].base, dram);
++    simora_ram_fill(dram);
+ 
+     memory_region_init_ram(iram, NULL, "esp32.iram",
+                            memmap[ESP32_MEMREGION_IRAM].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32_MEMREGION_IRAM].base, iram);
++    simora_ram_fill(iram);
+ 
+     memory_region_init_ram(icache0, NULL, "esp32.icache0",
+                            memmap[ESP32_MEMREGION_ICACHE0].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32_MEMREGION_ICACHE0].base, icache0);
++    simora_ram_fill(icache0);
+ 
+     memory_region_init_ram(icache1, NULL, "esp32.icache1",
+                            memmap[ESP32_MEMREGION_ICACHE1].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32_MEMREGION_ICACHE1].base, icache1);
++    simora_ram_fill(icache1);
+ 
+     memory_region_init_ram(rtcslow, NULL, "esp32.rtcslow",
+                            memmap[ESP32_MEMREGION_RTCSLOW].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32_MEMREGION_RTCSLOW].base, rtcslow);
++    simora_ram_fill(rtcslow);
+ 
+     /* RTC Fast memory is only accessible by the PRO CPU */
+ 
+     memory_region_init_ram(rtcfast_i, NULL, "esp32.rtcfast_i",
+                            memmap[ESP32_MEMREGION_RTCSLOW].size, &error_fatal);
+     memory_region_add_subregion(&s->cpu_specific_mem[0], memmap[ESP32_MEMREGION_RTCFAST_I].base, rtcfast_i);
++    simora_ram_fill(rtcfast_i);
+ 
+     memory_region_init_alias(rtcfast_d, NULL, "esp32.rtcfast_d", rtcfast_i, 0, memmap[ESP32_MEMREGION_RTCFAST_D].size);
+     memory_region_add_subregion(&s->cpu_specific_mem[0], memmap[ESP32_MEMREGION_RTCFAST_D].base, rtcfast_d);
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -393,14 +393,17 @@
+     memory_region_init_ram(iram, NULL, "esp32s3.iram",
+                            memmap[ESP32S3_MEMREGION_IRAM].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32S3_MEMREGION_IRAM].base, iram);
++    simora_ram_fill(iram);
+ 
+     memory_region_init_ram(rtcslow, NULL, "esp32s3.rtcslow",
+                            memmap[ESP32S3_MEMREGION_RTCSLOW].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32S3_MEMREGION_RTCSLOW].base, rtcslow);
++    simora_ram_fill(rtcslow);
+ 
+     memory_region_init_ram(rtcfast, NULL, "esp32s3.rtcfast",
+                            memmap[ESP32S3_MEMREGION_RTCFAST].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32S3_MEMREGION_RTCFAST].base, rtcfast);
++    simora_ram_fill(rtcfast);
+ 
+     for (int i = 0; i < ms->smp.cpus; ++i) {
+         qdev_realize(DEVICE(&s->cpu[i]), NULL, &error_fatal);
+@@ -690,6 +693,7 @@
+     memory_region_init_ram(dram, NULL, "esp32s3.dram",
+                            memmap[ESP32S3_MEMREGION_DRAM].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32S3_MEMREGION_DRAM].base, dram);
++    simora_ram_fill(dram);
+ 
+ 
+     memory_region_init_io(&ss->iomem, OBJECT(&ss->cpu[0]), &esp32s3_io_ops,
+--- a/hw/riscv/esp32c3.c
++++ b/hw/riscv/esp32c3.c
+@@ -389,6 +389,7 @@
+     MemoryRegion *iram = g_new(MemoryRegion, 1);
+     memory_region_init_ram(iram, NULL, "esp32c3.iram", memmap[ESP32C3_MEMREGION_IRAM].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32C3_MEMREGION_IRAM].base, iram);
++    simora_ram_fill(iram);
+ 
+     /* Initialize DRAM as an alias to IRAM (not including Internal SRAM 0) */
+     MemoryRegion *dram = g_new(MemoryRegion, 1);
+@@ -401,6 +402,7 @@
+     MemoryRegion *rtcram = g_new(MemoryRegion, 1);
+     memory_region_init_ram(rtcram, NULL, "esp32c3.rtcram", memmap[ESP32C3_MEMREGION_RTCFAST].size, &error_fatal);
+     memory_region_add_subregion(sys_mem, memmap[ESP32C3_MEMREGION_RTCFAST].base, rtcram);
++    simora_ram_fill(rtcram);
+ 
+     esp32c3_load_firmware(machine);
+ 
+--- a/hw/misc/simora_clock.c
++++ b/hw/misc/simora_clock.c
+@@ -20,6 +20,24 @@
+ #include "hw/misc/simora_clock.h"
+ #include "exec/gdbstub.h"
+ 
++/* RAM as a chip has it after power-up, with content that means nothing instead of zeros: SIMORA_RAM_SEED=<n>, the same for the
++ * same seed (RamFill.cs does it on Renode). Called when the machine is made, so a restart of the chip alone keeps the content. */
++void simora_ram_fill(MemoryRegion *ram)
++{
++    const char *seed = getenv("SIMORA_RAM_SEED");
++    if (!seed) {
++        return;
++    }
++    uint8_t *p = memory_region_get_ram_ptr(ram);
++    uint32_t x = (strtoul(seed, NULL, 0) ^ g_str_hash(memory_region_name(ram))) | 1;
++    for (uint64_t i = 0, n = memory_region_size(ram); i < n; i++) {   /* xorshift32 */
++        x ^= x << 13;
++        x ^= x >> 17;
++        x ^= x << 5;
++        p[i] = x >> 24;
++    }
++}
++
+ static CharBackend tz_be;
+ static QEMUTimer *tz_stop_timer;
+ static char tz_line[64];
+--- a/include/hw/misc/simora_clock.h
++++ b/include/hw/misc/simora_clock.h
+@@ -2,5 +2,7 @@
+ #ifndef HW_MISC_SIMORA_CLOCK_H
+ #define HW_MISC_SIMORA_CLOCK_H
+ #include "chardev/char.h"
++#include "exec/memory.h"
+ void simora_clock_init(Chardev *chr);
++void simora_ram_fill(MemoryRegion *ram);
+ #endif

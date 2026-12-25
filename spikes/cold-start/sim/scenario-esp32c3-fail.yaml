@@ -1,0 +1,16 @@
+# Must fail: the app trusts a counter in RAM that nobody has set; after power-up it holds anything. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-cold-start
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 10s
+steps:
+  - at: 0
+    drive: {GPIO4: 1}
+  - expect: {uart: 'BOOT 1,', within: 1s}
+  - expect: {uart: 'BOOT 2,', within: 1s}
+  - expect: {uart: 'BOOT 3, up [1-9]\d{0,2} ms', within: 1s}   # millis() began at 0 again
+  - expect: {uart: 'RUN', within: 1s}
+  - power: cycle
+  - expect: {uart: 'BOOT 1,', within: 1s}

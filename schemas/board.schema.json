@@ -349,7 +349,7 @@
         "random",
         "zero"
       ],
-      "description": "what RAM holds after power-up on Renode boards: random (default: the same meaningless content in every run) or zero"
+      "description": "what RAM holds after power-up on Renode and QEMU boards: random (default: the same meaningless content in every run) or zero"
     },
     "lenient": {
       "type": "boolean",

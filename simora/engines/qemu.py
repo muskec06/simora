@@ -127,7 +127,7 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None, kept=None):
+                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None, kept=None, timer_start_ms=0):
         self.exe = exe
         image = kept or flash_image(firmware.parent, out, board.get("machine", "esp32"))
         self._image = image
@@ -215,6 +215,10 @@ class Qemu:
             env = dict(env or os.environ, SIMORA_PWM_SUMMARY="1")
         if board.get("lenient"):   # I2C and SPI do not ask whether their signals reach pins (patch 0012)
             env = dict(env or os.environ, SIMORA_LENIENT_SETUP="1")
+        if board.get("ram") != "zero":   # a chip's RAM after power-up means nothing (patch 0016)
+            env = dict(env or os.environ, SIMORA_RAM_SEED="2" if kept else "1")
+        if timer_start_ms:   # esp_timer after weeks of running (patch 0015)
+            env = dict(env or os.environ, SIMORA_TIMER_START_US=str(timer_start_ms * 1000))
         self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT, env=env)
         try:
             self.sock, _ = ls.accept()

@@ -41,6 +41,10 @@ def build(cmd: list, cwd: Path, lock: Path) -> bool:
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
+        for link in cwd.glob(".pio/libdeps/*/*.pio-link"):   # to a folder that is gone (another VERINO_DIR before): PlatformIO crashes on it
+            uri = json.loads(link.read_text())["spec"]["uri"]
+            if uri.startswith("symlink://") and not Path(uri.removeprefix("symlink://")).exists():
+                link.unlink()
         return subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL).returncode == 0
 
 

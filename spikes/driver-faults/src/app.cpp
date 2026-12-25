@@ -38,11 +38,21 @@
 #include <xpt2046.h>
 
 namespace {
-constexpr vr::PinId pa(uint8_t n) { return n; }
-constexpr vr::PinId pb(uint8_t n) { return 16 + n; }
-vr::I2c i2c{vr::I2cBus{1, pb(7), pb(6)}};
-vr::Spi spi{vr::SpiBus{1, pa(5), pa(7), pa(6)}};
-vr::Pin step{pa(0), vr::InputPullup};
+struct Pins { vr::I2cBus i2c; vr::SpiBus spi; vr::PinId step, cs[6]; };
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+constexpr Pins kPins{{0, 5, 6}, {2, 4, 7, 2}, 3, {0, 1, 8, 9, 10, 18}};
+#elif defined(CONFIG_IDF_TARGET_ESP32C6)
+constexpr Pins kPins{{0, 22, 23}, {2, 6, 7, 2}, 3, {10, 11, 18, 19, 20, 21}};
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+constexpr Pins kPins{{0, 8, 9}, {2, 12, 11, 13}, 4, {10, 14, 15, 16, 17, 18}};
+#elif defined(ESP_PLATFORM)
+constexpr Pins kPins{{0, 21, 22}, {3, 18, 23, 19}, 4, {5, 25, 26, 27, 32, 33}};
+#else   // BlackPill: PB7, PB6; PA5, PA7, PA6; PA0; PA4, PB0, PB1, PB10, PB12, PB13
+constexpr Pins kPins{{1, 16 + 7, 16 + 6}, {1, 5, 7, 6}, 0, {4, 16 + 0, 16 + 1, 16 + 10, 16 + 12, 16 + 13}};
+#endif
+vr::I2c i2c{kPins.i2c};
+vr::Spi spi{kPins.spi};
+vr::Pin step{kPins.step, vr::InputPullup};
 
 Ads1115 ads1115{i2c, 0x48, Ads1115::Range::mv4096};
 Aht20 aht20{i2c};
@@ -69,12 +79,12 @@ Sht3x sht3x{i2c, 0x45};
 Sht4x sht4x{i2c, 0x44};
 Ssd1306 ssd1306{i2c};
 Tca9548a tca9548a{i2c};
-Max31855 max31855{spi, pa(4)};
-Max6675 max6675{spi, pb(0)};
-Mcp23s17 mcp23s17{spi, pb(1)};
-Mcp3008 mcp3008{spi, pb(10)};
-Mfrc522 mfrc522{spi, pb(12)};
-Xpt2046 xpt2046{spi, pb(13)};
+Max31855 max31855{spi, kPins.cs[0]};
+Max6675 max6675{spi, kPins.cs[1]};
+Mcp23s17 mcp23s17{spi, kPins.cs[2]};
+Mcp3008 mcp3008{spi, kPins.cs[3]};
+Mfrc522 mfrc522{spi, kPins.cs[4]};
+Xpt2046 xpt2046{spi, kPins.cs[5]};
 
 using Value = std::optional<int32_t>;
 template <class T, class F>

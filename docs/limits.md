@@ -25,8 +25,10 @@ result looks wrong; not at session start.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.
-- `clock: {millis_turns_in: 3s}` starts the firmware as after 49.7 days by writing HAL's `uwTick` or Verino's `g_ms` and `g_us_off` when main() begins: Renode
-  boards, firmware with symbols. FreeRTOS's own tick starts at 0 (Verino's times do not use it). ESP32 family: not offered; esp_timer counts in 64 bits there.
+- `clock: {millis_turns_in: 3s}` starts the firmware as after 49.7 days by writing HAL's `uwTick` or Verino's `g_ms` and `g_us_off` when main() begins on Renode
+  boards (firmware with symbols), and on the ESP32, S3 and C3 through the counter of esp_timer when the chip starts, so main() begins a few 100 ms later.
+  FreeRTOS's own tick starts at 0 (Verino's times do not use it). A `vr::Every` that is made with such a clock comes due at once, or
+  up to one period late just after the turn; on a board it was made weeks before. Not on the ESP32-C6 (it would take a breakpoint through esp-emulator's GDB port).
 - Faults (`fault: {part: unplugged | noisy | stuck | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
   on the boards that Renode runs; the held clocks are always nine, the most a real part can wait for. On the nRF52840 the START waits for the bus: the
   specification does not say what TWIM does. ESP32 family: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy
@@ -35,7 +37,7 @@ result looks wrong; not at session start.
 - Power cut (`power: cycle`): the supply drops and returns at once, between two flash operations of the chip (a program or erase that has begun is
   completed; on a chip its content is open). Bytes of a 24LC256 inside their write cycle are lost. Not covered: brown-out, slow ramps, how long
   capacitors hold, a modem's or another service's own supply (it stays on). RAM means nothing
-  afterwards, as after every power-up (`board: {ram: zero}` turns that off), but only on Renode boards: on the ESP32 family it is zero, and what a chip really
+  afterwards, as after every power-up (`board: {ram: zero}` turns that off), but on the ESP32-C6 it is zero (esp-emulator). What a chip really
   holds there, often a part of the old content, is not modelled.
 - STM32H743: single core at 400 MHz with the clocks the scenario names. ADC1 (and ADC3 for VREFINT), no ADC2; CAN is Renode's MCAN, which takes frames without
   its kernel clock; flash writes are not checked for the 32-byte unit or its ECC; STOP leaves the PLL on; no cache effects, no Ethernet, USB, BDMA or MDMA use.

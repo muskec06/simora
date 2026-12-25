@@ -10,9 +10,9 @@ timeout: 10s
 steps:
   - at: 0
     drive: {PA4: 1}
-  - expect: {uart: 'BOOT 1$', within: 1s}
-  - expect: {uart: 'BOOT 2$', within: 1s}
-  - expect: {uart: 'BOOT 3$', within: 1s}
+  - expect: {uart: 'BOOT 1,', within: 1s}
+  - expect: {uart: 'BOOT 2,', within: 1s}
+  - expect: {uart: 'BOOT 3, up [1-9]\d{0,2} ms', within: 1s}   # millis() began at 0 again
   - expect: {uart: 'RUN', within: 1s}
   - power: cycle
-  - expect: {uart: 'BOOT 1$', within: 1s}
+  - expect: {uart: 'BOOT 1,', within: 1s}

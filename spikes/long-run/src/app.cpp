@@ -6,7 +6,12 @@ namespace {
 #if defined(VR_BACKEND_MCUX)
 vr::Pin mode{0 * 32 + 5, vr::InputPulldown};   // GPIO1_IO05
 #else
-vr::Pin mode{4, vr::InputPulldown};            // PA4, P0.04
+vr::Pin mode{4, vr::InputPulldown};            // PA4, P0.04, GPIO4
+#endif
+#if defined(ESP_PLATFORM)
+constexpr uint32_t kLate = 11;   // delay_ms() ends with a FreeRTOS tick, 10 ms apart in ESP-IDF
+#else
+constexpr uint32_t kLate = 5;
 #endif
 }  // namespace
 
@@ -28,7 +33,7 @@ VR_APP() {
       const uint32_t b = vr::micros();
       while (vr::micros() - b < 20000u) {}
       const uint32_t took = vr::millis() - a;
-      if (took < 119 || took > 125) vr::log::error("WAIT took %u ms", unsigned(took));
+      if (took < 119 || took > 120 + kLate) vr::log::error("WAIT took %u ms", unsigned(took));
     }
     vr::delay_ms(5);
   }

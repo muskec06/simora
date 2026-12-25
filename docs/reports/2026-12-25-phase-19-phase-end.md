@@ -17,7 +17,7 @@ The full run found a bug in Simora's own ESP32-C6 adapter, fixed as well.
 | Metric | Value | Previous (phase 18 end) |
 | --- | --- | --- |
 | Scenarios and twins that behave as they must | 682 of 682 pairs, first attempt (1b8e52c) | 676 of 676, one in the second attempt |
-| Pairs run across the turn of the clock | 229 (64 examples, 165 driver spikes) | 0 |
+| Pairs run across the turn of the clock | 167 on Renode boards (36 examples, 131 driver spikes) | 0 |
 | Part tasks | 495 of 495, 5 not offered | the same |
 | Verino features on 23 boards / pin checks | 267 yes, 9 refused / 1759 of 1759 | the same |
 | `simora stress`, five kinds of app / workbench examples | 20 of 20 / 16 of 16 | the same |
@@ -29,7 +29,7 @@ The full run found a bug in Simora's own ESP32-C6 adapter, fixed as well.
 
 ## Risks and open points
 - Nothing has been compared with hardware → 5/03.
-- `SIMORA_CLOCK` has no effect on the ESP32 family, so its scenarios among the 229 pairs ran with the usual clock → 20/02.
+- `SIMORA_CLOCK` has no effect on the ESP32 family: 62 more pairs of those runs passed with the usual clock and prove nothing about the turn → 20/02.
 - The single ESP32-S3 start error of phase 18 was never explained for certain; it did not come back in 160 runs under load.
 
 ## Next

@@ -816,3 +816,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Host ports from bind(0) lie in the range of outgoing connections: another program can take one before the engine opens it (runutil.py `free_port`).
 - `recv(n, MSG_WAITALL)` on a Python socket with a timeout returns what is there: under load a message of esp-emulator came in two pieces and the
   adapter took it for a closed socket (1 of 80 runs with 20 at a time). Read in a loop. A run that ends in "error" once is a bug to find, not bad luck.
+
+## ESP32 family: clock and RAM at power-up (2026-12-25, phase 20)
+- esp_timer: systimer UNIT0 on the C3 and S3, the LACT of timer group 0 or 1 on the ESP32 (set to 0 by ESP-IDF at start-up). Patch 0015 gives them a start value.
+- Espressif's QEMU kept the systimer counters through a restart of the chip, so millis() went on; on the chip it begins at 0 (patch 0015, spikes/cold-start).
+- RAM filled when the machine is made (patch 0016): ROM, bootloader and ESP-IDF start as before; `__NOINIT_ATTR` data keeps its content over esp_restart().
+- "no firmware" for a whole spike after VERINO_DIR changed: .pio/libdeps/*/*.pio-link pointed to a folder that was gone, and PlatformIO crashed on it.
+  checks/verino_examples.py removes such links now; the earlier belief that PlatformIO "fails once" was wrong.

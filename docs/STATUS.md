@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-20/01-driver-faults](steps/phase-20/01-driver-faults.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-20/04-gate](steps/phase-20/04-gate.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-19-phase-end.md
 
 ## Phases
@@ -36,10 +36,10 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-driver-faults](steps/phase-20/01-driver-faults.md) | pending |  |
-| [02-clock-wrap](steps/phase-20/02-clock-wrap.md) | pending |  |
-| [03-random-ram](steps/phase-20/03-random-ram.md) | pending |  |
-| [04-gate](steps/phase-20/04-gate.md) | pending |  |
+| [01-driver-faults](steps/phase-20/01-driver-faults.md) | done | HASH |
+| [02-clock-wrap](steps/phase-20/02-clock-wrap.md) | done | HASH |
+| [03-random-ram](steps/phase-20/03-random-ram.md) | done | HASH |
+| [04-gate](steps/phase-20/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
 
@@ -77,6 +77,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-20/01, 02, 03 — done (HASH)
+- 01: spikes/driver-faults on the ESP32, S3, C3 and C6 with twins; 31 drivers behave as on the BlackPill (docs/driver-faults.md). It found that Verino took
+  only 8 I2C addresses on a bus of the ESP32 family (fixed, Verino's CHANGELOG).
+- 02: `clock:` and `SIMORA_CLOCK` on the ESP32, S3 and C3 (QEMU patch 0015, `timer_start_ms` of simora/engines/qemu.py); also a restart sets millis() to 0.
+- 03: random RAM there too (patch 0016). The C6 has neither (docs/limits.md): it would take a breakpoint through esp-emulator's GDB port.
+- Checked across the turn: 98 of 106 pairs; the 8 are scenarios that count on the first `vr::Every` (5), one slow network run (passes alone), two builds.
+- Next step will use: a full Actions run (the engines are built anew). Run: `bash scripts/scenarios.sh cold-start long-run driver-faults`
+
 ### phase-19/04-gate — done (e4f2c71)
 - Full run 51691221337 (1b8e52c): 25 of 25 jobs, 682 pairs. The run before (51680096717) had one red pair, a bug in the esp-emulator adapter:
   half a message was taken for a closed socket (espemu.py `_read_whole`, test in tests/test_espemu.py).
@@ -86,14 +94,7 @@ States: pending · partial · done · skipped · deferred
 ### phase-19/02-verino-wrap and 03-random-ram — done (a954092)
 - Verino d4dca9d: the wall clock fell back by 49.7 days without a sync (now src/backends/wall_clock.h, native test); DHCP leases over 40 days are renewed.
   Every other comparison of times in Verino and verino-drivers is a difference already.
-- Checked with SIMORA_CLOCK: 64 pairs of examples, 127 of driver spikes; rfid, i2c-air and i2c-vl53l0x see the gate.
+- Checked with SIMORA_CLOCK on Renode boards: 36 pairs of examples, 131 of driver spikes (the key does nothing on the ESP32 family yet).
 - What exists: simora/engines/RamFill.cs, on by default on Renode boards (`board: {ram: zero}` turns it off), spikes/cold-start with twins.
 - Rule: a variable in RAM without a start value is random after power-up; Verino clears its own `VR_KEEP`.
 - Next step will use: a full Actions run, the first with random RAM. Run: `bash scripts/scenarios.sh cold-start`
-
-### phase-19/01-clock-wrap — done (ff4852d)
-- What exists: scenario key `clock: {millis_turns_in: 3s}` (runutil.py `clock_ms`, `Renode.set_clock(firmware, ms)`, simora/elfsym.py `symbols(path, names)`), spikes/long-run
-  with twins on the BlackPill, nRF52840 and i.MX RT1064; `SIMORA_CLOCK=2s` gives every scenario of a run that key.
-- 64 pairs of Verino's network, Modbus, timer and button examples pass across the turn.
-- Next step will use: `SIMORA_CLOCK=1500ms bash scripts/scenarios.sh <spikes of drivers that wait>`; Verino branch `long-runs` (wall clock, long DHCP leases).
-- Decision: T-036.

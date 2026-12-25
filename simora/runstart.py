@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Board set-up of a run: models, bus servers, services and the engine (a part of runner.Run)."""
 import os
+import sys
 import threading
 from pathlib import Path
 
@@ -134,15 +135,23 @@ class BoardSetup:
 
     def start_engine(self, kept=None):
         """The engine, and everything around the chip connected to it; kept: the flash after a power cut."""
+        clock = None if kept else self.sc.get("clock")   # after a power cut it starts at 0
+        name = self.board.get("engine")
+        if clock and name == "esp-emu":
+            raise EngineError("clock: not on esp-emu boards (docs/limits.md)")
+        if not clock and not kept and (turn := os.environ.get("SIMORA_CLOCK")):   # every scenario of a run: SIMORA_CLOCK=2s bash scripts/scenarios.sh net_mqtt
+            if name == "esp-emu":
+                print("SIMORA_CLOCK has no effect here: not on esp-emu boards", file=sys.stderr)
+            else:
+                clock = {"millis_turns_in": turn}
+        if clock and name == "qemu":   # what the chip's own counter starts with
+            self._engine_args["timer_start_ms"] = clock_ms(clock)
+        else:
+            self._engine_args.pop("timer_start_ms", None)
         self.engine = self.engine_cls(self.exe, self.board, self._firmware, self.parts, self.uart_path, self.out,
                                       **self._engine_args, **({"kept": kept} if kept else {}))
         self.engine_version = self.engine.version
-        clock = self.sc.get("clock")
-        if not clock and (turn := os.environ.get("SIMORA_CLOCK")) and hasattr(self.engine, "set_clock"):
-            clock = {"millis_turns_in": turn}   # every scenario of a run across the turn: SIMORA_CLOCK=2s bash scripts/scenarios.sh net_mqtt
-        if clock and not kept:   # after a power cut it starts at 0
-            if not hasattr(self.engine, "set_clock"):
-                raise EngineError("clock: Renode boards only (docs/limits.md)")
+        if clock and name == "renode":   # the firmware's variables, when main() begins
             self.engine.set_clock(self._firmware, clock_ms(clock))
         for part, pin in self.pin_parts:   # idle level, then what the sensor answers the firmware's start with
             if not hasattr(self.engine, "arm_wave"):

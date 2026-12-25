@@ -1,0 +1,14 @@
+# Must fail: the app compares millis() with a sum, which is small again before millis() itself turns over. Build first: pio run -e esp32s3
+board:
+  name: esp32s3-long-run
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+clock: {millis_turns_in: 3s}
+timeout: 10s
+steps:
+  - at: 0
+    drive: {GPIO4: 1}
+  - expect: {uart: 'START naive, millis 429496\d{4}', within: 1s}
+  - expect: {uart: 'TICK 10$', within: 6s}
+  - expect: {uart: 'TICK after|WAIT took', absent: true, new: false, within: 0.5s}
