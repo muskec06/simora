@@ -41,7 +41,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-wifi-and-ble](steps/phase-22/01-wifi-and-ble.md) | done | acac50c |
 | [02-real-radio-on-esp32-c3-s3](steps/phase-22/02-real-radio-on-esp32-c3-s3.md) | done | acac50c |
 | [03-spi-mode](steps/phase-22/03-spi-mode.md) | done | acac50c |
-| [04-lora](steps/phase-22/04-lora.md) | done | HASH |
+| [04-lora](steps/phase-22/04-lora.md) | done | f6cb033 |
 | [05-gate](steps/phase-22/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -80,7 +80,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-22/04 — done (HASH)
+### phase-22/04 — done (f6cb033)
 - What exists: `plan_line` (simora/model.py): a line changes at its time on every engine (" L <pin> <level>+<ns>", QEMU patch 0018, SocketSPI.cs, SocketI2C.cs, espemu.py).
 - models/sx1262, simora/services/lora.py (`services.lora`, steps `send: {lora}`, `expect: {lora}`), docs/network.md "LoRa"; driver `sx1262` in verino-drivers a1df8d5.
 - spikes/lora (15 boards with twins, plus an unplugged radio), workbench part with a packet field, task lora-sensor.
