@@ -28,6 +28,9 @@ result looks wrong; not at session start.
 - LoRa (SX1262): a packet between ends with the same settings always arrives; no range, noise, collisions, duty cycle limits, LoRaWAN or FSK. NRESET is not wired. On
   esp-emulator (ESP32-C5 and C6) BUSY rises too late after a command, because the chip does not wait for a bus write, so a command sent while the radio
   is busy is refused on the other engines only.
+- CPU speed: every board runs a fixed number of instructions per virtual second, whatever clock the firmware set (measured, 4 million register instructions): about 30 million on
+  the ESP32, S3 and C3 (QEMU), 160 on the C6 (esp-emulator), 100 on STM32F411, L476, F103, H743 and nRF52840 (Renode). Delays and peripherals keep their time; code and interrupts
+  are up to 8 times slower than the chip on the ESP32, and faster than the chip on a small STM32. Do not judge from a run whether a computation is fast enough.
 - SPI: the clock rate the firmware chose is not compared with what the part takes, on no engine.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.

@@ -867,3 +867,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - BUSY rises up to 600 ns after NSS (DS.SX1261-2, 8.3.1): a driver that reads it at once sees the level from before its command. 1 us of waiting is enough.
 - With a TCXO the calibration at power-up fails and leaves XOSC_START_ERR: SetDIO3AsTCXOCtrl, ClearDeviceErrors, then Calibrate again. SetStandby(XOSC) followed by
   GetDeviceErrors shows a wrong setting at begin() instead of at the first packet.
+
+## A polled pulse and the tick interrupt (2026-12-25, phase-22/05)
+- gpio-sonar on the ESP32-S3 read 13.0 cm for 12.5 in two full CI runs. A trace of the pin's edges and of the firmware's reads: the sample starts at a FreeRTOS tick, the echo of
+  12.5 cm ends 0.965 ms later, and the next tick's interrupt keeps the CPU for 40 to 55 us from just then. `-icount shift=5` runs about 8 times slower than the chip, and so
+  does that interrupt. Which side of the edge it fell on changed with the build and the start-up time, so it looked random.
+- A scenario for a pulse the firmware polls: a length that ends between two ticks (20 and 155 cm here), or `icount: 3` for the board.
