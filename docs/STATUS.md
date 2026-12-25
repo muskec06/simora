@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-cpu-speed](steps/phase-23/01-cpu-speed.md) | done | eea9458 |
 | [02-spi-clock-rate](steps/phase-23/02-spi-clock-rate.md) | done | eea9458 |
 | [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | eea9458 |
-| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | partial | HASH |
+| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | partial | 3710afd |
 | [05-gate](steps/phase-23/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -91,7 +91,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-23/04 — partial (HASH)
+### phase-23/04 — partial (3710afd)
 - What exists: spikes/ble-setup (ESP32-C6, C3, S3): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
 - Verino ae1e233: `vr::net::begin(Wifi)` again joins another network (it said `Err::Busy`, so a typing error needed a restart).
 - Left: both in one workbench app (flash size, appsession.py), an evaluation task. Run: `bash scripts/scenarios.sh ble-setup`
