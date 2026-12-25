@@ -305,11 +305,18 @@ class EspEmu:
     def _send(self, body: bytes):
         self.sock.sendall(struct.pack("<I", len(body)) + body)
 
+    def _read_whole(self, n: int) -> bytes:
+        """n bytes, or fewer when the emulator has closed. Not MSG_WAITALL: on a Python socket with a timeout it returns what is there."""
+        got = b""
+        while len(got) < n and (piece := self.sock.recv(n - len(got))):
+            got += piece
+        return got
+
     def _recv(self) -> tuple:
-        head = self.sock.recv(4, socket.MSG_WAITALL)
+        head = self._read_whole(4)
         if len(head) == 4:
             n = struct.unpack("<I", head)[0]
-            frame = self.sock.recv(n, socket.MSG_WAITALL)
+            frame = self._read_whole(n)
             if len(frame) == n and n >= 2:
                 t = struct.unpack("<H", frame[:2])[0]
                 return frame[2:2 + t].decode(), fields(frame[2 + t:])

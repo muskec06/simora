@@ -91,7 +91,7 @@ jobs:
           [ -n "$NAMES" ] || NAMES=$(python3 scripts/parts.py "$PART" 8)
           echo "names: $NAMES"
           bash scripts/scenarios.sh $NAMES > /tmp/summary.log 2>&1; rc=$?
-          grep -E '^(ok|FAIL|skip) ' /tmp/simora-scenarios.log | tee /tmp/results.log
+          grep -E '^(ok|FAIL|skip|error) ' /tmp/simora-scenarios.log | tee /tmp/results.log
           tail -1 /tmp/summary.log | grep '^scenarios:'
           exit $rc
       - uses: actions/upload-artifact@v4

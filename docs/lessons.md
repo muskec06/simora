@@ -814,3 +814,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Orphan sections (`.noinit`) land where the linker likes; Verino's nRF52840 start-up clears `.noinit` after power-up on purpose (VR_KEEP).
 - A counter written by a CPU hook on main() is safe: no wait is running yet. Written in the middle of a run it ends the waits that are.
 - Host ports from bind(0) lie in the range of outgoing connections: another program can take one before the engine opens it (runutil.py `free_port`).
+- `recv(n, MSG_WAITALL)` on a Python socket with a timeout returns what is there: under load a message of esp-emulator came in two pieces and the
+  adapter took it for a closed socket (1 of 80 runs with 20 at a time). Read in a loop. A run that ends in "error" once is a bug to find, not bad luck.

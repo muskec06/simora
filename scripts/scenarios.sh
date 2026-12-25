@@ -13,7 +13,7 @@ python3 -c 'import os; from simora.engines.renode import compile_models as c; e 
 printf '%s\n' "$@" | xargs -P "${JOBS:-1}" -I{} sh -c \
   'o=$(python3 checks/verino_examples.py --slim "{}" 2>&1) || echo "$o" | grep -q "^FAIL" || o="$o
 FAIL {}: the check itself stopped"; echo "$o"' >"$log"
-grep -E '^(FAIL|skip)|Error' "$log" | sort | uniq | head -40
+grep -E '^(FAIL|skip|error)|Error' "$log" | sort | uniq | head -40
 ok=$(grep -c '^ok ' "$log"); fail=$(grep -c '^FAIL ' "$log"); skip=$(grep -c '^skip ' "$log")
 echo "scenarios: $ok pairs ok, $fail failed, $skip skipped ($# names)"
 [ "$ok" -gt 0 ] && [ "$fail" = 0 ]

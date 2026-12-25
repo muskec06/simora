@@ -5,6 +5,7 @@ import socket
 import struct
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -224,3 +225,23 @@ def test_the_level_where_a_grant_ends_is_no_edge_of_a_waveform(rig):
     e._message("", {1: 920, 15: num(1, 10) + num(2, 0)})   # a run of edges starts
     e._message("", {1: 1000, 3: num(1, 10) + num(2, 1)})   # the level inside it
     assert [(p, lv) for p, lv, _ in e.read_gpio()] == [("GPIO10", 1), ("GPIO10", 0), ("GPIO11", 1)]
+
+
+def test_a_message_that_comes_in_pieces_is_read_whole():
+    ours, theirs = socket.socketpair()
+    ours.settimeout(5)   # as in _connect: with a timeout the system's own MSG_WAITALL does not wait
+    body = struct.pack("<H", 3) + b"SIM" + num(1, 7)
+    frame = struct.pack("<I", len(body)) + body
+    emu = EspEmu.__new__(EspEmu)
+    emu.sock = ours
+
+    def send():
+        for piece in (frame[:2], frame[2:7], frame[7:]):
+            theirs.sendall(piece)
+            time.sleep(0.05)
+        theirs.close()
+    threading.Thread(target=send).start()
+    assert emu._recv() == ("SIM", {1: 7})
+    emu.proc = type("P", (), {"poll": lambda self: 3})()
+    with pytest.raises(EngineError, match="exit code 3"):
+        emu._recv()

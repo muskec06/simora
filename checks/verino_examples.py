@@ -106,9 +106,9 @@ def main(names) -> int:
             ok = good["result"] == "pass" and bad["result"] == "fail" and (step is None or bad_step == step)
             print(f"{'ok  ' if ok else 'FAIL'} {label}: scenario {good['result']}, twin {bad['result']}"
                   f" at step {bad_step} (expected {step if step is not None else "any"})")
-            for r in (good, bad):
-                if r["result"] == "error":
-                    print(f"     {str(r.get('error', ''))[:300]}")
+            for which, r in (("scenario", good), ("twin", bad)):
+                if r["result"] == "error":   # one line, Simora's own words: scenarios.sh and the CI job show it
+                    print(f"error {label}: {which}: {' '.join(str(r.get('error')).split())[:300]}")
             if not ok:
                 failures.append(label)
         if slim:   # the example is done: keep each ESP-IDF build's flash images and ELF, drop the rest
