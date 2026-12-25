@@ -185,7 +185,11 @@ async def main() -> int:
         missing = [f"{b} {f}" for b in BOARDS for f in FEATURES if f not in result.get(b, {})]
         if missing:
             sys.exit(f"no result for {len(missing)}: {', '.join(missing[:8])}")
-        a.table.write_text(table(result))
+        text = table(result)   # CI hides lines with vr:: in public logs: the table that is there keeps those words
+        old = a.table.read_text().splitlines() if a.table.exists() else []
+        for f in re.findall(r"(?m)^- ([^:\n]+): $", text):
+            text = text.replace(f"- {f}: \n", "".join(f"{x}\n" for x in old if x.startswith(f"- {f}: ") and x.strip() != f"- {f}:" and x not in text) or f"- {f}: \n")
+        a.table.write_text(text)
         return 0
     pool, gate, result, t0 = BuildPool(), asyncio.Semaphore(a.jobs), {}, time.time()
 

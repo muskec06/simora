@@ -1,5 +1,15 @@
 # Phase 23 — How fast: CPU speed and bus clocks
 
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-cpu-speed](../steps/phase-23/01-cpu-speed.md) | done | eea9458 |
+| [02-spi-clock-rate](../steps/phase-23/02-spi-clock-rate.md) | done | eea9458 |
+| [03-i2c-clock-rate](../steps/phase-23/03-i2c-clock-rate.md) | done | eea9458 |
+| [04-wifi-and-ble-together](../steps/phase-23/04-wifi-and-ble-together.md) | done | 1141c75 |
+| [05-gate](../steps/phase-23/05-gate.md) | done | 8295a41 (run 51774927148) |
+
+Gate: full run 51774927148 on 8295a41, green at the first attempt: 801 of 801 pairs, 539 part tasks, 289 features and 23 refused, 1804 pin checks.
+
 ## Handoff notes
 
 ### phase-23/04 — done (1141c75)
