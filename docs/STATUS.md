@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-flash-wear](steps/phase-24/01-flash-wear.md) | done | d540c6f |
-| [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | pending |  |
+| [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | done | HASH |
 | [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | pending |  |
 | [04-gate](steps/phase-24/04-gate.md) | pending |  |
 
@@ -91,6 +91,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-24/02 — done (HASH)
+- spikes/update: version 1 fetches a new image that is `_v2` (works), `_hangs` (stops before its check) or `_early` (marks itself valid before it). ESP32-C3: power off in
+  the download and in the first start, server stops, damaged byte, hang; ESP32 and S3: power off in the download; C6 (esp-emulator, over its Wi-Fi): that and the hang.
+- HTTP routes of a scenario fail: `cut_at`, `flip`, `times` (simora/services/http.py).
+- The hint speaks of flash wear unasked from six erases of a sector on (an update erases its state sector three times).
+- Next step will use: `FlashWear` in simora/stress.py, power cuts at the time of an erase. Run: `bash scripts/scenarios.sh update`
+
 ### phase-24/01 — done (d540c6f)
 - simora/flashwear.py (`FlashWear.poll/summary/note`): sector erases from renode.log and qemu.log; life = data sheet cycles x time between erases. Report `flash_wear`,
   scenario key `flash_years` (fails the run), hint, workbench note, JUnit case. Simora's flash units log each erase; FlashTell.cs for Renode's F4 and H7 units.
@@ -105,10 +112,3 @@ States: pending · partial · done · skipped · deferred
 - On QEMU the network takes any password: such an app needs the C5 or C6 (docs/network.md).
 - Verino ae1e233, 7b1965f: `vr::net::begin(Wifi)` again joins another network. New rows for the gate: `BLE with a network`, `lora-sensor`.
 - Run: `python3 -m simora eval --selftest --tasks setup-by-phone`
-
-### phase-23/01, 02 and 03 — done (eea9458)
-- 01: `cpu_mips` (simora/stm32gen.py), `board: {mips: n}`: STM32C0 45, G0 60, F103 90, nRF52840 80, the rest 100; measured with a counted loop.
-- 02: engines tell the SPI rate ("M <mode> <Hz>", QEMU patch 0019, `spi_rate`), models have `max_hz`; too fast: every bit late. spikes/spi-mode `*-rate`.
-- 03: the I2C rate goes with the address ("S <Hz>", patch 0020, `i2c_rate`); too fast: no acknowledge. spikes/i2c-clock on 11 boards.
-- `Run.clock_notes()`: hint, workbench events (`note`), the assistant's `clock_notes`; report `spi_clock`, `i2c_clock`.
-- Verino b2f6369 `vr::I2c::limit` (0033); verino-drivers f212af4: PCF8574, LCD and SCD4x at 100 kHz. Run: `bash scripts/scenarios.sh i2c-clock spi-mode`

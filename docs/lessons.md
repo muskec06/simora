@@ -887,3 +887,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Renode's F4 flash unit warns about every programmed word. That filled renode.log to its cap, and the cap silences what is counted later: the unit is quiet now.
 - `vr::Settings` on STM32, nRF52 and RT1064 erased each area twice in a round (before use and after). Measured 3.98 s between erases where the layout gives 7.4 s.
 - The original ESP32 runs its flash operations very slowly in QEMU (10 s of wall time for 1 s with a save every 20 ms); the ESP32-C3 is 25 times faster.
+
+## Interrupted updates (2026-12-25, phase-24)
+- ESP-IDF's rollback works in both engines: an image that restarts before `esp_ota_mark_app_valid_cancel_rollback` is left for the old one, after a watchdog and after
+  a power cut alike. An app that marks itself valid first and hangs then restarts for ever.
+- `partitions_two_ota_large.csv` has no factory slot: the first image sits in ota_0 and the update goes to ota_1.
+- A device that asks again every few seconds after a failed download erases the same sectors each time: the flash wear note finds that too.

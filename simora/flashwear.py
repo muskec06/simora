@@ -14,6 +14,7 @@ import re
 
 YEAR_S = 365.25 * 86400
 MIN_ERASES = 3
+TELL_FROM = 6   # erases of one sector before the hint speaks unasked: an update erases its state sector a few times
 SHORT_YEARS = 1.0   # below this, the hint and the workbench say it
 # STM32: "Flash memory endurance and data retention", N_END min. 10 kcycles in the data sheets of the F103x8, F411xC, F765xx, G071x8/xB, G474xB,
 # L476xx, C071x8/xB and H742xI/G. nRF52840 product specification, NVMC: n_ENDURANCE 10000. Data sheets of ESP32-WROOM-32E, ESP32-C3-MINI-1 and
@@ -67,11 +68,11 @@ class FlashWear:
             worst.update(every_s=round(every, 3), life_years=float(f"{self.cycles * every / YEAR_S:.3g}"))
         return {"erases": sum(s[0] for s in self.sectors.values()), "sectors": len(self.sectors), "endurance": self.cycles, "worst": worst}
 
-    def note(self, now: float, years: float = SHORT_YEARS) -> str:
-        """What to say when the most used sector would not last `years`, else ""."""
+    def note(self, now: float, years: float | None = None) -> str:
+        """What to say when the most used sector would not last `years` (the scenario's), or unasked SHORT_YEARS, else ""."""
         w = (self.summary(now) or {}).get("worst", {})
         life = w.get("life_years")
-        if life is None or life >= years:
+        if life is None or life >= (years or SHORT_YEARS) or (years is None and w["erases"] < TELL_FROM):
             return ""
         return (f"the firmware erases the flash sector at {w['address']} every {w['every_s']:.3g} s: at this pace it is worn out after {life_text(life)} "
                 f"({self.cycles:,} cycles, data sheet): save less often, or only what changed")

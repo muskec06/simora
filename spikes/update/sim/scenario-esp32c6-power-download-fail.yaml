@@ -1,0 +1,24 @@
+# Phase 24/02: twin: the server takes the update back after the cut; must fail at step 7
+board:
+  name: esp32c6-update-power-download
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /fw.bin, file: ../.pio/build/esp32c6_v2/firmware.bin, type: application/octet-stream, times: 1}
+# The large partition table has no factory slot: version 1 is in ota_0, the update goes to ota_1.
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 90s
+steps:
+  - expect: {uart: 'UPDATE version 1 from ota_0 after power-on', within: 6s}
+  - expect: {http: {method: GET, path: '^/fw\.bin$'}, within: 12s}
+  - expect: {uart: 'UPDATE 200 KB', within: 20s}
+  - power: cycle
+  - expect: {uart: 'UPDATE version 1 from ota_0 after power-on', within: 6s}
+  - expect: {http: {method: GET, path: '^/fw\.bin$'}, within: 12s}
+  - expect: {uart: 'UPDATE downloaded', within: 20s}
+  - expect: {uart: 'UPDATE version 2 from ota_1', within: 10s}
+  - expect: {uart: 'UPDATE version 2 kept', within: 15s}
+  - expect: {uart: 'WORKING 2', within: 6s}

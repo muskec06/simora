@@ -110,6 +110,21 @@
                   "type": {
                     "type": "string",
                     "description": "Content-Type (default text/plain)"
+                  },
+                  "cut_at": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "the connection closes after this many bytes of the body"
+                  },
+                  "flip": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "this byte of the body arrives changed"
+                  },
+                  "times": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "the route answers this many requests, then the next one with its path does"
                   }
                 }
               }

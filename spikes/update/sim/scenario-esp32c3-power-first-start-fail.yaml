@@ -1,0 +1,19 @@
+# Phase 24/02: twin: the power goes after the check, version 2 stays; must fail at step 6
+board:
+  name: esp32c3-update-power-first-start
+  engine: qemu
+  machine: esp32c3
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /fw.bin, file: ../.pio/build/esp32c3_v2/firmware.bin, type: application/octet-stream}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 90s
+steps:
+  - expect: {uart: 'UPDATE version 1 from factory after power-on', within: 6s}
+  - expect: {uart: 'UPDATE downloaded', within: 20s}
+  - expect: {uart: 'UPDATE version 2 from ota_0', within: 10s}
+  - expect: {uart: 'UPDATE version 2 kept', within: 15s}
+  - power: cycle
+  - expect: {uart: 'UPDATE version 1 from factory after power-on', within: 6s}

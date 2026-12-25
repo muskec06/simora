@@ -28,14 +28,19 @@ def test_two_erases_are_no_pace():
 
 
 def test_a_burst_and_then_quiet_is_not_the_pace():
-    w = worn(STM32, [0, 1, 2])
-    assert w.note(2) and w.summary(4000)["worst"]["life_years"] == pytest.approx(10_000 * 3998 / YEAR_S, rel=0.01) and not w.note(4000)
+    w = worn(STM32, range(6))
+    assert w.note(5) and w.summary(4000)["worst"]["life_years"] == pytest.approx(10_000 * 3995 / YEAR_S, rel=0.01) and not w.note(4000)
 
 
 def test_the_note_only_below_the_limit():
-    w = worn(STM32, [0, 10, 20])   # 10,000 x 10 s = 27.8 hours
-    assert "27.8 hours" in w.note(20) and "0x0801c000" in w.note(20)
-    assert not w.note(20, years=0.001)
+    w = worn(STM32, range(0, 60, 10))   # 10,000 x 10 s = 27.8 hours
+    assert "27.8 hours" in w.note(50) and "0x0801c000" in w.note(50)
+    assert not w.note(50, years=0.001)
+
+
+def test_unasked_it_waits_for_six_erases():   # an update erases its state sector three times and is done
+    w = worn(STM32, [0, 1, 2])
+    assert not w.note(2) and w.note(2, years=1)
 
 
 def test_reads_the_logs_of_both_engines(tmp_path):

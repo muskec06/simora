@@ -1,0 +1,21 @@
+# Phase 24/02: one byte of the image arrives changed, once: the image's SHA-256 does not match, the old version goes on.
+board:
+  name: esp32c3-update-damaged
+  engine: qemu
+  machine: esp32c3
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /fw.bin, file: ../.pio/build/esp32c3_v2/firmware.bin, type: application/octet-stream, flip: 300000, times: 1}
+      - {method: GET, path: /fw.bin, file: ../.pio/build/esp32c3_v2/firmware.bin, type: application/octet-stream}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 90s
+steps:
+  - expect: {uart: 'UPDATE version 1 from factory after power-on', within: 6s}
+  - expect: {uart: 'UPDATE refused: ESP_ERR_OTA_VALIDATE_FAILED', within: 20s}
+  - expect: {uart: 'WORKING 1', within: 6s}
+  - expect: {uart: 'UPDATE downloaded', within: 20s}
+  - expect: {uart: 'UPDATE version 2 from ota_0', within: 10s}
+  - expect: {uart: 'UPDATE version 2 kept', within: 15s}
+  - expect: {uart: 'WORKING 2', within: 6s}

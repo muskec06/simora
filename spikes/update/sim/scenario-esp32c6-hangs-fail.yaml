@@ -1,0 +1,19 @@
+# Phase 24/02: twin: the new version works and stays; must fail at step 4
+board:
+  name: esp32c6-update-hangs
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /fw.bin, file: ../.pio/build/esp32c6_v2/firmware.bin, type: application/octet-stream, times: 1}
+# The large partition table has no factory slot: version 1 is in ota_0, the update goes to ota_1.
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 90s
+steps:
+  - expect: {uart: 'UPDATE version 1 from ota_0 after power-on', within: 6s}
+  - expect: {uart: 'UPDATE downloaded', within: 20s}
+  - expect: {uart: 'UPDATE version 2 from ota_1', within: 10s}
+  - expect: {uart: 'UPDATE version 1 from ota_0', within: 20s}
+  - expect: {uart: 'WORKING 1', within: 8s}
