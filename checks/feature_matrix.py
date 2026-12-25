@@ -89,6 +89,15 @@ vr::Rs485 bus{uart, pins::RS485_DE};
 vr::modbus::Master mb{bus};
 VR_APP() { uint16_t v[2]; for (;;) { if (mb.read_input(1, 0, 2, v) == vr::Err::Ok) vr::log::info("is %u", v[0] + v[1]); vr::delay_ms(300); } }
 """, ("v[0] + v[1]", "v[0]"), [], [{"t": "modbus", "device": "meter", "table": "input", "start": 0, "values": [2455]}], 3.0, near(2455 + 500, 1e-6)),
+    "BLE with a network": (HEAD + """#include <verino_ble.h>
+#include <verino_net.h>
+#ifndef VR_WIFI_SSID
+#define VR_WIFI_SSID ""
+#define VR_WIFI_PASSWORD ""
+#endif
+VR_APP() { vr::ble::begin("both"); vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}, 1000);
+  for (;;) { vr::log::info("is %d", vr::ble::connected() * 2 + vr::net::up()); vr::delay_ms(300); } }
+""", ("vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}, 1000)", "(void)0"), [], [{"t": "ble", "action": "connect"}], 5.0, near(3, 0.01)),
     "rtos": (HEAD + """#include <verino_rtos.h>
 vr::Queue<uint32_t, 8> q;
 vr::Mutex m;

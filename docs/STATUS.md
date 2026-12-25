@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-23/04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) (partial)
+**Next step:** [phase-23/05-gate](steps/phase-23/05-gate.md)
 **Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-22-phase-end.md
 
@@ -42,7 +42,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-cpu-speed](steps/phase-23/01-cpu-speed.md) | done | eea9458 |
 | [02-spi-clock-rate](steps/phase-23/02-spi-clock-rate.md) | done | eea9458 |
 | [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | eea9458 |
-| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | partial | 3710afd |
+| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | done | HASH |
 | [05-gate](steps/phase-23/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -81,11 +81,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-23/04 — partial (3710afd)
-- What exists: spikes/ble-setup (ESP32-C6, C3, S3): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
-- Verino ae1e233: `vr::net::begin(Wifi)` again joins another network (it said `Err::Busy`, so a typing error needed a restart).
-- Open: a full run on this commit is started, look at its result first (23/05 needs it green). `lora-sensor` is not in checks/task_matrix.py yet.
-- Left: both in one workbench app (flash size, appsession.py), an evaluation task. Run: `bash scripts/scenarios.sh ble-setup`
+### phase-23/04 — done (HASH)
+- spikes/ble-setup (ESP32-C6, C3, S3 on esp-emulator): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
+- Workbench: vr::ble and vr::net in one app on every ESP32 board (`sdkconfig.net` in the `_ble` builds; the image always fitted). The assistant's tool `phone`
+  (connect, write, disconnect), checks `phone` and `phone_seen` (simora/evals.py), task `setup-by-phone` with its broken twin.
+- On QEMU the network takes any password: such an app needs the C5 or C6 (docs/network.md).
+- Verino ae1e233, 7b1965f: `vr::net::begin(Wifi)` again joins another network. New rows for the gate: `BLE with a network`, `lora-sensor`.
+- Run: `python3 -m simora eval --selftest --tasks setup-by-phone`
 
 ### phase-23/01, 02 and 03 — done (eea9458)
 - 01: `cpu_mips` (simora/stm32gen.py), `board: {mips: n}`: STM32C0 45, G0 60, F103 90, nRF52840 80, the rest 100; measured with a counted loop.

@@ -59,6 +59,8 @@ services: {mqtt: {}, http: {routes: []}, sntp: {}, dns: {}}   # at 10.0.2.100, a
 - With a network the chip does not run ahead of the host's clock (the NAT answers in the host's time), as with QEMU.
 - Bluetooth LE (`services: {ble: {}}`): the firmware's calls to the chip's controller library go to `simora/services/ble.py`; the product's own
   build runs, not NimBLE over a UART as on QEMU. The model is the same: no pairing, no scanning, one phone at a time.
+- Both in one app: on every ESP32 board of the workbench. On QEMU (ESP32, S3, C3) the network is the emulated Ethernet, which takes any name and
+  password; an app that must notice a wrong one needs esp-emulator: the C5 and C6, or a scenario with `engine: esp-emu` (spikes/ble-setup).
 - Not possible: switching the access point off while the firmware runs (`link: down`; use a W5500 for that), signal strength, roaming,
   ESP-NOW, SmartConfig.
 

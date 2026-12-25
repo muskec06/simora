@@ -58,6 +58,9 @@ Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the
   both as "" with #ifndef); on an STM32 board add the part {name: eth, model: w5500}, then
   vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
   vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}); call vr::net::up() in the loop.
+Bluetooth LE (ESP32 boards): #include <verino_ble.h>; vr::ble::begin("name") -> vr::Err in VR_APP, a serial line to a phone (Nordic UART
+  Service): vr::ble::read(&c, 1) -> bytes read, vr::ble::print("text\\n"), vr::ble::connected(), vr::ble::on_change([](bool up) { flag = 1; });
+  try it with phone(connect), then phone(write). An app may use vr::net too; vr::net::begin again joins another network.
 A web page on the device (network boards): #include <verino_net.h>, <verino_web.h> and "web_assets.h";
   vr::net::WebServer web; web.asset("/", web_assets::index_html_type, web_assets::index_html,
   sizeof(web_assets::index_html)); web.on("GET", "/api/x", handler); web.websocket("/ws", on_msg); web.begin(80);
@@ -212,6 +215,9 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"topic": {"type": "string"}, "payload": {"type": "string"}}, "required": ["topic", "payload"]}},
     {"name": "mqtt_messages", "description": "The broker's last messages (who published what on which topic).",
      "input_schema": {"type": "object", "properties": {"last": {"type": "integer", "default": 20}}}},
+    {"name": "phone", "description": "The phone next to a device that uses vr::ble: connect, write (data goes to the serial service, end a line with \\n) or disconnect; returns the serial output and what the phone saw (notifications too) in the next 2 s.",
+     "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["connect", "write", "disconnect"]},
+                                                       "data": {"type": "string"}}, "required": ["action"]}},
     {"name": "modem_set", "description": "The mobile network around the LTE modem (when the app uses a Quectel modem): network home, roaming, denied or none (coverage lost: the PDP context drops and the sockets close), sim ready or absent, csq the signal 0..31; returns the next 2 s of serial.",
      "input_schema": {"type": "object", "properties": {"network": {"type": "string", "enum": ["home", "roaming", "denied", "none"]},
                                                        "sim": {"type": "string", "enum": ["ready", "absent"]},

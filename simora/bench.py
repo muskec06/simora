@@ -24,8 +24,6 @@ def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True
         espemu.default_exe()
     check_engine(board_id, files, wiring)
     net, ble = wants_network(board_id, files, wiring["bus"]), wants_ble(board_id, files)
-    if net and ble:
-        raise ValueError("the workbench runs vr::net or vr::ble in one app, not both yet")
     extra = bus_pins(board_id, files, bus_taken(board_id, wiring, files))
     files["include/pins.h"] = wiring["pins_h"].replace("}  // namespace pins", "\n".join(extra + ["}  // namespace pins"]), 1) \
         if extra else wiring["pins_h"]
@@ -357,6 +355,22 @@ class Bench:
         lines = await self.wait_vt(1.5)
         return {"serial_next_1.5s": lines, "device_published": [
             {"topic": m["topic"], "payload": str(m["payload"])[:200]} for m in broker.messages[mark:] if m["client"] != "user"][-20:]}
+
+    async def tool_phone(self, action: str, data: str = ""):
+        """The phone next to a device that uses vr::ble: connect, write (one write to the serial service), disconnect."""
+        if not self.sess:
+            return "error: no session running"
+        ble = self.sess.run.services.get("ble")
+        if not ble:
+            return "error: no Bluetooth LE in this session (the app does not use vr::ble)"
+        if action == "connect" and (ble.connected or not ble.advertising):
+            return "error: " + ("the phone is connected already" if ble.connected else "the device is not advertising")
+        if action == "write" and not ble.ready:
+            return "error: the phone is not connected"
+        mark = len(ble.events)
+        self.sess.ble(action, data)
+        lines = await self.wait_vt(2.0)
+        return {"serial_next_2s": lines, "phone_saw": ble.events[mark:][-20:], "connected": ble.ready}
 
     async def tool_mqtt_messages(self, last: int = 20):
         if not self.sess:

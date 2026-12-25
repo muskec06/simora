@@ -1,0 +1,176 @@
+title: Wi-Fi name and password from a phone over Bluetooth
+board: esp32c6
+level: hard
+prompt: |
+  A device on the ESP32-C6 that a phone sets up over Bluetooth LE. It advertises as "setup-me" (Verino's vr::ble serial line). The phone
+  writes a line "wifi <name> <password>"; the device joins that Wi-Fi network (allow 8 seconds) and answers the phone "online <ip address>"
+  or "failed". After "failed" the phone may send another line, which must work without a restart. To any other line it answers with a hint how
+  to say it. While it is on the network an LED named online is lit and it publishes its uptime in seconds (just the number) on
+  device/uptime every 2 seconds.
+timeout_s: 1800
+checks:
+  - has: {type: led}
+  - wait: 1
+  - is_off: {type: led}
+  - phone: connect
+  - phone: {write: "hello\n"}
+  - phone_seen: 'wifi'
+  - phone: {write: "wifi simora wrong-pass\n"}
+  - phone_seen: '^failed'
+    within: 14
+  - is_off: {type: led}
+  - phone: {write: "wifi simora simora-pass\n"}
+  - phone_seen: '^online \d+\.\d+\.\d+\.\d+'
+    within: 14
+  - wait: 1
+  - is_on: {type: led}
+  - mqtt_seen: {topic: device/uptime, payload: '^\s*\d+\s*$'}
+reference:
+  parts: [{name: online, type: led}]
+  app: |
+    #include <verino.h>
+    #include <verino_ble.h>
+    #include <verino_mqtt.h>
+    #include <verino_net.h>
+    #include <cstring>
+    #include "pins.h"
+    namespace {
+    vr::Pin lamp{pins::ONLINE, vr::Output};
+    vr::net::Mqtt mqtt;
+    char line[100], name[33], password[65];
+    size_t len = 0;
+    bool read_line() {
+      char c;
+      while (vr::ble::read(&c, 1)) {
+        if (c == '\n') {
+          line[len] = 0;
+          len = 0;
+          return true;
+        }
+        if (len < sizeof line - 1) line[len++] = c;
+      }
+      return false;
+    }
+    bool parse() {   // "wifi <name> <password>"
+      if (strncmp(line, "wifi ", 5) != 0) return false;
+      const char* n = line + 5;
+      const char* p = strchr(n, ' ');
+      if (!p || p == n || size_t(p - n) >= sizeof name || strlen(p + 1) >= sizeof password) return false;
+      memcpy(name, n, p - n);
+      name[p - n] = 0;
+      strcpy(password, p + 1);
+      return true;
+    }
+    void join() {
+      if (vr::net::begin({name, password}, 8000) != vr::Err::Ok) {
+        vr::log::warn("cannot join %s", name);
+        vr::ble::print("failed\n");
+        return;
+      }
+      char text[40];
+      vr::format(text, sizeof text, "online %s\n", vr::net::ip());
+      vr::ble::print(text);
+    }
+    void connect() {
+      vr::net::Mqtt::Options opt;
+      opt.client_id = "setup-by-phone";
+      mqtt.connect("10.0.2.100", 1883, opt);
+    }
+    }  // namespace
+    VR_APP() {
+      if (vr::ble::begin("setup-me") != vr::Err::Ok) vr::log::fatal("BLE did not start");
+      vr::Every beat{2000};
+      for (;;) {
+        if (read_line()) {
+          if (parse()) join();
+          else vr::ble::print("say: wifi <name> <password>\n");
+        }
+        const bool up = vr::net::up();
+        lamp.write(up);
+        if (mqtt.connected()) mqtt.poll();
+        if (beat && up) {
+          if (!mqtt.connected()) connect();
+          char n[12];
+          vr::format(n, sizeof n, "%u", unsigned(vr::millis() / 1000));
+          if (mqtt.connected()) mqtt.publish("device/uptime", n);
+        }
+        vr::delay_ms(10);
+      }
+    }
+# Broken: one try only; after a wrong password the device needs a restart.
+broken: |
+  #include <verino.h>
+  #include <verino_ble.h>
+  #include <verino_mqtt.h>
+  #include <verino_net.h>
+  #include <cstring>
+  #include "pins.h"
+  namespace {
+  vr::Pin lamp{pins::ONLINE, vr::Output};
+  vr::net::Mqtt mqtt;
+  char line[100], name[33], password[65];
+  size_t len = 0;
+  bool read_line() {
+    char c;
+    while (vr::ble::read(&c, 1)) {
+      if (c == '\n') {
+        line[len] = 0;
+        len = 0;
+        return true;
+      }
+      if (len < sizeof line - 1) line[len++] = c;
+    }
+    return false;
+  }
+  bool parse() {   // "wifi <name> <password>"
+    if (strncmp(line, "wifi ", 5) != 0) return false;
+    const char* n = line + 5;
+    const char* p = strchr(n, ' ');
+    if (!p || p == n || size_t(p - n) >= sizeof name || strlen(p + 1) >= sizeof password) return false;
+    memcpy(name, n, p - n);
+    name[p - n] = 0;
+    strcpy(password, p + 1);
+    return true;
+  }
+  void join() {
+    static bool started = false;   // one try only
+    if (started) {
+      vr::ble::print("failed\n");
+      return;
+    }
+    started = true;
+    if (vr::net::begin({name, password}, 8000) != vr::Err::Ok) {
+      vr::log::warn("cannot join %s", name);
+      vr::ble::print("failed\n");
+      return;
+    }
+    char text[40];
+    vr::format(text, sizeof text, "online %s\n", vr::net::ip());
+    vr::ble::print(text);
+  }
+  void connect() {
+    vr::net::Mqtt::Options opt;
+    opt.client_id = "setup-by-phone";
+    mqtt.connect("10.0.2.100", 1883, opt);
+  }
+  }  // namespace
+  VR_APP() {
+    if (vr::ble::begin("setup-me") != vr::Err::Ok) vr::log::fatal("BLE did not start");
+    vr::Every beat{2000};
+    for (;;) {
+      if (read_line()) {
+        if (parse()) join();
+        else vr::ble::print("say: wifi <name> <password>\n");
+      }
+      const bool up = vr::net::up();
+      lamp.write(up);
+      if (mqtt.connected()) mqtt.poll();
+      if (beat && up) {
+        if (!mqtt.connected()) connect();
+        char n[12];
+        vr::format(n, sizeof n, "%u", unsigned(vr::millis() / 1000));
+        if (mqtt.connected()) mqtt.publish("device/uptime", n);
+      }
+      vr::delay_ms(10);
+    }
+  }

@@ -192,3 +192,21 @@ def test_ram_max_reads_the_build_ram_line():
     size = ["RAM:   [=         ]   9.1% (used 11940 bytes from 131072 bytes)", "Flash: [          ]   4.7% (used 24856 bytes)"]
     ok = asyncio.run(evals.Check(ClockBench(FakeSess(toggling)), [], "", size).run([{"ram_max": 16384}, {"ram_max": 10000}]))
     assert [r["ok"] for r in ok] == [True, False], ok
+
+
+def test_phone_checks_see_what_the_device_sent_after_the_last_input():
+    sess = FakeSess(toggling)
+    ble = type("P", (), {})()
+    ble.ready, ble.events = False, [{"kind": "notify", "data": "online 1.2.3.4\n"}]
+
+    def phone(action, data=""):
+        ble.ready = action != "disconnect"
+        ble.events.append({"kind": "notify", "data": "onl"})
+        ble.events.append({"kind": "notify", "data": f"ine {data or action}"})
+    sess.ble, sess.run.services = phone, {"ble": ble}
+    ck = evals.Check(FakeBench(sess), [])
+    res = asyncio.run(ck.run([{"phone": "connect"}, {"phone": {"write": "10.0.0.1"}}, {"phone_seen": r"^online 10\.", "within": 0},
+                              {"phone_seen": r"1\.2\.3\.4", "within": 0}, {"phone": "disconnect"}, {"phone": {"write": "x"}}]))
+    assert [r["ok"] for r in res[:4]] == [True, True, True, False]   # twin: what came before the last input does not count
+    sess.run.services = {}
+    assert not asyncio.run(ck.run([{"phone": "connect"}]))[0]["ok"]

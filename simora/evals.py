@@ -318,6 +318,35 @@ class Check:
             self.sess.mqtt(c["mqtt_publish"]["topic"], str(c["mqtt_publish"]["payload"]))
             await self.wait(c.get("then", 1.0))
             return True, f"published {c['mqtt_publish']['payload']!r} on {c['mqtt_publish']['topic']}"
+        if "phone" in c:   # {phone: connect | disconnect | {write: text}, then: s}: the phone next to the device
+            ble = self.sess.run.services.get("ble")
+            if not ble:
+                return False, "no Bluetooth LE in this session (the app does not use vr::ble)"
+            self.mark, self.ble_mark = len(self.sess.run.uart), len(ble.events)
+            act = c["phone"]
+            if isinstance(act, dict):
+                self.sess.ble("write", str(act["write"]))
+            else:
+                self.sess.ble(act)
+            await self.wait(c.get("then", 1.0))
+            if act == "connect" and not ble.ready:
+                return False, "the phone did not get a connection (is the device advertising?)"
+            if isinstance(act, dict) and not ble.ready:
+                return False, "the phone is not connected"
+            return True, f"phone: {act}"
+        if "phone_seen" in c:   # {phone_seen: regex, within: s}: the device sent it to the phone (since the last input); lines may come in pieces
+            ble = self.sess.run.services.get("ble")
+            if not ble:
+                return False, "no Bluetooth LE in this session (the app does not use vr::ble)"
+            waited = 0.0
+            while True:
+                text = "".join(str(e["data"]) for e in ble.events[getattr(self, "ble_mark", 0):] if e["kind"] == "notify")
+                hit = re.search(c["phone_seen"], text, re.I | re.M)
+                if hit or waited >= c.get("within", 5):
+                    break
+                await self.wait(0.5)
+                waited += 0.5
+            return hit is not None, f"the phone got {hit[0]!r}" if hit else f"nothing the phone got matches /{c['phone_seen']}/ (got: {text[-120:]!r})"
         if "mqtt_seen" in c:   # {mqtt_seen: {topic, payload}, within: s}: the device published it (since the last input)
             broker = self.sess.run.services.get("mqtt")
             if not broker:
