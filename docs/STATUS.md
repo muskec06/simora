@@ -42,7 +42,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
-| [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | HASH |
+| [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | pending |  |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
 | [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-25/02 — done (HASH)
+### phase-25/02 — done (9589dcb)
 - Cause: QEMU's SYSTIMER, not the scheduler: both ticks of the S3 at once. Patch 0022-systimer-period.patch; draft in docs/upstream/espressif-qemu-systimer-period.md.
 - spikes/two-cores (ESP32, S3; twin with a 25 ms load). Run: `bash scripts/scenarios.sh two-cores`
 - The private firmware with its simulated machine: 0 vibration gaps instead of 2515 (session only, nothing kept here).
