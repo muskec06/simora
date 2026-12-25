@@ -42,7 +42,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-cpu-speed](steps/phase-23/01-cpu-speed.md) | done | eea9458 |
 | [02-spi-clock-rate](steps/phase-23/02-spi-clock-rate.md) | done | eea9458 |
 | [03-i2c-clock-rate](steps/phase-23/03-i2c-clock-rate.md) | done | eea9458 |
-| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | done | HASH |
+| [04-wifi-and-ble-together](steps/phase-23/04-wifi-and-ble-together.md) | done | 1141c75 |
 | [05-gate](steps/phase-23/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -81,7 +81,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-23/04 — done (HASH)
+### phase-23/04 — done (1141c75)
 - spikes/ble-setup (ESP32-C6, C3, S3 on esp-emulator): name and password over Bluetooth LE, first a wrong one, then online and MQTT; twin with only the wrong one.
 - Workbench: vr::ble and vr::net in one app on every ESP32 board (`sdkconfig.net` in the `_ble` builds; the image always fitted). The assistant's tool `phone`
   (connect, write, disconnect), checks `phone` and `phone_seen` (simora/evals.py), task `setup-by-phone` with its broken twin.
