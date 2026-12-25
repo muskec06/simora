@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | 9e44e1a |
-| [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | done | HASH |
+| [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | done | 3f463b8 |
 | [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | pending |  |
 | [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | pending |  |
 | [05-gate](steps/phase-26/05-gate.md) | pending |  |
@@ -95,7 +95,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-26/02 — done (HASH)
+### phase-26/02 — done (3f463b8)
 - simora/flashfill.py `FlashFill.sample(vt, {address: bytes})`, `.life(now)`; `engine.flash_bytes(out)` on QEMU and Renode. Pictures only in runs with `flash_years`.
 - Report `flash_fill` (store, size, bytes_per_day, life_years); scenario key `flash_store` (bytes) outside the ESP32 family. The erases decide when a run saw three.
 - ESP32-C5 and C6 too: esp-emulator leaves its flash when it ends, first and last picture.
