@@ -125,7 +125,7 @@ def test_spi_parts_get_a_bus_and_a_chip_select(board, bus, clk):
 
 
 @need_verino
-@pytest.mark.parametrize("board", ["blackpill", "esp32", "esp32c3", "esp32c6"])
+@pytest.mark.parametrize("board", ["blackpill", "esp32", "esp32c3", "esp32c5", "esp32c6"])
 def test_a_colour_display_with_a_touch_panel(board):
     w = resolve_parts(board, [{"name": "screen", "model": "ili9341"}, {"name": "panel", "model": "xpt2046", "int": True}])
     screen, panel = w["bus"]

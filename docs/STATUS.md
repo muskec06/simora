@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-20/04-gate](steps/phase-20/04-gate.md)
+**Next step:** [phase-21/04-gate](steps/phase-21/04-gate.md)
 **Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-25-phase-19-phase-end.md
+**Last report:** docs/reports/2026-12-25-phase-20-phase-end.md
 
 ## Phases
 
@@ -29,18 +29,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 17 | One command against every failure | done |
 | 18 | A stuck I2C bus | done |
 | 19 | Long runs and cold starts | done |
-| 20 | The same failures on the ESP32 family | active |
+| 20 | The same failures on the ESP32 family | done |
 | 21 | Precise inputs, storage, battery, one more chip | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 20 — The same failures on the ESP32 family
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-driver-faults](steps/phase-20/01-driver-faults.md) | done | 753276a |
-| [02-clock-wrap](steps/phase-20/02-clock-wrap.md) | done | 753276a |
-| [03-random-ram](steps/phase-20/03-random-ram.md) | done | 753276a |
-| [04-gate](steps/phase-20/04-gate.md) | active |  |
 
 ## Phase 21 — Precise inputs, storage, battery, one more chip
 
@@ -48,8 +39,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-precision-inputs](steps/phase-21/01-precision-inputs.md) | done | c454ef5 |
 | [02-flash-and-battery](steps/phase-21/02-flash-and-battery.md) | done | c454ef5 |
-| [03-esp32c5](steps/phase-21/03-esp32c5.md) | active |  |
-| [04-gate](steps/phase-21/04-gate.md) | pending |  |
+| [03-esp32c5](steps/phase-21/03-esp32c5.md) | done | HASH |
+| [04-gate](steps/phase-21/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
 
@@ -87,6 +78,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-21/03 and phase-20/04 — done (HASH)
+- 20/04: full run 51716412569 green at the first attempt, 696 pairs. 21/03: ESP32-C5 on esp-emulator (`GPIOS`, `ADC1` in simora/engines/espemu.py), board
+  `esp32c5` in the workbench, spikes with twins, 35 drivers with their part failing.
+- CAN on the C5 and C6 (`services.can` + `board: {buses: {can0: {tx, rx}}}`; `CanOut`, `_serve_can` in espemu.py); Verino's can example has both boards.
+- Verino and verino-drivers 9.0.0 of PlatformIO's espressif32 for every ESP32 chip (their change note 0032): two versions on one machine break builds.
+- Next step will use: a full Actions run; docs/parts.md, features.md and pins.md from its logs. Run: `python3 checks/task_matrix.py --boards esp32c5`
+
 ### phase-21/01 and 02 — done (c454ef5)
 - What exists: models max31865, ads1220, max17048 (strict timing); w25q32 0.2.0 is busy for the data sheet's maximum times. Drivers of the same names (`w25q`)
   in verino-drivers 5909696, each with a native test and evidence on 13 boards.
@@ -102,9 +100,3 @@ States: pending · partial · done · skipped · deferred
 - 03: random RAM there too (patch 0016). The C6 has neither (docs/limits.md): it would take a breakpoint through esp-emulator's GDB port.
 - Checked across the turn: 98 of 106 pairs; the 8 are scenarios that count on the first `vr::Every` (5), one slow network run (passes alone), two builds.
 - Next step will use: a full Actions run (the engines are built anew). Run: `bash scripts/scenarios.sh cold-start long-run driver-faults`
-
-### phase-19/04-gate — done (e4f2c71)
-- Full run 51691221337 (1b8e52c): 25 of 25 jobs, 682 pairs. The run before (51680096717) had one red pair, a bug in the esp-emulator adapter:
-  half a message was taken for a closed socket (espemu.py `_read_whole`, test in tests/test_espemu.py).
-- The CI log now names the error of a run that ends in "error" (checks/verino_examples.py).
-- Next step will use: checks/driver_faults.py, spikes/driver-faults (BlackPill only today).

@@ -48,11 +48,12 @@ them in again and disturbs the bus. The table is the BlackPill's.
 | `w25q` | error | by itself, 6 ms | by itself, 9 ms | 0 / 0 |  |
 | `xpt2046` | error | by itself, 0 ms | by itself, 0 ms | 0 / 1 |  |
 
-The same firmware on the ESP32, ESP32-S3, ESP32-C3, ESP32-C6 (ESP-IDF's I2C and SPI drivers), against the table above:
+The same firmware on the ESP32, ESP32-S3, ESP32-C3, ESP32-C5, ESP32-C6 (ESP-IDF's I2C and SPI drivers), against the table above:
 
 - ESP32: all 35 drivers the same; the slowest is back after 5055 ms
 - ESP32-S3: all 35 drivers the same; the slowest is back after 5059 ms
 - ESP32-C3: all 35 drivers the same; the slowest is back after 5052 ms
+- ESP32-C5: all 35 drivers the same; the slowest is back after 5059 ms
 - ESP32-C6: all 35 drivers the same; the slowest is back after 5058 ms
 
 - `vl53l0x`: The same in its own scenario (spikes/i2c-vl53l0x/sim/scenario-blackpill-faults.yaml): an error, then the right range by itself.

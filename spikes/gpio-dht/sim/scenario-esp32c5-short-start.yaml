@@ -1,0 +1,14 @@
+# The start-signal check: a DHT11 (wants at least 18 ms low) where the firmware sends the DHT22's 1.1 ms
+# start. The sensor stays silent, so begin() fails and the firmware stops. Build first: python -m simora build spikes/gpio-dht -e esp32c5 --base --out spikes/gpio-dht/.pio/build/esp32c5
+board:
+  name: esp32c5-gpio-dht-short-start
+  engine: esp-emu
+  machine: esp32c5
+  parts:
+    - {name: room, model: dht11, bus: pin, pin: GPIO4}
+    - {name: shed, model: dht11, bus: pin, pin: GPIO5}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'VR_SELFTEST DHT FAIL', within: 4s}   # one retry 2 s later
+  - expect: {uart: 'DHT missing', within: 1s, new: false}   # can come in the same slice as the FAIL line

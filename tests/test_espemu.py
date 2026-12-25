@@ -15,7 +15,7 @@ from simora import model  # noqa: E402
 from simora.bridge import ModelServer, SpiBusServer  # noqa: E402
 from simora.check import _esp_emu  # noqa: E402
 from simora.engines import espemu  # noqa: E402
-from simora.engines.espemu import EspEmu, Link, UartOut, edge_levels, fields, num, packed, sub, varint  # noqa: E402
+from simora.engines.espemu import CanOut, EspEmu, Link, UartOut, can_bytes, can_frame, edge_levels, fields, num, packed, sub, varint  # noqa: E402
 from simora.engines.renode import EngineError  # noqa: E402
 
 BOARD = {"engine": "esp-emu", "machine": "esp32c6",
@@ -46,10 +46,11 @@ def test_claims_name_the_pads():
 
 def test_board_checks():
     assert _esp_emu(BOARD, {}) == []
-    assert "esp32c6 runs on engine esp-emu" in _esp_emu(dict(BOARD, engine="qemu"), {})[0]
+    assert "esp32c6 run on engine esp-emu" in _esp_emu(dict(BOARD, engine="qemu"), {})[0]
     assert "no pads" in _esp_emu(dict(BOARD, buses={}), {})[0]
     assert "GPIO31" in _esp_emu(dict(BOARD, buses={"i2c0": {"sda": "GPIO31", "scl": "GPIO7"}}), {})[0]
-    assert _esp_emu(BOARD, {"can": {}}) == ["services.can: not on esp-emu boards yet"]
+    assert _esp_emu(BOARD, {"ble": {}}) == ["services.ble: not on esp-emu boards yet"]
+    assert "pads of the CAN controller" in _esp_emu(BOARD, {"can": {}})[0]
     assert "pads of UART1" in _esp_emu(BOARD, {"gps": {"uart": 1}})[0]
     assert "UART1" in _esp_emu(BOARD, {"gps": {"uart": 2}})[0]
     assert _esp_emu({"engine": "qemu", "buses": {}}, {}) == ["board.buses: only for esp-emu boards"]
@@ -82,6 +83,7 @@ def rig(tmp_path):
     e._cs_rose, e._cs_again = {}, {}
     e.sock, e.proc = ours, Proc()
     e._sensors, e._uart, e._control, e._uart_in, e._uart_out = {}, None, None, bytearray(), UartOut()
+    e._can, e._can_out = None, CanOut()
     e.log = e._raw = open(tmp_path / "log", "w")
     ee, fl = model.load("eeprom_24lc256"), model.load("w25q32")
     srv, spi = ModelServer(ee, 0x50, lambda: 0.0), SpiBusServer([("f", "GPIO18", fl)], lambda: 0.0)
@@ -210,6 +212,26 @@ def test_uart_service_answers_at_the_next_stop(rig):
     e._uart = None
 
 
+def test_can_frames_both_ways(rig):
+    from simora.services.can import CanBus
+    e, emu, _ = rig
+    e._can = bus = CanBus(lambda: 0.0, {"replies": [{"when": 0x7E0, "send": {"id": 0x7E8, "data": [4, 5]}}]})
+    assert not bus.send({"id": 1})                          # the controller is not on the bus yet
+    e._message("", {1: 10, 46: num(1, 5) + num(3, 1)})      # TwaiBus online
+    e._message("", {1: 20, 47: sub(1, num(1, 0x7E0) + sub(7, b"\x01\x02")) + num(2, 1)})
+    e._chip = 1000
+    e._serve_can()
+    m = hear(emu)
+    assert m[1] == 1000 and fields(fields(m[48])[1]) == {1: 0x7E8, 2: 0, 3: 0, 7: b"\x04\x05"}
+    assert [(f["dir"], f["id"], f["data"]) for f in bus.frames[1:]] == [("rx", 0x7E0, [1, 2]), ("tx", 0x7E8, [4, 5])]
+    e._message("", {1: 30, 46: num(1, 5)})                  # bus-off or a reset
+    assert not bus.send({"id": 1})
+    bus.close()
+    e._can = None
+    for wire in (struct.pack("<IB3x8s", 0x1ABCDE | 1 << 31, 3, b"abc"), struct.pack("<IB3x8s", 0x123 | 1 << 30, 4, b"")):   # 29-bit id, remote
+        assert can_bytes(can_frame(wire)) == wire
+
+
 def test_emulator_gone(rig):
     e, emu, _ = rig
     emu.close()
@@ -225,6 +247,17 @@ def test_the_level_where_a_grant_ends_is_no_edge_of_a_waveform(rig):
     e._message("", {1: 920, 15: num(1, 10) + num(2, 0)})   # a run of edges starts
     e._message("", {1: 1000, 3: num(1, 10) + num(2, 1)})   # the level inside it
     assert [(p, lv) for p, lv, _ in e.read_gpio()] == [("GPIO10", 1), ("GPIO10", 0), ("GPIO11", 1)]
+
+
+def test_a_waveform_wins_over_a_level_told_inside_it(rig):
+    """The ESP32-C5's emulator tells an old level just before the run that has the edge."""
+    e, _, _ = rig
+    e._granted = 10_000
+    e._message("", {1: 100, 3: num(1, 10) + num(2, 1)})     # before the run: stays
+    e._message("", {1: 1020, 3: num(1, 10) + num(2, 0)})    # 20 ns after the rise, still the old level
+    e._message("", {1: 1020, 3: num(1, 11) + num(2, 1)})    # another pin: stays
+    e._message("", {1: 1000, 15: num(1, 10) + num(2, 1) + sub(3, varint(900))})
+    assert [(p, lv) for p, lv, _ in e.read_gpio()] == [("GPIO10", 1), ("GPIO10", 1), ("GPIO11", 1), ("GPIO10", 0)]
 
 
 def test_a_message_that_comes_in_pieces_is_read_whole():
@@ -245,3 +278,14 @@ def test_a_message_that_comes_in_pieces_is_read_whole():
     emu.proc = type("P", (), {"poll": lambda self: 3})()
     with pytest.raises(EngineError, match="exit code 3"):
         emu._recv()
+
+
+def test_the_c5_has_its_own_pins_and_adc_pads():
+    """Data sheet of the ESP32-C5, table 2-1: ADC1_CH0 is GPIO1, there is no GPIO29."""
+    from simora.engines.espemu import adc_channel
+    from simora.pins import fits
+    assert [adc_channel("esp32c5", n) for n in (0, 1, 6, 7)] == [None, 0, 5, None]
+    assert [adc_channel("esp32c6", n) for n in (0, 6, 7)] == [0, 6, None]
+    assert [fits(p, {"engine": "esp-emu", "machine": m}) for m in ("esp32c5", "esp32c6") for p in ("GPIO28", "GPIO29", "GPIO30", "GPIO31")] \
+        == [True, False, False, False, True, True, True, False]
+    assert _esp_emu(dict(BOARD, machine="esp32c5"), {}) == _esp_emu(BOARD, {})

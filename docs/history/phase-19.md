@@ -23,3 +23,9 @@ Actions run 51691221337. Report: ../reports/2026-12-25-phase-19-phase-end.md
 - What exists: simora/engines/RamFill.cs, on by default on Renode boards (`board: {ram: zero}` turns it off), spikes/cold-start with twins.
 - Rule: a variable in RAM without a start value is random after power-up; Verino clears its own `VR_KEEP`.
 - Next step will use: a full Actions run, the first with random RAM. Run: `bash scripts/scenarios.sh cold-start`
+
+### phase-19/04-gate — done (e4f2c71)
+- Full run 51691221337 (1b8e52c): 25 of 25 jobs, 682 pairs. The run before (51680096717) had one red pair, a bug in the esp-emulator adapter:
+  half a message was taken for a closed socket (espemu.py `_read_whole`, test in tests/test_espemu.py).
+- The CI log now names the error of a run that ends in "error" (checks/verino_examples.py).
+- Next step will use: checks/driver_faults.py, spikes/driver-faults (BlackPill only today).

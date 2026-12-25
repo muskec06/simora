@@ -45,6 +45,8 @@ namespace {
 struct Pins { vr::I2cBus i2c; vr::SpiBus spi; vr::PinId step, cs[9]; };
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 constexpr Pins kPins{{0, 5, 6}, {2, 4, 7, 2}, 3, {0, 1, 8, 9, 10, 18, 19, 20, 12}};
+#elif defined(CONFIG_IDF_TARGET_ESP32C5)
+constexpr Pins kPins{{0, 8, 9}, {2, 6, 7, 2}, 3, {10, 0, 1, 4, 5, 23, 24, 25, 26}};
 #elif defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr Pins kPins{{0, 22, 23}, {2, 6, 7, 2}, 3, {10, 11, 18, 19, 20, 21, 0, 1, 4}};
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)

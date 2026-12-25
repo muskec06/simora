@@ -3,7 +3,7 @@
 
 QEMU: the ESP32's TWAI joins a CAN bus whose other client is Simora's bridge (patch hw/misc/simora_can.c), which
 connects to this service's port (SIMORA_CAN_PORT). Renode: Simora's SimoraCanBridge (engines/CanBridge.cs) on the
-machine's CAN hub connects the same way. Wire format both ways: 16 bytes per frame, can_id (u32 LE; bit 31 =
+machine's CAN hub connects the same way. esp-emulator: its adapter (engines/espemu.py) hands the frames over itself. Wire format both ways: 16 bytes per frame, can_id (u32 LE; bit 31 =
 29-bit id, bit 30 = remote frame), dlc, 3 zero bytes, 8 data bytes.
 
 Scenario:
@@ -59,7 +59,7 @@ class CanBus:
                     with self.lock:
                         self.rx += data
                         while len(self.rx) >= 16:
-                            self._frame(self.rx[:16])
+                            self.on_frame(self.rx[:16])
                             self.rx = self.rx[16:]
             except OSError:
                 pass
@@ -68,7 +68,7 @@ class CanBus:
                     self.sock = None
             s.close()
 
-    def _frame(self, b: bytes):
+    def on_frame(self, b: bytes):
         cid, dlc = struct.unpack_from("<IB", b)
         ext, rtr = bool(cid & EFF), bool(cid & RTR)
         fid = cid & (0x1FFFFFFF if ext else 0x7FF)

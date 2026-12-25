@@ -1,5 +1,5 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
-"""esp-emulator engine adapter (Espressif's esp-emu, a separate program the user installs): ESP32-C6 firmware with
+"""esp-emulator engine adapter (Espressif's esp-emu, a separate program the user installs): ESP32-C5 and C6 firmware with
 Simora's device models on its co-simulation socket (T-023).
 
 The adapter is one consumer of the emulator's published protocol (proto/esp_cosim.proto in the esp-emulator
@@ -8,8 +8,8 @@ there), answers the I2C addresses and SPI chip selects of the board's parts, and
 go to the same model servers the other engines use (simora/bridge.py), over their line protocol, so strict timing,
 traces and wired lines work alike. The CPU is halted (--gdb-halt) until the claims are accepted: no instruction runs
 before the parts are there. Sensors that answer an edge within microseconds (DHT, DS18B20, HC-SR04) run inside the
-emulator as its parts (esp-part/pins.c), armed over the control socket. A UART service hears and answers the firmware
-at stops 1 ms apart. The messages are encoded here by hand; no code of the emulator or its tools is used.
+emulator as its parts (esp-part/pins.c), armed over the control socket. A UART service and the
+other nodes of a CAN bus hear and answer the firmware at stops 1 ms apart. The messages are encoded here by hand; no code of the emulator or its tools is used.
 """
 import heapq
 import json
@@ -27,7 +27,8 @@ from ..runutil import free_port
 from ..pins import parse
 from .renode import EngineError
 
-GPIOS = {"esp32c6": 31}   # GPIO0..GPIO30
+GPIOS = {"esp32c5": 29, "esp32c6": 31}   # GPIO0..GPIO28, GPIO0..GPIO30
+ADC1 = {"esp32c5": range(1, 7), "esp32c6": range(7)}   # the pads of channels 0, 1, ..: data sheets, "Pin Overview"
 PINS_WASM = Path(__file__).with_name("esp-part") / "pins.wasm"
 CS_STANDS = 30_000      # ns a chip select stands low before a transfer when the SPI controller drives it
 CS_LET_GO = 50_000_000  # ns high: the driver may have let the pin go and taken it again
@@ -133,6 +134,8 @@ def claims(board: dict, watch, spi: dict) -> list:
     out += [sub(5, num(1, pin)) for pin in range(n) if adc_channel(board["machine"], pin) is not None]
     if uart := buses.get("uart1"):   # named from the chip's end
         out.append(sub(4, num(1, uart["tx"]) + num(2, uart["rx"])))
+    if can := buses.get("can0"):
+        out.append(sub(25, num(1, can["tx"]) + num(2, can["rx"])))
     return out + [sub(23, b"")]
 
 
@@ -187,9 +190,45 @@ class UartOut:
         pass
 
 
+class CanOut:
+    """The way from services/can.py to the chip: its 16-byte frames, kept until the chip stands still (from any thread)."""
+
+    def __init__(self):
+        self.lock, self.frames = threading.Lock(), []
+
+    def sendall(self, data: bytes):
+        with self.lock:
+            self.frames += [data[i:i + 16] for i in range(0, len(data), 16)]
+
+    def take(self) -> list:
+        with self.lock:
+            out, self.frames = self.frames, []
+        return out
+
+    def close(self):
+        pass
+
+
+def can_frame(b: bytes) -> bytes:
+    """A frame of services/can.py as the emulator's CanFrame message."""
+    cid, dlc = struct.unpack_from("<IB", b)
+    ext, rtr = cid >> 31 & 1, cid >> 30 & 1
+    return (num(1, cid & (0x1FFFFFFF if ext else 0x7FF)) + num(2, ext) + num(3, rtr)
+            + (num(8, dlc) if rtr else sub(7, b[8:8 + dlc])))
+
+
+def can_bytes(frame: bytes) -> bytes:
+    """A CanFrame message as services/can.py takes it."""
+    f = fields(frame)
+    data = f.get(7, b"")[:8]
+    dlc = f.get(8, 0) if f.get(3) else len(data)
+    return struct.pack("<IB3x", f.get(1, 0) | f.get(2, 0) << 31 | f.get(3, 0) << 30, dlc) + data.ljust(8, b"\0")
+
+
 def adc_channel(machine: str, gpio) -> int | None:
-    """ADC1 channel of a pin: the C6 has GPIO0..GPIO6 on channels 0..6 (ESP32-C6 datasheet, table 2-7)."""
-    return gpio if machine == "esp32c6" and gpio is not None and 0 <= gpio <= 6 else None
+    """ADC1 channel of a pin, None for a pin without one."""
+    pads = ADC1.get(machine, range(0))
+    return pads.index(gpio) if gpio in pads else None
 
 
 class Link:
@@ -226,8 +265,8 @@ class EspEmu:
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None):
         from .qemu import flash_image
-        if can or set(serials or {}) - {1}:
-            raise EngineError("esp-emu boards have services on UART1 only, and no CAN yet")
+        if set(serials or {}) - {1}:
+            raise EngineError("esp-emu boards have services on UART1 only")
         image = kept or flash_image(firmware.parent, out, board["machine"])
         self._image = image
         settings = out / "esp-emu.json"
@@ -248,6 +287,7 @@ class EspEmu:
         self._pin_parts = {**self._sensors, **gpio_parts(board)}
         self._uart = (serials or {}).get(1)
         self._uart_in, self._uart_out = bytearray(), UartOut()
+        self._can, self._can_out = can, CanOut()
         self.log, self._raw = open(out / "esp-emu.log", "w"), open(self._raw_path, "wb")
         self.uart_path.write_bytes(b"")
         self.version = (subprocess.run([exe, "--config", str(settings), "--version"], capture_output=True, text=True)
@@ -332,8 +372,9 @@ class EspEmu:
         while self._queue and self._queue[0][0] <= target:
             at, _, pin, level = heapq.heappop(self._queue)
             self._drive_at(pin, level, max(at - self._base, self._chip))
+        self._serve_can()
         while target > self._granted:
-            to = min(target, self._granted + UART_STEP) if self._uart else target
+            to = min(target, self._granted + UART_STEP) if self._uart or self._can else target
             self._waiting = False
             self._send(sub(40, num(1, to - self._granted)))
             self._granted = to
@@ -344,6 +385,7 @@ class EspEmu:
                 raise EngineError("esp-emu did not stop at the end of the slice") from None
             if self._uart:
                 self._serve_uart()
+            self._serve_can()
         self._end_reads()
         self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target / 1e9)
         self.now = target / 1e9
@@ -357,9 +399,12 @@ class EspEmu:
         at = m.get(1, self._chip)
         if 15 in m:       # GpioEdges: stamped with its first edge, which may lie before the last message
             e = fields(m[15])
-            self._runs.add(e.get(1, 0))
-            self._events += [(self._base + t, e.get(1, 0), lv) for lv, t in
-                             edge_levels(e.get(2, 0), packed(e.get(3, b"")), at)]
+            pin = e.get(1, 0)
+            self._runs.add(pin)
+            run = [(self._base + t, pin, lv) for lv, t in edge_levels(e.get(2, 0), packed(e.get(3, b"")), at)]
+            # a GpioLevel sent just before the run, stamped inside it, can carry the level from before its last edge (seen on the
+            # ESP32-C5: low 20 ns after a rise): the run tells every edge of its time, so it wins
+            self._events = [x for x in self._events if x[1] != pin or not run[0][0] <= x[0] <= run[-1][0]] + run
             return
         self._chip = max(self._chip, at)
         if 3 in m:        # GpioLevel
@@ -373,6 +418,11 @@ class EspEmu:
             self._bus(fields(m[7]))
         elif 10 in m:     # UartTx: the service hears it at the next stop
             self._uart_in += fields(m[10]).get(2, b"")
+        elif 46 in m and self._can:   # TwaiBus: the controller joins the bus or leaves it
+            with self._can.lock:
+                self._can.sock = self._can_out if fields(m[46]).get(3) else None
+        elif 47 in m and self._can:   # TwaiTx: a frame the chip has put on the bus; an answer goes out at the next stop
+            self._can.on_frame(can_bytes(fields(m[47]).get(1, b"")))
         elif 12 in m:     # PwmState: a waveform, or period 0 when there is none
             p = fields(m[12])
             if p.get(2):
@@ -493,6 +543,11 @@ class EspEmu:
         data = self._uart_out.take()
         for i in range(0, len(data), 4096):
             self._send(num(1, self._chip) + sub(11, sub(1, data[i:i + 4096])))
+
+    def _serve_can(self):
+        """The chip stands still: what the other nodes send goes onto the bus, in order."""
+        for b in self._can_out.take():
+            self._send(num(1, self._chip) + sub(48, sub(1, can_frame(b))))
 
     # --- pin sensors: parts inside the emulator (esp-part/pins.c) ---
     def _part_args(self, out: Path, control: int) -> list:

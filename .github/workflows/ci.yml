@@ -119,9 +119,9 @@ jobs:
           - "pins"
           - "saved"
           - "stress"
-          - "features esp32,esp32s3,esp32c3,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk"
+          - "features esp32,esp32s3,esp32c3,esp32c5,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk"
           - "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill"
-          - "tasks esp32,esp32c3,esp32s3,esp32c6,xiao_esp32s3"
+          - "tasks esp32,esp32c3,esp32s3,esp32c5,esp32c6,xiao_esp32s3"
           - "tasks nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,bluepill_f103c8,blackpill_f401cc,nrf52840_dk"
           - "tasks nucleo_l476rg,nucleo_l432kc,nucleo_g474re,nucleo_f767zi,nucleo_h743zi,mimxrt1064_evk,blackpill,esp32c3-mini1"
     steps:
@@ -159,7 +159,7 @@ jobs:
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = stress ]; then   # five kinds of app against `simora stress`
-            for e in blackpill esp32c3 esp32c6 nrf52840_dk; do (cd spikes/stress && pio run -s -e $e) || exit 1; done > /tmp/build.log 2>&1
+            for e in blackpill esp32c3 esp32c5 esp32c6 nrf52840_dk; do (cd spikes/stress && pio run -s -e $e) || exit 1; done > /tmp/build.log 2>&1
             python3 checks/stress_kinds.py > /tmp/first.log 2>&1; rc=$?
             python3 checks/example_stress.py >> /tmp/first.log 2>&1 || rc=1   # and the workbench's examples (docs/example-faults.md)
           elif [ "$RUN" = pins ]; then   # every pin of every board (docs/pins.md)

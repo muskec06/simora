@@ -823,3 +823,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - RAM filled when the machine is made (patch 0016): ROM, bootloader and ESP-IDF start as before; `__NOINIT_ATTR` data keeps its content over esp_restart().
 - "no firmware" for a whole spike after VERINO_DIR changed: .pio/libdeps/*/*.pio-link pointed to a folder that was gone, and PlatformIO crashed on it.
   checks/verino_examples.py removes such links now; the earlier belief that PlatformIO "fails once" was wrong.
+
+## PlatformIO's second platform version (2026-12-25, phase-21/03)
+- Installing a second version of `espressif32` gives the newer packages the plain folder names (`framework-espidf`) and renames the older ones.
+  CMake has the old path in every built project, so the next build stops with "Multiple ways to build the same target" or a missing
+  `esp_newlib.h`. All projects of a machine use one version (Verino change note 0032); after a move delete `.pio` and `sdkconfig.<env>`.
+
+## esp-emulator: the ESP32-C5 and CAN (2026-12-25, phase-21/03)
+- The C5's boot loader is at 0x2000 (`CHIP_OFFSETS`), its flash 4 MB in PlatformIO's board file; a merged image of another size breaks the power cut.
+- A GpioLevel message can lie inside the time of a run of GpioEdges that comes after it (WS2812 on RMT): the run is the truth, the level goes.
+- CAN: a TwaiClaim names both pads (`buses: {can0: {tx, rx}}`), TwaiBus tells when the controller is on the bus, TwaiTx is a frame that has ended.
+  A TwaiRx sent before the controller is online is lost. The service answers at the next stop, 1 ms apart.

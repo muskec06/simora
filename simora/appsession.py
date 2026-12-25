@@ -65,11 +65,10 @@ def wants_ble(board_id: str, files: dict) -> bool:
     return BOARDS[board_id]["board"]["engine"] == "qemu" and "vr::ble::" in (files or {}).get("src/app.cpp", "")
 
 
-# Boards whose CAN controller checks/feature_matrix.py has checked: QEMU's TWAI on the ESP32, S3 and C3, Renode's STMCAN, Simora's
-# FlexCAN. Others have no CAN controller (F411, F401, G071, C071, nRF52840) or none in the simulator (NO_CAN).
+# Boards whose CAN controller checks/feature_matrix.py has checked: the TWAI of QEMU (ESP32, S3, C3) and of esp-emulator (C5, C6), Renode's
+# STMCAN, Simora's FlexCAN. Others have no CAN controller (F411, F401, G071, C071, nRF52840).
 CAN_PLATFORMS = {"stm32:STM32F446RE", "stm32:STM32F103C8", "stm32:STM32L476RG", "stm32:STM32L432KC", "stm32:STM32G474RE", "simora:stm32f767.repl", "simora:stm32h743.repl",
                  "platforms/boards/mimxrt1064_evk.repl"}
-NO_CAN = {"esp32c6": "the ESP32-C6's emulator has no TWAI"}
 # CAN1 (tx, rx) of boards that Verino's can example has no pins.h for: the chip's CAN pins (Verino's AF tables) that are free on the board
 CAN_PINS = {"nucleo_l432kc": (12, 11), "nucleo_g474re": (12, 11), "nucleo_f767zi": (49, 48), "nucleo_h743zi": (49, 48)}
 
@@ -154,16 +153,16 @@ def _can_pins(board_id: str, taken: dict) -> list:
         if pid in taken:
             raise ValueError(f"pins::CAN needs pin {pid}, which {taken[pid]} uses; move that part")
         taken[pid] = "pins::CAN"
-    port = 0 if BOARDS[board_id]["board"]["engine"] == "qemu" else 1
+    port = 0 if BOARDS[board_id]["board"]["engine"] in ("qemu", "esp-emu") else 1
     return [f"constexpr vr::CanBus CAN{{{port}, {two[0]}, {two[1]}}};   // chosen by Simora"]
 
 
 def no_can(board_id: str) -> str:
     """Why the board has no CAN on the workbench, "" when it has."""
     b = BOARDS[board_id]["board"]
-    if b["engine"] == "qemu" or b.get("platform") in CAN_PLATFORMS:
+    if b["engine"] in ("qemu", "esp-emu") or b.get("platform") in CAN_PLATFORMS:
         return ""
-    return f"{BOARDS[board_id]['label']} has no CAN here: {NO_CAN.get(board_id, 'the chip has no CAN controller')}"
+    return f"{BOARDS[board_id]['label']} has no CAN here: the chip has no CAN controller"
 
 
 def _solved_bus_pins(board_id: str, wanted: list, taken: dict) -> list:
@@ -208,8 +207,8 @@ def refused_parts(board_id: str, wiring: dict) -> str:
 
 
 def check_engine(board_id: str, files: dict, wiring: dict):
-    """Raises ValueError for what the board cannot run, before the build: a radio on the ESP32-C6 and the nRF52840,
-    and on the C6 the parts that are clocked faster than esp-emulator hands a pin
+    """Raises ValueError for what the board cannot run, before the build: a radio on the ESP32-C5, C6 and the nRF52840,
+    and on the C5 and C6 the parts that are clocked faster than esp-emulator hands a pin
     change to a part (docs/limits.md)."""
     engine = BOARDS[board_id]["board"]["engine"]
     nrf, imxrt = BOARDS[board_id]["env"].startswith("nrf52"), BOARDS[board_id]["env"].startswith("mimxrt")
@@ -228,8 +227,8 @@ def check_engine(board_id: str, files: dict, wiring: dict):
 
 
 def session_pads(board_id: str, parts: list, gpio: list, files: dict) -> dict:
-    """The pads of each bus, which esp-emulator finds parts by: I2C from the board, SPI from the wiring, UART1 from
-    the app's vr::UartBus{1, tx, rx}."""
+    """The pads of each bus, which esp-emulator finds parts by: I2C from the board, SPI from the wiring, UART1 and
+    CAN from the app's vr::UartBus{1, tx, rx} and vr::CanBus{0, tx, rx}."""
     out = {}
     if any(str(p.get("bus") or BOARDS[board_id]["i2c"]).startswith("i2c") for p in parts):
         out[BOARDS[board_id]["i2c"]] = dict(zip(("sda", "scl"), BOARDS[board_id]["i2c_pins"]))
@@ -240,6 +239,8 @@ def session_pads(board_id: str, parts: list, gpio: list, files: dict) -> dict:
     text = (files or {}).get("src/app.cpp", "") + (files or {}).get("include/pins.h", "")
     if m := re.search(r"UartBus\s*\w*\s*\{\s*1\s*,\s*(\d+)\s*,\s*(\d+)", text):
         out["uart1"] = {"tx": f"GPIO{m.group(1)}", "rx": f"GPIO{m.group(2)}"}
+    if "vr::Can " in text and (m := re.search(r"CanBus\s*\w*\s*\{\s*0\s*,\s*(\d+)\s*,\s*(\d+)", text)):
+        out["can0"] = {"tx": f"GPIO{m.group(1)}", "rx": f"GPIO{m.group(2)}"}
     return out
 
 

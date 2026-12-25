@@ -5,7 +5,7 @@
 #include <max31855.h>
 
 namespace {
-#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr vr::I2cBus kI2c{0, 4, 5};
 #elif defined(ESP_PLATFORM)
 constexpr vr::I2cBus kI2c{0, 21, 22};
@@ -22,7 +22,7 @@ constexpr vr::I2cBus kI2c{1, 1 * 16 + 7, 1 * 16 + 6};   // STM32 I2C1: PB7 SDA, 
 // i.MX RT1064 LPSPI1; pad mux is not done yet, so the pin ids only mark the pins (SCK GPIO_SD_B0_00 = GPIO3_IO12 ...).
 constexpr vr::SpiBus kSpi{1, 2 * 32 + 12, 2 * 32 + 14, 2 * 32 + 15};
 constexpr vr::PinId kTcCs = 0 * 32 + 4;           // GPIO1_IO04, GPIO1_IO05
-#elif defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+#elif defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr vr::SpiBus kSpi{2, 6, 7, 2};   // SPI2: SCK GPIO6, MOSI GPIO7, MISO GPIO2
 constexpr vr::PinId kTcCs = 10;
 #elif defined(ESP_PLATFORM)

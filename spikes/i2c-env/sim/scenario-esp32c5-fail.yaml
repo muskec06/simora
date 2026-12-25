@@ -1,0 +1,19 @@
+# Twin that must FAIL at step 5 (the humidity never reaches 99 %).
+# SHT3x and AHT20 on i2c0. Build first: pio run -e esp32c5
+board:
+  name: esp32c5-i2c-env
+  engine: esp-emu
+  machine: esp32c5
+  buses: {i2c0: {sda: GPIO4, scl: GPIO5}}
+  parts:
+    - {name: sht, model: sht3x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 45}}
+    - {name: aht, model: aht20, bus: i2c0, address: 0x38, set: {temperature_c: 21.0, humidity_pct: 60}}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'SHT 23.50 C 45.0 %', within: 3s}
+  - expect: {uart: 'AHT 21.00 C 60.0 %', within: 1s, new: false}
+  - at: 4s
+    set: {sht: {temperature_c: -10.25, humidity_pct: 80}, aht: {temperature_c: 40.0, humidity_pct: 10}}
+  - expect: {uart: 'SHT -10.25 C 80.0 %', within: 2s}
+  - expect: {uart: 'AHT 40.00 C 99.0 %', within: 1s, new: false}

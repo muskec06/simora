@@ -4,7 +4,7 @@
 A hint: `text` for the user, `do` the page's own messages to the session (or a wait in ms), `see` the proof that it worked: a pattern in the
 serial output, in the event list or in the device's page. Numbers in the texts follow from the project's code."""
 
-ALL = ["esp32c3", "esp32", "esp32s3", "esp32c6", "nrf52840_dk", "mimxrt1064_evk", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8",
+ALL = ["esp32c3", "esp32", "esp32s3", "esp32c5", "esp32c6", "nrf52840_dk", "mimxrt1064_evk", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8",
        "xiao_esp32s3", "nucleo_f411re", "nucleo_f446re", "nucleo_g071rb", "nucleo_c071rb", "nucleo_l476rg", "nucleo_g474re", "nucleo_l432kc", "nucleo_f767zi", "nucleo_h743zi",
        "bluepill_f103c8", "blackpill_f401cc", "blackpill"]
 WEB = [{"text": "Ask the device for GET /status: it answers with a count of its requests.", "dock": "net",
@@ -28,7 +28,7 @@ def starter_try(template: str) -> list:
 
     def part(name):
         return [{"t": "part", "name": name, "value": 1}, {"wait": 300}, {"t": "part", "name": name, "value": 0}]
-    if template in ("esp32c3", "esp32", "esp32s3", "esp32c6"):
+    if template in ("esp32c3", "esp32", "esp32s3", "esp32c5", "esp32c6"):
         fan = (30 - 22) * 8   # the template's line: 8 % for each degree above 22
         boot = [{"t": "drive", "pin": "GPIO0", "level": 0}, {"wait": 300}, {"t": "drive", "pin": "GPIO0", "level": 1}] if template == "esp32s3" else part("boot")
         return [warm(30, f"the LED bar turns red and the fan speeds up to {fan} %.", f".*fan {fan} %"), press("BOOT", boot)]
@@ -108,7 +108,7 @@ EXAMPLE_LIST = [
     {"id": "web_server_w5500", "label": "Web server (W5500)", "file": "web_server_w5500.cpp", "group": "Networking",
      "about": "An HTTP server over a W5500 Ethernet chip, for boards without Wi-Fi.",
      "parts": [{"name": "eth", "model": "w5500"}, {"name": "led", "type": "led"}],
-     "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "nucleo_g474re", "nucleo_c071rb", "nucleo_f767zi", "nucleo_h743zi", "bluepill_f103c8", "esp32c3", "esp32", "esp32c6",
+     "boards": ["blackpill", "nucleo_f411re", "nucleo_l476rg", "nucleo_g474re", "nucleo_c071rb", "nucleo_f767zi", "nucleo_h743zi", "bluepill_f103c8", "esp32c3", "esp32", "esp32c5", "esp32c6",
                 "nrf52840_dk", "mimxrt1064_evk"],
      "try": WEB},
     {"id": "ble_uart", "label": "BLE UART (ESP)", "file": "ble_uart.cpp", "group": "Networking",
@@ -125,7 +125,7 @@ EXAMPLE_LIST = [
     {"id": "w5500_mqtt", "label": "Ethernet MQTT (W5500)", "file": "w5500_mqtt.cpp", "group": "Networking",
      "about": "MQTT over a W5500 Ethernet chip, for every board here.",
      "parts": [{"name": "eth", "model": "w5500"}, {"name": "lamp", "type": "led"}],
-     "boards": ["blackpill", "esp32c3", "esp32", "esp32c6", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3",
+     "boards": ["blackpill", "esp32c3", "esp32", "esp32c5", "esp32c6", "esp32s3", "esp32c3-mini1", "esp32c3-wroom02", "esp32s3-wroom1", "esp32s3-wroom1-n8", "xiao_esp32s3",
                 "nucleo_f411re", "nucleo_f446re", "nucleo_g071rb", "nucleo_c071rb", "nucleo_l476rg", "nucleo_g474re", "nucleo_l432kc", "nucleo_f767zi", "nucleo_h743zi", "bluepill_f103c8",
                 "blackpill_f401cc", "nrf52840_dk", "mimxrt1064_evk"],
      "try": MQTT},
@@ -136,7 +136,7 @@ EXAMPLE_LIST = [
               "do": [{"t": "can", "frame": {"id": 0x200, "data": [42], "ext": False}}], "see": {"serial": "CAN setpoint 42"}}]},
     {"id": "modbus_meter", "label": "Modbus RTU energy meter (RS-485)", "file": "modbus_meter.cpp", "group": "Fieldbus",
      "about": "Reads an energy meter over RS-485 and switches an alarm above 240 V.", "parts": [],
-     "boards": ["esp32c3", "esp32", "esp32c6", "blackpill", "nucleo_l476rg", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "mimxrt1064_evk", "nucleo_f767zi", "nucleo_h743zi", "nucleo_g474re"],
+     "boards": ["esp32c3", "esp32", "esp32c5", "esp32c6", "blackpill", "nucleo_l476rg", "nucleo_g071rb", "bluepill_f103c8", "nrf52840_dk", "mimxrt1064_evk", "nucleo_f767zi", "nucleo_h743zi", "nucleo_g474re"],
      "try": [{"text": "Raise the meter to 245.5 V, above the 240 V limit: the device switches the alarm relay.", "dock": "net",
               "do": [{"t": "modbus", "device": "meter", "table": "input", "start": 0, "values": [2455]}], "see": {"serial": "MB alarm on"}}]},
 ]

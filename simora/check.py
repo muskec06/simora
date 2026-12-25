@@ -303,10 +303,10 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                         problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32 (ADC1: GPIO32..GPIO39; "
                                         "ADC2: GPIO0, 2, 4, 12, 13, 14, 15, 25, 26, 27)")
             elif board.get("engine") == "esp-emu":
-                from .engines.espemu import adc_channel as c6_adc
+                from .engines.espemu import ADC1, adc_channel
                 for pin in st["analog"]:
-                    if c6_adc(board.get("machine"), parse(pin, "esp-emu")) is None:
-                        problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32-C6 (GPIO0..GPIO6)")
+                    if (pads := ADC1.get(board.get("machine"))) and adc_channel(board["machine"], parse(pin, "esp-emu")) is None:
+                        problems.append(f"steps[{i}].analog.{pin}: not an ADC pin of the ESP32-{board['machine'][5:].upper()} (GPIO{pads[0]}..GPIO{pads[-1]})")
             elif "imxrt" in board.get("platform", "") and board.get("engine") == "renode":
                 from .engines.renode import imxrt_adc
                 for pin in st["analog"]:
@@ -358,15 +358,17 @@ BUSES = {"qemu": {"i2c": ("i2c0", "i2c1"), "spi": ("spi2", "spi3")}, "esp-emu": 
 
 
 def _esp_emu(board: dict, services: dict) -> list:
-    """Engine esp-emu runs the ESP32-C6 and needs the pads of every bus with parts; what it does not do yet is said."""
+    """Engine esp-emu runs the ESP32-C5 and C6 and needs the pads of every bus with parts; what it does not do yet is said."""
     from .pins import example, parse
-    if (board.get("engine") == "esp-emu") != (board.get("machine") == "esp32c6"):
-        return ["board.machine: esp32c6 runs on engine esp-emu, and esp-emu runs only esp32c6"]
+    if (board.get("engine") == "esp-emu") != (board.get("machine") in ("esp32c5", "esp32c6")):
+        return ["board.machine: esp32c5 and esp32c6 run on engine esp-emu, and esp-emu runs only these"]
     if board.get("engine") != "esp-emu":
         return ["board.buses: only for esp-emu boards"] if "buses" in board else []
     out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "network", "psram_mb", "psram_octal", "icount")
            if k in board]
-    out += [f"services.{k}: not on esp-emu boards yet" for k in ("can", "ble", "espnow") if k in services]
+    out += [f"services.{k}: not on esp-emu boards yet" for k in ("ble", "espnow") if k in services]
+    if "can" in services and "can0" not in board.get("buses", {}):
+        out.append("board.buses: services.can needs the pads of the CAN controller (e.g. can0: {tx: GPIO4, rx: GPIO5})")
     for k in ("gps", "modem", "modbus"):
         if k in services and services[k].get("uart") != 1:
             out.append(f"services.{k}.uart: esp-emu boards have services on UART1")

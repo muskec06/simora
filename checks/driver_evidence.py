@@ -87,7 +87,7 @@ def run(scenario: Path) -> dict:
     return json.loads((out / "report.json").read_text())
 
 
-FAMILIES = {"xtensa": r"esp32(dev|s3)?", "riscv": r"esp32c3", "c6": r"esp32c6", "f4": r"blackpill|nucleo-f4\d\d\w*", "f1": r"bluepill-f103c8|f103",
+FAMILIES = {"xtensa": r"esp32(dev|s3)?", "riscv": r"esp32c3", "c5": r"esp32c5", "c6": r"esp32c6", "f4": r"blackpill|nucleo-f4\d\d\w*", "f1": r"bluepill-f103c8|f103",
             "g0": r"nucleo-g071rb|g071", "g4": r"nucleo-g474re|g474", "c0": r"nucleo-c071rb|c071", "l4": r"nucleo-l4\w+|l476", "f7": r"nucleo-f767zi|f767",
             "h7": r"nucleo-h743zi|h743", "nrf": r"nrf52840"}
 MORE_STM32 = ("c0", "f1", "g0", "g4", "l4", "f7", "h7")

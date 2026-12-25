@@ -16,7 +16,7 @@ from simora.appsession import write_project  # noqa: E402
 from simora.bench import Bench, prepare  # noqa: E402
 from simora.build import BASE, BuildPool  # noqa: E402
 
-FAMILIES = ["blackpill", "nucleo_c071rb", "nucleo_h743zi", "nrf52840_dk", "mimxrt1064_evk", "esp32", "esp32s3", "esp32c3", "esp32c6"]
+FAMILIES = ["blackpill", "nucleo_c071rb", "nucleo_h743zi", "nrf52840_dk", "mimxrt1064_evk", "esp32", "esp32s3", "esp32c3", "esp32c5", "esp32c6"]
 
 
 def build(board: str, app: str, pool: BuildPool, tmp: Path, parts=DEFAULT_PARTS) -> dict:

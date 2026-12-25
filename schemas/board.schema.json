@@ -33,9 +33,10 @@
         "esp32",
         "esp32s3",
         "esp32c3",
+        "esp32c5",
         "esp32c6"
       ],
-      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2, LEDC, RMT (2 TX channels), TWAI and the ADC (one-shot and continuous, analog: GPIO0..GPIO5) and RTC sleep (timer and pin wake-up). esp32c6: engine esp-emu only (Espressif's esp-emulator from $ESP_EMU): GPIO, UART console, I2C0, GP-SPI2, LEDC, RMT, ADC (analog: GPIO0..GPIO6)"
+      "description": "qemu: the machine (default esp32). esp32s3: run control, GPIO pin channel, UART, Ethernet (open_eth), TWAI and flash; no I2C, SPI2/3, LEDC or RMT model in QEMU yet. esp32c3 (RISC-V, qemu-system-riscv32 from $QEMU_RISCV32): run control, UART, flash, the GPIO pin channel with interrupts and I2C0, GP-SPI2, LEDC, RMT (2 TX channels), TWAI and the ADC (one-shot and continuous, analog: GPIO0..GPIO5) and RTC sleep (timer and pin wake-up). esp32c6: engine esp-emu only (Espressif's esp-emulator from $ESP_EMU): GPIO, UART console, I2C0, GP-SPI2, LEDC, RMT, ADC (analog: GPIO0..GPIO6). esp32c5: the same, analog on GPIO1..GPIO6"
     },
     "buses": {
       "type": "object",
@@ -57,6 +58,13 @@
         "uart1": {
           "type": "object",
           "description": "a serial service (gps, modem, modbus) is on UART1; tx is the pad the chip sends on",
+          "additionalProperties": false,
+          "required": ["tx", "rx"],
+          "properties": {"tx": {"type": "string"}, "rx": {"type": "string"}}
+        },
+        "can0": {
+          "type": "object",
+          "description": "services.can: the pads of the TWAI controller; tx goes to the transceiver's TXD",
           "additionalProperties": false,
           "required": ["tx", "rx"],
           "properties": {"tx": {"type": "string"}, "rx": {"type": "string"}}

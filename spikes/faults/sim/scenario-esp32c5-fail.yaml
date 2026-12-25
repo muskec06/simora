@@ -1,0 +1,26 @@
+# Must fail: the sensor stays plugged in. An SHT4x and a MAX31855 that are unplugged, back and disturbed. Build first: pio run -e esp32c5
+board:
+  name: esp32c5-faults
+  engine: esp-emu
+  machine: esp32c5
+  buses: {i2c0: {sda: GPIO4, scl: GPIO5}, spi2: {sck: GPIO6, mosi: GPIO7, miso: GPIO2}}
+  parts:
+    - {name: rh, model: sht4x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: tc, model: max31855, bus: spi2, cs: GPIO10, set: {thermocouple_c: 123.25, internal_c: 25.5}}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 14s
+steps:
+  - expect: {uart: 'RH 23\.5 C', within: 3s}
+  - expect: {uart: 'TC 123\.25 C', within: 1s}
+  - at: 3.5s
+    fault: {rh: none}
+  - expect: {uart: 'RH error', within: 1.5s}
+  - expect: {uart: 'TC 123\.25 C', within: 1.5s}          # the other bus goes on
+  - at: 6.5s
+    fault: {rh: none, tc: unplugged}
+  - expect: {uart: 'RH 23\.5 C', within: 1.5s}
+  - expect: {uart: 'TC error', within: 1.5s}
+  - at: 9.5s
+    fault: {rh: noisy, tc: none}
+  - expect: {uart: 'TC 123\.25 C', within: 1.5s}
+  - expect: {uart: 'RH [0-9.]+ C', within: 2.5s, absent: true}   # the CRC refuses every answer

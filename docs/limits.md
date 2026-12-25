@@ -8,9 +8,9 @@ result looks wrong; not at session start.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
 - ADC streams on the ESP32 family: a DMA frame carries the levels at its end, so all its samples are alike; the ESP32's (I2S0) gives ADC1 only,
   and the order of the two samples in a word is not modelled. I2S for audio is not modelled.
-- ESP32-C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
+- ESP32-C5 and C6 (esp-emulator, a closed program): a pin sensor inside the emulator hears an edge 2 to 7 us late (measured),
   so parts read with a clock of about 1 us (HX711, 74HC165) are refused; a UART service hears and answers the firmware
-  up to 1 ms late; services on UART1 only; no CAN or radio, network only through a W5500; with several parts on one SPI
+  up to 1 ms late; services on UART1 only; no radio, network only through a W5500; with several parts on one SPI
   bus the firmware must drive chip select as a GPIO. The W5500 examples are held by
   checks/example_stress.py, no scenario pair.
 - nRF52840: no BLE, USB, QSPI, NFC. One serial service, on UART1. QDEC without its debounce filter and LED output; a pulse counter's edges raise
@@ -29,7 +29,7 @@ result looks wrong; not at session start.
 - `clock: {millis_turns_in: 3s}` starts the firmware as after 49.7 days by writing HAL's `uwTick` or Verino's `g_ms` and `g_us_off` when main() begins on Renode
   boards (firmware with symbols), and on the ESP32, S3 and C3 through the counter of esp_timer when the chip starts, so main() begins a few 100 ms later.
   FreeRTOS's own tick starts at 0 (Verino's times do not use it). A `vr::Every` that is made with such a clock comes due at once, or
-  up to one period late just after the turn; on a board it was made weeks before. Not on the ESP32-C6 (it would take a breakpoint through esp-emulator's GDB port).
+  up to one period late just after the turn; on a board it was made weeks before. Not on the ESP32-C5 and C6 (it would take a breakpoint through esp-emulator's GDB port).
 - Faults (`fault: {part: unplugged | noisy | stuck | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
   on the boards that Renode runs; the held clocks are always nine, the most a real part can wait for. On the nRF52840 the START waits for the bus: the
   specification does not say what TWIM does. ESP32 family: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy
@@ -38,14 +38,14 @@ result looks wrong; not at session start.
 - Power cut (`power: cycle`): the supply drops and returns at once, between two flash operations of the chip (a program or erase that has begun is
   completed; on a chip its content is open). Bytes of a 24LC256 inside their write cycle are lost. Not covered: brown-out, slow ramps, how long
   capacitors hold, a modem's or another service's own supply (it stays on). RAM means nothing
-  afterwards, as after every power-up (`board: {ram: zero}` turns that off), but on the ESP32-C6 it is zero (esp-emulator). What a chip really
+  afterwards, as after every power-up (`board: {ram: zero}` turns that off), but on the ESP32-C5 and C6 it is zero (esp-emulator). What a chip really
   holds there, often a part of the old content, is not modelled.
 - STM32H743: single core at 400 MHz with the clocks the scenario names. ADC1 (and ADC3 for VREFINT), no ADC2; CAN is Renode's MCAN, which takes frames without
   its kernel clock; flash writes are not checked for the 32-byte unit or its ECC; STOP leaves the PLL on; no cache effects, no Ethernet, USB, BDMA or MDMA use.
 - ESP32, S3 and C3 chip setup (QEMU patch 0012): I2C needs SCL and SDA on pins through the GPIO matrix, SPI its clock and data lines through
   the matrix or on the IO_MUX pins, inputs their input enable; GPIO34 to 39 of the ESP32 drive nothing. Forgiven: I2C without
   pull-ups (measured; the chip's own are weak and a scenario does not say whether the board has resistors, so check the
-  schematic). Not checked: an I2C pin that is not open drain, a unit's clock gate, UART and TWAI pins, the ESP32-C6 (closed emulator).
+  schematic). Not checked: an I2C pin that is not open drain, a unit's clock gate, UART and TWAI pins, the ESP32-C5 and C6 (closed emulator).
 - nRF52840 chip setup: TWIM, SPIM and UARTE need ENABLE and their PSEL pins, SPIM also the GPIO direction of its pins. Not checked: drive
   strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
 - i.MX RT1064 FlexSPI2 and its flash: IP commands for erase, program and status; no timing (never busy), pads or DMA; a read or fetch during an operation is not caught. An image that runs from flash starts at its vector table: the boot ROM and its headers are not simulated.

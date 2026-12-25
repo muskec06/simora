@@ -74,8 +74,9 @@ ESP32_OFFSETS = (("bootloader.bin", 0x1000), ("partitions.bin", 0x8000), ("firmw
 CHIP_OFFSETS = {"esp32": ESP32_OFFSETS,
                 "esp32s3": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000)),
                 "esp32c3": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000)),
+                "esp32c5": (("bootloader.bin", 0x2000), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000)),   # esp-emu
                 "esp32c6": (("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000))}   # esp-emu
-FLASH_SIZE = {"esp32": "4MB", "esp32s3": "8MB", "esp32c3": "4MB", "esp32c6": "8MB"}
+FLASH_SIZE = {"esp32": "4MB", "esp32s3": "8MB", "esp32c3": "4MB", "esp32c5": "4MB", "esp32c6": "8MB"}   # as PlatformIO's board files say: esp-emu saves that much
 
 
 def default_exe() -> str:
@@ -108,7 +109,7 @@ def esptool() -> list:
 
 def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
     if chip not in CHIP_OFFSETS:
-        raise EngineError(f"machine {chip}: Simora runs esp32, esp32s3 and esp32c3 on QEMU, esp32c6 on esp-emu")
+        raise EngineError(f"machine {chip}: Simora runs esp32, esp32s3 and esp32c3 on QEMU, esp32c5 and esp32c6 on esp-emu")
     parts = []
     for name, offset in CHIP_OFFSETS[chip]:
         f = build_dir / name

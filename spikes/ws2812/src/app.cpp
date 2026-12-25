@@ -3,7 +3,7 @@
 #include <verino.h>
 #include <ws2812.h>
 
-#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6)
 static constexpr int kLedPin = 6;   // GPIO18/19 are the C3's USB pins
 #else
 static constexpr int kLedPin = 18;
