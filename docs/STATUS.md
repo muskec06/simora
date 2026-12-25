@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | ce84156 |
-| [04-analog-signals](steps/phase-25/04-analog-signals.md) | done | HASH |
+| [04-analog-signals](steps/phase-25/04-analog-signals.md) | done | 5a61864 |
 | [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
 | [06-gate](steps/phase-25/06-gate.md) | pending |  |
 
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-25/04 — done (HASH)
+### phase-25/04 — done (5a61864)
 - `analog: {GPIO1: {offset: 1.5, sine: {amp: 1, hz: 50}}}` in volts, or a file: `engine.follow(pin, signal, since)` on QEMU (patch 0023) and Renode (AnalogSignal.cs).
 - spikes/analog-signal on ESP32-S3, ESP32, C3, F411, F103, L476, RT1064, nRF52840: 51.2 kHz, 1000 mV at 50 Hz and 300 mV at 150 Hz as set. esp-emulator: refused by the check.
 - Run: `bash scripts/scenarios.sh analog-signal`. Verino's stream lost samples after 256 on the ESP32 family: fixed there.
