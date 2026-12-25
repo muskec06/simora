@@ -43,7 +43,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
-| [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | HASH |
+| [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | ce84156 |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
 | [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
 | [06-gate](steps/phase-25/06-gate.md) | pending |  |
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-25/03 — done (HASH)
+### phase-25/03 — done (ce84156)
 - simora/signals.py (`Signal(spec, base).at(seconds)`), `RegisterDevice.input_at(name, t)` and `follow()`; schema `$defs/signal` in scenario and board; refused by the check when it cannot work.
 - models/iis3dwb: 26.667 kHz, FIFO, INT1/INT2 as planned lines. spikes/vibration on ESP32-S3 (tone, recording) and STM32F411. Run: `bash scripts/scenarios.sh vibration`
 - 10 s on the S3: 266670 samples, none lost, the tone 1000 mg as set. Trace: 1.1 MB per virtual second.
