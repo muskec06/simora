@@ -11,7 +11,7 @@ follow a formula or a recording were added. Main finding: two of the four gaps w
 | 25/02 two cores in time | 9589dcb | the S3's second core ticks half a period later, as ESP-IDF sets it; 2515 lost pieces of vibration became 0 |
 | 25/03 IIS3DWB and signals | ce84156 | the sensor at its full rate; any input of a model follows tones, noise or a file |
 | 25/04 analog signals | 5a61864 | ADC pins too, each sample at its own time, on eight boards |
-| 25/05 whole firmware | HASH | learning, faults, unplugging, power cuts, watchdog and console seen in one firmware |
+| 25/05 whole firmware | caf0959 | learning, faults, unplugging, power cuts, watchdog and console seen in one firmware |
 
 ## Measurements
 | Metric | Value | Previous (phase 24 end) |

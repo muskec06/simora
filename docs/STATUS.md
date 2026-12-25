@@ -45,7 +45,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | ce84156 |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | done | 5a61864 |
-| [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | done | HASH |
+| [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | done | caf0959 |
 | [06-gate](steps/phase-25/06-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-25/05 — done (HASH)
+### phase-25/05 — done (caf0959)
 - The private firmware runs with its real drivers on models/iis3dwb and a signal on the ADC pin (session only, nothing kept here): learns, quiet on the healthy signal
   (more than 150 windows a channel, 0 alarms), tells each fault about 5 s after it began.
 - Sensor unplugged and back, power cut, 4 cuts at a flash erase, crash, hang ended by its watchdog, console commands: all handled, nothing learned was lost.
