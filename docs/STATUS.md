@@ -36,9 +36,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-driver-faults](steps/phase-20/01-driver-faults.md) | done | HASH |
-| [02-clock-wrap](steps/phase-20/02-clock-wrap.md) | done | HASH |
-| [03-random-ram](steps/phase-20/03-random-ram.md) | done | HASH |
+| [01-driver-faults](steps/phase-20/01-driver-faults.md) | done | 753276a |
+| [02-clock-wrap](steps/phase-20/02-clock-wrap.md) | done | 753276a |
+| [03-random-ram](steps/phase-20/03-random-ram.md) | done | 753276a |
 | [04-gate](steps/phase-20/04-gate.md) | active |  |
 
 ## Phase 5 — Hardware parity
@@ -77,7 +77,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-20/01, 02, 03 — done (HASH)
+### phase-20/01, 02, 03 — done (753276a)
 - 01: spikes/driver-faults on the ESP32, S3, C3 and C6 with twins; 31 drivers behave as on the BlackPill (docs/driver-faults.md). It found that Verino took
   only 8 I2C addresses on a bus of the ESP32 family (fixed, Verino's CHANGELOG).
 - 02: `clock:` and `SIMORA_CLOCK` on the ESP32, S3 and C3 (QEMU patch 0015, `timer_start_ms` of simora/engines/qemu.py); also a restart sets millis() to 0.
