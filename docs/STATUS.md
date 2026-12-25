@@ -77,7 +77,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-19/04-gate — done (HASH)
+### phase-19/04-gate — done (e4f2c71)
 - Full run 51691221337 (1b8e52c): 25 of 25 jobs, 682 pairs. The run before (51680096717) had one red pair, a bug in the esp-emulator adapter:
   half a message was taken for a closed socket (espemu.py `_read_whole`, test in tests/test_espemu.py).
 - The CI log now names the error of a run that ends in "error" (checks/verino_examples.py).
