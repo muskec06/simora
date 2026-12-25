@@ -67,17 +67,18 @@ class LiveChanges:
         if state:
             self.emit({"t": "part", "vt": vt, "name": g["name"], "state": state})
 
-    def _analog_events(self) -> list:
+    def _analog_events(self, t0: float, t1: float) -> list:
         """(pin, volts, session time) put on ADC inputs since the last power-up."""
-        return [(p, v, at + getattr(self.run, "t0", 0.0)) for p, v, at in getattr(self.run.engine, "analog_events", ())]
+        return self._signal_events([(p, v, at + getattr(self.run, "t0", 0.0)) for p, v, at in getattr(self.run.engine, "analog_events", ())], t0, t1)
 
     def _meters(self, t0: float, t1: float):
         from .probe import meter
         r = self.run
         new = r.pin_events[self._probe_pn:]   # only this slice's edges: pin_events grows all session
         self._probe_pn = len(r.pin_events)
+        analog = self._analog_events(t0, t1) if self._probes else []
         for pin, last in list(self._probes.items()):
-            m = meter(pin, t0, t1, self.vdd, analog=self._analog_events(), dac=r.dac_events,
+            m = meter(pin, t0, t1, self.vdd, analog=analog, dac=r.dac_events,
                       pwm=r.pwm_events, edges=new, level=self._probe_lv.get(pin))
             for p, lv, at, prev in new:
                 if p == pin:
@@ -109,7 +110,7 @@ class LiveChanges:
                 elif at <= c["t1"]:
                     out.setdefault(p, []).append([round(at, 9), v])
             return out
-        analog = volt_steps(self._analog_events())
+        analog = volt_steps(self._analog_events(c["t0"], c["t1"]))
         dac = volt_steps([(p, mv / 1000, at) for p, mv, at in r.dac_events])
         self.emit({"t": "capture", "vt": round(r.vt, 3), "t0": round(c["t0"], 9), "t1": round(c["t1"], 9),
                    "pins": c["pins"], "start": c["start"], "edges": edges, "truncated": cut, "vdd": self.vdd,

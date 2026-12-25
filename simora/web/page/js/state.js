@@ -13,7 +13,7 @@ function fresh() {
   chanOf = {}; chanN = 0;
   return { hello: null, vt: 0, lag: 0, end: null, uart: [], events: [], pins: {}, pinHist: {}, pwm: {}, leds: {}, dac: {}, dacHist: {},
            displays: {}, lcds: {}, tfts: {}, inputs: {}, gpart: {}, gin: {}, gpin: {}, outputs: new Set(), released: new Set(), n: 0,
-           probes: {}, analogPins: new Set() };
+           probes: {}, analogPins: new Set(), follows: {} };
 }
 S = fresh();
 
@@ -47,15 +47,15 @@ function apply(m) {
     case "lcd": S.lcds[m.part] = m; break;
     case "tft": S.tfts[m.part] = m; break;
     case "fault": (S.faults ||= {})[m.part] = m.mode; S.events.push(m); syncFaults(); break;
-    case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; if (!m.by) S.events.push(m); break;   // by: a scene sets it
+    case "input": (S.inputs[m.part] ||= {})[m.input] = m.value; S.follows[`${m.part}.${m.input}`] = m.signal; if (!m.by) S.events.push(m); break;   // by: a scene sets it
     case "drive": if (!m.by) S.events.push(m); S.pins[m.pin] = m.level; (S.pinHist[m.pin] ||= []).push([m.vt, m.level]); break;
     case "probe": if (m.on) S.probes[m.pin] ??= null; else delete S.probes[m.pin]; break;
     case "meter": if (m.pin in S.probes) S.probes[m.pin] = m; break;
-    case "analog": S.analogPins.add(m.pin); probeOption(m.pin); S.events.push(m); break;
+    case "analog": if (m.part) S.follows[m.part] = m.signal; S.analogPins.add(m.pin); probeOption(m.pin); S.events.push(m); break;
     case "power": Object.assign(S, { pwm: {}, leds: {}, pins: {}, dac: {}, gpart: {} }); S.events.push(m); break;   // outputs start again; the session sends what is still there
     case "paused": case "resumed": case "error": case "mqtt": case "ble": case "http": case "can": case "lora": case "note": case "modbus": case "gps": case "modem": S.events.push(m); break;
     case "part": S.gpart[m.name] = m.state; break;
-    case "part_input": S.events.push(m); if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;
+    case "part_input": S.events.push(m); delete S.follows[m.name]; if (m.what === "turn" || m.what === "press" || m.what === "x" || m.what === "y") { const e = ((S.gpin ||= {})[m.name] ||= {}); if (m.what === "turn") e.turns = (e.turns || 0) + m.value; else e[m.what] = m.value; } else S.gin[m.name] = m.value; break;
     case "end": S.end = m; S.events.push(m); break;
   }
 }
@@ -77,7 +77,7 @@ function buildParts() {
       const [lo, hi] = spec.range || [0, 100];
       const step = (hi - lo) > 200 ? 1 : 0.1;
       const row = document.createElement("div"); row.className = "input";
-      row.innerHTML = `<div class="row"><span>${esc(label(name))}</span><span class="val"><span data-v></span><small>${esc(spec.unit || "")}</small></span></div>
+      row.innerHTML = `<div class="row"><span>${esc(label(name))}</span><span class="val"><span data-v></span><small>${esc(spec.unit || "")}</small>${followButton(p.name, name)}</span></div>
         <input type="range" class="slider" min="${lo}" max="${hi}" step="${step}" aria-label="${esc(`${p.name} ${label(name)} ${spec.unit || ""}`.trim())}">`;
       const slider = row.querySelector("input"), out = row.querySelector("[data-v]");
       slider.dataset.part = p.name; slider.dataset.input = name;
@@ -86,6 +86,8 @@ function buildParts() {
       slider.addEventListener("input", () => { out.textContent = fmt(+slider.value); });
       slider.addEventListener("change", () => send({ t: "set", part: p.name, input: name, value: +slider.value }));
       slider.disabled = mode !== "live";
+      followForm(row.querySelector(".follow"), slider, { part: p.name, input: name, lo, hi, unit: spec.unit || "", now: () => +slider.value,
+        stop: () => send({ t: "set", part: p.name, input: name, value: +slider.value }) });
       el.appendChild(row);
     }
     const fault = /^(lp)?(i2c|spi)/.test(p.bus || "") && mode === "live" ? faultRow(p.name, /i2c/.test(p.bus) && S.hello?.engine === "renode") : null;
@@ -207,13 +209,13 @@ function penRow(part, name) {
   return row;
 }
 function syncSliders() {
-  syncPen();
+  syncPen(); syncFollow();
   document.querySelectorAll("input.cardUid:not(.sent)").forEach(syncCard);
   document.querySelectorAll(".input.mask").forEach((r) => r.show());
   for (const s of document.querySelectorAll("input.slider")) {
     const v = S.inputs[s.dataset.part]?.[s.dataset.input];
     if (v !== undefined && document.activeElement !== s) {
-      s.value = v; s.parentElement.querySelector("[data-v]").textContent = fmt(v);
+      s.value = v; s.parentElement.querySelector("[data-v]").textContent = S.follows[`${s.dataset.part}.${s.dataset.input}`] ? "∿ " + fmt(v) : fmt(v);
     }
     s.disabled = mode !== "live" || !!S.end;
   }

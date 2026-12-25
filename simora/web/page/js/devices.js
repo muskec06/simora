@@ -87,9 +87,11 @@ function motorFrame(now) {
 }
 let motorLoop = false;   // one loop, however often the devices are built again
 function startMotors() { if (!motorLoop) { motorLoop = true; requestAnimationFrame(motorFrame); } }
+const canFollow = g => g.dir === "analog" && !String(g.pin).includes(".") && S.hello.engine !== "esp-emu";   // esp-emulator takes one voltage at a time
 function buildGpioParts(box, gparts) {
   const where = g => g.pins ? `${g.params?.driver ? esc(g.params.driver.toUpperCase()) + " · " : ""}${Object.values(g.pins).map(p => esc(p.replace("GPIO", "IO"))).join(" ")}` : esc(g.pin.replace("GPIO", "IO"));
-  const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}" style="--ch:${chan(g.pin)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${where(g)}</div></div><div>${ctl}</div><div class="v" id="gpv-${esc(g.name)}">—</div></div>`;
+  const row = (g, icon, ctl) => `<div class="gp" data-gp="${esc(g.name)}" style="--ch:${chan(g.pin)}">${icon}<div><div class="n">${esc(g.name)}</div><div class="k">${GP_KIND[g.type]} · ${where(g)}</div></div><div>${ctl}</div><div class="v"><span id="gpv-${esc(g.name)}">—</span>${canFollow(g) ? followButton(g.name) : ""}</div></div>`;
+
   for (const k of Object.keys(MOTOR)) delete MOTOR[k];
   const html = gparts.map(g => {
     if (g.type === "fan" || g.type === "fan4") {   // four blades turning at the model's speed
@@ -194,6 +196,11 @@ function buildGpioParts(box, gparts) {
     r.addEventListener("input", () => send({ t: "part", name: n, value: r.value / 100 }));
   }
   if (Object.keys(MOTOR).length) startMotors();
+  for (const g of gparts.filter(canFollow)) {   // the volts at the part's pin follow a signal
+    const el = box.querySelector(`[data-gp="${CSS.escape(g.name)}"]`);
+    followForm(el.querySelector(".follow"), el, { part: g.name, lo: 0, hi: S.hello.vdd || 3.3, unit: "V at the pin", now: () => (S.hello.vdd || 3.3) / 2,
+      stop: () => el.querySelector("input[type=range]").dispatchEvent(new Event("input")) });
+  }
   for (const r of box.querySelectorAll("[data-gpntc]")) {
     const n = r.dataset.gpntc; $("gpv-" + n).textContent = "25 °C";
     r.addEventListener("input", () => put(n, +r.value, r.value + " °C"));
@@ -207,6 +214,7 @@ const GP_TEXT = { button: v => v ? "pressed" : "released", pir: v => v ? "motion
 function paintGpioParts() {
   for (const g of S.hello?.gpio_parts || []) {
     if (g.type === "joystick" || g.type === "encoder") { const v = $("gpv-" + g.name), e = S.gpin?.[g.name]; if (v && e) v.textContent = g.type === "encoder" ? `${e.turns || 0} detents` : `x ${(+e.x || 0).toFixed(2)} y ${(+e.y || 0).toFixed(2)}`; continue; }
+    if (S.follows[g.name]) { $("gpv-" + g.name).textContent = "∿ " + S.follows[g.name]; continue; }
     if (g.dir !== "out" && S.gin[g.name] !== undefined && GP_TEXT[g.type]) {   // inputs show the value in effect (replays too)
       const v = $("gpv-" + g.name), x = S.gin[g.name]; if (v) v.textContent = GP_TEXT[g.type](x);
       const r = document.querySelector(`[data-gprange="${g.name}"],[data-gplux="${g.name}"],[data-gpntc="${g.name}"]`);

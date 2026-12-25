@@ -1,5 +1,12 @@
 # Phase 25 — older handoff notes
 
+### phase-25/03 — done (ce84156)
+- simora/signals.py (`Signal(spec, base).at(seconds)`), `RegisterDevice.input_at(name, t)` and `follow()`; schema `$defs/signal` in scenario and board; refused by the check when it cannot work.
+- models/iis3dwb: 26.667 kHz, FIFO, INT1/INT2 as planned lines. spikes/vibration on ESP32-S3 (tone, recording) and STM32F411. Run: `bash scripts/scenarios.sh vibration`
+- 10 s on the S3: 266670 samples, none lost, the tone 1000 mg as set. Trace: 1.1 MB per virtual second.
+- Next step will use: `Signal` for the board's analog pins (`analog: {GPIO1: {sine: ...}}`).
+- Open: INT1 and INT2 are tested in the model only, no firmware waits for them; Renode needs 11 s of wall time per second at this rate.
+
 ### phase-25/02 — done (9589dcb)
 - Cause: QEMU's SYSTIMER, not the scheduler: both ticks of the S3 at once. Patch 0022-systimer-period.patch; draft in docs/upstream/espressif-qemu-systimer-period.md.
 - spikes/two-cores (ESP32, S3; twin with a 25 ms load). Run: `bash scripts/scenarios.sh two-cores`

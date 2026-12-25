@@ -50,7 +50,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `modbus` | `vt`, `device`, `kind` (`read` with `table`, `addr`, `count`; `write` also with `values`; `exception` with `fc`, `code`, `addr`; `crc` with `frame`; `user_set` with `table`, `addr`, `values` for the page's own changes) | each request the device's Modbus master made to a simulated slave (sessions with `services.modbus`) |
 | `gps` | `vt`, `kind` (`tx`: an NMEA sentence to the device, `rx`: a line the device sent, `text`; `user_move` with `lat`, `lon`, ...) | the GPS receiver's traffic (sessions with `services.gps`) |
 | `capture` | `vt`, `t0`, `t1` (the window), `pins`, `start` (each pin's level at `t0`, `null` if never seen), `edges` (pin: `[[t, level], ...]` to the nanosecond), `truncated` (more than 50 000 edges on a pin), optionally `summarized` (pins whose PWM a model reports as duty and period, so without edges: QEMU LEDC), `vdd`, and for the oscilloscope `analog` and `dac` (pin: `[[t, volts], ...]` steps, the first one the value at `t0`; any pin with an ADC input or DAC output in the window) | a `capture` request's window has passed: every edge of those pins in it, not coalesced |
-| `input`, `drive`, `analog` | `vt` and what was applied | an input from the client took effect |
+| `input`, `drive`, `analog` | `vt` and what was applied; `signal` (short text) when it follows one, the value is then its mean | an input from the client took effect |
 | `probe` | `vt`, `pin`, `on` | a voltmeter probe was put on or taken off a pin |
 | `meter` | `vt`, `pin`, `kind` (`adc`: a voltage put on an ADC input; `dac`; `pwm`; `digital`; `null`: nothing known about the pin yet), `v` (the value at the slice's end; not for `pwm`), `mean_v`, `rms_v`, `min_v`, `max_v` over the slice, for `pwm` also `hz` and `duty_pct` (whole periods only) | after a slice, for each probed pin whose reading changed (mV, 0.1 %, 0.1 Hz); from the engine's records, `simora/probe.py` |
 | `part` | `vt`, `name`, `state` (`on`, `brightness_pct`, `hz`, `angle`, `pulse_us`) | a gpio part's state changed (led, relay, buzzer, servo; `simora/gpioparts.py`) |
@@ -70,6 +70,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `fault` | `part`, `mode` (`unplugged`, `noisy`, `stuck`, `none`) | an I2C or SPI part that fails, or works again (simora/faults.py); answered by an event `fault` |
 | `drive` | `pin`, `level` (0 or 1) | drives a board pin (a button) |
 | `analog` | `pin`, `volts` | puts a voltage on an ADC pin |
+| `signal` | `part` and `input`, or `part` (a pot, LDR or NTC: volts at its pin), or `pin` (volts); `signal`: as in a scenario (`sine`, `offset`, `noise`, ...), a recording as text: `csv` with `rate_hz` | the input follows the signal until it is set again; refused with a sentence when it leaves the input's range |
 | `part` | `name`, `value` | acts on a gpio part: button or pir 1/0, pot position 0..1, ldr lux |
 | `mqtt` | `topic`, `payload` | publishes on the session's broker as another client (the device gets it if subscribed) |
 | `ble` | `action` (`connect`, `disconnect`, `write`), `data` for write | the page as the phone: connects to the advertising device, writes to the Nordic UART Service RX characteristic |

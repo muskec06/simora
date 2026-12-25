@@ -15,6 +15,7 @@ import os
 import urllib.error
 import urllib.request
 from pathlib import Path
+from .signals import label
 
 MAX_OUTPUT = 16000   # output tokens per call: 8000 left reasoning models no room for a tool call
 MAX_TURNS = 10          # model calls per user message
@@ -199,6 +200,9 @@ TOOLS = [
     {"name": "set_input", "description": "Changes a simulated sensor input (for example temperature_c) in the running session; returns the serial output of the next seconds.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string"},
                                                        "value": {"type": ["number", "string"], "description": "a number; for the mfrc522's card its UID in hex, \"\" takes the card away; for the xpt2046's pen \"x,y\" in percent of the screen, \"\" lifts it; for the sx1262's packet the text"}}, "required": ["part", "input", "value"]}},
+    {"name": "follow_signal", "description": "Lets a sensor input, or the voltage at a pot's, LDR's or NTC's pin (in volts, 0 to 3.3), follow a signal in the running session instead of one value: vibration, mains current, a noisy sensor. set_input or part_input ends it. Returns the serial output of the next 2 s.",
+     "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "input": {"type": "string", "description": "the sensor's input, e.g. x_mg; not for a pot, LDR or NTC"},
+                                                       "signal": {"type": "object", "description": "{\"sine\": {\"amp\": 1, \"hz\": 50}, \"offset\": 1.5, \"noise\": 0.01}: sine also a list of tones, amp is the peak, noise the RMS value; or a recording: {\"csv\": \"0.1\\n0.2\\n\", \"rate_hz\": 1000, \"scale\": 1, \"repeat\": true}"}}, "required": ["part", "signal"]}},
     {"name": "part_fault", "description": "A bus part (I2C, SPI) that fails in the running session: unplugged (no answer, its power is lost), noisy (one wrong bit in every read), none (plugged in again). Returns the serial output of the next 3 s. Use it to show how the app handles a missing sensor.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "mode": {"type": "string", "enum": ["unplugged", "noisy", "none"]}}, "required": ["part", "mode"]}},
     {"name": "power_cycle", "description": "Switches the board off and on in the running session: RAM is lost, flash, EEPROM and card contents stay. Returns the serial output of the next 3 s.",
@@ -523,6 +527,9 @@ def _brief(u: dict) -> str:
         return f"build and run on {a.get('board')} with {', '.join(p.get('model', '?') for p in a.get('parts', []))}"
     if u["name"] == "set_input":
         return f"{a.get('part')}.{a.get('input')} = {a.get('value')}"
+    if u["name"] == "follow_signal":
+        s = a.get("signal") if isinstance(a.get("signal"), dict) else {}
+        return f"{'.'.join(x for x in (a.get('part'), a.get('input')) if x)} follows " + ("a recording" if "csv" in s else label(s))
     if u["name"] == "part_fault":
         return f"{a.get('part')}: {a.get('mode')}"
     return ", ".join(f"{k}={v}" for k, v in a.items()) or u["name"]

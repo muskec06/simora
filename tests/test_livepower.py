@@ -58,7 +58,7 @@ def test_analog_records_keep_the_session_time(tmp_path):
     s = session(tmp_path)
     s.run.t0 = 10.0
     s.run.engine = SimpleNamespace(analog_events=[("PA1", 1.5, 0.25)])
-    assert s._analog_events() == [("PA1", 1.5, 10.25)]
+    assert s._analog_events(10.0, 10.5) == [("PA1", 1.5, 10.25)]
 
 
 def test_a_paused_board_keeps_its_power(tmp_path):

@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simora import model  # noqa: E402
-from simora.check import _inputs  # noqa: E402
+from simora.check import input_problems  # noqa: E402
 
 FC = 13.56e6
 
@@ -179,6 +179,6 @@ def test_card_input_is_checked():
     for bad in ("04A1B2", "04A1B2C3D4", "04A1B2CG", "88A1B2C3", 4112233, "zz"):
         with pytest.raises(ValueError):
             model.load("mfrc522").set_input("card", bad)
-        assert len(_inputs(spec, {"card": bad}, "x")) == 1
-    assert _inputs(spec, {"card": "04E12345"}, "x") == [] == _inputs(spec, {"card": ""}, "x")
-    assert len(_inputs(model.load("bme280").spec, {"temperature_c": "warm"}, "x")) == 1
+        assert len(input_problems(spec, {"card": bad}, "x")) == 1
+    assert input_problems(spec, {"card": "04E12345"}, "x") == [] == input_problems(spec, {"card": ""}, "x")
+    assert len(input_problems(model.load("bme280").spec, {"temperature_c": "warm"}, "x")) == 1

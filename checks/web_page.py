@@ -18,6 +18,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             and the page asks no other host for anything
   save      a changed example is saved, another browser opens the file and has the same board, code, web files and parts; a wrong file
             is refused in words; the examples are grouped with a sentence each, the boards by family
+  signal_c3, signal_f411  a pot's pin follows a tone, then a recording from a file: the firmware prints the lowest and highest value that the
+            formula and the file give; a tone outside the range is refused in the event log; the slider ends the signal
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
@@ -48,6 +50,7 @@ CASES = {
     "phone": {"task": "setup-by-phone", "visible": ["#bleBox", "#mqttBox"],
               "do": [["click", '[data-dock="net"]'], ["click", "#bleConnect"], ["wait", 2000], ["fill", "#bleLine", "wifi simora simora-pass"], ["click", "#bleSend"], ["wait", 6000]],
               "events": ["BLE connected", "BLE you → write: wifi simora", "BLE notify: online 10.0.2.", "device/uptime"], "panel": ["online LED"]},
+    "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
 }
@@ -402,6 +405,71 @@ async def hints(pw, chrome, port, name, case) -> list:
     return problems
 
 
+SPAN_APP = """#include <verino.h>
+#include "pins.h"
+namespace { vr::AnalogIn knob{pins::KNOB}; }
+VR_APP() {
+  for (;;) {
+    int lo = 9999, hi = 0;
+    for (int i = 0; i < 500; ++i) {
+      const int mv = int(knob.read_mv().value_or(0));
+      if (mv < lo) lo = mv;
+      if (mv > hi) hi = mv;
+      vr::delay_ms(2);
+    }
+    vr::log::info("LOW %d HIGH %d", lo, hi);
+  }
+}
+"""
+TONE, RECORDING = {"amp": 0.8, "hz": 5, "offset": 1.2, "noise": 0}, [0.5] * 20 + [1.5] * 10   # volts; 5 and 100 / 30 Hz: whole waves in the app's second
+SPAN_MV = 66   # docs/pins.md: how near the ADC inputs come
+
+
+async def signal(pw, chrome, port, name, case) -> list:
+    problems, errs = [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+    try:
+        pg = await b.new_page(viewport={"width": 1500, "height": 950})
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(case['board'])}, false);
+            setCode({json.dumps(SPAN_APP)}); bench.parts = [{{name: "knob", type: "pot"}}]; renderPartsEdit(); wireSoon(); }}""")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.hello && S.hello.gpio_parts && S.uart.length > 1", timeout=900000)
+
+        async def span(what, lo, hi):   # volts; the second line after the change: the first one may hold both
+            n = await pg.evaluate("S.uart.length")
+            await pg.wait_for_function(f"S.uart.length > {n + 2}", timeout=120000)
+            got = re.search(r"LOW (\d+) HIGH (\d+)", await pg.evaluate("JSON.stringify(S.uart[S.uart.length - 1])"))
+            if not got or abs(int(got[1]) - lo * 1000) > SPAN_MV or abs(int(got[2]) - hi * 1000) > SPAN_MV:
+                problems.append(f"{what}: expected {lo * 1000:.0f} to {hi * 1000:.0f} mV, got {got and got[0]}")
+        await pg.click('[data-follow="knob"]')
+        for k, v in TONE.items():
+            await pg.fill(f'.followform [data-k="{k}"]', str(v))
+        await pg.click(".followform [data-start]")
+        await span("tone", TONE["offset"] - TONE["amp"], TONE["offset"] + TONE["amp"])
+        if "0.8@5Hz" not in await pg.inner_text("#gpv-knob"):
+            problems.append("the part does not show its signal")
+        if os.environ.get("SHOT"):
+            await pg.screenshot(path=os.environ["SHOT"])
+        await pg.fill('.followform [data-k="amp"]', "9")   # twin: refused, the tone before it goes on
+        await pg.click(".followform [data-start]")
+        await pg.wait_for_function("S.events.some(e => e.t === 'error' && /outside 0/.test(e.error))", timeout=10000)
+        await span("tone after a refused one", TONE["offset"] - TONE["amp"], TONE["offset"] + TONE["amp"])
+        await pg.set_input_files(".followform [type=file]", {"name": "run.csv", "mimeType": "text/csv", "buffer": "\n".join(map(str, ["volts", *RECORDING])).encode()})
+        await pg.fill('.followform [data-k="rate_hz"]', "100")
+        await pg.click(".followform [data-start]")
+        await span("recording", min(RECORDING), max(RECORDING))
+        await pg.click(".followform [data-stop]")
+        volts = 3.3 * float(await pg.input_value('[data-gprange="knob"]')) / 100
+        await span("slider again", volts, volts)
+        problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
+
+
 async def run_case(pw, chrome, port, name, case) -> list:
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
@@ -496,7 +564,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

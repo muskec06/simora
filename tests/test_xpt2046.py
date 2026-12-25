@@ -3,7 +3,7 @@
 import pytest
 
 from simora import model
-from simora.check import _inputs
+from simora.check import input_problems
 
 X, Y, Z1, Z2 = 0xD0, 0x90, 0xB0, 0xC0
 
@@ -107,5 +107,5 @@ def test_pen_input_is_checked():
     for bad in ("50", "50,101", "-1,5", "a,b", "1,2,3", "nan,5", 50):
         with pytest.raises(ValueError):
             model.load("xpt2046").set_input("pen", bad)
-        assert len(_inputs(spec, {"pen": bad}, "x")) == 1
-    assert _inputs(spec, {"pen": "12.5, 100"}, "x") == [] == _inputs(spec, {"pen": ""}, "x")
+        assert len(input_problems(spec, {"pen": bad}, "x")) == 1
+    assert input_problems(spec, {"pen": "12.5, 100"}, "x") == [] == input_problems(spec, {"pen": ""}, "x")

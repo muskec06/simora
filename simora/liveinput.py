@@ -5,6 +5,7 @@ import socket
 import threading
 import time
 from .faults import can_fail, fail
+from .signals import Signal
 from .livesignal import MAX_PROBES, bounce_steps
 
 
@@ -228,6 +229,8 @@ class LiveInputs:
                     r.parts[part].set_input(name, value)
                     self.emit({"t": "input", "vt": round(r.vt, 3), "part": part, "input": name,
                                "value": r.models[part].inputs.get(name, value) if isinstance(value, str) else value})
+                elif kind == "feed":
+                    self._feed(*a)
                 elif kind == "fault":
                     part, mode = a
                     if part not in r.parts or part not in r.models or not can_fail(next((p for p in r.board["parts"] if p["name"] == part), {})):
@@ -407,4 +410,4 @@ class LiveInputs:
                     self.emit({"t": "part_input", "vt": round(r.vt, 3), "name": g["name"], "value": a[1],
                                how: v})
             except Exception as ex:   # a bad input is the client's mistake: report it, keep running
-                self.emit({"t": "error", "vt": round(r.vt, 3), "input": [kind, *a], "error": str(ex)})
+                self.emit({"t": "error", "vt": round(r.vt, 3), "input": [kind, *(str(x) if isinstance(x, Signal) else x for x in a)], "error": str(ex)})

@@ -247,6 +247,15 @@ class Bench:
         self.sess.set(part, input, value)
         return {"serial_next_2s": await self.wait_vt(2.0), **({"radio": sent} if (sent := self.lora_packets()[mark:]) else {})}
 
+    async def tool_follow_signal(self, part: str, signal: dict, input: str | None = None):
+        if not self.sess:
+            return "error: no session running"
+        try:
+            self.sess.feed(part, signal, input)
+        except (ValueError, KeyError, TypeError) as ex:
+            return f"error: {ex}"
+        return {"serial_next_2s": await self.wait_vt(2.0)}
+
     def lora_packets(self) -> list:
         """What the board's LoRa radio sent, and why the other end did not hear it."""
         air = self.sess.run.services.get("lora")

@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 FORMATS = {".csv": "csv", ".txt": "csv", ".i16": "int16", ".f32": "float32"}
+FILES_KEPT = 16
 _files = {}   # (path, its time, format, column, columns) -> samples: three axes and a power cycle read it once
 
 
@@ -48,6 +49,8 @@ def _samples(path: Path, form: str, column: int, columns: int) -> array.array:
         raise ValueError(f"{path.name}: no samples")
     if not all(map(math.isfinite, out)):
         raise ValueError(f"{path.name}: a sample is not a finite number")
+    while len(_files) >= FILES_KEPT:       # a workbench that runs for weeks
+        _files.pop(next(iter(_files)))
     _files[key] = out
     return out
 

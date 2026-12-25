@@ -126,7 +126,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             except (FileNotFoundError, labwired.Unsupported) as ex:
                 problems.append(f"board.parts[{i}].model: {ex}")
                 continue
-            problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set", scenario.parent)
+            problems += input_problems(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set", scenario.parent)
             problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
             continue
         if not f.exists():
@@ -134,7 +134,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             problems.append(f"board.parts[{i}].model: no model {part['model']!r} (known: {known})")
             continue
         specs[part["name"]] = yaml.safe_load(f.read_text())
-        problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set", scenario.parent)
+        problems += input_problems(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set", scenario.parent)
         problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
         for pin in [part.get(k) for k in ("cs", "dc", "pin")] + [*part.get("pins", {}).values(), *part.get("lines", {}).values()]:
             if parse(str(pin), board.get("engine")) is not None and not fits(str(pin), board):
@@ -171,7 +171,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if part not in specs and part not in names:
                 problems.append(f"{where}.set.{part}: no part {part!r} on the board (parts: {', '.join(names) or 'none'})")
             elif part in specs:
-                problems += _inputs(specs[part], inputs, f"{where}.set.{part}", scenario.parent)
+                problems += input_problems(specs[part], inputs, f"{where}.set.{part}", scenario.parent)
         for part, mode in st.get("fault", {}).items():
             p = next((p for p in board.get("parts", []) if p["name"] == part), None)
             if p is None:
@@ -297,7 +297,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             fam = "nrf52" if nrf else family_of(board.get("platform", ""))
             for pin, v in st["analog"].items():
                 if isinstance(v, dict):
-                    problems += [f"steps[{i}].analog.{pin}: {m}" for m in _signal_volts(v, scenario.parent, board.get("engine"))]
+                    problems += [f"steps[{i}].analog.{pin}: {m}" for m in analog_signal_problems(v, scenario.parent, board.get("engine"))]
             if board.get("engine") == "qemu":
                 s3 = board.get("machine") == "esp32s3"
                 c3 = board.get("machine") == "esp32c3"
@@ -456,7 +456,19 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
     return out
 
 
-def _signal_volts(spec: dict, base: Path, engine: str) -> list:
+def signal_problem(spec: dict) -> str:
+    """What the schema has against a signal, in one sentence ("" if nothing): for one that does not come from a scenario file."""
+    v = _validator("scenario")
+    errors = sorted(v.evolve(schema={"$defs": v.schema["$defs"], "$ref": "#/$defs/signal"}).iter_errors(spec), key=lambda e: len(e.path))
+    if not errors:
+        return ""
+    e = errors[0]
+    if e.validator == "anyOf":
+        return "a signal needs sine, noise, or a recording with rate_hz"
+    return f"signal{''.join('.' + str(p) for p in e.path)}: {e.message}"[:200]
+
+
+def analog_signal_problems(spec: dict, base: Path, engine: str) -> list:
     """Problems of a signal on an ADC pin (volts)."""
     if engine == "esp-emu":
         return ["esp-emulator takes one voltage at a time, a signal needs the ESP32, S3 or C3 on QEMU or a board on Renode"]
@@ -467,7 +479,7 @@ def _signal_volts(spec: dict, base: Path, engine: str) -> list:
     return [f"the signal goes from {lowest:g} to {highest:g} V, outside 0..3.6 V"] if lowest < 0 or highest > 3.6 else []
 
 
-def _inputs(spec: dict, values: dict, where: str, base: Path = Path(".")) -> list:
+def input_problems(spec: dict, values: dict, where: str, base: Path = Path(".")) -> list:
     out, known = [], spec.get("inputs", {})
     for name, v in values.items():
         if name not in known:

@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-25/06-gate](steps/phase-25/06-gate.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-25-interim.md
 
 ## Phases
@@ -35,6 +35,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 23 | How fast: CPU speed and bus clocks | done |
 | 24 | Updates and flash life | done |
 | 25 | A whole firmware with real signals | active |
+| 26 | Signals, updates and flash life for the workbench | 01 done |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 25 — A whole firmware with real signals
@@ -47,6 +48,16 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | done | 5a61864 |
 | [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | done | caf0959 |
 | [06-gate](steps/phase-25/06-gate.md) | pending |  |
+
+## Phase 26 — Signals, updates and flash life for the workbench
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | HASH |
+| [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | pending |  |
+| [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | pending |  |
+| [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | pending |  |
+| [05-gate](steps/phase-26/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -84,6 +95,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-26/01 — done (HASH)
+- simora/livefeed.py `LiveSession.feed(part, signal, input, pin)`; message `signal` (docs/live-protocol.md), assistant and MCP tool `follow_signal`; page: the "∿" button
+  beside a slider (web/page/js/follow.js): tone, noise, a CSV recording. The check of a scenario refuses the same things. Meter and capture show the signal.
+- A client's recording comes as text; a file name is refused, it would read the server's files.
+- ESP32-C3 and F411: 400 to 2000 mV read for 1.2 V ± 0.8 V; goes on after a power cut and after the engine was on disk.
+- Run: `python3 checks/web_page.py signal_c3 signal_f411`
+- Open: a saved project keeps no inputs, so no signal either.
+
 ### phase-25/05 — done (caf0959)
 - The private firmware runs with its real drivers on models/iis3dwb and a signal on the ADC pin (session only, nothing kept here): learns, quiet on the healthy signal
   (more than 150 windows a channel, 0 alarms), tells each fault about 5 s after it began.
@@ -98,10 +117,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh analog-signal`. Verino's stream lost samples after 256 on the ESP32 family: fixed there.
 - Next step will use: `analog` for the current channel, models/iis3dwb for the vibration.
 - Open: the S3 and C3 give 52083 Hz for 51200 asked (docs/lessons.md); the firmware of 25/05 asks for that rate.
-
-### phase-25/03 — done (ce84156)
-- simora/signals.py (`Signal(spec, base).at(seconds)`), `RegisterDevice.input_at(name, t)` and `follow()`; schema `$defs/signal` in scenario and board; refused by the check when it cannot work.
-- models/iis3dwb: 26.667 kHz, FIFO, INT1/INT2 as planned lines. spikes/vibration on ESP32-S3 (tone, recording) and STM32F411. Run: `bash scripts/scenarios.sh vibration`
-- 10 s on the S3: 266670 samples, none lost, the tone 1000 mg as set. Trace: 1.1 MB per virtual second.
-- Next step will use: `Signal` for the board's analog pins (`analog: {GPIO1: {sine: ...}}`).
-- Open: INT1 and INT2 are tested in the model only, no firmware waits for them; Renode needs 11 s of wall time per second at this rate.

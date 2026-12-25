@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from simora.check import _inputs, _signal_volts
+from simora.check import input_problems, analog_signal_problems
 from simora.model import load
 from simora.signals import Signal
 
@@ -53,12 +53,12 @@ def test_check_refuses(tmp_path, spec, said):
     (tmp_path / "a.csv").write_text("1,2\n3,4\n")
     (tmp_path / "a.bin").write_bytes(b"12")
     (tmp_path / "a.i16").write_bytes(b"12")
-    problems = _inputs(load("iis3dwb").spec, {"x_mg": spec}, "set", tmp_path)
+    problems = input_problems(load("iis3dwb").spec, {"x_mg": spec}, "set", tmp_path)
     assert len(problems) == 1 and said in problems[0]
 
 
 def test_a_text_input_follows_nothing():
-    assert "only a number" in _inputs(load("mfrc522").spec, {"card": {"noise": 1}}, "set", Path("."))[0]
+    assert "only a number" in input_problems(load("mfrc522").spec, {"card": {"noise": 1}}, "set", Path("."))[0]
 
 
 def test_any_model_reads_the_value_of_the_moment():
@@ -115,5 +115,62 @@ int main(int n, char **a) {
     ({"sine": {"amp": 1, "hz": 50}, "offset": 1.5}, "esp-emu", "one voltage at a time"),
     ({"file": "no.csv", "rate_hz": 10}, "qemu", "not found")])
 def test_what_the_check_says_of_an_adc_pin(tmp_path, spec, engine, says):
-    problems = _signal_volts(spec, tmp_path, engine)
+    problems = analog_signal_problems(spec, tmp_path, engine)
     assert problems == [] if says is None else says in problems[0]
+
+
+def _live(tmp_path, engine="qemu"):
+    """A session without an engine: what follow() gets, and what the client hears."""
+    import queue
+
+    from simora.live import LiveSession
+    s = object.__new__(LiveSession)
+    s.inputs, s.out, sent, calls = queue.Queue(), tmp_path, [], []
+    s.emit, s._world, s.gpio = sent.append, {}, {"knob": {"type": "pot", "pin": "GPIO1"}, "key": {"type": "button", "pin": "GPIO2"}}
+    m = load("lis3dh")
+    eng = type("E", (), {"analog_events": [], "follow": lambda _, *a: calls.append(a), "analog": lambda _, *a: calls.append(a)})()
+    part = type("P", (), {"set_input": lambda _, k, v: m.set_input(k, v)})()
+    s.run = type("R", (), {"vt": 12.0, "t0": 10.0, "board": {"engine": engine}, "models": {"acc": m}, "parts": {"acc": part}, "engine": eng})()
+    return s, sent, calls, m
+
+
+def test_a_live_session_follows_what_the_client_sends(tmp_path):
+    s, sent, calls, m = _live(tmp_path)
+    s.feed("knob", {"csv": "volts\n0.5\n1.5\n", "rate_hz": 100, "repeat": True})
+    s.feed("acc", {"sine": {"amp": 100, "hz": 1}}, "x_mg")
+    s._apply_inputs()
+    pin, signal, since = calls[0]
+    assert (pin, since, list(signal.samples)) == ("GPIO1", 2.0, [0.5, 1.5])   # the engine counts from its own start
+    assert sent[0]["part"] == "knob" and sent[0]["volts"] == 1.0 and "2 samples at 100 Hz" in sent[0]["signal"]
+    assert sent[1]["signal"] == "100@1Hz" and "x_mg" in m.signals
+    # meter and scope: the signal's own steps, not its mean
+    v = [x for p, x, t in s._signal_events([("GPIO1", 1.0, 12.0), ("GPIO1", 0.2, 11.0)], 11.5, 12.02)]
+    assert v[0] == 0.2 and set(v[1:]) == {0.5, 1.5}
+    s.world("GPIO1", "analog", "GPIO1", 0.7)                      # a value ends it
+    assert s._signal_events([("GPIO1", 0.7, 12.0)], 12.0, 12.1) == [("GPIO1", 0.7, 12.0)]
+
+
+@pytest.mark.parametrize("args, says", [
+    (("knob", {"sine": {"amp": 3, "hz": 1}}), "outside 0..3.6 V"),
+    (("knob", {"file": "/etc/passwd", "rate_hz": 1}), "not a file name"),
+    (("knob", {"csv": "a\nb\n", "rate_hz": 1}), "no number"),
+    (("knob", {"csv": "1\n2\n"}), "rate_hz"),
+    (("knob", {"sine": {"amp": "x", "hz": 1}}), "signal.sine"),
+    (("knob", {"offset": 1}), "needs sine"),
+    (("knob", 5), "object"),
+    (("key", {"noise": 0.1}), "a signal goes to"),
+    (("gone", {"noise": 0.1}, "x_mg"), "no part"),
+    (("acc", {"noise": 1}, "speed"), "no input"),
+    (("acc", {"sine": {"amp": 1e9, "hz": 1}}, "x_mg"), "outside"),
+])
+def test_a_wrong_signal_is_refused_in_a_sentence(tmp_path, args, says):
+    s, *_ = _live(tmp_path)
+    with pytest.raises(ValueError, match=says):
+        s.feed(*args)
+    assert s.inputs.empty()
+
+
+def test_esp_emulator_refuses_a_signal_on_a_pin_of_a_live_session(tmp_path):
+    s, *_ = _live(tmp_path, "esp-emu")
+    with pytest.raises(ValueError, match="one voltage at a time"):
+        s.feed("knob", {"noise": 0.1})

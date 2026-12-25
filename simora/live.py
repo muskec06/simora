@@ -13,13 +13,14 @@ import threading
 import time
 from pathlib import Path
 from .runner import Run
+from .livefeed import LiveFeed
 from .liveinput import LiveInputs
 from .livepower import LivePower
 from .livesignal import BOUNCE, CAPTURE_MAX_EDGES, CAPTURE_MIN_S, CAPTURE_MAX_S, EDGES_AS_PWM, FAULT_STOP, MAX_PROBES, PROTOCOL, SLICE_S, bounce_steps, is_ws2812, pack_rows, pwm_of, unpack_rows, ws2812_frame  # noqa: F401 (public names of this module)
 from .livestate import LiveChanges
 
 
-class LiveSession(LiveInputs, LiveChanges, LivePower):
+class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower):
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True

@@ -28,6 +28,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.drive(m["pin"], m["level"])
         elif t == "analog":
             sess.analog(m["pin"], m["volts"])
+        elif t == "signal":
+            sess.feed(m.get("part"), m["signal"], m.get("input"), m.get("pin"))
         elif t == "part":
             sess.part(m["name"], m["value"], m.get("input"))
         elif t == "mqtt":

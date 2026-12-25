@@ -38,6 +38,8 @@ class LivePower:
         """An input from outside the board: to the engine now, and to the engine after a power cut."""
         getattr(self.run.engine, how)(*args)
         self._world[key] = (how, args)
+        if how == "analog" and args[0] in self._follows:   # a value ends the signal on that pin (simora/livefeed.py)
+            self._follows = {p: s for p, s in self._follows.items() if p != args[0]}
 
     def cut_power(self):
         """The board loses its power and gets it back at once (Run.power_cycle)."""
@@ -54,6 +56,8 @@ class LivePower:
         self._power_up_outputs()
         self.emit({"t": "power", "vt": round(r.vt, 3)})
         for how, args in list(self._world.values()):
+            if how == "follow":   # it began in the session's time, the engine counts from its own start
+                args = (*args[:2], args[2] - r.t0)
             getattr(r.engine, how)(*args)
             if how == "drive":   # the page's level of that pin; by: nobody did it now
                 self.emit({"t": "drive", "vt": round(r.vt, 3), "pin": args[0], "level": args[1], "by": "power"})

@@ -87,6 +87,15 @@ span.auto { color: var(--muted); font-size: 12px; align-self: center; padding: 0
 .input .val small { color: var(--faint); margin-left: 2px; }
 input[type=range].slider { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
 input[type=range].slider:disabled { opacity: .55; }
+.follow { margin-left: 6px; width: 24px; height: 24px; border: 1px solid var(--line2); border-radius: 5px; background: var(--raised); color: var(--muted); cursor: pointer; font: 14px/1 var(--mono); }
+.follow:hover, .follow[aria-expanded=true] { color: var(--text); } .follow.on { color: var(--accent); border-color: var(--accent); } .follow:disabled { opacity: .55; }
+.followform { padding: 6px 0 8px; font-size: 12px; color: var(--muted); }
+.followform .ff { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; align-items: end; }
+.followform label span { display: block; }
+.followform input[type=number] { width: 100%; box-sizing: border-box; height: 28px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); padding: 0 6px; font: 12px var(--mono); }
+.followform input:disabled { opacity: .5; }
+.followform .fffile { display: block; margin-bottom: 6px; } .followform .fffile input { max-width: 100%; color: var(--muted); font-size: 12px; }
+.followform .ffgo { display: flex; align-items: center; justify-content: flex-end; gap: 8px; } .followform .ffgo small { margin-right: auto; }
 .cardctl { display: flex; gap: 8px; margin: 4px 0 0; }
 .cardctl input { flex: 1; min-width: 0; height: 30px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); padding: 0 8px; font: 12px var(--mono); }
 .cardctl input:focus { border-color: var(--accent); }

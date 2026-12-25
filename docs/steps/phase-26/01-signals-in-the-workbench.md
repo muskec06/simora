@@ -7,7 +7,7 @@
 **To do**
 - The input panel: value or signal; height, frequency, offset, noise; a CSV with its samples per second. The same check as in a scenario (`Signal.span` against the input's range).
 - The live protocol, the MCP tools and the assistant's tools take the same signal.
-- "Save as scenario" keeps it. The plotter shows what the firmware read beside what the signal was.
+- The voltmeter and the capture show the signal itself, not its mean.
 
 **Done when:** a tone set in the browser is measured by an app on one QEMU and one Renode board with the height that was set; a signal outside the range is refused with a sentence.
 
