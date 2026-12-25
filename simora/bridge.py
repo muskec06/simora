@@ -53,6 +53,8 @@ class ModelServer:
                     cmd, _, rest = text.partition(" ")
                     answer = "OK"
                     with outer.lock:
+                        if cmd in ("R", "W") and outer.model.signals:
+                            outer.model.follow()
                         if cmd not in ("R", "A"):
                             flush_write()   # no stop condition from Renode 1.15.3: a write ends at the next command
                         if cmd == "W":
@@ -229,6 +231,8 @@ class SpiBusServer:
             p.selected = True
             p.mosi, p.miso = bytearray(), bytearray()
             p.late_in = p.late_out = 1
+            if p.model.signals:
+                p.model.follow()
             p.model.spi_select()
             return
         p.selected = False

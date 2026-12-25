@@ -1,0 +1,20 @@
+# Phase 25/03: twin: the tone is at 550 Hz; must fail at step 2. Build first: pio run -e esp32s3
+board:
+  name: esp32s3-vibration
+  engine: qemu
+  machine: esp32s3
+  icount: 2
+  parts:
+    - name: imu
+      model: iis3dwb
+      bus: spi2
+      cs: GPIO10
+      set:
+        x_mg: {sine: [{amp: 1000, hz: 550}, {amp: 300, hz: 3000}]}
+        y_mg: -500
+        z_mg: {offset: 1000, noise: 30, seed: 4}
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'WHO 7b', within: 2s}
+  - expect: {uart: 'second 10 at (\d+) ms: tone (999|1000|1001) mg, y -500, z 1000 mg, missing 0, overruns 0', within: 12s}

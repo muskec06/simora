@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A scenario step in one line, for the report and the terminal."""
+from .signals import label
 
 
 def _describe(st: dict) -> str:
@@ -103,5 +104,5 @@ def _describe(st: dict) -> str:
         m = st["send"]["mqtt"]
         return f"send mqtt {m['topic']} {m['payload']}"
     if "set" in st:
-        return "set " + ", ".join(f"{p}.{k}={v}" for p, kv in st["set"].items() for k, v in kv.items())
+        return "set " + ", ".join(f"{p}.{k}={label(v)}" for p, kv in st["set"].items() for k, v in kv.items())
     return str(st)

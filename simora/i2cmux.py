@@ -15,6 +15,7 @@ class Router:
         self.address, self.children = address, children
         self.name = "+".join(c[0] for c in children)
         self._now = 0.0
+        self.signals = {}   # the parts have their own
 
     @property
     def now(self):
@@ -25,6 +26,8 @@ class Router:
         self._now = t
         for _, m, _, _ in self.children:
             m.now = max(m.now, t)
+            if m.signals:
+                m.follow()
 
     def selected(self) -> list:
         return [(n, m) for n, m, mux, ch in self.children if mux.active >> ch & 1]

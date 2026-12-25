@@ -1,0 +1,20 @@
+# Phase 25/03: twin: the FIFO (19.2 ms) is read every 30 ms; must fail at step 2. Build first: pio run -e esp32s3_late
+board:
+  name: esp32s3-vibration
+  engine: qemu
+  machine: esp32s3
+  icount: 2
+  parts:
+    - name: imu
+      model: iis3dwb
+      bus: spi2
+      cs: GPIO10
+      set:
+        x_mg: {file: tone-1k.csv, rate_hz: 8000, column: 1, scale: 1000, repeat: true}
+        y_mg: {file: tone-1k.csv, rate_hz: 8000, column: 2, scale: 1000, repeat: true}
+        z_mg: {file: tone-1k.csv, rate_hz: 8000, column: 3, scale: 1000, repeat: true}
+firmware: ../.pio/build/esp32s3_late/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'WHO 7b', within: 2s}
+  - expect: {uart: 'second 3 at (\d+) ms: tone (19[45]\d) mg, y -500, z 1000 mg, missing 0, overruns 0', within: 5s}

@@ -418,6 +418,32 @@
     }
   },
   "$defs": {
+    "signal": {
+      "type": "object",
+      "description": "an input that follows a signal from the moment it is set: a formula or a recording (simora/signals.py)",
+      "additionalProperties": false,
+      "anyOf": [{"required": ["sine"]}, {"required": ["file", "rate_hz"]}, {"required": ["noise"]}],
+      "not": {"required": ["sine", "file"]},
+      "properties": {
+        "sine": {"description": "one tone or a list of tones that add up", "oneOf": [{"$ref": "#/$defs/tone"}, {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/tone"}}]},
+        "offset": {"type": "number"},
+        "noise": {"type": "number", "minimum": 0, "description": "Gaussian noise, RMS value"},
+        "seed": {"type": "integer"},
+        "file": {"type": "string", "description": "recording, relative to the scenario: .csv, or raw little-endian .i16 or .f32"},
+        "format": {"enum": ["csv", "int16", "float32"]},
+        "rate_hz": {"type": "number", "exclusiveMinimum": 0, "description": "samples per second of the file"},
+        "column": {"type": "integer", "minimum": 1},
+        "columns": {"type": "integer", "minimum": 1, "description": "values in a row of a raw file"},
+        "scale": {"type": "number", "description": "input units per unit of the file"},
+        "repeat": {"type": "boolean", "description": "begin again after the last sample; else the last one holds"}
+      }
+    },
+    "tone": {
+      "type": "object",
+      "required": ["amp", "hz"],
+      "additionalProperties": false,
+      "properties": {"amp": {"type": "number"}, "hz": {"type": "number", "exclusiveMinimum": 0}, "phase_deg": {"type": "number"}}
+    },
     "duration": {
       "description": "Seconds as a number, or a string such as 2s or 500ms.",
       "oneOf": [
@@ -447,10 +473,7 @@
             "type": "object",
             "minProperties": 1,
             "additionalProperties": {
-              "type": [
-                "number",
-                "string"
-              ]
+              "anyOf": [{"type": ["number", "string"]}, {"$ref": "#/$defs/signal"}]
             }
           },
           "description": "part -> {input: value}"

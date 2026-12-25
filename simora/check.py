@@ -15,6 +15,7 @@ from referencing import Registry, Resource
 
 from .faults import can_fail, can_hold
 from .model import input_value
+from .signals import Signal
 from .stm32gen import family_of
 
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
@@ -125,7 +126,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             except (FileNotFoundError, labwired.Unsupported) as ex:
                 problems.append(f"board.parts[{i}].model: {ex}")
                 continue
-            problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
+            problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set", scenario.parent)
             problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
             continue
         if not f.exists():
@@ -133,7 +134,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             problems.append(f"board.parts[{i}].model: no model {part['model']!r} (known: {known})")
             continue
         specs[part["name"]] = yaml.safe_load(f.read_text())
-        problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set")
+        problems += _inputs(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set", scenario.parent)
         problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
         for pin in [part.get(k) for k in ("cs", "dc", "pin")] + [*part.get("pins", {}).values(), *part.get("lines", {}).values()]:
             if parse(str(pin), board.get("engine")) is not None and not fits(str(pin), board):
@@ -170,7 +171,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if part not in specs and part not in names:
                 problems.append(f"{where}.set.{part}: no part {part!r} on the board (parts: {', '.join(names) or 'none'})")
             elif part in specs:
-                problems += _inputs(specs[part], inputs, f"{where}.set.{part}")
+                problems += _inputs(specs[part], inputs, f"{where}.set.{part}", scenario.parent)
         for part, mode in st.get("fault", {}).items():
             p = next((p for p in board.get("parts", []) if p["name"] == part), None)
             if p is None:
@@ -452,11 +453,24 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
     return out
 
 
-def _inputs(spec: dict, values: dict, where: str) -> list:
+def _inputs(spec: dict, values: dict, where: str, base: Path = Path(".")) -> list:
     out, known = [], spec.get("inputs", {})
     for name, v in values.items():
         if name not in known:
             out.append(f"{where}.{name}: {spec['name']} has no input {name!r} (inputs: {', '.join(known)})")
+            continue
+        if isinstance(v, dict):      # a signal: a formula or a file
+            if known[name].get("type"):
+                out.append(f"{where}.{name}: only a number can follow a signal")
+                continue
+            try:
+                lowest, highest = Signal(v, base).span()
+            except (ValueError, OSError) as e:
+                out.append(f"{where}.{name}: {e}")
+                continue
+            lo, hi = known[name].get("range", [float("-inf"), float("inf")])
+            if lowest < lo or highest > hi:
+                out.append(f"{where}.{name}: the signal goes from {lowest:g} to {highest:g}, outside {lo}..{hi} {known[name].get('unit', '')}".rstrip())
             continue
         if known[name].get("type") or isinstance(v, str):
             try:

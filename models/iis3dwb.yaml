@@ -1,0 +1,43 @@
+# IIS3DWB 3-axis vibration sensor. Source: ST DS12569 rev 8 (tables 3, 4, 8; sections 4.3 and 9) and AN5444 rev 3 (sections 3, 6).
+name: iis3dwb
+version: 0.1.0
+fidelity:
+  modelled: "26.667 kHz samples from the virtual clock, 4 ranges with clipping, one or three axes, FIFO of 512 tagged words (bypass, FIFO, continuous, stop on watermark), batch counter, INT1 and INT2, software reset"
+  timing: "each sample at its own time; the first 10 ms after power-down rise to the value; SPI at 10 MHz at most"
+  not_modelled: ["filters and the 6.3 kHz bandwidth (what the input holds is sampled as it is)", "wake-up and the FIFO modes it triggers", "timestamp and temperature in the FIFO", "self-test", "pulsed data-ready", "user offset", "I2C", "the 25 us limit of SPI mode 3", "3 samples of one axis in one word (1AX_TO_3REGOUT)"]
+bus:
+  spi: {read_bit: 0x80, mode: 3, max_hz: 10000000}
+registers:
+  - {addr: 0x02, name: pin_ctrl, reset: 0x3F, access: rw}
+  - {addr: 0x07, name: fifo_ctrl1, access: rw}               # WTM 7:0
+  - {addr: 0x08, name: fifo_ctrl2, access: rw}               # STOP_ON_WTM 7, WTM8 0
+  - {addr: 0x09, name: fifo_ctrl3, access: rw}               # BDR_XL 3:0, 1010 = 26667 Hz
+  - {addr: 0x0A, name: fifo_ctrl4, access: rw}               # FIFO_MODE 2:0
+  - {addr: 0x0B, name: counter_bdr_reg1, access: rw}         # pulsed 7, reset 6, threshold 10:8
+  - {addr: 0x0C, name: counter_bdr_reg2, access: rw}
+  - {addr: 0x0D, name: int1_ctrl, access: rw}                # CNT_BDR 6, FULL 5, OVR 4, TH 3, DRDY 0
+  - {addr: 0x0E, name: int2_ctrl, access: rw}
+  - {addr: 0x0F, name: who_am_i, reset: 0x7B, access: ro}
+  - {addr: 0x10, name: ctrl1_xl, access: rw}                 # XL_EN 7:5 (101 on), FS 3:2 (0: 2, 1: 16, 2: 4, 3: 8 g)
+  - {addr: 0x12, name: ctrl3_c, reset: 0x04, access: rw}     # BDU 6, H_LACTIVE 5, IF_INC 2, SW_RESET 0
+  - {addr: 0x13, name: ctrl4_c, access: rw}                  # INT2_on_INT1 5, DRDY_MASK 3
+  - {addr: 0x14, name: ctrl5_c, access: rw}
+  - {addr: 0x15, name: ctrl6_c, access: rw}                  # XL_AXIS_SEL 1:0 (0: all, 1: X, 2: Y, 3: Z)
+  - {addr: 0x16, name: ctrl7_c, access: rw}
+  - {addr: 0x17, name: ctrl8_xl, access: rw}
+  - {addr: 0x19, name: ctrl10_c, access: rw}
+  - {addr: 0x1E, name: status_reg, access: ro}               # XLDA 0
+  - {addr: 0x20, name: out_temp_l, size: 2, access: ro}
+  - {addr: 0x28, name: outx_l_a, size: 6, access: ro}        # X, Y, Z as little-endian int16
+  - {addr: 0x3A, name: fifo_status1, access: ro}             # unread words 7:0
+  - {addr: 0x3B, name: fifo_status2, access: ro}             # WTM 7, OVR 6, FULL 5, BDR counter 4, OVR latched 3, unread 9:8
+  - {addr: 0x78, name: fifo_data_out_tag, size: 7, access: ro}   # tag, then X, Y, Z
+inputs:                                                      # acceleration in milli-g; the part clips at its range
+  x_mg: {unit: mg, range: [-50000, 50000]}
+  y_mg: {unit: mg, range: [-50000, 50000]}
+  z_mg: {unit: mg, range: [-50000, 50000]}
+  rate_error_pct: {unit: "%", range: [-2, 2]}                # the part's own clock: +-1 % typical, +-2 % at most (table 3)
+lines:
+  int1: {description: "INT1 pin, the flags INT1_CTRL selects (active high, low with H_LACTIVE)"}
+  int2: {description: "INT2 pin, the flags INT2_CTRL selects"}
+behaviour: iis3dwb.py:Iis3dwb

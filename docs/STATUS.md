@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-25/03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-25/04-analog-signals](steps/phase-25/04-analog-signals.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-25-phase-24-phase-end.md
 
 ## Phases
@@ -43,7 +43,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | done | 9589dcb |
-| [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | pending |  |
+| [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | done | HASH |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
 | [05-whole-firmware](steps/phase-25/05-whole-firmware.md) | pending |  |
 | [06-gate](steps/phase-25/06-gate.md) | pending |  |
@@ -84,6 +84,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-25/03 — done (HASH)
+- simora/signals.py (`Signal(spec, base).at(seconds)`), `RegisterDevice.input_at(name, t)` and `follow()`; schema `$defs/signal` in scenario and board; refused by the check when it cannot work.
+- models/iis3dwb: 26.667 kHz, FIFO, INT1/INT2 as planned lines. spikes/vibration on ESP32-S3 (tone, recording) and STM32F411. Run: `bash scripts/scenarios.sh vibration`
+- 10 s on the S3: 266670 samples, none lost, the tone 1000 mg as set. Trace: 1.1 MB per virtual second.
+- Next step will use: `Signal` for the board's analog pins (`analog: {GPIO1: {sine: ...}}`).
+- Open: INT1 and INT2 are tested in the model only, no firmware waits for them; Renode needs 11 s of wall time per second at this rate.
+
 ### phase-25/02 — done (9589dcb)
 - Cause: QEMU's SYSTIMER, not the scheduler: both ticks of the S3 at once. Patch 0022-systimer-period.patch; draft in docs/upstream/espressif-qemu-systimer-period.md.
 - spikes/two-cores (ESP32, S3; twin with a 25 ms load). Run: `bash scripts/scenarios.sh two-cores`
@@ -96,9 +103,3 @@ States: pending · partial · done · skipped · deferred
 - Step `send: {serial: "text\n"}`: `type(bytes)` of every engine, to the console UART.
 - spikes/console on ESP32-S3, C6 (partition above 8 MB) and STM32G0. Run: `bash scripts/scenarios.sh console`
 - Next step will use: a spike of our own with a sampling and a computing task; `board: {icount: n}`.
-
-### phase-24/03 — done (cc50adb)
-- `simora stress`: finding `wear` (a sector would not last a year at the pace of the normal work) and power cuts at the end of an erase (`Run.cut_at_erase`, FlashKeep.cs `At`):
-  a kept number that is back at its first value is `lost`. Three apps in spikes/flash-save, `python3 checks/stress_kinds.py --flash`.
-- QEMU patch 0021: a slice could end 5 s late when the guest went idle at that moment (found with 2 ms slices). After a power cut FlashWear reads the new log from its start.
-- Next step will use: the full run on this commit (new engine build). Run: `bash scripts/scenarios.sh flash-save`

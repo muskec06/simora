@@ -22,6 +22,7 @@ from .runexpect import Expectations
 from .runstart import BoardSetup, PinPart  # noqa: F401
 from .runtext import _describe
 from .runutil import QUANTUM, seconds
+from .signals import Signal
 
 ENGINES = {"renode": (renode.Renode, renode.default_exe), "qemu": (qemu.Qemu, qemu.default_exe),
            "esp-emu": (espemu.EspEmu, espemu.default_exe)}
@@ -209,8 +210,12 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         """Model lines (data ready, interrupt) reach the board's pins between slices. A line the firmware's
         read pulled low is driven low first, then time passes for the model (tick): a new sample raises it
         again, so the firmware sees a rising edge per sample."""
-        for m in self.models.values():   # models that follow time (an RTC) read the clock here
+        for part, m in self.models.items():   # models that follow time (an RTC) read the clock here
             m.now = self.vt
+            if m.signals:
+                with self.parts[part].lock:
+                    if m.follow():
+                        self.parts[part].dirty = True   # a part on a pin: its next frame
         if hasattr(self.engine, "read_violations"):   # 1-Wire slots that were neither a 1 nor a 0
             for pin, at in self.engine.read_violations():
                 for part, ppin in self.pin_parts:
@@ -368,7 +373,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             if "set" in st:
                 for part, inputs in st["set"].items():
                     for k, v in inputs.items():
-                        self.parts[part].set_input(k, v)
+                        self.parts[part].set_input(k, Signal(v, self.base) if isinstance(v, dict) else v)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "expect" in st:
                 e = st["expect"]

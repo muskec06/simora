@@ -8,6 +8,7 @@ from pathlib import Path
 from . import model
 from .bridge import ModelServer, SpiBusServer
 from .runutil import clock_ms, free_port
+from .signals import Signal
 from .services import GUEST_IP, GUEST_PORTS
 from .services.http import HttpStub
 from .services.ble import BleController
@@ -44,7 +45,7 @@ class BoardSetup:
             m = model.load(p["model"])
             m.strict = not self.board.get("lenient", False)
             for k, v in (p.get("set") or {}).items():
-                m.set_input(k, v)
+                m.set_input(k, Signal(v, self.base) if isinstance(v, dict) else v)
             self.models[p["name"]] = m
             if p["bus"] == "pin":   # single-wire sensor: the engine plays its frame (arm_wave), no bus server
                 self.parts[p["name"]] = PinPart(m)

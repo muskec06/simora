@@ -25,3 +25,9 @@ after the fix they passed, 7 on Actions (51797621968), all 9 in the session.
 - HTTP routes of a scenario fail: `cut_at`, `flip`, `times` (simora/services/http.py).
 - The hint speaks of flash wear unasked from six erases of a sector on (an update erases its state sector three times).
 - Next step will use: `FlashWear` in simora/stress.py, power cuts at the time of an erase. Run: `bash scripts/scenarios.sh update`
+
+### phase-24/03 — done (cc50adb)
+- `simora stress`: finding `wear` (a sector would not last a year at the pace of the normal work) and power cuts at the end of an erase (`Run.cut_at_erase`, FlashKeep.cs `At`):
+  a kept number that is back at its first value is `lost`. Three apps in spikes/flash-save, `python3 checks/stress_kinds.py --flash`.
+- QEMU patch 0021: a slice could end 5 s late when the guest went idle at that moment (found with 2 ms slices). After a power cut FlashWear reads the new log from its start.
+- Next step will use: the full run on this commit (new engine build). Run: `bash scripts/scenarios.sh flash-save`

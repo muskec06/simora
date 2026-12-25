@@ -11,6 +11,8 @@ from pathlib import Path
 
 import yaml
 
+from .signals import Signal
+
 MODELS = Path(__file__).resolve().parents[1] / "models"
 
 
@@ -73,6 +75,7 @@ class RegisterDevice:
         self.spi_read_bit = spi.get("read_bit", 0x80)
         self.spi_increment_bit = spi.get("increment_bit")   # None: always auto-increment
         self.inputs = {}
+        self.signals = {}        # input name -> (Signal, when it was set, its noise's salt): inputs that change by themselves
         self.now = 0.0           # virtual seconds, set by the runner before every slice
         self.lines = {}          # output line name -> level (interrupt / data-ready pins), see spec "lines"
         self._line_sent = {}
@@ -183,10 +186,32 @@ class RegisterDevice:
         """The inputs as the model reads them now: the ones set so far over the model's defaults."""
         return self.DEFAULTS | self.inputs
 
+    def input_at(self, name: str, t: float) -> float:
+        """The input at a moment (virtual seconds): a signal's value, held inside the input's range, else what is set."""
+        if name not in self.signals:
+            return self.current_inputs()[name]
+        signal, since, salt = self.signals[name]
+        lo, hi = self.spec["inputs"][name].get("range", [float("-inf"), float("inf")])
+        return max(lo, min(hi, signal.at(t - since, salt)))
+
+    def follow(self) -> bool:
+        """The inputs that follow a signal take its value of now; True when one changed. Called where a bus transfer begins and between slices."""
+        changed = False
+        for name in self.signals:
+            v = self.input_at(name, self.now)
+            if v != self.inputs.get(name):
+                self.inputs[name], changed = v, True
+                self.on_input(name, v)
+        return changed
+
     def set_input(self, name: str, value):
         spec = self.spec.get("inputs", {})
         if name not in spec:
             raise KeyError(f"{self.name} has no input {name!r}; inputs: {', '.join(spec)}")
+        self.signals.pop(name, None)
+        if isinstance(value, Signal):
+            self.signals[name] = (value, self.now, list(spec).index(name))
+            value = self.input_at(name, self.now)
         v = input_value(spec[name], f"{self.name}.{name}", value)
         self.inputs[name] = v
         self.on_input(name, v)
