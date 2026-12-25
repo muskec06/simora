@@ -50,7 +50,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | HASH |
+| [01-flash-size-and-console](steps/phase-25/01-flash-size-and-console.md) | done | dd7d30e |
 | [02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md) | pending |  |
 | [03-iis3dwb-and-signals](steps/phase-25/03-iis3dwb-and-signals.md) | pending |  |
 | [04-analog-signals](steps/phase-25/04-analog-signals.md) | pending |  |
@@ -93,7 +93,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-25/01 — done (HASH)
+### phase-25/01 — done (dd7d30e)
 - `flash_size` (simora/engines/qemu.py): the flash is as large as the image header asks for, up to 16 MB, on QEMU and esp-emulator.
 - Step `send: {serial: "text\n"}`: `type(bytes)` of every engine, to the console UART.
 - spikes/console on ESP32-S3, C6 (partition above 8 MB) and STM32G0. Run: `bash scripts/scenarios.sh console`
