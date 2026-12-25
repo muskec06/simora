@@ -905,3 +905,4 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## Console and flash size (2026-12-25, phase-25)
 - QEMU's `-chardev file` takes an `input-path`: a FIFO that Simora keeps open for reading and writing is a console that never ends. The output stays an ordinary file.
 - ESP-IDF stops in an endless restart when the flash is smaller than the image header says; the hint showed only the last line of the boot.
+- Build a new spike once through `scripts/scenarios.sh`, not only by hand: an image that only a twin serves was never built on Actions (checks/verino_examples.py).

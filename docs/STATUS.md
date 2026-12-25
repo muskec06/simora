@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-24/04-gate](steps/phase-24/04-gate.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-25-phase-23-phase-end.md
+**Next step:** [phase-25/02-two-cores-in-time](steps/phase-25/02-two-cores-in-time.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-25-phase-24-phase-end.md
 
 ## Phases
 
@@ -33,18 +33,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 21 | Precise inputs, storage, battery, one more chip | done |
 | 22 | Radio and the SPI clock mode | done |
 | 23 | How fast: CPU speed and bus clocks | done |
-| 24 | Updates and flash life | active |
+| 24 | Updates and flash life | done |
 | 25 | A whole firmware with real signals | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 24 — Updates and flash life
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-flash-wear](steps/phase-24/01-flash-wear.md) | done | d540c6f |
-| [02-interrupted-update](steps/phase-24/02-interrupted-update.md) | done | e0060df |
-| [03-update-in-stress](steps/phase-24/03-update-in-stress.md) | done | cc50adb |
-| [04-gate](steps/phase-24/04-gate.md) | pending |  |
 
 ## Phase 25 — A whole firmware with real signals
 
@@ -65,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 23).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 24).
 
 States: pending · partial · done · skipped · deferred
 
