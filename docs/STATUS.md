@@ -46,7 +46,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-time-asleep](steps/phase-28/01-time-asleep.md) | done | 3c439bf |
 | [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | done | 642b6de |
-| [03-battery-in-the-workbench](steps/phase-28/03-battery-in-the-workbench.md) | done | HASH |
+| [03-battery-in-the-workbench](steps/phase-28/03-battery-in-the-workbench.md) | done | 495ac91 |
 | [04-gate](steps/phase-28/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -85,7 +85,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-28/03 — done (HASH)
+### phase-28/03 — done (495ac91)
 - simora/livebattery.py: every live session sends `battery` once a device second (simora/battery.py from 2 s on; `{"t": "battery"}` starts the average again). Page: tab
   "Battery" (js/battery.js) with the average, the life for a capacity, the shares, and a word when the chip waits awake. Boards without numbers say why.
 - Assistant and MCP action `battery` (`Bench.tool_battery(seconds, mah)`); evaluation checks `battery: {max_ma}` and `screen: {model}, is: true`; tasks battery-half and battery-left-on.
