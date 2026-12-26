@@ -42,12 +42,104 @@ def can_frame(can_id: int, first: int):
     return ok
 
 
+def together(run, msgs) -> str:
+    """Every number of the last "ALL" line against what the inputs give (the timer: the middle of the last five), the lamp's frequency and what came to the broker."""
+    lines = [{k: float(v) for k, v in re.findall(r"(\w+)=(-?[\d.]+)", x)} for _, x in run.uart if "ALL " in x][-5:]
+    got = {**lines[-1], "timer": sorted(x.get("timer", 0) for x in lines)[len(lines) // 2]} if lines else {}
+    want = {"i2c": (31.5, 0.11), "spi": (-20.0, 0.11), "adc": (1650, 60), "timer": (1000, 12), "task": (10, 1.01), "irq": (1, 0), "flash": (1, 0), "net": (1, 0)}
+    if "stream" in got:
+        want["stream"] = (20000, 1100)   # samples come in groups of up to 10 ms, of the 200 ms that are counted
+    bad = [f"{k} {got.get(k)} for {w:g}" for k, (w, slack) in want.items() if k not in got or abs(got[k] - w) > slack]
+    seen = [str(m["payload"]) for m in getattr(run.services.get("mqtt"), "messages", []) if m["topic"] == "all/i2c"]
+    if not seen or abs(float(seen[-1]) - 31.5) > 0.11:
+        bad.append(f"broker has {seen[-1:]} for 31.5")
+    return "; ".join(bad) or pwm_hz(500)(run, msgs)
+
+
 def pwm_hz(want: float):
     def ok(run, msgs) -> str:
         got = [m["hz"] for m in msgs if m.get("t") == "pwm"][-1:]
         return "" if got and abs(got[0] - want) < want / 100 else f"{got} Hz for {want:g}"
     return ok
 
+
+ALL_PARTS = [{"name": "env", "model": "bme280", "address": 118}, {"name": "rtd", "model": "max31865"}, {"name": "pot", "type": "pot"},
+             {"name": "lamp", "type": "fan"}, {"name": "key", "type": "button"}]
+ALL_INPUTS = [{"t": "set", "part": "env", "input": "temperature_c", "value": 31.5}, {"t": "set", "part": "rtd", "input": "temperature_c", "value": -20},
+              {"t": "part", "name": "pot", "value": 0.5}, {"t": "part", "name": "key", "value": 1}]
+ALL_APP = HEAD + """#include <verino_mqtt.h>
+#include <verino_net.h>
+#include <verino_rtos.h>
+#include <verino_settings.h>
+#include <bme280.h>
+#include <max31865.h>
+#ifndef VR_WIFI_SSID
+#define VR_WIFI_SSID ""
+#define VR_WIFI_PASSWORD ""
+#endif
+namespace {
+vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+Bme280 env{i2c, pins::ENV_ADDR};
+vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
+Max31865 rtd{spi, pins::RTD_CS, 100, 430};
+vr::AnalogIn pot{pins::POT};
+vr::Pwm lamp{pins::LAMP, 500};
+vr::Pin key{pins::KEY, vr::InputPullup};
+vr::Settings cfg{"all"};
+vr::net::Mqtt mqtt;
+volatile uint32_t ticks = 0, presses = 0;
+vr::Timer timer{vr::khz(1), [] { ticks = ticks + 1; }};
+vr::Queue<uint32_t, 32> beats;
+vr::Task<2048> beat{"beat", 5, [] { vr::Every t{100}; uint32_t n = 0; for (;;) { if (t) beats.send(++n); vr::delay_ms(5); } }};
+}  // namespace
+VR_APP() {
+  if (!vr::begin(env)) vr::log::warn("no BME280");
+  if (!vr::begin(rtd)) vr::log::warn("no MAX31865");
+  key.on_falling([] { presses = presses + 1; });
+  lamp.set_duty_permille(250);
+#ifdef ESP_PLATFORM
+  vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD});
+#else
+  vr::net::begin(vr::net::W5500{spi, pins::ETH_CS});
+#endif
+  beat.start();
+  vr::net::Mqtt::Options opt;
+  opt.client_id = "all";
+  uint32_t last = vr::millis(), seen = 0, saves = 0;
+  for (;;) {
+    mqtt.poll();
+    vr::delay_ms(5);
+    const uint32_t now = vr::millis(), took = now - last;
+    if (took < 1000) continue;
+    last = now;
+    const uint32_t t = ticks;
+    uint32_t got = 0;
+    while (beats.receive(0)) ++got;
+    if (vr::net::up() && !mqtt.connected()) mqtt.connect("10.0.2.100", 1883, opt);
+    const auto e = env.read();
+    const auto r = rtd.read();
+    const auto p = pot.read_mv();
+    const bool kept = cfg.set("n", ++saves) == vr::Err::Ok && cfg.get<uint32_t>("n").value_or(0) == saves;
+    char text[16];
+    vr::format(text, sizeof text, "%.1f", e ? e->temperature_c : -99.0f);
+    if (mqtt.connected()) mqtt.publish("all/i2c", text);
+    vr::log::info("ALL i2c=%s spi=%.1f adc=%d timer=%u task=%u irq=%u flash=%d net=%d", text, r ? r->temperature_c : -99.0f, p ? int(*p) : -1,
+                  unsigned((t - seen) * 1000 / took), unsigned((got * 1000 + took / 2) / took), unsigned(presses), kept, vr::net::up());
+    seen = t;
+  }
+}
+"""
+
+STREAM_APP = ALL_APP   # the stream owns the ADC, so the pot is read from it: its middle value, and the rate over 200 ms
+for _old, _new in (("vr::AnalogIn pot{pins::POT};", "vr::AnalogStream pot{pins::POT, vr::khz(20)};"),
+                   ("const auto p = pot.read_mv();", """uint16_t raw[64] = {};
+    size_t n = 0, k;
+    while (pot.read(raw, 64)) {}
+    const uint32_t t0 = vr::millis();
+    while (vr::millis() - t0 < 200) if ((k = pot.read(raw, 64)) != 0) n += k;"""),
+                   (" net=%d\"", " net=%d stream=%u\""), ("p ? int(*p) : -1", "int(pot.to_mv(raw[0]))"), ("vr::net::up());\n    seen", "vr::net::up(), unsigned(n * 5));\n    seen")):
+    assert STREAM_APP.count(_old) == 1, _old
+    STREAM_APP = STREAM_APP.replace(_old, _new)
 
 # name: (app, (twin's old text, new text), parts (their pins are found as on the page), what the user does, virtual seconds, the check)
 FEATURES = {
@@ -114,6 +206,8 @@ VR_APP() { vr::log::info("start after %s", vr::reset_name(vr::reset_reason())); 
     "light sleep": (HEAD + """#include <verino_sleep.h>
 VR_APP() { for (;;) { uint32_t t = vr::millis(); vr::sleep::light(500); vr::log::info("is %u", unsigned(vr::millis() - t)); vr::delay_ms(50); } }
 """, ("light(500)", "light(300)"), [], [], 3.0, near(500, 0.05)),
+    "all together": (ALL_APP, ("rtd{spi, pins::RTD_CS", "rtd{spi, pins::LAMP"), ALL_PARTS, ALL_INPUTS, 10.0, together),
+    "all with an ADC stream": (STREAM_APP, ("pot{pins::POT, vr::khz(20)}", "pot{pins::POT, vr::khz(25)}"), ALL_PARTS, ALL_INPUTS, 10.0, together),
     "deep sleep": (HEAD + """#include <verino_settings.h>
 #include <verino_sleep.h>
 vr::Settings cfg{"app"};   // not VR_KEEP: some chips keep no memory in their deepest sleep
@@ -195,6 +289,8 @@ async def main() -> int:
 
     async def one(board, name):
         app, (old, new), spec, do, seconds, check = FEATURES[name]
+        if name.startswith("all ") and not board.startswith(("esp32", "xiao_esp32")):   # the others have their network on SPI, beside the MAX31865
+            spec = [*spec, {"name": "eth", "model": "w5500"}]
         assert app.count(old) == 1, f"{name}: the twin's text is not there once"
         async with gate:
             try:

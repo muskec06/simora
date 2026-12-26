@@ -1,0 +1,11 @@
+# Phase 27/01: a 1 kHz timer beside a busy SPI bus and after a late interrupt (src/app.cpp). Build first: pio run -e esp32
+board:
+  name: esp32-timer-late
+  engine: qemu
+  machine: esp32
+  parts: [{name: flash, model: w25q32, bus: spi2, cs: GPIO15}]
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'load (999|100[01]) a second', within: 4s}   # one tick more or less at the ends of the second
+  - expect: {uart: 'after (99[89]|100[0-2]) a second', within: 2s}   # the first tick after the pause and one at each end

@@ -940,3 +940,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - An I2C bus that goes silent after the network came up on an ESP32-C3: ESP-IDF's `ETH_PHY_DEFAULT_CONFIG` takes GPIO5 as the PHY's reset (SCL of the DevKit). An app
   with its own Ethernet setup sets `reset_gpio_num = -1`. The engine's log says it: "chip setup: i2c0 lacks SCL".
 - `vr::delay_ms(100)` in a loop is 110 ms on the ESP32 family (tick 10 ms, never shorter than asked). Exact periods: `vr::Every`.
+
+## Features together (2026-12-26, phase 27/01)
+- Every feature was right alone and a 1 kHz `vr::Timer` lost ticks beside the others (885 to 974 a second) on the ESP32, S3 and C3. Two causes, both in QEMU:
+  its timer groups counted a new period from the moment the alarm's callback ran, not from the alarm (patch 0025; the systimer had the same fault, 0022), and with a
+  network an idle chip slept by the host's clock past its next timer when the host woke up late (patch 0026). Now 1000, also on a busy computer.
+- An ESP32 timer whose interrupt came more than a period late stopped for good: the counter had passed the alarm's value when the interrupt enabled it again, and the
+  TRM (10.2.3) lets it fire at once. spikes/timer-late.
+- A twin that gives a pin to two peripherals proves nothing on esp-emulator, which does not show pin conflicts; a chip select on another pin does.
+- ESP-IDF's `adc_continuous_start()` keeps a mutex in the task that calls it while the stream runs, and FreeRTOS gives an inherited priority back only when a task holds
+  no mutex. After Wi-Fi's event task had waited once for the application, the application stayed at priority 20 and its own tasks (priority 5) stood still whenever it
+  computed (8 beats of 10 a second on the ESP32-C6). Verino a3bc643 starts the stream in the timer task. spikes/stream-lock.

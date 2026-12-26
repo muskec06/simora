@@ -1,0 +1,11 @@
+# Phase 27/01: an ADC stream and a task's priority (src/app.cpp). Build first: pio run -e esp32c3
+board:
+  name: esp32c3-stream-lock
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 5s
+steps:
+  - analog: {GPIO0: 1.65}
+  - expect: {uart: 'samples (19[4-9]\d\d|20[0-6]\d\d)', within: 4s}   # they come in groups of 64
+  - expect: {uart: 'priority 1, waited for 10, after 1(?!0)', within: 1s, new: false}   # printed with the samples

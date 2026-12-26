@@ -1,0 +1,32 @@
+Simora: with a network an idle chip waits by the host's clock (accel/tcg/icount-common.c, -icount sleep=on).
+- When the host wakes up late, the virtual clock moves to the next timer and no further. Before, it moved by the whole time that had passed:
+  on a busy computer several periods of a 1 kHz timer went by at once and the firmware got one interrupt (945 to 979 a second).
+
+--- a/accel/tcg/icount-common.c
++++ b/accel/tcg/icount-common.c
+@@ -245,6 +245,10 @@
+         return;
+     }
+ 
++    /* Simora: the next timer; read before the lock, which the clock takes too */
++    const int64_t deadline = qemu_clock_deadline_ns_all(QEMU_CLOCK_VIRTUAL,
++                                                        ~QEMU_TIMER_ATTR_EXTERNAL);
++
+     seqlock_write_lock(&timers_state.vm_clock_seqlock,
+                        &timers_state.vm_clock_lock);
+     if (runstate_is_running()) {
+@@ -267,6 +271,14 @@
+             }
+             warp_delta = MIN(warp_delta, delta);
+         }
++        /*
++         * Simora: the host may wake up late. An idle chip does not sleep past
++         * its next timer; before, several alarms of a periodic timer passed
++         * in one step and the firmware saw one.
++         */
++        if (deadline >= 0) {
++            warp_delta = MIN(warp_delta, deadline);
++        }
+         qatomic_set_i64(&timers_state.qemu_icount_bias,
+                         timers_state.qemu_icount_bias + warp_delta);
+     }
