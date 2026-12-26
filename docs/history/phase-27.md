@@ -33,3 +33,9 @@ the Nucleo F411RE, see the note of 04) and green on the second.
 - Verino a3bc643: with an ADC stream the application's task could stay at priority 20 (spikes/stream-lock).
 - Run: `python3 checks/feature_matrix.py --features "all together" --boards esp32c3,blackpill`
 - Full run 51929760153: every job green; on main.
+
+### phase-27/03 — done (039a3e3)
+- QEMU patch 0027: with a network an idle chip keeps the host's pace. ESP32 0.46, S3 0.58, C3 0.76 of real time before, 1.00 now (http_client in a session; docs/lessons.md,
+  "The pace of an app with a network"). Two causes: late waits added up; a lost wake-up with two cores. Draft for QEMU: docs/upstream/qemu-icount-lost-idle-wait.md.
+- checks/net_pace.py `pace(spec, out, realtime, slow_s)`: session, unpaced (the chip must not outrun the host) and a twin; runs in the full run's `page` job.
+- Run: `python3 checks/net_pace.py --boards esp32c3`

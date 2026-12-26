@@ -41,6 +41,10 @@ class Ina226(RegisterDevice):
     def _bus(self) -> int:
         return max(0, min(0x7FFF, round(self.current_inputs()["bus_v"] / 0.00125)))
 
+    def draws(self):
+        state = "on" if self.r[0] & 3 else "power-down"   # table of the modes: 000 and 100 are power-down
+        return [(state, self.ua(state), None)]
+
     def _converted(self) -> bool:
         c = self.r[0]
         t = (CT_US[c >> 6 & 7] + CT_US[c >> 3 & 7]) * AVG[c >> 9 & 7] / 1e6

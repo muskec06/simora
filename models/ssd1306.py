@@ -40,6 +40,7 @@ class Ssd1306(RegisterDevice):
         self._pending, self._need = None, 0
         self.commands = 0
         self.data_bytes = 0
+        self._lit_at, self._lit = None, 0   # draws()
 
     # --- I2C: control byte (Co, D/C#), then bytes ---
     def i2c_write(self, data: bytes):
@@ -132,6 +133,15 @@ class Ssd1306(RegisterDevice):
         # 0x40..0x7F start line, D3 offset, D5, D9, DA, DB, 8D: accepted, no visible effect here
 
     # --- what the glass shows ---
+    def draws(self):
+        """Rows are lit in turn: at a moment lit / rows segments draw. The charge pump doubles the voltage, so it takes at least twice the current."""
+        if not self.on:
+            return [("off", self.ua("off"), None)]
+        if self.commands + self.data_bytes != self._lit_at:   # counting the pixels takes long: once a change
+            self._lit_at, self._lit = self.commands + self.data_bytes, self.lit()
+        panel = self._lit / self.mux * self.ua("segment") * self.contrast / 255
+        return [("on", self.ua("logic") + 2 * (self.ua("driver") + panel), None)]
+
     def pixels(self) -> list:
         """Rows of 0/1 (1 = lit) for the visible height, as seen on the panel."""
         h, rows = self.mux, []

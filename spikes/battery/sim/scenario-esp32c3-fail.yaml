@@ -1,0 +1,15 @@
+# Phase 28/02: must fail: the display stays on. Build first: pio run -e esp32c3_left_on
+board:
+  name: esp32c3-battery
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: sensor, model: bme280, bus: i2c0, address: 0x76}
+    - {name: display, model: ssd1306, bus: i2c0, address: 0x3C}
+firmware: ../.pio/build/esp32c3_left_on/firmware.elf
+timeout: 21s
+battery: {mah: 2400, days: 50, from: 1s}
+steps:
+  - expect: {uart: 'BATTERY measured', within: 2s}
+  - at: 21s
+    expect: {uart: 'BATTERY measured', within: 0s, new: false}

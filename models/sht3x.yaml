@@ -5,6 +5,10 @@ fidelity:
   modelled: "single-shot commands, status, CRC-8, measurement duration without clock stretching (strict: an early read is NACKed at its address, as the part does)"
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["periodic mode and ART", "heater", "alert pins", "clock stretching"]
+current:   # typical, uA
+  source: "Sensirion SHT3x-DIS data sheet 0.93"
+  idle: [0.2, "Table 3, p. 5, not measuring, single shot mode"]
+  measuring: [800, "Table 3, p. 5; typical durations from Table 4"]
 bus:
   i2c: {max_hz: 1000000, addresses: [0x44, 0x45]}
 inputs:

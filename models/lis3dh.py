@@ -59,6 +59,13 @@ class Lis3dh(RegisterDevice):
     def _power_down(self) -> bool:
         return self.regs[0x20] >> 4 == 0
 
+    def draws(self):
+        odr = self.regs[0x20] >> 4
+        if odr == 0:
+            return [("power-down", self.ua("power-down"), None)]
+        state = "low power" if self._mode_bits() == 8 else "normal"
+        return [(state, self.ua(state)[odr - 1] if odr < 10 else None, None)]
+
     def _update(self):
         self.regs[0x27] = 0x08 if self.ready and not self._power_down() else 0
         drdy = bool(self.regs[0x27] & 0x08) and bool(self.regs[0x22] & 0x10)

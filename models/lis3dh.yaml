@@ -5,6 +5,12 @@ fidelity:
   modelled: "scaling per full scale and resolution, ZYXDA, INT1 data-ready"
   timing: "one sample per STATUS read or time slice"
   not_modelled: ["output data rate", "FIFO", "click and free-fall", "filters"]
+current:   # typical, uA
+  source: "ST DocID17530 Rev 2"
+  power-down: [0.5, "Table 6, p. 12, IddPdn"]
+  # by output data rate, code 1 to 9 of CTRL_REG1: 1, 10, 25, 50, 100, 200, 400, 1620 (low power), 1344 (5376 in low power) Hz
+  low power: [[2, 3, 4, 6, 10, 18, 36, 100, 185], "Table 12, p. 17"]
+  normal: [[2, 4, 6, 11, 20, 38, 73, null, 185], "Table 12, p. 17, normal and high resolution"]
 bus:
   i2c: {max_hz: 400000, addresses: [0x18, 0x19], increment_bit: 0x80}
   spi: {read_bit: 0x80, increment_bit: 0x40, mode: 3, max_hz: 10000000}

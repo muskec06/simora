@@ -5,6 +5,14 @@ fidelity:
   modelled: "registers, calibration, inverse compensation of the inputs, t_measure,max and the measuring bit (strict)"
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["IIR filter", "oversampling noise"]
+current:   # typical, uA
+  source: "Bosch BST-BME280-DS002 1.24"
+  sleep: [0.1, "Table 1, p. 8, IDDSL"]
+  standby: [0.2, "Table 1, p. 8, IDDSB"]
+  temperature: [350, "Table 1, p. 8, IDDT"]
+  pressure: [714, "Table 1, p. 8, IDDP"]
+  humidity: [340, "Table 1, p. 8, IDDH"]
+  start: [205, "section 9.5, p. 52: the first millisecond of a measurement"]
 bus:
   i2c: {max_hz: 3400000, addresses: [0x76, 0x77], auto_increment: true}
 registers:

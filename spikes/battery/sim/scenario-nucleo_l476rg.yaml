@@ -1,0 +1,16 @@
+# Phase 28/02: every 2 s a measurement, 50 ms of work and 1.9 s of STOP. Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo_l476rg-battery
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  parts:
+    - {name: sensor, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 21s
+battery: {mah: 2400, days: 200, average_ma: {min: 0.296, max: 0.327}, from: 1s}
+steps:
+  - expect: {uart: 'BATTERY measured', within: 2s}
+  - at: 21s
+    expect: {uart: 'BATTERY measured', within: 0s, new: false}

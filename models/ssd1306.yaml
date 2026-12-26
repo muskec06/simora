@@ -7,6 +7,12 @@ fidelity:
   modelled: "I2C control bytes, command set, GDDRAM addressing modes, remap, inverse, contrast; pixels and PNG"
   timing: "none"
   not_modelled: ["scrolling", "charge pump effect", "timing"]
+current:   # typical, uA
+  source: "Solomon Systech SSD1306 Rev 1.1"
+  "off": [20, "Table 12-1, p. 48, ICC and IDD in sleep mode: the maximum, no typical value given"]
+  logic: [50, "Table 12-1, p. 48, IDD, display on"]
+  driver: [430, "Table 12-1, p. 48, ICC, display on, no panel"]
+  segment: [100, "Table 12-1, p. 48, ISEG at contrast FFh; the current of a lit segment is proportional to the contrast"]
 bus:
   i2c: {max_hz: 400000, addresses: [0x3C, 0x3D]}
 display: {width: 128, height: 64}

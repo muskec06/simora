@@ -364,6 +364,16 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("power_time: not on esp-emulator, which does not tell when the chip idles or sleeps")
     if "radio" in (sc.get("power_time") or {}) and board and board.get("engine") != "qemu":
         problems.append("power_time: radio is known on the ESP32, S3 and C3 (engine qemu) only")
+    if (want := sc.get("battery")) and board:
+        from .battery import chip_of, table
+        if board.get("engine") == "esp-emu":
+            problems.append("battery: not on esp-emulator, which does not tell when the chip idles or sleeps")
+        elif not chip_of(board):
+            problems.append(f"battery: no data sheet currents for this chip; known: {', '.join(table())}")
+        if "days" in want and "mah" not in want:
+            problems.append("battery: days needs mah, the battery's capacity")
+        if "from" in want and "timeout" in sc and seconds(want["from"]) >= seconds(sc["timeout"]):
+            problems.append("battery: from is not before the timeout")
     if "flash_store" in sc and "flash_years" not in sc:
         problems.append("flash_store: only with flash_years")
     if "flash_store" in sc and board and board.get("engine") in ("qemu", "esp-emu"):

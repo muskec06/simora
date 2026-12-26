@@ -1,0 +1,16 @@
+# Phase 28/02: must fail: it waits where it could sleep: the chip idles. Build first: pio run -e blackpill_nosleep
+board:
+  name: blackpill-battery
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: sensor, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/blackpill_nosleep/firmware.elf
+timeout: 21s
+battery: {mah: 2400, days: 200, from: 1s}
+steps:
+  - expect: {uart: 'BATTERY measured', within: 2s}
+  - at: 21s
+    expect: {uart: 'BATTERY measured', within: 0s, new: false}

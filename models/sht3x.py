@@ -18,6 +18,7 @@ from simora.model import RegisterDevice  # noqa: E402
 
 SINGLE_SHOT = {0x2400, 0x240B, 0x2416, 0x2C06, 0x2C0D, 0x2C10}
 DURATION_S = {0x2400: 0.0155, 0x240B: 0.0065, 0x2416: 0.0045}   # without clock stretching
+TYPICAL_S = {0x00: 0.0125, 0x06: 0.0125, 0x0B: 0.0045, 0x0D: 0.0045, 0x16: 0.0025, 0x10: 0.0025}   # table 4, by the command's low byte
 
 
 def crc8(data: bytes) -> int:
@@ -35,6 +36,7 @@ def word(v: int) -> bytes:
 
 
 class Sht3x(RegisterDevice):
+    shot_at = shot_s = 0.0
     DEFAULTS = {"temperature_c": 25.0, "humidity_pct": 50.0}
 
     def on_reset(self):
@@ -55,12 +57,17 @@ class Sht3x(RegisterDevice):
             sh = round(h * 65535 / 100.0)
             self.old, self.frame = self.frame, word(st) + word(sh)
             self.ready_at = self.now + DURATION_S.get(cmd, 0.0)
+            self.shot_at, self.shot_s = self.now, TYPICAL_S[cmd & 0xFF]
         elif cmd == 0xF32D:
             self.frame = word(self.status)
         elif cmd == 0x3041:
             self.status &= 0x7FFF
         elif cmd == 0x30A2:
             self.on_reset()
+
+    def draws(self):
+        left = self.shot_at + self.shot_s - self.now
+        return ([("measuring", self.ua("measuring"), left)] if left > 0 else []) + [("idle", self.ua("idle"), None)]
 
     def i2c_read_nack(self) -> bool:   # measuring: the part does not acknowledge its read address
         return self.strict and self.now < self.ready_at

@@ -966,3 +966,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The start of ESP-IDF runs 0.4 s on the ESP32, 0.26 s on the S3 and 0.08 to 0.14 s on the C3 at QEMU's 30 million instructions a second, each time a deep sleep ends: in an app that
   sleeps deeply, this is most of its running time, and a real chip is several times faster there.
 - `NO_SLEEP` as a macro breaks the ESP32 ROM header rtc.h, which has an enum value of that name.
+
+## Current and battery (2026-12-26, 28/02)
+- The BME280's data sheet has the whole formula (section 9.5: 205 uA in the first millisecond, then each measurement's own current); with the BMP280's numbers it gives that part's Table 12
+  within 1 %, which is a check nobody typed.
+- `on` and `off` as YAML keys are true and false: quote them in a model's `current:`.
+- A run of a few cycles is off by a part of a cycle: `from` in the middle of a sleep and a length of whole cycles keep the ends out of the average.
+- A wait of the ESP32 family ends at the next tick (10 ms with the default FreeRTOS): 30 ms of waiting in two pieces were 48.

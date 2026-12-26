@@ -1,0 +1,15 @@
+# Phase 28/02: every 2 s a measurement, 50 ms of work and 1.9 s of light sleep, a display lit during the work. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-battery
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: sensor, model: bme280, bus: i2c0, address: 0x76}
+    - {name: display, model: ssd1306, bus: i2c0, address: 0x3C}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 21s
+battery: {mah: 2400, days: 50, average_ma: {min: 1.44, max: 1.89}, from: 1s}
+steps:
+  - expect: {uart: 'BATTERY measured', within: 2s}
+  - at: 21s
+    expect: {uart: 'BATTERY measured', within: 0s, new: false}

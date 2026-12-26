@@ -67,6 +67,8 @@ class Bme280(RegisterDevice):
     status bit 3 (measuring) is set and a forced-mode result appears only when it ends."""
     chip_id = None   # set to answer another id (negative tests); None keeps the YAML reset value
     DATA_LEN = 8
+    STANDBY_MS = (0.5, 62.5, 125, 250, 500, 1000, 10, 20)   # t_sb, table 27
+    conv_at = 0.0
 
     def on_reset(self):
         cal = struct.pack("<HhhHhhhhhhhh", T[0], T[1], T[2], *P) + bytes([0x00, H1])
@@ -88,6 +90,21 @@ class Bme280(RegisterDevice):
         t, p = OSRS[ctrl_meas >> 5 & 7], OSRS[ctrl_meas >> 2 & 7]
         h = OSRS[self.regs[self.reg_addr["ctrl_hum"]] & 7] if "ctrl_hum" in self.reg_addr else 0
         return (1.25 + 2.3 * t + (2.3 * p + 0.575 if p else 0) + (2.3 * h + 0.575 if h else 0)) / 1000
+
+    def draws(self):
+        """Data sheet 9.1 and 9.5: 1 ms to start, 2 ms a sample, half a millisecond more for pressure and humidity (typical times)."""
+        ctrl = self.regs[self.reg_addr["ctrl_meas"]]
+        t, p = OSRS[ctrl >> 5 & 7], OSRS[ctrl >> 2 & 7]
+        h = OSRS[self.regs[self.reg_addr["ctrl_hum"]] & 7] if "ctrl_hum" in self.reg_addr else 0
+        ms = [(1.0, "start"), (2.0 * t, "temperature"), (2.0 * p + 0.5 if p else 0.0, "pressure"), (2.0 * h + 0.5 if h else 0.0, "humidity")]
+        ms = [x for x in ms if x[0]]
+        lasts = sum(x[0] for x in ms) / 1000
+        ua = sum(x[0] * self.ua(x[1]) for x in ms) / 1000 / lasts
+        if ctrl & 3 == 3:
+            wait = self.STANDBY_MS[self.regs[self.reg_addr["config"]] >> 5] / 1000
+            return [("normal mode", (ua * lasts + self.ua("standby") * wait) / (lasts + wait), None)]
+        left = self.conv_at + lasts - self.now if self.forced else 0.0
+        return ([("measuring", ua, left)] if left > 0 else []) + [("sleep", self.ua("sleep"), None)]
 
     def _settle(self):
         a = self.reg_addr["data"]
@@ -113,7 +130,7 @@ class Bme280(RegisterDevice):
 
     def on_write(self, addr, value):
         if addr == self.reg_addr["ctrl_meas"] and value & 0x03:   # a conversion starts now
-            self.conv_end = self.now + self.t_measure_s(value)
+            self.conv_at, self.conv_end = self.now, self.now + self.t_measure_s(value)
             self.forced = (value & 0x03) in (0x01, 0x02)
         if addr == self.reg_addr["reset"] and value == 0xB6:
             self.reset()
@@ -154,6 +171,7 @@ class Bme280(RegisterDevice):
 class Bmp280(Bme280):
     """BMP280: the BME280 without humidity (no calib26, ctrl_hum or humidity bytes; BST-BMP280-DS001)."""
     DATA_LEN = 6
+    STANDBY_MS = (0.5, 62.5, 125, 250, 500, 1000, 2000, 4000)   # t_sb, table 11
 
     def on_reset(self):
         cal = struct.pack("<HhhHhhhhhhhh", T[0], T[1], T[2], *P) + bytes([0x00, 0x00])

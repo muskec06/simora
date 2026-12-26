@@ -13,6 +13,8 @@ from . import __version__
 from .check import FORMAT, check
 from .flashfill import FlashFill
 from .flashwear import FlashWear, life_text
+from .battery import Battery
+from .battery import judge as judge_battery
 from .powertime import PowerTime, judge as judge_power
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
@@ -64,6 +66,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.flash = FlashWear(self.board)
         self.power = PowerTime()
+        want = self.sc.get("battery")
+        self.battery = Battery(want, self.board, seconds(want.get("from", 0))) if want else None
         self.fill = FlashFill(self.board, self.sc.get("flash_store")) if self.sc.get("flash_years") else None   # pictures of the flash cost time
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
@@ -179,6 +183,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         if getattr(self, "cpu_setup", None) is None:   # engine CPU spent before the first slice: start-up
             from .engines.cpu import tree_cpu_s
             self.cpu_setup = tree_cpu_s(self.engine.proc.pid)
+            if self.battery:
+                self.battery.attach(self.models)
         while dt > 1e-9:
             d = min(QUANTUM, dt)
             if plans := [at - self.vt for part, line, _ in self.wired if (at := self.models[part].next_change(line))]:
@@ -200,6 +206,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 self.fill.sample(self.vt, self.engine.flash_bytes(self.out))
             self._read_pins()
             self._drive_lines()
+            if self.battery:
+                self.battery.slice(self.power, self.engine, self.models, self.vt)
             if "gps" in self.services:
                 self.services["gps"].tick(self.vt)
             if "modem" in self.services:
@@ -490,6 +498,11 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
             report["power_time"] = pt
         if (want := r.sc.get("power_time")) and (why := judge_power(want, pt, r.vt)):
             report.update(result="fail", power_wrong=why)
+        if r.battery:
+            if e := r.battery.report(r.power, r.engine, r.models, r.vt):
+                report["battery"] = e
+            if why := judge_battery(r.battery.want, e) if e else "the engine did not tell how long the chip slept, or the run ended before `from`":
+                report.update(result="fail", battery_wrong=why)
     except (EngineError, ValueError, KeyError) as ex:
         report.update(error=str(ex))
     finally:

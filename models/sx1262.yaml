@@ -6,6 +6,16 @@ fidelity:
   modelled: "SPI commands and status, LoRa modulation and packet parameters, data buffer, registers, TX, RX (single, timeout, continuous), CAD, IRQ flags and DIO1, sleep with and without retention, TCXO on DIO3"
   timing: "strict: BUSY for the switching times of table 8-2, calibration and TCXO delay (a command sent while BUSY is high is lost and counted); time on air by the formula of 6.1.4"
   not_modelled: ["(G)FSK", "RX duty cycle, continuous wave and endless preamble", "range, noise, fading and collisions: a packet with the right settings arrives", "DIO2 and DIO3 as interrupts", "NRESET pin", "current"]
+current:   # typical, uA, 3.3 V, 868/915 MHz
+  source: "Semtech DS.SX1261-2 Rev 1.2"
+  sleep: [0.6, "Table 3-5, p. 16, configuration retained"]
+  standby: [600, "Table 3-5, p. 16, STDBY_RC"]
+  standby (XOSC): [800, "Table 3-5, p. 16"]
+  FS: [3550, "Table 3-5, p. 16, LDO"]
+  RX: [8800, "Table 3-5, p. 16, LoRa 125 kHz, LDO"]
+  # SX1262 (its high power PA): the PA settings paDutyCycle, hpMax -> dBm -> uA; an output between two lines takes the next higher one
+  TX high: [{"4,7": {14: 90000, 17: 95000, 20: 102000, 22: 118000}, "3,5": {20: 84000}, "2,3": {17: 58000}, "2,2": {14: 45000}}, "Table 3-6, p. 17"]
+  TX low: [{"4,0": {10: 18000, 14: 25500}}, "Table 3-6, p. 17, SX1261"]
 bus:
   spi: {mode: 0, max_hz: 16000000, lines: [busy, dio1]}   # lines: always wired, the driver needs them
 inputs:

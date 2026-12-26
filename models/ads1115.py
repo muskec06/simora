@@ -47,6 +47,12 @@ class Ads1115(RegisterDevice):
         raw = round(mv / FS_MV[cfg >> 9 & 7] * 32768)
         return max(-32768, min(32767, raw)) & 0xFFFF
 
+    def draws(self):
+        on, left = ("converting", self.ua("converting")), self.ready_at - self.now
+        if not self.r[1] & 0x0100:   # continuous mode
+            return [(*on, None)]
+        return ([(*on, left)] if left > 0 else []) + [("power-down", self.ua("power-down"), None)]
+
     def on_input(self, name, value):
         pass
 

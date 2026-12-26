@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-28/02-current-and-battery](steps/phase-28/02-current-and-battery.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-28/03](steps/phase-28/03-battery-in-the-workbench.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-26-phase-27-phase-end.md
 
 ## Phases
@@ -45,7 +45,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-time-asleep](steps/phase-28/01-time-asleep.md) | done | 3c439bf |
-| [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | pending |  |
+| [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | done | HASH |
 | [03-battery-in-the-workbench](steps/phase-28/03-battery-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-28/04-gate.md) | pending |  |
 
@@ -85,6 +85,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-28/02 — done (HASH)
+- simora/battery.py `Battery.report(...)` → report `battery`: `average_ma`, `days`, `shares` (largest first), `not_known`, `source`. Scenario key
+  `battery: {mah: 2400, days: 200, average_ma: {min, max}, from: 1s, mhz: 80}`; a failure names what costs most. An estimate from data sheets, never a measurement.
+- simora/chipdata/currents.yaml: 14 chips, table and page beside each number. Parts: `current:` in models/*.yaml and `draws()` in ten models; `RegisterDevice.now` adds up what they draw.
+- spikes/battery: four rhythms within 5 % of the formula; twins: no sleep, no deep sleep, sensor in normal mode, display left on.
+- Next step will use: `Battery(want, board, since)`, `.attach(models)`, `.slice(...)` after each slice, `.report(...)` at any time.
+- Run: `bash scripts/scenarios.sh battery`
+- Open: parts without a number (AHT20, SCD4x, TFTs, W5500, ...) say "not known".
+
 ### phase-28/01 — done (3c439bf)
 - simora/powertime.py `PowerTime.summary(engine, vt)`: seconds of `run`, `idle`, `light`, `deep` (and `radio` on QEMU with a network), in the report as `power_time`; scenario key
   `power_time: {light: {min: 24, max: 26}}` in percent of the run. Survives a power cut and a snapshot. esp-emulator does not tell it: refused by the check.
@@ -101,9 +110,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: the sleep models of the engines (docs/lessons.md, grep "sleep"); nothing measures the time asleep yet.
 - Run: `HINTS="nucleo_f411re" python3 checks/web_page.py --chrome /opt/pw-browsers/chromium hints`
 - Decision: T-045, phase 28.
-
-### phase-27/03 — done (039a3e3)
-- QEMU patch 0027: with a network an idle chip keeps the host's pace. ESP32 0.46, S3 0.58, C3 0.76 of real time before, 1.00 now (http_client in a session; docs/lessons.md,
-  "The pace of an app with a network"). Two causes: late waits added up; a lost wake-up with two cores. Draft for QEMU: docs/upstream/qemu-icount-lost-idle-wait.md.
-- checks/net_pace.py `pace(spec, out, realtime, slow_s)`: session, unpaced (the chip must not outrun the host) and a twin; runs in the full run's `page` job.
-- Run: `python3 checks/net_pace.py --boards esp32c3`

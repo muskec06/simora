@@ -43,6 +43,10 @@ class Ina219(RegisterDevice):
     def _bus(self) -> int:
         return (round(self.current_inputs()["bus_v"] / 0.004) << 3 & 0xFFF8) | 0x2
 
+    def draws(self):
+        state = "on" if self.r[0] & 7 else "power-down"
+        return [(state, self.ua(state), None)]
+
     def _converted(self) -> bool:
         c = self.r[0]
         t = (ADC_US.get(c >> 7 & 0xF, 532) + ADC_US.get(c >> 3 & 0xF, 532)) / 1e6

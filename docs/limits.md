@@ -37,6 +37,12 @@ result looks wrong; not at session start.
 - Time awake and asleep (`power_time` in the report, scenario key `power_time`; simora/powertime.py): QEMU and Renode; esp-emulator does not tell it. `run` is executed instructions at the
   speeds above, so on the ESP32 family it is an upper bound, up to 8 times the chip's. `radio` is the time an ESP32, S3 or C3 had its network switched on (the Ethernet card that stands for
   Wi-Fi); Bluetooth is not seen, nor that a real radio sleeps between beacons. The RTC wake-up of the STM32F4, F7, L4 and H7 comes 2.3 % early (Renode's RTC counts at 32768 Hz, their LSI at 32000).
+- Average current and battery life (`battery` in the report, scenario key `battery`; simora/battery.py): an estimate from data sheets, no measurement, and never compared with one. The seconds of
+  `power_time` times the typical current of each state at 25 C (simora/chipdata/currents.yaml, table and page beside each number), peripheral clocks off, at one clock for the whole run; the
+  ESP32's own data sheet gives a range for a running CPU: its upper end is taken, for an idle one its lower end. On the ESP32 family code runs longer than on the chip, so the estimate is too high
+  there. The radio counts as receiving while the network is on; sending takes three times as much and is not seen. Parts with currents: bme280, bmp280, sht3x, sht4x, ina219, ina226, ads1115,
+  lis3dh, ssd1306 (no pre-charge, an ideal charge pump: a floor), sx1262 (LDO only); others appear under `not_known` and count as nothing. Not in it: regulator, flash chip, LEDs and leakage of
+  the board, pull-ups, peaks, voltage drop, ageing and temperature of the battery. No i.MX RT, C5 or C6; waiting with the crystal on is not known for the nRF52840.
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

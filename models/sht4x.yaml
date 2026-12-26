@@ -5,6 +5,10 @@ fidelity:
   modelled: "measure, serial and reset commands, CRC-8, measurement duration (strict: an early read is NACKed at its address, as the part does)"
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["heater effect"]
+current:   # typical, uA
+  source: "Sensirion SHT4x data sheet version 1"
+  idle: [0.08, "Table 3, p. 7"]
+  measuring: [350, "Table 3, p. 7, no heater; typical durations from Table 4, p. 8"]
 bus:
   i2c: {max_hz: 1000000, addresses: [0x44, 0x45, 0x46]}
 inputs:

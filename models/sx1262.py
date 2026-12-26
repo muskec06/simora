@@ -121,6 +121,16 @@ class Sx1262(RegisterDevice):
             self.busy_until = 0.0
             self.set_line("busy", 0)
 
+    def draws(self):
+        """A packet's end is known; what comes after it is the fallback mode. The regulator is the LDO: SetRegulatorMode is not modelled."""
+        rest = (NAMES[self.fallback], self.ua(NAMES[self.fallback]), None) if self.fallback in NAMES else ("standby", self.ua("standby"), None)
+        if self.mode != TX:
+            return [(NAMES[self.mode], self.ua(NAMES[self.mode]), None)]
+        duty, high, device = self.pa[:3]
+        table = self.ua("TX low" if device else "TX high").get(f"{duty},{high}", {})
+        ua = next((v for dbm, v in sorted(table.items()) if dbm >= self.power), None)
+        return [("TX", ua, max(self.ends[0] - self.now, 0.0) if self.ends else None)] + ([rest] if self.ends else [])
+
     def tick(self):
         self.update()
 

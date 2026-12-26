@@ -37,6 +37,27 @@
     "timeout": {
       "$ref": "#/$defs/duration"
     },
+    "battery": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Estimates the average current and the battery's life from the data sheets' typical currents of the chip's states and the parts' (simora/battery.py; no measurement, docs/limits.md); the run fails when the life is shorter than days or the average outside average_ma. The report's battery names every share",
+      "anyOf": [{"required": ["mah", "days"]}, {"required": ["average_ma"]}],
+      "properties": {
+        "mah": {"type": "number", "exclusiveMinimum": 0, "description": "Capacity of the battery"},
+        "days": {"type": "number", "exclusiveMinimum": 0, "description": "It must last at least this long"},
+        "average_ma": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": {"type": "number", "minimum": 0},
+            "max": {"type": "number", "minimum": 0}
+          }
+        },
+        "from": {"$ref": "#/$defs/duration", "description": "The estimate begins here, after the start of the firmware"},
+        "mhz": {"type": "number", "exclusiveMinimum": 0, "description": "The chip's clock, when it is not the board's systick_hz or the one its framework sets"}
+      }
+    },
     "power_time": {
       "type": "object",
       "additionalProperties": false,

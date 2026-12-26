@@ -76,7 +76,8 @@ class RegisterDevice:
         self.spi_increment_bit = spi.get("increment_bit")   # None: always auto-increment
         self.inputs = {}
         self.signals = {}        # input name -> (Signal, when it was set, its noise's salt): inputs that change by themselves
-        self.now = 0.0           # virtual seconds, set by the runner before every slice
+        self.used = None         # state -> uA*s drawn so far (None: its current is not known); None: nobody asks (simora/battery.py)
+        self._now = 0.0          # virtual seconds, set by the runner before every slice
         self.lines = {}          # output line name -> level (interrupt / data-ready pins), see spec "lines"
         self._line_sent = {}
         self.lines_late = False              # True: the engine cannot show a line in the instant a bus write changes it (esp-emu)
@@ -88,6 +89,33 @@ class RegisterDevice:
         self.i2c_max_hz = float(((self.spec.get("bus") or {}).get("i2c") or {}).get("max_hz", 0))   # the same for I2C
         self.spi_max_hz = float((spi or {}).get("max_hz", 0))   # the fastest SPI clock of the data sheet; 0: not given
         self.reset()
+
+    @property
+    def now(self) -> float:
+        return self._now
+
+    @now.setter
+    def now(self, t: float):
+        if self.used is not None and t > self._now:
+            self._spend(t - self._now)
+        self._now = t
+
+    # --- current (phase 28/02) ---
+    def ua(self, state: str) -> float:
+        """The typical current of the data sheet, `current:` in the model's YAML ([uA, where it stands])."""
+        return self.spec["current"][state][0]
+
+    def draws(self) -> list:
+        """What the part draws from now on when nothing talks to it: [(state, uA, seconds it lasts), ..., (state, uA, None)]. uA None: not known."""
+        return [("", None, None)]
+
+    def _spend(self, dt: float):
+        for state, ua, lasts in self.draws():
+            d = dt if lasts is None else min(dt, lasts)
+            self.used[state] = None if ua is None else (self.used.get(state) or 0.0) + ua * d
+            dt -= d
+            if dt <= 0:
+                break
 
     # --- hooks for behaviour classes ---
     def on_reset(self):

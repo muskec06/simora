@@ -1,0 +1,16 @@
+# Phase 28/02: must fail: it waits where it could go to STANDBY: the chip idles. Build first: pio run -e nucleo_l476rg_nosleep
+board:
+  name: nucleo_l476rg_deep-battery
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  parts:
+    - {name: sensor, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/nucleo_l476rg_nosleep/firmware.elf
+timeout: 21s
+battery: {mah: 2400, days: 200, from: 1s}
+steps:
+  - expect: {uart: 'BATTERY measured', within: 2s}
+  - at: 21s
+    expect: {uart: 'BATTERY measured', within: 0s, new: false}

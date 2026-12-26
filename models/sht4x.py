@@ -19,6 +19,7 @@ from simora.model import RegisterDevice  # noqa: E402
 MEASURE = {0xFD, 0xF6, 0xE0, 0x39, 0x32, 0x2F, 0x1E, 0x24, 0x15}
 DURATION_S = {0xFD: 0.0083, 0xF6: 0.0045, 0xE0: 0.0016, 0x39: 1.1, 0x2F: 1.1, 0x1E: 1.1, 0x32: 0.11, 0x24: 0.11,
               0x15: 0.11}
+TYPICAL_S = {0xFD: 0.0069, 0xF6: 0.0037, 0xE0: 0.0013}   # table 4
 SERIAL = 0x0A1B2C3D
 
 
@@ -37,6 +38,7 @@ def word(v: int) -> bytes:
 
 
 class Sht4x(RegisterDevice):
+    shot_at = shot_s = 0.0
     DEFAULTS = {"temperature_c": 25.0, "humidity_pct": 50.0}
 
     def on_reset(self):
@@ -56,10 +58,16 @@ class Sht4x(RegisterDevice):
             sh = min(65535, max(0, round((h + 6.0) * 65535 / 125.0)))
             self.old, self.frame = self.frame, word(st) + word(sh)
             self.ready_at = self.now + DURATION_S[cmd]
+            self.shot_at, self.shot_s = self.now, TYPICAL_S.get(cmd, DURATION_S[cmd])
         elif cmd == 0x89:
             self.frame = word(SERIAL >> 16) + word(SERIAL & 0xFFFF)
         elif cmd == 0x94:
             self.on_reset()
+
+    def draws(self):
+        left = self.shot_at + self.shot_s - self.now
+        shot = [("heating", None, left) if self.shot_s > 0.05 else ("measuring", self.ua("measuring"), left)] if left > 0 else []
+        return shot + [("idle", self.ua("idle"), None)]
 
     def i2c_read_nack(self) -> bool:   # measuring: the part does not acknowledge its read address
         return self.strict and self.now < self.ready_at

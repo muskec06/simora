@@ -189,6 +189,11 @@ def main(argv=None) -> int:
             print(f"          hint: {s['hint']}")
     if report.get("power_wrong"):
         print(f"power: {report['power_wrong']}")
+    if b := report.get("battery"):
+        print(f"current: {b['average_ma']:g} mA on average, estimated from data sheets" + (f"; the battery lasts {b['days']:g} days" if "days" in b else ""))
+        print("  " + ", ".join(f"{s['what']} {s['ma']:g} mA ({s['percent']:g} %)" for s in b["shares"][:5]) + (f"; not known: {', '.join(b['not_known'])}" if "not_known" in b else ""))
+    if report.get("battery_wrong"):
+        print(f"battery: {report['battery_wrong']}")
     if report.get("flash_life"):
         print(f"flash: {report['flash_life']}")
     pf = report.get("proof") or {}

@@ -1,0 +1,108 @@
+# Typical supply current of a chip's states, from its data sheet (phase 28/02). Never write a number here without its table and page; a state whose
+# current the data sheet does not give is left out and counts as "not known".
+#   run_idle: [MHz, run mA, idle mA] a line for each clock of the table; the estimate takes the next faster line, never one between
+#   mhz: the clock Verino or the vendor's framework sets, when neither the board's systick_hz nor the scenario says it
+#   light, deep: mA; radio: mA with the receiver on (the whole chip, CPU idle); each with where it stands
+# STM32: 25 C, code from flash with the accelerator or cache on, all peripheral clocks off: a chip with units switched on takes more.
+esp32:
+  source: ESP32 Series Datasheet v5.3
+  mhz: 160
+  run_idle: [[80, 31, 20], [160, 44, 27], [240, 68, 30]]
+  run_idle_where: "Table 4-2, p. 30, modem-sleep, dual-core: a range; its upper end stands for running, its lower end for idle"
+  light: [0.8, "Table 4-2, p. 30"]
+  deep: [0.010, "Table 4-2, p. 30, RTC timer and RTC memory"]
+  radio: [100, "Table 5-4, p. 52, receive 802.11b/g/n, upper end of 95 to 100"]
+esp32s3:
+  source: ESP32-S3 Series Datasheet v2.2
+  mhz: 160
+  run_idle: [[40, 16.2, 13.2], [80, 28.4, 22.0], [160, 39.9, 27.6], [240, 51.2, 32.9]]
+  run_idle_where: "Table 5-9, p. 67, modem-sleep, peripheral clocks off: one core running 32-bit data access; WAITI"
+  light: [0.240, "Table 5-10, p. 68"]
+  deep: [0.007, "Table 5-10, p. 68, RTC memory on, RTC peripherals off"]
+  radio: [88, "Table 5-7, p. 66, RX 802.11b/g/n HT20"]
+esp32c3:
+  source: ESP32-C3 Series Datasheet v2.5
+  mhz: 160
+  run_idle: [[80, 17, 13], [160, 23, 16]]
+  run_idle_where: "Table 5-8, p. 58, modem-sleep, peripheral clocks off"
+  light: [0.130, "Table 5-9, p. 58"]
+  deep: [0.005, "Table 5-9, p. 58, RTC timer and RTC memory"]
+  radio: [84, "Table 5-7, p. 57, RX 802.11b/g/n HT20"]
+stm32f401:
+  source: ST DS9716 Rev 11
+  mhz: 84
+  run_idle: [[20, 4.0, 2.6], [30, 4.8, 2.6], [40, 5.8, 2.9], [60, 7.9, 3.6], [84, 11.8, 5.2]]
+  run_idle_where: "Table 23, p. 66 and Table 26, p. 67"
+  light: [0.042, "Table 28, p. 68, Stop, low-power regulator, flash in Stop mode"]
+  deep: [0.0028, "Table 30, p. 69, Standby, LSE and RTC on"]
+stm32f411:
+  source: ST DS10314 Rev 8
+  mhz: 100
+  run_idle: [[1, 0.7, 0.3], [16, 1.9, 0.4], [20, 2.9, 1.1], [50, 5.4, 1.6], [64, 6.7, 1.9], [84, 9.7, 2.5], [100, 11.6, 3.0]]
+  run_idle_where: "Table 23, p. 72 and Table 26, p. 75 (3.6 V)"
+  light: [0.0431, "Table 28, p. 76, Stop, low-power regulator, flash in Stop mode"]
+  deep: [0.0028, "Table 30, p. 76, Standby, LSE and RTC on"]
+stm32f446:
+  source: ST DS10693 Rev 11
+  mhz: 180
+  run_idle: [[25, 5, 4.23], [30, 6, 4.43], [60, 10, 5.28], [90, 14, 6.39], [120, 18, 7.35], [144, 24, 8.90], [150, 26, 9.53], [168, 29, 10.20], [180, 32, 11.36]]
+  run_idle_where: "Table 23, p. 82 and Table 26, p. 86, flash on"
+  light: [0.15, "Table 27, p. 88, Stop, low-power regulator, flash in Stop mode"]
+  deep: [0.00333, "Table 28, p. 89, Standby, RTC and LSE on, backup SRAM off, 3.3 V"]
+stm32f767:
+  source: ST DS11532 Rev 9
+  mhz: 216
+  run_idle: [[25, 11, 4], [60, 23, 6], [144, 52, 10], [168, 67, 13], [180, 76, 14], [200, 86, 17], [216, 92, 18]]
+  run_idle_where: "Table 25, p. 116 and Table 33, p. 123"
+  light: [0.42, "Table 35, p. 124, Stop, main regulator in low-power mode, flash in Stop mode"]
+  deep: [0.0035, "Table 36, p. 125, Standby, RTC and LSE on, backup SRAM off, 3.3 V"]
+stm32f103:
+  source: ST DS5319 Rev 20
+  mhz: 72
+  run_idle: [[8, 4.6, 1.2], [16, 7.4, 1.8], [24, 10.1, 2.3], [36, 14.8, 3.1], [48, 18.6, 3.9], [72, 27, 5.5]]
+  run_idle_where: "Table 17, p. 47 and Table 18, p. 48, external clock"
+  light: [0.014, "Table 16, p. 44, Stop, low-power regulator, 3.3 V"]
+  deep: [0.0032, "Table 16, p. 44, Standby, LSI on, 3.3 V"]
+stm32g071:
+  source: ST DS12232 Rev 5
+  mhz: 64
+  run_idle: [[16, 1.8, 0.5], [24, 2.8, 0.8], [32, 3.5, 1.0], [48, 5.0, 1.4], [56, 5.5, 1.6], [64, 6.3, 1.8]]
+  run_idle_where: "Table 25, p. 60 and Table 27, p. 63, range 1"
+  light: [0.0073, "Table 29, p. 64, Stop 1, flash powered, 3 V"]
+  deep: [0.00066, "Table 30, p. 64, Standby, RTC on LSI, 3 V"]
+stm32g474:
+  source: ST DS12288 Rev 6
+  mhz: 170
+  run_idle: [[16, 2.80, 0.83], [24, 4.10, 1.10], [32, 5.40, 1.40], [48, 7.90, 1.90], [64, 10.50, 2.60], [72, 12.00, 2.85], [80, 13.00, 3.15], [120, 19.50, 4.50],
+             [150, 24.50, 5.50], [170, 29.50, 6.60]]
+  run_idle_where: "Table 21, p. 89 and Table 28, p. 100, range 1"
+  light: [0.0815, "Table 30, p. 102, Stop 1, RTC on LSI, 3 V"]
+  deep: [0.000885, "Table 32, p. 104, Standby, RTC on LSI, 3 V"]
+stm32l476:
+  source: ST DS10198 Rev 11
+  mhz: 80
+  run_idle: [[16, 2.19, 0.71], [24, 3.21, 1.01], [32, 4.24, 1.30], [48, 6.28, 1.88], [64, 8.25, 2.41], [72, 9.24, 2.69], [80, 10.2, 2.96]]
+  run_idle_where: "Table 27, p. 120 and Table 42, p. 131, range 1"
+  light: [0.00712, "Table 46, p. 135, Stop 1, RTC on LSI, LCD off, 3 V"]
+  deep: [0.000572, "Table 48, p. 137, Standby, RTC on LSI, 3 V"]
+stm32c071:
+  source: ST DS14693 Rev 2
+  mhz: 48
+  run_idle: [[8, 0.800, 0.200], [16, 1.50, 0.315], [24, 2.20, 0.425], [32, 2.50, 0.540], [48, 3.70, 0.770]]
+  run_idle_where: "Table 28, p. 56 and Table 31, p. 61"
+  light: [0.086, "Table 32, p. 63, Stop, RTC on, 3 V"]
+  deep: [0.00735, "Table 33, p. 64, Standby, clocks off, 3 V"]
+stm32h743:
+  source: ST DS12110 Rev 11 (rev Y silicon)
+  mhz: 400
+  run_idle: [[200, 36, 17.0], [300, 55, 24.5], [400, 105, 31.0]]
+  run_idle_where: "Table 21, p. 111, cache on and Table 25, p. 112"
+  light: [3.15, "Table 26, p. 113, Stop of all three domains, SVOS3, flash on"]
+  deep: [0.00412, "Table 27, p. 113, Standby, RTC and LSE on, backup SRAM off, 3.3 V"]
+nrf52840:
+  source: Nordic nRF52840 Product Specification v1.1
+  mhz: 64
+  run_idle: [[64, 6.3, null]]
+  run_idle_where: "ICPU1, p. 58, CoreMark from flash, HFXO, LDO; no value for waiting with the crystal on"
+  light: [0.00316, "ION_RAMON_RTC, p. 56, System ON, 256 kB RAM kept, RTC"]
+  deep: [0.00040, "IOFF_RAMOFF_RESET, p. 56, System OFF"]
