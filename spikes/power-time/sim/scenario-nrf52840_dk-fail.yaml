@@ -1,0 +1,14 @@
+# Twin: the same app waits where it could sleep. Build first: pio run -e nrf52840_dk_nosleep
+board:
+  name: nrf52840_dk-power-time
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk_nosleep/firmware.elf
+timeout: 8s
+power_time: {run: {min: 12, max: 13.5}, idle: {min: 35, max: 39}, light: {min: 49, max: 51}, deep: {max: 0}}
+steps:
+  - expect: {uart: 'POWER rhythm done', within: 6s}
+  - expect: {uart: 'POWER back', within: 3s}
+  - at: 8s
+    expect: {uart: 'POWER back', within: 0s, new: false}

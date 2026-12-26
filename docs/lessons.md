@@ -958,3 +958,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Two causes in QEMU's `-icount sleep=on` (patch 0027): each idle wait ended a little late and nothing made up for it; and with two cores the timer of the wait was
   sometimes gone (the kick between the cores), so that the chip stood still for the 0.5 s after which the user network wakes QEMU. Now 1.000 on all three.
 - A slice that takes long without processor time is a lost wake-up: `gdb -p <qemu> -batch -ex "thread apply all bt"` during it shows what the main loop waits for (its timeout).
+
+## Time awake and asleep (2026-12-26, 28/01)
+- Renode's WFI hooks see a clock that moves in steps: a CPU that SysTick wakes each millisecond seemed to run 4 to 6 % of the time (STM32F411). `ExecutedInstructions / MIPS` gives
+  the truth (17 000 instructions a second, 0.02 %); it starts from 0 at a reset, so PowerTime.cs adds up. The hooks are good for STOP, whose length is far above a step.
+- QEMU with `-icount`: executed instructions are the running time, the jumps of the clock the waiting. The RTC models let the CPUs spin during sleep, so those instructions are left out.
+- The start of ESP-IDF runs 0.4 s on the ESP32, 0.26 s on the S3 and 0.08 to 0.14 s on the C3 at QEMU's 30 million instructions a second, each time a deep sleep ends: in an app that
+  sleeps deeply, this is most of its running time, and a real chip is several times faster there.
+- `NO_SLEEP` as a macro breaks the ESP32 ROM header rtc.h, which has an enum value of that name.

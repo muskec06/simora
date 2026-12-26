@@ -1,0 +1,212 @@
+Simora: how long the chip ran, slept and had its network on, for the battery estimate (hw/misc/simora_clock.c, command POWER).
+- Running is the executed instructions (-icount), light and deep sleep what the RTC models say (they spin meanwhile, which is not counted as running).
+- The Ethernet card stands for the chip's Wi-Fi: on while its receiver or transmitter is, and the chip does not sleep.
+
+--- a/hw/misc/simora_clock.c
++++ b/hw/misc/simora_clock.c
+@@ -4,6 +4,8 @@
+  * Start QEMU paused (-S) with -chardev socket,id=simora-clock,...,nodelay=on. One line per request:
+  *   "RUN <ns>" -> starts the VM and pauses it after <ns> of virtual time, then answers "STOPPED <now_ns>"
+  *   "TIME"     -> "TIME <now_ns>"
++ *   "POWER"    -> "POWER <run> <light sleep> <deep sleep> <radio>": ns of virtual time so far; run is -1 without -icount.
++ *                 What is left of the time the CPUs were idle (waiti, wfi)
+  * Virtual time (QEMU_CLOCK_VIRTUAL) only advances while the VM runs; with -icount it is also exact.
+  *
+  * Copyright (c) 2026 Simora contributors
+@@ -16,6 +18,7 @@
+ #include "chardev/char-fe.h"
+ #include "sysemu/runstate.h"
+ #include "sysemu/cpus.h"
++#include "sysemu/cpu-timers.h"
+ #include "hw/core/cpu.h"
+ #include "hw/misc/simora_clock.h"
+ #include "exec/gdbstub.h"
+@@ -50,6 +53,36 @@
+     qemu_chr_fe_write_all(&tz_be, (const uint8_t *)buf, n);
+ }
+ 
++/* With -icount virtual time is the executed instructions plus the jumps over idle time, so the first part is the time a CPU ran.
++ * The models' chips spin while they sleep (esp32_rtc_cntl.c): what is executed there counts as sleep. */
++static int64_t tz_power[3], tz_power_since, tz_power_icount, tz_radio_ns, tz_radio_since;
++static int tz_power_state;
++static bool tz_radio;
++
++static void tz_power_sum(void)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    int64_t ran = icount_enabled() ? icount_to_ns(icount_get_raw()) : 0;
++    tz_power[tz_power_state] += tz_power_state == SIMORA_AWAKE ? ran - tz_power_icount : now - tz_power_since;
++    if (tz_radio && tz_power_state == SIMORA_AWAKE) {
++        tz_radio_ns += now - tz_radio_since;
++    }
++    tz_power_since = tz_radio_since = now;
++    tz_power_icount = ran;
++}
++
++void simora_power_sleep(int state)
++{
++    tz_power_sum();
++    tz_power_state = state;
++}
++
++void simora_power_radio(bool on)
++{
++    tz_power_sum();
++    tz_radio = on;
++}
++
+ static bool tz_pending;
+ 
+ /* The timer runs in a vCPU thread (busy CPU with -icount) or in the main loop (idle CPU: -icount warps
+@@ -108,6 +141,12 @@
+ 
+     } else if (strcmp(line, "TIME") == 0) {
+         tz_reply("TIME %" PRId64 "\n", now);
++    } else if (strcmp(line, "POWER") == 0) {
++        char buf[120];
++        tz_power_sum();
++        int n = snprintf(buf, sizeof(buf), "POWER %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 "\n", icount_enabled() ? tz_power[0] : -1,
++                         tz_power[1], tz_power[2], tz_radio_ns);
++        qemu_chr_fe_write_all(&tz_be, (const uint8_t *)buf, n);
+     } else {
+         tz_reply("ERR %" PRId64 "\n", 0);
+     }
+--- a/include/hw/misc/simora_clock.h
++++ b/include/hw/misc/simora_clock.h
+@@ -5,4 +5,8 @@
+ #include "exec/memory.h"
+ void simora_clock_init(Chardev *chr);
+ void simora_ram_fill(MemoryRegion *ram);
++/* What the chip does, for the battery estimate: the RTC models tell its sleep, the network card its radio's stand-in. */
++enum { SIMORA_AWAKE, SIMORA_LIGHT_SLEEP, SIMORA_DEEP_SLEEP };
++void simora_power_sleep(int state);
++void simora_power_radio(bool on);
+ #endif
+--- a/hw/misc/esp32_rtc_cntl.c
++++ b/hw/misc/esp32_rtc_cntl.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "hw/misc/simora_clock.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qemu/timer.h"
+@@ -112,6 +113,7 @@
+         return;
+     }
+     s->sleeping = false;
++    simora_power_sleep(SIMORA_AWAKE);
+     qemu_set_irq(s->tz_sleep, 0);
+     s->wakeup_state = (s->wakeup_state & ~TZ_WAKE_SOURCES) | (s->wake_cause ? s->wake_cause : TZ_WAKE_TIMER);
+     s->wake_cause = 0;
+@@ -132,6 +134,7 @@
+     uint32_t ena = (s->wakeup_state >> 11) & TZ_WAKE_SOURCES;
+     s->deep = (s->dig_pwc >> 31) & 1;   /* DG_WRAP_PD_EN: digital core off = deep sleep */
+     s->sleeping = true;
++    simora_power_sleep(s->deep ? SIMORA_DEEP_SLEEP : SIMORA_LIGHT_SLEEP);
+     s->sleep_start_ns = now;
+     qemu_set_irq(s->tz_sleep, 1);
+     s->wake_cause = 0;
+@@ -348,6 +351,7 @@
+     /* Simora: the RTC keeps running through digital and CPU resets (deep sleep included), as on the
+      * chip; only power-on (instance init) starts it at 0. Sleep state ends with any reset. */
+     s->sleeping = false;
++    simora_power_sleep(SIMORA_AWAKE);
+     timer_del(s->wake_timer);
+     esp32_rtc_update_cpu_stall(s);
+ }
+--- a/hw/misc/esp32c3_rtc_cntl.c
++++ b/hw/misc/esp32c3_rtc_cntl.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "hw/misc/simora_clock.h"
+ #include "qemu/log.h"
+ #include "qemu/error-report.h"
+ #include "qapi/error.h"
+@@ -63,6 +64,7 @@
+         return;
+     }
+     s->sleeping = false;
++    simora_power_sleep(SIMORA_AWAKE);
+     esp_timg_tz_sleep(false);
+     if (s->wakeup_cause != TZ_WAKE_GPIO) {
+         s->wakeup_cause = TZ_WAKE_TIMER;
+@@ -117,6 +119,7 @@
+     uint32_t ena = (s->wakeup_state >> 15) & TZ_WAKE_SOURCES;
+     s->deep = (s->dig_pwc >> 31) & 1;
+     s->sleeping = true;
++    simora_power_sleep(s->deep ? SIMORA_DEEP_SLEEP : SIMORA_LIGHT_SLEEP);
+     esp_timg_tz_sleep(true);
+     if (ena & TZ_WAKE_TIMER) {
+         uint64_t target = ((uint64_t)(s->slp_timer1 & 0xffff) << 32) | s->slp_timer0;
+@@ -274,6 +277,7 @@
+     ESP32C3RtcCntlState *s = ESP32C3_RTC_CNTL(obj);
+     s->options0 = 0;
+     s->sleeping = false;
++    simora_power_sleep(SIMORA_AWAKE);
+     s->int_raw = 0;
+     if (s->wake_timer) {
+         timer_del(s->wake_timer);
+--- a/hw/misc/esp32s3_rtc_cntl.c
++++ b/hw/misc/esp32s3_rtc_cntl.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "hw/misc/simora_clock.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qemu/timer.h"
+@@ -110,6 +111,7 @@
+         return;
+     }
+     s->sleeping = false;
++    simora_power_sleep(SIMORA_AWAKE);
+     esp_timg_tz_sleep(false);
+     s->wakeup_cause = s->wake_cause ? s->wake_cause : TZ_WAKE_TIMER;
+     s->wake_cause = 0;
+@@ -127,6 +129,7 @@
+     uint32_t ena = s->wakeup_state >> 15;
+     s->deep = (s->dig_pwc >> 31) & 1;
+     s->sleeping = true;
++    simora_power_sleep(s->deep ? SIMORA_DEEP_SLEEP : SIMORA_LIGHT_SLEEP);
+     s->wake_cause = 0;
+     esp_timg_tz_sleep(true);
+     if (ena & TZ_WAKE_TIMER) {
+@@ -353,6 +356,7 @@
+ 
+     s->time_base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+     s->sleeping = false;
++    simora_power_sleep(SIMORA_AWAKE);
+     s->int_raw = 0;
+     timer_del(s->wake_timer);
+ }
+--- a/hw/net/opencores_eth.c
++++ b/hw/net/opencores_eth.c
+@@ -32,6 +32,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "hw/misc/simora_clock.h"
+ #include "hw/irq.h"
+ #include "hw/net/mii.h"
+ #include "hw/qdev-properties.h"
+@@ -351,6 +352,7 @@
+ 
+     memset(s->regs, 0, sizeof(s->regs));
+     s->regs[MODER] = 0xa000;
++    simora_power_radio(false);
+     s->regs[IPGT] = 0x12;
+     s->regs[IPGR1] = 0xc;
+     s->regs[IPGR2] = 0x12;
+@@ -609,6 +611,7 @@
+     }
+ 
+     s->regs[MODER] = val;
++    simora_power_radio(val & (MODER_RXEN | MODER_TXEN));   /* it stands for the chip's Wi-Fi */
+ 
+     if (set & MODER_RXEN) {
+         s->rx_desc = s->regs[TX_BD_NUM];

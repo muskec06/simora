@@ -82,6 +82,7 @@ SPI_MODE_BITS = {**{f"imxrt:lpspi{n}": (0x40394060 + 0x4000 * (n - 1), 1 << 31, 
                  **{f"nrf:spi{n}": (a + 0x554, 4, 2) for n, a in enumerate((0x40003000, 0x40004000, 0x40023000, 0x4002F000))}}
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 PIN_PARTS = Path(__file__).with_name("PinParts.cs")
+POWER_TIME = Path(__file__).with_name("PowerTime.cs")
 RAM_FILL = Path(__file__).with_name("RamFill.cs")
 I2C_HOLD = Path(__file__).with_name("I2cHold.cs")
 
@@ -569,6 +570,9 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF75AA {round(VREFINT_V / 3.0 * 4095)}")
         elif getattr(self, "family", None) == "c0":   # stm32c0xx_ll_adc.h: VREFINT_CAL at 0x1FFF756A, VDDA = 3.0 V
             self.cmd(f"sysbus WriteWord 0x1FFF756A {round(VREFINT_V / 3.0 * 4095)}")
+        self._include(POWER_TIME)
+        self.cmd('machine LoadPlatformDescriptionFromString "powerTime: Miscellaneous.SimoraPowerTime @ sysbus 0xDFF40000"')
+        self.cmd(f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
         if family in ("f4", "h7"):
             self._include(FLASH_TELL)
             self.cmd('machine LoadPlatformDescriptionFromString "flashTell: Miscellaneous.SimoraFlashTell @ sysbus 0xDFF50000'
@@ -981,6 +985,14 @@ class Renode:
             if self.proc.poll() is not None:
                 raise EngineError(f"Renode exited (code {self.proc.returncode})")
             time.sleep(self.FOLLOW_POLL_S)
+
+    def power_time(self) -> dict | None:
+        """Seconds since this engine started in which the CPU idled, slept (STOP) and was off (STANDBY, System OFF): PowerTime.cs."""
+        m = re.search(r"power (\d+) (\d+) (\d+)", self.cmd("sysbus.powerTime Read"))
+        if not m:
+            return None
+        run, light, deep = int(m[1]) / (self.mips * 1e6), int(m[2]) / 1e6, int(m[3]) / 1e6
+        return {"idle": max(0.0, self.now - run - light - deep), "light": light, "deep": deep}
 
     def setup_faults(self) -> list:
         """What the last bus transfers lacked in the chip's setup (ChipSetup.cs): [("i2c1", "SCL"), ...], one per bus."""

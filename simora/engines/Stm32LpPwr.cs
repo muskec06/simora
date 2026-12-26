@@ -158,6 +158,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             standby = true;
             this.Log(LogLevel.Info, "STANDBY entered");
+            if(machine.TryGetByName("sysbus.powerTime", out IGPIOReceiver power))
+            {
+                power.OnGPIO(0, true);   // PowerTime.cs: the core is off until the reset
+            }
             cpu.IsHalted = true;
             if((sr1 & Wuf1) != 0 || ((cr3 & Ewup1) != 0 && PinActive()))
             {

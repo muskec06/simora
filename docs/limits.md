@@ -34,6 +34,9 @@ result looks wrong; not at session start.
   the ESP32, S3 and C3 (QEMU; `icount: 3` gives 125), 160 on the C6 (esp-emulator), and on Renode the chip's own speed in DMIPS but at most 100 (`mips:` changes it): STM32C0
   45, G0 60, F103 90, nRF52840 80. Delays and peripherals keep their time; code and interrupts are up to 8 times slower than the chip on the ESP32. Do not judge from a run how
   fast a computation is on the chip.
+- Time awake and asleep (`power_time` in the report, scenario key `power_time`; simora/powertime.py): QEMU and Renode; esp-emulator does not tell it. `run` is executed instructions at the
+  speeds above, so on the ESP32 family it is an upper bound, up to 8 times the chip's. `radio` is the time an ESP32, S3 or C3 had its network switched on (the Ethernet card that stands for
+  Wi-Fi); Bluetooth is not seen, nor that a real radio sleeps between beacons. The RTC wake-up of the STM32F4, F7, L4 and H7 comes 2.3 % early (Renode's RTC counts at 32768 Hz, their LSI at 32000).
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

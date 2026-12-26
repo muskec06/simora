@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-28/01-time-asleep](steps/phase-28/01-time-asleep.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-28/02-current-and-battery](steps/phase-28/02-current-and-battery.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-26-phase-27-phase-end.md
 
 ## Phases
@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-time-asleep](steps/phase-28/01-time-asleep.md) | pending |  |
+| [01-time-asleep](steps/phase-28/01-time-asleep.md) | done | HASH |
 | [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | pending |  |
 | [03-battery-in-the-workbench](steps/phase-28/03-battery-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-28/04-gate.md) | pending |  |
@@ -85,6 +85,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-28/01 — done (HASH)
+- simora/powertime.py `PowerTime.summary(engine, vt)`: seconds of `run`, `idle`, `light`, `deep` (and `radio` on QEMU with a network), in the report as `power_time`; scenario key
+  `power_time: {light: {min: 24, max: 26}}` in percent of the run. Survives a power cut and a snapshot. esp-emulator does not tell it: refused by the check.
+- Engines: `power_time()` in renode.py (PowerTime.cs: STOP and STANDBY from the core, running from executed instructions) and qemu.py (patch 0028).
+- spikes/power-time: a known rhythm on nine boards, each state within 1.3 percentage points of its formula on the STM32s and nRF52840; on the ESP32s the start takes up to 0.4 s more.
+- Next step will use: `report["power_time"]`; the states' currents per chip belong in a table with data sheet pages.
+- Run: `bash scripts/scenarios.sh power-time`
+
 ### phase-27/04 — done (d629b5b)
 - Full run 51942127631 on 2ef816f: everything green but one job on its first try, green on the second: the hint of the Nucleo F411RE (Renode, not touched by patch 0027).
 - The page gave up on a hint after 15 s of wall time, and the runner had simulated less than one second of it. It counts the device's time now (`doTry` in bench.js,
@@ -99,10 +107,3 @@ States: pending · partial · done · skipped · deferred
   "The pace of an app with a network"). Two causes: late waits added up; a lost wake-up with two cores. Draft for QEMU: docs/upstream/qemu-icount-lost-idle-wait.md.
 - checks/net_pace.py `pace(spec, out, realtime, slow_s)`: session, unpaced (the chip must not outrun the host) and a twin; runs in the full run's `page` job.
 - Run: `python3 checks/net_pace.py --boards esp32c3`
-
-### phase-27/02 — done (797b7d3)
-- simora/keptinputs.py: `LiveSession.restore(inputs)`, `on_keep(key, message)`, `scenario_board(board, inputs, recordings)`. The page keeps the last value or signal of
-  each input with the project (message `keep`, docs/live-protocol.md); `build_run` and simora.json take them as `inputs`. Not kept: docs/limits.md.
-- simora/projectzip.py: `sim/scenario.yaml` in the zip starts with the same inputs; recordings are CSV files beside it. None for apps with a radio or updates, or on the i.MX RT.
-- The event log shows the chip setup note ("chip setup: i2c0: no pin carries SCL"), once each.
-- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium inputs_c3 inputs_f411`

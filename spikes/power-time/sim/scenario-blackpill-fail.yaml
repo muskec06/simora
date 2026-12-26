@@ -1,0 +1,15 @@
+# Twin: the same app waits where it could sleep. Build first: pio run -e blackpill_nosleep
+board:
+  name: blackpill-power-time
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+firmware: ../.pio/build/blackpill_nosleep/firmware.elf
+timeout: 8s
+power_time: {run: {min: 12, max: 13.5}, idle: {min: 35, max: 39}, light: {min: 24, max: 26}, deep: {min: 24, max: 26}}
+steps:
+  - expect: {uart: 'POWER rhythm done', within: 6s}
+  - expect: {uart: 'POWER back', within: 3s}
+  - at: 8s
+    expect: {uart: 'POWER back', within: 0s, new: false}

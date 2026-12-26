@@ -1,0 +1,15 @@
+# Phase 28/01: 4 x (0.25 s work, 0.25 s waiting, 0.5 s light sleep), then 2 s deep sleep, then waiting, 8 s in all:
+# 1 s, 3 s, 2 s and 2 s are 12.5, 37.5, 25 and 25 percent; each of the two
+# starts runs up to 0.5 s more instead of waiting. Build first: pio run -e esp32
+board:
+  name: esp32-power-time
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 8s
+power_time: {run: {min: 12, max: 25}, idle: {min: 25, max: 38}, light: {min: 24, max: 26}, deep: {min: 24, max: 26}}
+steps:
+  - expect: {uart: 'POWER rhythm done', within: 6s}
+  - expect: {uart: 'POWER back', within: 3s}
+  - at: 8s
+    expect: {uart: 'POWER back', within: 0s, new: false}

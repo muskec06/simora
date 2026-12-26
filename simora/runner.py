@@ -13,6 +13,7 @@ from . import __version__
 from .check import FORMAT, check
 from .flashfill import FlashFill
 from .flashwear import FlashWear, life_text
+from .powertime import PowerTime, judge as judge_power
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
 from .engines.renode import EngineError
@@ -62,6 +63,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.realtime, self.rt0, self.rt_lag = bool(self.board.get("realtime")), None, 0.0
         self.timeout = seconds(self.sc.get("timeout", "10s"))
         self.flash = FlashWear(self.board)
+        self.power = PowerTime()
         self.fill = FlashFill(self.board, self.sc.get("flash_store")) if self.sc.get("flash_years") else None   # pictures of the flash cost time
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
@@ -106,6 +108,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             if rest := f.read().decode(errors="replace").strip():
                 self.uart.append((round(self.vt, 3), rest))
         self._uart_carry = b""
+        self.power.engine_ends(self.engine)
         kept = self.engine.cut_power(self.out / "flash-kept")
         for name, m in self.models.items():
             with self.parts[name].lock:
@@ -483,6 +486,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         if want and hasattr(r.engine, "flash_bytes"):
             r.fill.sample(r.vt, r.engine.flash_bytes(r.out))
             judge_flash(r, want, r.fill.life(r.vt), report)
+        if pt := r.power.summary(r.engine, r.vt):
+            report["power_time"] = pt
+        if (want := r.sc.get("power_time")) and (why := judge_power(want, pt, r.vt)):
+            report.update(result="fail", power_wrong=why)
     except (EngineError, ValueError, KeyError) as ex:
         report.update(error=str(ex))
     finally:

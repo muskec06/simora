@@ -232,6 +232,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void SystemOff()
         {
             this.Log(LogLevel.Info, "System OFF entered");
+            if(machine.TryGetByName("sysbus.powerTime", out IGPIOReceiver power))
+            {
+                power.OnGPIO(0, true);   // PowerTime.cs: the core is off until the reset
+            }
             off = true;
             foreach(var c in machine.SystemBus.GetCPUs().OfType<TranslationCPU>())
             {

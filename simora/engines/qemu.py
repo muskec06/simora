@@ -213,6 +213,7 @@ class Qemu:
         # the host (NAT, a forwarding helper starting): skipping idle time then lets the guest's own timeouts
         # expire before the host answered (an HTTP request lost now and then), so idle time follows host time.
         sleep = "on" if board.get("network") == "user" else "off"
+        self.networked = sleep == "on"
         if icount != "off":
             args += ["-icount", f"shift={icount},sleep={sleep}"]
         self.icount = icount
@@ -324,6 +325,16 @@ class Qemu:
             self.clock = int(answer.split()[1]) / 1e9   # where QEMU's virtual clock really stopped
         self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target)
         self.now = target
+
+    def power_time(self) -> dict | None:
+        """Seconds since this engine started in which the chip idled, slept, and had its network on (simora_clock.c, POWER)."""
+        self.f.write("POWER\n")
+        self.f.flush()
+        name, *ns = self.f.readline().split() or [""]
+        if name != "POWER" or ns[0] == "-1":   # a QEMU without patch 0028, or icount off: nobody counts instructions
+            return None
+        run, light, deep, radio = (int(x) / 1e9 for x in ns)
+        return {"idle": max(0.0, self.clock - run - light - deep), "light": light, "deep": deep, **({"radio": radio} if self.networked else {})}
 
     def _gpio_reader(self):
         for line in self.gsock.makefile("r"):

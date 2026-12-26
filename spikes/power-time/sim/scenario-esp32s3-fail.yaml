@@ -1,0 +1,13 @@
+# Twin: the same app waits where it could sleep. Build first: pio run -e esp32s3_nosleep
+board:
+  name: esp32s3-power-time
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3_nosleep/firmware.elf
+timeout: 8s
+power_time: {run: {min: 12, max: 25}, idle: {min: 25, max: 38}, light: {min: 24, max: 26}, deep: {min: 24, max: 26}}
+steps:
+  - expect: {uart: 'POWER rhythm done', within: 6s}
+  - expect: {uart: 'POWER back', within: 3s}
+  - at: 8s
+    expect: {uart: 'POWER back', within: 0s, new: false}

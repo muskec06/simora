@@ -37,6 +37,59 @@
     "timeout": {
       "$ref": "#/$defs/duration"
     },
+    "power_time": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "The run fails when the chip spends less than min or more than max of the run in a state: run (instructions), idle (waiting for an interrupt), light (light sleep, STOP), deep (deep sleep, STANDBY, System OFF), radio (the network of an ESP32, S3 or C3 is on). Percent of the run's time; not on esp-emulator (docs/limits.md)",
+      "properties": {
+        "run": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": {"type": "number", "minimum": 0, "maximum": 100},
+            "max": {"type": "number", "minimum": 0, "maximum": 100}
+          }
+        },
+        "idle": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": {"type": "number", "minimum": 0, "maximum": 100},
+            "max": {"type": "number", "minimum": 0, "maximum": 100}
+          }
+        },
+        "light": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": {"type": "number", "minimum": 0, "maximum": 100},
+            "max": {"type": "number", "minimum": 0, "maximum": 100}
+          }
+        },
+        "deep": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": {"type": "number", "minimum": 0, "maximum": 100},
+            "max": {"type": "number", "minimum": 0, "maximum": 100}
+          }
+        },
+        "radio": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": {"type": "number", "minimum": 0, "maximum": 100},
+            "max": {"type": "number", "minimum": 0, "maximum": 100}
+          }
+        }
+      }
+    },
     "flash_years": {
       "type": "number",
       "exclusiveMinimum": 0,

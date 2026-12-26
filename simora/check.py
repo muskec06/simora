@@ -360,6 +360,10 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                 re.compile(e["mqtt"]["payload"])
             except re.error as ex:
                 problems.append(f"steps[{i}].expect.mqtt.payload: not a valid regular expression: {ex}")
+    if "power_time" in sc and board and board.get("engine") == "esp-emu":
+        problems.append("power_time: not on esp-emulator, which does not tell when the chip idles or sleeps")
+    if "radio" in (sc.get("power_time") or {}) and board and board.get("engine") != "qemu":
+        problems.append("power_time: radio is known on the ESP32, S3 and C3 (engine qemu) only")
     if "flash_store" in sc and "flash_years" not in sc:
         problems.append("flash_store: only with flash_years")
     if "flash_store" in sc and board and board.get("engine") in ("qemu", "esp-emu"):

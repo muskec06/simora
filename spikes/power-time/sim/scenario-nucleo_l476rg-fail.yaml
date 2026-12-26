@@ -1,0 +1,15 @@
+# Twin: the same app waits where it could sleep. Build first: pio run -e nucleo_l476rg_nosleep
+board:
+  name: nucleo_l476rg-power-time
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+firmware: ../.pio/build/nucleo_l476rg_nosleep/firmware.elf
+timeout: 8s
+power_time: {run: {min: 12, max: 13.5}, idle: {min: 35, max: 39}, light: {min: 24, max: 26}, deep: {min: 24, max: 26}}
+steps:
+  - expect: {uart: 'POWER rhythm done', within: 6s}
+  - expect: {uart: 'POWER back', within: 3s}
+  - at: 8s
+    expect: {uart: 'POWER back', within: 0s, new: false}

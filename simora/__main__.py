@@ -187,6 +187,8 @@ def main(argv=None) -> int:
         print(f"{mark} {s['n']:2d} {s['step']}" + (f"  @{s['at_s']} s" if "at_s" in s else ""))
         if s["result"] == "fail":
             print(f"          hint: {s['hint']}")
+    if report.get("power_wrong"):
+        print(f"power: {report['power_wrong']}")
     if report.get("flash_life"):
         print(f"flash: {report['flash_life']}")
     pf = report.get("proof") or {}
