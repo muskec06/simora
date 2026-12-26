@@ -46,7 +46,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-stack-depth](steps/phase-29/01-stack-depth.md) | done | 29b89ba |
-| [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | HASH |
+| [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | 1632555 |
 | [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | pending |  |
 | [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | pending |  |
 | [05-gate](steps/phase-29/05-gate.md) | pending |  |
@@ -87,7 +87,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-29/02 — done (HASH)
+### phase-29/02 — done (1632555)
 - simora/heap.py `Heap(firmware, want, since).sample(engine, vt, t0)` after each slice → report `heap`: `in_use`, `most`, `lost_per_hour`, `over_s`; scenario key
   `heap: {max_lost_per_hour: 0, from: 2s}`. ESP-IDF's heap and newlib-nano's malloc(); lost when the low point rises in each fifth of the run.
 - Against the formula (checks/heap_loss.py, six boards): 1.2 to 3.1 % off; an HTTP server with 30 requests loses nothing, its twin 304 bytes a request.
