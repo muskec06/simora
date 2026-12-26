@@ -10,7 +10,7 @@ in every job. Main finding: nine tasks the assistant had never seen showed gaps 
 | --- | --- | --- |
 | 26/03 updates in the workbench | f20d701 | power cut, server stop, damaged byte, a version that never confirms; QEMU's interrupt matrix repaired (patch 0024) |
 | 26/04 held-out tasks | 769a18d | nine new tasks with twins: signals, flash life, updates, a second core |
-| 26/05 gate | HASH | full run 51919901682 on 6d2f581 |
+| 26/05 gate | 2d6dfde | full run 51919901682 on 6d2f581 |
 
 ## Measurements
 | Metric | Value | Previous (phase 25 end) |

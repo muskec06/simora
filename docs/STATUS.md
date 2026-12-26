@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-26/05 — done (HASH)
+### phase-26/05 — done (2d6dfde)
 - Full run 51919901682 on 6d2f581: every job green, 844 of 844 pairs. docs/features.md, parts.md and pins.md from the run: unchanged.
 - Report: docs/reports/2026-12-26-phase-26-phase-end.md. Phase 26: docs/history/phase-26.md. Phase 27: docs/steps/phase-27 (T-044).
 - Next step will use: checks/feature_matrix.py `FEATURES`, `attempt(...)`.

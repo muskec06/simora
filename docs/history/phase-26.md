@@ -6,7 +6,7 @@
 | [02-flash-life-from-bytes](../steps/phase-26/02-flash-life-from-bytes.md) | done | 3f463b8 |
 | [03-updates-in-the-workbench](../steps/phase-26/03-updates-in-the-workbench.md) | done | f20d701 |
 | [04-held-out-tasks](../steps/phase-26/04-held-out-tasks.md) | done | 769a18d |
-| [05-gate](../steps/phase-26/05-gate.md) | done | HASH |
+| [05-gate](../steps/phase-26/05-gate.md) | done | 2d6dfde |
 
 Gate: full run 51919901682 on 6d2f581, everything green: 844 of 844 pairs, 539 part tasks, 289 features (23 refused), 1804 pin checks, 16 stress runs.
 
