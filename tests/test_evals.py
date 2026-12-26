@@ -249,3 +249,22 @@ def test_signal_and_power_checks_drive_the_session():
     res = asyncio.run(evals.Check(FakeBench(sess), []).run(
         [{"follow": {"model": "bme280", "input": "temperature_c"}, "signal": wave}, {"power": "cycle"}, {"follow": {"model": "lis3dh"}, "signal": wave}]))
     assert done == [("env", wave, "temperature_c"), "power"] and [r["ok"] for r in res] == [True, True, False]
+
+
+def test_battery_check_takes_the_average_and_names_what_costs_most():
+    async def tool(seconds):
+        return {"average_ma": 0.92, "seconds": seconds, "shares": [{"what": "oled on", "ma": 0.91, "percent": 99.0}]}
+    bench = FakeBench(FakeSess(toggling))
+    bench.tool_battery = tool
+    ok, bad = asyncio.run(evals.Check(bench, []).run([{"battery": {"max_ma": 1}, "for": 5}, {"battery": {"max_ma": 0.3}, "for": 5}]))
+    assert ok["ok"] and not bad["ok"] and "oled on 0.91 mA" in bad["detail"]
+
+
+def test_screen_check_reads_the_displays_switch():
+    sess = FakeSess(toggling)
+    sess.run.vt, sess.run.models = 0.0, {"oled": type("Oled", (), {"on": False})()}
+    sess.hello = lambda: {"parts": parts}
+    parts = [{"name": "oled", "model": "ssd1306"}]
+    off, on, none = asyncio.run(evals.Check(FakeBench(sess), parts).run([{"screen": {"model": "ssd1306"}, "is": False}, {"screen": {"model": "ssd1306"}, "is": True},
+                                                                        {"screen": {"model": "st7789"}, "is": False}]))
+    assert off["ok"] and not on["ok"] and not none["ok"]

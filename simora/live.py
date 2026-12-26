@@ -13,6 +13,7 @@ import threading
 import time
 from pathlib import Path
 from .runner import Run
+from .livebattery import LiveBattery
 from .livefeed import LiveFeed
 from .keptinputs import LiveKept
 from .liveinput import LiveInputs
@@ -22,7 +23,7 @@ from .livestate import LiveChanges
 from .liveupdate import LiveUpdate
 
 
-class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUpdate):
+class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUpdate, LiveBattery):
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True
@@ -129,6 +130,7 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
         self._world = {}         # what the user holds or set on pins (simora/livepower.py)
         self.stress_result = None
         self._power_up_outputs()
+        self._battery_setup()
         self._slice_t0 = 0.0
         self.error = None
 
@@ -228,6 +230,7 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
         self.run.advance(self.slice)
         self._changes()
         self._update_changes()
+        self._battery_changes()
         self._check_faults()
 
     def run_forever(self, max_s: float | None = None, record: bool = True):

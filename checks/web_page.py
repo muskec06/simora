@@ -25,6 +25,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
   inputs_c3, inputs_f411  a sensor's value and a tone on a pot's pin are saved with the project; another browser opens it, runs it and gets the
             same readings; so does its scenario from the command line, and the twin with another temperature fails;
             an app that takes SCL for a lamp gets the chip setup note in the event log
+  battery_c3, battery_l476  the example that sleeps between measurements: the Battery tab's average is under half of what the chip takes awake (its
+            data sheet), the life follows from the capacity; twin: it waits awake, the average is at least that current and the tab says why
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
@@ -57,6 +59,7 @@ CASES = {
               "events": ["BLE connected", "BLE you → write: wifi simora", "BLE notify: online 10.0.2.", "device/uptime"], "panel": ["online LED"]},
     "update_c3": {"board": "esp32c3"}, "update_s3": {"board": "esp32s3"},
     "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"},
+    "battery_c3": {"board": "esp32c3", "chip": "esp32c3"}, "battery_l476": {"board": "nucleo_l476rg", "chip": "stm32l476"},
     "inputs_c3": {"board": "esp32c3"}, "inputs_f411": {"board": "blackpill"},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
@@ -618,6 +621,51 @@ async def update(pw, chrome, port, name, case) -> list:
     return problems
 
 
+async def battery(pw, chrome, port, name, case) -> list:
+    from simora.battery import currents
+    idle, problems, asleep = currents(case["chip"])["idle"], [], "vr::sleep::light(kEvery, pins::SHOW, false)"
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+
+    async def look(twin):
+        what = "twin" if twin else "example"
+        pg = await (await b.new_context(viewport={"width": 1440, "height": 900})).new_page()
+        pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        await pg.select_option("#boardSel", case["board"])
+        await pg.evaluate("loadExample('battery_logger')")
+        await pg.wait_for_function("bench.wiring?.board === bench.board.id && code().includes('Runs on a battery')", timeout=20000)
+        if twin:
+            if not await pg.evaluate(f"code().includes({json.dumps(asleep)})"):
+                problems.append("the twin's line is gone")
+            await pg.evaluate(f"setCode(code().replace({json.dumps(asleep)}, 'vr::delay_ms(kEvery)'))")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.vt > 1 || document.querySelector('#buildlog .bad')", timeout=900000)
+        await pg.click('[data-dock="battery"]')
+        await pg.fill("#batMah", "500")
+        await pg.wait_for_function("S.battery && S.battery.vt - S.battery.from_s > 9.5", timeout=120000)   # two rounds of 5 s
+        got = await pg.evaluate("""() => { paintBattery(); return { ma: S.battery.average_ma, mean: $("batMean").innerText, life: $("batLife").innerText,
+            tip: $("batTip").innerText, shares: $("batShares").innerText.replace(/\\s+/g, " "), note: $("batNote").innerText, shown: !!$("batBox").offsetParent } }""")
+        if os.environ.get("SHOTS"):
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/{name}-{what}.png")
+        print(f"     {name} {what}: {got['mean']}, {got['life']}: {got['shares'][:120]}", flush=True)
+        hours = 500 / got["ma"]
+        life = float(got["life"].split()[0]) * {"hours": 1, "days": 24, "years": 24 * 365.25}[got["life"].split()[1]]
+        if not got["shown"] or abs(life / hours - 1) > 0.06 or "Estimated from data sheets" not in got["note"]:
+            problems.append(f"{what}: {got}")
+        if not twin and (got["ma"] > idle / 2 or got["tip"] or "light sleep" not in got["shares"]):
+            problems.append(f"example: {got}, awake it takes {idle} mA")
+        if twin and (got["ma"] < 0.95 * idle or "vr::sleep::light" not in got["tip"]):
+            problems.append(f"twin: {got}, awake it takes {idle} mA")
+        await pg.click("#batAgain")   # the average starts again
+        await pg.wait_for_function("S.battery.from_s > 9.5", timeout=60000)
+    try:
+        await asyncio.gather(look(False), look(True))
+    finally:
+        await b.close()
+    return problems
+
+
 async def run_case(pw, chrome, port, name, case) -> list:
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
@@ -712,7 +760,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "battery_c3": battery, "battery_l476": battery, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

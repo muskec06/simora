@@ -267,6 +267,8 @@ class LiveInputs:
                     if not self.running.is_set():
                         raise ValueError("the session is paused: resume it first")
                     self._run_stress(a[0])
+                elif kind == "battery":
+                    self._battery_again()
                 elif kind == "drive":
                     self.world(a[0], "drive", a[0], a[1])
                     self.emit({"t": "drive", "vt": round(r.vt, 3), "pin": a[0], "level": a[1]})

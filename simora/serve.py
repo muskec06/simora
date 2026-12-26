@@ -56,6 +56,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.power()
         elif t == "stress":
             sess.stress(m.get("window", 4.0))
+        elif t == "battery":
+            sess.battery()
         elif t == "stop":
             sess.stop()
         elif t == "pause":

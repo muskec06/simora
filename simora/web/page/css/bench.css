@@ -134,6 +134,17 @@ input[type=range].slider:disabled { opacity: .55; }
 canvas.sig { width: 100%; height: 100%; display: block; }
 .netpane { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .netpane .none { padding: 14px; }
+.batpane { overflow: auto; }
+.batpane .none { padding: 14px; }
+.batpane .unit { color: var(--muted); font-size: 12px; margin-right: auto; }
+#batBox { padding: 10px 14px 14px; }
+#batBox p { margin: 0 0 8px; }
+#batBox .mean { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; color: var(--muted); } #batBox .mean b { font-size: 22px; font-weight: 600; color: var(--text); }
+#batBox .tip { color: var(--accent); font-size: 12.5px; } #batBox .tip:empty { display: none; }
+#batBox .note { color: var(--faint); font-size: 11.5px; margin: 10px 0 0; }
+.share { display: grid; grid-template-columns: minmax(8em, 13em) minmax(40px, 1fr) 6.5em 4em; gap: 10px; align-items: center; min-height: 24px; font-size: 12.5px; }
+.share i { height: 8px; border-radius: 4px; background: var(--well); overflow: hidden; } .share b { display: block; height: 100%; min-width: 1px; background: var(--ch2); }
+.share .ma, .share .pc { text-align: right; font: 12px var(--mono); } .share .pc { color: var(--muted); }
 .tools { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); align-items: center; }
 .tools input[type=search] { flex: 1; min-width: 0; height: 28px; border-radius: 5px; border: 1px solid var(--line2); background: var(--well); color: var(--text); padding: 0 10px; font: 12px var(--mono); outline: none; }
 .tools input[type=search]:focus { border-color: var(--accent); }

@@ -353,6 +353,25 @@ class Bench:
         finally:
             sess.listeners.remove(hear)
 
+    async def tool_battery(self, seconds: float = 10.0, mah: float | None = None):
+        """The average current from now on, over `seconds` of the running session (simora/livebattery.py)."""
+        if not self.sess:
+            return "error: no session running"
+        seconds = max(1.0, min(120.0, float(seconds)))
+        sess, now = self.sess, self.sess.run.vt
+        sess.battery()
+        await self.wait_vt(seconds + 1.2)   # a message each second; the first slice starts the average
+        m = sess.battery_now
+        if m and "unknown" in m:
+            return f"error: no estimate: {m['unknown']}"
+        if not m or m["from_s"] < now:
+            return f"error: {sess.error or 'no estimate: the session is paused or did not go on'}"
+        out = {k: m[k] for k in ("average_ma", "shares", "not_known", "chip", "chip_mhz") if k in m}
+        if gone := [u for u in m.get("not_known", ()) if u.startswith("chip ")]:
+            return {**out, "note": f"the data sheet gives no current for {', '.join(gone)}: the average is only the rest"}
+        return {**out, "seconds": round(m["vt"] - m["from_s"], 1), **({"days": float(f"{float(mah) / m['average_ma'] / 24:.4g}")} if mah and m["average_ma"] else {}),
+                "note": "estimated from data sheets, not measured; no regulator or board leakage"}
+
     STRESS_LIMIT_S = 900.0   # real seconds: every power cut starts the engine again
 
     async def tool_try_failures(self, window_s: float = 4.0):

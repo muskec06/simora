@@ -112,7 +112,7 @@ jobs:
         run:
           - "examples blink_knob,button_lamp,two_tasks"
           - "examples servo_knob,thermostat"
-          - "examples data_logger,motion_light"
+          - "examples data_logger,motion_light,battery_logger"
           - "examples w5500_mqtt"
           - "examples web_server_w5500,can_node,modbus_meter"
           - "examples wifi_mqtt,web_server_wifi,http_client,ble_uart"
@@ -158,7 +158,7 @@ jobs:
           . scripts/env.sh
           if [ "$RUN" = page ]; then
             pip install -q playwright
-            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints lora phone signal_c3 signal_f411 inputs_c3 inputs_f411 update_c3 update_s3 > /tmp/first.log 2>&1; rc=$?
+            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints lora phone signal_c3 signal_f411 inputs_c3 inputs_f411 battery_c3 battery_l476 update_c3 update_s3 > /tmp/first.log 2>&1; rc=$?
             python3 checks/net_pace.py >> /tmp/first.log 2>&1 || rc=1
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?

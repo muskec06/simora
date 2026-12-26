@@ -17,7 +17,7 @@ Builds and sessions go to `~/.cache/simora/mcp` (`--work` to change it).
 | Tool | What it does |
 |---|---|
 | `board_info`, `list_models`, `driver_api`, `list_modules`, `wire` | the workbench assistant's tools, same answers |
-| `build_and_run` | builds the app for a board with its parts and runs it; `actions` run on the device before it stops (sensor inputs, part inputs, presses, HTTP requests, waits) and return the serial lines after each; `app_file` reads the app from a path |
+| `build_and_run` | builds the app for a board with its parts and runs it; `actions` run on the device before it stops (sensor inputs, part inputs, presses, HTTP requests, waits) and return the serial lines after each; `{"battery": {"seconds": 10}}` among them says what empties the battery; `app_file` reads the app from a path |
 | `simora_run` | runs a scenario file: verdict, failed steps with hints, proof, report path |
 | `simora_check` | checks a scenario file without running it |
 | `simora_models` | the device models, what each models, and how far it is proven |

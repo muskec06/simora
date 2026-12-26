@@ -1,0 +1,145 @@
+title: Find the part that was left on
+board: nucleo_l476rg
+level: debug
+prompt: |
+  My battery thermometer sleeps almost all the time, but its battery empties about ten times faster than the
+  sleep current of the chip promises. Parts: a BME280 named env (I2C, address 0x76), an SSD1306 display named
+  oled (I2C, address 0x3C) and a push button named key (to GND). It measures every 4 s and prints "T 21.4 C";
+  the key wakes it, prints "shown" and shows the temperature on the display for 2 s.
+  Find out what takes the current while nobody presses the key, and fix it: 0.3 mA on average at most. Everything
+  else stays as it is. Here is the app:
+
+  ```cpp
+  #include <verino.h>
+  #include <verino_sleep.h>
+  #include <bme280.h>
+  #include <ssd1306.h>
+  #include "pins.h"
+  namespace {
+  vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  Ssd1306 oled{i2c, pins::OLED_ADDR};
+  vr::Pin key{pins::KEY, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    if (!vr::begin(oled)) vr::log::fatal("SSD1306 missing");
+    float last = 0;
+    for (;;) {
+      if (!key.read()) {
+        oled.clear();
+        oled.set_cursor(0, 24);
+        oled.printf("%.1f C", last);
+        oled.display();
+        vr::log::info("shown");
+        vr::delay_ms(10);
+        vr::sleep::light(2000);
+        oled.clear();   // display off
+        oled.display();
+      }
+      if (auto m = env.read()) last = m->temperature_c;
+      vr::log::info("T %.1f C", last);
+      vr::delay_ms(10);
+      vr::sleep::light(4000, pins::KEY, false);
+    }
+  }
+  ```
+timeout_s: 1200
+# The SSD1306 with an empty picture takes 50 + 2 x 430 = 910 uA (Rev 1.1, Table 12-1), off 20 uA at most; the chip in Stop 1 takes 7 uA.
+checks:
+  - has: {model: bme280}
+  - has: {model: ssd1306}
+  - has: {type: button}
+  - battery: {max_ma: 0.3}
+    for: 12
+  - press: {type: button}
+    hold: 0.4
+    then: 0.2
+  - screen: {model: ssd1306}
+    is: true
+    within: 1
+  - serial: '\bshown\b'
+  - wait: 4
+  - screen: {model: ssd1306}
+    is: false
+    within: 1
+  - battery: {max_ma: 0.3}
+    for: 12
+  - serial: 'T \d+\.\d C'
+reference:
+  parts: [{name: env, model: bme280, address: 118}, {name: oled, model: ssd1306, address: 60}, {name: key, type: button}]
+  app: |
+    #include <verino.h>
+    #include <verino_sleep.h>
+    #include <bme280.h>
+    #include <ssd1306.h>
+    #include "pins.h"
+    namespace {
+    vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+    Bme280 env{i2c, pins::ENV_ADDR};
+    Ssd1306 oled{i2c, pins::OLED_ADDR};
+    vr::I2cDevice panel{i2c, pins::OLED_ADDR};
+    vr::Pin key{pins::KEY, vr::InputPullup};
+    void display(bool on) {
+      const uint8_t cmd[] = {0x00, uint8_t(on ? 0xAF : 0xAE)};   // SSD1306: display ON / OFF
+      panel.write(cmd, sizeof cmd);
+    }
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+      if (!vr::begin(oled)) vr::log::fatal("SSD1306 missing");
+      display(false);
+      float last = 0;
+      for (;;) {
+        if (!key.read()) {
+          oled.clear();
+          oled.set_cursor(0, 24);
+          oled.printf("%.1f C", last);
+          oled.display();
+          display(true);
+          vr::log::info("shown");
+          vr::delay_ms(10);
+          vr::sleep::light(2000);
+          display(false);
+        }
+        if (auto m = env.read()) last = m->temperature_c;
+        vr::log::info("T %.1f C", last);
+        vr::delay_ms(10);
+        vr::sleep::light(4000, pins::KEY, false);
+      }
+    }
+# Broken: the app as it was: an empty picture, but the display stays on.
+broken: |
+  #include <verino.h>
+  #include <verino_sleep.h>
+  #include <bme280.h>
+  #include <ssd1306.h>
+  #include "pins.h"
+  namespace {
+  vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  Ssd1306 oled{i2c, pins::OLED_ADDR};
+  vr::Pin key{pins::KEY, vr::InputPullup};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    if (!vr::begin(oled)) vr::log::fatal("SSD1306 missing");
+    float last = 0;
+    for (;;) {
+      if (!key.read()) {
+        oled.clear();
+        oled.set_cursor(0, 24);
+        oled.printf("%.1f C", last);
+        oled.display();
+        vr::log::info("shown");
+        vr::delay_ms(10);
+        vr::sleep::light(2000);
+        oled.clear();   // display off
+        oled.display();
+      }
+      if (auto m = env.read()) last = m->temperature_c;
+      vr::log::info("T %.1f C", last);
+      vr::delay_ms(10);
+      vr::sleep::light(4000, pins::KEY, false);
+    }
+  }

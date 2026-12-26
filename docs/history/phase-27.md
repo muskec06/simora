@@ -12,6 +12,15 @@ the Nucleo F411RE, see the note of 04) and green on the second.
 
 ## Handoff notes
 
+### phase-27/04 — done (d629b5b)
+- Full run 51942127631 on 2ef816f: everything green but one job on its first try, green on the second: the hint of the Nucleo F411RE (Renode, not touched by patch 0027).
+- The page gave up on a hint after 15 s of wall time, and the runner had simulated less than one second of it. It counts the device's time now (`doTry` in bench.js,
+  at most six times as much wall time), also between a hint's own actions. A release less than 50 ms after its press waits (`PRESS_S`, simora/liveinput.py):
+  a session that was 62 s behind lost the press.
+- Next step will use: the sleep models of the engines (docs/lessons.md, grep "sleep"); nothing measures the time asleep yet.
+- Run: `HINTS="nucleo_f411re" python3 checks/web_page.py --chrome /opt/pw-browsers/chromium hints`
+- Decision: T-045, phase 28.
+
 ### phase-27/03 — done (039a3e3)
 - QEMU patch 0027: with a network an idle chip keeps the host's pace. ESP32 0.46, S3 0.58, C3 0.76 of real time before, 1.00 now (http_client in a session; docs/lessons.md,
   "The pace of an app with a network"). Two causes: late waits added up; a lost wake-up with two cores. Draft for QEMU: docs/upstream/qemu-icount-lost-idle-wait.md.

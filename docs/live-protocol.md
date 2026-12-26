@@ -59,6 +59,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `update` | `vt`, `state`: `offered` (`version`, `path`, `kb`, `interrupt`), `interrupted` (`how`), `runs` (`version`, `partition`, `after`: `start` or `no restart`, `went_back`, `kept`), `kept` (`version`) | an update over the air (simora/liveupdate.py): what the bootloader started and what the flash says, never the app's own words; version 0: an image this session did not build. `hello` has `updates: true` when the app can take one |
 | `power` | `vt` | the board was switched off and on: outputs, displays and RAM start again |
 | `stress` | `vt`, `state`: `running` with `what`, or `done` with `result` (`pass`, `warning`, `fail`, `error`), `trials`, `findings` (docs/stress.md) | the robustness check goes on or is finished |
+| `battery` | `vt`, `from_s`, `average_ma`, `shares` (`what`, `ma`, `percent`), `not_known`, `chip`, `chip_mhz`, `source`; or `unknown` with the reason | once a device second: the average current since `from_s`, estimated from data sheets (simora/battery.py) |
 | `paused`, `resumed` | `vt` | the session stopped or started advancing (virtual time stands still while paused) |
 | `error` | `error`, optionally `vt` and `input` | a bad client message or input; the session goes on |
 | `tick` | `vt`, `lag_s` | after every slice |
@@ -88,6 +89,7 @@ One JSON object per WebSocket text frame (and per line of `session.jsonl`).
 | `capture` | `seconds` (0.001 to 2), optionally `pins` (default: every watched pin) | logic analyzer: collects every edge of the pins for that much virtual time, then sends one `capture`; one at a time; only watched pins (`--watch`) |
 | `power` | | switches the board off and on: flash, EEPROM and what the user holds or set stay |
 | `stress` | optionally `window` (2 to 20 device seconds) | runs the robustness check of docs/stress.md in this session, as fast as the computer can |
+| `battery` | | the average current starts again from now |
 | `pause` | | stops advancing; the engine waits between slices (measured: 0.13 core for a paused Renode BlackPill) |
 | `resume` | | advances again, real-time pacing restarts from here (no catching up) |
 | `stop` | | ends the session |

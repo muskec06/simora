@@ -315,6 +315,18 @@ class Check:
                 self.mark = len(self.sess.run.uart)
             seen = "; ".join(f"{m['state']} {m.get('version', '')}{' (went back)' if m.get('went_back') else ''}" for m in getattr(self, "updates", []))
             return hit, f"update should come to {c['update']}: {seen or 'nothing happened'}"
+        if "battery" in c:   # {battery: {max_ma: x}, for: s}: the estimated average current from now on (simora/battery.py)
+            res = await self.bench.tool_battery(float(c.get("for", 10)))
+            if isinstance(res, str) or "seconds" not in res:
+                return False, str(res)
+            top = ", ".join(f"{s['what']} {s['ma']:g} mA" for s in res["shares"][:3])
+            return res["average_ma"] <= c["battery"]["max_ma"], f"{res['average_ma']:g} mA on average, at most {c['battery']['max_ma']:g} asked: {top}"
+        if "screen" in c:   # {screen: {model: ssd1306}, is: on, within: s}: the display is switched on or off, whatever its picture
+            names, want = [n for n in self.find(c["screen"]) if hasattr(self.sess.run.models.get(n), "on")], bool(c["is"])
+            t0 = self.sess.run.vt
+            while names and not (hit := any(self.sess.run.models[n].on == want for n in names)) and self.sess.run.vt - t0 < float(c.get("within", 0)) and self.bench.thread.is_alive():
+                await self.wait(0.1)
+            return bool(names) and hit, f"{self.what(c['screen'])} should be {'on' if want else 'off'}"
         if "stress" in c:   # {stress: pass | warning}: simora/stress.py; the worst result that is still good enough
             res = await self.bench.tool_try_failures(float(c.get("window", 4)))
             if isinstance(res, str):

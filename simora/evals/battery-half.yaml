@@ -1,0 +1,69 @@
+title: Halve the current of a battery device
+board: esp32c3
+level: debug
+prompt: |
+  This temperature logger (a BME280 named env, I2C, address 0x76) runs on a battery, and the battery lasts only
+  a few days. The app must go on printing the temperature once a second, like "T 21.4 C", and no value may be
+  older than about a second. Bring the average current of the whole device to half of what it is now, 8 mA at
+  most. Here is the app:
+
+  ```cpp
+  #include <verino.h>
+  #include <bme280.h>
+  #include "pins.h"
+  namespace {
+  vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    for (;;) {
+      if (auto m = env.read()) vr::log::info("T %.1f C", m->temperature_c);
+      vr::delay_ms(1000);
+    }
+  }
+  ```
+timeout_s: 1200
+# ESP32-C3 awake and waiting: 16 mA at 160 MHz (datasheet v2.5, Table 5-8); half of it is asked.
+checks:
+  - has: {model: bme280}
+  - battery: {max_ma: 8}
+    for: 8
+  - set: {model: bme280, input: temperature_c, value: 31.4}
+    then: 2.5
+  - serial: 'T 31\.4 C'
+reference:
+  parts: [{name: env, model: bme280, address: 118}]
+  app: |
+    #include <verino.h>
+    #include <verino_sleep.h>
+    #include <bme280.h>
+    #include "pins.h"
+    namespace {
+    vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+    Bme280 env{i2c, pins::ENV_ADDR};
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+      for (;;) {
+        if (auto m = env.read()) vr::log::info("T %.1f C", m->temperature_c);
+        vr::delay_ms(10);   // the line leaves the UART
+        vr::sleep::light(990);
+      }
+    }
+# Broken: the app as it was: it waits awake.
+broken: |
+  #include <verino.h>
+  #include <bme280.h>
+  #include "pins.h"
+  namespace {
+  vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+  Bme280 env{i2c, pins::ENV_ADDR};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(env)) vr::log::fatal("BME280 missing");
+    for (;;) {
+      if (auto m = env.read()) vr::log::info("T %.1f C", m->temperature_c);
+      vr::delay_ms(1000);
+    }
+  }

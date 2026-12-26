@@ -21,6 +21,7 @@ TWINS = {   # example -> (the line that uses the input, the same line without it
     "servo_knob": ("knob.read_raw().value_or(2048)", "2048u"),
     "thermostat": ("const float t = m->temperature_c;", "const float t = 20.5f; (void)m;"),
     "data_logger": ("if (kept[i] > hi) hi = kept[i];", ""),
+    "battery_logger": ("kEvery, pins::SHOW, false", "kEvery"),
     "motion_light": ("mv < 1500", "mv < 100"),
     "http_client": ('strncmp(line, "on", 2) == 0 || ', ""),
     "ota_update": ("  esp_ota_mark_app_valid_cancel_rollback();\n  vr::log::info(\"version %d works and stays\", VERSION);\n", ""),

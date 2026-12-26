@@ -43,6 +43,7 @@ result looks wrong; not at session start.
   there. The radio counts as receiving while the network is on; sending takes three times as much and is not seen. Parts with currents: bme280, bmp280, sht3x, sht4x, ina219, ina226, ads1115,
   lis3dh, ssd1306 (no pre-charge, an ideal charge pump: a floor), sx1262 (LDO only); others appear under `not_known` and count as nothing. Not in it: regulator, flash chip, LEDs and leakage of
   the board, pull-ups, peaks, voltage drop, ageing and temperature of the battery. No i.MX RT, C5 or C6; waiting with the crystal on is not known for the nRF52840.
+  In the workbench (tab "Battery") the average runs from 2 s after the start: it means something only over several rounds of the app's rhythm.
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

@@ -87,6 +87,7 @@
       <div class="dock-tabs" role="tablist">
         <button class="on" data-dock="sig">Signals</button>
         <button data-dock="net">Network <span class="dot hidden" id="netDot"></span></button>
+        <button data-dock="battery">Battery</button>
         <button data-dock="page">Device page <span class="dot hidden" id="pageDot"></span></button>
         <div class="end" id="sigEnd"><span id="sigInfo">last 5 s</span>
           <span class="capctl hidden" id="capCtl" title="Logic analyzer: every edge of the watched pins for a window of device time">
@@ -143,6 +144,13 @@
           <button class="btn" id="modemSet">Apply</button>
           <button class="btn" id="modemDrop" title="The carrier's NAT forgets the open connections: they carry nothing and the modem does not say so">Drop connections</button></div>
         <div class="empty none" id="netNone">This app uses no network or bus service. MQTT, HTTP, BLE, CAN, Modbus, GPS and LTE controls appear here when the app needs them.</div>
+      </div>
+      <div class="dock-body batpane hidden" data-pane="battery">
+        <div class="tools net"><label for="batMah">Battery</label><input id="batMah" type="number" min="1" step="100" style="width:7em"><span class="unit">mAh</span>
+          <button class="btn" id="batAgain" title="After a change: forget what was before">Average from now</button></div>
+        <div id="batBox" class="hidden"><p class="mean"><b id="batMean"></b><span id="batLife"></span></p><p class="tip" id="batTip"></p>
+          <div id="batShares"></div><p class="note" id="batNote"></p></div>
+        <div class="empty none" id="batNone"></div>
       </div>
       <div class="dock-body pagepane hidden" data-pane="page">
         <div class="pagebar hidden" id="pageBar"><span class="url" id="pageUrl"></span>
@@ -216,6 +224,7 @@
 @@include page/js/follow.js
 @@include page/js/devices.js
 @@include page/js/signals.js
+@@include page/js/battery.js
 @@include page/js/console.js
 @@include page/js/capture.js
 @@include page/js/session.js

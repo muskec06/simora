@@ -87,4 +87,5 @@ class LivePower:
             self.stress_result = {"result": "error", "error": str(e) or type(e).__name__}
         finally:
             r.realtime, r.rt0 = True, None
+            self._battery_again()   # the unplugged parts were no part of the app's rhythm
         self.emit({"t": "stress", "vt": round(r.vt, 3), "state": "done", **self.stress_result})

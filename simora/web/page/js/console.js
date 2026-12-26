@@ -75,7 +75,7 @@ function frame() {
       lag.title = `Device time per wall second over the last 5 s. Under 1×: this computer cannot run the board in real time; the page and inputs still work, only slower. Behind the wall clock since the start: ${S.lag.toFixed(1)} s.`;
     }
     $("msgs").textContent = `${S.n} msgs`;
-    buildBoard(); paintBoard(); buildDevices(); paintDevices(); paintSignals(); renderConsole(false); renderEvents(false); syncSliders();
+    buildBoard(); paintBoard(); buildDevices(); paintDevices(); paintSignals(); paintBattery(); renderConsole(false); renderEvents(false); syncSliders();
     if (player) $("scrub").value = Math.round(1000 * S.vt / Math.max(0.001, player.duration));
     if (!S.end) $("foot").textContent = "";
     if (S.end) { setMode(mode, "Ended"); $("foot").textContent = `ended: ${S.end.reason} · wall ${S.end.wall_s ?? "—"} s · engine CPU ${S.end.engine_cpu_s ?? "—"} s · max lag ${S.end.lag_max_s ?? "—"} s`; }
