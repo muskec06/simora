@@ -45,7 +45,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-features-together](steps/phase-27/01-features-together.md) | done | f160bda |
 | [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | done | 797b7d3 |
-| [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | done | HASH |
+| [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | done | 039a3e3 |
 | [04-gate](steps/phase-27/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-27/03 — done (HASH)
+### phase-27/03 — done (039a3e3)
 - QEMU patch 0027: with a network an idle chip keeps the host's pace. ESP32 0.46, S3 0.58, C3 0.76 of real time before, 1.00 now (http_client in a session; docs/lessons.md,
   "The pace of an app with a network"). Two causes: late waits added up; a lost wake-up with two cores. Draft for QEMU: docs/upstream/qemu-icount-lost-idle-wait.md.
 - checks/net_pace.py `pace(spec, out, realtime, slow_s)`: session, unpaced (the chip must not outrun the host) and a twin; runs in the full run's `page` job.
