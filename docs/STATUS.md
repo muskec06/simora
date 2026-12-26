@@ -45,7 +45,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-time-asleep](steps/phase-28/01-time-asleep.md) | done | 3c439bf |
-| [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | done | HASH |
+| [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | done | 642b6de |
 | [03-battery-in-the-workbench](steps/phase-28/03-battery-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-28/04-gate.md) | pending |  |
 
@@ -85,7 +85,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-28/02 — done (HASH)
+### phase-28/02 — done (642b6de)
 - simora/battery.py `Battery.report(...)` → report `battery`: `average_ma`, `days`, `shares` (largest first), `not_known`, `source`. Scenario key
   `battery: {mah: 2400, days: 200, average_ma: {min, max}, from: 1s, mhz: 80}`; a failure names what costs most. An estimate from data sheets, never a measurement.
 - simora/chipdata/currents.yaml: 14 chips, table and page beside each number. Parts: `current:` in models/*.yaml and `draws()` in ten models; `RegisterDevice.now` adds up what they draw.
