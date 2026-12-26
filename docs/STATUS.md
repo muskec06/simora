@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-time-asleep](steps/phase-28/01-time-asleep.md) | done | HASH |
+| [01-time-asleep](steps/phase-28/01-time-asleep.md) | done | 3c439bf |
 | [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | pending |  |
 | [03-battery-in-the-workbench](steps/phase-28/03-battery-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-28/04-gate.md) | pending |  |
@@ -85,7 +85,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-28/01 — done (HASH)
+### phase-28/01 — done (3c439bf)
 - simora/powertime.py `PowerTime.summary(engine, vt)`: seconds of `run`, `idle`, `light`, `deep` (and `radio` on QEMU with a network), in the report as `power_time`; scenario key
   `power_time: {light: {min: 24, max: 26}}` in percent of the run. Survives a power cut and a snapshot. esp-emulator does not tell it: refused by the check.
 - Engines: `power_time()` in renode.py (PowerTime.cs: STOP and STANDBY from the core, running from executed instructions) and qemu.py (patch 0028).
