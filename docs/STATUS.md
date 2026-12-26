@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-27/02-saved-inputs](steps/phase-27/02-saved-inputs.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-27/03-network-apps-speed](steps/phase-27/03-network-apps-speed.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-26-phase-26-phase-end.md
 
 ## Phases
@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-features-together](steps/phase-27/01-features-together.md) | done | f160bda |
-| [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | pending |  |
+| [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | done | HASH |
 | [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | pending |  |
 | [04-gate](steps/phase-27/04-gate.md) | pending |  |
 
@@ -84,6 +84,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-27/02 — done (HASH)
+- simora/keptinputs.py: `LiveSession.restore(inputs)`, `on_keep(key, message)`, `scenario_board(board, inputs, recordings)`. The page keeps the last value or signal of
+  each input with the project (message `keep`, docs/live-protocol.md); `build_run` and simora.json take them as `inputs`. Not kept: docs/limits.md.
+- simora/projectzip.py: `sim/scenario.yaml` in the zip starts with the same inputs; recordings are CSV files beside it. None for apps with a radio or updates, or on the i.MX RT.
+- The event log shows the chip setup note ("chip setup: i2c0: no pin carries SCL"), once each.
+- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium inputs_c3 inputs_f411`
+
 ### phase-27/01 — done (f160bda)
 - checks/feature_matrix.py: features `all together` (network, MQTT, I2C, SPI, ADC, PWM, settings, interrupt, timer, task) and `all with an ADC stream`: 24 of 24 boards,
   twins fail. They run in the full run's `features` jobs.
@@ -97,9 +104,3 @@ States: pending · partial · done · skipped · deferred
 - Full run 51919901682 on 6d2f581: every job green, 844 of 844 pairs. docs/features.md, parts.md and pins.md from the run: unchanged.
 - Report: docs/reports/2026-12-26-phase-26-phase-end.md. Phase 26: docs/history/phase-26.md. Phase 27: docs/steps/phase-27 (T-044).
 - Next step will use: checks/feature_matrix.py `FEATURES`, `attempt(...)`.
-
-### phase-26/04 — done (769a18d)
-- Nine tasks in simora/evals; checks `follow`, `power`, `flash`, `offer`, `update` (simora/evals.py `Check.step`). Round 27: 5 of 6, after the fixes 3 of 3 on fresh tasks.
-- Fixed: the prompt (vr::AnalogStream, vr::Settings, vr::Every in tasks), `driver_api` gives Verino's headers, tool answers have `outputs` and `chip_setup`.
-- Verino 7b7d7e0: the simulator's Ethernet took GPIO5 (SCL of the ESP32-C3). Scenario spikes/i2c-env/sim/scenario-esp32c3-net.yaml.
-- Run: `python3 -m simora eval --selftest --tasks two-cores,update-goes-back`

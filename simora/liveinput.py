@@ -231,6 +231,8 @@ class LiveInputs:
                                "value": r.models[part].inputs.get(name, value) if isinstance(value, str) else value})
                 elif kind == "feed":
                     self._feed(*a)
+                elif kind == "restore":
+                    self._restore(*a)
                 elif kind == "offer":
                     self._offer_update(*a)
                 elif kind == "fault":

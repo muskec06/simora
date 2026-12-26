@@ -72,3 +72,58 @@ def test_only_sources_are_taken():
         z.writestr("src/../../evil.cpp", "x")
         z.writestr("platformio.ini", "x")
     assert projectzip.unpack(buf.getvalue())["files"] == {"src/app.cpp": "int a;"}
+
+
+TONE = {"t": "signal", "part": "knob", "signal": {"offset": 1.5, "sine": {"amp": 1, "hz": 5}}}
+HOT = {"t": "set", "part": "env", "input": "temperature_c", "value": 31.5}
+PARTS = [{"name": "env", "model": "bme280", "address": 118}, {"name": "knob", "type": "pot"}]
+
+
+@needs_verino
+def test_the_inputs_come_back_and_start_the_scenario(tmp_path):
+    from simora.check import check
+    damp = {"t": "signal", "part": "env", "input": "humidity_pct", "signal": {"csv": "40\n50\n", "rate_hz": 10}}
+    gone = {**HOT, "part": "old"}
+    data = projectzip.pack("blackpill", {"src/app.cpp": "VR_APP() {}"}, PARTS, [HOT, TONE, damp, gone])
+    assert projectzip.unpack(data)["inputs"] == [HOT, TONE, damp]   # not of a part that the project no longer has
+    zipfile.ZipFile(io.BytesIO(data)).extractall(tmp_path)
+    import yaml
+    spec = yaml.safe_load((tmp_path / "sim/scenario.yaml").read_text())
+    assert spec["board"]["parts"][0]["set"]["temperature_c"] == 31.5 and list(spec["steps"][0]["analog"].values()) == [TONE["signal"]]
+    assert (tmp_path / "sim" / spec["board"]["parts"][0]["set"]["humidity_pct"]["file"]).read_text() == "40\n50\n"
+    assert not [p for p in check(tmp_path / "sim/scenario.yaml")[-1] if "not found (build it first)" not in p]
+
+
+@needs_verino
+def test_an_app_that_only_the_simulators_build_runs_gets_no_scenario():
+    app = "VR_APP() { vr::net::begin(); }"
+    assert "sim/scenario.yaml" not in zipfile.ZipFile(io.BytesIO(projectzip.pack("esp32c3", {"src/app.cpp": app}, []))).namelist()
+
+
+@pytest.mark.parametrize("inputs", ["x", [{"t": "power"}], [{"t": "set", "part": "env", "value": 1}], [{"t": "signal", "part": "knob", "signal": {"file": "/etc/passwd"}}]])
+def test_wrong_inputs_are_refused(inputs):
+    with pytest.raises(ValueError):
+        projectzip.unpack(_zip(simora_json=json.dumps({"format": 1, "board": "blackpill", "parts": PARTS, "inputs": inputs}), src__app_cpp="x"))
+
+
+def test_what_a_session_keeps():
+    from types import SimpleNamespace
+
+    from simora.keptinputs import LiveKept
+    s, kept = LiveKept(), {}
+    s.on_keep = lambda k, m: kept.__setitem__(k, m)
+    s.gpio = {n: {"name": n, "type": t} for n, t in (("knob", "pot"), ("key", "button"), ("stick", "joystick"), ("door", "pir"))}
+    s.run = SimpleNamespace(models={"env": SimpleNamespace(spec={"inputs": {"temperature_c": {}, "touch": {"type": "point"}}})})
+    s._kept({"t": "input", "part": "env", "input": "temperature_c", "value": 31.5})
+    s._kept({"t": "input", "part": "env", "input": "touch", "value": "1,2"})
+    s._kept({"t": "input", "part": "env", "input": "temperature_c", "value": 3, "by": "room"})   # a room model's word, not the person's
+    s._kept({"t": "part_input", "name": "key", "value": 1})
+    s._kept({"t": "part_input", "name": "stick", "what": "x", "value": 0.5})
+    s._kept({"t": "part_input", "name": "stick", "what": "press", "value": 1})
+    s._kept({"t": "part_input", "name": "door", "value": 1})
+    s._spec = TONE["signal"]
+    s._kept({"t": "analog", "pin": "PB1", "part": "knob", "signal": "1@5Hz", "volts": 1.5})
+    assert kept == {"env.temperature_c": HOT, "stick.x": {"t": "part", "name": "stick", "input": "x", "value": 0.5},
+                    "door": {"t": "part", "name": "door", "value": 1}, "knob": TONE}
+    s._kept({"t": "part_input", "name": "knob", "value": 0.5})   # back at the middle, as every session starts
+    assert kept["knob"] is None

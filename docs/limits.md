@@ -38,6 +38,9 @@ result looks wrong; not at session start.
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody
   talks to follows once per slice (0.1 s at most). A file's sample holds until the next one, without interpolation.
+- A saved project keeps slider values, knobs and signals, not what is held for a moment (buttons, keys, turns, a touch), pins driven by hand, faults, the
+  modem's, meter's or phone's state, or the flash. Its `sim/scenario.yaml` is there where the real board's build runs in the simulator: not for apps with
+  Wi-Fi, BLE or updates, and not on the i.MX RT; motors, tanks and multiplexer voltages are the page's alone.
 - Updates over the air in the workbench: ESP32, S3 and C3, apps with ESP-IDF's OTA over plain HTTP, slots of 1 MB, not together with Bluetooth; "half way" is the middle of the image. Not on the C5 and C6
   (esp-emulator writes its flash file when it ends; scenarios can, spikes/update). An ESP32 app with a network runs at about a third of real time (0.33 measured, http_client).
 - IIS3DWB: samples at 26.667 kHz without the part's filters, so a tone above 6.3 kHz is not damped and one above 13.3 kHz folds back. What it says in the first 10 ms after power-down is a

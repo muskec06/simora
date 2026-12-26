@@ -48,6 +48,7 @@ class LiveFeed:
     def feed(self, part: str | None, spec: dict, what: str | None = None, pin: str | None = None):
         """A part's input (`what`; a pot, LDR or NTC: the volts at its pin) or an ADC `pin` follows a signal until it is set again."""
         from .check import analog_signal_problems, input_problems
+        given = spec
         spec, signal, text = client_signal(spec, self.out)
         g = self.gpio.get(part) if part else None
         if g:
@@ -62,10 +63,10 @@ class LiveFeed:
             problems = input_problems(self.run.models[part].spec, {what: spec}, part, self.out)
         if problems:
             raise ValueError("; ".join(problems))
-        self.inputs.put(("feed", None if pin and not g else part, what, pin, signal, text))
+        self.inputs.put(("feed", None if pin and not g else part, what, pin, signal, text, given))
 
-    def _feed(self, part, what, pin, signal, text):
-        r = self.run
+    def _feed(self, part, what, pin, signal, text, given=None):
+        r, self._spec = self.run, given
         if pin:
             r.engine.follow(pin, signal, r.vt - getattr(r, "t0", 0.0))
             self._world[pin] = ("follow", (pin, signal, r.vt))

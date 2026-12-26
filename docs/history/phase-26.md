@@ -34,3 +34,9 @@ Gate: full run 51919901682 on 6d2f581, everything green: 844 of 844 pairs, 539 p
 - ESP32-C3 and F411: 400 to 2000 mV read for 1.2 V ± 0.8 V; goes on after a power cut and after the engine was on disk.
 - Run: `python3 checks/web_page.py signal_c3 signal_f411`
 - Open: a saved project keeps no inputs, so no signal either.
+
+### phase-26/04 — done (769a18d)
+- Nine tasks in simora/evals; checks `follow`, `power`, `flash`, `offer`, `update` (simora/evals.py `Check.step`). Round 27: 5 of 6, after the fixes 3 of 3 on fresh tasks.
+- Fixed: the prompt (vr::AnalogStream, vr::Settings, vr::Every in tasks), `driver_api` gives Verino's headers, tool answers have `outputs` and `chip_setup`.
+- Verino 7b7d7e0: the simulator's Ethernet took GPIO5 (SCL of the ESP32-C3). Scenario spikes/i2c-env/sim/scenario-esp32c3-net.yaml.
+- Run: `python3 -m simora eval --selftest --tasks two-cores,update-goes-back`

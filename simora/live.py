@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from .runner import Run
 from .livefeed import LiveFeed
+from .keptinputs import LiveKept
 from .liveinput import LiveInputs
 from .livepower import LivePower
 from .livesignal import BOUNCE, CAPTURE_MAX_EDGES, CAPTURE_MIN_S, CAPTURE_MAX_S, EDGES_AS_PWM, FAULT_STOP, MAX_PROBES, PROTOCOL, SLICE_S, bounce_steps, is_ws2812, pack_rows, pwm_of, unpack_rows, ws2812_frame  # noqa: F401 (public names of this module)
@@ -21,7 +22,7 @@ from .livestate import LiveChanges
 from .liveupdate import LiveUpdate
 
 
-class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower, LiveUpdate):
+class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUpdate):
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True
@@ -116,6 +117,7 @@ class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower, LiveUpdate):
         self._uart_n = self._pin_n = self._mqtt_n = self._ble_n = self._stub_n = 0
         self._bus_n = {"can": 0, "modbus": 0, "gps": 0, "modem": 0, "lora": 0}   # industrial services' log positions
         self._notes = set()    # what was said about the bus clocks (Run.clock_notes)
+        self._setup_at, self._setup = 0.0, []   # when the chip's setup is looked at again, and what it lacked
         self._capture = None   # a running logic-analyzer capture (capture())
         self._probes = {}   # pin -> last meter reading sent (probe(); simora/probe.py)
         self._probe_t0 = 0.0   # start of the slice the meters average over
@@ -156,6 +158,8 @@ class LiveSession(LiveInputs, LiveFeed, LiveChanges, LivePower, LiveUpdate):
             self._rec.write(line + "\n")
         for f in list(self.listeners):
             f(msg)
+        if msg["t"] in ("input", "part_input", "analog"):
+            self._kept(msg)
 
     def hello(self) -> dict:
         r = self.run

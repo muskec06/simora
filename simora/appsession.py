@@ -325,9 +325,14 @@ def server_port(files: dict) -> int | None:
     return int(b.group(1)) if b else 80
 
 
-def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None,
-                 network: bool = False, ble: bool = False, serve: int | None = None, buses: dict | None = None,
-                 files: dict | None = None) -> Path:
+def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: list | None = None, **what) -> Path:
+    path = dest / "session.yaml"
+    path.write_text(yaml.safe_dump(session_spec(board_id, parts, firmware, gpio, **what), sort_keys=False))
+    return path
+
+
+def session_spec(board_id: str, parts: list, firmware: Path | str, gpio: list | None = None, network: bool = False, ble: bool = False,
+                 serve: int | None = None, buses: dict | None = None, files: dict | None = None) -> dict:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
     if network:
@@ -352,6 +357,4 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
         spec.setdefault("services", {})[name] = svc
     if serve and (network or any(p.get("model") in ETHERNET_MODELS for p in parts)):
         board["serve"] = [serve]
-    path = dest / "session.yaml"
-    path.write_text(yaml.safe_dump(spec, sort_keys=False))
-    return path
+    return spec

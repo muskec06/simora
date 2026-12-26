@@ -41,10 +41,23 @@ function benchProject(m) {   // the assistant wrote code and parts: show them
 }
 function showProject(p) {
   selectBoard(p.board, false); setFiles(p.files || {}); bench.parts = (p.parts || []).map(q => ({ ...q })); renderPartsEdit(); wireSoon();
+  bench.inputs = Object.fromEntries((p.inputs || []).map(m => [inputKey(m), m]));
 }
 // The project stays in this browser: a reload brings it back (this tab's own first, else the last one saved).
 const KEEP = "simora.project";
-const project = () => ({ board: bench.board.id, files: projectFiles(), parts: bench.parts });
+const project = () => { const inputs = keptInputs(); return { board: bench.board.id, files: projectFiles(), parts: bench.parts, ...(inputs.length ? { inputs } : {}) }; };
+// The sensor values, knobs and signals as they were left (simora/keptinputs.py says which): with the project, and in place when it runs again.
+bench.inputs = {};
+const KEEP_CHARS = 2.5e6;   // recordings of all inputs together: a message to the server holds 4 MiB
+const inputPart = (m) => m.t === "part" ? m.name : m.part, inputKey = (m) => inputPart(m) + (m.input ? "." + m.input : "");
+function keptInputs() {
+  let room = KEEP_CHARS;
+  return Object.values(bench.inputs).filter(m => (bench.parts || []).some(q => q.name === inputPart(m)) && (room -= m.signal?.csv?.length || 0) >= 0);
+}
+function keepInput(m) {   // a value that moves goes to the end: "all" of a multiplexer before one of its channels
+  if (m.key.endsWith(".*")) { for (const k of Object.keys(bench.inputs)) if (k.startsWith(m.key.slice(0, -1))) delete bench.inputs[k]; return; }
+  delete bench.inputs[m.key]; if (m.input) bench.inputs[m.key] = m.input;
+}
 function savedProject() {
   for (const store of ["sessionStorage", "localStorage"]) {
     try { const p = JSON.parse(window[store].getItem(KEEP)); if (p && p.files && bench.catalog.boards.some(b => b.id === p.board)) return p; } catch { /* storage off or damaged: start fresh */ }
@@ -58,8 +71,8 @@ function keepProject() {
 setInterval(() => { if (bench.catalog) keepProject(); }, 1000);
 addEventListener("pagehide", () => { if (bench.catalog) keepProject(); });
 function replacing(load) {   // a board, an example or the assistant puts another project in place: one step back
-  const old = bench.board ? project() : null; load();
-  if (!old || !old.files["src/app.cpp"].trim() || JSON.stringify(old) === JSON.stringify(project()) || bench.catalog.boards.some(b => b.template === old.files["src/app.cpp"])) return;
+  const old = bench.board ? project() : null, same = (p) => JSON.stringify({ ...p, inputs: 0 }); load();
+  if (!old || !old.files["src/app.cpp"].trim() || same(old) === same(project()) || bench.catalog.boards.some(b => b.template === old.files["src/app.cpp"])) return;
   buildLog('Another project is in the editor. <button class="undo" id="undoProject">Bring the previous one back</button>');
   $("undoProject").onclick = () => { showProject(old); buildLog("The previous project is back."); };
 }
@@ -400,7 +413,7 @@ async function doTry(h) {   // the hint's own messages, then the proof that it w
 $("codeBtn").onclick = () => { if (!$("partsEdit").classList.contains("hidden") && !document.body.classList.contains("side-closed") && $("evalView").classList.contains("hidden")) openDrawer(false); else showTab("code"); };
 $("closeDrawer").onclick = () => openDrawer(false);
 $("boardSel").onchange = (e) => replacing(() => selectBoard(e.target.value, true));
-const starter = () => replacing(() => { bench.parts = (bench.catalog.parts || []).map(p => ({ ...p })); selectBoard(bench.board.id, true); });
+const starter = () => replacing(() => { bench.inputs = {}; bench.parts = (bench.catalog.parts || []).map(p => ({ ...p })); selectBoard(bench.board.id, true); });
 function loadExample(id) {   // its code and parts on the current board (pins from the solver), or on the first board that can run it
   const ex = (bench.catalog.examples || []).find(e => e.id === id); if (!ex) return;
   const board = ex.boards.includes(bench.board.id) ? bench.board.id : ex.boards[0];
@@ -508,7 +521,7 @@ $("bleDisconnect").onclick = () => send({ t: "ble", action: "disconnect" });
 $("bleSend").onclick = () => { send({ t: "ble", action: "write", data: $("bleLine").value + "\n" }); $("bleLine").value = ""; };
 $("buildRun").onclick = () => {
   if (bench.building) return;
-  send({ t: "build_run", board: bench.board.id, files: projectFiles(), parts: bench.parts, watch: bench.board.watch });
+  send({ t: "build_run", board: bench.board.id, files: projectFiles(), parts: bench.parts, inputs: keptInputs(), watch: bench.board.watch });
 };
 addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && bench.catalog) { e.preventDefault(); $("buildRun").click(); } });
 

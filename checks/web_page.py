@@ -22,6 +22,9 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
                           log says after each which version runs; twin: a version that never marks itself valid, the old one comes back
   signal_c3, signal_f411  a pot's pin follows a tone, then a recording from a file: the firmware prints the lowest and highest value that the
             formula and the file give; a tone outside the range is refused in the event log; the slider ends the signal
+  inputs_c3, inputs_f411  a sensor's value and a tone on a pot's pin are saved with the project; another browser opens it, runs it and gets the
+            same readings; so does its scenario from the command line, and the twin with another temperature fails;
+            an app that takes SCL for a lamp gets the chip setup note in the event log
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
@@ -54,6 +57,7 @@ CASES = {
               "events": ["BLE connected", "BLE you → write: wifi simora", "BLE notify: online 10.0.2.", "device/uptime"], "panel": ["online LED"]},
     "update_c3": {"board": "esp32c3"}, "update_s3": {"board": "esp32s3"},
     "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"},
+    "inputs_c3": {"board": "esp32c3"}, "inputs_f411": {"board": "blackpill"},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
 }
@@ -473,6 +477,101 @@ async def signal(pw, chrome, port, name, case) -> list:
     return problems
 
 
+INPUTS_APP = SPAN_APP.replace('#include "pins.h"\n', '#include <bme280.h>\n#include "pins.h"\n').replace(
+    "vr::AnalogIn knob", "vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}}; Bme280 env{i2c, pins::ENV_ADDR}; vr::AnalogIn knob").replace(
+    "VR_APP() {", "VR_APP() {\n  vr::begin(env);", 1).replace('vr::log::info("', 'const auto e = env.read(); vr::log::info("T %.1f ', 1).replace('HIGH %d", ', 'HIGH %d", e ? e->temperature_c : -99.0f, ')
+WARM = 31.5   # degrees C; the slider of a BME280 goes from -40 to 85
+
+
+async def inputs(pw, chrome, port, name, case) -> list:
+    """Save, close, open: the same readings (phase 27/02)."""
+    import zipfile
+    problems, errs = [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+    lo, hi = (1000 * (TONE["offset"] + s * TONE["amp"]) for s in (-1, 1))
+
+    async def visitor():
+        pg = await (await b.new_context(viewport={"width": 1500, "height": 950}, accept_downloads=True)).new_page()
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        return pg
+
+    async def runs(pg):
+        await pg.evaluate("S = fresh()")   # nothing of the run before counts
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.hello && S.hello.gpio_parts && S.uart.length > 1", timeout=900000)
+
+    async def reads(pg, what):
+        lines = "S.uart.map(u => u.line).filter(x => x.includes('HIGH'))"
+        n = await pg.evaluate(f"{lines}.length")
+        await pg.wait_for_function(f"{lines}.length > {n + 2}", timeout=120000)
+        line = await pg.evaluate(f"{lines}.pop()")
+        got = re.search(r"T (-?[\d.]+) LOW (\d+) HIGH (\d+)", line)
+        if not got or abs(float(got[1]) - WARM) > 0.11 or abs(int(got[2]) - lo) > SPAN_MV or abs(int(got[3]) - hi) > SPAN_MV:
+            problems.append(f"{what}: {line!r} for {WARM} C and {lo:.0f} to {hi:.0f} mV")
+    try:
+        with tempfile.TemporaryDirectory(prefix="simora-inputs-") as tmp:
+            pg = await visitor()
+            await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(case['board'])}, false); setCode({json.dumps(INPUTS_APP)});
+                bench.parts = [{{name: "env", model: "bme280", address: 118}}, {{name: "knob", type: "pot"}}]; renderPartsEdit(); wireSoon(); }}""")
+            await runs(pg)
+            await pg.evaluate(f"""() => {{ const s = document.querySelector('input.slider[data-part=env][data-input=temperature_c]'); s.value = {WARM}; s.dispatchEvent(new Event('change')); }}""")
+            await pg.click('[data-follow="knob"]')
+            for k, v in TONE.items():
+                await pg.fill(f'.followform [data-k="{k}"]', str(v))
+            await pg.click(".followform [data-start]")
+            await reads(pg, "before")
+            async with pg.expect_download() as dl:
+                await pg.click("#saveProject")
+            path = Path(tmp) / "project.zip"
+            await (await dl.value).save_as(path)
+            await pg.context.close()
+            other = await visitor()
+            await other.set_input_files("#projectFile", str(path))
+            await other.wait_for_function("code().includes('HIGH')", timeout=10000)
+            await runs(other)
+            await reads(other, "opened again")
+            if "∿" not in await other.inner_text("#gpv-knob"):
+                problems.append("the opened project's knob does not show its signal")
+            shown = await other.input_value("input.slider[data-part=env][data-input=temperature_c]")
+            if abs(float(shown) - WARM) > 0.11:
+                problems.append(f"the slider stands at {shown}")
+            await runs(other)   # and it runs again with them
+            await reads(other, "second run")
+            if notes := await other.evaluate("S.events.filter(e => e.t === 'note').map(e => e.text)"):
+                problems.append(f"notes on a sound app: {notes}")
+            await other.evaluate(f"setCode({json.dumps(INPUTS_APP.replace('vr::begin(env);', 'vr::begin(env); static vr::Pin thief{pins::I2C_SCL, vr::Output}; (void)thief.begin();'))})")
+            await runs(other)
+            await other.wait_for_function("S.events.some(e => e.t === 'note' && /chip setup: \\w+: no pin carries SCL/.test(e.text))", timeout=60000)
+            await other.context.close()
+            zipfile.ZipFile(path).extractall(Path(tmp) / "p")
+            problems += await asyncio.to_thread(from_the_command_line, Path(tmp) / "p")
+            problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
+
+
+def from_the_command_line(project: Path) -> list:
+    """The saved project built without the page; its scenario says the temperature that was set, the twin with another one does not."""
+    r = subprocess.run(["pio", "run", "-d", str(project)], capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        return ["the saved project does not build: " + " ".join(x for x in r.stderr.splitlines() if "error" in x)[:300]]
+    f = project / "sim" / "scenario.yaml"
+    spec = yaml.safe_load(f.read_text())
+    spec["steps"].append({"expect": {"uart": rf"T {re.escape(f'{WARM:.1f}')} LOW", "within": "5s"}})
+    out = []
+    for twin in (False, True):
+        if twin:
+            spec["board"]["parts"][0]["set"]["temperature_c"] = WARM - 10
+        f.write_text(yaml.safe_dump(spec, sort_keys=False))
+        r = subprocess.run([sys.executable, "-m", "simora", "run", str(f)], capture_output=True, text=True, cwd=ROOT)
+        if (f'"result": "{"fail" if twin else "pass"}"') not in r.stdout:
+            out.append(f"the {'twin' if twin else 'scenario'}: {(r.stdout + r.stderr)[-400:]}")
+    return out
+
+
 async def update(pw, chrome, port, name, case) -> list:
     problems, errs = [], []
     b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
@@ -613,7 +712,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

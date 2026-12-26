@@ -183,7 +183,9 @@ class LiveChanges:
                 self._bus_n["lora"] += 1
                 gone = e.get("lost") or (e.get("packet") or {}).get("lost")
                 self.emit({"t": "lora", "vt": e["at_s"], **{k: v for k, v in e.items() if k not in ("at_s", "packet")}, **({"lost": gone} if gone else {})})
-        for text in r.clock_notes():   # a part that is clocked in a way it does not take: once each
+        if r.vt >= self._setup_at:   # it reads the engine's log: once a second is enough
+            self._setup_at, self._setup = r.vt + 1.0, ["chip setup: " + n for n in r.setup_notes()]
+        for text in [*r.clock_notes(), *self._setup]:   # what the app gets wrong on a bus: once each
             key = "flash" if text.startswith("the firmware erases") else text   # its numbers change all the time
             if key not in self._notes:
                 self._notes.add(key)

@@ -54,7 +54,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
 
     async def build_run(m):
         try:
-            res = await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"))
+            res = await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"), m.get("inputs"))
             if not res.get("ok") and res.get("error"):
                 put({"t": "error", "error": res["error"]})
         except Exception as ex:   # files refused, parts that fail the scenario checks
@@ -108,7 +108,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
             elif m.get("t") in ("project_pack", "project_open"):   # simora/projectzip.py
                 try:
                     if m["t"] == "project_pack":
-                        data = projectzip.pack(str(m.get("board")), dict(m.get("files") or {}), list(m.get("parts") or []))
+                        data = projectzip.pack(str(m.get("board")), dict(m.get("files") or {}), list(m.get("parts") or []), m.get("inputs") or [])
                         put({"t": "project_zip", "name": f"simora-{m['board']}.zip", "data": base64.b64encode(data).decode()})
                     else:
                         put(dict(projectzip.unpack(base64.b64decode(str(m.get("data", "")))), t="project", opened=True))

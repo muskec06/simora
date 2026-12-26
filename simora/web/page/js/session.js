@@ -32,6 +32,7 @@ function connectLive(url) {
     if (m.t === "build") { benchBuild(m); return; }
     if (m.t === "chat") { chatMsg(m); return; }
     if (m.t === "project") { benchProject(m); return; }
+    if (m.t === "keep") { keepInput(m); return; }
     if (m.t === "wiring") { benchWiring(m); return; }
     if (m.t === "project_zip") { benchZip(m); return; }
     if (m.t === "bom") { benchBom(m); return; }

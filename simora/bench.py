@@ -51,7 +51,8 @@ class Bench:
             await asyncio.to_thread(self.thread.join, 30)
             self.sess = self.thread = None
 
-    async def build_run(self, board_id: str, files: dict, parts: list | None, watch=None) -> dict:
+    async def build_run(self, board_id: str, files: dict, parts: list | None, watch=None, inputs: list | None = None) -> dict:
+        """inputs: what the project keeps (simora/keptinputs.py); they are there before the firmware runs."""
         async with self.busy:
             await self.stop_session()
             if board_id not in BOARDS:
@@ -77,6 +78,9 @@ class Bench:
                                 network=net, ble=ble, serve=server_port(files), buses=buses, files=files)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
+            sess.on_keep = lambda key, m: self.put({"t": "keep", "key": key, "input": m})
+            if inputs:
+                sess.restore(inputs)
             self.parts = parts
             self.board_id, self.env = board_id, p["env"]
             self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
