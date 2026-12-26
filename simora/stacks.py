@@ -20,7 +20,7 @@ NAME_AT, NAME_LEN, STACK_AT, MOST_TASKS = 52, 16, 48, 64   # tskTCB: top, two li
 LISTS = ("pxReadyTasksLists", "xDelayedTaskList1", "xDelayedTaskList2", "xPendingReadyList", "xSuspendedTaskList")
 LIST_SIZE = 20
 MOST_STACK, OVER = 1 << 20, 1 << 12   # a stack that ran over: its pointer is below its start
-NAMES = (*LISTS, "pxCurrentTCB", "pxCurrentTCBs", "_estack", "__StackTop", "__StackLimit", "_end", "end", "__bss_end__", "xIsrStack", "port_IntStack")
+NAMES = (*LISTS, "pxCurrentTCB", "pxCurrentTCBs", "_estack", "__StackTop", "__StackLimit", "_end", "end", "__bss_end__", "xIsrStack", "port_IntStack", "heap_end", "__sbrk_heap_end")
 
 
 class Ram:
@@ -103,7 +103,8 @@ def look(firmware: Path, engine) -> list | None:
     if top and hasattr(engine, "lowest_used"):
         limit = syms.get("__StackLimit") or max((syms[n] for n in ("_end", "end", "__bss_end__") if n in syms), default=None)
         if limit:
-            low, high = limit[0] + 3 & ~3, top[0]
+            taken = syms.get("heap_end") or syms.get("__sbrk_heap_end")   # malloc() grows from the static data towards the stack
+            low, high = max(limit[0], ram.word(taken[0]) if taken and taken[1] == 4 else 0) + 3 & ~3, top[0]
             deepest = engine.lowest_used(low, high)
             out.append({"stack": "main", "left": deepest - low, "size": high - low, "used": high - deepest})
     if "pxReadyTasksLists" in syms:

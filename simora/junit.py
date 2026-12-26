@@ -42,6 +42,8 @@ def from_report(report: dict, path: Path):
         cases.append(("power_time", name, "failure", why, 0.0))
     if why := report.get("stack_wrong"):
         cases.append(("stacks", name, "failure", why, 0.0))
+    if why := report.get("heap_wrong"):
+        cases.append(("heap", name, "failure", why, 0.0))
     if why := report.get("battery_wrong"):
         cases.append(("battery", name, "failure", why, 0.0))
     if report.get("result") == "error":

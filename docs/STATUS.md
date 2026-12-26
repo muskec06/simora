@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-29/02](steps/phase-29/02-memory-over-time.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-29/03](steps/phase-29/03-memory-in-the-workbench.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-26-phase-28-phase-end.md
 
 ## Phases
@@ -46,7 +46,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-stack-depth](steps/phase-29/01-stack-depth.md) | done | 29b89ba |
-| [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | pending |  |
+| [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | HASH |
 | [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | pending |  |
 | [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | pending |  |
 | [05-gate](steps/phase-29/05-gate.md) | pending |  |
@@ -87,6 +87,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-29/02 — done (HASH)
+- simora/heap.py `Heap(firmware, want, since).sample(engine, vt, t0)` after each slice → report `heap`: `in_use`, `most`, `lost_per_hour`, `over_s`; scenario key
+  `heap: {max_lost_per_hour: 0, from: 2s}`. ESP-IDF's heap and newlib-nano's malloc(); lost when the low point rises in each fifth of the run.
+- Against the formula (checks/heap_loss.py, six boards): 1.2 to 3.1 % off; an HTTP server with 30 requests loses nothing, its twin 304 bytes a request.
+- `main` in the stacks begins above the heap now; twin nucleo_g071rb_deep: the stack writes into the heap, the app goes on, only the stack check tells.
+- Next step will use: `Heap.report()` and `stacks.look()` in a live session (`run.heap` samples once a second there already).
+- Run: `bash scripts/scenarios.sh heap`
+- Open: both checks run in the full run's `page` job from now on; not tried there yet.
+
 ### phase-29/01 — done (29b89ba)
 - simora/stacks.py `look(firmware, engine)` → report `stacks`: each FreeRTOS task, `main` without an RTOS and the interrupts, least left first; scenario key
   `stacks: {min_left: 1024, of: [names]}`. Read from outside, the firmware unchanged. esp-emulator does not offer it: refused by the check.
@@ -104,12 +113,3 @@ States: pending · partial · done · skipped · deferred
 - Found: a sleeping ESP32-C3 runs three times slower than real time → step 29/04.
 - Run: `python3 checks/example_stress.py --examples battery_logger --boards blackpill,esp32c3`
 - Decision: T-046, phase 29.
-
-### phase-28/03 — done (495ac91)
-- simora/livebattery.py: every live session sends `battery` once a device second (simora/battery.py from 2 s on; `{"t": "battery"}` starts the average again). Page: tab
-  "Battery" (js/battery.js) with the average, the life for a capacity, the shares, and a word when the chip waits awake. Boards without numbers say why.
-- Assistant and MCP action `battery` (`Bench.tool_battery(seconds, mah)`); evaluation checks `battery: {max_ma}` and `screen: {model}, is: true`; tasks battery-half and battery-left-on.
-- Example battery_logger (19 boards): measures every 5 s, sleeps, a button wakes it. ESP32-C3 and Nucleo L476RG: page case and its twin (it waits awake) pass; ten boards by example_try.
-- Next step will use: the full Actions run (it has the two page cases and the example on all its boards now).
-- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium battery_c3 battery_l476`
-- Open: Verino's SSD1306 driver has no on/off; the example writes the command itself.

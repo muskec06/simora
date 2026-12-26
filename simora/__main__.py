@@ -196,6 +196,10 @@ def main(argv=None) -> int:
         print(f"stacks: {s[0]['stack']} is closest to its end, {s[0]['left']} bytes left" + (f" of {s[0]['size']}" if "size" in s[0] else ""))
     if report.get("stack_wrong"):
         print(f"stacks: {report['stack_wrong']}")
+    if (h := report.get("heap")) and h["lost_per_hour"] and not report.get("heap_wrong"):
+        print(f"heap: {h['lost_per_hour']} bytes an hour do not come back, {h['in_use']} in use at the end")
+    if report.get("heap_wrong"):
+        print(f"heap: {report['heap_wrong']}")
     if report.get("battery_wrong"):
         print(f"battery: {report['battery_wrong']}")
     if report.get("flash_life"):

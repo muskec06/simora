@@ -1,0 +1,12 @@
+# Phase 29/02: ten requests a second, two buffers each; all comes back but one lasting buffer. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840_dk-heap
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 15s
+heap: {max_lost_per_hour: 0}
+steps:
+  - expect: {uart: 'HEAP start', within: 3s}
+  - expect: {uart: 'REQUEST 100', within: 11s}

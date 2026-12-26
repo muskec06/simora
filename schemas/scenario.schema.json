@@ -47,6 +47,16 @@
         "of": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Only these stacks, by the task's name, main or interrupts (default: all, and FreeRTOS' own idle task is small)"}
       }
     },
+    "heap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_lost_per_hour"],
+      "description": "The run fails when memory from malloc() or new keeps not coming back (simora/heap.py): the low point of the bytes in use rises in each fifth of the run. The report's heap has the rate, with or without this key, where the allocator is known",
+      "properties": {
+        "max_lost_per_hour": {"type": "integer", "minimum": 0, "description": "Bytes an hour that may be lost; 0: none"},
+        "from": {"$ref": "#/$defs/duration", "description": "Not before this time after power-up (default 2s): what the start takes is no loss"}
+      }
+    },
     "battery": {
       "type": "object",
       "additionalProperties": false,

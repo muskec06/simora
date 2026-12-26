@@ -1,0 +1,13 @@
+# Phase 29/02: twin: every fifth request keeps its buffer of 96 bytes; must fail on the heap. Build first: pio run -e blackpill_leak
+board:
+  name: blackpill-heap
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+firmware: ../.pio/build/blackpill_leak/firmware.elf
+timeout: 15s
+heap: {max_lost_per_hour: 0}
+steps:
+  - expect: {uart: 'HEAP start', within: 3s}
+  - expect: {uart: 'REQUEST 100', within: 11s}

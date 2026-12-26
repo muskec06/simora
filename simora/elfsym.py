@@ -10,7 +10,7 @@ def symbols(path: Path, names) -> dict:
 
 
 def objects(path: Path, names) -> dict:
-    """{name: (address, size)} for those of the names that the firmware has."""
+    """{name: (address, size)} for those of the names that the firmware has; a static of a function ("heap_end.0") counts as its name."""
     data = Path(path).read_bytes()
     if data[:6] != b"\x7fELF\x01\x01":
         raise ValueError(f"{path}: not a 32-bit little-endian ELF file")
@@ -26,6 +26,9 @@ def objects(path: Path, names) -> dict:
             name, value, length_, _, _, section = struct.unpack_from("<IIIBBH", data, i)
             start = strings + name
             text = data[start:data.index(b"\0", start)]
+            if text not in want:
+                head, _, number = text.rpartition(b".")
+                text = head if number.isdigit() else text
             if section and text in want:
                 out[want[text]] = (value, length_)
     return out

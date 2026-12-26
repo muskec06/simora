@@ -982,3 +982,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   Cortex-M, 80 on the ESP32-C3, 96 on the ESP32). On the C3 12 bytes more: the end of a frame that only an interrupt's saved registers write.
 - An overflowed task has its stack pointer below its stack: a check that calls that "another layout" hides just the task one looks for.
 - QEMU's monitor (`pmemsave`) reads RAM between two slices; Renode's bus refuses nothing, but a read of RAM from C# (`ReadBytes(..., onlyMemory: true)`) touches no peripheral.
+
+## Heap (2026-12-26, 29/02)
+
+- newlib-nano keeps three words that tell everything: `__malloc_sbrk_start`, the static `heap_end` of `_sbrk()` (the ELF calls it `heap_end.0`) and `__malloc_free_list`, a list in the order
+  of addresses whose chunks begin with their size. In use = given out less the list. A block takes its size rounded up to 4, and 8 more.
+- ESP-IDF's `registered_heaps` leads to every region; the region's own record (lock, free, least free, size) lies at the region's start. The lock in between has another size on each chip:
+  look for the word that repeats the region's start. A block takes 4 bytes more.
+- A slice can end in the middle of malloc(): a list out of order or a free count above the size means "ask again later", not a leak.
+- The low point of five parts of the run tells a leak from buffers that come and go; the rise from start to end does not, a buffer taken once lifts it too.
+- `_sbrk()` of libnosys has no limit: the heap and main's stack run into each other without a word (spikes/heap, nucleo_g071rb_over: 100 requests go on as if nothing were wrong).
+- An STM32 scenario without `systick_hz` runs its app at the wrong pace (a wait of 101 ms took about 140 on the F411: 72 MHz assumed, 100 real): anything measured per hour is wrong then.

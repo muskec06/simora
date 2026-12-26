@@ -47,7 +47,11 @@ result looks wrong; not at session start.
 - Stack depth (`stacks` in the report, scenario key `stacks: {min_left: 512, of: [app]}`; simora/stacks.py): QEMU and Renode, firmware with its ELF file beside it; not esp-emulator, whose RAM
   cannot be read. It is a lower bound: a frame that reserves bytes and never writes them is seen only by what lies below it. Tasks that have ended are not in it, nor stacks in PSRAM. The
   size of a task's stack is known only where the kernel records its end (ESP-IDF; `configRECORD_STACK_HIGH_ADDRESS`). `main` on Cortex-M is start-up and interrupts under FreeRTOS;
-  its limit is the end of the static data, so memory taken with malloc() counts as used stack there. An app that fills its own stack with 0xA5 looks untouched.
+  its limit is the end of the static data, or of the heap where newlib's malloc() has taken memory. An app that fills its own stack with 0xA5 looks untouched.
+- Lost memory (`heap` in the report, scenario key `heap: {max_lost_per_hour: 0, from: 2s}`; simora/heap.py): QEMU (ESP-IDF's heap) and Renode (newlib-nano's malloc(), as PlatformIO builds
+  for STM32, nRF52840 and i.MX RT); not esp-emulator, the large newlib, or FreeRTOS' own heap_1 to heap_5. The time after `from` is cut into five parts, and memory is lost when the low point
+  of the bytes in use rises in every one: a leak that comes less than once a part needs a longer run, and a cache that is still filling up looks like a leak until it is full. Which line took
+  the memory is not said. A power cut begins the count again. Without the key the report has it from 20 s on.
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

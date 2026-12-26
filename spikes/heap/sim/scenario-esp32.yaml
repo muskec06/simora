@@ -1,0 +1,11 @@
+# Phase 29/02: ten requests a second, two buffers each; all comes back but one lasting buffer. Build first: pio run -e esp32
+board:
+  name: esp32-heap
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 15s
+heap: {max_lost_per_hour: 0}
+steps:
+  - expect: {uart: 'HEAP start', within: 3s}
+  - expect: {uart: 'REQUEST 100', within: 11s}

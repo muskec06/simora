@@ -1,0 +1,12 @@
+# Phase 29/02: ten requests a second, two buffers each; all comes back but one lasting buffer. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064_evk-heap
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 15s
+heap: {max_lost_per_hour: 0}
+steps:
+  - expect: {uart: 'HEAP start', within: 3s}
+  - expect: {uart: 'REQUEST 100', within: 11s}

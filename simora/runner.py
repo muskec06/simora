@@ -15,6 +15,8 @@ from .flashfill import FlashFill
 from .flashwear import FlashWear, life_text
 from .battery import Battery
 from .battery import judge as judge_battery
+from .heap import FROM_S, Heap
+from .heap import judge as judge_heap
 from .stacks import judge as judge_stacks
 from .stacks import look as look_at_stacks
 from .powertime import PowerTime, judge as judge_power
@@ -70,6 +72,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.power = PowerTime()
         want = self.sc.get("battery")
         self.battery = Battery(want, self.board, seconds(want.get("from", 0))) if want else None
+        want = self.sc.get("heap")
+        self.heap = Heap(self.base / self.sc["firmware"], want, seconds((want or {}).get("from", FROM_S)))
         self.fill = FlashFill(self.board, self.sc.get("flash_store")) if self.sc.get("flash_years") else None   # pictures of the flash cost time
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
@@ -208,6 +212,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 self.fill.sample(self.vt, self.engine.flash_bytes(self.out))
             self._read_pins()
             self._drive_lines()
+            self.heap.sample(self.engine, self.vt, self.t0)
             if self.battery:
                 self.battery.slice(self.power, self.engine, self.models, self.vt)
             if "gps" in self.services:
@@ -504,6 +509,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
             report["stacks"] = stacks
         if (want := r.sc.get("stacks")) and (why := judge_stacks(want, stacks)):
             report.update(result="fail", stack_wrong=why)
+        if heap := r.heap.report():
+            report["heap"] = heap
+        if (want := r.sc.get("heap")) and (why := judge_heap(want, heap)):
+            report.update(result="fail", heap_wrong=why)
         if r.battery:
             if e := r.battery.report(r.power, r.engine, r.models, r.vt):
                 report["battery"] = e

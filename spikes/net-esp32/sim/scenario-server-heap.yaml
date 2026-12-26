@@ -1,0 +1,42 @@
+# Phase 29/02: a request a second; the heap must come back. Build: pio run -e qemu_net_server
+board:
+  name: esp32-net-server-heap
+  engine: qemu
+  machine: esp32
+  network: user
+  serve: [80]
+firmware: ../.pio/build/qemu_net_server/firmware.elf
+timeout: 40s
+heap: {max_lost_per_hour: 0}
+steps:
+  - expect: {uart: 'NET listening on 80', within: 8s}
+  - {at: 4s, request: {http: {port: 80, path: /status, reply: 'device ok n=1'}}}
+  - {at: 5s, request: {http: {port: 80, path: /status, reply: 'device ok n=2'}}}
+  - {at: 6s, request: {http: {port: 80, path: /status, reply: 'device ok n=3'}}}
+  - {at: 7s, request: {http: {port: 80, path: /status, reply: 'device ok n=4'}}}
+  - {at: 8s, request: {http: {port: 80, path: /status, reply: 'device ok n=5'}}}
+  - {at: 9s, request: {http: {port: 80, path: /status, reply: 'device ok n=6'}}}
+  - {at: 10s, request: {http: {port: 80, path: /status, reply: 'device ok n=7'}}}
+  - {at: 11s, request: {http: {port: 80, path: /status, reply: 'device ok n=8'}}}
+  - {at: 12s, request: {http: {port: 80, path: /status, reply: 'device ok n=9'}}}
+  - {at: 13s, request: {http: {port: 80, path: /status, reply: 'device ok n=10'}}}
+  - {at: 14s, request: {http: {port: 80, path: /status, reply: 'device ok n=11'}}}
+  - {at: 15s, request: {http: {port: 80, path: /status, reply: 'device ok n=12'}}}
+  - {at: 16s, request: {http: {port: 80, path: /status, reply: 'device ok n=13'}}}
+  - {at: 17s, request: {http: {port: 80, path: /status, reply: 'device ok n=14'}}}
+  - {at: 18s, request: {http: {port: 80, path: /status, reply: 'device ok n=15'}}}
+  - {at: 19s, request: {http: {port: 80, path: /status, reply: 'device ok n=16'}}}
+  - {at: 20s, request: {http: {port: 80, path: /status, reply: 'device ok n=17'}}}
+  - {at: 21s, request: {http: {port: 80, path: /status, reply: 'device ok n=18'}}}
+  - {at: 22s, request: {http: {port: 80, path: /status, reply: 'device ok n=19'}}}
+  - {at: 23s, request: {http: {port: 80, path: /status, reply: 'device ok n=20'}}}
+  - {at: 24s, request: {http: {port: 80, path: /status, reply: 'device ok n=21'}}}
+  - {at: 25s, request: {http: {port: 80, path: /status, reply: 'device ok n=22'}}}
+  - {at: 26s, request: {http: {port: 80, path: /status, reply: 'device ok n=23'}}}
+  - {at: 27s, request: {http: {port: 80, path: /status, reply: 'device ok n=24'}}}
+  - {at: 28s, request: {http: {port: 80, path: /status, reply: 'device ok n=25'}}}
+  - {at: 29s, request: {http: {port: 80, path: /status, reply: 'device ok n=26'}}}
+  - {at: 30s, request: {http: {port: 80, path: /status, reply: 'device ok n=27'}}}
+  - {at: 31s, request: {http: {port: 80, path: /status, reply: 'device ok n=28'}}}
+  - {at: 32s, request: {http: {port: 80, path: /status, reply: 'device ok n=29'}}}
+  - {at: 33s, request: {http: {port: 80, path: /status, reply: 'device ok n=30'}}}

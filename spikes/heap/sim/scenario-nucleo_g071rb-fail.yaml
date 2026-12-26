@@ -1,0 +1,13 @@
+# Phase 29/02: twin: every fifth request keeps its buffer of 96 bytes; must fail on the heap. Build first: pio run -e nucleo_g071rb_leak
+board:
+  name: nucleo_g071rb-heap
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+  systick_hz: 64000000
+firmware: ../.pio/build/nucleo_g071rb_leak/firmware.elf
+timeout: 15s
+heap: {max_lost_per_hour: 0}
+steps:
+  - expect: {uart: 'HEAP start', within: 3s}
+  - expect: {uart: 'REQUEST 100', within: 11s}

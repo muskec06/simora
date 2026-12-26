@@ -89,6 +89,9 @@ void serve() {
     if (c < 0) continue;
     char req[256] = {};
     int n = recv(c, req, sizeof(req) - 1, 0);
+#ifdef NET_FORGET   // twin of scenario-server-heap: a copy of each request that nobody frees
+    if (char* copy = static_cast<char*>(malloc(NET_FORGET))) copy[0] = req[0];
+#endif
     char out[160];
     const char* status = "200 OK";
     char text[96];

@@ -1,0 +1,12 @@
+# Phase 29/02: twin: every fifth request keeps its buffer of 96 bytes; must fail on the heap. Build first: pio run -e nrf52840_dk_leak
+board:
+  name: nrf52840_dk-heap
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk_leak/firmware.elf
+timeout: 15s
+heap: {max_lost_per_hour: 0}
+steps:
+  - expect: {uart: 'HEAP start', within: 3s}
+  - expect: {uart: 'REQUEST 100', within: 11s}
