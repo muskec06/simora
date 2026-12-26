@@ -873,6 +873,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   12.5 cm ends 0.965 ms later, and the next tick's interrupt keeps the CPU for 40 to 55 us from just then. `-icount shift=5` runs about 8 times slower than the chip, and so
   does that interrupt. Which side of the edge it fell on changed with the build and the start-up time, so it looked random.
 - A scenario for a pulse the firmware polls: a length that ends between two ticks (20 and 155 cm here), or `icount: 3` for the board.
+- The length alone was not enough: with 155 cm 2 of 24 runs on the S3 still read 154.8 (an interrupt at the echo's start), with `icount: 3` 0 of 24 (2026-12-26).
 
 ## Bus clocks (2026-12-25, phase-23)
 - The engines move bytes in no time, so a rate must come from the registers. STM32: SPI needs the APB prescaler (RCC_CFGR) and the scenario's `systick_hz`; I2C v1 has PCLK in

@@ -4,6 +4,7 @@ board:
   name: esp32s3-gpio-sonar
   engine: qemu
   machine: esp32s3
+  icount: 3   # a tick's interrupt takes 40 to 55 us at the default 5 and ate 12 us of the echo in 2 of 24 runs (docs/lessons.md)
   parts:
     - {name: sonar, model: hcsr04, bus: pin, pins: {trig: GPIO4, echo: GPIO5}, set: {distance_cm: 155}}
 firmware: ../.pio/build/esp32s3/firmware.elf

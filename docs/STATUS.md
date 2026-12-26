@@ -90,7 +90,7 @@ States: pending · partial · done · skipped · deferred
 - ESP32, S3, C3: power cut, server stops, damaged byte, a version that never confirms: each from the page, twin included. The bootloader and the flash say what runs.
 - QEMU patch 0024: the interrupt matrix of the ESP32 and S3; before it a software restart could crash an ESP32 app for good.
 - Run: `python3 checks/web_page.py update_c3 update_s3`; `python3 checks/example_try.py --examples ota_update`
-- Open: full run 51858587770 (with the engine patch) decides about main; ESP32 apps with a network run at a third of real time.
+- Open: full run 51858587770: 842 of 843 pairs, the rest green; the one, gpio-sonar on the S3, also fails without the patch and has `icount: 3` now; ESP32 apps with a network run at a third of real time.
 
 ### phase-26/02 — done (3f463b8)
 - simora/flashfill.py `FlashFill.sample(vt, {address: bytes})`, `.life(now)`; `engine.flash_bytes(out)` on QEMU and Renode. Pictures only in runs with `flash_years`.
