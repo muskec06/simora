@@ -397,10 +397,14 @@ function showTry(state, k = 0) {
   $("tryClose").onclick = () => tryBar(""); if ($("tryNext")) $("tryNext").onclick = () => showTry("run", tryAt + 1);
   $("tryDo").onclick = () => doTry(h);
 }
+function deviceTime(ms) {   // resolves when the device is that much further; a busy server is slow, so at most six times as long
+  const vt0 = S.vt, t0 = performance.now();
+  return new Promise(done => { const w = setInterval(() => { if (S.end || (S.vt - vt0) * 1000 >= ms || performance.now() - t0 > 6 * ms) { clearInterval(w); done(); } }, 20); });
+}
 async function doTry(h) {   // the hint's own messages, then the proof that it worked
   $("tryDo").disabled = true; if (h.dock) showDock(h.dock);
   const u = S.uart.length, bar = $("tryText"), e0 = $("events").childElementCount;
-  for (const m of h.do) if (m.wait) await new Promise(r => setTimeout(r, m.wait)); else if (m.t === "offer_update") offerUpdate(m.interrupt, m.edit); else send(m);
+  for (const m of h.do) if (m.wait) await deviceTime(m.wait); else if (m.t === "offer_update") offerUpdate(m.interrupt, m.edit); else send(m);
   const t0 = performance.now(), vt0 = S.vt, seen = () => h.see.serial ? S.uart.slice(u).some(m => new RegExp(h.see.serial).test(m.line))
     : h.see.event ? [...$("events").children].slice(e0).some(d => new RegExp(h.see.event).test(d.textContent)) : performance.now() - t0 > 1500;   // the device's page shows itself
   clearInterval(tryWait);

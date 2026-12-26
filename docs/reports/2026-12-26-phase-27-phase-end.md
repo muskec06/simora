@@ -28,7 +28,7 @@ showed with everything running together.
 
 ## Risks and open points
 - Nothing has been compared with hardware → 5/03.
-- One job of the full run (hints in the page) failed once, probably a slow runner, and runs a second time (result open); the page now waits in the device's time.
+- One job of the full run (hints in the page) failed once, probably a slow runner, and passed on the second try; the page now waits in the device's time.
 - Eight drafts of engine bug reports wait in docs/upstream → owner files them.
 
 ## Next

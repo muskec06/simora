@@ -36,7 +36,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 24 | Updates and flash life | done |
 | 25 | A whole firmware with real signals | done |
 | 26 | Signals, updates and flash life for the workbench | done |
-| 27 | Everything at once, projects that keep their inputs | gate: one job runs again |
+| 27 | Everything at once, projects that keep their inputs | done |
 | 28 | How long the battery lasts | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
@@ -85,10 +85,11 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-27/04 — partial (d629b5b)
-- Full run 51942127631 on 2ef816f: everything green but one job, which runs a second time (result open; main waits for it): the hint of the Nucleo F411RE (Renode, not touched by patch 0027).
+### phase-27/04 — done (d629b5b)
+- Full run 51942127631 on 2ef816f: everything green but one job on its first try, green on the second: the hint of the Nucleo F411RE (Renode, not touched by patch 0027).
 - The page gave up on a hint after 15 s of wall time, and the runner had simulated less than one second of it. It counts the device's time now (`doTry` in bench.js,
-  at most six times as much wall time); checks/web_page.py hints prints the device's time and lag when a hint fails.
+  at most six times as much wall time), also between a hint's own actions. A release less than 50 ms after its press waits (`PRESS_S`, simora/liveinput.py):
+  a session that was 62 s behind lost the press.
 - Next step will use: the sleep models of the engines (docs/lessons.md, grep "sleep"); nothing measures the time asleep yet.
 - Run: `HINTS="nucleo_f411re" python3 checks/web_page.py --chrome /opt/pw-browsers/chromium hints`
 - Decision: T-045, phase 28.

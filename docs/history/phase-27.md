@@ -5,10 +5,10 @@
 | [01-features-together](../steps/phase-27/01-features-together.md) | done | f160bda |
 | [02-saved-inputs](../steps/phase-27/02-saved-inputs.md) | done | 797b7d3 |
 | [03-network-apps-speed](../steps/phase-27/03-network-apps-speed.md) | done | 039a3e3 |
-| [04-gate](../steps/phase-27/04-gate.md) | partial | d629b5b |
+| [04-gate](../steps/phase-27/04-gate.md) | done | d629b5b |
 
 Gate: full run 51942127631 on 2ef816f: 848 of 848 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 20 stress runs. One job was red on the first try (the hint of
-the Nucleo F411RE, see the note of 04) and runs a second time (result open).
+the Nucleo F411RE, see the note of 04) and green on the second.
 
 ## Handoff notes
 

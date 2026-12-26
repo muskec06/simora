@@ -8,6 +8,8 @@ from .faults import can_fail, fail
 from .signals import Signal
 from .livesignal import MAX_PROBES, bounce_steps
 
+PRESS_S = 0.05   # a finger holds a button longer than this
+
 
 class LiveInputs:
     ENC_STEP_S = 0.002   # between quadrature transitions when the engine places them in virtual time
@@ -208,13 +210,29 @@ class LiveInputs:
         """The board's I/O supply in volts (board key `vdd`, 3.3 V on every board so far)."""
         return float(self.run.board.get("vdd", 3.3))
 
+    def _too_short(self, name, value, waiting) -> bool:
+        """A release (or anything after it) less than PRESS_S after the press of the same part, in the board's time: both can arrive within one slice
+        of a session that is far behind, and the press would never be seen."""
+        if name in waiting:
+            return True
+        if value:
+            self._pressed[name] = self.run.vt
+        return not value and self.run.vt < self._pressed.get(name, -PRESS_S) + PRESS_S
+
     def _apply_inputs(self):
-        r = self.run
+        r, late = self.run, []
+        if not hasattr(self, "_pressed"):
+            self._pressed = {}
         while True:
             try:
                 kind, *a = self.inputs.get_nowait()
             except queue.Empty:
+                for x in late:
+                    self.inputs.put(x)   # the next slice, ahead of what arrives until then
                 return
+            if kind == "part" and self._too_short(a[0], a[1], {x[1] for x in late}):
+                late.append((kind, *a))
+                continue
             try:
                 if kind == "pause":
                     self.running.clear()
