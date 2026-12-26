@@ -44,7 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-features-together](steps/phase-27/01-features-together.md) | done | f160bda |
-| [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | done | HASH |
+| [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | done | 797b7d3 |
 | [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | pending |  |
 | [04-gate](steps/phase-27/04-gate.md) | pending |  |
 
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-27/02 — done (HASH)
+### phase-27/02 — done (797b7d3)
 - simora/keptinputs.py: `LiveSession.restore(inputs)`, `on_keep(key, message)`, `scenario_board(board, inputs, recordings)`. The page keeps the last value or signal of
   each input with the project (message `keep`, docs/live-protocol.md); `build_run` and simora.json take them as `inputs`. Not kept: docs/limits.md.
 - simora/projectzip.py: `sim/scenario.yaml` in the zip starts with the same inputs; recordings are CSV files beside it. None for apps with a radio or updates, or on the i.MX RT.
