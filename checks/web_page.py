@@ -396,7 +396,7 @@ async def hints(pw, chrome, port, name, case) -> list:
                         else:
                             problems.append(f"{what}: the device's page shows {text[:200]!r}")
                     if not ok:
-                        problems.append(f"{what}, hint {k + 1}: {see} not seen; serial: {(await pg.inner_text('#console'))[-160:]!r}; "
+                        problems.append(f"{what}, hint {k + 1}: {see} not seen by {await pg.evaluate('S.vt'):.1f} s (lag {await pg.evaluate('S.lag'):.1f} s); serial: {(await pg.inner_text('#console'))[-160:]!r}; "
                                         f"events: {(await pg.inner_text('#events'))[-160:]!r}")
                     if os.environ.get("SHOTS"):
                         await pg.screenshot(path=f"{os.environ['SHOTS']}/hint-{board}-{ex}-{k}.png")

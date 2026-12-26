@@ -401,12 +401,13 @@ async function doTry(h) {   // the hint's own messages, then the proof that it w
   $("tryDo").disabled = true; if (h.dock) showDock(h.dock);
   const u = S.uart.length, bar = $("tryText"), e0 = $("events").childElementCount;
   for (const m of h.do) if (m.wait) await new Promise(r => setTimeout(r, m.wait)); else if (m.t === "offer_update") offerUpdate(m.interrupt, m.edit); else send(m);
-  const t0 = performance.now(), seen = () => h.see.serial ? S.uart.slice(u).some(m => new RegExp(h.see.serial).test(m.line))
+  const t0 = performance.now(), vt0 = S.vt, seen = () => h.see.serial ? S.uart.slice(u).some(m => new RegExp(h.see.serial).test(m.line))
     : h.see.event ? [...$("events").children].slice(e0).some(d => new RegExp(h.see.event).test(d.textContent)) : performance.now() - t0 > 1500;   // the device's page shows itself
   clearInterval(tryWait);
   tryWait = setInterval(() => {
     if (!bar.isConnected) return clearInterval(tryWait);
-    const ok = seen(); if (!ok && performance.now() - t0 < (h.see.within || 15) * 1000) return;
+    const ok = seen(), within = h.see.within || 15;   // in the device's time: a busy server is slow, not wrong
+    if (!ok && !S.end && S.vt - vt0 < within && performance.now() - t0 < within * 6000) return;
     clearInterval(tryWait); bar.querySelector("b").textContent = ok ? "✓ Done" : "No answer yet"; bar.classList.toggle("done", ok); $("tryDo").disabled = false; $("tryDo").textContent = "Again";
   }, 200);
 }
