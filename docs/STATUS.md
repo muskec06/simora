@@ -43,7 +43,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-features-together](steps/phase-27/01-features-together.md) | done | HASH |
+| [01-features-together](steps/phase-27/01-features-together.md) | done | f160bda |
 | [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | pending |  |
 | [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | pending |  |
 | [04-gate](steps/phase-27/04-gate.md) | pending |  |
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-27/01 — done (HASH)
+### phase-27/01 — done (f160bda)
 - checks/feature_matrix.py: features `all together` (network, MQTT, I2C, SPI, ADC, PWM, settings, interrupt, timer, task) and `all with an ADC stream`: 24 of 24 boards,
   twins fail. They run in the full run's `features` jobs.
 - QEMU patch 0025: the timer groups lost time when an alarm ran late; an ESP32 timer could stop for good (spikes/timer-late). 0026: with a network an idle chip slept past
