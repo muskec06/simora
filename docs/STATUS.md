@@ -45,7 +45,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | 9e44e1a |
 | [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | done | 3f463b8 |
 | [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | done | f20d701 |
-| [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | done | HASH |
+| [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | done | 769a18d |
 | [05-gate](steps/phase-26/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -84,7 +84,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-26/04 — done (HASH)
+### phase-26/04 — done (769a18d)
 - Nine tasks in simora/evals; checks `follow`, `power`, `flash`, `offer`, `update` (simora/evals.py `Check.step`). Round 27: 5 of 6, after the fixes 3 of 3 on fresh tasks.
 - Fixed: the prompt (vr::AnalogStream, vr::Settings, vr::Every in tasks), `driver_api` gives Verino's headers, tool answers have `outputs` and `chip_setup`.
 - Verino 7b7d7e0: the simulator's Ethernet took GPIO5 (SCL of the ESP32-C3). Scenario spikes/i2c-env/sim/scenario-esp32c3-net.yaml.
