@@ -21,3 +21,5 @@ Simulated boards only; nothing here was compared with real hardware.
 | w5500_mqtt | esp32c3 | pass |  |
 | w5500_mqtt | esp32c6 | pass |  |
 | w5500_mqtt | blackpill | pass |  |
+| battery_logger | esp32c3 | pass |  |
+| battery_logger | blackpill | pass |  |
