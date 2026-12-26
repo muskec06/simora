@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-26/05-gate](steps/phase-26/05-gate.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-25-phase-25-phase-end.md
+**Next step:** [phase-27/01-features-together](steps/phase-27/01-features-together.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-26-phase-26-phase-end.md
 
 ## Phases
 
@@ -35,18 +35,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 23 | How fast: CPU speed and bus clocks | done |
 | 24 | Updates and flash life | done |
 | 25 | A whole firmware with real signals | done |
-| 26 | Signals, updates and flash life for the workbench | active |
+| 26 | Signals, updates and flash life for the workbench | done |
+| 27 | Everything at once, projects that keep their inputs | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 26 — Signals, updates and flash life for the workbench
+## Phase 27 — Everything at once, projects that keep their inputs
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-signals-in-the-workbench](steps/phase-26/01-signals-in-the-workbench.md) | done | 9e44e1a |
-| [02-flash-life-from-bytes](steps/phase-26/02-flash-life-from-bytes.md) | done | 3f463b8 |
-| [03-updates-in-the-workbench](steps/phase-26/03-updates-in-the-workbench.md) | done | f20d701 |
-| [04-held-out-tasks](steps/phase-26/04-held-out-tasks.md) | done | 769a18d |
-| [05-gate](steps/phase-26/05-gate.md) | pending |  |
+| [01-features-together](steps/phase-27/01-features-together.md) | pending |  |
+| [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | pending |  |
+| [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | pending |  |
+| [04-gate](steps/phase-27/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -56,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 24).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 26).
 
 States: pending · partial · done · skipped · deferred
 
@@ -84,6 +84,11 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-26/05 — done (HASH)
+- Full run 51919901682 on 6d2f581: every job green, 844 of 844 pairs. docs/features.md, parts.md and pins.md from the run: unchanged.
+- Report: docs/reports/2026-12-26-phase-26-phase-end.md. Phase 26: docs/history/phase-26.md. Phase 27: docs/steps/phase-27 (T-044).
+- Next step will use: checks/feature_matrix.py `FEATURES`, `attempt(...)`.
+
 ### phase-26/04 — done (769a18d)
 - Nine tasks in simora/evals; checks `follow`, `power`, `flash`, `offer`, `update` (simora/evals.py `Check.step`). Round 27: 5 of 6, after the fixes 3 of 3 on fresh tasks.
 - Fixed: the prompt (vr::AnalogStream, vr::Settings, vr::Every in tasks), `driver_api` gives Verino's headers, tool answers have `outputs` and `chip_setup`.
@@ -97,10 +102,3 @@ States: pending · partial · done · skipped · deferred
 - QEMU patch 0024: the interrupt matrix of the ESP32 and S3; before it a software restart could crash an ESP32 app for good.
 - Run: `python3 checks/web_page.py update_c3 update_s3`; `python3 checks/example_try.py --examples ota_update`
 - Open: full run 51858587770: 842 of 843 pairs, the rest green; the one, gpio-sonar on the S3, also fails without the patch and has `icount: 3` now; ESP32 apps with a network run at a third of real time.
-
-### phase-26/02 — done (3f463b8)
-- simora/flashfill.py `FlashFill.sample(vt, {address: bytes})`, `.life(now)`; `engine.flash_bytes(out)` on QEMU and Renode. Pictures only in runs with `flash_years`.
-- Report `flash_fill` (store, size, bytes_per_day, life_years); scenario key `flash_store` (bytes) outside the ESP32 family. The erases decide when a run saw three.
-- ESP32-C5 and C6 too: esp-emulator leaves its flash when it ends, first and last picture.
-- Both ways on one run: 0.987 to 1.00 on nine boards (docs/lessons.md). Run: `bash scripts/scenarios.sh flash-wear`
-- Next step will use: `cut_at`, `flip`, `times` of simora/services/http.py; spikes/update.
