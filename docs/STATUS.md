@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-27/04-gate](steps/phase-27/04-gate.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-26-phase-26-phase-end.md
+**Next step:** [phase-28/01-time-asleep](steps/phase-28/01-time-asleep.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-26-phase-27-phase-end.md
 
 ## Phases
 
@@ -36,17 +36,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 24 | Updates and flash life | done |
 | 25 | A whole firmware with real signals | done |
 | 26 | Signals, updates and flash life for the workbench | done |
-| 27 | Everything at once, projects that keep their inputs | active |
+| 27 | Everything at once, projects that keep their inputs | gate: one job runs again |
+| 28 | How long the battery lasts | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 27 — Everything at once, projects that keep their inputs
+## Phase 28 — How long the battery lasts
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-features-together](steps/phase-27/01-features-together.md) | done | f160bda |
-| [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | done | 797b7d3 |
-| [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | done | 039a3e3 |
-| [04-gate](steps/phase-27/04-gate.md) | pending |  |
+| [01-time-asleep](steps/phase-28/01-time-asleep.md) | pending |  |
+| [02-current-and-battery](steps/phase-28/02-current-and-battery.md) | pending |  |
+| [03-battery-in-the-workbench](steps/phase-28/03-battery-in-the-workbench.md) | pending |  |
+| [04-gate](steps/phase-28/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -56,7 +57,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 26).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 27).
 
 States: pending · partial · done · skipped · deferred
 
@@ -84,12 +85,19 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-27/04 — partial (d629b5b)
+- Full run 51942127631 on 2ef816f: everything green but one job, which runs a second time (result open; main waits for it): the hint of the Nucleo F411RE (Renode, not touched by patch 0027).
+- The page gave up on a hint after 15 s of wall time, and the runner had simulated less than one second of it. It counts the device's time now (`doTry` in bench.js,
+  at most six times as much wall time); checks/web_page.py hints prints the device's time and lag when a hint fails.
+- Next step will use: the sleep models of the engines (docs/lessons.md, grep "sleep"); nothing measures the time asleep yet.
+- Run: `HINTS="nucleo_f411re" python3 checks/web_page.py --chrome /opt/pw-browsers/chromium hints`
+- Decision: T-045, phase 28.
+
 ### phase-27/03 — done (039a3e3)
 - QEMU patch 0027: with a network an idle chip keeps the host's pace. ESP32 0.46, S3 0.58, C3 0.76 of real time before, 1.00 now (http_client in a session; docs/lessons.md,
   "The pace of an app with a network"). Two causes: late waits added up; a lost wake-up with two cores. Draft for QEMU: docs/upstream/qemu-icount-lost-idle-wait.md.
 - checks/net_pace.py `pace(spec, out, realtime, slow_s)`: session, unpaced (the chip must not outrun the host) and a twin; runs in the full run's `page` job.
 - Run: `python3 checks/net_pace.py --boards esp32c3`
-- Open: the full run of step 04 decides about main (the patch changes every QEMU run with a network).
 
 ### phase-27/02 — done (797b7d3)
 - simora/keptinputs.py: `LiveSession.restore(inputs)`, `on_keep(key, message)`, `scenario_board(board, inputs, recordings)`. The page keeps the last value or signal of
@@ -97,12 +105,3 @@ States: pending · partial · done · skipped · deferred
 - simora/projectzip.py: `sim/scenario.yaml` in the zip starts with the same inputs; recordings are CSV files beside it. None for apps with a radio or updates, or on the i.MX RT.
 - The event log shows the chip setup note ("chip setup: i2c0: no pin carries SCL"), once each.
 - Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium inputs_c3 inputs_f411`
-
-### phase-27/01 — done (f160bda)
-- checks/feature_matrix.py: features `all together` (network, MQTT, I2C, SPI, ADC, PWM, settings, interrupt, timer, task) and `all with an ADC stream`: 24 of 24 boards,
-  twins fail. They run in the full run's `features` jobs.
-- QEMU patch 0025: the timer groups lost time when an alarm ran late; an ESP32 timer could stop for good (spikes/timer-late). 0026: with a network an idle chip slept past
-  its next timer on a busy computer. Draft for Espressif: docs/upstream/espressif-qemu-timer-group-late.md.
-- Verino a3bc643: with an ADC stream the application's task could stay at priority 20 (spikes/stream-lock).
-- Run: `python3 checks/feature_matrix.py --features "all together" --boards esp32c3,blackpill`
-- Full run 51929760153: every job green; on main.
