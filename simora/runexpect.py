@@ -4,6 +4,20 @@ import re
 
 from .services.mqtt import topic_matches
 
+NEAR = 6   # characters of a pattern that must fit before a line counts as near
+
+
+def nearest(pattern: str, lines: list) -> str:
+    """The last line that fits the longest beginning of the pattern (at least NEAR characters), "" when none does: it shows which value was wrong."""
+    for n in range(len(pattern) - 1, NEAR - 1, -1):
+        try:
+            begins = re.compile(pattern[:n])
+        except re.error:   # cut inside a group or a class
+            continue
+        if hit := next((x for x in reversed(lines) if begins.search(x)), ""):
+            return hit
+    return ""
+
 
 class Expectations:
     def _dac(self, name: str):
@@ -246,7 +260,9 @@ class Expectations:
         if "uart" in e:
             if not self.uart:
                 return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
-            return f"pattern {e['uart']!r} not seen; last line: {self.uart[-1][1]!r}"
+            last = self.uart[-1][1]
+            near = nearest(e["uart"], [x for _, x in self.uart])
+            return f"pattern {e['uart']!r} not seen; " + (f"nearest line: {near!r}; " if near not in ("", last) else "") + f"last line: {last!r}"
         if "pwm" in e:
             m = self._pwm(e["pwm"]["pin"])
             if not m:

@@ -26,6 +26,7 @@ PANIC = re.compile(r"Guru Meditation|panic'ed|abort\(\) was called|assert failed
                    r"Backtrace:|MemManage|BusFault|UsageFault|VR_FATAL|^\[F\]|rst:0x[0-9a-f]+ \((?!POWERON|SPI_FAST)")
 BAD = ("crash", "hang", "lost", "wear")
 CUTS = 3
+MOST_WINDOW_S = 20.0   # an app with a slower line needs a longer `window` from the user
 
 
 def shape(line: str) -> str:
@@ -122,6 +123,7 @@ class Stress:
         """The normal work: shapes that come in both halves of the time, so a line that comes once is none."""
         r = self.run
         self.first = shape(r.uart[0][1]) if r.uart else None
+        self.window = max(self.window, min(MOST_WINDOW_S, 2 * self.rhythm() + 0.5))
         if self.flash:
             self.flash.sectors = {}   # what the start erased is no pace
         a, ta = self.watch(self.window)
@@ -130,6 +132,16 @@ class Stress:
         self.erases["work"] = self.erased() if 0 < some < self.erased() else 0
         self.normal = {shape(x) for x in a} & {shape(x) for x in b}
         self.talks = {n for n in ta if ta[n] and tb[n]}
+
+    def rhythm(self) -> float:
+        """Seconds between two lines of the slowest shape that has come back since the last power-up: an app that says something every 5 s hangs in no window of 4 s."""
+        last, slowest = {}, 0.0
+        for at, text in self.run.uart:
+            if at >= getattr(self.run, "t0", 0.0):
+                key = shape(text)
+                slowest = max(slowest, at - last.get(key, at))
+                last[key] = at
+        return slowest
 
     def erased(self) -> int:
         return self.flash.total() if self.flash else 0

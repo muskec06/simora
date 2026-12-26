@@ -20,7 +20,8 @@ hold SDA low until the app clocks it out (boards that Renode runs), and cuts the
 `stress.json` in the output folder (`.simora/<scenario>-stress`) has every trial and finding with its time. After a crash, a hang or a lost part
 the board is switched off and on, so one finding does not hide the next.
 
-- `--window`: how long the app is watched each time, in virtual seconds. Take more than two rounds of its slowest line.
+- `--window`: how long the app is watched each time, in virtual seconds. A line that comes back more slowly makes the window longer by itself
+  (two rounds of it, at most 20 s); one that has not come back yet when the check begins does not.
 - An app that means to stop (`vr::log::fatal` when a sensor goes missing) is reported as a crash or a hang. Whether that is right is yours to say.
   At power-up only the end counts: the app may wait or restart until the part is there.
 - In the workbench: "Try failures" above the board. For agents: the tool `try_failures`; in an evaluation task the check `stress: pass`.

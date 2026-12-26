@@ -40,6 +40,8 @@ VR_APP() {
     if (auto m = env.read()) {
       last = m->temperature_c;
       vr::log::info("T %.1f C", last);
+    } else {
+      vr::log::error("BME280 does not answer");
     }
     vr::delay_ms(10);
     vr::sleep::light(kEvery, pins::SHOW, false);   // up to 5 s, or until the button is pressed

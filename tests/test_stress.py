@@ -176,3 +176,24 @@ def test_flash(app, kind, what):
     res = Stress(FlashRun(app), window=4).all()
     assert {"kind": kind, "what": what} in [{k: f[k] for k in ("kind", "what")} for f in res["findings"]], text(res)
     assert {f["kind"] for f in res["findings"]} == {kind}
+
+
+def slow(r, n):
+    return good(r, n) if n % 5 == 0 else []
+
+
+@pytest.mark.parametrize("app, result", [(slow, "pass"), (lambda r, n: [] if r.state.setdefault("dead", False) or (r.gone() and r.state.update(dead=True)) else slow(r, n), "fail")])
+def test_a_slow_rhythm_is_no_hang(app, result):
+    run = FakeRun(app)
+    run.advance(10)                     # its line came twice: 5 s apart
+    check = Stress(run, 4.0, settle=7)
+    res = check.all()
+    assert check.window == 10.5 and res["result"] == result, res
+
+
+def test_the_window_has_an_end():
+    run = FakeRun(lambda r, n: ["TICK"] if n % 40 == 0 else [])
+    run.advance(60)
+    check = Stress(run, 4.0, settle=7)
+    check.learn()
+    assert check.window == 20.0

@@ -52,6 +52,10 @@ def test_hints_for_uart():
     assert "no output on usart1" in fake_run([])._hint({"uart": "x"})
     assert "fatal error: [F] BME280 missing" in fake_run([(0.1, "[F] BME280 missing")])._hint({"uart": "x"})
     assert "last line: 'T=1'" in fake_run([(0.1, "T=1")])._hint({"uart": "x"})
+    lines = [(t, f"[I] second {t} at {t}070 ms: tone {1000 if t != 10 else 998} mg, missing 0") for t in range(1, 13)]
+    said = fake_run(lines)._hint({"uart": r"second 10 at (\d+) ms: tone (999|1000|1001) mg, missing 0"})
+    assert "nearest line: '[I] second 10 at 10070 ms: tone 998 mg" in said and "last line: '[I] second 12" in said
+    assert "nearest" not in fake_run([(0.1, "boot"), (0.2, "T=1")])._hint({"uart": "BME280 ready"})
 
 
 def test_monitor_prompt_after_ansi_and_telnet_bytes():
