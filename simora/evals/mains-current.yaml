@@ -1,0 +1,98 @@
+title: Mains current with a clamp
+board: blackpill
+level: medium
+prompt: |
+  A current clamp gives an alternating voltage around 1.65 V on an analog input: 100 mV RMS for each ampere RMS, mains frequency 50 or
+  60 Hz. The workbench has no clamp: take a pot part named clamp in its place, its pin gets the clamp's voltage. Once a second print
+  the RMS current as "I 2.50 A" (two decimals) and the apparent power at 230 V as "P 575 W". The load can also be a dimmer or a power
+  supply, so the current is not always a sine, but nothing in it is above 1 kHz.
+timeout_s: 1200
+checks:
+  - has: {type: pot, name: clamp}
+  # 353.6 mV peak: 250 mV RMS, 2.50 A, 575 W; 2 % either way
+  - follow: {type: pot}
+    signal: {offset: 1.65, sine: {amp: 0.35355, hz: 50}}
+    then: 2.5
+    for: 2.5
+  - serial: 'I 2\.(4[5-9]|5[0-5]) A'
+  - serial: 'P 5(6[4-9]|7\d|8[0-6]) W'
+  - no_serial: 'I ([013-9]\.|2\.[0-36-9])\d* A'
+  # with a third and a fifth harmonic, 200, 150 and 100 mV RMS: sqrt(200^2 + 150^2 + 100^2) = 269 mV
+  - follow: {type: pot}
+    signal: {offset: 1.65, sine: [{amp: 0.28284, hz: 50}, {amp: 0.21213, hz: 150}, {amp: 0.14142, hz: 250}]}
+    then: 2.5
+    for: 2.5
+  - serial: 'I 2\.(6[4-9]|7[0-4]) A'
+  # another offset, 60 Hz, 500 mV RMS
+  - follow: {type: pot}
+    signal: {offset: 1.55, sine: {amp: 0.70711, hz: 60}}
+    then: 2.5
+    for: 2.5
+  - serial: 'I (4\.9\d|5\.0\d|5\.10) A'
+reference:
+  parts: [{name: clamp, type: pot}]
+  app: |
+    #include <verino.h>
+    #include <cmath>
+    #include "pins.h"
+    namespace {
+    constexpr uint32_t kHz = 5000;
+    vr::AnalogStream in{pins::CLAMP, kHz};
+    uint16_t raw[64];
+    }  // namespace
+    VR_APP() {
+      if (in.begin() != vr::Err::Ok) vr::log::error("no analog input");
+      uint32_t n = 0;
+      double sum = 0, sq = 0;
+      for (;;) {
+        size_t got;
+        while (n < kHz && (got = in.read(raw, 64)) != 0) {
+          for (size_t i = 0; i < got; i++) {
+            const double mv = in.to_mv(raw[i]);
+            sum += mv, sq += mv * mv;
+          }
+          n += got;
+        }
+        if (n >= kHz) {
+          const double mean = sum / n;
+          const float a = sqrt(sq / n - mean * mean) / 100;   // 100 mV per ampere
+          vr::log::info("I %.2f A", a);
+          vr::log::info("P %d W", int(a * 230 + 0.5f));
+          n = 0, sum = sq = 0;
+        }
+        vr::delay_ms(2);
+      }
+    }
+# Broken: peak over sqrt(2) in place of the RMS value: right for a sine only.
+broken: |
+  #include <verino.h>
+  #include <cmath>
+  #include "pins.h"
+  namespace {
+  constexpr uint32_t kHz = 5000;
+  vr::AnalogStream in{pins::CLAMP, kHz};
+  uint16_t raw[64];
+  }  // namespace
+  VR_APP() {
+    if (in.begin() != vr::Err::Ok) vr::log::error("no analog input");
+    uint32_t n = 0;
+    double sum = 0, sq = 0;
+    for (;;) {
+      size_t got;
+      while (n < kHz && (got = in.read(raw, 64)) != 0) {
+        for (size_t i = 0; i < got; i++) {
+          const double mv = in.to_mv(raw[i]);
+          sum += mv, sq = mv > sq ? mv : sq;
+        }
+        n += got;
+      }
+      if (n >= kHz) {
+        const double mean = sum / n;
+        const float a = (sq - mean) / sqrt(2.0) / 100;   // 100 mV per ampere
+        vr::log::info("I %.2f A", a);
+        vr::log::info("P %d W", int(a * 230 + 0.5f));
+        n = 0, sum = sq = 0;
+      }
+      vr::delay_ms(2);
+    }
+  }

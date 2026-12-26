@@ -3,6 +3,10 @@
 #include <verino.h>
 #include <sht3x.h>
 #include <aht20.h>
+#if defined(WITH_NET)
+#include <verino_net.h>
+#include "driver/gpio.h"
+#endif
 
 namespace {
 #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6)
@@ -25,6 +29,12 @@ Aht20 aht{i2c};
 
 VR_APP() {
   if (!vr::begin(sht) || !vr::begin(aht)) vr::log::fatal("I2C humidity sensors missing");
+#if defined(WITH_NET)
+  vr::net::begin({"", ""});
+#if defined(SCL_LOST)
+  gpio_set_direction(GPIO_NUM_5, GPIO_MODE_OUTPUT);   // as an Ethernet PHY does with its reset
+#endif
+#endif
   vr::Every sample{1000};
   for (;;) {
     if (!sample) continue;

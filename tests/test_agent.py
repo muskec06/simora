@@ -137,3 +137,31 @@ def test_the_default_model_is_the_evaluations_pick(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     assert agent.default_model().id == "claude-haiku-5-5"
     assert [m["id"] for m in agent.available_models() if m.get("recommended")] == ["claude-haiku-5-5", "or:claude-haiku-5.5"]
+
+
+def test_driver_api_knows_verinos_own_headers(tmp_path, monkeypatch):
+    from simora.agent import driver_header
+    (tmp_path / "v/src").mkdir(parents=True)
+    (tmp_path / "d/drivers/bme280/src").mkdir(parents=True)
+    (tmp_path / "v/src/verino_settings.h").write_text("class Settings {};")
+    (tmp_path / "v/src/verino.h").write_text("class Pin {};")
+    (tmp_path / "d/drivers/bme280/src/bme280.h").write_text("class Bme280 {};")
+    monkeypatch.setenv("VERINO_DIR", str(tmp_path / "v"))
+    monkeypatch.setenv("VERINO_DRIVERS_DIR", str(tmp_path / "d"))
+    assert "class Settings" in driver_header("settings") and "class Settings" in driver_header("verino_settings")
+    assert "class Pin" in driver_header("verino") and "class Bme280" in driver_header("bme280")
+    assert "drivers: bme280; Verino's own headers: verino, settings" in driver_header("nvs")
+
+
+def test_outputs_tell_state_and_rate():
+    from types import SimpleNamespace
+    from simora.bench import Bench
+    run = SimpleNamespace(vt=5.0, pin_level={"G1": 1, "G3": 0}, pwm_events=[("G2", 25.0, 1000.0, 1.0)],
+                          pin_events=[("G1", i % 2, 3.0 + i * 0.1, 1 - i % 2) for i in range(20)] + [("G3", 0, 4.9, None)])
+    sess = SimpleNamespace(run=run, gpio={"a": {"type": "led", "pin": "G1"}, "b": {"type": "led", "pin": "G2"}, "c": {"type": "relay", "pin": "G3"},
+                                          "d": {"type": "led", "pin": "G4"}, "k": {"type": "button", "pin": "G1"}})
+    b = Bench.__new__(Bench)
+    b.sess = sess
+    out = b.output_states()
+    assert out["a"] == {"on": True, "blinks_hz": 5.0} and out["b"]["brightness_pct"] == 25.0
+    assert out["c"] == {"on": False} and "d" not in out and "k" not in out   # a pin nobody drives has no state

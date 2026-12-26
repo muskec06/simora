@@ -271,6 +271,50 @@ class Check:
             self.sess.fault(names[0], c["mode"])
             await self.wait(c.get("then", 2))
             return True, f"{names[0]}: {c['mode']}"
+        if "follow" in c:   # {follow: {type: pot | model: lis3dh, input: x_mg}, signal: {offset, sine: {amp, hz}}, then: s}: simora/livefeed.py
+            names = self.find({k: v for k, v in c["follow"].items() if k != "input"})
+            if not names:
+                return False, f"no {self.what(c['follow'])} part"
+            self.sess.feed(names[0], c["signal"], c["follow"].get("input"))
+            await self.wait(c.get("then", 2.0))
+            self.mark = len(self.sess.run.uart)   # what is printed from now on was measured in the signal
+            await self.wait(c.get("for", 2.0))
+            return True, f"{names[0]} follows a signal"
+        if "power" in c:   # {power: cycle, then: s}: the board off and on
+            self.mark = len(self.sess.run.uart)
+            self.sess.power()
+            await self.wait(c.get("then", 3.0))
+            return True, "power off and on"
+        if "flash" in c:   # {flash: mark}, later {flash: {max_bytes: n}}: erased flash used up in between (QEMU boards)
+            read = getattr(self.sess.run.engine, "flash_read", None)
+            if not read:
+                return False, "this engine's flash cannot be read while it runs"
+            from .flashfill import used_up
+            now = read(0, 1 << 24)
+            if c["flash"] == "mark":
+                self.flash_mark = now
+                return True, "flash noted"
+            used, most = sum(n for _, n in used_up(self.flash_mark, now)), c["flash"]["max_bytes"]
+            return used <= most, f"{used} bytes of flash used up, limit {most}"
+        if "offer" in c:   # {offer: [regex, text], then: s}: the app with that change goes on the update server as its next version
+            app, n = re.subn(c["offer"][0], c["offer"][1], self.app or "", count=1)
+            if not n:
+                return False, f"the app has no line matching /{c['offer'][0]}/ to make the next version from"
+            self.updates = []
+            self.sess.listeners.append(lambda m: self.updates.append(m) if m.get("t") == "update" else None)
+            self.mark = len(self.sess.run.uart)
+            res = await self.bench.offer_update({"src/app.cpp": app}, self.parts)
+            await self.wait(c.get("then", 1.0))
+            return res["ok"], "the next version is offered" if res["ok"] else str(res.get("error") or res.get("errors"))
+        if "update" in c:   # {update: {state: runs, version: 1, went_back: true}, within: s}: what the bootloader and the flash say
+            waited = 0.0
+            while not (hit := any(all(m.get(k) == v for k, v in c["update"].items()) for m in getattr(self, "updates", []))) and waited < c.get("within", 20):
+                await self.wait(1.0)
+                waited += 1.0
+            if hit:
+                self.mark = len(self.sess.run.uart)
+            seen = "; ".join(f"{m['state']} {m.get('version', '')}{' (went back)' if m.get('went_back') else ''}" for m in getattr(self, "updates", []))
+            return hit, f"update should come to {c['update']}: {seen or 'nothing happened'}"
         if "stress" in c:   # {stress: pass | warning}: simora/stress.py; the worst result that is still good enough
             res = await self.bench.tool_try_failures(float(c.get("window", 4)))
             if isinstance(res, str):
@@ -432,6 +476,11 @@ class Check:
                     changes[n] += 1
                     last[n] = now
         took = max(self.sess.run.vt - t0, step)
+        for n in names:   # on a pin of the board: its own edges, not what the 20 looks a second saw of them
+            g = self.sess.gpio.get(n, {})
+            edges = [at for p, lv, at, prev in getattr(self.sess.run, "pin_events", []) if p == g.get("pin") and prev is not None and at >= t0]
+            if edges and not g.get("via"):
+                changes[n] = len(edges)
         lo, hi = c.get("hz", [0, 0])
         rates = {n: changes[n] / 2 / took for n in names}
         ok = any(lo <= r <= hi for r in rates.values())
@@ -609,7 +658,7 @@ def main(args) -> int:
                 for which in ("reference", "broken"):
                     r = await run_task(t, scripted_build(t, which), out / "work" / f"{which}-{t['id']}", pool)
                     want = which == "reference"
-                    ok = r["pass"] == want
+                    ok = r["pass"] == want and r["built"]   # a broken app that does not compile shows nothing about the checks
                     results.append(ok)
                     rows.append((t["id"], which, ok, "" if ok else "; ".join(
                         c["detail"] for c in r["checks"] if c["ok"] != want) or ("not built" if not r["built"] else "")))

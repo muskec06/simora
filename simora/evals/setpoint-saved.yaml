@@ -1,0 +1,148 @@
+title: A set temperature that lasts
+board: esp32c3
+level: medium
+prompt: |
+  A room controller has two buttons, named up and down, that change the wanted temperature by 0.5 C a press. It starts at 20.0 C on a new
+  board. Print it as "SET 20.5 C" at every start and after every change. It must still be there after a power cut, five seconds after the
+  last press at the latest. The board's flash wears out with every write and people play with the buttons: a quick row of presses may
+  cost one or two writes, and nothing is written while nothing changes. Use the ESP32's own flash, no extra memory chip.
+timeout_s: 1200
+checks:
+  - has: {type: button, name: up}
+  - has: {type: button, name: down}
+  - serial: 'SET 20\.0 C'
+    anywhere: true
+  - wait: 1
+  - flash: mark
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button, name: up}
+    hold: 0.1
+    then: 0.2
+  - serial: 'SET 26\.0 C'
+  - wait: 6
+  # a value costs the ESP32's NVS 96 bytes at most (three entries), a page's first use 32 bytes more; each press alone would take 1152
+  - flash: {max_bytes: 400}
+  - power: cycle
+    then: 4
+  - serial: 'SET 26\.0 C'
+  - flash: mark
+  - wait: 15
+  - flash: {max_bytes: 0}
+  - press: {type: button, name: down}
+    hold: 0.1
+    then: 6
+  - serial: 'SET 25\.5 C'
+  - power: cycle
+    then: 4
+  - serial: 'SET 25\.5 C'
+reference:
+  parts: [{name: up, type: button}, {name: down, type: button}]
+  app: |
+    #include <verino.h>
+    #include <verino_settings.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin up{pins::UP, vr::InputPullup}, down{pins::DOWN, vr::InputPullup};
+    vr::Settings cfg{"thermo"};
+    struct Key {
+      vr::Pin& pin;
+      bool was = false, now = false;
+      uint32_t since = 0;
+      bool pressed() {
+        const bool low = !pin.read();
+        if (low != was) was = low, since = vr::millis();
+        if (vr::millis() - since < 20 || now == was) return false;
+        return now = was;
+      }
+    };
+    }  // namespace
+    VR_APP() {
+      Key plus{up}, minus{down};
+      int32_t set = cfg.get<int32_t>("set").value_or(200), saved = set;
+      uint32_t changed = 0;
+      vr::log::info("SET %.1f C", set / 10.0f);
+      for (;;) {
+        const int step = (plus.pressed() ? 5 : 0) - (minus.pressed() ? 5 : 0);
+        if (step) {
+          set += step;
+          changed = vr::millis();
+          vr::log::info("SET %.1f C", set / 10.0f);
+        }
+        if (set != saved && vr::millis() - changed > 2000) {
+          if (cfg.set("set", set) != vr::Err::Ok) vr::log::error("not saved");
+          saved = set;
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: writes at every press.
+broken: |
+  #include <verino.h>
+  #include <verino_settings.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin up{pins::UP, vr::InputPullup}, down{pins::DOWN, vr::InputPullup};
+  vr::Settings cfg{"thermo"};
+  struct Key {
+    vr::Pin& pin;
+    bool was = false, now = false;
+    uint32_t since = 0;
+    bool pressed() {
+      const bool low = !pin.read();
+      if (low != was) was = low, since = vr::millis();
+      if (vr::millis() - since < 20 || now == was) return false;
+      return now = was;
+    }
+  };
+  }  // namespace
+  VR_APP() {
+    Key plus{up}, minus{down};
+    int32_t set = cfg.get<int32_t>("set").value_or(200), saved = set;
+    uint32_t changed = 0;
+    vr::log::info("SET %.1f C", set / 10.0f);
+    for (;;) {
+      const int step = (plus.pressed() ? 5 : 0) - (minus.pressed() ? 5 : 0);
+      if (step) {
+        set += step;
+        changed = vr::millis();
+        vr::log::info("SET %.1f C", set / 10.0f);
+      }
+      if (set != saved) {
+        if (cfg.set("set", set) != vr::Err::Ok) vr::log::error("not saved");
+        saved = set;
+      }
+      vr::delay_ms(5);
+    }
+  }

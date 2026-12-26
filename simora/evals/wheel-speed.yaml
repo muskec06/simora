@@ -1,0 +1,109 @@
+title: Speed of a toothed wheel from its pickup coil
+board: blackpill
+level: medium
+prompt: |
+  A pickup coil at a wheel with 24 teeth gives one period of a sine for each tooth. An amplifier puts it on an analog input, around a
+  voltage somewhere between 1.2 V and 1.8 V, 0.3 V to 1 V high. The workbench has no coil: take a pot part named coil in its place, its
+  pin gets the voltage. Once a second print the frequency as "F 880 Hz" and the speed of the wheel as "RPM 2200", both within 1 %.
+  The frequency goes from 200 Hz to 1500 Hz.
+timeout_s: 1200
+checks:
+  - has: {type: pot, name: coil}
+  # 1 % either way; 24 teeth: rpm = Hz * 60 / 24
+  - follow: {type: pot}
+    signal: {offset: 1.65, sine: {amp: 0.5, hz: 880}}
+    then: 3
+    for: 2
+  - serial: 'F (872|873|874|875|876|877|878|879|880|881|882|883|884|885|886|887|888) Hz'
+  - serial: 'RPM (2178|2179|2180|2181|2182|2183|2184|2185|2186|2187|2188|2189|2190|2191|2192|2193|2194|2195|2196|2197|2198|2199|2200|2201|2202|2203|2204|2205|2206|2207|2208|2209|2210|2211|2212|2213|2214|2215|2216|2217|2218|2219|2220|2221|2222)\b'
+  - follow: {type: pot}
+    signal: {offset: 1.4, sine: {amp: 0.3, hz: 370}}
+    then: 3
+    for: 2
+  - serial: 'F (367|368|369|370|371|372|373) Hz'
+  - serial: 'RPM (916|917|918|919|920|921|922|923|924|925|926|927|928|929|930|931|932|933|934)\b'
+  - follow: {type: pot}
+    signal: {offset: 1.65, sine: {amp: 0.9, hz: 1470}}
+    then: 3
+    for: 2
+  - serial: 'F (1456|1457|1458|1459|1460|1461|1462|1463|1464|1465|1466|1467|1468|1469|1470|1471|1472|1473|1474|1475|1476|1477|1478|1479|1480|1481|1482|1483|1484) Hz'
+  - serial: 'RPM (3639|3640|3641|3642|3643|3644|3645|3646|3647|3648|3649|3650|3651|3652|3653|3654|3655|3656|3657|3658|3659|3660|3661|3662|3663|3664|3665|3666|3667|3668|3669|3670|3671|3672|3673|3674|3675|3676|3677|3678|3679|3680|3681|3682|3683|3684|3685|3686|3687|3688|3689|3690|3691|3692|3693|3694|3695|3696|3697|3698|3699|3700|3701|3702|3703|3704|3705|3706|3707|3708|3709|3710|3711)\b'
+reference:
+  parts: [{name: coil, type: pot}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    constexpr uint32_t kHz = 20000;
+    vr::AnalogStream in{pins::COIL, kHz};
+    uint16_t raw[128];
+    }  // namespace
+    VR_APP() {
+      if (in.begin() != vr::Err::Ok) vr::log::error("no analog input");
+      uint32_t n = 0, passes = 0, first = 0, last = 0;
+      bool high = false;
+      uint16_t lo = 4095, hi = 0;
+      int mid = 2048;
+      for (;;) {
+        size_t got;
+        while (n < kHz && (got = in.read(raw, 128)) != 0)
+          for (size_t i = 0; i < got; i++, n++) {
+            const int x = raw[i];
+            if (x < lo) lo = x;
+            if (x > hi) hi = x;
+            if (high) high = x > mid - 30;
+            else if (x > mid + 30) {
+              high = true;
+              if (!passes++) first = n;
+              last = n;
+            }
+          }
+        if (n >= kHz) {
+          const float hz = passes > 1 ? float(passes - 1) * kHz / (last - first) : 0;
+          vr::log::info("F %d Hz", int(hz + 0.5f));
+          vr::log::info("RPM %d", int(hz * 60 / 24 + 0.5f));
+          mid = (lo + hi) / 2, lo = 4095, hi = 0;
+          n = passes = 0;
+        }
+        vr::delay_ms(2);
+      }
+    }
+# Broken: 1000 samples a second are too few for more than 500 Hz.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  constexpr uint32_t kHz = 1000;
+  vr::AnalogStream in{pins::COIL, kHz};
+  uint16_t raw[128];
+  }  // namespace
+  VR_APP() {
+    if (in.begin() != vr::Err::Ok) vr::log::error("no analog input");
+    uint32_t n = 0, passes = 0, first = 0, last = 0;
+    bool high = false;
+    uint16_t lo = 4095, hi = 0;
+    int mid = 2048;
+    for (;;) {
+      size_t got;
+      while (n < kHz && (got = in.read(raw, 128)) != 0)
+        for (size_t i = 0; i < got; i++, n++) {
+          const int x = raw[i];
+          if (x < lo) lo = x;
+          if (x > hi) hi = x;
+          if (high) high = x > mid - 30;
+          else if (x > mid + 30) {
+            high = true;
+            if (!passes++) first = n;
+            last = n;
+          }
+        }
+      if (n >= kHz) {
+        const float hz = passes > 1 ? float(passes - 1) * kHz / (last - first) : 0;
+        vr::log::info("F %d Hz", int(hz + 0.5f));
+        vr::log::info("RPM %d", int(hz * 60 / 24 + 0.5f));
+        mid = (lo + hi) / 2, lo = 4095, hi = 0;
+        n = passes = 0;
+      }
+      vr::delay_ms(2);
+    }
+  }

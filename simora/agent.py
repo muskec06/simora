@@ -38,17 +38,25 @@ Verino (C++17, namespace vr, no heap, no exceptions). An app is one file, src/ap
   vr::AnalogIn a{pins::POT};  a.read_mv() / a.read_raw() -> std::optional<uint16_t> (mV of 3.3 V, 12-bit raw);
     a pot reads 0..3300 mV over its turn (the first ESP32's ADC reads about 142 mV at 0 V and 3130 mV at 3.3 V: give an
     end stop a margin); an LDR (wired to 3.3 V) reads a higher voltage in brighter light.
+  vr::AnalogStream in{pins::MIC, hz};  a signal rather than a level (mains, sound, vibration): samples at an exact rate through DMA, none lost
+    while the app works; in.begin() -> vr::Err; in.read(raw, n) -> how many uint16_t came, no waiting; in.to_mv(raw). One stream, and no
+    AnalogIn beside it. The ESP32 itself takes 20000 Hz or more, its S3 and C3 611..83000, STM32 any rate.
+  vr::Settings cfg{"app"};  (#include <verino_settings.h>, every board) values in the chip's own flash that survive a power cut:
+    cfg.get<int32_t>("set").value_or(200), cfg.set("set", v) -> vr::Err. Flash wears out: save once a change has settled, not at every change.
   vr::log::info/warn/error(fmt, ...)  printf-like: %d %u %x %s %c %.Nf only.  vr::millis()
 Declare every Verino object (buses, pins, AnalogIn, Pwm, drivers, servers) at file scope in namespace { }:
   Verino begins them before VR_APP. An object made inside VR_APP needs its own begin() (vr::begin(x) for drivers).
   Ws2812<N> strip{pin}; strip.set(i, Rgb{r, g, b}); strip.show();   (ESP32 boards only)
 STM32 pins are numbers: port * 16 + n (PA0 = 0, PB7 = 23, PC13 = 45). ESP32 pins are GPIO numbers.
-Use the driver's own API exactly: call driver_api(name) before using a driver you have not read.
+Use the driver's own API exactly: call driver_api(name) before using a driver you have not read. It knows Verino's own headers too:
+  driver_api("verino") the core, "settings", "rtos", "watchdog", "sleep", "fs", "can", "espnow", "modbus", "net", "web", "mqtt", "ble".
+  On an ESP32 board an app may also include ESP-IDF's own headers (esp_https_ota.h, esp_ota_ops.h, ...).
 MQTT (network boards): #include <verino_mqtt.h>; vr::net::Mqtt mqtt; vr::net::Mqtt::Options opt; opt.client_id = "x";
   mqtt.connect("10.0.2.100", 1883, opt) (the session's broker) -> vr::Err; mqtt.subscribe(topic, 1);
   mqtt.on_message(fn) with void fn(const char* topic, const uint8_t* data, size_t n) (data is not NUL-terminated);
   mqtt.publish(topic, text, qos = 0, retain = false); mqtt.poll() in the loop while mqtt.connected(), connect again if not.
-Tasks (FreeRTOS, every board): #include <verino_rtos.h>; vr::Queue<uint32_t, 8> q; vr::Task<2048> t{"name", 5, [] { for (;;) { ...; vr::delay_ms(100); } }};
+Tasks (FreeRTOS, every board): #include <verino_rtos.h>; vr::Queue<uint32_t, 8> q; vr::Task<2048> t{"name", 5, [] { vr::Every tick{100}; for (;;) { if (tick) { ... } vr::delay_ms(5); } }, core};
+  (core 0 or 1 on the ESP32 and ESP32-S3, -1 for any). Exact periods need vr::Every: vr::delay_ms(100) lasts 100 ms or more, 110 on an ESP32.
   t.start() in VR_APP; q.send(v) (never waits in an interrupt), q.receive(ms) -> optional; vr::Mutex m; vr::Lock l{m, 100}; vr::Signal s; s.give(), s.wait(ms).
   The app itself runs at priority 1; a higher number runs first. A vr::Uart belongs to one task. One loop with vr::Every is simpler: use tasks when asked.
 Modbus RTU master (boards with an RS-485 bus, see board_info): #include <verino_modbus.h>;
@@ -170,7 +178,7 @@ TOOLS = [
                       "required": ["board"]}},
     {"name": "list_models", "description": "Sensor and device models Simora simulates (each has a Verino driver of the same name), with their inputs, the inputs' values until they are set (defaults), and what they simulate.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "driver_api", "description": "The header of a Verino driver: its class, constructor and methods.",
+    {"name": "driver_api", "description": "The header of a Verino driver: its class, constructor and methods. Also Verino's own: verino (the core), settings, rtos, watchdog, sleep, fs, can, espnow, modbus, net, web, mqtt, ble.",
      "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "build_and_run", "description": "Builds src/app.cpp for the board and runs it live with the parts on the board's I2C bus. Returns the build result and the first seconds of serial output. Replaces the running session and the code in the user's editor.",
      "input_schema": {"type": "object", "properties": {
@@ -247,8 +255,13 @@ def driver_header(name: str) -> str:
     if not name.replace("-", "").replace("_", "").isalnum():
         return "error: bad driver name"
     hdrs = sorted((root / name / "src").glob("*.h")) if (root / name).is_dir() else []
+    own = {p.stem.removeprefix("verino_"): p for p in sorted((Path(os.environ.get("VERINO_DIR", "")) / "src").glob("verino*.h"))}
+    own.pop("native", None)   # the test backend
     if not hdrs:
-        return f"error: no driver {name!r}; drivers: {', '.join(sorted(p.name for p in root.iterdir() if p.is_dir()))}"
+        if h := own.get(name.removeprefix("verino_")):
+            return f"// {h.name}\n{h.read_text()}"[:30000]
+        return (f"error: no driver {name!r}; drivers: {', '.join(sorted(p.name for p in root.iterdir() if p.is_dir()))}; "
+                f"Verino's own headers: {', '.join(own)}")
     return "\n\n".join(f"// {h.name}\n{h.read_text()}" for h in hdrs)[:12000]
 
 

@@ -1,0 +1,19 @@
+# Phase 26/04: SHT3x and AHT20 on i2c0 with the network up. Build first: pio run -e esp32c3_net
+board:
+  name: esp32c3-i2c-env-net
+  engine: qemu
+  machine: esp32c3
+  network: user
+  parts:
+    - {name: sht, model: sht3x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 45}}
+    - {name: aht, model: aht20, bus: i2c0, address: 0x38, set: {temperature_c: 21.0, humidity_pct: 60}}
+firmware: ../.pio/build/esp32c3_net/firmware.elf
+timeout: 14s
+steps:
+  - expect: {uart: 'net: up', within: 5s}
+  - expect: {uart: 'SHT 23.50 C 45.0 %', within: 2s}
+  - expect: {uart: 'AHT 21.00 C 60.0 %', within: 1s, new: false}
+  - at: 7s
+    set: {sht: {temperature_c: -10.25, humidity_pct: 80}, aht: {temperature_c: 40.0, humidity_pct: 10}}
+  - expect: {uart: 'SHT -10.25 C 80.0 %', within: 2s}
+  - expect: {uart: 'AHT 40.00 C 10.0 %', within: 1s, new: false}

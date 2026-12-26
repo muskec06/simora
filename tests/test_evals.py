@@ -210,3 +210,42 @@ def test_phone_checks_see_what_the_device_sent_after_the_last_input():
     assert [r["ok"] for r in res[:4]] == [True, True, True, False]   # twin: what came before the last input does not count
     sess.run.services = {}
     assert not asyncio.run(ck.run([{"phone": "connect"}]))[0]["ok"]
+
+
+def test_flash_check_counts_what_is_used_up_between_two_looks():
+    sess = FakeSess(toggling)
+    flash = bytearray(b"\xff" * 8192)
+    ck = evals.Check(FakeBench(sess), [])
+    assert not asyncio.run(ck.run([{"flash": "mark"}]))[0]["ok"]   # an engine whose flash cannot be read says so
+    sess.run.engine = type("E", (), {"flash_read": lambda self, at, n: bytes(flash)})()
+    first = asyncio.run(ck.run([{"flash": "mark"}, {"flash": {"max_bytes": 0}}]))
+    flash[4096:4196] = bytes(100)   # a record of 100 bytes in erased flash
+    then = asyncio.run(ck.run([{"flash": {"max_bytes": 128}}, {"flash": {"max_bytes": 64}}]))
+    assert [r["ok"] for r in first + then] == [True, True, True, False]
+
+
+def test_update_check_offers_the_changed_app_and_waits_for_its_state():
+    sess = FakeSess(toggling)
+    sess.listeners, bench, offered = [], FakeBench(sess), []
+
+    async def offer(files, parts):
+        offered.append(files["src/app.cpp"])
+        for m in ({"t": "update", "state": "runs", "version": 2}, {"t": "update", "state": "runs", "version": 1, "went_back": True}):
+            sess.listeners[-1](m)
+        return {"ok": True}
+    bench.offer_update = offer
+    ck = evals.Check(bench, [], "constexpr int VERSION = 1;")
+    res = asyncio.run(ck.run([{"offer": [r"VERSION = 1", "VERSION = 2"]}, {"update": {"state": "runs", "version": 1, "went_back": True}},
+                              {"update": {"state": "kept"}, "within": 0}, {"offer": ["FIRMWARE = 1", ""]}]))
+    assert offered == ["constexpr int VERSION = 2;"]
+    assert [r["ok"] for r in res] == [True, True, False, False]
+
+
+def test_signal_and_power_checks_drive_the_session():
+    sess, done = FakeSess(toggling), []
+    sess.feed = lambda name, signal, what=None: done.append((name, signal, what))
+    sess.power = lambda: done.append("power")
+    wave = {"offset": 600, "sine": {"amp": 400, "hz": 37}}
+    res = asyncio.run(evals.Check(FakeBench(sess), []).run(
+        [{"follow": {"model": "bme280", "input": "temperature_c"}, "signal": wave}, {"power": "cycle"}, {"follow": {"model": "lis3dh"}, "signal": wave}]))
+    assert done == [("env", wave, "temperature_c"), "power"] and [r["ok"] for r in res] == [True, True, False]

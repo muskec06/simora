@@ -26,7 +26,8 @@ below with ONLY these tools, called as a shell command (run each from {ROOT}, af
 
 The answer is JSON on stdout. Write the args file into {d}/ (for build_and_run you may give "app_file":
 "<path of your app.cpp>" instead of "app_cpp"). build_and_run also takes "actions" that run on the device
-before it stops, see `python -m simora tool --help`. A first build can take about 150 s: give the shell
+before it stops, see `python -m simora tool --help`: every tool that needs the running device (press, set_input,
+part_input, follow_signal, power_cycle, offer_update, ...) goes there, as {{"<tool>": {{<its arguments>}}}}; alone it has no device. A first build can take about 150 s: give the shell
 command a timeout of 600000 ms. Do not read or change any file of the repositories, do not use the
 network, do not look at other tasks or at simora/evals; work only in {d}.
 

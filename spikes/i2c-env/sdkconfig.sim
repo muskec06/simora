@@ -1,0 +1,4 @@
+# The simulator network: QEMU has an OpenCores Ethernet in place of Wi-Fi (vr::net picks it).
+CONFIG_ETH_USE_OPENETH=y
+CONFIG_ETH_USE_ESP32_EMAC=n
+CONFIG_ETH_USE_SPI_ETHERNET=n

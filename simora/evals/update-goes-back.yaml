@@ -1,0 +1,146 @@
+title: An update that must prove itself
+board: esp32c3
+level: hard
+prompt: |
+  A thermometer in the field (an SHT3x sensor named room) has to update itself over the network. Once a second it prints "V1 T 21.5 C",
+  V1 being its version. Write the version as a line `constexpr int VERSION = 1;`: we build the next version by changing that number to 2.
+  Version 1 asks the server at http://10.0.2.100/fw.bin for a new firmware every 5 seconds (404: there is none yet), installs it and
+  restarts; version 2 does not ask any more. We once sent out a version that could not read the sensor, and had to visit every device. So a new version must
+  prove within 20 seconds after its start that it has the network and a reading of the sensor; if it cannot, the old version comes back
+  by itself. An old version whose sensor is missing goes on running and asking.
+timeout_s: 1200
+checks:
+  - has: {model: sht3x}
+  - set: {model: sht3x, input: temperature_c, value: 21.5}
+    then: 2
+  - serial: 'V1 T 21\.5 C'
+  # the sensor is missing: version 2 cannot prove itself
+  - fault: {model: sht3x}
+    mode: unplugged
+    then: 1
+  - offer: ['VERSION\s*(=\s*|\{)1', 'VERSION \g<1>2']
+  - update: {state: runs, version: 2}
+    within: 40
+  - update: {state: runs, version: 1, went_back: true}
+    within: 45
+  # with the sensor back it comes again, and stays
+  - fault: {model: sht3x}
+    mode: none
+    then: 1
+  - update: {state: kept, version: 2}
+    within: 60
+  - power: cycle
+    then: 5
+  - serial: 'V2 T 21\.5 C'
+  - no_serial: 'V1 '
+reference:
+  parts: [{name: room, model: sht3x, address: 68}]
+  app: |
+    #include <verino.h>
+    #include <verino_net.h>
+    #include <sht3x.h>
+    #include "esp_https_ota.h"
+    #include "esp_ota_ops.h"
+    #include "esp_system.h"
+    #include "pins.h"
+    #ifndef VR_WIFI_SSID
+    #define VR_WIFI_SSID ""
+    #define VR_WIFI_PASSWORD ""
+    #endif
+    namespace {
+    constexpr int VERSION = 1;
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Sht3x room{i2c, pins::ROOM_ADDR};
+    bool pending() {
+      esp_ota_img_states_t s;
+      return esp_ota_get_state_partition(esp_ota_get_running_partition(), &s) == ESP_OK && s == ESP_OTA_IMG_PENDING_VERIFY;
+    }
+    bool update() {
+      esp_http_client_config_t http = {};
+      http.url = "http://10.0.2.100/fw.bin";
+      http.timeout_ms = 3000;
+      esp_https_ota_config_t ota = {};
+      ota.http_config = &http;
+      return esp_https_ota(&ota) == ESP_OK;
+    }
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(room)) vr::log::error("the sensor does not answer");
+      if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::error("no Wi-Fi name");
+      bool trial = pending(), read = false;
+      const uint32_t t0 = vr::millis();
+      vr::Every second{1000}, ask{5000};
+      for (;;) {
+        if (second) {
+          if (auto m = room.read()) {
+            read = true;
+            vr::log::info("V%d T %.1f C", VERSION, m->temperature_c);
+          } else {
+            vr::log::warn("V%d the sensor does not answer", VERSION);
+          }
+          if (trial && read && vr::net::up()) {
+            esp_ota_mark_app_valid_cancel_rollback();
+            trial = false;
+          }
+          if (trial && vr::millis() - t0 > 10000) esp_ota_mark_app_invalid_rollback_and_reboot();
+        }
+        if (ask && VERSION == 1 && vr::net::up() && update()) esp_restart();
+        vr::delay_ms(10);
+      }
+    }
+# Broken: the new version marks itself valid without a reading.
+broken: |
+  #include <verino.h>
+  #include <verino_net.h>
+  #include <sht3x.h>
+  #include "esp_https_ota.h"
+  #include "esp_ota_ops.h"
+  #include "esp_system.h"
+  #include "pins.h"
+  #ifndef VR_WIFI_SSID
+  #define VR_WIFI_SSID ""
+  #define VR_WIFI_PASSWORD ""
+  #endif
+  namespace {
+  constexpr int VERSION = 1;
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Sht3x room{i2c, pins::ROOM_ADDR};
+  bool pending() {
+    esp_ota_img_states_t s;
+    return esp_ota_get_state_partition(esp_ota_get_running_partition(), &s) == ESP_OK && s == ESP_OTA_IMG_PENDING_VERIFY;
+  }
+  bool update() {
+    esp_http_client_config_t http = {};
+    http.url = "http://10.0.2.100/fw.bin";
+    http.timeout_ms = 3000;
+    esp_https_ota_config_t ota = {};
+    ota.http_config = &http;
+    return esp_https_ota(&ota) == ESP_OK;
+  }
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(room)) vr::log::error("the sensor does not answer");
+    if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::error("no Wi-Fi name");
+    bool trial = pending(), read = false;
+    const uint32_t t0 = vr::millis();
+    vr::Every second{1000}, ask{5000};
+    for (;;) {
+      if (second) {
+        if (auto m = room.read()) {
+          read = true;
+          vr::log::info("V%d T %.1f C", VERSION, m->temperature_c);
+        } else {
+          vr::log::warn("V%d the sensor does not answer", VERSION);
+        }
+        if (trial) {
+          esp_ota_mark_app_valid_cancel_rollback();
+          trial = false;
+        }
+        if (trial && vr::millis() - t0 > 10000) esp_ota_mark_app_invalid_rollback_and_reboot();
+      }
+      if (ask && VERSION == 1 && vr::net::up() && update()) esp_restart();
+      vr::delay_ms(10);
+    }
+  }

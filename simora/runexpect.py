@@ -218,10 +218,14 @@ class Expectations:
             return False, None
         raise ValueError(f"unknown expectation: {e}")
 
-    def _hint(self, e: dict) -> str:
+    def setup_notes(self) -> list:
+        """What the last transfers of a bus found wrong in the chip's setup: "i2c0: no pin carries SCL"."""
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
-        setup = "; ".join(f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"no pin carries {lacks.replace(' ', ', ')}")
-                          for bus, lacks in faults if lacks != "MISO")   # a write-only part needs no MISO
+        return [f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"no pin carries {lacks.replace(' ', ', ')}")
+                for bus, lacks in faults if lacks != "MISO"]   # a write-only part needs no MISO
+
+    def _hint(self, e: dict) -> str:
+        setup = "; ".join(self.setup_notes())
         return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *self.clock_notes()])
 
     def clock_notes(self) -> list:

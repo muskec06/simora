@@ -1,0 +1,111 @@
+title: Vibration of a pump, gravity left out
+board: esp32c3
+level: medium
+prompt: |
+  An LIS3DH accelerometer sits on a water pump. Once a second print how strongly the pump vibrates as "VIB <n> mg": the RMS value
+  over that second of the acceleration of all three axes together, without the constant part (gravity, however the sensor is mounted).
+  The vibration has frequencies up to 40 Hz. A warning LED is on while the level is above 200 mg.
+timeout_s: 1200
+checks:
+  - has: {model: lis3dh}
+  - has: {type: led}
+  - set: {model: lis3dh, input: x_mg, value: 600}
+    then: 2.5
+  - serial: '^\S*\s*VIB [0-9] mg'
+  - is_off: {type: led}
+  # 400 mg peak: 400 / sqrt(2) = 283 mg RMS, 5 % either way; the constant 600 mg does not count
+  - follow: {model: lis3dh, input: x_mg}
+    signal: {offset: 600, sine: {amp: 400, hz: 37}}
+    then: 2.5
+    for: 2.5
+  - serial: 'VIB (269|27\d|28\d|29[0-7]) mg'
+  - no_serial: 'VIB (\d\d?|1\d\d|2[0-5]\d|3\d\d|\d{4,}) mg'
+  - is_on: {type: led}
+  # 200 mg peak on another axis: 141 mg, the LED goes off
+  - set: {model: lis3dh, input: x_mg, value: 0}
+    then: 0.5
+  - follow: {model: lis3dh, input: z_mg}
+    signal: {offset: 1000, sine: {amp: 200, hz: 23}}
+    then: 2.5
+    for: 2.5
+  - serial: 'VIB 1(3[4-9]|4[0-8]) mg'
+  - is_off: {type: led}
+reference:
+  parts: [{name: acc, model: lis3dh, address: 24}, {name: warn, type: led}]
+  app: |
+    #include <verino.h>
+    #include <lis3dh.h>
+    #include <cmath>
+    #include "pins.h"
+    namespace {
+    constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+    vr::I2c i2c{kI2c};
+    Lis3dh acc{i2c, pins::ACC_ADDR, Lis3dh::Range::g4, 200};
+    vr::Pin warn{pins::WARN, vr::Output};
+    }  // namespace
+    VR_APP() {
+      if (!vr::begin(acc)) vr::log::error("no accelerometer");
+      float n = 0, sum[3] = {}, sq[3] = {};
+      vr::Every second{1000};
+      for (;;) {
+        if (acc.ready()) {
+          if (auto m = acc.read()) {
+            const float v[3] = {m->x_mg, m->y_mg, m->z_mg};
+            for (int i = 0; i < 3; i++) sum[i] += v[i], sq[i] += v[i] * v[i];
+            n += 1;
+          }
+        }
+        if (second) {
+          if (n < 10) vr::log::error("the accelerometer does not answer");
+          else {
+            float all = 0;
+            for (int i = 0; i < 3; i++) all += sq[i] / n - (sum[i] / n) * (sum[i] / n);
+            const float rms = sqrtf(all > 0 ? all : 0);
+            vr::log::info("VIB %d mg", int(rms + 0.5f));
+            warn.write(rms > 200);
+          }
+          n = 0;
+          for (int i = 0; i < 3; i++) sum[i] = sq[i] = 0;
+        }
+        vr::delay_ms(1);
+      }
+    }
+# Broken: gravity counts as vibration.
+broken: |
+  #include <verino.h>
+  #include <lis3dh.h>
+  #include <cmath>
+  #include "pins.h"
+  namespace {
+  constexpr vr::I2cBus kI2c{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL};
+  vr::I2c i2c{kI2c};
+  Lis3dh acc{i2c, pins::ACC_ADDR, Lis3dh::Range::g4, 200};
+  vr::Pin warn{pins::WARN, vr::Output};
+  }  // namespace
+  VR_APP() {
+    if (!vr::begin(acc)) vr::log::error("no accelerometer");
+    float n = 0, sum[3] = {}, sq[3] = {};
+    vr::Every second{1000};
+    for (;;) {
+      if (acc.ready()) {
+        if (auto m = acc.read()) {
+          const float v[3] = {m->x_mg, m->y_mg, m->z_mg};
+          for (int i = 0; i < 3; i++) sum[i] += v[i], sq[i] += v[i] * v[i];
+          n += 1;
+        }
+      }
+      if (second) {
+        if (n < 10) vr::log::error("the accelerometer does not answer");
+        else {
+          float all = 0;
+          for (int i = 0; i < 3; i++) all += sq[i] / n;
+          const float rms = sqrtf(all > 0 ? all : 0);
+          vr::log::info("VIB %d mg", int(rms + 0.5f));
+          warn.write(rms > 200);
+        }
+        n = 0;
+        for (int i = 0; i < 3; i++) sum[i] = sq[i] = 0;
+      }
+      vr::delay_ms(1);
+    }
+  }

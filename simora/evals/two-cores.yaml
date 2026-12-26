@@ -1,0 +1,101 @@
+title: Heavy work on the other core
+board: esp32
+level: medium
+prompt: |
+  Use both cores of the ESP32. Core 1 toggles an LED named lamp every 100 ms and must not miss a beat; it says "BEAT on core 1" once at the start, with
+  the core number that it really runs on. Core 0 does heavy work the whole time: it counts the primes below 100000 by trial division,
+  prints "PRIMES <count>" each time it is through, and starts again after 200 ms. No watchdog messages.
+timeout_s: 1200
+checks:
+  - has: {type: led, name: lamp}
+  - serial: 'BEAT on core 1'
+    anywhere: true
+  # every 100 ms is 5 Hz; a loop of vr::delay_ms(100) takes 110 ms on the ESP32's 10 ms tick: 4.5 Hz
+  - blinks: {type: led, name: lamp}
+    hz: [4.8, 5.2]
+    for: 5
+  - wait: 8
+  - serial: 'PRIMES 9592\b'
+    anywhere: true
+  - blinks: {type: led, name: lamp}
+    hz: [4.8, 5.2]
+    for: 5
+  - no_serial: 'task_wdt|watchdog|PRIMES (?!9592\b)'
+reference:
+  parts: [{name: lamp, type: led}]
+  app: |
+    #include <verino.h>
+    #include <verino_rtos.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin lamp{pins::LAMP, vr::Output};
+    vr::Queue<uint32_t, 2> found;
+    uint32_t primes() {
+      uint32_t n = 0;
+      for (uint32_t k = 2; k < 100000; k++) {
+        bool prime = true;
+        for (uint32_t d = 2; prime && d * d <= k; d++) prime = k % d != 0;
+        n += prime;
+      }
+      return n;
+    }
+    vr::Task<4096> work{"work", 1, [] {
+      for (;;) {
+        found.send(primes());
+        vr::delay_ms(200);
+      }
+    }, 0};
+    vr::Task<4096> beat{"beat", 10, [] {
+      vr::log::info("BEAT on core %d", int(xPortGetCoreID()));
+      vr::Every tick{100};
+      for (;;) {
+        if (tick) lamp.toggle();
+        vr::delay_ms(5);
+      }
+    }, 1};
+    }  // namespace
+    VR_APP() {
+      beat.start();
+      work.start();
+      for (;;) {
+        if (auto n = found.receive(1000)) vr::log::info("PRIMES %u", unsigned(*n));
+      }
+    }
+# Broken: one loop does both: the lamp waits for the primes.
+broken: |
+  #include <verino.h>
+  #include <verino_rtos.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin lamp{pins::LAMP, vr::Output};
+  vr::Queue<uint32_t, 2> found;
+  uint32_t primes() {
+    uint32_t n = 0;
+    for (uint32_t k = 2; k < 100000; k++) {
+      bool prime = true;
+      for (uint32_t d = 2; prime && d * d <= k; d++) prime = k % d != 0;
+      n += prime;
+    }
+    return n;
+  }
+  vr::Task<4096> work{"work", 1, [] {
+    for (;;) {
+      found.send(primes());
+      vr::delay_ms(200);
+    }
+  }, 0};
+  vr::Task<4096> beat{"beat", 10, [] {
+    vr::log::info("BEAT on core %d", int(xPortGetCoreID()));
+    for (;;) {
+      vr::delay_ms(100);
+    }
+  }, 1};
+  }  // namespace
+  VR_APP() {
+    beat.start();
+    for (;;) {
+      lamp.toggle();
+      vr::log::info("PRIMES %u", unsigned(primes()));
+      vr::delay_ms(100);
+    }
+  }

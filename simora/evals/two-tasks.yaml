@@ -1,0 +1,94 @@
+title: Two lamps, each with a task and a beat of its own
+board: esp32
+level: medium
+prompt: |
+  Two LEDs named left and right. A task on core 0 toggles left every 150 ms, a task on core 1 toggles right every 250 ms; other devices
+  take their time from them, so over a minute neither may fall behind. Every 10 seconds print how many times each one was
+  toggled since the last line, as "LEFT 67 RIGHT 40".
+timeout_s: 1200
+checks:
+  - has: {type: led, name: left}
+  - has: {type: led, name: right}
+  # 1 / (2 * 0.15 s) = 3.33 Hz and 1 / (2 * 0.25 s) = 2 Hz, 2.5 % either way: a change more or less in 10 s
+  - blinks: {type: led, name: left}
+    hz: [3.25, 3.42]
+    for: 10
+  - blinks: {type: led, name: right}
+    hz: [1.95, 2.05]
+    for: 10
+  - wait: 11
+  - serial: 'LEFT 6[67] RIGHT (39|40|41)\b'
+    anywhere: true
+reference:
+  parts: [{name: left, type: led}, {name: right, type: led}]
+  app: |
+    #include <verino.h>
+    #include <verino_rtos.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin left{pins::LEFT, vr::Output}, right{pins::RIGHT, vr::Output};
+    volatile uint32_t lefts, rights;
+    vr::Task<4096> a{"left", 5, [] {
+      vr::Every tick{150};
+      for (;;) {
+        if (tick) { left.toggle(); lefts = lefts + 1; }
+        vr::delay_ms(5);
+      }
+    }, 0};
+    vr::Task<4096> b{"right", 5, [] {
+      vr::Every tick{250};
+      for (;;) {
+        if (tick) { right.toggle(); rights = rights + 1; }
+        vr::delay_ms(5);
+      }
+    }, 1};
+    }  // namespace
+    VR_APP() {
+      a.start();
+      b.start();
+      vr::Every ten{10000};
+      uint32_t l = 0, r = 0;
+      for (;;) {
+        if (ten) {
+          const uint32_t nl = lefts, nr = rights;
+          vr::log::info("LEFT %u RIGHT %u", unsigned(nl - l), unsigned(nr - r));
+          l = nl, r = nr;
+        }
+        vr::delay_ms(5);
+      }
+    }
+# Broken: a loop of vr::delay_ms(150) takes 160 ms or more on the ESP32's 10 ms tick.
+broken: |
+  #include <verino.h>
+  #include <verino_rtos.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin left{pins::LEFT, vr::Output}, right{pins::RIGHT, vr::Output};
+  volatile uint32_t lefts, rights;
+  vr::Task<4096> a{"left", 5, [] {
+    for (;;) {
+      left.toggle(); lefts = lefts + 1;
+      vr::delay_ms(150);
+    }
+  }, 0};
+  vr::Task<4096> b{"right", 5, [] {
+    for (;;) {
+      right.toggle(); rights = rights + 1;
+      vr::delay_ms(250);
+    }
+  }, 1};
+  }  // namespace
+  VR_APP() {
+    a.start();
+    b.start();
+    vr::Every ten{10000};
+    uint32_t l = 0, r = 0;
+    for (;;) {
+      if (ten) {
+        const uint32_t nl = lefts, nr = rights;
+        vr::log::info("LEFT %u RIGHT %u", unsigned(nl - l), unsigned(nr - r));
+        l = nl, r = nr;
+      }
+      vr::delay_ms(5);
+    }
+  }

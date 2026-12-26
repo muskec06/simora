@@ -937,3 +937,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Espressif's QEMU left a CPU interrupt line high when its source was mapped away while it was high: after `esp_restart()` an ESP32 app could crash in
   `esp_timer_impl_init` with PC 0, at every start from then on, and an update "went back" (patch 0024, docs/upstream/espressif-qemu-intmatrix-remap.md).
 - A restart of the chip in the middle of work is a test of its own: a power cut starts a new engine and never sees what a software reset leaves behind.
+- An I2C bus that goes silent after the network came up on an ESP32-C3: ESP-IDF's `ETH_PHY_DEFAULT_CONFIG` takes GPIO5 as the PHY's reset (SCL of the DevKit). An app
+  with its own Ethernet setup sets `reset_gpio_num = -1`. The engine's log says it: "chip setup: i2c0 lacks SCL".
+- `vr::delay_ms(100)` in a loop is 110 ms on the ESP32 family (tick 10 ms, never shorter than asked). Exact periods: `vr::Every`.

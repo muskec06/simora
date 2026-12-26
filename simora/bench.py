@@ -178,6 +178,29 @@ class Bench:
             return f"error: {ex.args[0]}"
         return {"serial_next_1s": await self.wait_vt(1.0), **self.motor_states()}
 
+    def output_states(self, span: float = 2.0) -> dict:
+        """LEDs, relays and buzzers on the board's pins: on or off now, and how fast they changed in the last seconds."""
+        from .gpioparts import from_pin, from_pwm
+        run, out = getattr(self.sess, "run", None), {}
+        for name, g in (getattr(self.sess, "gpio", None) or {}).items():
+            if g["type"] not in ("led", "relay", "buzzer") or g.get("via"):
+                continue
+            level = getattr(run, "pin_level", {}).get(g["pin"])
+            pwm = next((e for e in reversed(getattr(run, "pwm_events", [])) if e[0] == g["pin"]), None)
+            if pwm:
+                out[name] = from_pwm(g, pwm[1], pwm[2])
+            elif level is not None:
+                edges = []
+                for p, _, at, prev in reversed(run.pin_events):
+                    if at < run.vt - span:
+                        break
+                    if p == g["pin"] and prev is not None:
+                        edges.append(at)
+                out[name] = from_pin(g, level)
+                if len(edges) > 2:   # whole periods between the first and the last edge
+                    out[name]["blinks_hz"] = round((len(edges) - 1) / 2 / max(edges[0] - edges[-1], 1e-6), 2)
+        return out
+
     def motor_states(self) -> dict:
         """The running motors and steppers as the page shows them, for the assistant's tool results."""
         ms = getattr(self.sess, "_motors", None) or {}
@@ -194,7 +217,9 @@ class Bench:
         ams = getattr(self.sess, "_amuxes", None) or {}
         vias = getattr(self.sess, "_via_sent", None) or {}
         vt = getattr(getattr(self.sess, "run", None), "vt", 0)
-        return {**({"motors": {n: cms[n].motor_state() if n in cms else m.state() for n, m in ms.items()}} if ms else {}),
+        outs = self.output_states()
+        return {**({"outputs": outs} if outs else {}),
+                **({"motors": {n: cms[n].motor_state() if n in cms else m.state() for n, m in ms.items()}} if ms else {}),
                 **({"steppers": {n: s.state(vt) for n, s in ss.items()}} if ss else {}),
                 **({"tanks": {n: x.state() for n, x in ts.items()}} if ts else {}),
                 **({"rooms": {n: x.state() for n, x in rs.items()}} if rs else {}),
@@ -221,6 +246,8 @@ class Bench:
                 res["session_error"] = self.sess.error
             if notes := getattr(getattr(self.sess, "run", None), "clock_notes", list)():
                 res["clock_notes"] = notes
+            if notes := getattr(getattr(self.sess, "run", None), "setup_notes", list)():
+                res["chip_setup"] = notes   # why a bus is silent: a pin that something else took
             faults = self.bus_faults()
             if faults:
                 res["memory_faults"] = faults

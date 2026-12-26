@@ -1,0 +1,119 @@
+title: A visitor counter that keeps its count
+board: blackpill
+level: medium
+prompt: |
+  A light barrier at a door closes a contact to GND for each visitor; take a button part named gate for it. Print the count as
+  "VISITORS 12" at every start and after each visitor; a new board starts at 0. After a power cut the count goes on from at most
+  ten seconds before. The board runs for years and the flash of the STM32F411 stands 10000 erases, so do not write for every visitor.
+  Use the chip's own flash, no extra memory part. A second button named clear, held for two seconds, sets the count to 0,
+  and that is kept at once.
+timeout_s: 1200
+checks:
+  - has: {type: button, name: gate}
+  - has: {type: button, name: clear}
+  - serial: 'VISITORS 0\b'
+    anywhere: true
+  - press: {type: button, name: gate}
+    hold: 0.1
+    then: 0.3
+  - serial: 'VISITORS 1\b'
+  - press: {type: button, name: gate}
+    hold: 0.1
+    then: 0.3
+  - press: {type: button, name: gate}
+    hold: 0.1
+    then: 0.3
+  - serial: 'VISITORS 3\b'
+  - wait: 11
+  - power: cycle
+    then: 3
+  - serial: 'VISITORS 3\b'
+  - press: {type: button, name: gate}
+    hold: 0.1
+    then: 0.3
+  - serial: 'VISITORS 4\b'
+  # a short press of clear does nothing
+  - press: {type: button, name: clear}
+    hold: 0.5
+    then: 0.5
+  - no_serial: 'VISITORS 0\b'
+  - press: {type: button, name: clear}
+    hold: 2.5
+    then: 1
+  - power: cycle
+    then: 3
+  - serial: 'VISITORS 0\b'
+reference:
+  parts: [{name: gate, type: button}, {name: clear, type: button}]
+  app: |
+    #include <verino.h>
+    #include <verino_settings.h>
+    #include "pins.h"
+    namespace {
+    vr::Pin gate{pins::GATE, vr::InputPullup}, clear{pins::CLEAR, vr::InputPullup};
+    vr::Settings cfg{"door"};
+    }  // namespace
+    VR_APP() {
+      uint32_t count = cfg.get<uint32_t>("count").value_or(0), saved = count, first = 0, held = 0, low_since = 0;
+      bool closed = false, cleared = false;
+      vr::log::info("VISITORS %u", unsigned(count));
+      for (;;) {
+        const uint32_t now = vr::millis();
+        const bool low = !gate.read();
+        if (!low) low_since = now, closed = false;
+        else if (!closed && now - low_since >= 10) {
+          closed = true;
+          if (count == saved) first = now;
+          vr::log::info("VISITORS %u", unsigned(++count));
+        }
+        if (clear.read()) held = now, cleared = false;
+        else if (!cleared && now - held >= 2000) {
+          cleared = true;
+          count = 0;
+          vr::log::info("VISITORS 0");
+          if (cfg.set("count", count) != vr::Err::Ok) vr::log::error("not saved");
+          saved = count;
+        }
+        if (count != saved && now - first >= 9000) {
+          if (cfg.set("count", count) != vr::Err::Ok) vr::log::error("not saved");
+          saved = count;
+        }
+        vr::delay_ms(2);
+      }
+    }
+# Broken: only a cleared count is kept, so visitors are lost with the power.
+broken: |
+  #include <verino.h>
+  #include <verino_settings.h>
+  #include "pins.h"
+  namespace {
+  vr::Pin gate{pins::GATE, vr::InputPullup}, clear{pins::CLEAR, vr::InputPullup};
+  vr::Settings cfg{"door"};
+  }  // namespace
+  VR_APP() {
+    uint32_t count = cfg.get<uint32_t>("count").value_or(0), saved = count, first = 0, held = 0, low_since = 0;
+    bool closed = false, cleared = false;
+    vr::log::info("VISITORS %u", unsigned(count));
+    for (;;) {
+      const uint32_t now = vr::millis();
+      const bool low = !gate.read();
+      if (!low) low_since = now, closed = false;
+      else if (!closed && now - low_since >= 10) {
+        closed = true;
+        if (count == saved) first = now;
+        vr::log::info("VISITORS %u", unsigned(++count));
+      }
+      if (clear.read()) held = now, cleared = false;
+      else if (!cleared && now - held >= 2000) {
+        cleared = true;
+        count = 0;
+        vr::log::info("VISITORS 0");
+        if (cfg.set("count", count) != vr::Err::Ok) vr::log::error("not saved");
+        saved = count;
+      }
+      if (count != saved && now - first >= 9000) {
+        saved = count;
+      }
+      vr::delay_ms(2);
+    }
+  }

@@ -12,6 +12,7 @@ After a new round: add its note here, then in the report add the round at the to
 
 | Date | Note | What |
 |---|---|---|
+| 2026-12-26 | 2026-12-26-r27.md | signals, flash life, updates, a second core: Haiku 5/6; after the fixes 3/3 on fresh tasks |
 | 2026-12-22 | 2026-12-22-r26.md | Haiku 5.5 as subagents on the 12 tasks of rounds 15 to 18: 12/12 |
 | 2026-12-05 | 2026-12-05-r20.md | two hard tasks with traps (greenhouse-mux, press-counter-int), Sonnet 2/2 and Haiku 2/2 |
 | 2026-12-05 | 2026-12-05-r21.md | contact bounce not named in the prompt (bounce-counter), Sonnet 1/1 and Haiku 1/1 |
