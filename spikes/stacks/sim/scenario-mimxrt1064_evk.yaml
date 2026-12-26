@@ -1,0 +1,13 @@
+# Phase 29/01: 24 frames deep and room left. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064_evk-stacks
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 10s
+stacks: {min_left: 1024, of: [deep, shallow]}
+steps:
+  - expect: {uart: 'STACKS start', within: 3s}
+  - at: 3s
+    expect: {uart: 'STACKS start', within: 0s, new: false}

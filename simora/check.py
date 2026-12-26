@@ -364,6 +364,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("power_time: not on esp-emulator, which does not tell when the chip idles or sleeps")
     if "radio" in (sc.get("power_time") or {}) and board and board.get("engine") != "qemu":
         problems.append("power_time: radio is known on the ESP32, S3 and C3 (engine qemu) only")
+    if "stacks" in sc and board and board.get("engine") == "esp-emu":
+        problems.append("stacks: not on esp-emulator, whose RAM cannot be read from outside")
     if (want := sc.get("battery")) and board:
         from .battery import chip_of, table
         if board.get("engine") == "esp-emu":

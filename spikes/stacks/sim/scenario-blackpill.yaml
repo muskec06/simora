@@ -1,0 +1,13 @@
+# Phase 29/01: 24 frames deep and room left. Build first: pio run -e blackpill
+board:
+  name: blackpill-stacks
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 10s
+stacks: {min_left: 1024, of: [deep, shallow]}
+steps:
+  - expect: {uart: 'STACKS start', within: 3s}
+  - at: 3s
+    expect: {uart: 'STACKS start', within: 0s, new: false}

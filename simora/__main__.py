@@ -192,6 +192,10 @@ def main(argv=None) -> int:
     if b := report.get("battery"):
         print(f"current: {b['average_ma']:g} mA on average, estimated from data sheets" + (f"; the battery lasts {b['days']:g} days" if "days" in b else ""))
         print("  " + ", ".join(f"{s['what']} {s['ma']:g} mA ({s['percent']:g} %)" for s in b["shares"][:5]) + (f"; not known: {', '.join(b['not_known'])}" if "not_known" in b else ""))
+    if s := report.get("stacks"):
+        print(f"stacks: {s[0]['stack']} is closest to its end, {s[0]['left']} bytes left" + (f" of {s[0]['size']}" if "size" in s[0] else ""))
+    if report.get("stack_wrong"):
+        print(f"stacks: {report['stack_wrong']}")
     if report.get("battery_wrong"):
         print(f"battery: {report['battery_wrong']}")
     if report.get("flash_life"):

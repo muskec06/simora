@@ -1,0 +1,12 @@
+# Phase 29/01: twin: the deep task has 2560 bytes; must fail on the stack. Build first: pio run -e esp32_small
+board:
+  name: esp32-stacks
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32_small/firmware.elf
+timeout: 10s
+stacks: {min_left: 1024, of: [deep, shallow]}
+steps:
+  - expect: {uart: 'STACKS start', within: 3s}
+  - at: 3s
+    expect: {uart: 'STACKS start', within: 0s, new: false}

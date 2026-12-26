@@ -1,0 +1,13 @@
+# Phase 29/01: twin: main's stack is asked for more room than the RAM has left under 24 frames; must fail on the stack. Build first: pio run -e blackpill_bare
+board:
+  name: blackpill-bare-stacks
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+firmware: ../.pio/build/blackpill_bare/firmware.elf
+timeout: 10s
+stacks: {min_left: 130000, of: [main]}
+steps:
+  - expect: {uart: 'STACKS start', within: 3s}
+  - at: 3s
+    expect: {uart: 'STACKS start', within: 0s, new: false}

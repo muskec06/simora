@@ -6,6 +6,11 @@ from pathlib import Path
 
 def symbols(path: Path, names) -> dict:
     """{name: address} for those of the names that the firmware has (a stripped file has none)."""
+    return {name: at for name, (at, _) in objects(path, names).items()}
+
+
+def objects(path: Path, names) -> dict:
+    """{name: (address, size)} for those of the names that the firmware has."""
     data = Path(path).read_bytes()
     if data[:6] != b"\x7fELF\x01\x01":
         raise ValueError(f"{path}: not a 32-bit little-endian ELF file")
@@ -18,9 +23,9 @@ def symbols(path: Path, names) -> dict:
             continue
         strings = sections[link][4]
         for i in range(offset, offset + length, entry):
-            name, value, _, _, _, section = struct.unpack_from("<IIIBBH", data, i)
+            name, value, length_, _, _, section = struct.unpack_from("<IIIBBH", data, i)
             start = strings + name
             text = data[start:data.index(b"\0", start)]
             if section and text in want:
-                out[want[text]] = value
+                out[want[text]] = (value, length_)
     return out

@@ -37,6 +37,16 @@
     "timeout": {
       "$ref": "#/$defs/duration"
     },
+    "stacks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_left"],
+      "description": "The run fails when a stack (a FreeRTOS task's, main's, the interrupts') had fewer bytes left at its deepest than min_left (simora/stacks.py). The report's stacks names every one, with or without this key",
+      "properties": {
+        "min_left": {"type": "integer", "minimum": 1, "description": "Bytes that must never have been used"},
+        "of": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Only these stacks, by the task's name, main or interrupts (default: all, and FreeRTOS' own idle task is small)"}
+      }
+    },
     "battery": {
       "type": "object",
       "additionalProperties": false,

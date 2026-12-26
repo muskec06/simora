@@ -1,0 +1,13 @@
+# Phase 29/01: twin: the deep task has 2560 bytes; must fail on the stack. Build first: pio run -e nrf52840_dk_small
+board:
+  name: nrf52840_dk-stacks
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk_small/firmware.elf
+timeout: 10s
+stacks: {min_left: 1024, of: [deep, shallow]}
+steps:
+  - expect: {uart: 'STACKS start', within: 3s}
+  - at: 3s
+    expect: {uart: 'STACKS start', within: 0s, new: false}

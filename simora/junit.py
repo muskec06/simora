@@ -40,6 +40,8 @@ def from_report(report: dict, path: Path):
         cases.append(("flash_years", name, "failure" if report.get("result") == "fail" and "asks for" in life else "pass", life, 0.0))
     if why := report.get("power_wrong"):
         cases.append(("power_time", name, "failure", why, 0.0))
+    if why := report.get("stack_wrong"):
+        cases.append(("stacks", name, "failure", why, 0.0))
     if why := report.get("battery_wrong"):
         cases.append(("battery", name, "failure", why, 0.0))
     if report.get("result") == "error":

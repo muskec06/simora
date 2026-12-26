@@ -532,9 +532,9 @@ class Renode:
             if rate and rate[2]:
                 self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Rate "{rate[0]}" {rate[1]} {rate[2]:#x} {rate[3]:#x} {rate[4]}')
         firmware, vectors = flash_image(firmware, out) if "imxrt" in name else (firmware, None)
+        self._include(RAM_FILL)
+        self.cmd('machine LoadPlatformDescriptionFromString "ramFill: Miscellaneous.SimoraRamFill @ sysbus 0xDFF70000"')
         if board.get("ram") != "zero":   # a chip's RAM after power-up means nothing (RamFill.cs)
-            self._include(RAM_FILL)
-            self.cmd('machine LoadPlatformDescriptionFromString "ramFill: Miscellaneous.SimoraRamFill @ sysbus 0xDFF70000"')
             self.cmd(f"sysbus.ramFill Fill {2 if kept else 1}")
         self.cmd(f"sysbus LoadELF @{firmware}")
         if vectors is not None:
@@ -993,6 +993,18 @@ class Renode:
             return None
         run, light, deep = int(m[1]) / (self.mips * 1e6), int(m[2]) / 1e6, int(m[3]) / 1e6
         return {"idle": max(0.0, self.now - run - light - deep), "light": light, "deep": deep}
+
+    def memory(self, at: int, n: int) -> bytes:
+        """RAM as it is now, between two slices (simora/stacks.py)."""
+        m = re.search(r"bytes ([0-9A-F]+)", self.cmd(f"sysbus.ramFill Read {at:#x} {n}"))
+        return bytes.fromhex(m[1]) if m else b""
+
+    def lowest_used(self, low: int, high: int) -> int:
+        """The lowest address from `low` on that something has written since power-up; `high`: none (RamFill.cs)."""
+        m = re.search(r"lowest (\d+)", self.cmd(f"sysbus.ramFill Lowest {low:#x} {high:#x}"))
+        if not m:
+            raise EngineError(f"stack: no RAM from {low:#x} to {high:#x}")
+        return int(m[1])
 
     def setup_faults(self) -> list:
         """What the last bus transfers lacked in the chip's setup (ChipSetup.cs): [("i2c1", "SCL"), ...], one per bus."""

@@ -44,6 +44,10 @@ result looks wrong; not at session start.
   lis3dh, ssd1306 (no pre-charge, an ideal charge pump: a floor), sx1262 (LDO only); others appear under `not_known` and count as nothing. Not in it: regulator, flash chip, LEDs and leakage of
   the board, pull-ups, peaks, voltage drop, ageing and temperature of the battery. No i.MX RT, C5 or C6; waiting with the crystal on is not known for the nRF52840.
   In the workbench (tab "Battery") the average runs from 2 s after the start: it means something only over several rounds of the app's rhythm.
+- Stack depth (`stacks` in the report, scenario key `stacks: {min_left: 512, of: [app]}`; simora/stacks.py): QEMU and Renode, firmware with its ELF file beside it; not esp-emulator, whose RAM
+  cannot be read. It is a lower bound: a frame that reserves bytes and never writes them is seen only by what lies below it. Tasks that have ended are not in it, nor stacks in PSRAM. The
+  size of a task's stack is known only where the kernel records its end (ESP-IDF; `configRECORD_STACK_HIGH_ADDRESS`). `main` on Cortex-M is start-up and interrupts under FreeRTOS;
+  its limit is the end of the static data, so memory taken with malloc() counts as used stack there. An app that fills its own stack with 0xA5 looks untouched.
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

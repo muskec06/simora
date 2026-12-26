@@ -15,6 +15,8 @@ from .flashfill import FlashFill
 from .flashwear import FlashWear, life_text
 from .battery import Battery
 from .battery import judge as judge_battery
+from .stacks import judge as judge_stacks
+from .stacks import look as look_at_stacks
 from .powertime import PowerTime, judge as judge_power
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
@@ -498,6 +500,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
             report["power_time"] = pt
         if (want := r.sc.get("power_time")) and (why := judge_power(want, pt, r.vt)):
             report.update(result="fail", power_wrong=why)
+        if stacks := look_at_stacks(r.base / r.sc["firmware"], r.engine):
+            report["stacks"] = stacks
+        if (want := r.sc.get("stacks")) and (why := judge_stacks(want, stacks)):
+            report.update(result="fail", stack_wrong=why)
         if r.battery:
             if e := r.battery.report(r.power, r.engine, r.models, r.vt):
                 report["battery"] = e

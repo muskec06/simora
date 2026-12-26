@@ -546,20 +546,31 @@ class Qemu:
             out, self._events = self._events, []
         return out
 
-    def set_link(self, up: bool):
-        """Takes the emulated Ethernet link down or up (QEMU monitor set_link), between two slices."""
+    def _monitor(self, command: str) -> bytes:
+        """One command to QEMU's monitor, between two slices; its answer."""
         with socket.socket(socket.AF_UNIX) as m:
             m.settimeout(10)
             m.connect(str(self.monitor_path))
             buf = b""
-            m.sendall(f"set_link open_eth.0 {'on' if up else 'off'}\n".encode())
+            m.sendall(command.encode() + b"\n")
             while buf.count(b"(qemu)") < 2:   # banner prompt, then the prompt after the command
                 data = m.recv(4096)
                 if not data:
                     break
                 buf += data
+        return buf
+
+    def set_link(self, up: bool):
+        """Takes the emulated Ethernet link down or up (QEMU monitor set_link)."""
+        buf = self._monitor(f"set_link open_eth.0 {'on' if up else 'off'}")
         if b"not found" in buf or b"Error" in buf:
             raise EngineError("set_link failed: " + buf.decode(errors="replace")[-200:])
+
+    def memory(self, at: int, n: int) -> bytes:
+        """RAM as it is now (simora/stacks.py)."""
+        path = Path(self._mon_dir) / "ram"
+        self._monitor(f'pmemsave {at:#x} {n} "{path}"')
+        return path.read_bytes()
 
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
         raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")

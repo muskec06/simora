@@ -1,0 +1,12 @@
+# Phase 29/01: 24 frames deep and room left. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-stacks
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 10s
+stacks: {min_left: 1024, of: [deep, shallow]}
+steps:
+  - expect: {uart: 'STACKS start', within: 3s}
+  - at: 3s
+    expect: {uart: 'STACKS start', within: 0s, new: false}

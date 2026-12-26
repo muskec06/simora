@@ -973,3 +973,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `on` and `off` as YAML keys are true and false: quote them in a model's `current:`.
 - A run of a few cycles is off by a part of a cycle: `from` in the middle of a sleep and a length of whole cycles keep the ends out of the average.
 - A wait of the ESP32 family ends at the next tick (10 ms with the default FreeRTOS): 30 ms of waiting in two pieces were 48.
+
+## Stack depth (2026-12-26, 29/01)
+
+- FreeRTOS' tasks can be found from outside: the ready, delayed and suspended lists plus `pxCurrentTCB(s)`; the first 68 bytes of a control block (stack pointer, two list items, priority,
+  stack, name) are the same in ESP-IDF's kernel and in the plain one. ESP-IDF adds the stack's end behind the name, on two cores with the core's number between them.
+- Two tasks that differ only in the number of equal frames give a test without a guess: the difference of their depths is exactly frames times the compiler's `-fstack-usage` (72 bytes on
+  Cortex-M, 80 on the ESP32-C3, 96 on the ESP32). On the C3 12 bytes more: the end of a frame that only an interrupt's saved registers write.
+- An overflowed task has its stack pointer below its stack: a check that calls that "another layout" hides just the task one looks for.
+- QEMU's monitor (`pmemsave`) reads RAM between two slices; Renode's bus refuses nothing, but a read of RAM from C# (`ReadBytes(..., onlyMemory: true)`) touches no peripheral.

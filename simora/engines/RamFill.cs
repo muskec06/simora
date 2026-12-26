@@ -25,6 +25,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Fill(uint seed)
         {
+            this.seed = seed;
             foreach(var memory in machine.GetPeripheralsOfType<MappedMemory>())
             {
                 var at = machine.SystemBus.GetRegistrationPoints(memory).Select(p => p.Range.StartAddress)
@@ -47,12 +48,43 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // The lowest address in [from, to) that no longer holds what Fill wrote there, or zero in a machine that was not filled; `to`: none.
+        public string Lowest(uint from, uint to)
+        {
+            foreach(var memory in machine.GetPeripheralsOfType<MappedMemory>())
+            {
+                var at = machine.SystemBus.GetRegistrationPoints(memory).Select(p => p.Range.StartAddress)
+                    .FirstOrDefault(a => a <= from && to <= a + (ulong)memory.Size);
+                if(at == 0)
+                {
+                    continue;
+                }
+                var data = memory.ReadBytes(0, (int)(to - at));
+                var x = (seed ^ (uint)(at >> 8)) | 1;
+                for(var i = 0; i < data.Length; i++)
+                {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    if(i >= (int)(from - at) && data[i] != (seed == 0 ? 0 : (byte)(x >> 24)))
+                    {
+                        return "lowest " + (at + (ulong)i);
+                    }
+                }
+                return "lowest " + to;
+            }
+            return "no memory there";
+        }
+
+        public string Read(uint from, int count) => "bytes " + BitConverter.ToString(machine.SystemBus.ReadBytes(from, count, onlyMemory: true)).Replace("-", "");
+
         public void Reset() { }
 
         public uint ReadDoubleWord(long offset) => 0;
 
         public void WriteDoubleWord(long offset, uint value) { }
 
+        private uint seed;
         private readonly IMachine machine;
     }
 }
