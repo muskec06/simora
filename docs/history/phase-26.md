@@ -40,3 +40,8 @@ Gate: full run 51919901682 on 6d2f581, everything green: 844 of 844 pairs, 539 p
 - Fixed: the prompt (vr::AnalogStream, vr::Settings, vr::Every in tasks), `driver_api` gives Verino's headers, tool answers have `outputs` and `chip_setup`.
 - Verino 7b7d7e0: the simulator's Ethernet took GPIO5 (SCL of the ESP32-C3). Scenario spikes/i2c-env/sim/scenario-esp32c3-net.yaml.
 - Run: `python3 -m simora eval --selftest --tasks two-cores,update-goes-back`
+
+### phase-26/05 — done (2d6dfde)
+- Full run 51919901682 on 6d2f581: every job green, 844 of 844 pairs. docs/features.md, parts.md and pins.md from the run: unchanged.
+- Report: docs/reports/2026-12-26-phase-26-phase-end.md. Phase 26: docs/history/phase-26.md. Phase 27: docs/steps/phase-27 (T-044).
+- Next step will use: checks/feature_matrix.py `FEATURES`, `attempt(...)`.

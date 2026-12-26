@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-27/03-network-apps-speed](steps/phase-27/03-network-apps-speed.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-27/04-gate](steps/phase-27/04-gate.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-26-phase-26-phase-end.md
 
 ## Phases
@@ -45,7 +45,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-features-together](steps/phase-27/01-features-together.md) | done | f160bda |
 | [02-saved-inputs](steps/phase-27/02-saved-inputs.md) | done | 797b7d3 |
-| [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | pending |  |
+| [03-network-apps-speed](steps/phase-27/03-network-apps-speed.md) | done | HASH |
 | [04-gate](steps/phase-27/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -84,6 +84,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-27/03 — done (HASH)
+- QEMU patch 0027: with a network an idle chip keeps the host's pace. ESP32 0.46, S3 0.58, C3 0.76 of real time before, 1.00 now (http_client in a session; docs/lessons.md,
+  "The pace of an app with a network"). Two causes: late waits added up; a lost wake-up with two cores. Draft for QEMU: docs/upstream/qemu-icount-lost-idle-wait.md.
+- checks/net_pace.py `pace(spec, out, realtime, slow_s)`: session, unpaced (the chip must not outrun the host) and a twin; runs in the full run's `page` job.
+- Run: `python3 checks/net_pace.py --boards esp32c3`
+- Open: the full run of step 04 decides about main (the patch changes every QEMU run with a network).
+
 ### phase-27/02 — done (797b7d3)
 - simora/keptinputs.py: `LiveSession.restore(inputs)`, `on_keep(key, message)`, `scenario_board(board, inputs, recordings)`. The page keeps the last value or signal of
   each input with the project (message `keep`, docs/live-protocol.md); `build_run` and simora.json take them as `inputs`. Not kept: docs/limits.md.
@@ -98,9 +105,4 @@ States: pending · partial · done · skipped · deferred
   its next timer on a busy computer. Draft for Espressif: docs/upstream/espressif-qemu-timer-group-late.md.
 - Verino a3bc643: with an ADC stream the application's task could stay at priority 20 (spikes/stream-lock).
 - Run: `python3 checks/feature_matrix.py --features "all together" --boards esp32c3,blackpill`
-- Open: the full run decides about main (both patches change every QEMU scenario).
-
-### phase-26/05 — done (2d6dfde)
-- Full run 51919901682 on 6d2f581: every job green, 844 of 844 pairs. docs/features.md, parts.md and pins.md from the run: unchanged.
-- Report: docs/reports/2026-12-26-phase-26-phase-end.md. Phase 26: docs/history/phase-26.md. Phase 27: docs/steps/phase-27 (T-044).
-- Next step will use: checks/feature_matrix.py `FEATURES`, `attempt(...)`.
+- Full run 51929760153: every job green; on main.

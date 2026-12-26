@@ -951,3 +951,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - ESP-IDF's `adc_continuous_start()` keeps a mutex in the task that calls it while the stream runs, and FreeRTOS gives an inherited priority back only when a task holds
   no mutex. After Wi-Fi's event task had waited once for the application, the application stayed at priority 20 and its own tasks (priority 5) stood still whenever it
   computed (8 beats of 10 a second on the ESP32-C6). Verino a3bc643 starts the stream in the timer task. spikes/stream-lock.
+
+## The pace of an app with a network (2026-12-26, phase 27/03)
+- An ESP32 app with a network ran at 0.46 (ESP32), 0.58 (S3) and 0.76 (C3) of real time and used a quarter to 0.4 of a core: it was waiting, not computing. The slice
+  length changes nothing, `sleep=off` gives 1.0 but lets the firmware's timeouts end before a server answers.
+- Two causes in QEMU's `-icount sleep=on` (patch 0027): each idle wait ended a little late and nothing made up for it; and with two cores the timer of the wait was
+  sometimes gone (the kick between the cores), so that the chip stood still for the 0.5 s after which the user network wakes QEMU. Now 1.000 on all three.
+- A slice that takes long without processor time is a lost wake-up: `gdb -p <qemu> -batch -ex "thread apply all bt"` during it shows what the main loop waits for (its timeout).

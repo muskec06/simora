@@ -1,0 +1,66 @@
+Simora: with a network an idle chip keeps the host's pace (accel/tcg/icount-common.c, -icount sleep=on).
+- What a wait ended late, and what the run control stood still between slices, the next waits are shorter by: at most 0.1 s is made up for, so the
+  virtual clock never runs ahead of the host by more. Before, every wait added its delay: an ESP32-C3 with a network ran at 0.76 of real time.
+- When the timer that an idle chip waited for is gone, the wait goes on to the next one. Before, two cores that went to sleep together (the kick
+  between them ends then) stood still until something else woke the main loop, 0.5 s later: ESP32 at 0.46, ESP32-S3 at 0.58 of real time.
+
+--- a/accel/tcg/icount-common.c
++++ b/accel/tcg/icount-common.c
+@@ -298,6 +298,36 @@
+      * with CHECKPOINT_CLOCK_VIRTUAL_RT.
+      */
+     icount_warp_rt();
++    /*
++     * Simora: the timer this wait was for may be gone (the kick between two
++     * cores ends when both sleep). Wait for the next one now; before, nothing
++     * did until some other event woke the main loop, up to 0.5 s later.
++     */
++    icount_start_warp_timer();
++}
++
++/*
++ * Simora: how far the virtual clock is behind the host's, at most
++ * ICOUNT_BEHIND_MAX. Every wait of an idle chip ends a little late and the run
++ * control stops the machine between slices; an idle chip waits that much
++ * shorter next time, so that it keeps the host's pace. A longer pause or a
++ * chip that computes for long is not made up for.
++ */
++#define ICOUNT_BEHIND_MAX (100 * SCALE_MS)
++
++static int64_t icount_behind(void)
++{
++    static int64_t base;
++    static bool known;
++    int64_t behind = get_clock() - qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (!known) {
++        base = behind;
++        known = true;
++    }
++    base = MAX(base, behind - ICOUNT_BEHIND_MAX);
++    base = MIN(base, behind + ICOUNT_BEHIND_MAX);
++    return MAX(behind - base, 0);
+ }
+ 
+ void icount_start_warp_timer(void)
+@@ -385,16 +415,18 @@
+              * you will not be sending network packets continuously instead of
+              * every 100ms.
+              */
++            const int64_t behind = icount_behind();   /* Simora */
++
+             seqlock_write_lock(&timers_state.vm_clock_seqlock,
+                                &timers_state.vm_clock_lock);
+             if (timers_state.vm_clock_warp_start == -1
+                 || timers_state.vm_clock_warp_start > clock) {
+-                timers_state.vm_clock_warp_start = clock;
++                timers_state.vm_clock_warp_start = clock - behind;
+             }
+             seqlock_write_unlock(&timers_state.vm_clock_seqlock,
+                                  &timers_state.vm_clock_lock);
+             timer_mod_anticipate(timers_state.icount_warp_timer,
+-                                 clock + deadline);
++                                 clock + MAX(deadline - behind, 0));
+         }
+     } else if (deadline == 0) {
+         qemu_clock_notify(QEMU_CLOCK_VIRTUAL);

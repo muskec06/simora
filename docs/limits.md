@@ -42,7 +42,8 @@ result looks wrong; not at session start.
   modem's, meter's or phone's state, or the flash. Its `sim/scenario.yaml` is there where the real board's build runs in the simulator: not for apps with
   Wi-Fi, BLE or updates, and not on the i.MX RT; motors, tanks and multiplexer voltages are the page's alone.
 - Updates over the air in the workbench: ESP32, S3 and C3, apps with ESP-IDF's OTA over plain HTTP, slots of 1 MB, not together with Bluetooth; "half way" is the middle of the image. Not on the C5 and C6
-  (esp-emulator writes its flash file when it ends; scenarios can, spikes/update). An ESP32 app with a network runs at about a third of real time (0.33 measured, http_client).
+  (esp-emulator writes its flash file when it ends; scenarios can, spikes/update). An ESP32, S3 or C3 app with a
+  network keeps real time (checks/net_pace.py) as long as the computer can: at most 0.1 s that it fell behind is made up for.
 - IIS3DWB: samples at 26.667 kHz without the part's filters, so a tone above 6.3 kHz is not damped and one above 13.3 kHz folds back. What it says in the first 10 ms after power-down is a
   stand-in (an even rise); the data sheet only says that it is not valid. Wall time at the full rate (measured, spikes/vibration): 0.9 s per virtual second on the ESP32-S3 (QEMU,
   `icount: 2`), 11 s on the STM32F411 (Renode).
