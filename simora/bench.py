@@ -13,6 +13,7 @@ from .engines.renode import EngineError
 from .live import LiveSession
 from .appboards import BOARDS, BOARD_PINS, DEFAULT_PARTS, TEMPLATES
 from .appparts import resolve_parts
+from .stacks import narrow
 from .appsession import no_can, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, wants_update, write_project
 
 
@@ -252,6 +253,8 @@ class Bench:
                 res["clock_notes"] = notes
             if notes := getattr(getattr(self.sess, "run", None), "setup_notes", list)():
                 res["chip_setup"] = notes   # why a bus is silent: a pin that something else took
+            if (m := getattr(self.sess, "memory_now", None)) and (deep := [text for _, text in narrow(m.get("stacks"))]):
+                res["stack_notes"] = deep
             faults = self.bus_faults()
             if faults:
                 res["memory_faults"] = faults
@@ -371,6 +374,20 @@ class Bench:
             return {**out, "note": f"the data sheet gives no current for {', '.join(gone)}: the average is only the rest"}
         return {**out, "seconds": round(m["vt"] - m["from_s"], 1), **({"days": float(f"{float(mah) / m['average_ma'] / 24:.4g}")} if mah and m["average_ma"] else {}),
                 "note": "estimated from data sheets, not measured; no regulator or board leakage"}
+
+    async def tool_memory(self):
+        """How deep the stacks went and what the heap does (simora/livememory.py)."""
+        if not self.sess:
+            return "error: no session running"
+        sess = self.sess
+        if not sess.memory_now:
+            await self.wait_vt(1.5)
+        if not (m := sess.memory_now):
+            return f"error: {sess.error or 'this board does not let its memory be read (ESP32-C5 and C6), or the session is paused'}"
+        out = {k: m[k] for k in ("stacks", "heap") if k in m}
+        if bad := [text for _, text in narrow(m.get("stacks"))]:
+            out["warnings"] = bad
+        return {**out, "note": "bytes; a stack's left is what was never used since power-up. The heap's lost_per_hour needs 20 s and more"}
 
     STRESS_LIMIT_S = 900.0   # real seconds: every power cut starts the engine again
 

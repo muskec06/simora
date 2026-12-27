@@ -27,6 +27,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             an app that takes SCL for a lamp gets the chip setup note in the event log
   battery_c3, battery_l476  the example that sleeps between measurements: the Battery tab's average is under half of what the chip takes awake (its
             data sheet), the life follows from the capacity; twin: it waits awake, the average is at least that current and the tab says why
+  memory_c3, memory_f411  a task with a stack of 4096 bytes: the line under the build names what is left, no note; twin: 2048 bytes, a note and a red number,
+            exactly 2048 bytes less left
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
@@ -60,6 +62,7 @@ CASES = {
     "update_c3": {"board": "esp32c3"}, "update_s3": {"board": "esp32s3"},
     "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"},
     "battery_c3": {"board": "esp32c3", "chip": "esp32c3"}, "battery_l476": {"board": "nucleo_l476rg", "chip": "stm32l476"},
+    "memory_c3": {"board": "esp32c3"}, "memory_f411": {"board": "blackpill"},
     "inputs_c3": {"board": "esp32c3"}, "inputs_f411": {"board": "blackpill"},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
@@ -666,6 +669,59 @@ async def battery(pw, chrome, port, name, case) -> list:
     return problems
 
 
+MEMORY_APP = """// Memory check
+#include <verino.h>
+#include <verino_rtos.h>
+namespace {
+volatile int sum;
+[[gnu::noinline]] void work() {
+  volatile uint8_t room[1800];
+  for (unsigned i = 0; i < sizeof room; ++i) room[i] = uint8_t(i);
+  sum = room[7];
+}
+vr::Task<4096> worker{"worker", 1, [] { for (;;) { work(); vr::delay_ms(100); } }};
+}  // namespace
+VR_APP() {
+  worker.start();
+  for (;;) { vr::log::info("ROUND"); vr::delay_ms(500); }
+}
+"""
+
+
+async def memory(pw, chrome, port, name, case) -> list:
+    problems = []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+
+    async def look(twin):
+        what = "twin" if twin else "app"
+        pg = await (await b.new_context(viewport={"width": 1440, "height": 900})).new_page()
+        pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(case['board'])}, false);
+            setCode({json.dumps(MEMORY_APP.replace("Task<4096>", "Task<2048>") if twin else MEMORY_APP)}); bench.parts = []; renderPartsEdit(); wireSoon(); }}""")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.vt > 5 || document.querySelector('#buildlog .bad')", timeout=900000)
+        got = await pg.evaluate("""() => ({ line: $("memLine")?.innerText || "", low: !!document.querySelector("#memLine .low"), notes: S.events.filter(e => e.t === "note").map(e => e.text),
+            left: S.memory?.stacks.find(s => s.stack === "worker")?.left })""")
+        if os.environ.get("SHOTS"):
+            await pg.evaluate("openDrawer(true)")
+            await pg.wait_for_timeout(500)
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/{name}-{what}.png")
+        print(f"     {name} {what}: {got['line']}", flush=True)
+        said = [n for n in got["notes"] if "the stack of worker is nearly full" in n]
+        if f"worker {got['left']}" not in got["line"] or got["low"] != twin or len(said) != twin or not (got["left"] < 256) == twin:
+            problems.append(f"{what}: {got}")
+        return got["left"]
+    try:
+        roomy, small = await asyncio.gather(look(False), look(True))
+        if roomy is not None and small is not None and roomy - small != 2048:   # the same work, 2048 bytes less
+            problems.append(f"{roomy} bytes left of 4096, {small} of 2048")
+    finally:
+        await b.close()
+    return problems
+
+
 async def run_case(pw, chrome, port, name, case) -> list:
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
@@ -760,7 +816,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "battery_c3": battery, "battery_l476": battery, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "battery_c3": battery, "battery_l476": battery, "memory_c3": memory, "memory_f411": memory, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

@@ -1,0 +1,128 @@
+title: Find out why the station restarts now and then
+board: esp32c3
+level: debug
+prompt: |
+  My room station runs for weeks and then restarts by itself, again and again for an hour. I think it happens on warm
+  days, but the wiring and the supply are good. Part: a BME280 named room (I2C, address 0x76). A task prints
+  "ROOM 21.4 C" once a second; above 30 C an alarm line follows each, "ALARM 31.0 C, too warm".
+  Find the cause and fix it, with some room to spare; both lines stay as they are. Here is the app:
+
+  ```cpp
+  #include <verino.h>
+  #include <verino_rtos.h>
+  #include <bme280.h>
+  #include <cstdio>
+  #include <cstring>
+  #include "pins.h"
+  namespace {
+  vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+  Bme280 room{i2c, pins::ROOM_ADDR};
+
+  void report(float now) {   // the last readings in one text, for the alarm
+    char text[1800];
+    memset(text, ' ', sizeof text);
+    const int n = snprintf(text, sizeof text, "ALARM %.1f C, too warm", now);
+    vr::log::info("%.*s", n, text);
+  }
+
+  vr::Task<2048> watch{"watch", 2, [] {
+    for (int n = 1;; ++n) {
+      if (auto m = room.read()) {
+        if (n % 5 == 0) vr::log::info("ROOM %.1f C", m->temperature_c);
+        if (m->temperature_c > 30 && n % 5 == 0) report(m->temperature_c);
+      }
+      vr::delay_ms(200);
+    }
+  }};
+  }  // namespace
+  VR_APP() {
+    vr::log::info("STATION up");
+    if (!vr::begin(room)) vr::log::error("BME280 missing");
+    watch.start();
+    for (;;) vr::delay_ms(1000);
+  }
+  ```
+timeout_s: 1200
+# The buffer of 1800 bytes and printf's own frames do not fit in 2048 bytes. On the warm path at least 256 bytes must stay unused.
+checks:
+  - has: {model: bme280}
+  - set: {model: bme280, input: temperature_c, value: 21.4}
+    then: 3
+  - serial: 'ROOM 21\.[345] C'
+  - no_serial: 'ALARM'
+  - set: {model: bme280, input: temperature_c, value: 31.0}
+    then: 5
+  - serial: 'ALARM 31\.0 C, too warm'
+  - no_serial: 'STATION up'
+  - stacks: {min_left: 256}
+reference:
+  parts: [{name: room, model: bme280, address: 118}]
+  app: |
+    #include <verino.h>
+    #include <verino_rtos.h>
+    #include <bme280.h>
+    #include <cstdio>
+    #include <cstring>
+    #include "pins.h"
+    namespace {
+    vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+    Bme280 room{i2c, pins::ROOM_ADDR};
+
+    void report(float now) {   // the last readings in one text, for the alarm
+      char text[1800];
+      memset(text, ' ', sizeof text);
+      const int n = snprintf(text, sizeof text, "ALARM %.1f C, too warm", now);
+      vr::log::info("%.*s", n, text);
+    }
+
+    vr::Task<6144> watch{"watch", 2, [] {
+      for (int n = 1;; ++n) {
+        if (auto m = room.read()) {
+          if (n % 5 == 0) vr::log::info("ROOM %.1f C", m->temperature_c);
+          if (m->temperature_c > 30 && n % 5 == 0) report(m->temperature_c);
+        }
+        vr::delay_ms(200);
+      }
+    }};
+    }  // namespace
+    VR_APP() {
+      vr::log::info("STATION up");
+      if (!vr::begin(room)) vr::log::error("BME280 missing");
+      watch.start();
+      for (;;) vr::delay_ms(1000);
+    }
+# Broken: the app as it was: it restarts at the first alarm.
+broken: |
+  #include <verino.h>
+  #include <verino_rtos.h>
+  #include <bme280.h>
+  #include <cstdio>
+  #include <cstring>
+  #include "pins.h"
+  namespace {
+  vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+  Bme280 room{i2c, pins::ROOM_ADDR};
+
+  void report(float now) {   // the last readings in one text, for the alarm
+    char text[1800];
+    memset(text, ' ', sizeof text);
+    const int n = snprintf(text, sizeof text, "ALARM %.1f C, too warm", now);
+    vr::log::info("%.*s", n, text);
+  }
+
+  vr::Task<2048> watch{"watch", 2, [] {
+    for (int n = 1;; ++n) {
+      if (auto m = room.read()) {
+        if (n % 5 == 0) vr::log::info("ROOM %.1f C", m->temperature_c);
+        if (m->temperature_c > 30 && n % 5 == 0) report(m->temperature_c);
+      }
+      vr::delay_ms(200);
+    }
+  }};
+  }  // namespace
+  VR_APP() {
+    vr::log::info("STATION up");
+    if (!vr::begin(room)) vr::log::error("BME280 missing");
+    watch.start();
+    for (;;) vr::delay_ms(1000);
+  }

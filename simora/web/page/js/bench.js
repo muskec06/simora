@@ -378,6 +378,14 @@ function benchBuild(m) {
   if (m.ok && !$("tabChat").classList.contains("hidden")) return;   // chatting: keep the drawer open
   if (m.ok && sideFloats()) setTimeout(() => openDrawer(false), 400);   // docked: the code stays in view
 }
+// ---------- what the running app does with its memory, under the build's own line (simora/livememory.py) ----------
+function memoryLine() {
+  const box = $("buildlog"), m = S.memory; if (!box || bench.building || !m || box.querySelector(".bad")) return;
+  let el = $("memLine"); if (!el) { el = document.createElement("div"); el.id = "memLine"; box.append(el); }
+  const low = (m.stacks || []).filter(s => s.left < 256 || !/^(IDLE|ipc|interrupts)/.test(s.stack)).slice(0, 4);
+  el.innerHTML = [low.length ? "Never used of the stacks: " + low.map(s => `<span${s.left < 256 ? ' class="low"' : ""}>${esc(s.stack)} ${s.left}${s.size ? ` of ${s.size}` : ""} bytes</span>`).join(", ") : "",
+    m.heap ? `heap ${(m.heap.in_use / 1024).toFixed(1)} KB in use` : ""].filter(Boolean).join(" · ");
+}
 // ---------- what to try: one line over the board ----------
 function tryBar(html) { const b = $("tryBar"); b.innerHTML = html; b.classList.toggle("hidden", !html); dirty = true; }
 function hintsOf(app) {   // a starter or an example is known by its first line, also after a change further down

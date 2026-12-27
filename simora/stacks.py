@@ -10,6 +10,7 @@
 A frame that reserves bytes and never writes them is seen only by what lies below it, so the depth is a lower bound. A task that has ended is gone.
 """
 import struct
+from functools import lru_cache
 from pathlib import Path
 
 from .elfsym import objects
@@ -20,6 +21,7 @@ NAME_AT, NAME_LEN, STACK_AT, MOST_TASKS = 52, 16, 48, 64   # tskTCB: top, two li
 LISTS = ("pxReadyTasksLists", "xDelayedTaskList1", "xDelayedTaskList2", "xPendingReadyList", "xSuspendedTaskList")
 LIST_SIZE = 20
 MOST_STACK, OVER = 1 << 20, 1 << 12   # a stack that ran over: its pointer is below its start
+NEAR = 256   # bytes: an interrupt or a task switch puts up to 204 on a Cortex-M4's stack (exception frame with FPU 104, the other registers 100)
 NAMES = (*LISTS, "pxCurrentTCB", "pxCurrentTCBs", "_estack", "__StackTop", "__StackLimit", "_end", "end", "__bss_end__", "xIsrStack", "port_IntStack", "heap_end", "__sbrk_heap_end")
 
 
@@ -92,16 +94,24 @@ def _task(ram: Ram, tcb: int) -> dict | None:
     return {"stack": name.decode() or f"task at {tcb:#x}", "left": left, **({"size": size, "used": size - left} if size else {})}
 
 
+@lru_cache(maxsize=8)
+def _symbols(elf: Path, _changed: int) -> dict:
+    return objects(elf, NAMES)
+
+
 def look(firmware: Path, engine) -> list | None:
     """[{"stack", "left", "size", "used"}], least left first; None: this engine or firmware does not let it be read."""
     elf = Path(firmware).with_suffix(".elf")
     if not hasattr(engine, "memory") or not elf.is_file():
         return None
-    syms = objects(elf, NAMES)
+    try:
+        syms = _symbols(elf, elf.stat().st_mtime_ns)
+    except ValueError:   # no ELF file
+        return None
     ram, out = Ram(engine.memory), []
     top = syms.get("_estack") or syms.get("__StackTop")
     if top and hasattr(engine, "lowest_used"):
-        limit = syms.get("__StackLimit") or max((syms[n] for n in ("_end", "end", "__bss_end__") if n in syms), default=None)
+        limit = max((syms[n] for n in ("_end", "end", "__bss_end__") if n in syms), default=syms.get("__StackLimit"))   # __StackLimit only reserves
         if limit:
             taken = syms.get("heap_end") or syms.get("__sbrk_heap_end")   # malloc() grows from the static data towards the stack
             low, high = max(limit[0], ram.word(taken[0]) if taken and taken[1] == 4 else 0) + 3 & ~3, top[0]
@@ -118,6 +128,19 @@ def look(firmware: Path, engine) -> list | None:
                 left = untouched(ram, at + core * each, at + (core + 1) * each, 0)
                 out.append({"stack": "interrupts" + (f" of core {core}" if cores > 1 else ""), "left": left, "size": each, "used": each - left})
     return sorted(out, key=lambda s: s["left"]) or None
+
+
+def narrow(stacks: list | None) -> list:
+    """[(stack, what to tell the user)] for the stacks that ran over, or have less left than an interrupt may need."""
+    out = []
+    for s in stacks or []:
+        if s["left"] == 0:
+            out.append((s, f"the stack of {s['stack']} ran over{' its ' + str(s['size']) + ' bytes' if 'size' in s else ''}: what lies beside it in RAM may be overwritten. "
+                           "Make it larger, or keep large buffers elsewhere"))
+        elif s["left"] < NEAR:
+            out.append((s, f"the stack of {s['stack']} is nearly full: {s['left']} bytes were left{' of ' + str(s['size']) if 'size' in s else ''} at its deepest, and an interrupt "
+                           "at that moment can need more than 200. Make it larger"))
+    return out
 
 
 def judge(want: dict, stacks: list | None) -> str:

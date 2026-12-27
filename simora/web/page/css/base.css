@@ -119,7 +119,7 @@ body:not(.has-bench) .rail, body:not(.has-bench) .side { visibility: hidden; }
 .buildlog { max-height: 30%; overflow: auto; border-top: 1px solid var(--line); font: 11.5px/1.5 var(--mono); color: var(--muted); padding: 8px 12px; white-space: pre-wrap; flex: none; }
 .buildlog button { font: inherit; color: var(--err); background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: pre-wrap; }
 .buildlog button.undo { color: var(--accent); }
-.buildlog .ok { color: var(--ok); } .buildlog .bad { color: var(--err); }
+.buildlog .ok { color: var(--ok); } .buildlog .low { color: var(--err); } .buildlog .bad { color: var(--err); }
 .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent-dim); border-top-color: var(--accent); animation: sp .8s linear infinite; display: inline-block; vertical-align: -1px; }
 @keyframes sp { to { transform: rotate(360deg); } }
 

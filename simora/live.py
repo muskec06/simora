@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from .runner import Run
 from .livebattery import LiveBattery
+from .livememory import LiveMemory
 from .livefeed import LiveFeed
 from .keptinputs import LiveKept
 from .liveinput import LiveInputs
@@ -23,7 +24,7 @@ from .livestate import LiveChanges
 from .liveupdate import LiveUpdate
 
 
-class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUpdate, LiveBattery):
+class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUpdate, LiveBattery, LiveMemory):
     def __init__(self, spec: Path, out: Path, watch=(), slice_s: float = SLICE_S, exe: str | None = None):
         self.run = Run(spec, out, exe)
         self.run.realtime = True
@@ -131,6 +132,7 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
         self.stress_result = None
         self._power_up_outputs()
         self._battery_setup()
+        self._memory_setup()
         self._slice_t0 = 0.0
         self.error = None
 
@@ -231,6 +233,7 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
         self._changes()
         self._update_changes()
         self._battery_changes()
+        self._memory_changes()
         self._check_faults()
 
     def run_forever(self, max_s: float | None = None, record: bool = True):

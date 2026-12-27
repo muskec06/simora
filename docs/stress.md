@@ -15,6 +15,8 @@ hold SDA low until the app clocks it out (boards that Renode runs), and cuts the
 | hang | nothing is printed any more, or (an app that prints nothing) no part is talked to; also when one missing part stops all the rest | 1 |
 | lost | the part is back and lines from before are not, or the app never talks to it again; after a power cut: a number that every ordinary cut kept is back at its value of the very first start | 1 |
 | wear | the app erases a flash sector in its normal work so often that the data sheet's cycles are used up within a year | 1 |
+| overflow | a task's stack, or `main`'s, ran over its end; what an app does about an error often goes deepest (QEMU and Renode, docs/limits.md) | 1 |
+| stack | a stack had less than 256 bytes left: an interrupt at that moment can need more than 200 | 0, a warning |
 | silent | the part is gone and nobody is told: the app prints on in the same shapes (a stale value), or nothing at all until it is back | 0, a warning |
 
 `stress.json` in the output folder (`.simora/<scenario>-stress`) has every trial and finding with its time. After a crash, a hang or a lost part

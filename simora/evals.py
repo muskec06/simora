@@ -321,6 +321,12 @@ class Check:
                 return False, str(res)
             top = ", ".join(f"{s['what']} {s['ma']:g} mA" for s in res["shares"][:3])
             return res["average_ma"] <= c["battery"]["max_ma"], f"{res['average_ma']:g} mA on average, at most {c['battery']['max_ma']:g} asked: {top}"
+        if "stacks" in c:   # {stacks: {min_left: 256}}: every stack since power-up (simora/stacks.py)
+            res = await self.bench.tool_memory()
+            if isinstance(res, str) or not res.get("stacks"):
+                return False, str(res)
+            low = [f"{s['stack']} {s['left']}" for s in res["stacks"] if s["left"] < c["stacks"]["min_left"]]
+            return not low, f"bytes left at the deepest, at least {c['stacks']['min_left']} asked: {', '.join(low) or 'all more'}"
         if "screen" in c:   # {screen: {model: ssd1306}, is: on, within: s}: the display is switched on or off, whatever its picture
             names, want = [n for n in self.find(c["screen"]) if hasattr(self.sess.run.models.get(n), "on")], bool(c["is"])
             t0 = self.sess.run.vt

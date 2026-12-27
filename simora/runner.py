@@ -185,6 +185,10 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         for line in data[: nl + 1].decode(errors="replace").splitlines():
             self.uart.append((round(self.vt, 3), line.rstrip("\r")))
 
+    def stacks(self) -> list | None:
+        """How deep each stack went since power-up (simora/stacks.py)."""
+        return look_at_stacks(self.base / self.sc["firmware"], self.engine)
+
     def advance(self, dt: float):
         if getattr(self, "cpu_setup", None) is None:   # engine CPU spent before the first slice: start-up
             from .engines.cpu import tree_cpu_s
@@ -505,7 +509,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
             report["power_time"] = pt
         if (want := r.sc.get("power_time")) and (why := judge_power(want, pt, r.vt)):
             report.update(result="fail", power_wrong=why)
-        if stacks := look_at_stacks(r.base / r.sc["firmware"], r.engine):
+        if stacks := r.stacks():
             report["stacks"] = stacks
         if (want := r.sc.get("stacks")) and (why := judge_stacks(want, stacks)):
             report.update(result="fail", stack_wrong=why)

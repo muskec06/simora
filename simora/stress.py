@@ -10,6 +10,8 @@ also right after a flash sector was erased, where the app erases one (Renode and
   lost      the part is back and lines the app printed before are not, or it never talks to the part again
             ... or a number the app keeps over power cuts is back at its value of the very first start
   wear      the app erases a flash sector in its normal work so often that it is worn out within a year
+  overflow  a task's stack, or main's, ran over its end (simora/stacks.py; engines that let the RAM be read)
+  stack     a warning: a stack was nearly full; what an app does about an error often goes deepest
   silent    a warning: the part is gone and nobody learns about it: the app prints on in the same shapes, or nothing at all
 """
 import json
@@ -20,11 +22,13 @@ import time
 from pathlib import Path
 
 from .faults import can_fail, can_hold, fail
+from .stacks import narrow
 
 NUMBER = re.compile(r"[-+]?(?:0x[0-9A-Fa-f]+|\d+(?:\.\d+)?)")
 PANIC = re.compile(r"Guru Meditation|panic'ed|abort\(\) was called|assert failed|HardFault|Hard fault|[Tt]ask watchdog|[Ss]tack overflow|"
                    r"Backtrace:|MemManage|BusFault|UsageFault|VR_FATAL|^\[F\]|rst:0x[0-9a-f]+ \((?!POWERON|SPI_FAST)")
-BAD = ("crash", "hang", "lost", "wear")
+BAD = ("crash", "hang", "lost", "wear", "overflow")
+APP_GOES_ON = ("wear", "overflow")   # no need to start the app again after these
 CUTS = 3
 MOST_WINDOW_S = 20.0   # an app with a slower line needs a longer `window` from the user
 
@@ -66,6 +70,7 @@ class Stress:
         self.run, self.window, self.say = run, window, say
         self.settle = settle or max(window, min(30.0, run.vt))   # how long the app takes to its normal work: as the first time
         self.findings, self.trials = [], []
+        self.told = set()      # (stack, kind) that a finding names
         self.first = None      # the shape of the first line after power-up
         self.normal = set()    # shapes of the app's normal work
         self.talks = set()     # parts it talks to in its normal work
@@ -132,6 +137,18 @@ class Stress:
         self.erases["work"] = self.erased() if 0 < some < self.erased() else 0
         self.normal = {shape(x) for x in a} & {shape(x) for x in b}
         self.talks = {n for n in ta if ta[n] and tb[n]}
+        found = len(self.findings)
+        self.deep("normal work")
+        if self.findings[found:]:
+            self.trials.append({"what": "normal work", "result": self.findings[found]["kind"], "text": self.findings[found]["text"]})
+
+    def deep(self, what: str):
+        """Stacks that got nearly full or ran over since the last look, each once."""
+        for s, text in narrow(self.run.stacks() if hasattr(self.run, "stacks") else None):
+            kind = "stack" if s["left"] else "overflow"
+            if (key := (s["stack"], kind)) not in self.told:
+                self.told.add(key)
+                self.find(kind, what, text)
 
     def rhythm(self) -> float:
         """Seconds between two lines of the slowest shape that has come back since the last power-up: an app that says something every 5 s hangs in no window of 4 s."""
@@ -203,9 +220,10 @@ class Stress:
         n = len(self.findings)
         self.say(what)
         go(what)
+        self.deep(what)
         found = self.findings[n:]
         self.trials.append({"what": what, "result": found[0]["kind"] if found else "ok", **({"text": found[0]["text"]} if found else {})})
-        if any(f["kind"] in BAD and f["kind"] != "wear" for f in found):
+        if any(f["kind"] in BAD and f["kind"] not in APP_GOES_ON for f in found):
             self.restart()
 
     def unplug(self, part: str):

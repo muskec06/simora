@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-29/03](steps/phase-29/03-memory-in-the-workbench.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-29/04](steps/phase-29/04-sleep-at-full-speed.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-26-phase-28-phase-end.md
 
 ## Phases
@@ -47,7 +47,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-stack-depth](steps/phase-29/01-stack-depth.md) | done | 29b89ba |
 | [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | 1632555 |
-| [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | pending |  |
+| [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | done | HASH |
 | [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | pending |  |
 | [05-gate](steps/phase-29/05-gate.md) | pending |  |
 
@@ -67,7 +67,7 @@ States: pending · partial · done · skipped · deferred
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 49 device models, 48 twin-checked, none against hardware.
-- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 68 evaluation tasks (docs/evals/README.md).
+- Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 69 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
 
@@ -87,6 +87,16 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-29/03 — done (HASH)
+- simora/livememory.py: message `memory` (stacks, heap) about once a device second, at most 5 % of the time; notes, each once: a stack with less than 256 bytes left, one that ran over,
+  a heap that keeps growing (seen over 30 s and again over twice as long). Page: a line under the build's own (`memoryLine`, bench.js).
+- `stacks.narrow(stacks)` has the words; assistant and MCP action `memory`; `simora stress` finds `stack` (warning) and `overflow` (fail) after each trial; evaluation check `stacks: {min_left}`.
+- Page cases memory_c3 and memory_f411 with twins, task restarts-when-warm (selftest 2/2). No false note in the examples on the ESP32-C3.
+- `main` of i.MX RT and nRF52840 ends at the static data or heap now, no longer at the linker's reserve
+  (`__StackLimit`, 1 KB on the RT1064): three W5500 examples would have got a false note.
+- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium memory_c3 memory_f411`
+- Next step will use: patch files in simora/engines/qemu-patches (the RTC models), checks/net_pace.py as the pattern.
+
 ### phase-29/02 — done (1632555)
 - simora/heap.py `Heap(firmware, want, since).sample(engine, vt, t0)` after each slice → report `heap`: `in_use`, `most`, `lost_per_hour`, `over_s`; scenario key
   `heap: {max_lost_per_hour: 0, from: 2s}`. ESP-IDF's heap and newlib-nano's malloc(); lost when the low point rises in each fifth of the run.
@@ -103,13 +113,3 @@ States: pending · partial · done · skipped · deferred
 - spikes/stacks on seven boards with twins; checks/stack_depth.py: equal to the compiler's `-fstack-usage` on Cortex-M, 8 and 12 bytes more on ESP32 and C3.
 - Next step will use: `Ram(engine)` and `objects()` for the heap; checks/stack_depth.py belongs in the full run of the gate.
 - Run: `bash scripts/scenarios.sh stacks`
-
-### phase-28/04 — done (924a106)
-- Full run 51978741337 on 4b45381: 860 of 861 pairs, 539 part tasks, 337 features, 1804 pin checks, the page with its battery cases; two jobs red.
-- battery_logger under stress: the check watched 4 s, the app prints every 5 s. `Stress.rhythm()` makes the window longer by itself (two rounds, at most 20 s), and the
-  example now says when its sensor does not answer. Passes on the BlackPill and the ESP32-C3 now.
-- vibration/esp32s3: failed once in the full run, cause not known; it passed in three runs on Actions afterwards, and here, also with six copies at once.
-  A `uart` step that fails now quotes the line that came nearest (`nearest` in simora/runexpect.py).
-- Found: a sleeping ESP32-C3 runs three times slower than real time → step 29/04.
-- Run: `python3 checks/example_stress.py --examples battery_logger --boards blackpill,esp32c3`
-- Decision: T-046, phase 29.
