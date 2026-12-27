@@ -99,7 +99,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/01a — partial (HASH)
+### phase-31/01a — partial (e3896c6)
 - QEMU patch 0030: QIO, QOUT and DOUT flash (quad-enable bit, dummy bytes), the S3's and C3's PLL_FREQ_SEL; docs/upstream/espressif-qemu-qio-flash.md. spikes/own:
   ESP-IDF and Arduino without Verino on the ESP32, S3 and C3.
 - Left: the flash scenarios of the other spikes and of Verino on the patched engine; CI.
