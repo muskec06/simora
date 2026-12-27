@@ -48,7 +48,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | done | c57e22d |
 | [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
-| [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | HASH |
+| [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
 | [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | pending |  |
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/02a — done (HASH)
+### phase-31/02a — done (cb70090)
 - docs/drivers.md, made by checks/vendor_drivers.py from the runs: I2C, SPI, UART, ADC and PWM through ST's HAL, polled, by interrupt and by DMA, on eight STM32 boards.
   App spikes/own-stm32/src/hal.c, scenarios and twins from gen.py (the twin's fault is in another bus from board to board).
 - Mended: engines/Stm32DmaAsk.cs (I2C and timers ask the DMA, CR3.DMAT kept, SPI FIFO packing, FRLVL), ADC sequences and continuous mode, the time of a refused I2C address,
