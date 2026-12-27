@@ -38,12 +38,10 @@ namespace Antmicro.Renode.Peripherals.DMA
                 var cr2 = 0u;   // DS and FRXTH, which the stock model does not keep: a read-modify-write of CR2 lost them
                 System.Action<long, uint> frame = (offset, value) => { if(offset == 0x04) { cr2 = value & 0x1F00; } };
                 System.Func<bool> packed = () => (cr2 >> 8 & 0xF) >= 3 && (cr2 >> 8 & 0xF) <= 7;
-                var fifo = spi.GetType().GetField("receiveBuffer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(spi);
-                var count = fifo?.GetType().GetProperty("Count");
                 // SR.FRLVL, with which the HAL empties the FIFO; RXNE with FRXTH = 0 comes with the second byte
                 System.Func<uint, uint> level = value =>
                 {
-                    var bytes = count == null ? (int)(value & 1) : (int)count.GetValue(fifo);
+                    var bytes = Received(spi) ?? (int)(value & 1);
                     return (bytes == 1 && (cr2 & 0x1000) == 0 ? value & ~1u : value) | (uint)System.Math.Min(bytes, 3) << 9;
                 };
                 System.Func<long, uint, uint> second = (offset, value) =>
@@ -61,6 +59,13 @@ namespace Antmicro.Renode.Peripherals.DMA
                 machine.SystemBus.SetHookBeforePeripheralWrite<ushort>(spi, (value, offset) => (ushort)first(offset, value));
                 machine.SystemBus.SetHookAfterPeripheralRead<ushort>(spi, (value, offset) => (ushort)second(offset, value));
             }
+        }
+
+        // The bytes in the unit's receive buffer. Looked up by name each time: a snapshot takes what a hook holds on to, and it cannot take a PropertyInfo.
+        private static int? Received(object spi)
+        {
+            var fifo = spi.GetType().GetField("receiveBuffer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(spi);
+            return (int?)fifo?.GetType().GetProperty("Count")?.GetValue(fifo);
         }
 
         // Renode's STM32_UART (F1, F4, L1) does not keep CR3.DMAT (bit 7), so a transmission by DMA never began. A hook keeps it.

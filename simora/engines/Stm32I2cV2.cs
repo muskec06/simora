@@ -6,7 +6,7 @@
 // Why: Renode's model (a sealed class) acknowledges every address that has a device, so an EEPROM busy with its
 // write cycle, a sensor still measuring and a part behind a closed multiplexer channel all answered. This one asks a
 // child that has `AcceptsRead()` / `AcceptsWrite()` (SimoraSocketI2C) at the address phase; a refusal sets NACKF
-// and, since the master sends a STOP by itself then, STOPF at the next look (ST's HAL takes both at once for success).
+// and, since the master sends a STOP by itself then, STOPF 3 us later (ST's HAL takes both at once for success).
 // NBYTES bytes are asked from the device at once (the master fixes the count, so the device sees the same reads);
 // written bytes go to the device as one write at a STOP or a repeated START, RELOAD blocks joined.
 // Not modelled: timing (TIMINGR: a transfer takes no virtual time, only a refused address does), clock stretching, arbitration, 10-bit
@@ -66,14 +66,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             case 0x10: return timing;
             case 0x14: return timeout;
             case 0x18:
-                var isr = Isr();
-                if(stopAfterNack)                        // the STOP follows the NACK on the wire: firmware sees NACKF first
-                {
-                    stopAfterNack = false;
-                    flags |= Stopf;
-                    UpdateIrq();
-                }
-                return isr;
+                return Isr();
             case 0x24: return ReadData();
             default: return 0;
             }
@@ -185,7 +178,9 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             if(target == null)
             {
-                refusal.ResetValue();             // BUSY until then
+                stopAfterNack = false;
+                refusal.Limit = RefusalUs;               // BUSY until the STOP
+                refusal.ResetValue();
                 refusal.Enabled = true;
                 return;
             }
@@ -196,9 +191,19 @@ namespace Antmicro.Renode.Peripherals.I2C
         // a loop that asks an EEPROM until it has written (HAL_I2C_IsDeviceReady) ran out of its trials in the first microseconds of the 5 ms.
         private void Refused()
         {
-            flags |= Nackf;                              // the master sends the STOP itself
-            Release();
-            stopAfterNack = true;
+            if(stopAfterNack)
+            {
+                Release();
+                flags |= Stopf;
+            }
+            else                                         // the master sends the STOP itself, StopUs later: ST's HAL looks at STOPF, NACKF and STOPF in
+            {                                            // turn, and took a refused address for a taken one when both came between two looks
+                flags |= Nackf;
+                stopAfterNack = true;
+                refusal.Limit = StopUs;
+                refusal.ResetValue();
+                refusal.Enabled = true;
+            }
             UpdateIrq();
         }
 
@@ -325,8 +330,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             var s = Isr();
             // CR1: TXIE 1, RXIE 2, NACKIE 4, STOPIE 5, TCIE 6 (TC and TCR) sit at the bits of their flags
-            var on = (s & cr1 & (Txis | Rxne | Nackf | Stopf | Tc)) != 0 || ((s & Tcr) != 0 && (cr1 & Tc) != 0)
-                || (stopAfterNack && (cr1 & Stopf) != 0);
+            var on = (s & cr1 & (Txis | Rxne | Nackf | Stopf | Tc)) != 0 || ((s & Tcr) != 0 && (cr1 & Tc) != 0);
             EventInterrupt.Set(on);
         }
 
@@ -339,7 +343,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private bool Transmitting { get { return busy && !reading && target != null && remaining > 0; } }
         private int NBytes { get { return (int)(cr2 >> 16 & 0xFF); } }
 
-        private const ulong RefusalUs = 25;
+        private const ulong RefusalUs = 25, StopUs = 3;   // tLOW and tSU;STO of fast mode, 1.3 and 0.6 us, and an edge
         private readonly LimitTimer refusal;
         private const uint Txis = 1u << 1, Rxne = 1u << 2, Nackf = 1u << 4, Stopf = 1u << 5, Tc = 1u << 6, Tcr = 1u << 7;
         private const uint Start = 1u << 13, Stop = 1u << 14, NackBit = 1u << 15, Reload = 1u << 24, AutoEnd = 1u << 25;

@@ -1063,6 +1063,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   memory address. RXNE of an SPI with FRXTH = 0 comes with the second byte, not the first.
 - Renode's stock units drop bits they call reserved, and a read-modify-write then loses them: USART CR3.DMAT (F1, F4), TIM DIER's DMA enables, SPI CR2.DS and FRXTH.
   A write hook and a read hook keep them (Stm32DmaAsk.cs). `SIMORA_RENODE_NOISY="spi1"` logs every access; look there first, then delete the log.
+- NACKF and STOPF need their distance (3 us in fast mode). ST's HAL reads the status several times in one turn of its loop: when both came between two reads a refused
+  address was a success, and an EEPROM in its write cycle lost two pages of three (spikes/i2c-memory on six boards). Only the full run saw it: 02a's own rows passed.
+- A hook that holds a `PropertyInfo` breaks Renode's Save ("Pointer or ThreadLocal or SpinLock"), so a paused session or `hibernate`: look members up by name each time.
 - `HAL_SPI_*` on the L4 and F7 writes DR with 32 bits although it means two bytes; on the G0 it writes bytes and reads two of them for each RXNE.
 - A C# class of one included file is not found by another one that Renode compiles later when the first comes from its compiler cache: put the shared text into both
   (`model_file` in renode.py) and find methods across files by name.
