@@ -6,7 +6,7 @@
 | [02-memory-over-time](../steps/phase-29/02-memory-over-time.md) | done | 1632555 |
 | [03-memory-in-the-workbench](../steps/phase-29/03-memory-in-the-workbench.md) | done | 0990593 |
 | [04-sleep-at-full-speed](../steps/phase-29/04-sleep-at-full-speed.md) | done | 0b98f16 |
-| [05-gate](../steps/phase-29/05-gate.md) | done | HASH |
+| [05-gate](../steps/phase-29/05-gate.md) | done | 742cb0f |
 
 Gate: full run 52085078218 on 548e1d0, all green: 876 of 876 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 20 stress runs.
 
