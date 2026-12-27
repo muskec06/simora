@@ -680,7 +680,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   takes the pad and `pin_levels` keeps showing it low: no edge frames a transfer. The adapter takes a pin whose only edge
   is 5 us or older at the first transfer as the controller's and frames every transfer itself (`CS_STANDS`); a GPIO falls just before its transfer.
   Judged once per fall: the bound was 30 us at every transfer, and ESP-IDF on the C6 sent its first three commands within 27 us (31/02b).
-  A pin that was the controller's stays so until a reset: a device removed and added again shows it high for 190 us only. A GPIO rises before its first transfer.
+  A pin that was the controller's stays so until a reset: a device removed and added again shows it high for 190 us only. The time alone does not tell them apart:
+  Verino's GPIO selects fall 13 us before. ESP-IDF gives devices with a chip select of the controller the slots from 0 up, the others from 5 down (`try_acquire_free_dev`).
   A driver that is removed and installed again shows one long high time in between: judged anew then, unless the transfer's
   `cs_slot` is 5, which this emulator reports when the controller has no chip select enabled.
 - A part's own drive does not come back as an edge of the pin it watches while the chip releases it (DHT, DS18B20).

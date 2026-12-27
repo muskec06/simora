@@ -134,7 +134,7 @@ result looks wrong; not at session start.
 - ESP32 family through ESP-IDF's drivers (docs/drivers.md, the rows that ran): transfers take no time on QEMU. LEDC fades are the simple ones of the ESP32, S3 and C3
   (one range; the C5's and C6's gamma ranges are esp-emulator's); a fade that goes on past an update of its channel was not tried. Not tried: I2C and SPI slave modes, 10-bit
   addresses, dual and quad SPI, a UART's DMA (UHCI), the ADC's filter and monitor. On esp-emulator a chip select that the firmware drives as a GPIO, never high before, and
-  more than 5 us before the first transfer is taken for the controller's own.
+  more than 5 us before the first transfer (30 us in the slots 3 to 5 of the controller, which ESP-IDF gives such devices first) is taken for the controller's own.
 - STM32 through ST's HAL (docs/drivers.md, the rows that ran): transfers on I2C, SPI and by DMA take no time, only a refused I2C address does (25 us, 100 us in standard
   mode); ADC sequences and continuous mode take 10 us a conversion whatever the sampling time and the clock, and have no overrun; a timer's DMA requests come at the
   update, one a period. Not there: slave modes, SMBus and PEC, SPI CRC, injected conversions, the analog watchdog, DMA bursts of a timer (DCR, DMAR), double-buffer DMA.

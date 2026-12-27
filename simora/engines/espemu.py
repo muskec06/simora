@@ -32,7 +32,8 @@ GPIOS = {"esp32": [*range(20), 21, 22, 23, 25, 26, 27, *range(32, 40)], "esp32s3
 ADC1 = {"esp32": (36, 37, 38, 39, 32, 33, 34, 35), "esp32s3": range(1, 11), "esp32c3": range(5), "esp32c5": range(1, 7), "esp32c6": range(7)}   # the pads of channels 0, 1, ..: data sheets, "Pin Overview"
 PINS_WASM = Path(__file__).with_name("esp-part") / "pins.wasm"
 CS_STANDS = 5_000       # ns a chip select stands low before the first transfer when the SPI controller drives it (ESP-IDF on the C6: 10 us)
-CS_STANDS_AGAIN = 30_000   # the same for a pin that the firmware itself drove before: a GPIO may fall some us before its transfer
+CS_STANDS_AGAIN = 30_000   # the same where it may be a GPIO, which falls up to 13 us before (Verino's drivers on the C6)
+CS_SLOTS = 3            # ESP-IDF (spi_bus_lock.c) gives devices with a chip select of the controller the slots 0, 1, .., those without 5, 4, ..
 CS_LET_GO = 50_000_000  # ns high: the driver may have let the pin go and taken it again
 NO_CS_LINE = 5          # cs_slot of a transfer for which the controller has no chip select enabled
 UART_STEP = 1_000_000   # ns between two stops while a UART service is on the board
@@ -548,14 +549,19 @@ class EspEmu:
         # The controller drives chip select itself when no pin is low, or (its pin then stands low from the moment the
         # driver took it) when the only edge so far came long before this transfer; a GPIO falls just before it.
         low = [pin for pin in selects if not levels >> pin & 1]
+        slot = t.get(2, 0)
+        first = slot < CS_SLOTS and len(selects) <= CS_SLOTS   # a slot of a device whose chip select the controller drives
         for pin in low:
-            if (fell := self._cs_again.pop(pin, None)) is not None and t.get(2, 0) != NO_CS_LINE and (
-                    ns - fell >= (CS_STANDS if pin in self._cs_owned else CS_STANDS_AGAIN)):
+            if (fell := self._cs_again.pop(pin, None)) is not None and slot != NO_CS_LINE and (
+                    ns - fell >= (CS_STANDS if first and pin in self._cs_owned else CS_STANDS_AGAIN)):
                 self._cs_fell[pin] = fell
-            if self._cs_fell.get(pin) is not None:   # judged once: a GPIO held low over several transfers is not the controller's
-                self._cs_stands.setdefault(pin, ns - self._cs_fell[pin] >= CS_STANDS)
-                if self._cs_stands[pin]:
-                    self._cs_owned.add(pin)
+            if self._cs_fell.get(pin) is None:
+                continue
+            # judged once: a GPIO held low over several transfers is not the controller's; again only where the slot tells nothing
+            if pin not in self._cs_stands or (slot < CS_SLOTS < len(selects) and not self._cs_stands[pin]):
+                self._cs_stands[pin] = ns - self._cs_fell[pin] >= (CS_STANDS if first else CS_STANDS_AGAIN)
+            if self._cs_stands[pin] and slot != NO_CS_LINE:
+                self._cs_owned.add(pin)
         stands = [] if t.get(2, 0) == NO_CS_LINE else [pin for pin in low if self._cs_fell.get(pin) is not None and self._cs_stands.get(pin)]
         own = stands or ([] if low else selects)
         if len(own) > 1:

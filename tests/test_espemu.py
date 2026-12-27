@@ -187,6 +187,11 @@ def test_spi_chip_select_of_the_controller(rig):
     edge(207_000_000, 0)                                    # and after a long pause, some us before the transfer
     assert jedec(207_020_000, 0) == jid
     assert jedec(207_100_000, 0) != jid
+    e._message("SIM/RESET", {1: 0, 9: b""})
+    edge(10, 1)                                             # twin: never seen high, 13 us before, but in a slot from above: a GPIO
+    edge(8_000_000, 0)
+    assert jedec(8_013_000, 0, slot=4) == jid
+    assert jedec(8_050_000, 0, slot=4) != jid
     edge(208_000_000, 1)                                    # the driver lets the pin go, and is installed again later
     edge(2_007_000_000, 0)
     assert [jedec(t, 0) for t in (2_007_100_000, 2_007_200_000)] == [jid] * 2
