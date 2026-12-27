@@ -5,7 +5,7 @@
 | [01-code-that-never-ran](../steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
 | [02-lines](../steps/phase-30/02-lines.md) | done | 719f5be |
 | [03-in-the-workbench](../steps/phase-30/03-in-the-workbench.md) | done | 37e93e0 |
-| [04-gate](../steps/phase-30/04-gate.md) | done | HASH |
+| [04-gate](../steps/phase-30/04-gate.md) | done | de7aeb9 |
 
 Gate: full run 52151955810 on 12e8316, all green: 916 of 916 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 18 stress runs.
 
