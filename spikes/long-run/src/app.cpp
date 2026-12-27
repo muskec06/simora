@@ -1,5 +1,5 @@
 // Simora firmware across the turn of millis() and micros(): "TICK <n>" every 500 ms by vr::Every, "WAIT <ms>" for a delay_ms(100), "US <ms>"
-// for 20000 us measured with micros(). With the mode pin high the tick is due when millis() has passed a sum, the usual mistake.
+// for 20000 us measured with micros(). "CLOCK64 turns 1": millis64() and micros64() went on over it. With the mode pin high the tick is due when millis() has passed a sum, the usual mistake.
 #include <verino.h>
 
 namespace {
@@ -28,6 +28,9 @@ VR_APP() {
       last = now;
       if (n++ && (gap < 400 || gap > 600)) vr::log::error("TICK after %u ms", unsigned(gap));
       else vr::log::info("TICK %u", n);
+      const uint64_t us64 = vr::micros64(), ms64 = vr::millis64();
+      if (ms64 < us64 / 1000 || ms64 - us64 / 1000 > 1 || uint32_t(ms64) - now > 2) vr::log::error("CLOCK64 is not millis()");
+      if (n == 10) vr::log::info("CLOCK64 turns %u", unsigned(ms64 >> 32));
       const uint32_t a = vr::millis();
       vr::delay_ms(100);
       const uint32_t b = vr::micros();

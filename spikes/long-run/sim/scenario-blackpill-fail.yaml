@@ -13,4 +13,5 @@ steps:
     drive: {PA4: 1}
   - expect: {uart: 'START naive, millis 429496\d{4}', within: 1s}
   - expect: {uart: 'TICK 10$', within: 6s}
-  - expect: {uart: 'TICK after|WAIT took', absent: true, new: false, within: 0.5s}
+  - expect: {uart: 'CLOCK64 turns 1$', within: 1s, new: false}
+  - expect: {uart: 'TICK after|WAIT took|CLOCK64 is not', absent: true, new: false, within: 0.5s}
