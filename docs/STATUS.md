@@ -97,7 +97,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-30/04 — partial (HASH)
+### phase-30/04 — partial (9cc6520)
 - Full Actions run 52138673773 on 7be8ff1 started; Verino 1fcb1b1 with it (ADC driver only where used, `vr::millis64/micros64`, `vr::Partition`). Phase 31 planned from a
   trial of five projects without Verino (step 01 has the results). spikes/long-run asks the 64-bit clocks for one turn.
 - Left: the run's result, generated documents if they changed, phase report, docs/history/phase-30.md complete, STATUS table of phase 30 moved there.
