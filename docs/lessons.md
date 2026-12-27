@@ -1006,7 +1006,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## Which functions ran (2026-12-27, 30/01)
 
 - Renode: a hook on a function's first address (`TranslationCPU.AddHook`) that takes itself away when it fires costs nothing: 52 calls in 8 s of an app, where `SetHookAtBlockBegin` had 33 million
-  and took 1.75 times as long. The hook ends a block, so idle and sleep times move by up to 0.1 ms in 8 s.
+  and took 1.75 times as long. A hook ends a block: with one on every function of the firmware idle and sleep times moved by up to 0.1 ms in 8 s, with the app's own not at all.
 - QEMU: `-d in_asm -dfilter <address>+1,...` logs a block when it is translated, only where a function begins; with the filter a few lines, without it 5 to 11 MB. It goes to the log that also
   has the trace events (flash erases): do not give `-D`, or simora/flashwear.py finds nothing.
 - Whose function: STM32, nRF52 and i.MX RT builds of PlatformIO have no debug information, so the app's own object files tell it. A static function appears in the ELF file after the name of its
