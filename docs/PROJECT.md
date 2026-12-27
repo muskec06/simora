@@ -12,8 +12,9 @@ and states what must be seen; the run ends with a **machine-readable report**. P
 terminal and CI; AI coding agents use it through the same CLI or an MCP server.
 
 It grew out of phase C of Verino (the `sim` verification level). Verino is its first and best-supported
-user, but Simora does not depend on Verino: it runs Arduino, ESP-IDF, STM32Cube, Zephyr or Rust firmware
-alike.
+user, but Simora does not depend on Verino: firmware of ESP-IDF, STM32Cube
+and Arduino runs without it (tried with small apps; Arduino's default QIO flash mode on the ESP32-C3 and S3 does not
+start yet, phase 31). Zephyr and Rust are meant to work and have not been tried.
 
 ### Goals
 
