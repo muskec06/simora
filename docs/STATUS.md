@@ -47,7 +47,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-stack-depth](steps/phase-29/01-stack-depth.md) | done | 29b89ba |
 | [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | 1632555 |
-| [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | done | HASH |
+| [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | done | 0990593 |
 | [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | pending |  |
 | [05-gate](steps/phase-29/05-gate.md) | pending |  |
 
@@ -87,7 +87,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-29/03 — done (HASH)
+### phase-29/03 — done (0990593)
 - simora/livememory.py: message `memory` (stacks, heap) about once a device second, at most 5 % of the time; notes, each once: a stack with less than 256 bytes left, one that ran over,
   a heap that keeps growing (seen over 30 s and again over twice as long). Page: a line under the build's own (`memoryLine`, bench.js).
 - `stacks.narrow(stacks)` has the words; assistant and MCP action `memory`; `simora stress` finds `stack` (warning) and `overflow` (fail) after each trial; evaluation check `stacks: {min_left}`.
