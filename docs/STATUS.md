@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-29/05](steps/phase-29/05-gate.md)
+**Next step:** [phase-30/01](steps/phase-30/01-code-that-never-ran.md)
 **Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-27-phase-29-interim.md
+**Last report:** docs/reports/2026-12-27-phase-29-phase-end.md
 
 ## Phases
 
@@ -38,18 +38,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 26 | Signals, updates and flash life for the workbench | done |
 | 27 | Everything at once, projects that keep their inputs | done |
 | 28 | How long the battery lasts | done |
-| 29 | Stack and heap from outside | active |
+| 29 | Stack and heap from outside | done |
+| 30 | Code that never ran | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 29 — Stack and heap from outside
+## Phase 30 — Code that never ran
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-stack-depth](steps/phase-29/01-stack-depth.md) | done | 29b89ba |
-| [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | 1632555 |
-| [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | done | 0990593 |
-| [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | done | 0b98f16 |
-| [05-gate](steps/phase-29/05-gate.md) | pending |  |
+| [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | pending |  |
+| [02-lines](steps/phase-30/02-lines.md) | pending |  |
+| [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | pending |  |
+| [04-gate](steps/phase-30/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -59,7 +59,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 28).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 29).
 
 States: pending · partial · done · skipped · deferred
 
@@ -87,6 +87,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-29/05 — done (HASH)
+- Full run 52085078218 on 548e1d0, every job green: 876 of 876 pairs, 539 part tasks, 337 features, 1804 pin checks, 20 stress runs. The generated documents did not change.
+- First time on Actions: sleep_pace, stack_depth, heap_loss, the page cases memory_c3 and memory_f411; all pass. The job's log hid the lines of stack_depth and heap_loss; ci.yml shows them now.
+- vibration/esp32s3 passed; the single failure of the run before stays unexplained.
+- Next step will use: QEMU `-d in_asm -D <file>` (`SIMORA_QEMU_ARGS` tries it by hand) and Renode's `TranslationCPU.SetHookAtBlockBegin`, a peripheral loaded as PowerTime.cs is; numbers in the step file.
+- Decision: T-047, phase 30.
+
 ### phase-29/04 — done (0b98f16)
 - QEMU patch 0029: while the RTC models sleep, `simora_cpus_sleep()` (system/cpus.c) keeps every CPU still and -icount moves on to the wake-up. Device seconds a second in
   battery_logger: ESP32-C3 0.31 → 12.2, ESP32 0.57 → 14.5 (waiting with vr::delay_ms: 7.7 and 5.3), S3 8.5. `power_time` agrees with the old engine within 1.3 ms in 8 s.
@@ -104,12 +111,3 @@ States: pending · partial · done · skipped · deferred
   (`__StackLimit`, 1 KB on the RT1064): three W5500 examples would have got a false note.
 - Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium memory_c3 memory_f411`
 - Next step will use: patch files in simora/engines/qemu-patches (the RTC models), checks/net_pace.py as the pattern.
-
-### phase-29/02 — done (1632555)
-- simora/heap.py `Heap(firmware, want, since).sample(engine, vt, t0)` after each slice → report `heap`: `in_use`, `most`, `lost_per_hour`, `over_s`; scenario key
-  `heap: {max_lost_per_hour: 0, from: 2s}`. ESP-IDF's heap and newlib-nano's malloc(); lost when the low point rises in each fifth of the run.
-- Against the formula (checks/heap_loss.py, six boards): 1.2 to 3.1 % off; an HTTP server with 30 requests loses nothing, its twin 304 bytes a request.
-- `main` in the stacks begins above the heap now; twin nucleo_g071rb_deep: the stack writes into the heap, the app goes on, only the stack check tells.
-- Next step will use: `Heap.report()` and `stacks.look()` in a live session (`run.heap` samples once a second there already).
-- Run: `bash scripts/scenarios.sh heap`
-- Open: both checks run in the full run's `page` job from now on; not tried there yet.

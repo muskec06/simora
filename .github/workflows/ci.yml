@@ -180,7 +180,7 @@ jobs:
             python3 checks/example_try.py --examples "${RUN#examples }" > /tmp/first.log 2>&1; rc=$?
           fi
           if [ "$RUN" = page ]; then   # with QUIET_BUILD the page check quotes no compiler output
-            grep -E '^(ok|FAIL|     )' /tmp/first.log | cut -c1-600
+            grep -E '^(ok|FAIL|     |stack depth:|heap loss:|[a-z0-9_]+: [0-9.]+ bytes)' /tmp/first.log | cut -c1-600
           elif [ "${RUN%% *}" = tasks ]; then
             grep -E '^(ok|FAIL|none|tasks:)|^ +(no serial|[a-z]+ should|.* has no |.*: no free)' /tmp/first.log | cut -c1-160
           elif [ "${RUN%% *}" = features ]; then
