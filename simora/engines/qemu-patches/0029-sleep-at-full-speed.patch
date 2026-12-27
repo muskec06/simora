@@ -1,0 +1,83 @@
+Simora: a chip in light or deep sleep stands still (system/cpus.c, called by the RTC models through simora_power_sleep()).
+- Before, the CPUs spun on a register until the wake-up: ten device seconds of sleep took 16 to 32 s. Now they are idle for the run loop, and -icount moves on to
+  the next timer, as it does for waiti and wfi. An interrupt does not wake them, only the RTC does.
+- Works since patches 0021 and 0026: without them the jump over the idle time passed the end of a slice.
+
+--- a/system/cpus.c
++++ b/system/cpus.c
+@@ -83,12 +83,35 @@
+     return QSIMPLEQ_EMPTY_ATOMIC(&cpu->work_list);
+ }
+ 
++/*
++ * Simora: a chip in light or deep sleep stands still, whatever its CPUs were
++ * doing: idle for the run loop, so that -icount moves on to the wake-up.
++ */
++static bool simora_asleep;
++
++void simora_cpus_sleep(bool asleep)
++{
++    CPUState *cpu;
++
++    if (asleep == simora_asleep) {
++        return;
++    }
++    simora_asleep = asleep;
++    CPU_FOREACH(cpu) {
++        if (asleep) {
++            cpu_exit(cpu);
++        } else {
++            qemu_cpu_kick(cpu);
++        }
++    }
++}
++
+ bool cpu_thread_is_idle(CPUState *cpu)
+ {
+     if (cpu->stop || !cpu_work_list_empty(cpu)) {
+         return false;
+     }
+-    if (cpu_is_stopped(cpu)) {
++    if (cpu_is_stopped(cpu) || simora_asleep) {
+         return true;
+     }
+     if (!cpu->halted || cpu_has_work(cpu)) {
+@@ -324,7 +347,7 @@
+     if (cpu->stop) {
+         return false;
+     }
+-    if (cpu_is_stopped(cpu)) {
++    if (cpu_is_stopped(cpu) || simora_asleep) {
+         return false;
+     }
+     return true;
+--- a/include/sysemu/cpus.h
++++ b/include/sysemu/cpus.h
+@@ -24,6 +24,8 @@
+ bool cpu_thread_is_idle(CPUState *cpu);
+ bool all_cpu_threads_idle(void);
+ bool cpu_can_run(CPUState *cpu);
++/* Simora: the chip sleeps, no CPU runs or wakes from an interrupt until it is awake again (hw/misc/simora_clock.c) */
++void simora_cpus_sleep(bool asleep);
+ void qemu_wait_io_event_common(CPUState *cpu);
+ void qemu_wait_io_event(CPUState *cpu);
+ void cpu_thread_signal_created(CPUState *cpu);
+--- a/hw/misc/simora_clock.c
++++ b/hw/misc/simora_clock.c
+@@ -54,7 +54,7 @@
+ }
+ 
+ /* With -icount virtual time is the executed instructions plus the jumps over idle time, so the first part is the time a CPU ran.
+- * The models' chips spin while they sleep (esp32_rtc_cntl.c): what is executed there counts as sleep. */
++ * While the chip sleeps its CPUs stand still (simora_cpus_sleep in system/cpus.c). */
+ static int64_t tz_power[3], tz_power_since, tz_power_icount, tz_radio_ns, tz_radio_since;
+ static int tz_power_state;
+ static bool tz_radio;
+@@ -75,6 +75,7 @@
+ {
+     tz_power_sum();
+     tz_power_state = state;
++    simora_cpus_sleep(state != SIMORA_AWAKE);
+ }
+ 
+ void simora_power_radio(bool on)

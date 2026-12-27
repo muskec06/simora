@@ -233,7 +233,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - (S2-01, done) The model is in the QEMU patch now. Three things mattered: ESP-IDF only adds the RTC time slept
   to esp_timer if the TIMG counters stood still (they do on the chip, APB clock off), the interrupt watchdog
   must stand still too or it resets the chip right after the wake-up, and stalling the CPUs during sleep made
-  QEMU's idle warp jump over Simora's slice ends (3.4 s late) while letting them spin keeps stops exact.
+  QEMU's idle warp jump over Simora's slice ends (3.4 s late) while letting them spin keeps stops exact (until patch 0029).
 - ESP32-S3 (patch 0014): the ESP32's model with the C3's register layout; RTC GPIO n is GPIO n. ESP-IDF wakes the chip about 1 ms early by its own
   estimate of the wake-up, so a light sleep of 500 ms may measure 499.
 - ESP32 ADC stream (patch 0014): ESP-IDF drives I2S0 for it; what matters is SARADC_CTRL.DATA_TO_I2S, CONF.RX_START, the in-link, RXEOF_NUM (words of two
@@ -962,7 +962,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## Time awake and asleep (2026-12-26, 28/01)
 - Renode's WFI hooks see a clock that moves in steps: a CPU that SysTick wakes each millisecond seemed to run 4 to 6 % of the time (STM32F411). `ExecutedInstructions / MIPS` gives
   the truth (17 000 instructions a second, 0.02 %); it starts from 0 at a reset, so PowerTime.cs adds up. The hooks are good for STOP, whose length is far above a step.
-- QEMU with `-icount`: executed instructions are the running time, the jumps of the clock the waiting. The RTC models let the CPUs spin during sleep, so those instructions are left out.
+- QEMU with `-icount`: executed instructions are the running time, the jumps of the clock the waiting. While the RTC models sleep the CPUs stand still (patch 0029; before, they spun and those instructions were left out).
 - The start of ESP-IDF runs 0.4 s on the ESP32, 0.26 s on the S3 and 0.08 to 0.14 s on the C3 at QEMU's 30 million instructions a second, each time a deep sleep ends: in an app that
   sleeps deeply, this is most of its running time, and a real chip is several times faster there.
 - `NO_SLEEP` as a macro breaks the ESP32 ROM header rtc.h, which has an enum value of that name.
@@ -993,3 +993,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The low point of five parts of the run tells a leak from buffers that come and go; the rise from start to end does not, a buffer taken once lifts it too.
 - `_sbrk()` of libnosys has no limit: the heap and main's stack run into each other without a word (spikes/heap, nucleo_g071rb_over: 100 requests go on as if nothing were wrong).
 - An STM32 scenario without `systick_hz` runs its app at the wrong pace (a wait of 101 ms took about 140 on the F411: 72 MHz assumed, 100 real): anything measured per hour is wrong then.
+
+## A sleeping ESP32 costs no computer time (2026-12-27, 29/04)
+
+- A model that lets a CPU poll a register until something happens costs more than one that computes: with `-icount` every register read ends QEMU's translated block. Ten seconds of light
+  sleep took 32 s on the ESP32-C3 and 18 s on the ESP32.
+- Standing still needs no change per architecture: `cpu_thread_is_idle()` and `cpu_can_run()` in system/cpus.c see one flag (patch 0029). The power states agree with the old engine within
+  1.3 ms in 8 s on all three chips, so the flag changes the speed and nothing else.
+- An old reason against a simple solution ("the jump passes the end of a slice") had gone with patches 0021 and 0026, which were made for something else: try it again before working around it.
+- What is left is the start after a deep sleep: 0.35 s of the ESP32 take about 1.8 s, on the S3 0.5 s.

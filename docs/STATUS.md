@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-29/04](steps/phase-29/04-sleep-at-full-speed.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-29/05](steps/phase-29/05-gate.md)
+**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-26-phase-28-phase-end.md
 
 ## Phases
@@ -48,7 +48,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-stack-depth](steps/phase-29/01-stack-depth.md) | done | 29b89ba |
 | [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | 1632555 |
 | [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | done | 0990593 |
-| [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | pending |  |
+| [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | done | HASH |
 | [05-gate](steps/phase-29/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -87,6 +87,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-29/04 — done (HASH)
+- QEMU patch 0029: while the RTC models sleep, `simora_cpus_sleep()` (system/cpus.c) keeps every CPU still and -icount moves on to the wake-up. Device seconds a second in
+  battery_logger: ESP32-C3 0.31 → 11.8, ESP32 0.57 → 13.4 (waiting with vr::delay_ms: 6.6 and 5.2). `power_time` agrees with the old engine within 1.3 ms in 8 s.
+- checks/sleep_pace.py (light, deep, waiting, a twin that computes) runs in the full run's `page` job.
+- Run: `python3 checks/sleep_pace.py --boards esp32c3`
+- Next step will use: the full Actions run; it builds the engines anew and has three checks that never ran there (sleep_pace, stack_depth, heap_loss).
+- Open: the start after a deep sleep: 0.35 s of the ESP32 take about 1.8 s of computer time.
+
 ### phase-29/03 — done (0990593)
 - simora/livememory.py: message `memory` (stacks, heap) about once a device second, at most 5 % of the time; notes, each once: a stack with less than 256 bytes left, one that ran over,
   a heap that keeps growing (seen over 30 s and again over twice as long). Page: a line under the build's own (`memoryLine`, bench.js).
@@ -105,11 +113,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `Heap.report()` and `stacks.look()` in a live session (`run.heap` samples once a second there already).
 - Run: `bash scripts/scenarios.sh heap`
 - Open: both checks run in the full run's `page` job from now on; not tried there yet.
-
-### phase-29/01 — done (29b89ba)
-- simora/stacks.py `look(firmware, engine)` → report `stacks`: each FreeRTOS task, `main` without an RTOS and the interrupts, least left first; scenario key
-  `stacks: {min_left: 1024, of: [names]}`. Read from outside, the firmware unchanged. esp-emulator does not offer it: refused by the check.
-- Engines: `memory(at, n)`, `lowest_used(low, high)` in qemu.py and renode.py; symbols with `elfsym.objects(path, names)`.
-- spikes/stacks on seven boards with twins; checks/stack_depth.py: equal to the compiler's `-fstack-usage` on Cortex-M, 8 and 12 bytes more on ESP32 and C3.
-- Next step will use: `Ram(engine)` and `objects()` for the heap; checks/stack_depth.py belongs in the full run of the gate.
-- Run: `bash scripts/scenarios.sh stacks`
