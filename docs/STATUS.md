@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-29/05](steps/phase-29/05-gate.md)
-**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-26-phase-28-phase-end.md
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-27-phase-29-interim.md
 
 ## Phases
 
@@ -89,8 +89,8 @@ States: pending · partial · done · skipped · deferred
 
 ### phase-29/04 — done (0b98f16)
 - QEMU patch 0029: while the RTC models sleep, `simora_cpus_sleep()` (system/cpus.c) keeps every CPU still and -icount moves on to the wake-up. Device seconds a second in
-  battery_logger: ESP32-C3 0.31 → 11.8, ESP32 0.57 → 13.4 (waiting with vr::delay_ms: 6.6 and 5.2). `power_time` agrees with the old engine within 1.3 ms in 8 s.
-- checks/sleep_pace.py (light, deep, waiting, a twin that computes) runs in the full run's `page` job.
+  battery_logger: ESP32-C3 0.31 → 12.2, ESP32 0.57 → 14.5 (waiting with vr::delay_ms: 7.7 and 5.3), S3 8.5. `power_time` agrees with the old engine within 1.3 ms in 8 s.
+- 49 scenario pairs pass unchanged. checks/sleep_pace.py (light, deep, waiting, a twin that computes) runs in the full run's `page` job.
 - Run: `python3 checks/sleep_pace.py --boards esp32c3`
 - Next step will use: the full Actions run; it builds the engines anew and has three checks that never ran there (sleep_pace, stack_depth, heap_loss).
 - Open: the start after a deep sleep: 0.35 s of the ESP32 take about 1.8 s of computer time.
