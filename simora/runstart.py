@@ -147,7 +147,7 @@ class BoardSetup:
         if "coverage" in self.sc or os.environ.get("SIMORA_COVERAGE"):
             if not hasattr(self.engine_cls, "code_run"):
                 raise EngineError("coverage: not on esp-emulator, which does not tell what runs")
-            self.coverage = Coverage(firmware, self.sc.get("coverage"))
+            self.coverage = Coverage(firmware, self.sc.get("coverage"), self.source_root)
             self._engine_args["functions"] = self.coverage
         self.start_engine()
 

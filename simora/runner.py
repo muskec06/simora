@@ -76,6 +76,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         want = self.sc.get("heap")
         self.heap = Heap(self.base / self.sc["firmware"], want, seconds((want or {}).get("from", FROM_S)))
         self.fill = FlashFill(self.board, self.sc.get("flash_store")) if self.sc.get("flash_years") else None   # pictures of the flash cost time
+        self.source_root = None   # the folder that the firmware's line numbers are relative to, when it is not beside the firmware
         self.coverage = None   # simora/coverage.py, when the scenario or --coverage asks (runstart.py)
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"

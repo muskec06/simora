@@ -43,6 +43,9 @@ class Board(LiveUpdate):
     def cut_power(self):
         self.cuts += 1
 
+    def _coverage_ends(self, version):   # simora/livecoverage.py
+        self.marks_end = version
+
     def offer(self, *a, **k):
         version = self.offer_update(*a, **k)
         self._offer_update(*self.inputs.get()[1:])
@@ -63,11 +66,13 @@ class Board(LiveUpdate):
 def test_the_new_version_runs_and_is_kept_when_the_flash_says_so(tmp_path):
     b = Board(tmp_path)
     b.start(FACTORY)
+    assert not hasattr(b, "marks_end")
     assert b.said == []   # nothing about updates before the first offer
     assert b.offer(image("two"), "/fw.bin") == 2
     b.put(SLOT0, image("two"))
     b.put(OTADATA, entry(1, 1))   # pending
     b.start(SLOT0)
+    assert b.marks_end == 2   # which lines ran was told of version 1
     assert b.said[-1]["partition"] == "ota_0" and not b.said[-1]["kept"] and not b.said[-1]["went_back"]
     b.pass_time()
     assert b.states()[-1] == ("runs", 2)   # twin of the next line: pending is not kept

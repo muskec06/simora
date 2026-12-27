@@ -60,6 +60,8 @@ result looks wrong; not at session start.
   Lines (`lines`, `min_lines_percent`, `--lcov FILE`) need debug information: `build_src_flags = -g`, which leaves the code as it is. They are exact when the app's own files are compiled with
   -O0 (`lines_exact`; equal to gcov's, checks/coverage_lines.py): the switch labels have no code and are missing. In a release build about half of the lines are not known (`unsure`), and
   a line can be wrong where the optimiser moved code ahead of its branch: 1 of 38 with the nRF52840's GCC 7, none with the others tried. No branches, no counts (lcov gets 1 or 0).
+  The workbench shows the same beside the editor's lines, of the release build; "Make the lines exact" builds with -O0, which is not the app that ships: slower, more stack, other timing.
+  After an update over the air the marks stay those of the version before it.
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

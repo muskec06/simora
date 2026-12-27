@@ -128,6 +128,8 @@ class LiveUpdate:
         version = self._versions.get(image_id(self.run.engine.flash_read(offset, SHA_AT + SHA_LEN)), 0)
         self._runs = {"version": version, "partition": entry[4] if entry else hex(offset), "slot": sub & 0xF if sub & 0x10 else None, "kept": not sub & 0x10}
         self._still_at = None
+        if version != 1:
+            self._coverage_ends(version)
         if len(self._versions) > 1:   # nothing to say before the first offer
             self._say_runs("start", bool(before) and version < before["version"])
 

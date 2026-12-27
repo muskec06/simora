@@ -12,6 +12,13 @@ Gate: full run 52085078218 on 548e1d0, all green: 876 of 876 pairs, 539 part tas
 
 ## Handoff notes
 
+### phase-29/05 — done (742cb0f)
+- Full run 52085078218 on 548e1d0, every job green: 876 of 876 pairs, 539 part tasks, 337 features, 1804 pin checks, 20 stress runs. The generated documents did not change.
+- First time on Actions: sleep_pace, stack_depth, heap_loss, the page cases memory_c3 and memory_f411; all pass. The job's log hid the lines of stack_depth and heap_loss; ci.yml shows them now.
+- vibration/esp32s3 passed; the single failure of the run before stays unexplained.
+- Next step will use: QEMU `-d in_asm -D <file>` (`SIMORA_QEMU_ARGS` tries it by hand) and Renode's `TranslationCPU.SetHookAtBlockBegin`, a peripheral loaded as PowerTime.cs is; numbers in the step file.
+- Decision: T-047, phase 30.
+
 ### phase-29/04 — done (0b98f16)
 - QEMU patch 0029: while the RTC models sleep, `simora_cpus_sleep()` (system/cpus.c) keeps every CPU still and -icount moves on to the wake-up. Device seconds a second in
   battery_logger: ESP32-C3 0.31 → 12.2, ESP32 0.57 → 14.5 (waiting with vr::delay_ms: 7.7 and 5.3), S3 8.5. `power_time` agrees with the old engine within 1.3 ms in 8 s.

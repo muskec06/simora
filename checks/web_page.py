@@ -29,6 +29,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             data sheet), the life follows from the capacity; twin: it waits awake, the average is at least that current and the tab says why
   memory_c3, memory_f411  a task with a stack of 4096 bytes: the line under the build names what is left, no note; twin: 2048 bytes, a note and a red number,
             exactly 2048 bytes less left
+  cover_c3, cover_f411  before the button is pressed the line under the build names alarm() and its lines have the mark "never"; after it none has,
+            and with exact lines (-O0) every line with code is known; twin: alarm() needs a second press, so it stays "never"
   usability ESP32-C3, greenhouse-mux: no run buttons before a run, a compiler error opens its line, the sliders
             stand at what the firmware reads, nothing cut off / faint / unnamed (web_audit.js) at 1920 to 1024 px,
             a reload and an example keep the code; a build tells its step, notes are no alarms, no evaluation is
@@ -63,6 +65,7 @@ CASES = {
     "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"},
     "battery_c3": {"board": "esp32c3", "chip": "esp32c3"}, "battery_l476": {"board": "nucleo_l476rg", "chip": "stm32l476"},
     "memory_c3": {"board": "esp32c3"}, "memory_f411": {"board": "blackpill"},
+    "cover_c3": {"board": "esp32c3"}, "cover_f411": {"board": "blackpill"},
     "inputs_c3": {"board": "esp32c3"}, "inputs_f411": {"board": "blackpill"},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
@@ -722,6 +725,78 @@ async def memory(pw, chrome, port, name, case) -> list:
     return problems
 
 
+COVER_APP = """#include <verino.h>
+#include "pins.h"
+namespace {
+vr::Pin key{pins::KEY, vr::InputPullup};
+int pressed = 0;
+int beats = 0;
+
+[[gnu::noinline]] void alarm(int n) {   // never
+  vr::log::warn("ALARM %d", n);         // never
+  beats = 0;                            // never
+}                                       // never
+}  // namespace
+VR_APP() {
+  bool was = false;
+  for (;;) {
+    const bool low = !key.read();
+    if (low && !was) {
+      ++pressed;                        // never
+      if (pressed == 1) alarm(beats);   // never
+    }
+    was = low;
+    if (++beats % 50 == 0) vr::log::info("BEAT");
+    vr::delay_ms(20);
+  }
+}
+"""
+
+
+async def cover(pw, chrome, port, name, case) -> list:
+    problems = []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+    marks = """() => { const d = bench.docs["src/app.cpp"], out = { ran: [], never: [], text: $("covLine")?.innerText || "", lag: S.lag, vt: S.vt, exact: S.coverage?.lines_exact, unsure: S.coverage?.lines["src/app.cpp"]?.unsure };
+        d.eachLine(l => { for (const k of ["ran", "never"]) if ((l.gutterClass || "").includes("cov-" + k)) out[k].push(d.getLineNumber(l) + 1); }); return out; }"""
+
+    async def look(twin):
+        what = "twin" if twin else "app"
+        app = COVER_APP.replace("pressed == 1", "pressed == 2") if twin else COVER_APP
+        rare = [n for n, line in enumerate(app.splitlines(), 1) if "// never" in line]
+        inside = rare[:4]   # alarm()
+        pg = await (await b.new_context(viewport={"width": 1440, "height": 900})).new_page()
+        pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+        await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(case['board'])}, false);
+            setCode({json.dumps(app)}); bench.parts = [{{name: 'key', type: 'button'}}]; renderPartsEdit(); wireSoon(); }}""")
+        for exact in (False, True):
+            await pg.click("#covExact" if exact else "#buildRun")
+            if exact:
+                await pg.wait_for_function("bench.building", timeout=30000)
+            await pg.wait_for_function(f"!bench.building && S.coverage && S.vt > 4 && !S.end && S.coverage.lines_exact === {json.dumps(exact)} || document.querySelector('#buildlog .bad')", timeout=900000)
+            before = await pg.evaluate(marks)
+            if os.environ.get("SHOTS"):
+                await pg.screenshot(path=f"{os.environ['SHOTS']}/{name}-{what}-{exact}.png")
+            await pg.evaluate("send({t: 'part', name: 'key', value: 1})")
+            await pg.wait_for_function(f"S.vt > {before['vt']} + 1", timeout=60000)
+            await pg.evaluate("send({t: 'part', name: 'key', value: 0})")
+            await pg.wait_for_function(f"S.vt > {before['vt']} + 3", timeout=60000)
+            after = await pg.evaluate(marks)
+            print(f"     {name} {what} {'exact' if exact else 'release'}: {before['text']} -> {after['text']} (lag {after['lag']} s, not known {len(after['unsure'] or [])})", flush=True)
+            if "Never ran: alarm" not in before["text"] or not set(before["never"]) & set(inside) or set(before["ran"]) & set(rare):
+                problems.append(f"{what}, exact {exact}, before the button: {before}")
+            if twin != ("Never ran: alarm" in after["text"]) or twin != bool(set(after["never"]) & set(inside)) or twin == bool(set(after["ran"]) & set(inside)):
+                problems.append(f"{what}, exact {exact}, after the button: {after}")
+            if exact and (before["never"] != rare or after["never"] != (inside if twin else []) or after["unsure"]):
+                problems.append(f"{what}: exact lines {before} then {after}, marked in the source {rare}")
+    try:
+        await asyncio.gather(look(False), look(True))
+    finally:
+        await b.close()
+    return problems
+
+
 async def run_case(pw, chrome, port, name, case) -> list:
     task = yaml.safe_load((EVALS / f"{case['task']}.yaml").read_text())
     ref, problems, errs = task["reference"], [], []
@@ -816,7 +891,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "battery_c3": battery, "battery_l476": battery, "memory_c3": memory, "memory_f411": memory, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "battery_c3": battery, "battery_l476": battery, "memory_c3": memory, "memory_f411": memory, "cover_c3": cover, "cover_f411": cover, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

@@ -369,7 +369,7 @@ function errorLines(lines) {
   }).join("\n");
 }
 function benchBuild(m) {
-  if (m.state === "running") { clearErrors(); bench.building = true; bench.run = { board: m.board, update: m.update, t0: performance.now() }; $("buildRun").disabled = $("updateGo").disabled = true; buildProgress(); return; }
+  if (m.state === "running") { clearErrors(); if (!m.update) coverageStart(); bench.building = true; bench.run = { board: m.board, update: m.update, t0: performance.now() }; $("buildRun").disabled = $("updateGo").disabled = true; buildProgress(); return; }
   if (m.state === "progress") { Object.assign(bench.run ||= { board: bench.board.id, t0: performance.now() }, m); bench.building = true; buildProgress(); return; }
   bench.building = false; $("buildRun").disabled = $("updateGo").disabled = false; if (!m.update) showTry(m.ok ? "run" : "failed");   // an update: the device and its hint go on
   const head = m.ok ? `<span class="ok">${m.cached ? "Ready</span> · built before, nothing to compile" : `Built in ${m.seconds} s</span> · ${m.compiled} files compiled`}${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "").replace(/ \(used (\d+) bytes from (\d+) bytes\)/g, (_, u, n) => ` of ${Math.round(n / 1024)} KB`).replace(/:\s+/g, " ")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
@@ -385,6 +385,37 @@ function memoryLine() {
   const low = (m.stacks || []).filter(s => s.left < 256 || !/^(IDLE|ipc|interrupts)/.test(s.stack)).slice(0, 4);
   el.innerHTML = [low.length ? "Never used of the stacks: " + low.map(s => `<span${s.left < 256 ? ' class="low"' : ""}>${esc(s.stack)} ${s.left}${s.size ? ` of ${s.size}` : ""} bytes</span>`).join(", ") : "",
     m.heap ? `heap ${(m.heap.in_use / 1024).toFixed(1)} KB in use` : ""].filter(Boolean).join(" · ");
+}
+// ---------- which lines of the app ran, beside their numbers, and what never did (simora/livecoverage.py) ----------
+function coverageStart() {   // the lines as they go into the build: the marks stay with them while the user goes on writing
+  coverageClear(); bench.cover = { lines: {}, at: 0 };
+  if (!bench.cm) return;
+  for (const [f, d] of Object.entries(bench.docs)) { const all = bench.cover.lines[f] = []; d.eachLine(l => { all.push([l, ""]); }); }
+}
+function coverageClear() {
+  for (const [f, all] of Object.entries(bench.cover?.lines || {})) for (const e of all) if (e[1]) { bench.docs[f]?.removeLineClass(e[0], "gutter", e[1]); e[1] = ""; }
+}
+function coverageShow() {
+  const box = $("buildlog"), m = S.coverage; if (!box || bench.building || !m || !bench.cover || box.querySelector(".bad")) return;
+  for (const [f, of] of Object.entries(m.lines || {})) {
+    const all = bench.cover.lines[f], doc = bench.docs[f]; if (!all || !doc) continue;
+    for (const kind of ["ran", "never", "unsure"]) for (const n of of[kind]) {
+      const e = all[n - 1], c = "cov-" + kind; if (!e || e[1] === c) continue;
+      if (e[1]) doc.removeLineClass(e[0], "gutter", e[1]); doc.addLineClass(e[0], "gutter", c); e[1] = c;
+    }
+  }
+  let el = $("covLine"); if (!el) { el = document.createElement("div"); el.id = "covLine"; box.append(el); }
+  const names = m.never.map(n => n.replace(/^src\/app\.cpp: /, "")), never = bench.cover.lines["src/app.cpp"] ? m.lines?.["src/app.cpp"]?.never || [] : [];
+  const html = (names.length ? `Never ran: ${names.slice(0, 6).map(n => `<span>${esc(n)}</span>`).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}` : `All ${m.functions} functions ran`)
+    + (never.length ? ` · <button class="undo" id="covNext" title="Go to the next line that no input has reached yet">${never.length} line${never.length > 1 ? "s" : ""} never ran</button>` : "")
+    + (m.ended !== undefined ? " · marks of the version before the update" : "")
+    + (m.lines ? ` · <button class="undo" id="covExact" title="${m.lines_exact ? "Build again as the app is shipped" : "The compiler merges and moves lines, so some marks are missing. Without its optimiser every line is known; the app is then larger, slower and takes more stack"}">${m.lines_exact ? "Lines are exact, app not optimised: back to normal" : "Make the lines exact"}</button>` : "");
+  if (el.shown === html) return; el.innerHTML = el.shown = html;
+  if ($("covNext")) $("covNext").onclick = () => {
+    const at = never.map(n => bench.docs["src/app.cpp"].getLineNumber(bench.cover.lines["src/app.cpp"][n - 1]?.[0])).filter(n => n !== null && n !== undefined);
+    if (at.length) goTo("src/app.cpp", at[bench.cover.at++ % at.length] + 1, 1);
+  };
+  if ($("covExact")) $("covExact").onclick = () => { bench.exact = !m.lines_exact; $("buildRun").click(); };
 }
 // ---------- what to try: one line over the board ----------
 function tryBar(html) { const b = $("tryBar"); b.innerHTML = html; b.classList.toggle("hidden", !html); dirty = true; }
@@ -534,7 +565,7 @@ $("bleDisconnect").onclick = () => send({ t: "ble", action: "disconnect" });
 $("bleSend").onclick = () => { send({ t: "ble", action: "write", data: $("bleLine").value + "\n" }); $("bleLine").value = ""; };
 $("buildRun").onclick = () => {
   if (bench.building) return;
-  send({ t: "build_run", board: bench.board.id, files: projectFiles(), parts: bench.parts, inputs: keptInputs(), watch: bench.board.watch });
+  send({ t: "build_run", board: bench.board.id, files: projectFiles(), parts: bench.parts, inputs: keptInputs(), watch: bench.board.watch, exact: !!bench.exact });
 };
 addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && bench.catalog) { e.preventDefault(); $("buildRun").click(); } });
 

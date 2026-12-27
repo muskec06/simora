@@ -54,7 +54,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
 
     async def build_run(m):
         try:
-            res = await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"), m.get("inputs"))
+            res = await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"), m.get("inputs"), bool(m.get("exact")))
             if not res.get("ok") and res.get("error"):
                 put({"t": "error", "error": res["error"]})
         except Exception as ex:   # files refused, parts that fail the scenario checks

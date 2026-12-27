@@ -107,6 +107,8 @@ body:not(.has-bench) .rail, body:not(.has-bench) .side { visibility: hidden; }
 .CodeMirror-linenumber { color: #78828f; }
 .CodeMirror .errline { background: rgba(231,89,79,.18); }
 .CodeMirror .errline .CodeMirror-linenumber { color: var(--err); }
+.cov-ran .CodeMirror-linenumber { box-shadow: inset 3px 0 #4fae7b; }
+.cov-never .CodeMirror-linenumber { background: repeating-linear-gradient(0deg, #e0913f 0 3px, transparent 3px 6px) 0 0 / 3px 100% no-repeat; color: #e8b077; }
 .CodeMirror-cursor { border-left: 2px solid var(--accent); }
 .CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background: rgba(242,179,61,.16) !important; }
 .cm-s-default .cm-keyword { color: #d99be0; } .cm-s-default .cm-def, .cm-s-default .cm-variable-3, .cm-s-default .cm-type { color: #8fb8f0; }

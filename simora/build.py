@@ -177,6 +177,7 @@ def run_logged(cmd: list, cwd: Path, timeout: float, progress=None) -> tuple:
 
 
 FIRMWARE = ("firmware.elf", "firmware.bin", "bootloader.bin", "partitions.bin", "ota_data_initial.bin")   # what an engine needs
+EXACT = "include/simora-exact"   # a project with this file gets -O0 for its own files: the lines that ran are exact (buildbase/src_flags.py)
 LIB_SKIP = SKIP | {"docs", "tests", "test", "examples", "node_modules", ".github"}
 
 
@@ -196,6 +197,15 @@ def library_key(base: Path) -> str:
     for d in sorted([*pio.glob("packages/*/package.json"), *pio.glob("platforms/*/platform.json")]):
         h.update(f"{d} {d.stat().st_mtime_ns}\n".encode())
     return h.hexdigest()[:16]
+
+
+def copy_objects(src: Path, out: Path) -> None:
+    """The app's own object files, which say whose functions are whose (simora/coverage.py)."""
+    shutil.rmtree(out / "src", ignore_errors=True)
+    for o in (src / "src").rglob("*.o"):
+        dst = out / "src" / o.relative_to(src / "src")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(o, dst)
 
 
 class BuildPool:
@@ -222,6 +232,7 @@ class BuildPool:
             for p in kept.iterdir():
                 if p.name in FIRMWARE:
                     shutil.copy2(p, out / p.name)
+            copy_objects(kept, out)
             os.utime(kept)
         except (OSError, ValueError):   # not kept, or removed by another build just now
             return None
@@ -236,6 +247,7 @@ class BuildPool:
             for name in FIRMWARE:
                 if (out / name).exists():
                     shutil.copy2(out / name, tmp / name)
+            copy_objects(out, tmp)
             (tmp / "result.json").write_text(json.dumps(result))
             shutil.rmtree(kept, ignore_errors=True)
             tmp.rename(kept)
@@ -245,7 +257,7 @@ class BuildPool:
         for d in kept.parent.iterdir():
             try:
                 if d.is_dir() and d.suffix != ".tmp":
-                    have.append((d.stat().st_mtime, sum(p.stat().st_size for p in d.iterdir()), d))
+                    have.append((d.stat().st_mtime, sum(p.stat().st_size for p in d.rglob("*")), d))
             except OSError:   # removed by another build just now
                 continue
         total = 0
@@ -374,6 +386,7 @@ class BuildPool:
                 for name in FIRMWARE:
                     if (build_dir / name).exists():
                         shutil.copy2(build_dir / name, out / name)
+                copy_objects(build_dir, out)
                 result["firmware"] = str(out / "firmware.elf")
             elif result["ok"]:
                 result["firmware"] = str(build_dir / "firmware.elf")

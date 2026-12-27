@@ -577,9 +577,8 @@ class Renode:
         if functions:
             self._include(FUNCTIONS)
             self.cmd('machine LoadPlatformDescriptionFromString "functions: Miscellaneous.SimoraFunctions @ sysbus 0xDFF30000"')
-            at = [f"{a:x}" for a in sorted(functions.addresses)]
-            for i in range(0, len(at), 100):
-                self.cmd(f'sysbus.functions Watch "{",".join(at[i:i + 100])}"')
+            self._functions = functions
+            self._watch_functions(functions.addresses)
         if family in ("f4", "h7"):
             self._include(FLASH_TELL)
             self.cmd('machine LoadPlatformDescriptionFromString "flashTell: Miscellaneous.SimoraFlashTell @ sysbus 0xDFF50000'
@@ -1001,6 +1000,11 @@ class Renode:
         run, light, deep = int(m[1]) / (self.mips * 1e6), int(m[2]) / 1e6, int(m[3]) / 1e6
         return {"idle": max(0.0, self.now - run - light - deep), "light": light, "deep": deep}
 
+    def _watch_functions(self, addresses):
+        at = [f"{a:x}" for a in sorted(addresses)]
+        for i in range(0, len(at), 100):
+            self.cmd(f'sysbus.functions Watch "{",".join(at[i:i + 100])}"')
+
     def code_run(self) -> set:
         """The addresses of `functions` that ran since this engine started (Functions.cs)."""
         m = re.search(r"ran ([0-9a-f,\s]*) end", self.cmd("sysbus.functions Read"))
@@ -1194,6 +1198,8 @@ class Renode:
         if not getattr(self, "gdb_port", 0) and os.environ.get("SIMORA_ADVANCE_IMMEDIATELY", "1") != "0":   # as in __init__
             self.cmd("emulation SetAdvanceImmediately true")
         self.cmd('mach set "simora"')
+        if getattr(self, "_functions", None):   # hooks are not in the snapshot, what ran is
+            self._watch_functions(self._functions.addresses - self.code_run())
         self.cmd(f"sysbus.{self._pinned.get(self.uart_name, self.uart_name)} CreateFileBackend @{uart_path} true")
         if getattr(self, "_can_attach", None):   # CanBridge.cs keeps its socket out of the snapshot
             self.cmd(self._can_attach)

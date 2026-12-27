@@ -226,6 +226,8 @@ TOOLS = [
                                                        "mah": {"type": "number", "description": "the battery's capacity: the answer then has the days it lasts"}}}},
     {"name": "memory", "description": "How much of each stack was never used since power-up (FreeRTOS tasks, main, interrupts), least left first, and the heap: bytes in use and what keeps not coming back an hour. Use it when an app restarts or behaves oddly now and then, and after adding a task: vr::Task<StackBytes>. Let the app do its rarest work first, an error path often goes deepest. Not on the ESP32-C5 and C6.",
      "input_schema": {"type": "object", "properties": {}}},
+    {"name": "coverage", "description": "Which functions and lines of the running app have never run since the session started. Use it before you say that an app works: code that never ran is not tested. Think of the input that reaches it (set_input, press, part_fault, mqtt_publish, power_cycle), give it, check the output, and ask again. Not on the ESP32-C5 and C6.",
+     "input_schema": {"type": "object", "properties": {}}},
     {"name": "press", "description": "Presses a button for 0.3 s in the running session: give the button part's name (part), or a pin with no part on it (pin, driven low then high, e.g. the board's own KEY). Returns the serial output after it.",
      "input_schema": {"type": "object", "properties": {"part": {"type": "string"}, "pin": {"type": "string"},
                                                        "bounce_ms": {"type": "number", "description": "contact bounce of a real switch on press and release, e.g. 5 (default 0: clean edges)"}}}},

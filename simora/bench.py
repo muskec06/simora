@@ -7,7 +7,8 @@ import time
 from pathlib import Path
 
 
-from .build import BASE, BuildPool
+from .build import BASE, EXACT, BuildPool
+from .coverage import spans_of
 from .engines import espemu
 from .engines.renode import EngineError
 from .live import LiveSession
@@ -52,8 +53,9 @@ class Bench:
             await asyncio.to_thread(self.thread.join, 30)
             self.sess = self.thread = None
 
-    async def build_run(self, board_id: str, files: dict, parts: list | None, watch=None, inputs: list | None = None) -> dict:
-        """inputs: what the project keeps (simora/keptinputs.py); they are there before the firmware runs."""
+    async def build_run(self, board_id: str, files: dict, parts: list | None, watch=None, inputs: list | None = None, exact: bool = False) -> dict:
+        """inputs: what the project keeps (simora/keptinputs.py); they are there before the firmware runs. exact: the app's own files without the
+        optimiser, so that every line that ran is known (simora/coverage.py)."""
         async with self.busy:
             await self.stop_session()
             if board_id not in BOARDS:
@@ -65,7 +67,9 @@ class Bench:
             except (ValueError, EngineError) as e:
                 return {"ok": False, "error": str(e)}
             files, net, ble, buses = p["files"], p["net"], p["ble"], p["buses"]
-            write_project(files, self.out / "project")   # ValueError for files it does not take
+            write_project({k: v for k, v in files.items() if k != EXACT}, self.out / "project")   # ValueError for files it does not take
+            if exact:
+                (self.out / "project" / EXACT).touch()
             self.put({"t": "build", "state": "running", "board": board_id})
             r = await self._build(self.out / "project", p["env"], self.out / "firmware")
             if not r["ok"]:
@@ -79,6 +83,8 @@ class Bench:
                                 network=net, ble=ble, serve=server_port(files), buses=buses, files=files)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             sess.listeners.append(self.put)
+            if (self.out / "firmware" / "src").is_dir() and BOARDS[board_id]["board"]["engine"] != "esp-emu":   # which does not tell what runs
+                sess.coverage_on(r["slot"])
             sess.on_keep = lambda key, m: self.put({"t": "keep", "key": key, "input": m})
             if inputs:
                 sess.restore(inputs)
@@ -388,6 +394,34 @@ class Bench:
         if bad := [text for _, text in narrow(m.get("stacks"))]:
             out["warnings"] = bad
         return {**out, "note": "bytes; a stack's left is what was never used since power-up. The heap's lost_per_hour needs 20 s and more"}
+
+    async def tool_coverage(self):
+        """What of the app has not run yet (simora/livecoverage.py), with the lines' text."""
+        if not self.sess:
+            return "error: no session running"
+        sess = self.sess
+        if not sess.coverage_now:
+            await self.wait_vt(1.5)
+        if not (m := sess.coverage_now):
+            return f"error: {sess.error or 'this board does not tell what runs (ESP32-C5 and C6), or the session is paused'}"
+        sess.inputs.put(("coverage",))   # as it is now, not as it was up to a second ago
+        await self.wait_vt(0.2)
+        m, text = sess.coverage_now, {}
+        for file in m.get("lines", {}):
+            p = self.out / "project" / file
+            text[file] = p.read_text().splitlines() if p.is_file() else []
+        lines = []
+        for span in spans_of(m, "never"):
+            file, _, at = span.rpartition(":")
+            n = int(at.split("-")[0])
+            lines.append(f"{span}: {text[file][n - 1].strip()}" if file in text and n <= len(text[file]) else span)
+        out = {"functions": m["functions"], "functions_never_ran": m["never"], "lines_never_ran": lines[:40]}
+        if m["not_linked"]:
+            out["called_from_nowhere"] = m["not_linked"]
+        if "ended" in m:
+            out["of"] = "the first version: an update over the air runs now"
+        return {**out, "note": "since the first power-up of this session. The functions are exact"
+                + ("" if m.get("lines_exact") else "; the lines are about right, the optimiser moved and merged code")}
 
     STRESS_LIMIT_S = 900.0   # real seconds: every power cut starts the engine again
 

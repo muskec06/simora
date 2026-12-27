@@ -1022,3 +1022,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `DW_AT_producer` has the compiler's options, the last -O counts; `DW_AT_stmt_list` leads from there to the file's line table.
 - PlatformIO throws away all build directories of a project when platformio.ini, an environment variable in it (VERINO_DIR, spelled differently) or the list of source files changes, and two `pio run`
   in one project at once destroy each other's.
+- Renode's snapshot brings a CPU hook back switched off, and AddHook at the same address then adds to the dead one: after Load every hook must be removed and set again. Until 30/03 a scenario
+  with `hibernate` and `coverage` said "never ran" about code that did.
+- A setting in the build base's platformio.ini costs every user's slot a full build. What changes often goes through a file that a `pre:` script looks for (simora/buildbase/src_flags.py).

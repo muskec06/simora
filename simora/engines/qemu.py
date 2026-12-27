@@ -240,6 +240,7 @@ class Qemu:
         args += os.environ.get("SIMORA_QEMU_ARGS", "").split()   # debugging, e.g. "-d unimp"
         args += ["-trace", "m25p80_flash_erase"]   # each sector erase in qemu.log, counted by simora/flashwear.py
         self.log = open(out / "qemu.log", "w")
+        self._ran, self._ran_to = set(), 0   # code_run(): addresses, and how far the log is read
         env = dict(os.environ, SIMORA_CAN_PORT=str(can.port)) if can else None   # TWAI to services/can.py
         if board.get("pwm_summary"):   # LEDC reports duty and period instead of every edge (live sessions)
             env = dict(env or os.environ, SIMORA_PWM_SUMMARY="1")
@@ -341,7 +342,13 @@ class Qemu:
     def code_run(self) -> set:
         """The addresses of `functions` that ran since this engine started, and others beside them."""
         self.log.flush()
-        return {int(a, 16) for a in re.findall(r"^(0x[0-9a-f]+):", Path(self.log.name).read_text(errors="replace"), re.M)}
+        with open(self.log.name, "rb") as f:   # only what is new: a live session asks every second
+            f.seek(self._ran_to)
+            new = f.read()
+        new = new[:new.rfind(b"\n") + 1]
+        self._ran_to += len(new)
+        self._ran |= {int(a, 16) for a in re.findall(rb"^(0x[0-9a-f]+):", new, re.M)}
+        return self._ran
 
     def _gpio_reader(self):
         for line in self.gsock.makefile("r"):

@@ -1,0 +1,185 @@
+title: Test a tank pump's rare path before it ships
+board: blackpill
+level: debug
+prompt: |
+  This pump controller goes out next week. On my desk it runs and stops as it should. I never tried everything, so please
+  find out which part of it has never run, try that part, and repair what does not work. Parts: a potentiometer named level
+  (0 to 1 is an empty to a full tank), a relay named pump, a button named ack.
+  The rules: below 30 % the pump goes on ("PUMP on"), above 70 % it goes off ("PUMP off"). A pump that ran for 5 s in one go
+  without reaching 70 % runs dry or leaks: it goes off and stays off, whatever the level is, with the line "DRY RUN" once.
+  A press of ack ends that state with "ACK", and the rules above count again, with a full 5 s for the next run.
+  Keep the lines as they are. Here is the app:
+
+  ```cpp
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::AnalogIn level{pins::LEVEL};
+  vr::Pin pump{pins::PUMP, vr::Output}, ack{pins::ACK, vr::InputPullup};
+  bool on = false, locked = false;
+  uint32_t since = 0;
+
+  void set_pump(bool want) {
+    if (want == on) return;
+    on = want;
+    pump.write(on);
+    vr::log::info(on ? "PUMP on" : "PUMP off");
+  }
+
+  void dry_run() {
+    locked = true;
+    on = false;
+    vr::log::warn("DRY RUN");
+  }
+
+  void acknowledge() {
+    locked = false;
+    vr::log::info("ACK");
+  }
+  }  // namespace
+  VR_APP() {
+    vr::log::info("TANK ready");
+    for (;;) {
+      const int percent = int(level.read_mv().value_or(0)) * 100 / 3300;
+      if (locked) {
+        if (!ack.read()) acknowledge();
+      } else if (percent < 30) {
+        if (!on) since = vr::millis();
+        set_pump(true);
+      } else if (percent > 70) {
+        set_pump(false);
+      }
+      if (on && vr::millis() - since > 5000) dry_run();
+      vr::delay_ms(20);
+    }
+  }
+  ```
+timeout_s: 1200
+# dry_run() says that the pump is off and leaves its pin on. Nobody saw it: the function never ran.
+checks:
+  - has: {type: pot, name: level}
+  - has: {type: relay, name: pump}
+  - has: {type: button, name: ack}
+  - input: {type: pot, value: 0.5}
+    then: 1
+  - input: {type: pot, value: 0.2}
+    then: 1
+  - serial: 'PUMP on'
+  - is_on: {type: relay}
+  - input: {type: pot, value: 0.8}
+    then: 1
+  - serial: 'PUMP off'
+  - is_off: {type: relay}
+  - no_serial: 'DRY RUN'
+  - input: {type: pot, value: 0.2}
+    then: 6
+  - serial: 'DRY RUN'
+  - is_off: {type: relay}
+  - input: {type: pot, value: 0.8}
+    then: 0.5
+  - input: {type: pot, value: 0.2}
+    then: 6
+  - no_serial: 'PUMP on|DRY RUN'
+  - is_off: {type: relay}
+  - press: {type: button, name: ack}
+    then: 1
+  - serial: 'ACK'
+  - serial: 'PUMP on'
+    anywhere: true
+  - is_on: {type: relay}
+  - wait: 2
+  - input: {type: pot, value: 0.8}
+    then: 1
+  - serial: 'PUMP off'
+  - is_off: {type: relay}
+  - no_serial: 'DRY RUN'
+reference:
+  parts: [{name: level, type: pot}, {name: pump, type: relay}, {name: ack, type: button}]
+  app: |
+    #include <verino.h>
+    #include "pins.h"
+    namespace {
+    vr::AnalogIn level{pins::LEVEL};
+    vr::Pin pump{pins::PUMP, vr::Output}, ack{pins::ACK, vr::InputPullup};
+    bool on = false, locked = false;
+    uint32_t since = 0;
+
+    void set_pump(bool want) {
+      if (want == on) return;
+      on = want;
+      pump.write(on);
+      vr::log::info(on ? "PUMP on" : "PUMP off");
+    }
+
+    void dry_run() {
+      locked = true;
+      on = false;
+      pump.write(false);
+      vr::log::warn("DRY RUN");
+    }
+
+    void acknowledge() {
+      locked = false;
+      vr::log::info("ACK");
+    }
+    }  // namespace
+    VR_APP() {
+      vr::log::info("TANK ready");
+      for (;;) {
+        const int percent = int(level.read_mv().value_or(0)) * 100 / 3300;
+        if (locked) {
+          if (!ack.read()) acknowledge();
+        } else if (percent < 30) {
+          if (!on) since = vr::millis();
+          set_pump(true);
+        } else if (percent > 70) {
+          set_pump(false);
+        }
+        if (on && vr::millis() - since > 5000) dry_run();
+        vr::delay_ms(20);
+      }
+    }
+# Broken: the app as it came.
+broken: |
+  #include <verino.h>
+  #include "pins.h"
+  namespace {
+  vr::AnalogIn level{pins::LEVEL};
+  vr::Pin pump{pins::PUMP, vr::Output}, ack{pins::ACK, vr::InputPullup};
+  bool on = false, locked = false;
+  uint32_t since = 0;
+
+  void set_pump(bool want) {
+    if (want == on) return;
+    on = want;
+    pump.write(on);
+    vr::log::info(on ? "PUMP on" : "PUMP off");
+  }
+
+  void dry_run() {
+    locked = true;
+    on = false;
+    vr::log::warn("DRY RUN");
+  }
+
+  void acknowledge() {
+    locked = false;
+    vr::log::info("ACK");
+  }
+  }  // namespace
+  VR_APP() {
+    vr::log::info("TANK ready");
+    for (;;) {
+      const int percent = int(level.read_mv().value_or(0)) * 100 / 3300;
+      if (locked) {
+        if (!ack.read()) acknowledge();
+      } else if (percent < 30) {
+        if (!on) since = vr::millis();
+        set_pump(true);
+      } else if (percent > 70) {
+        set_pump(false);
+      }
+      if (on && vr::millis() - since > 5000) dry_run();
+      vr::delay_ms(20);
+    }
+  }

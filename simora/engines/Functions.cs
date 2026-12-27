@@ -36,7 +36,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var cpu = machine.SystemBus.GetCPUs().OfType<TranslationCPU>().First();
             foreach(var a in addresses.Split(','))
             {
-                cpu.AddHook(Convert.ToUInt64(a, 16), (c, pc) =>
+                var at = Convert.ToUInt64(a, 16);
+                cpu.RemoveHooksAt(at);   // out of a snapshot it comes back switched off, and a second one beside it stays off too
+                cpu.AddHook(at, (c, pc) =>
                 {
                     if(seen.Add(pc))
                     {

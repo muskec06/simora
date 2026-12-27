@@ -9,6 +9,7 @@ timeout: 10s
 coverage: {min_percent: 85, ran: [pressed, 'Pump::stop']}
 steps:
   - expect: {uart: 'COVERAGE start', within: 3s}
+  - hibernate: true   # the engine to disk and back: what runs after it counts too (30/03)
   - expect: {uart: 'COVERAGE ready', within: 3s, new: false}
   - at: 2s
     drive: {PA0: 1}

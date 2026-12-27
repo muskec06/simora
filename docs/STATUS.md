@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-30/03](steps/phase-30/03-in-the-workbench.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-30/04](steps/phase-30/04-gate.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-27-phase-29-phase-end.md
 
 ## Phases
@@ -48,7 +48,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
 | [02-lines](steps/phase-30/02-lines.md) | done | 719f5be |
-| [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | pending |  |
+| [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | done | HASH |
 | [04-gate](steps/phase-30/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -87,6 +87,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-30/03 — done (HASH)
+- simora/livecoverage.py (`LiveCoverage`): message `coverage` once a device second; marks beside the editor's lines, "Never ran: …" under the build; assistant's and MCP's action
+  `coverage` (functions and lines with their text); task `pump-never-tried`; page cases `cover_c3`, `cover_f411` with twins.
+- The build base has -g for the app's files; a kept firmware keeps the app's objects; include/simora-exact (button "Make the lines exact") gives -O0, never by default: it is not the app that ships.
+- Cost: none measurable alone on the machine (BlackPill 1.00 of real time with and without, engine 54 to 69 % CPU; C3 14 %; the gateway example equal too).
+- Found: after hibernate and wake Renode's hooks were dead and code that ran was called "never ran"; mended, in scenario-blackpill of spikes/coverage.
+- Run: `python3 checks/web_page.py --chrome <chrome> cover_c3 cover_f411`
+- Open: the first build of each board after this change compiles the framework again (platformio.ini changed).
+
 ### phase-30/02 — done (719f5be)
 - simora/dwarfline.py `rows(elf)` (DWARF 2 to 5, own reader, no dependency); report `coverage.lines: {file: {ran, never, unsure}}`, `lines_percent`, `lines_exact`; key
   `min_lines_percent`; `--lcov FILE` for `simora run` and `simora coverage`. Needs `build_src_flags = -g`: BlackPill's firmware.bin is the same with and without it.
@@ -103,10 +112,3 @@ States: pending · partial · done · skipped · deferred
 - spikes/coverage on seven boards with twins; checks/coverage_list.py compares with the marks in the source, function by function, and runs in the full run's `page` job.
 - Next step will use: lines need the blocks (Renode's `SetHookAtBlockBegin`, 1.75 times slower) and debug information, which PlatformIO's STM32, nRF52 and i.MX RT builds do not have.
 - Run: `python3 checks/coverage_list.py blackpill esp32c3`
-
-### phase-29/05 — done (742cb0f)
-- Full run 52085078218 on 548e1d0, every job green: 876 of 876 pairs, 539 part tasks, 337 features, 1804 pin checks, 20 stress runs. The generated documents did not change.
-- First time on Actions: sleep_pace, stack_depth, heap_loss, the page cases memory_c3 and memory_f411; all pass. The job's log hid the lines of stack_depth and heap_loss; ci.yml shows them now.
-- vibration/esp32s3 passed; the single failure of the run before stays unexplained.
-- Next step will use: QEMU `-d in_asm -D <file>` (`SIMORA_QEMU_ARGS` tries it by hand) and Renode's `TranslationCPU.SetHookAtBlockBegin`, a peripheral loaded as PowerTime.cs is; numbers in the step file.
-- Decision: T-047, phase 30.

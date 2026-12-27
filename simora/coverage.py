@@ -92,13 +92,15 @@ def _names(s: str) -> tuple:
 
 
 class Coverage:
-    def __init__(self, firmware: Path, want: dict | None = None):
+    def __init__(self, firmware: Path, want: dict | None = None, root: Path | None = None):
+        """root: the project's folder when the firmware was copied out of its build directory (simora/build.py)."""
         self.want, build = want or {}, Path(firmware).resolve().parent
         elf = Path(firmware).with_suffix(".elf")
         if not elf.is_file():
             raise ValueError(f"coverage: no ELF file beside {firmware}")
         self.at, self.not_linked, self.hit = {}, [], set()   # address -> names
         self.build, linked, size = build, {}, {}
+        self.root = Path(root) if root else build.parents[2] if build.parent.parent.name == ".pio" else None
         for f in functions(elf):
             linked.setdefault((f["name"], f["file"] if f["local"] else None), f["at"])
             size[f["at"]] = max(f["size"], size.get(f["at"], 0))
@@ -144,7 +146,7 @@ class Coverage:
     def _lines(self, table: list, maybe: set):
         """Where the lines of the project's own files have code. Of several at one address the last has it; the others were merged into it. Code of a line that
         does not begin its statement may have been moved there to run earlier than the statement."""
-        root = self.build.parents[2].as_posix() + "/" if self.build.parent.parent.name == ".pio" else None
+        root = self.root.as_posix() + "/" if self.root else None
         spans, here = iter(self.spans), {}
         span = next(spans)
         for at, file, line, statement, optimised in sorted((r for r in table if r[2]), key=lambda r: r[0]):   # stable: the order at one address stays

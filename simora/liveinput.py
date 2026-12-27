@@ -251,6 +251,8 @@ class LiveInputs:
                     self._feed(*a)
                 elif kind == "restore":
                     self._restore(*a)
+                elif kind == "coverage":
+                    self._coverage_changes(now=True)
                 elif kind == "offer":
                     self._offer_update(*a)
                 elif kind == "fault":

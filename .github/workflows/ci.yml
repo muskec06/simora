@@ -158,7 +158,7 @@ jobs:
           . scripts/env.sh
           if [ "$RUN" = page ]; then
             pip install -q playwright
-            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints lora phone signal_c3 signal_f411 inputs_c3 inputs_f411 battery_c3 battery_l476 memory_c3 memory_f411 update_c3 update_s3 > /tmp/first.log 2>&1; rc=$?
+            QUIET_BUILD=1 python3 checks/web_page.py --chrome "$(command -v google-chrome)" journey first save usability wires hints lora phone signal_c3 signal_f411 inputs_c3 inputs_f411 battery_c3 battery_l476 memory_c3 memory_f411 cover_c3 cover_f411 update_c3 update_s3 > /tmp/first.log 2>&1; rc=$?
             python3 checks/net_pace.py >> /tmp/first.log 2>&1 || rc=1
             python3 checks/sleep_pace.py >> /tmp/first.log 2>&1 || rc=1   # a sleeping ESP32 costs no computer time
             python3 checks/stack_depth.py >> /tmp/first.log 2>&1 || rc=1   # against the compiler's frame sizes
