@@ -47,7 +47,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
-| [02-lines](steps/phase-30/02-lines.md) | done | HASH |
+| [02-lines](steps/phase-30/02-lines.md) | done | 719f5be |
 | [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-30/04-gate.md) | pending |  |
 
@@ -87,7 +87,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-30/02 — done (HASH)
+### phase-30/02 — done (719f5be)
 - simora/dwarfline.py `rows(elf)` (DWARF 2 to 5, own reader, no dependency); report `coverage.lines: {file: {ran, never, unsure}}`, `lines_percent`, `lines_exact`; key
   `min_lines_percent`; `--lcov FILE` for `simora run` and `simora coverage`. Needs `build_src_flags = -g`: BlackPill's firmware.bin is the same with and without it.
 - checks/coverage_lines.py against gcov, eight builds: with -O0 every line with code agrees (BlackPill, C3); release builds leave 12 to 21 of 38 lines `unsure`, 1 wrong (nRF52840, GCC 7).
