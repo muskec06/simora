@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-30/01](steps/phase-30/01-code-that-never-ran.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-30/02](steps/phase-30/02-lines.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-27-phase-29-phase-end.md
 
 ## Phases
@@ -46,7 +46,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | pending |  |
+| [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | HASH |
 | [02-lines](steps/phase-30/02-lines.md) | pending |  |
 | [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-30/04-gate.md) | pending |  |
@@ -87,6 +87,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-30/01 — done (HASH)
+- simora/coverage.py `Coverage(firmware, want)`, report `coverage`: `functions`, `percent`, `ran`, `never`, `not_linked`; scenario key `coverage: {min_percent, ran, of}`;
+  `simora run --coverage`, `simora coverage <report.json> ...` (several runs together). Off unless asked; esp-emulator refused.
+- Engines take `functions=` (addresses) and answer `functions_run()`: a hook that fires once on Renode (Functions.cs), `-d in_asm -dfilter` on QEMU. No measurable cost.
+- spikes/coverage on seven boards with twins; checks/coverage_list.py compares with the marks in the source, function by function, and runs in the full run's `page` job.
+- Next step will use: lines need the blocks (Renode's `SetHookAtBlockBegin`, 1.75 times slower) and debug information, which PlatformIO's STM32, nRF52 and i.MX RT builds do not have.
+- Run: `python3 checks/coverage_list.py blackpill esp32c3`
+
 ### phase-29/05 — done (742cb0f)
 - Full run 52085078218 on 548e1d0, every job green: 876 of 876 pairs, 539 part tasks, 337 features, 1804 pin checks, 20 stress runs. The generated documents did not change.
 - First time on Actions: sleep_pace, stack_depth, heap_loss, the page cases memory_c3 and memory_f411; all pass. The job's log hid the lines of stack_depth and heap_loss; ci.yml shows them now.
@@ -101,13 +109,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 checks/sleep_pace.py --boards esp32c3`
 - Next step will use: the full Actions run; it builds the engines anew and has three checks that never ran there (sleep_pace, stack_depth, heap_loss).
 - Open: the start after a deep sleep: 0.35 s of the ESP32 take about 1.8 s of computer time.
-
-### phase-29/03 — done (0990593)
-- simora/livememory.py: message `memory` (stacks, heap) about once a device second, at most 5 % of the time; notes, each once: a stack with less than 256 bytes left, one that ran over,
-  a heap that keeps growing (seen over 30 s and again over twice as long). Page: a line under the build's own (`memoryLine`, bench.js).
-- `stacks.narrow(stacks)` has the words; assistant and MCP action `memory`; `simora stress` finds `stack` (warning) and `overflow` (fail) after each trial; evaluation check `stacks: {min_left}`.
-- Page cases memory_c3 and memory_f411 with twins, task restarts-when-warm (selftest 2/2). No false note in the examples on the ESP32-C3.
-- `main` of i.MX RT and nRF52840 ends at the static data or heap now, no longer at the linker's reserve
-  (`__StackLimit`, 1 KB on the RT1064): three W5500 examples would have got a false note.
-- Run: `python3 checks/web_page.py --chrome /opt/pw-browsers/chromium memory_c3 memory_f411`
-- Next step will use: patch files in simora/engines/qemu-patches (the RTC models), checks/net_pace.py as the pattern.

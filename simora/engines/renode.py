@@ -83,6 +83,7 @@ SPI_MODE_BITS = {**{f"imxrt:lpspi{n}": (0x40394060 + 0x4000 * (n - 1), 1 << 31, 
 SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
 PIN_PARTS = Path(__file__).with_name("PinParts.cs")
 POWER_TIME = Path(__file__).with_name("PowerTime.cs")
+FUNCTIONS = Path(__file__).with_name("Functions.cs")
 RAM_FILL = Path(__file__).with_name("RamFill.cs")
 I2C_HOLD = Path(__file__).with_name("I2cHold.cs")
 
@@ -290,7 +291,7 @@ class Renode:
     name = "renode"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None):   # no network on Renode boards yet
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=()):   # no network on Renode boards yet
         from ..pins import parse
         self._start(exe, out / "renode.log")
         self.watch = list(watch)
@@ -573,6 +574,12 @@ class Renode:
         self._include(POWER_TIME)
         self.cmd('machine LoadPlatformDescriptionFromString "powerTime: Miscellaneous.SimoraPowerTime @ sysbus 0xDFF40000"')
         self.cmd(f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
+        if functions:
+            self._include(FUNCTIONS)
+            self.cmd('machine LoadPlatformDescriptionFromString "functions: Miscellaneous.SimoraFunctions @ sysbus 0xDFF30000"')
+            at = [f"{a:x}" for a in sorted(functions)]
+            for i in range(0, len(at), 100):
+                self.cmd(f'sysbus.functions Watch "{",".join(at[i:i + 100])}"')
         if family in ("f4", "h7"):
             self._include(FLASH_TELL)
             self.cmd('machine LoadPlatformDescriptionFromString "flashTell: Miscellaneous.SimoraFlashTell @ sysbus 0xDFF50000'
@@ -993,6 +1000,13 @@ class Renode:
             return None
         run, light, deep = int(m[1]) / (self.mips * 1e6), int(m[2]) / 1e6, int(m[3]) / 1e6
         return {"idle": max(0.0, self.now - run - light - deep), "light": light, "deep": deep}
+
+    def functions_run(self) -> set:
+        """The addresses of `functions` that ran since this engine started (Functions.cs)."""
+        m = re.search(r"ran ([0-9a-f,\s]*) end", self.cmd("sysbus.functions Read"))
+        if not m:
+            raise EngineError("Renode did not tell which functions ran")
+        return {int(a, 16) for a in re.sub(r"\s", "", m[1]).split(",") if a}
 
     def memory(self, at: int, n: int) -> bytes:
         """RAM as it is now, between two slices (simora/stacks.py)."""

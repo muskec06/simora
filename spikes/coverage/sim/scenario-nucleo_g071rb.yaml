@@ -1,0 +1,17 @@
+# Phase 30/01: with the button pressed all functions but on_fault run. Build first: pio run -e nucleo_g071rb
+board:
+  name: nucleo_g071rb-coverage
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 10s
+coverage: {min_percent: 85, ran: [pressed, 'Pump::stop']}
+steps:
+  - expect: {uart: 'COVERAGE start', within: 3s}
+  - expect: {uart: 'COVERAGE ready', within: 3s, new: false}
+  - at: 2s
+    drive: {PA0: 1}
+  - expect: {uart: 'COVERAGE pressed', within: 500ms}
+  - at: 3s
+    expect: {uart: 'COVERAGE ready', within: 0s, new: false}

@@ -1,0 +1,16 @@
+# Phase 30/01: with the button pressed all functions but on_fault run. Build first: pio run -e esp32s3
+board:
+  name: esp32s3-coverage
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 10s
+coverage: {min_percent: 85, ran: [pressed, 'Pump::stop']}
+steps:
+  - expect: {uart: 'COVERAGE start', within: 3s}
+  - expect: {uart: 'COVERAGE ready', within: 3s, new: false}
+  - at: 2s
+    drive: {GPIO4: 1}
+  - expect: {uart: 'COVERAGE pressed', within: 500ms}
+  - at: 3s
+    expect: {uart: 'COVERAGE ready', within: 0s, new: false}

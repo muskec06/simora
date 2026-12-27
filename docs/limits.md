@@ -53,6 +53,10 @@ result looks wrong; not at session start.
   of the bytes in use rises in every one: a leak that comes less than once a part needs a longer run, and a cache that is still filling up looks like a leak until it is full. Which line took
   the memory is not said. A power cut begins the count again. Without the key the report has it from 20 s on.
   The workbench looks once a second, from outside: a stack that overflows and restarts the chip in between is told by the chip's own panic line, not by a note about the stack.
+- Code that never ran (`coverage` in the report, scenario key `coverage: {min_percent: 80, ran: [Pump::stop]}` or `simora run --coverage`; `simora coverage a/report.json b/report.json` adds
+  runs up; simora/coverage.py): QEMU and Renode, not esp-emulator. By function: one counts as run when its first instruction runs, whatever part of it follows. The functions are those of the
+  object files in build/<env>/src, so the build directory must be there. A function that the compiler put into its caller is not in the list (only the caller is), nor are templates of
+  Verino or the standard library; one that nothing calls is under `not_linked`. No firmware built with link-time optimisation. Not a certified tool.
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

@@ -1,0 +1,14 @@
+# Phase 30/01: twin: nobody presses the button, so three functions never run; must fail on the coverage. Build first: pio run -e blackpill
+board:
+  name: blackpill-coverage
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 10s
+coverage: {min_percent: 85, ran: [pressed, 'Pump::stop']}
+steps:
+  - expect: {uart: 'COVERAGE start', within: 3s}
+  - expect: {uart: 'COVERAGE ready', within: 3s, new: false}
+  - at: 3s
+    expect: {uart: 'COVERAGE ready', within: 0s, new: false}

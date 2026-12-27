@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import model
 from .bridge import ModelServer, SpiBusServer
+from .coverage import Coverage
 from .runutil import clock_ms, free_port
 from .signals import Signal
 from .services import GUEST_IP, GUEST_PORTS
@@ -143,6 +144,11 @@ class BoardSetup:
                 extra["ble"] = self.services["ble"]
         self._engine_args = {"forwards": forwards, "hostfwd": [(h, g) for g, h in self.served.items()], **extra}
         self._firmware = firmware
+        if "coverage" in self.sc or os.environ.get("SIMORA_COVERAGE"):
+            if not hasattr(self.engine_cls, "functions_run"):
+                raise EngineError("coverage: not on esp-emulator, which does not tell what runs")
+            self.coverage = Coverage(firmware, self.sc.get("coverage"))
+            self._engine_args["functions"] = self.coverage.at
         self.start_engine()
 
     def start_engine(self, kept=None):

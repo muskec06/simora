@@ -15,6 +15,7 @@ from .flashfill import FlashFill
 from .flashwear import FlashWear, life_text
 from .battery import Battery
 from .battery import judge as judge_battery
+from .coverage import judge as judge_coverage
 from .heap import FROM_S, Heap
 from .heap import judge as judge_heap
 from .stacks import judge as judge_stacks
@@ -75,6 +76,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         want = self.sc.get("heap")
         self.heap = Heap(self.base / self.sc["firmware"], want, seconds((want or {}).get("from", FROM_S)))
         self.fill = FlashFill(self.board, self.sc.get("flash_store")) if self.sc.get("flash_years") else None   # pictures of the flash cost time
+        self.coverage = None   # simora/coverage.py, when the scenario or --coverage asks (runstart.py)
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
         self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
@@ -119,6 +121,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 self.uart.append((round(self.vt, 3), rest))
         self._uart_carry = b""
         self.power.engine_ends(self.engine)
+        if self.coverage:
+            self.coverage.engine_ends(self.engine)
         kept = self.engine.cut_power(self.out / "flash-kept")
         for name, m in self.models.items():
             with self.parts[name].lock:
@@ -513,6 +517,10 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
             report["stacks"] = stacks
         if (want := r.sc.get("stacks")) and (why := judge_stacks(want, stacks)):
             report.update(result="fail", stack_wrong=why)
+        if r.coverage:
+            report["coverage"] = r.coverage.report(r.engine)
+            if why := judge_coverage(r.coverage.want, report["coverage"]):
+                report.update(result="fail", coverage_wrong=why)
         if heap := r.heap.report():
             report["heap"] = heap
         if (want := r.sc.get("heap")) and (why := judge_heap(want, heap)):

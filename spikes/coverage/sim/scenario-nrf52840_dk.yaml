@@ -1,0 +1,17 @@
+# Phase 30/01: with the button pressed all functions but on_fault run. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840_dk-coverage
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 10s
+coverage: {min_percent: 85, ran: [pressed, 'Pump::stop']}
+steps:
+  - expect: {uart: 'COVERAGE start', within: 3s}
+  - expect: {uart: 'COVERAGE ready', within: 3s, new: false}
+  - at: 2s
+    drive: {P0.04: 1}
+  - expect: {uart: 'COVERAGE pressed', within: 500ms}
+  - at: 3s
+    expect: {uart: 'COVERAGE ready', within: 0s, new: false}

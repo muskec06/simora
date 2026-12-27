@@ -1002,3 +1002,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   1.3 ms in 8 s on all three chips, so the flag changes the speed and nothing else.
 - An old reason against a simple solution ("the jump passes the end of a slice") had gone with patches 0021 and 0026, which were made for something else: try it again before working around it.
 - What is left is the start after a deep sleep: 0.35 s of the ESP32 take about 1.8 s, on the S3 0.5 s.
+
+## Which functions ran (2026-12-27, 30/01)
+
+- Renode: a hook on a function's first address (`TranslationCPU.AddHook`) that takes itself away when it fires costs nothing: 52 calls in 8 s of an app, where `SetHookAtBlockBegin` had 33 million
+  and took 1.75 times as long. The hook ends a block, so idle and sleep times move by up to 0.1 ms in 8 s.
+- QEMU: `-d in_asm -dfilter <address>+1,...` logs a block when it is translated, only where a function begins; with the filter a few lines, without it 5 to 11 MB. It goes to the log that also
+  has the trace events (flash erases): do not give `-D`, or simora/flashwear.py finds nothing.
+- Whose function: STM32, nRF52 and i.MX RT builds of PlatformIO have no debug information, so the app's own object files tell it. A static function appears in the ELF file after the name of its
+  source (STT_FILE), which tells two of the same name apart. GCC writes a lambda of an unnamed namespace as `...M Ul...` in C++20.
+- PlatformIO: `-DX=(4)` in build_flags reaches a shell without quotes for some files: numbers only.

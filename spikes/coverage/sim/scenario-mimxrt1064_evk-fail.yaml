@@ -1,0 +1,14 @@
+# Phase 30/01: twin: nobody presses the button, so three functions never run; must fail on the coverage. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064_evk-coverage
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 10s
+coverage: {min_percent: 85, ran: [pressed, 'Pump::stop']}
+steps:
+  - expect: {uart: 'COVERAGE start', within: 3s}
+  - expect: {uart: 'COVERAGE ready', within: 3s, new: false}
+  - at: 3s
+    expect: {uart: 'COVERAGE ready', within: 0s, new: false}

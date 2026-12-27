@@ -34,6 +34,11 @@ def main(argv=None) -> int:
     st.add_argument("--out", type=Path, help="output folder (default: .simora/<scenario name>-stress next to it)")
     st.add_argument("--engine-exe", help="engine executable")
     st.add_argument("--json", action="store_true", help="print stress.json")
+    r.add_argument("--coverage", action="store_true", help="report which functions of the app never ran (QEMU and Renode)")
+    cov = sub.add_parser("coverage", help="which functions no run reached, from the reports of several runs of one firmware")
+    cov.add_argument("reports", nargs="+", type=Path, help="report.json files of runs with coverage")
+    cov.add_argument("--min", type=float, default=0, metavar="PERCENT", help="exit 1 when fewer functions ran")
+    cov.add_argument("--json", action="store_true")
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
@@ -169,6 +174,12 @@ def main(argv=None) -> int:
         else:
             print("\n".join(problems) if problems else f"ok: {a.scenario}")
         return 2 if problems else 0
+    if a.cmd == "coverage":
+        from .coverage import main as coverage_main
+        return coverage_main(a.reports, a.min, a.json)
+    if getattr(a, "coverage", False):
+        import os as os_
+        os_.environ["SIMORA_COVERAGE"] = "1"   # runstart.py reads it
     if getattr(a, "gdb", None):
         import os as os_   # main() imports os locally further down
         os_.environ["SIMORA_GDB"] = str(a.gdb)   # the engines read it (qemu.py, renode.py)
@@ -198,6 +209,11 @@ def main(argv=None) -> int:
         print(f"stacks: {report['stack_wrong']}")
     if (h := report.get("heap")) and h["lost_per_hour"] and not report.get("heap_wrong"):
         print(f"heap: {h['lost_per_hour']} bytes an hour do not come back, {h['in_use']} in use at the end")
+    if c := report.get("coverage"):
+        from .coverage import text as coverage_text
+        print(coverage_text(c))
+    if report.get("coverage_wrong"):
+        print(f"coverage: {report['coverage_wrong']}")
     if report.get("heap_wrong"):
         print(f"heap: {report['heap_wrong']}")
     if report.get("battery_wrong"):
