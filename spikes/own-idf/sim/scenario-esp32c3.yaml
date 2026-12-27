@@ -1,0 +1,31 @@
+# Phase 31/02b: I2C, SPI, UART, ADC and PWM through ESP-IDF's drivers, without Verino. Build first: pio run -e esp32c3
+board:
+  name: own-idf-esp32c3
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c0, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 12s
+steps:
+  - analog: {GPIO3: 1.0, GPIO1: 2.0}
+  - expect: {uart: 'I2C POLL ok\b', within: 2s, new: false}
+  - expect: {uart: 'I2C IT ok\b', within: 2s, new: false}
+  - expect: {uart: 'SPI POLL ok\b', within: 2s, new: false}
+  - expect: {uart: 'SPI IT ok\b', within: 2s, new: false}
+  - expect: {uart: 'SPI DMA ok\b', within: 2s, new: false}
+  - expect: {uart: 'UART POLL\?', within: 1s, new: false}
+  - send: {serial: 'polled__'}
+  - expect: {uart: 'polled__\b', within: 1s, new: false}
+  - expect: {uart: 'UART POLL ok\b', within: 2s, new: false}
+  - expect: {uart: 'UART IT\?', within: 1s, new: false}
+  - send: {serial: 'by_intr_'}
+  - expect: {uart: 'by_intr_\b', within: 1s, new: false}
+  - expect: {uart: 'UART IT ok\b', within: 2s, new: false}
+  - expect: {uart: 'ADC POLL \d+ \d+ raw, (997|998|999|1000|1001|1002|1003) (1997|1998|1999|2000|2001|2002|2003) mV', within: 2s, new: false}
+  - expect: {uart: 'ADC DMA \d+ \d+ raw, (997|998|999|1000|1001|1002|1003) (1997|1998|1999|2000|2001|2002|2003) mV', within: 2s, new: false}
+  - expect: {uart: 'PWM POLL ok\b', within: 2s, new: false}
+  - expect: {pwm: {pin: GPIO0, duty: [24, 26], hz: [990, 1010]}, within: 300ms}
+  - expect: {uart: 'PWM IT ok\b', within: 2s, new: false}
+  - expect: {pwm: {pin: GPIO0, duty: [69, 71], hz: [990, 1010]}, within: 300ms}

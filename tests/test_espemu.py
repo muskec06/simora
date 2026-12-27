@@ -84,6 +84,7 @@ def rig(tmp_path):
     e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
     e._cs_fell, e._runs = {}, set()
     e._cs_rose, e._cs_again = {}, {}
+    e._cs_stands, e._cs_owned = {}, set()
     e.sock, e.proc = ours, Proc()
     e._sensors, e._uart, e._control, e._uart_in, e._uart_out = {}, None, None, bytearray(), UartOut()
     e._can, e._can_out, e._net, e._paced = None, CanOut(), None, False
@@ -174,11 +175,19 @@ def test_spi_chip_select_of_the_controller(rig):
     edge(10, 1)                                             # the reset lets the pin go; the driver takes it again
     edge(5_000_000, 0)
     assert [jedec(t, 0) for t in (5_100_000, 5_200_000)] == [jid] * 2
-    edge(6_000_000, 1)                                      # an edge: from here the firmware drives it
+    edge(5_400_000, 1)                                      # the device is removed and added again at once: ESP-IDF on the C6, 10 us before its transfer
+    edge(5_600_000, 0)
+    assert [jedec(t, 0) for t in (5_610_000, 5_620_000, 5_630_000)] == [jid] * 3
+    e._message("SIM/RESET", {1: 0, 9: b""})
+    edge(5_000_000, 1)                                      # twin: high first, so the firmware drives it
     edge(6_100_000, 0)
-    assert jedec(6_200_000, 0) == jid
-    assert jedec(6_300_000, 0) != jid                       # twin: still the same frame, so no new command
-    edge(7_000_000, 1)                                      # the driver lets the pin go, and is installed again later
+    assert jedec(6_110_000, 0) == jid
+    assert jedec(6_200_000, 0) != jid                       # still the same frame, so no new command
+    edge(7_000_000, 1)
+    edge(207_000_000, 0)                                    # and after a long pause, some us before the transfer
+    assert jedec(207_020_000, 0) == jid
+    assert jedec(207_100_000, 0) != jid
+    edge(208_000_000, 1)                                    # the driver lets the pin go, and is installed again later
     edge(2_007_000_000, 0)
     assert [jedec(t, 0) for t in (2_007_100_000, 2_007_200_000)] == [jid] * 2
     edge(2_008_000_000, 1)                                  # twin: as long a pause of a GPIO, with a slow first transfer

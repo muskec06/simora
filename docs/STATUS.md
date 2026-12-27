@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/02b](steps/phase-31/02b-esp-idf-drivers.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/02c](steps/phase-31/02c-arduino-libraries.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-27-phase-30-phase-end.md
 
 ## Phases
@@ -49,7 +49,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
 | [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
-| [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | pending |  |
+| [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | HASH |
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
@@ -92,6 +92,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/02b — done (HASH)
+- docs/drivers.md has a second table: ESP-IDF 6.1.1's `i2c_master`, `spi_master`, `uart`, `esp_adc` and `ledc` on the ESP32, S3, C3 (QEMU), C5 and C6 (esp-emulator), waiting, by
+  interrupt and by DMA. App spikes/own-idf/src/main.c, scenarios and twins from its gen.py; `python3 checks/vendor_drivers.py own-idf` makes that table alone.
+- Mended: QEMU patch 0031 (LEDC fades and their end, the ESP32's SPI interrupt, I2C's BUS_BUSY at END); espemu.py judges once, at the first transfer, who drives a chip select.
+- Next step will use: SETS in checks/vendor_drivers.py (rows per bus). Run: `bash scripts/scenarios.sh own-idf`
+- Open: the S3's eFuse has no ADC calibration (docs/limits.md, with the message); to mend it changes the raw codes of every S3 scenario.
+
 ### phase-31/02a — done (cb70090)
 - docs/drivers.md, made by checks/vendor_drivers.py from the runs: I2C, SPI, UART, ADC and PWM through ST's HAL, polled, by interrupt and by DMA, on eight STM32 boards.
   App spikes/own-stm32/src/hal.c, scenarios and twins from gen.py (the twin's fault is in another bus from board to board).
@@ -106,10 +113,3 @@ States: pending · partial · done · skipped · deferred
   LFCLK did not change from the RC to the crystal while it ran.
 - simora/elfsym.py `radio_note`: a firmware with Wi-Fi or Bluetooth on QEMU is told before the run and in the hint that `engine: esp-emu` runs it.
 - Actions runs 52161966161, 52161978534 and 52163965073 green: 190 pairs, 39 of them without Verino. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`
-
-### phase-31/01b — done (c57e22d)
-- engines/ClockTree.cs: an STM32 runs at the clock its firmware writes to RCC when the scenario has no `systick_hz` and `timer_hz`; crystal `board.hse_hz`; report key `clock`
-  with a `note` where the scenario says otherwise. spikes/own-stm32 (gen.py writes it): STM32Cube on eight families, with and without a clock set-up, Arduino on six.
-- Found: a second write hook on a Renode unit replaces the first (reset flags could not be cleared on strict boards); F1 timers had no default pins without AFIO.
-- The full run 52151955810 has all STM32 scenarios green; its notes found seven scenarios with a wrong clock (F446, F767), corrected. Next step will use: `Renode.stm32_clock()`.
-- Run: `bash scripts/scenarios.sh own-stm32`

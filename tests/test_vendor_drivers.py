@@ -1,11 +1,14 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Buses through the vendors' own drivers (phase 31/02): what the DMA models share, and the generated table."""
 import re
+import sys
 from pathlib import Path
 
 from simora.engines import renode
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "checks"))
+import vendor_drivers  # noqa: E402
 
 
 def test_the_dma_models_carry_the_shared_text(tmp_path, monkeypatch):
@@ -23,9 +26,11 @@ def test_who_asks_the_dma_has_the_methods_it_looks_for():
 
 
 def test_the_table_has_a_column_for_every_board_and_every_board_a_twin():
-    sims = ROOT / "spikes" / "own-stm32" / "sim"
-    good = [f for f in sorted(sims.glob("scenario-hal_*.yaml")) if not f.stem.endswith("-fail")]
-    assert good and all((sims / f"{f.stem}-fail.yaml").exists() for f in good)
     text = (ROOT / "docs" / "drivers.md").read_text()
-    header = re.search(r"^\| Bus \| How \|(.*)\|$", text, re.M)[1]
-    assert len(header.split("|")) == len(good) and "**no**" not in text
+    headers = re.findall(r"^\| Bus \| How \|(.*)\|$", text, re.M)
+    assert len(headers) == len(vendor_drivers.SETS) and "**no**" not in text
+    for (_, spike, kind, *_), header in zip(vendor_drivers.SETS, headers):
+        sims = ROOT / "spikes" / spike / "sim"
+        good = [f for f in sorted(sims.glob(f"scenario-{kind}*.yaml")) if not f.stem.endswith("-fail")]
+        assert good and all((sims / f"{f.stem}-fail.yaml").exists() for f in good)
+        assert [c.strip() for c in header.split("|")] == [vendor_drivers.chip(f.stem) for f in good]

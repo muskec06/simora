@@ -31,7 +31,8 @@ GPIOS = {"esp32": [*range(20), 21, 22, 23, 25, 26, 27, *range(32, 40)], "esp32s3
          "esp32c3": [*range(22)], "esp32c5": [*range(29)], "esp32c6": [*range(31)]}
 ADC1 = {"esp32": (36, 37, 38, 39, 32, 33, 34, 35), "esp32s3": range(1, 11), "esp32c3": range(5), "esp32c5": range(1, 7), "esp32c6": range(7)}   # the pads of channels 0, 1, ..: data sheets, "Pin Overview"
 PINS_WASM = Path(__file__).with_name("esp-part") / "pins.wasm"
-CS_STANDS = 30_000      # ns a chip select stands low before a transfer when the SPI controller drives it
+CS_STANDS = 5_000       # ns a chip select stands low before the first transfer when the SPI controller drives it (ESP-IDF on the C6: 10 us)
+CS_STANDS_AGAIN = 30_000   # the same for a pin that the firmware itself drove before: a GPIO may fall some us before its transfer
 CS_LET_GO = 50_000_000  # ns high: the driver may have let the pin go and taken it again
 NO_CS_LINE = 5          # cs_slot of a transfer for which the controller has no chip select enabled
 UART_STEP = 1_000_000   # ns between two stops while a UART service is on the board
@@ -285,6 +286,7 @@ class EspEmu:
         self._runs = set()                # pins whose edges come in runs
         self._level, self._cs_fell = {}, {}           # chip selects: the only edge so far (ns), None once it rose
         self._cs_rose, self._cs_again = {}, {}        # its last rise, and a fall after a long high time (ns)
+        self._cs_stands, self._cs_owned = {}, set()   # whether it stood low before the first transfer since it fell; pins that once did in this start
         self.sock, self.links, self.spi = None, {}, {}
         self._control, self._seen, self._waves, self._violations = None, {}, [], []
         self._sensors = pin_sensors(board)            # data or trigger pin -> its part's pins
@@ -426,6 +428,7 @@ class EspEmu:
         if topic == "SIM/RESET":   # the chip starts a new timeline; the board's time goes on
             self._base += self._chip   # up to 1 ms short: the last message before it; set right at the next stop
             self._chip, self._reset_at = 0, len(self._events)
+            self._cs_owned.clear()
         at = m.get(1, self._chip)
         if 15 in m:       # GpioEdges: stamped with its first edge, which may lie before the last message
             e = fields(m[15])
@@ -521,13 +524,14 @@ class EspEmu:
         """A chip select or data/command pin of an SPI bus changed: the bus server hears it, in order."""
         if self._level.get(pin) == level:
             return
+        self._cs_stands.pop(pin, None)
         if level and self._chip < 1_000_000:   # power-up or a chip reset let the pin go: nothing known about it
             self._cs_fell.pop(pin, None)
         elif level:                     # the firmware drives this chip select itself: the controller never shows an edge
             self._cs_fell[pin], self._cs_rose[pin] = None, ns
         elif pin not in self._cs_fell:
             self._cs_fell[pin] = ns
-        elif ns - self._cs_rose.get(pin, ns) >= CS_LET_GO:   # or its driver was removed and installed again
+        elif pin in self._cs_owned or ns - self._cs_rose.get(pin, ns) >= CS_LET_GO:   # or its driver was removed and installed again
             self._cs_again[pin] = ns
         for link, selects, dcs in self.spi.values():
             if pin in selects or pin in dcs:
@@ -545,9 +549,14 @@ class EspEmu:
         # driver took it) when the only edge so far came long before this transfer; a GPIO falls just before it.
         low = [pin for pin in selects if not levels >> pin & 1]
         for pin in low:
-            if (fell := self._cs_again.pop(pin, None)) is not None and t.get(2, 0) != NO_CS_LINE and ns - fell >= CS_STANDS:
+            if (fell := self._cs_again.pop(pin, None)) is not None and t.get(2, 0) != NO_CS_LINE and (
+                    ns - fell >= (CS_STANDS if pin in self._cs_owned else CS_STANDS_AGAIN)):
                 self._cs_fell[pin] = fell
-        stands = [] if t.get(2, 0) == NO_CS_LINE else [pin for pin in low if (fell := self._cs_fell.get(pin)) is not None and ns - fell >= CS_STANDS]
+            if self._cs_fell.get(pin) is not None:   # judged once: a GPIO held low over several transfers is not the controller's
+                self._cs_stands.setdefault(pin, ns - self._cs_fell[pin] >= CS_STANDS)
+                if self._cs_stands[pin]:
+                    self._cs_owned.add(pin)
+        stands = [] if t.get(2, 0) == NO_CS_LINE else [pin for pin in low if self._cs_fell.get(pin) is not None and self._cs_stands.get(pin)]
         own = stands or ([] if low else selects)
         if len(own) > 1:
             raise EngineError("esp-emu: the firmware lets the SPI controller drive chip select; with several parts on "

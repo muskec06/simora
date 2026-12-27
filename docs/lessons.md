@@ -678,7 +678,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   that sees the answer (1200 edges, 160 MHz): 2.1 us at best, 2.7 us on average, 6.9 us at worst.
 - A chip select the SPI controller drives itself (`spics_io_num` = pin, the W5500 driver) goes low once when the driver
   takes the pad and `pin_levels` keeps showing it low: no edge frames a transfer. The adapter takes a pin whose only edge
-  is 30 us or older as the controller's and frames every transfer itself (`CS_STANDS`); a GPIO falls just before its transfer.
+  is 5 us or older at the first transfer as the controller's and frames every transfer itself (`CS_STANDS`); a GPIO falls just before its transfer.
+  Judged once per fall: the bound was 30 us at every transfer, and ESP-IDF on the C6 sent its first three commands within 27 us (31/02b).
+  A pin that was the controller's stays so until a reset: a device removed and added again shows it high for 190 us only. A GPIO rises before its first transfer.
   A driver that is removed and installed again shows one long high time in between: judged anew then, unless the transfer's
   `cs_slot` is 5, which this emulator reports when the controller has no chip select enabled.
 - A part's own drive does not come back as an edge of the pin it watches while the chip releases it (DHT, DS18B20).
@@ -1065,3 +1067,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A C# class of one included file is not found by another one that Renode compiles later when the first comes from its compiler cache: put the shared text into both
   (`model_file` in renode.py) and find methods across files by name.
 - On the F1 `GPIO_InitTypeDef.Speed` left 0 means input. A test app has bugs too: read the register log before mending the model.
+
+## Buses through ESP-IDF's drivers (2026-12-27, 31/02b)
+- A status bit that is always "done" is enough for a polling driver and hides that the interrupt never comes: the ESP32's SPI_SLAVE read TRANS_DONE | TRANS_INTEN
+  forever, `spi_device_queue_trans()` without DMA waited for good. Ask of every unit: who raises its interrupt line?
+- I2C stopped at an END command is not a busy bus. ESP-IDF's asynchronous mode sends in pieces and looks at BUS_BUSY between them; with 1 its interrupt spun until the watchdog.
+- LEDC: `ledc_set_fade_with_time()` works in the unit, not in the CPU. A model that takes the new duty at once must still step the fade and end it with DUTY_CHNG_END.
+- A pause after a line that a scenario waits for: the scenario looks at the pin after the line, and the next row had already begun to fade it.

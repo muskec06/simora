@@ -13,6 +13,8 @@ spikes/*/sdkconfig.*
 !spikes/*/sdkconfig.sim_wifi
 !spikes/own/CMakeLists.txt
 !spikes/own/src/CMakeLists.txt
+!spikes/own-idf/CMakeLists.txt
+!spikes/own-idf/src/CMakeLists.txt
 !spikes/own/sdkconfig.qio
 !spikes/own/sdkconfig.dout
 spikes/imxrt1064/out/

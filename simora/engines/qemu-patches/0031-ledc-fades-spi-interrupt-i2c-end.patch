@@ -1,0 +1,315 @@
+Simora: what ESP-IDF's drivers wait for on the ESP32 family (GPL-2.0-or-later).
+
+LEDC (ESP32; S3 and C3): a hardware fade is stepped, DUTY_SCALE every DUTY_CYCLE periods DUTY_NUM times, and ends with DUTY_CHNG_END. The duty stood
+still before and the interrupt never came, so ledc_fade_start() had no end.
+esp32_spi: TRANS_DONE and TRANS_INTEN of SPI_SLAVE are kept and raise the unit's interrupt. spi_device_queue_trans() without DMA waits for it.
+esp32_i2c: BUS_BUSY is 0 while the unit stands at an END command. The driver's interrupt mode read it as a bus held by another master.
+
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -88,7 +88,7 @@
+ static uint32_t esp32_i2c_get_status_reg(Esp32I2CState* s)
+ {
+     uint32_t res = 0;
+-    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, s->trans_ongoing);
++    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, s->trans_ongoing && !s->at_end);
+     res = FIELD_DP32(res, I2C_STATUS, RXFIFO_CNT, fifo8_num_used(&s->rx_fifo));
+     res = FIELD_DP32(res, I2C_STATUS, TXFIFO_CNT, fifo8_num_used(&s->tx_fifo));
+     return res;
+@@ -249,6 +249,7 @@
+ 
+ static void esp32_i2c_do_transaction(Esp32I2CState * s)
+ {
++    s->at_end = false;
+     bool stop_or_end = false;
+     for (int i_cmd = 0; i_cmd < esp32_i2c_cmd_count(s) && !stop_or_end; ++i_cmd) {
+         uint32_t cmd = s->cmd_reg[i_cmd];
+@@ -303,7 +304,8 @@
+                 s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TRANS_COMPLETE, 1);
+                 stop_or_end = true;
+                 break;
+-            case I2C_OPCODE_END:
++            case I2C_OPCODE_END:                    /* SCL stays low; the interrupt handler of ESP-IDF's driver waits for BUS_BUSY = 0 here */
++                s->at_end = true;
+                 s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, END_DETECT, 1);
+                 stop_or_end = true;
+                 break;
+--- a/hw/misc/simora_esp32_ledc.c
++++ b/hw/misc/simora_esp32_ledc.c
+@@ -5,8 +5,8 @@
+  *
+  * Registers keep what is written. A channel's settings (CONF0 timer and output enable, HPOINT, DUTY) and a
+  * timer's (CONF resolution, divider, pause) take effect at their LOW_SPEED_UPDATE bit, or at
+- * CONF1.DUTY_START for the duty, as on the chip; DUTY_START also raises DUTY_CHNG_END (fades are not
+- * stepped: the target duty applies at once). Each enabled channel plays its waveform in virtual time, one
++ * CONF1.DUTY_START for the duty, as on the chip; DUTY_START with DUTY_SCALE 0 also raises DUTY_CHNG_END at
++ * once. With a DUTY_SCALE it fades: the duty moves by that much every DUTY_CYCLE periods, DUTY_NUM times, then DUTY_CHNG_END. Each enabled channel plays its waveform in virtual time, one
+  * timer step per edge, and every level change goes out to the GPIO model with its exact virtual time on the
+  * pins whose matrix output selects LEDC_LS_SIG_OUT<ch> (73 + ch). Period = divider / 256 * 2^resolution
+  * ticks of the timer's clock: REF_TICK (1 MHz) when its TICK_SEL bit is 0, else the slow clock
+@@ -50,6 +50,9 @@
+     int64_t t_ps;                  /* virtual time of the next edge */
+     int64_t rise_ps;               /* start of the current period */
+     QEMUTimer *timer;
++    QEMUTimer *fader;              /* the next step of a fade */
++    int64_t fade_ps;
++    uint32_t steps;                /* steps left */
+     struct TzEsp32LedcState *s;
+     int ch;
+ } TzLedcCh;
+@@ -158,6 +161,45 @@
+     qemu_set_irq(s->irq, !!(s->regs[R_INT_RAW / 4] & s->regs[R_INT_ENA / 4]));
+ }
+ 
++/* The period of the channel's timer in ps, 0 when the timer does not run. */
++static int64_t period_ps(TzLedcCh *c)
++{
++    TzEsp32LedcState *s = c->s;
++    uint32_t t = s->timer_conf[c->conf0 & 3];
++    static const double clk[2] = {8e6, 80e6};   /* LEDC_CONF.APB_CLK_SEL: 0 RTC8M, 1 APB */
++    int res = t & 0x1f;
++    uint32_t div = (t >> 5) & 0x3ffff;
++    if ((t >> 23) & 1 || div == 0 || res == 0) {
++        return 0;
++    }
++    double hz = ((t >> 25) & 1) ? clk[s->regs[R_CONF / 4] & 1] : 1e6;
++    return (int64_t)(1e12 / hz * div / 256.0 * (double)(1u << res) + 0.5);
++}
++
++/* CONF1: DUTY_SCALE 9:0, DUTY_CYCLE 19:10, DUTY_NUM 29:20, DUTY_INC 30 (TRM, "LED PWM Controller", duty cycle fading). */
++static void fade_next(TzLedcCh *c, uint32_t conf1)
++{
++    c->fade_ps += period_ps(c) * MAX(1u, (conf1 >> 10) & 0x3ff);
++    timer_mod_ns(c->fader, c->fade_ps / 1000);
++}
++
++static void fade_step(void *opaque)
++{
++    TzLedcCh *c = opaque;
++    TzEsp32LedcState *s = c->s;
++    int n = c->ch;
++    uint32_t conf1 = s->regs[(CH0 + n * 0x14 + 0x0c) / 4], step = (conf1 & 0x3ff) << 4;
++    c->duty = ((conf1 >> 30) & 1 ? c->duty + step : c->duty > step ? c->duty - step : 0) & 0x1ffffff;
++    apply(c, c->conf0);
++    if (--c->steps) {
++        fade_next(c, conf1);
++        return;
++    }
++    s->regs[(CH0 + n * 0x14 + 0x0c) / 4] &= ~DUTY_START;
++    s->regs[R_INT_RAW / 4] |= 1u << (16 + n);
++    update_irq(s);
++}
++
+ static uint64_t ledc_read(void *opaque, hwaddr addr, unsigned size)
+ {
+     TzEsp32LedcState *s = opaque;
+@@ -190,15 +232,25 @@
+             if (value & CH_UPDATE) {
+                 uint32_t old = c->conf0;
+                 c->conf0 = value;
+-                c->duty = s->regs[(CH0 + n * 0x14 + 0x08) / 4];
++                if (!timer_pending(c->fader)) {
++                    c->duty = s->regs[(CH0 + n * 0x14 + 0x08) / 4];
++                }
+                 apply(c, old);
+             }
+         } else if (r == 0x0c) {
+             s->regs[addr / 4] = value & ~DUTY_START;
+             if (value & DUTY_START) {
+                 c->duty = s->regs[(CH0 + n * 0x14 + 0x08) / 4];
+-                s->regs[R_INT_RAW / 4] |= 1u << (16 + n);   /* DUTY_CHNG_END_LSCHn */
+                 apply(c, c->conf0);
++                c->steps = (value & 0x3ff) ? (value >> 20) & 0x3ff : 0;
++                timer_del(c->fader);
++                if (c->steps && period_ps(c)) {
++                    s->regs[addr / 4] |= DUTY_START;   /* reads 1 until the fade has ended */
++                    c->fade_ps = now_ps();
++                    fade_next(c, value);
++                } else {
++                    s->regs[R_INT_RAW / 4] |= 1u << (16 + n);   /* DUTY_CHNG_END_LSCHn */
++                }
+             }
+         } else if (r != 0x10) {
+             s->regs[addr / 4] = value;
+@@ -251,6 +303,7 @@
+         s->ch[i].s = s;
+         s->ch[i].ch = i;
+         s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, edge, &s->ch[i]);
++        s->ch[i].fader = timer_new_ns(QEMU_CLOCK_VIRTUAL, fade_step, &s->ch[i]);
+     }
+ }
+ 
+--- a/hw/misc/simora_esp32s3_ledc.c
++++ b/hw/misc/simora_esp32s3_ledc.c
+@@ -5,8 +5,8 @@
+  *
+  * Registers keep what is written. A channel's settings (CONF0 timer and output enable, HPOINT, DUTY) and a
+  * timer's (CONF resolution, divider, pause) take effect at their LOW_SPEED_UPDATE bit, or at
+- * CONF1.DUTY_START for the duty, as on the chip; DUTY_START also raises DUTY_CHNG_END (fades are not
+- * stepped: the target duty applies at once). Each enabled channel plays its waveform in virtual time, one
++ * CONF1.DUTY_START for the duty, as on the chip; DUTY_START with DUTY_SCALE 0 also raises DUTY_CHNG_END at
++ * once. With a DUTY_SCALE it fades: the duty moves by that much every DUTY_CYCLE periods, DUTY_NUM times, then DUTY_CHNG_END. Each enabled channel plays its waveform in virtual time, one
+  * timer step per edge, and every level change goes out to the GPIO model with its exact virtual time on the
+  * pins whose matrix output selects LEDC_LS_SIG_OUT<ch> (73 + ch). Period = divider / 256 * 2^resolution
+  * ticks of the clock LEDC_CONF.APB_CLK_SEL picks (1: APB 80 MHz, 2: RC_FAST 17.5 MHz, 3: XTAL 40 MHz); high
+@@ -48,6 +48,9 @@
+     int64_t t_ps;                  /* virtual time of the next edge */
+     int64_t rise_ps;               /* start of the current period */
+     QEMUTimer *timer;
++    QEMUTimer *fader;              /* the next step of a fade */
++    int64_t fade_ps;
++    uint32_t steps;                /* steps left */
+     struct TzEsp32s3LedcState *s;
+     int ch;
+ } TzLedcCh;
+@@ -168,6 +171,45 @@
+     qemu_set_irq(s->irq, !!(s->regs[R_INT_RAW / 4] & s->regs[R_INT_ENA / 4]));
+ }
+ 
++/* The period of the channel's timer in ps, 0 when the timer does not run. */
++static int64_t period_ps(TzLedcCh *c)
++{
++    TzEsp32s3LedcState *s = c->s;
++    uint32_t t = s->timer_conf[c->conf0 & 3];
++    static const double clk[4] = {80e6, 80e6, 17.5e6, 40e6};
++    int res = t & 0xf;
++    uint32_t div = (t >> 4) & 0x3ffff;
++    if ((t >> 22) & 1 || div == 0 || res == 0) {
++        return 0;
++    }
++    double hz = clk[s->regs[R_CONF / 4] & 3];
++    return (int64_t)(1e12 / hz * div / 256.0 * (double)(1u << res) + 0.5);
++}
++
++/* CONF1: DUTY_SCALE 9:0, DUTY_CYCLE 19:10, DUTY_NUM 29:20, DUTY_INC 30 (TRM, "LED PWM Controller", duty cycle fading). */
++static void fade_next(TzLedcCh *c, uint32_t conf1)
++{
++    c->fade_ps += period_ps(c) * MAX(1u, (conf1 >> 10) & 0x3ff);
++    timer_mod_ns(c->fader, c->fade_ps / 1000);
++}
++
++static void fade_step(void *opaque)
++{
++    TzLedcCh *c = opaque;
++    TzEsp32s3LedcState *s = c->s;
++    int n = c->ch;
++    uint32_t conf1 = s->regs[(n * 0x14 + 0x0c) / 4], step = (conf1 & 0x3ff) << 4;
++    c->duty = ((conf1 >> 30) & 1 ? c->duty + step : c->duty > step ? c->duty - step : 0) & 0x7ffff;
++    apply(c, c->conf0);
++    if (--c->steps) {
++        fade_next(c, conf1);
++        return;
++    }
++    s->regs[(n * 0x14 + 0x0c) / 4] &= ~DUTY_START;
++    s->regs[R_INT_RAW / 4] |= 1u << (4 + n);
++    update_irq(s);
++}
++
+ static uint64_t ledc_read(void *opaque, hwaddr addr, unsigned size)
+ {
+     TzEsp32s3LedcState *s = opaque;
+@@ -200,15 +242,25 @@
+             if (value & CH_UPDATE) {
+                 uint32_t old = c->conf0;
+                 c->conf0 = value;
+-                c->duty = s->regs[(n * 0x14 + 0x08) / 4];
++                if (!timer_pending(c->fader)) {
++                    c->duty = s->regs[(n * 0x14 + 0x08) / 4];
++                }
+                 apply(c, old);
+             }
+         } else if (r == 0x0c) {
+             s->regs[addr / 4] = value & ~DUTY_START;
+             if (value & DUTY_START) {
+                 c->duty = s->regs[(n * 0x14 + 0x08) / 4];
+-                s->regs[R_INT_RAW / 4] |= 1u << (4 + n);   /* DUTY_CHNG_END_LSCHn */
+                 apply(c, c->conf0);
++                c->steps = (value & 0x3ff) ? (value >> 20) & 0x3ff : 0;
++                timer_del(c->fader);
++                if (c->steps && period_ps(c)) {
++                    s->regs[addr / 4] |= DUTY_START;   /* reads 1 until the fade has ended */
++                    c->fade_ps = now_ps();
++                    fade_next(c, value);
++                } else {
++                    s->regs[R_INT_RAW / 4] |= 1u << (4 + n);   /* DUTY_CHNG_END_LSCHn */
++                }
+             }
+         } else if (r != 0x10) {
+             s->regs[addr / 4] = value;
+@@ -261,6 +313,7 @@
+         s->ch[i].s = s;
+         s->ch[i].ch = i;
+         s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, edge, &s->ch[i]);
++        s->ch[i].fader = timer_new_ns(QEMU_CLOCK_VIRTUAL, fade_step, &s->ch[i]);
+     }
+ }
+ 
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -107,12 +107,19 @@
+         r = s->dma_in_link_reg;
+         break;
+     case A_SPI_SLAVE:
+-        r = BIT(R_SPI_SLAVE_TRANS_DONE_SHIFT) | BIT(R_SPI_SLAVE_TRANS_INTEN_SHIFT);
++        r = s->slave_reg;
+         break;
+     }
+     return r;
+ }
+ 
++/* Simora: TRANS_DONE raises the unit's interrupt while TRANS_INTEN is set; ESP-IDF's queued transactions wait for it. */
++static void tz_slave(Esp32SpiState *s, uint32_t value)
++{
++    s->slave_reg = value;
++    qemu_set_irq(s->irq, FIELD_EX32(value, SPI_SLAVE, TRANS_DONE) && FIELD_EX32(value, SPI_SLAVE, TRANS_INTEN));
++}
++
+ static void esp32_spi_write(void *opaque, hwaddr addr,
+                        uint64_t value, unsigned int size)
+ {
+@@ -157,6 +164,9 @@
+     case A_SPI_PIN:
+         s->pin_reg = value;
+         break;
++    case A_SPI_SLAVE:
++        tz_slave(s, value);
++        break;
+     case A_SPI_CMD:
+         esp32_spi_do_command(s, value);
+         break;
+@@ -626,6 +636,7 @@
+         return;
+     }
+     esp32_spi_transaction(s, &t);
++    tz_slave(s, s->slave_reg | R_SPI_SLAVE_TRANS_DONE_MASK);
+ }
+ 
+ 
+@@ -639,6 +650,7 @@
+ {
+     Esp32SpiState *s = ESP32_SPI(obj);
+     s->pin_reg = 0x6;
++    tz_slave(s, R_SPI_SLAVE_TRANS_INTEN_MASK);
+     s->user1_reg = FIELD_DP32(0, SPI_USER1, ADDR_BITLEN, 23);
+     s->user1_reg = FIELD_DP32(s->user1_reg, SPI_USER1, DUMMY_CYCLELEN, 7);
+     s->user2_reg = FIELD_DP32(0, SPI_USER2, COMMAND_BITLEN, 4);
+--- a/include/hw/i2c/esp32_i2c.h
++++ b/include/hw/i2c/esp32_i2c.h
+@@ -24,6 +24,7 @@
+     Fifo8 rx_fifo;
+     Fifo8 tx_fifo;
+     bool trans_ongoing;
++    bool at_end;                                    /* Simora: stopped at an END command, the transaction goes on later */
+ 
+     uint32_t ctr_reg;
+     uint32_t timeout_reg;
+--- a/include/hw/ssi/esp32_spi.h
++++ b/include/hw/ssi/esp32_spi.h
+@@ -31,6 +31,7 @@
+     uint32_t mosi_dlen_reg;
+     uint32_t miso_dlen_reg;
+     uint32_t pin_reg;
++    uint32_t slave_reg;
+     uint32_t data_reg[ESP32_SPI_BUF_WORDS];
+ 
+     /* Simora: DMA (descriptor lists in memory) and a bridge to external device models */

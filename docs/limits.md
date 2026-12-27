@@ -7,7 +7,9 @@ result looks wrong; not at session start.
   I2C and SPI rates; crystal `hse_hz`). With them the scenario's values count, and the report's `clock.note` says where the firmware set others. Not modelled: the switch
   to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run does not follow the clock: it is that of the family.
 - QEMU: no Wi-Fi/BT radio; a firmware that has one gets a note before the run and in the hint of a failed step (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
-  ADC2 arbiter, eFuse ADC calibration of the S3 and C3 not modelled. The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
+  ADC2 arbiter not modelled. The S3's eFuse has no ADC calibration (Espressif burns one at the factory): `adc_cali_create_scheme_curve_fitting()` answers ESP_ERR_NOT_SUPPORTED
+  ("Calibration required eFuse bits not burnt"), and the codes are linear to 950, 1250, 1750 and 3100 mV. The C3's calibration reads the pin's voltage back.
+  The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - Tried without Verino: ESP-IDF on the ESP32, S3, C3, C5 and C6; Arduino on the first three, eight STM32 families and the nRF52840; STM32Cube on eight families; Zephyr
   on the nRF52840, STM32F411, G071 and i.MX RT1064 (its scenario gives `systick_hz`; clocks are followed on the STM32 alone); Rust (Embassy) once on the F411. Not tried: Arduino
   on the C5 and C6, NXP's SDK alone, mbed, libopencm3, esp-hal. An Arduino `delay()` on the nRF52840 reads a timer all the time: 1.4 s of it took 19 s here.
@@ -129,6 +131,10 @@ result looks wrong; not at session start.
   FlexPWM, FlexCAN, ADC, GPIO) work without; the root clocks are assumed, not derived from the clock tree.
 - STM32 RTC v3 (G0, G4, C0): alarm A without its date, no alarm B, time stamp or tamper. STM32C0: no USB; the Nucleo-C071RB has no morpho map on the workbench.
 - STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE); FDCAN with classic frames only (Stm32Fdcan.cs: no bit timing, errors or bus-off); no high-resolution timer, DAC, comparator or op-amp.
+- ESP32 family through ESP-IDF's drivers (docs/drivers.md, the rows that ran): transfers take no time on QEMU. LEDC fades are the simple ones of the ESP32, S3 and C3
+  (one range; the C5's and C6's gamma ranges are esp-emulator's); a fade that goes on past an update of its channel was not tried. Not tried: I2C and SPI slave modes, 10-bit
+  addresses, dual and quad SPI, a UART's DMA (UHCI), the ADC's filter and monitor. On esp-emulator a chip select that the firmware drives as a GPIO, never high before, and
+  more than 5 us before the first transfer is taken for the controller's own.
 - STM32 through ST's HAL (docs/drivers.md, the rows that ran): transfers on I2C, SPI and by DMA take no time, only a refused I2C address does (25 us, 100 us in standard
   mode); ADC sequences and continuous mode take 10 us a conversion whatever the sampling time and the clock, and have no overrun; a timer's DMA requests come at the
   update, one a period. Not there: slave modes, SMBus and PEC, SPI CRC, injected conversions, the analog watchdog, DMA bursts of a timer (DCR, DMAR), double-buffer DMA.
