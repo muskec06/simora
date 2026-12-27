@@ -7,7 +7,7 @@ board:
   engine: renode
   platform: stm32:STM32F446RE
   uart: usart2
-  systick_hz: 180000000             # Verino runs the F446 at 180 MHz
+  systick_hz: 100000000             # Verino runs the F446 at 100 MHz (the report's `clock` read it from the firmware)
 firmware: ../.pio/build/nucleo_f446re/firmware.elf
 timeout: 8s
 steps:
