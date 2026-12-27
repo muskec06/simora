@@ -48,7 +48,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01-stack-depth](steps/phase-29/01-stack-depth.md) | done | 29b89ba |
 | [02-memory-over-time](steps/phase-29/02-memory-over-time.md) | done | 1632555 |
 | [03-memory-in-the-workbench](steps/phase-29/03-memory-in-the-workbench.md) | done | 0990593 |
-| [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | done | HASH |
+| [04-sleep-at-full-speed](steps/phase-29/04-sleep-at-full-speed.md) | done | 0b98f16 |
 | [05-gate](steps/phase-29/05-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -87,7 +87,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-29/04 — done (HASH)
+### phase-29/04 — done (0b98f16)
 - QEMU patch 0029: while the RTC models sleep, `simora_cpus_sleep()` (system/cpus.c) keeps every CPU still and -icount moves on to the wake-up. Device seconds a second in
   battery_logger: ESP32-C3 0.31 → 11.8, ESP32 0.57 → 13.4 (waiting with vr::delay_ms: 6.6 and 5.2). `power_time` agrees with the old engine within 1.3 ms in 8 s.
 - checks/sleep_pace.py (light, deep, waiting, a twin that computes) runs in the full run's `page` job.
