@@ -99,7 +99,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/01c — partial (HASH)
+### phase-31/01c — partial (6bfd407)
 - Runs unchanged: ESP-IDF on the C5 and C6, Arduino on the nRF52840 (spikes/own) and, over LPUART1, on the G071 and G474 (spikes/own-stm32), Zephyr on four chips
   (spikes/own-zephyr); an Embassy app in Rust once on the F411. docs/limits.md lists what was not tried.
 - Found: an i.MX RT flash image was loaded wrong as soon as the scenario drove a pin (`name` overwritten), and its boot header was not read; the nRF52840's
