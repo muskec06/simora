@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/01c](steps/phase-31/01c-other-tools-and-chips.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/02](steps/phase-31/02-vendor-drivers.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-27-phase-30-phase-end.md
 
 ## Phases
@@ -47,7 +47,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | done | c57e22d |
 | [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
-| [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | partial |  |
+| [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
 | [02-vendor-drivers](steps/phase-31/02-vendor-drivers.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
@@ -90,13 +90,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/01c — partial (6bfd407)
+### phase-31/01c — done (6bfd407)
 - Runs unchanged: ESP-IDF on the C5 and C6, Arduino on the nRF52840 (spikes/own) and, over LPUART1, on the G071 and G474 (spikes/own-stm32), Zephyr on four chips
   (spikes/own-zephyr); an Embassy app in Rust once on the F411. docs/limits.md lists what was not tried.
 - Found: an i.MX RT flash image was loaded wrong as soon as the scenario drove a pin (`name` overwritten), and its boot header was not read; the nRF52840's
   LFCLK did not change from the RC to the crystal while it ran.
 - simora/elfsym.py `radio_note`: a firmware with Wi-Fi or Bluetooth on QEMU is told before the run and in the hint that `engine: esp-emu` runs it.
-- Left: the result on Actions. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`
+- Actions runs 52161966161, 52161978534 and 52163965073 green: 190 pairs, 39 of them without Verino. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`
 
 ### phase-31/01b — done (c57e22d)
 - engines/ClockTree.cs: an STM32 runs at the clock its firmware writes to RCC when the scenario has no `systick_hz` and `timer_hz`; crystal `board.hse_hz`; report key `clock`
