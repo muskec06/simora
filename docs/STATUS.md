@@ -49,7 +49,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
 | [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
-| [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | HASH |
+| [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/02b — done (HASH)
+### phase-31/02b — done (3ea9154)
 - docs/drivers.md has a second table: ESP-IDF 6.1.1's `i2c_master`, `spi_master`, `uart`, `esp_adc` and `ledc` on the ESP32, S3, C3 (QEMU), C5 and C6 (esp-emulator), waiting, by
   interrupt and by DMA. App spikes/own-idf/src/main.c, scenarios and twins from its gen.py; `python3 checks/vendor_drivers.py own-idf` makes that table alone.
 - Mended: QEMU patch 0031 (LEDC fades and their end, the ESP32's SPI interrupt, I2C's BUS_BUSY at END); espemu.py judges once, at the first transfer, who drives a chip select.
