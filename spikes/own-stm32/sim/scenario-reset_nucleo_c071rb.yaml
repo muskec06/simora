@@ -1,0 +1,19 @@
+# Phase 31/01b: an app without Verino, the clock of the reset, no set-up. Time, two timers and a software reset. Build first: pio run -e reset_nucleo_c071rb
+board:
+  name: own-reset-nucleo-c071rb
+  engine: renode
+  platform: stm32:STM32C071RB
+  uart: usart2
+firmware: ../.pio/build/reset_nucleo_c071rb/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}
+  - expect: {pwm: {pin: PA6, hz: [990, 1010]}, within: 100ms}
+  - expect: {pwm: {pin: PA8, hz: [1980, 2020]}, within: 100ms}
+  - expect: {uart: 'TICK 3\b', within: 600ms}
+  - expect: {uart: 'START 2 LEFT 0', within: 100ms, new: false}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}

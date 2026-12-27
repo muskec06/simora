@@ -1,0 +1,13 @@
+# Phase 31/01b: an app without Verino, the Arduino core's own set-up. Time, two timers and a software reset. Build first: pio run -e arduino_nucleo_f767zi
+board:
+  name: own-arduino-nucleo-f767zi
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+firmware: ../.pio/build/arduino_nucleo_f767zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}

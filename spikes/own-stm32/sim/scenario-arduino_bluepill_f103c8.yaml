@@ -1,0 +1,14 @@
+# Phase 31/01b: an app without Verino, the Arduino core's own set-up. Time, two timers and a software reset. Build first: pio run -e arduino_bluepill_f103c8
+board:
+  name: own-arduino-bluepill-f103c8
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  hse_hz: 8000000
+firmware: ../.pio/build/arduino_bluepill_f103c8/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}

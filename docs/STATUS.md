@@ -54,8 +54,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | partial |  |
-| [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | pending |  |
+| [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | done | HASH |
+| [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | partial |  |
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | pending |  |
 | [02-vendor-drivers](steps/phase-31/02-vendor-drivers.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
@@ -99,22 +99,19 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/01a — partial (e3896c6)
-- QEMU patch 0030: QIO, QOUT and DOUT flash (quad-enable bit, dummy bytes), the S3's and C3's PLL_FREQ_SEL; docs/upstream/espressif-qemu-qio-flash.md. spikes/own:
-  ESP-IDF and Arduino without Verino on the ESP32, S3 and C3.
-- Left: the flash scenarios of the other spikes and of Verino on the patched engine; CI.
-- Run: `bash scripts/scenarios.sh own`
+### phase-31/01b — partial (HASH)
+- engines/ClockTree.cs: an STM32 runs at the clock its firmware writes to RCC when the scenario has no `systick_hz` and `timer_hz`; crystal `board.hse_hz`; report key `clock`
+  with a `note` where the scenario says otherwise. spikes/own-stm32 (gen.py writes it): STM32Cube on eight families, with and without a clock set-up, Arduino on six.
+- Found: a second write hook on a Renode unit replaces the first (reset flags could not be cleared on strict boards); F1 timers had no default pins without AFIO.
+- Left: the full set of STM32 scenarios on Actions, with no `note` that is wrong. Next step will use: `Renode.stm32_clock()`.
+- Run: `bash scripts/scenarios.sh own-stm32`
 
-### phase-30/04 — partial (9cc6520)
-- Full Actions run 52138673773 on 7be8ff1 started; Verino 1fcb1b1 with it (ADC driver only where used, `vr::millis64/micros64`, `vr::Partition`). Phase 31 planned from a
-  trial of five projects without Verino (step 01 has the results). spikes/long-run asks the 64-bit clocks for one turn.
-- Left: the run's result, generated documents if they changed, phase report, docs/history/phase-30.md complete, STATUS table of phase 30 moved there.
+### phase-31/01a — done (HASH)
+- QEMU patch 0030: QIO, QOUT and DOUT flash, the S3's and C3's PLL_FREQ_SEL; docs/upstream/espressif-qemu-qio-flash.md. spikes/own: ESP-IDF and Arduino without
+  Verino on the ESP32, S3 and C3. Run: `bash scripts/scenarios.sh own`
 
-### phase-30/03 — done (37e93e0)
-- simora/livecoverage.py (`LiveCoverage`): message `coverage` once a device second; marks beside the editor's lines, "Never ran: …" under the build; assistant's and MCP's action
-  `coverage` (functions and lines with their text); task `pump-never-tried`; page cases `cover_c3`, `cover_f411` with twins.
-- The build base has -g for the app's files; a kept firmware keeps the app's objects; include/simora-exact (button "Make the lines exact") gives -O0, never by default: it is not the app that ships.
-- Cost: none measurable alone on the machine (BlackPill 1.00 of real time with and without, engine 54 to 69 % CPU; C3 14 %; the gateway example equal too).
-- Found: after hibernate and wake Renode's hooks were dead and code that ran was called "never ran"; mended, in scenario-blackpill of spikes/coverage.
-- Run: `python3 checks/web_page.py --chrome <chrome> cover_c3 cover_f411`
-- Open: the first build of each board after this change compiles the framework again (platformio.ini changed).
+### phase-30/04 — partial (HASH)
+- Full Actions run 52138673773 on 7be8ff1: 4 pairs of 880 failed, each explained and the same on every run here with the same builds: timer/esp32s3 and sleep/esp32c6 (apps
+  start 60 ms earlier since the ADC driver left them; Verino d5ff167), heap/esp32c3 (heap.py missed the loss: `lasting`), net-esp32 server heap (TIME_WAIT on a slow computer).
+- A FAIL line of the CI job now says the step and the numbers it saw.
+- Left: a full run on this commit, then phase report, docs/history/phase-30.md, main.

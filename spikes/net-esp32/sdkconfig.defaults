@@ -1,3 +1,6 @@
 CONFIG_ETH_USE_OPENETH=y
 CONFIG_ETH_USE_ESP32_EMAC=n
 CONFIG_ETH_USE_SPI_ETHERNET=n
+# A connection that the server closes first stays in memory for twice this time (TCP's TIME_WAIT). With lwIP's 60 s the heap check took such connections for a
+# loss: on a slow computer the server is first more often, about 200 bytes a request for two minutes (2026-12-27)
+CONFIG_LWIP_TCP_MSL=1000

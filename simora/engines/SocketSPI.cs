@@ -126,6 +126,12 @@ namespace Antmicro.Renode.Peripherals.SPI
                 return value == 0x0A000000 ? 16000000 : value == 0x14000000 ? 32000000 : value * 16000000 >> 32;
             }
             var pre = (ulong)machine.SystemBus.ReadDoubleWord(preAt);
+            var coreHz = this.coreHz;
+            if(coreHz == 0)                              // the clock the firmware set (ClockTree.cs, by reflection)
+            {
+                machine.TryGetByName("sysbus.clockTree", out IPeripheral tree);
+                coreHz = (ulong)tree.GetType().GetProperty(rate == "stm32h7" ? "Sysclk" : "Hclk").GetValue(tree);
+            }
             var divide = (int)((value >> rateShift) & 7) + 1;
             if(rate == "stm32h7")
             {

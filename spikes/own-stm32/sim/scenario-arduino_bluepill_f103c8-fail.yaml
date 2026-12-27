@@ -1,0 +1,14 @@
+# Failing twin of scenario-arduino_bluepill_f103c8.yaml: the clock is not what the firmware believes, must fail at step 2.
+board:
+  name: own-arduino-bluepill-f103c8
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  hse_hz: 4000000   # the firmware counts on 8 MHz
+firmware: ../.pio/build/arduino_bluepill_f103c8/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}

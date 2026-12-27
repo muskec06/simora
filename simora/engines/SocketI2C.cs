@@ -109,11 +109,18 @@ namespace Antmicro.Renode.Peripherals.I2C
             else
             {
                 var apb = preAt == 0 ? 0 : (int)(machine.SystemBus.ReadDoubleWord(preAt) >> preShift & 7);
-                double clock = coreHz >> (apb >= 4 ? apb - 3 : 0);
+                double clock = coreHz == 0 ? TreeClock(preShift) : coreHz >> (apb >= 4 ? apb - 3 : 0);
                 double ticks = ((value >> 28) + 1) * ((value & 0xFF) + (value >> 8 & 0xFF) + 2) + 4;
                 result = (ulong)(1 / (ticks / clock + 100e-9));
             }
             return " " + result.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // Rate with hz 0: the clock of I2C unit n as the firmware set it (ClockTree.cs, by reflection).
+        private ulong TreeClock(int n)
+        {
+            machine.TryGetByName("sysbus.clockTree", out IPeripheral tree);
+            return (ulong)tree.GetType().GetMethod("I2c").Invoke(tree, new object[] { n });
         }
 
         // Called by Simora's STM32 I2C controller (Stm32I2c.cs, through reflection: each included .cs is its own

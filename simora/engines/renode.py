@@ -36,6 +36,7 @@ NRF_COUNT = Path(__file__).with_name("NrfCount.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
 CLOCK_GATE = Path(__file__).resolve().parent / "ClockGate.cs"
+CLOCK_TREE = Path(__file__).resolve().parent / "ClockTree.cs"
 FLASH_KEEP = Path(__file__).resolve().parent / "FlashKeep.cs"
 UART_PINS = Path(__file__).resolve().parent / "UartPins.cs"
 CHIP_SETUP = Path(__file__).resolve().parent / "ChipSetup.cs"
@@ -329,7 +330,7 @@ class Renode:
             platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
         from .. import imxrtgen
-        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, cpu_mips, family_of, generate, spi_mode_bits, i2c_rate, spi_rate
+        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, clock_tree, cpu_mips, crystal_hz, family_of, generate, spi_mode_bits, i2c_rate, spi_rate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
         chip = str(platform)[6:] if generated else HAND_CHIPS.get(name)   # whose setup is checked on strict boards
@@ -390,6 +391,7 @@ class Renode:
             if board.get("lenient"):   # units work without their pins (NrfSerial.cs, NrfUart.cs)
                 for unit in ("i2c0", "i2c1", "serial2", "serial3", "uart0", "uart1"):
                     self.cmd(f"sysbus.{unit} Strict false")
+        follow = bool(chip) and not (board.get("systick_hz") or board.get("timer_hz"))   # the clocks the firmware sets (ClockTree.cs)
         self.imxrt = "imxrt" in name
         if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5
             repl = "".join(f"\ngpio{i}:\n    LowIRQ -> nvic@{80 + 2 * (i - 1)}\n    HighIRQ -> nvic@{81 + 2 * (i - 1)}\n" for i in range(1, 6))
@@ -434,6 +436,13 @@ class Renode:
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-pit.repl'}")
         if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
+            self._watching = ["iwdg Attach"]
+        if chip:
+            self._include(CLOCK_TREE)
+            self.cmd(f'machine LoadPlatformDescriptionFromString "clockTree: Miscellaneous.SimoraClockTree @ sysbus 0xDFF60000 {{ family: \\"{family}\\" }}"')
+            self.cmd(f'sysbus.clockTree Attach {int(board.get("hse_hz") or crystal_hz(chip))} {str(follow).lower()} "{clock_tree(chip, text)}"')
+            self._watching += ["clockTree Watch"]
+            self._clock = {k: board.get(k) for k in ("systick_hz", "timer_hz", "timer_hz_apb2", "hse_hz")}
         if name in SYSCFG_AT and not generated:   # EXTI through SYSCFG (all ports, not only A)
             ports = sorted(set(re.findall(r"gpioPort([A-K])\b", self.cmd("peripherals"))))
             repl = STM32F4_SYSCFG.read_text().replace("0x40013800", SYSCFG_AT[name])
@@ -510,7 +519,7 @@ class Renode:
             if mode and not board.get("lenient"):
                 self.cmd(f"sysbus.{bus}.tz{bus} {'ModeWritten' if self.imxrt else 'Mode'} " + " ".join(f"{v:#x}" for v in mode))
                 hz = board.get("systick_hz") or (64_000_000 if family == "g0" else None)
-                rate = ("nrf52", mode[0] - 0x554 + 0x524, 0, 0, 0) if nrf else spi_rate(chip, bus) if chip and hz else None
+                rate = ("nrf52", mode[0] - 0x554 + 0x524, 0, 0, 0) if nrf else spi_rate(chip, bus) if chip and (hz or follow) else None
                 if rate:
                     self.cmd(f'sysbus.{bus}.tz{bus} Rate "{rate[0]}" {int(hz or 0)} {rate[1]:#x} {rate[2]} {rate[3]:#x} {rate[4]}')
         # Renode's STM32F1_I2C serves a multi-byte read from one slave Read: the bridge reads ahead. Simora's
@@ -529,7 +538,7 @@ class Renode:
             needs(p["bus"], f"sysbus.{p['bus']}.tzp_{p['name']}")
             hz = board.get("systick_hz") or (64_000_000 if family == "g0" else None)
             rate = ("nrf52", 0, {"i2c0": 0x40003524, "i2c1": 0x40004524}.get(p["bus"], 0), 0, 0) if nrf else \
-                i2c_rate(chip, p["bus"], hz, board.get("timer_hz")) if chip and hz else None
+                i2c_rate(chip, p["bus"], 0 if follow else hz, board.get("timer_hz")) if chip and (hz or follow) else None
             if rate and rate[2]:
                 self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Rate "{rate[0]}" {rate[1]} {rate[2]:#x} {rate[3]:#x} {rate[4]}')
         firmware, vectors = flash_image(firmware, out) if "imxrt" in name else (firmware, None)
@@ -550,7 +559,12 @@ class Renode:
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
         after = "; sysbus.clock Restore" if nrf else f"; cpu VectorTableOffset {vectors:#x}" if vectors is not None else ""   # pin levels from outside: NrfPower.cs
-        self.cmd(f'macro reset "sysbus LoadELF @{firmware}{after}; log \'{RESET_MARK}\' 3"')   # the mark: resets()
+        if generated and family == "f1":   # Renode connects the timers' default pins only at a write of AFIO_MAPR; the chip has them from the reset
+            remap = "sysbus WriteDoubleWord 0xDFFC0004 0"
+            self.cmd(remap)
+            after += f"; {remap}"
+        self._reset = f'macro reset "sysbus LoadELF @{firmware}{after}; log \'{RESET_MARK}\' 3"'   # the mark: resets()
+        self.cmd(self._reset)
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
         if self.gdb_port:   # Renode's own GDB server; run_for then runs the emulation free (_follow)
             self.cmd(f"machine StartGdbServer {self.gdb_port} false")
@@ -619,6 +633,7 @@ class Renode:
         self.cmd(f'machine LoadPlatformDescriptionFromString "clockGate: Miscellaneous.SimoraClockGate @ sysbus 0xDFFB0000 '
                  f'{{ units: \\"{clock_gates(chip, platform)}\\" }}"')
         self.cmd("sysbus.clockGate Attach")
+        self._watching += ["clockGate Watch"]
         if re.search(r"(?m)^adc1: ", platform):
             self.cmd(f'sysbus.adc1 AnalogPins "{analog_pins(chip, lambda pin: adc_channel(pin, self.family))}"')
         for i, uart in enumerate(uarts):
@@ -1000,6 +1015,11 @@ class Renode:
         run, light, deep = int(m[1]) / (self.mips * 1e6), int(m[2]) / 1e6, int(m[3]) / 1e6
         return {"idle": max(0.0, self.now - run - light - deep), "light": light, "deep": deep}
 
+    def stm32_clock(self) -> dict | None:
+        """The clocks an STM32's firmware set, those held longest (ClockTree.cs), and what the scenario says otherwise."""
+        m = re.search(r"(?m)^(\d+) (\d+) (\d+) ([01]) (\d+)\s*$", self.cmd("sysbus.clockTree Report")) if getattr(self, "_clock", None) else None
+        return clock_report(*map(int, m.groups()), self._clock) if m else None
+
     def _watch_functions(self, addresses):
         at = [f"{a:x}" for a in sorted(addresses)]
         for i in range(0, len(at), 100):
@@ -1198,7 +1218,12 @@ class Renode:
         if not getattr(self, "gdb_port", 0) and os.environ.get("SIMORA_ADVANCE_IMMEDIATELY", "1") != "0":   # as in __init__
             self.cmd("emulation SetAdvanceImmediately true")
         self.cmd('mach set "simora"')
-        if getattr(self, "_functions", None):   # hooks are not in the snapshot, what ran is
+        self.cmd(self._reset)   # macros and hooks are not in the snapshot
+        # The monitor runs the macro for machines it saw being made, not for a loaded one
+        self.cmd('python "monitor.Machine.MachineReset += lambda m: monitor.Parse(\'runMacro $reset\')"')
+        for model in getattr(self, "_watching", []):
+            self.cmd(f"sysbus.{model}")
+        if getattr(self, "_functions", None):   # what ran is in the snapshot
             self._watch_functions(self._functions.addresses - self.code_run())
         self.cmd(f"sysbus.{self._pinned.get(self.uart_name, self.uart_name)} CreateFileBackend @{uart_path} true")
         if getattr(self, "_can_attach", None):   # CanBridge.cs keeps its socket out of the snapshot
@@ -1225,6 +1250,20 @@ class Renode:
 
 
 VREFINT_V = 1.21   # the model's VREFINT (Stm32F4Adc.cs)
+
+
+def clock_report(core: int, apb1: int, apb2: int, crystal: int, crystal_hz: int, told: dict) -> dict:
+    """The report's `clock`: what the firmware set, and `note` where the scenario or a guess stands against it."""
+    out = {"core_hz": core, "timer_hz": apb1, "timer_hz_apb2": apb2, **({"crystal_hz": crystal_hz} if crystal else {})}
+    says = {"systick_hz": (told.get("systick_hz"), core), "timer_hz": (told.get("timer_hz"), apb1),
+            "timer_hz_apb2": (told.get("timer_hz_apb2") or told.get("timer_hz"), apb2)}
+    wrong = [f"{k} {hz / 1e6:g} MHz, the firmware set {is_ / 1e6:g} MHz" for k, (hz, is_) in says.items() if hz and abs(hz - is_) > 0.01 * is_]
+    guess = f"the crystal is taken as {crystal_hz / 1e6:g} MHz (board.hse_hz)" if crystal and not told.get("hse_hz") else ""
+    if wrong:
+        out["note"] = "; ".join(["the scenario says " + ", ".join(wrong), *([guess] if guess else [])])
+    elif guess and not told.get("systick_hz"):
+        out["note"] = guess
+    return out
 
 
 def uart_clock(text: str, board: dict) -> str:

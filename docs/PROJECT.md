@@ -13,8 +13,8 @@ terminal and CI; AI coding agents use it through the same CLI or an MCP server.
 
 It grew out of phase C of Verino (the `sim` verification level). Verino is its first and best-supported
 user, but Simora does not depend on Verino: firmware of ESP-IDF, STM32Cube
-and Arduino runs without it (spikes/own: small apps on the ESP32, S3 and C3; on an
-STM32 the scenario must name the clock the firmware sets, `systick_hz`, or time is wrong, until phase 31/01b). Zephyr and Rust are meant to work and have not been tried.
+and Arduino runs without it (spikes/own, spikes/own-stm32: small apps
+on the ESP32, S3 and C3 and on eight STM32 families; an STM32 runs at the clock its firmware sets). Zephyr and Rust are meant to work and have not been tried.
 
 ### Goals
 

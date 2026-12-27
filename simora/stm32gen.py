@@ -405,6 +405,27 @@ def spi_mode_bits(chip: str, bus: str) -> tuple | None:
     return (p["address"] + 0x0C, 1 << 25, 1 << 24) if d["family"] == "STM32H7" else (p["address"], 2, 1)
 
 
+# The crystal or clock input of the boards these chips sit on: BlackPill 25 MHz, Nucleo-G474RE 24 MHz (X3), else 8 MHz (the ST-LINK's MCO, Blue Pill).
+CRYSTALS = {"STM32F401CC": 25_000_000, "STM32F401CE": 25_000_000, "STM32F411CE": 25_000_000, "STM32G474RE": 24_000_000}
+
+
+def crystal_hz(chip: str) -> int:
+    return CRYSTALS.get(chip.upper(), 8_000_000)
+
+
+def clock_tree(chip: str, platform: str) -> str:
+    """The timers and UARTs of a platform text with their APB, for ClockTree.cs: "timer1:2 timer2:1 usart2:1 adc1:1". APB2 begins at
+    0x40010000 (H7: the same), the G0 and C0 have one APB."""
+    names = set(re.findall(r"(?m)^(\w+): ", platform))
+    one = FAMILIES.get(load(chip)["family"]) in ("g0", "c0")
+    out = ["adc1:1"] if "adc1" in names else []
+    for p in load(chip)["peripherals"]:
+        unit = f"timer{p['name'][3:]}" if p.get("kind") == "timer" else p["name"].lower() if p.get("kind") == "usart" else ""
+        if unit in names and unit[:2] != "lp":
+            out.append(f"{unit}:{1 if one or not 0x40010000 <= p['address'] < 0x40020000 else 2}")
+    return " ".join(out)
+
+
 def i2c_rate(chip: str, bus: str, hclk: int, timer_hz=None) -> tuple | None:
     """What SocketI2C.cs `Rate` needs for an I2C unit's clock rate: (kind, clock in Hz, register, RCC register, shift of the APB1
     prescaler). The units run from APB1 (their reset choice); the H7's APB clock is half of the scenario's timer_hz."""
@@ -416,6 +437,8 @@ def i2c_rate(chip: str, bus: str, hclk: int, timer_hz=None) -> tuple | None:
     at = unit[bus.upper()]
     if fam in ("f1", "f4"):
         return "v1", 0, at + 4, 0, 0
+    if not hclk:   # ClockTree.cs knows the unit's clock: 0 Hz and the unit's number
+        return "v2", 0, at + 0x10, 0, int(bus[-1])
     if fam == "h7":
         return ("v2", int(timer_hz) // 2, at + 0x10, 0, 0) if timer_hz else None
     return "v2", int(hclk), at + 0x10, unit["RCC"] + 8, {"f7": 10, "l4": 8, "g4": 8, "g0": 12, "c0": 12}[fam]

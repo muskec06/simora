@@ -114,9 +114,17 @@ def main(names) -> int:
             for which, r in (("scenario", good), ("twin", bad)):
                 if r["result"] == "error":   # one line, Simora's own words: scenarios.sh and the CI job show it
                     print(f"error {label}: {which}: {' '.join(str(r.get('error')).split())[:300]}")
+            if note := good.get("clock", {}).get("note"):   # the scenario's clock is not the one the firmware set
+                print(f"note {label}: {note}")
             if good["result"] == "fail" and "sim" in scen.parts and ROOT in scen.parents:   # Simora's own scenario: what the step saw (Verino's stay out of public logs)
-                st = next(s for s in good["steps"] if s["result"] == "fail")
-                print(f"error {label}: step {st['n']} {st['step']}: {' '.join(str(st.get('hint') or st.get('seen')).split())[:300]}")
+                st = next((s for s in good["steps"] if s["result"] == "fail"), None)
+                print(f"error {label}: every step passed; " + "; ".join(str(v) for k, v in good.items() if k.endswith("_wrong"))[:300] if st is None else
+                      f"error {label}: step {st['n']} {st['step']}: {' '.join(str(st.get('hint') or st.get('seen')).split())[:300]}")
+            elif good["result"] == "fail":   # Verino's: the step's number and the numbers it saw, no text
+                st = next((s for s in good["steps"] if s["result"] == "fail"), {})
+                seen = str(st.get("seen") or st.get("hint") or "")
+                print(f"error {label}: step {st.get('n')}, numbers seen: {' '.join(re.findall(r'-?[0-9]+[.]?[0-9]*', seen)[:12]) or 'none'}; "
+                      f"at {good.get('time_virtual_s')} s of the device, {good.get('time_wall_s')} s of the computer")
             if not ok:
                 failures.append(label)
         if slim:   # the example is done: keep each ESP-IDF build's flash images and ELF, drop the rest

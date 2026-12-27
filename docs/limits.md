@@ -3,8 +3,9 @@
 What the engines and the workbench do not do; per device model see `docs/models.md` ("not modelled"). Read when a
 result looks wrong; not at session start.
 
-- STM32 firmware that is not Verino's: Renode's SysTick, timers and UARTs count at `systick_hz` of the scenario (72 MHz without it on most platforms), not at the
-  clock the firmware sets. An app that runs its F411 at 16 MHz keeps time only with `systick_hz: 16000000`; nothing warns yet (phase 31/01b).
+- An STM32's clocks follow the RCC registers the firmware writes when the scenario gives no `systick_hz` and no `timer_hz` (engines/ClockTree.cs: SysTick, timers, USARTs,
+  I2C and SPI rates; crystal `hse_hz`). With them the scenario's values count, and the report's `clock.note` says where the firmware set others. Not modelled: the switch
+  to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run does not follow the clock: it is that of the family.
 - QEMU: no Wi-Fi/BT radio (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
   ADC2 arbiter, eFuse ADC calibration of the S3 and C3 not modelled. The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.

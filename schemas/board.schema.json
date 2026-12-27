@@ -158,6 +158,12 @@
       "minimum": 1,
       "description": "STM32: the clock of the UARTs, from which the baud rate is computed (default: systick_hz)"
     },
+    "hse_hz": {
+      "type": "integer",
+      "minimum": 1000000,
+      "maximum": 50000000,
+      "description": "STM32 boards: the crystal or clock input (HSE). Without systick_hz and timer_hz the chip runs at the clocks its firmware sets in the RCC, from this one where it selects the HSE (default: the usual board of the chip, 8 MHz, BlackPill 25 MHz, Nucleo-G474RE 24 MHz)"
+    },
     "timer_hz_apb2": {
       "type": "integer",
       "minimum": 1000,

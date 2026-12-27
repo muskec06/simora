@@ -47,13 +47,31 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 var offset = long.Parse(t[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
                 gates.Add(new Gate { Offset = offset, Mask = 1u << int.Parse(t[1], CultureInfo.InvariantCulture), Unit = peripheral });
             }
-            machine.TryGetByName("sysbus.rcc", out IBusPeripheral rcc);
-            machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rcc, (v, off) => { Written(off, v, 0xFFFFFFFF); return v; });
-            machine.SystemBus.SetHookBeforePeripheralWrite<ushort>(rcc, (v, off) =>
-                { Written(off & ~3L, (uint)v << (int)(8 * (off & 3)), 0xFFFFu << (int)(8 * (off & 3))); return v; });
-            machine.SystemBus.SetHookBeforePeripheralWrite<byte>(rcc, (v, off) =>
-                { Written(off & ~3L, (uint)v << (int)(8 * (off & 3)), 0xFFu << (int)(8 * (off & 3))); return v; });
+            Watch();
             Reset();
+        }
+
+        // After Attach, and again after a snapshot was loaded: hooks are not in it.
+        public void Watch()
+        {
+            machine.TryGetByName("sysbus.rcc", out IBusPeripheral rcc);
+            // Renode keeps one write hook per unit, the last one set: the models that watched the RCC before hear of a write from here.
+            var others = new[] { "iwdg", "clockTree" }
+                .Select(n => machine.TryGetByName("sysbus." + n, out IPeripheral p) ? p : null).Where(p => p != null)
+                .Select(p => (Action<long, uint, uint>)Delegate.CreateDelegate(typeof(Action<long, uint, uint>), p, "RccWrite")).ToArray();
+            Action<long, uint, uint> written = (off, v, lanes) =>
+            {
+                RccWrite(off, v, lanes);
+                foreach(var other in others)
+                {
+                    other(off, v, lanes);
+                }
+            };
+            machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rcc, (v, off) => { written(off, v, 0xFFFFFFFF); return v; });
+            machine.SystemBus.SetHookBeforePeripheralWrite<ushort>(rcc, (v, off) =>
+                { written(off & ~3L, (uint)v << (int)(8 * (off & 3)), 0xFFFFu << (int)(8 * (off & 3))); return v; });
+            machine.SystemBus.SetHookBeforePeripheralWrite<byte>(rcc, (v, off) =>
+                { written(off & ~3L, (uint)v << (int)(8 * (off & 3)), 0xFFu << (int)(8 * (off & 3))); return v; });
         }
 
         public void Reset()
@@ -64,7 +82,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private void Written(long offset, uint value, uint lanes)
+        public void RccWrite(long offset, uint value, uint lanes)
         {
             foreach(var g in gates.Where(g => g.Offset == offset && (g.Mask & lanes) != 0))
             {

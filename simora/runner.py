@@ -512,6 +512,8 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
             judge_flash(r, want, r.fill.life(r.vt), report)
         if pt := r.power.summary(r.engine, r.vt):
             report["power_time"] = pt
+        if clock := getattr(r.engine, "stm32_clock", lambda: None)():
+            report["clock"] = clock
         if (want := r.sc.get("power_time")) and (why := judge_power(want, pt, r.vt)):
             report.update(result="fail", power_wrong=why)
         if stacks := r.stacks():

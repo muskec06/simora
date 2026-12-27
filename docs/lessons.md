@@ -1033,4 +1033,16 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   shows it. m25p80 counts dummy clocks in bytes; Espressif's controllers send 8 clocks as one byte. In DIO and QIO on the ESP32 the address phase has 28 bits and holds the mode bits.
 - An S3 app that asks for its clock at 240 MHz (Arduino's `setCpuFrequencyMhz`) called abort(): Espressif's names for PLL_FREQ_SEL were the wrong way round.
 - A simulator tried only with one library's firmware is a simulator of that library: `systick_hz` was right for Verino and 4.5 times wrong for a plain STM32Cube app.
+- Renode keeps one SetHookBeforePeripheralWrite per unit: a second one silently replaces the first. ClockGate.cs had put out the watchdog model's hook on RCC, so clearing
+  the reset flags did nothing on strict STM32 boards. The last model to attach calls the others now (`RccWrite`).
+- A loaded Renode snapshot has no hooks and no macros, and the monitor does not run `reset` for a loaded machine: a software reset in a woken live session started from an
+  empty vector table. renode.py `wake` puts all three back; spikes/own-stm32 cube_nucleo_l476rg hibernates before its reset.
+- Renode's F1 AFIO connects the timers' default pins only at a write of MAPR; an app that never touches AFIO had no PWM on them.
+- ST's HAL files take a crystal of 25 MHz for the F4, F7 and H7 unless told; a Nucleo has 8. With the clocks computed from RCC such an app is wrong here too, as on the board.
+- PlatformIO empties the whole build directory when platformio.ini changes.
 - spikes/ ignores `CMakeLists.txt` and `sdkconfig.*` (PlatformIO writes them). One a project needs has another name or an exception in .gitignore.
+
+## A full run after a driver left the apps (2026-12-27, 30/04)
+- "Failed once, passes here" was four times something real: the builds here were older than the library. Build with the same commit before calling a failure chance.
+- An app that starts 60 ms earlier moves every value read in whole milliseconds and every sampling phase. A scenario's range should come from what may vary, not from the last value.
+- The heap check took low points only; one sample between two buffers hid a loss. A TCP server that closes first keeps each connection for 2 x LWIP_TCP_MSL (120 s).

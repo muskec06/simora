@@ -1,0 +1,14 @@
+# Phase 31/01b: an app without Verino, the Arduino core's own set-up. Time, two timers and a software reset. Build first: pio run -e arduino_blackpill_f411ce
+board:
+  name: own-arduino-blackpill-f411ce
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+firmware: ../.pio/build/arduino_blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}

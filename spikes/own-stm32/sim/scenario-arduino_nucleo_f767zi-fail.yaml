@@ -1,0 +1,15 @@
+# Failing twin of scenario-arduino_nucleo_f767zi.yaml: the clock is not what the firmware believes, must fail at step 2.
+board:
+  name: own-arduino-nucleo-f767zi
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+  systick_hz: 2000000   # not what the firmware set
+  timer_hz: 2000000
+firmware: ../.pio/build/arduino_nucleo_f767zi/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}

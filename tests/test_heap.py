@@ -78,3 +78,22 @@ def test_a_power_cut_begins_again(tmp_path):
     h.seen = [(3.0, 500)]
     h.sample(object(), 7.0, t0=6.0)
     assert h.seen == [] and h.next == 8.0
+
+
+# spikes/heap, esp32c3_leak on 2026-12-27: ten requests a second with two buffers each, every fifth keeps 100 bytes, 1000 bytes stay from request 60. The samples at
+# 3.8 and 10.4 s fell between two requests, so the low points alone do not rise from part to part.
+LEAK = [12352, 12284, 12404, 12584, 12424, 12652, 12180, 12672, 12784, 12724, 12804, 13032, 12972, 13084, 12984, 13104, 14360, 13808, 14380, 14212, 14432,
+        14512, 14452, 14680, 14512, 14700, 14812, 14752, 14408, 15060, 14900]
+
+
+def _reported(used):
+    h = Heap.__new__(Heap)
+    h.seen = [(2.0 + 0.3 * i, u) for i, u in enumerate(used)]
+    return h.report()["lost_per_hour"]
+
+
+def test_a_sample_between_two_buffers_does_not_hide_a_loss():
+    true = 100 / 0.5 * 3600   # 100 bytes each half second
+    assert 0.7 * true < _reported(LEAK) < 1.3 * true
+    kept = [u - 100 * int((0.3 * i + 2.0) / 0.5) for i, u in enumerate(LEAK)]   # the same requests, all given back but the 1000 bytes
+    assert _reported(kept) == 0

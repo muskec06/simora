@@ -1,0 +1,21 @@
+# Failing twin of scenario-reset_nucleo_g474re.yaml: the clock is not what the firmware believes, must fail at step 2.
+board:
+  name: own-reset-nucleo-g474re
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 2000000   # not what the firmware set
+  timer_hz: 2000000
+firmware: ../.pio/build/reset_nucleo_g474re/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}
+  - expect: {pwm: {pin: PA6, hz: [990, 1010]}, within: 100ms}
+  - expect: {pwm: {pin: PA8, hz: [1980, 2020]}, within: 100ms}
+  - expect: {uart: 'TICK 3\b', within: 600ms}
+  - expect: {uart: 'START 2 LEFT 0', within: 100ms, new: false}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}

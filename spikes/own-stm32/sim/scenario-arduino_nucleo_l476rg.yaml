@@ -1,0 +1,13 @@
+# Phase 31/01b: an app without Verino, the Arduino core's own set-up. Time, two timers and a software reset. Build first: pio run -e arduino_nucleo_l476rg
+board:
+  name: own-arduino-nucleo-l476rg
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+firmware: ../.pio/build/arduino_nucleo_l476rg/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}

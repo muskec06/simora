@@ -6,7 +6,7 @@
 Another allocator (the large newlib, FreeRTOS' heap_1 to heap_5) is not known: no report.
 
 One value says nothing, buffers come and go. The time after the start is cut into PARTS equal parts; memory is lost when the low point of each part is above the
-one before it. A buffer that is taken once and kept lifts one part only. What is lost less than once a part is not seen: run longer.
+one before it (`lasting` has the exception). A buffer that is taken once and kept lifts one part only. What is lost less than once a part is not seen: run longer.
 """
 import struct
 from pathlib import Path
@@ -100,11 +100,22 @@ class Heap:
             parts[min(PARTS - 1, int((at - first) / each))].append(used)
         if min(map(len, parts)) < LEAST:
             return None
-        low = [sorted(p)[len(p) // 10] for p in parts]
-        rises = [b - a for a, b in zip(low, low[1:])]
-        usual = median(rises)
-        rate = sum(r if r <= 1.5 * usual else usual for r in rises) / (each * len(rises)) if min(rises) > 0 else 0.0   # a large rise: a buffer that is kept, once
+        rises, usual = lasting([sorted(p) for p in parts])
+        rate = sum(r if r <= 1.5 * usual else usual for r in rises) / (each * len(rises)) if rises else 0.0   # a large rise: a buffer that is kept, once
         return {"in_use": self.seen[-1][1], "most": max(u for _, u in self.seen), "lost_per_hour": round(rate * 3600), "over_s": round(last - first, 2)}
+
+
+def lasting(parts: list) -> tuple:
+    """(what each part, a sorted list of samples, has more than the one before, the usual step), or ([], 0) where nothing stays. The low points tell the
+    smallest loss, but a sample taken by chance between two buffers spoils them: then the medians must all rise, and the low points by more than the
+    buffers that come and go, with the largest step (a buffer that is kept, once) left out."""
+    def steps(line):
+        return [b - a for a, b in zip(line, line[1:])]
+    low, mid = steps([p[len(p) // 10] for p in parts]), steps([p[len(p) // 2] for p in parts])
+    if min(low) > 0:
+        return low, median(low)
+    swing = median(p[-1 - len(p) // 10] - p[len(p) // 10] for p in parts)
+    return (mid, median(mid)) if min(mid) > 0 and sum(low) - max(low) > swing else ([], 0)
 
 
 def judge(want: dict, got: dict | None) -> str:

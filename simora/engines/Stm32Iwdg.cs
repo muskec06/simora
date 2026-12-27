@@ -52,25 +52,13 @@ namespace Antmicro.Renode.Peripherals.Timers
             unlocked = false;
         }
 
-        // Once, after the platform is loaded (renode.py): the hooks on RCC CSR and SCB AIRCR.
+        // After the platform is loaded, and again after a snapshot, which has no hooks (renode.py): the hooks on RCC CSR and SCB AIRCR.
         public void Attach()
         {
-            if(attached)
-            {
-                return;
-            }
-            attached = true;
             if(machine.TryGetByName("sysbus.rcc", out IBusPeripheral rcc))
             {
                 machine.SystemBus.SetHookAfterPeripheralRead<uint>(rcc, (v, off) => off != RccCsr ? v : h7 ? H7Flags() : (v & 0x00FFFFFFu) | flags);
-                machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rcc, (v, off) =>
-                {
-                    if(off == RccCsr && (v & Rmvf) != 0)
-                    {
-                        flags = 0;
-                    }
-                    return v;
-                });
+                machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rcc, (v, off) => { RccWrite(off, v, 0xFFFFFFFF); return v; });
             }
             else
             {
@@ -86,6 +74,15 @@ namespace Antmicro.Renode.Peripherals.Timers
                     }
                     return v;
                 });
+            }
+        }
+
+        // A write to the RCC; ClockTree.cs and ClockGate.cs, which watch it too, tell it (Renode keeps one hook per unit).
+        public void RccWrite(long offset, uint value, uint lanes)
+        {
+            if(offset == RccCsr && (value & Rmvf) != 0)
+            {
+                flags = 0;
             }
         }
 
@@ -166,7 +163,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         private readonly IMachine machine;
         private readonly LimitTimer timer;
         private uint pr, rlr;
-        private bool unlocked, attached;
+        private bool unlocked;
         private uint flags;   // power-on flags set by the constructor
 
         private readonly bool h7;
