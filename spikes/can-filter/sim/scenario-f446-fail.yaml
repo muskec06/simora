@@ -4,7 +4,7 @@ board:
   engine: renode
   platform: stm32:STM32F446RE
   uart: usart2
-  systick_hz: 180000000
+  systick_hz: 100000000
 firmware: ../.pio/build/nucleo_f446re/firmware.elf
 timeout: 5s
 services:

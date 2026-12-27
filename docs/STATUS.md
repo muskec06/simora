@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-30/04](steps/phase-30/04-gate.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-27-phase-29-phase-end.md
+**Next step:** [phase-31/01c](steps/phase-31/01c-other-tools-and-chips.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-27-phase-30-phase-end.md
 
 ## Phases
 
@@ -37,25 +37,16 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 27 | Everything at once, projects that keep their inputs | done |
 | 28 | How long the battery lasts | done |
 | 29 | Stack and heap from outside | done |
-| 30 | Code that never ran | active |
+| 30 | Code that never ran | done |
 | 31 | Bring your own project | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
-
-## Phase 30 — Code that never ran
-
-| Step | State | Commit |
-| --- | --- | --- |
-| [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
-| [02-lines](steps/phase-30/02-lines.md) | done | 719f5be |
-| [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | done | 37e93e0 |
-| [04-gate](steps/phase-30/04-gate.md) | partial |  |
 
 ## Phase 31 — Bring your own project
 
 | Step | State | Commit |
 | --- | --- | --- |
 | [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | done | c57e22d |
-| [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | partial |  |
+| [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | partial |  |
 | [02-vendor-drivers](steps/phase-31/02-vendor-drivers.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
@@ -71,7 +62,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 29).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 30).
 
 States: pending · partial · done · skipped · deferred
 
@@ -107,14 +98,14 @@ States: pending · partial · done · skipped · deferred
 - simora/elfsym.py `radio_note`: a firmware with Wi-Fi or Bluetooth on QEMU is told before the run and in the hint that `engine: esp-emu` runs it.
 - Left: the result on Actions. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`
 
-### phase-31/01b — partial (c57e22d)
+### phase-31/01b — done (c57e22d)
 - engines/ClockTree.cs: an STM32 runs at the clock its firmware writes to RCC when the scenario has no `systick_hz` and `timer_hz`; crystal `board.hse_hz`; report key `clock`
   with a `note` where the scenario says otherwise. spikes/own-stm32 (gen.py writes it): STM32Cube on eight families, with and without a clock set-up, Arduino on six.
 - Found: a second write hook on a Renode unit replaces the first (reset flags could not be cleared on strict boards); F1 timers had no default pins without AFIO.
-- Left: the full set of STM32 scenarios on Actions, with no `note` that is wrong. Next step will use: `Renode.stm32_clock()`.
+- The full run 52151955810 has all STM32 scenarios green; its notes found seven scenarios with a wrong clock (F446, F767), corrected. Next step will use: `Renode.stm32_clock()`.
 - Run: `bash scripts/scenarios.sh own-stm32`
 
-### phase-30/04 — partial (c57e22d)
-- Full Actions run 52138673773 on 7be8ff1: 4 pairs of 880 failed, each explained and the same on every run here with the same builds: timer/esp32s3 and sleep/esp32c6 (apps
-  start 60 ms earlier since the ADC driver left them; Verino d5ff167), heap/esp32c3 (heap.py missed the loss: `lasting`), net-esp32 server heap (TIME_WAIT on a slow computer).
-- Left: a full run on this commit, then phase report, docs/history/phase-30.md, main.
+### phase-30/04 — done (HASH)
+- Full run 52151955810 on 12e8316, every job green: 916 of 916 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 18 stress runs. The generated documents did not change.
+- The first full run (52138673773) failed in 4 pairs, each with a cause: docs/lessons.md, "A full run after a driver left the apps".
+- Report: docs/reports/2026-12-27-phase-30-phase-end.md. A FAIL line of the CI job now says the step and the numbers it saw.

@@ -1,6 +1,20 @@
 # Phase 30 — Code that never ran
 
+| Step | State | Commit |
+| --- | --- | --- |
+| [01-code-that-never-ran](../steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
+| [02-lines](../steps/phase-30/02-lines.md) | done | 719f5be |
+| [03-in-the-workbench](../steps/phase-30/03-in-the-workbench.md) | done | 37e93e0 |
+| [04-gate](../steps/phase-30/04-gate.md) | done | HASH |
+
+Gate: full run 52151955810 on 12e8316, all green: 916 of 916 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 18 stress runs.
+
 ## Handoff notes
+
+### phase-30/04 — partial (c57e22d), the first full run
+- Full Actions run 52138673773 on 7be8ff1: 4 pairs of 880 failed, each explained and the same on every run here with the same builds: timer/esp32s3 and sleep/esp32c6 (apps
+  start 60 ms earlier since the ADC driver left them; Verino d5ff167), heap/esp32c3 (heap.py missed the loss: `lasting`), net-esp32 server heap (TIME_WAIT on a slow computer).
+- Left: a full run on this commit, then phase report, docs/history/phase-30.md, main.
 
 ### phase-30/03 — done (37e93e0)
 - simora/livecoverage.py (`LiveCoverage`): message `coverage` once a device second; marks beside the editor's lines, "Never ran: …" under the build; assistant's and MCP's action
