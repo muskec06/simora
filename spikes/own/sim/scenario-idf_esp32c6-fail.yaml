@@ -1,0 +1,21 @@
+# Must fail: the button is never let go, so there is no second press.
+# Phase 31/01: an app without Verino (ESP-IDF). Its clock, a button, a LED and a counter in flash over a restart. Build first: pio run -e idf_esp32c6
+board:
+  name: own-idf-esp32c6
+  engine: esp-emu
+  machine: esp32c6
+firmware: ../.pio/build/idf_esp32c6/firmware.elf
+timeout: 8s
+steps:
+  - at: 0
+    drive: {GPIO4: 1}
+  - expect: {uart: 'START 1\b', within: 2s}
+  - expect: {uart: 'TICK 2\b', within: 1.1s}
+  - expect: {uart: 'TICK 3\b', absent: true, within: 400ms}
+  - drive: {GPIO4: 0}
+  - expect: {uart: 'PRESSED 1\b', within: 50ms}
+  - expect: {pin: {name: GPIO5, level: 1}, within: 10ms}
+  - expect: {uart: 'TICK 3\b', within: 200ms, new: false}
+  - expect: {uart: 'PRESSED 2\b', absent: true, within: 100ms}
+  - drive: {GPIO4: 0}
+  - expect: {uart: 'START 2\b', within: 2s}

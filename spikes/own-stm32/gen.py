@@ -16,7 +16,7 @@ ini = ["; Simora phase 31/01b, written by gen.py: an app without Verino on every
 for kind, what in KINDS.items():
     for board, (platform, uart, crystal, from_crystal) in MCU.items():
         if kind == "arduino" and board in ("nucleo_g071rb", "nucleo_g474re"):
-            continue   # the core's Serial is LPUART1 on these two, which Simora has no model of yet (01c)
+            uart = "lpuart1"   # the core's Serial on these two, on the same pins
         from_crystal = from_crystal and (kind, board) != ("arduino", "nucleo_f767zi")   # the core runs this one from the HSI
         env = f"{kind}_{board}"
         ini += ["", f"[env:{env}]", f"extends = {'arduino' if kind == 'arduino' else 'cube'}", f"board = {board}",

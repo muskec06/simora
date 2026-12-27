@@ -242,12 +242,12 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
     # Serial buses.
     for name, p in sorted(periph.items(), key=lambda kv: kv[1]["address"]):
         kind, ver, low = p.get("kind"), p.get("version") or "", name.lower()
-        if kind == "usart" and p.get("block") == "USART":
+        if kind == "usart" and p.get("block") in ("USART", "LPUART"):
             if ver in ("v1", "v2"):
                 w.add(low, f"UART.STM32_UART @ sysbus <{p['address']:#x}, +0x100>")
             else:
                 w.add(low, f"UART.STM32F7_USART @ sysbus {p['address']:#x}",
-                      f"frequency: {int(systick_hz or 200000000)}")
+                      f"frequency: {int(systick_hz or 200000000)}", *(["lowPowerMode: true"] if p["block"] == "LPUART" else []))
             w.irq(low, "" if ver in ("v1", "v2") else "IRQ", irq_of(p, "GLOBAL"))
         elif kind == "spi" and name.startswith("SPI"):
             w.add(low, f"SPI.STM32SPI @ sysbus {p['address']:#x}", f"series: STM32Series.{'G0' if fam in ('g0', 'c0', 'l4', 'g4') else 'F4'}")
@@ -421,7 +421,7 @@ def clock_tree(chip: str, platform: str) -> str:
     out = ["adc1:1"] if "adc1" in names else []
     for p in load(chip)["peripherals"]:
         unit = f"timer{p['name'][3:]}" if p.get("kind") == "timer" else p["name"].lower() if p.get("kind") == "usart" else ""
-        if unit in names and unit[:2] != "lp":
+        if unit in names:
             out.append(f"{unit}:{1 if one or not 0x40010000 <= p['address'] < 0x40020000 else 2}")
     return " ".join(out)
 

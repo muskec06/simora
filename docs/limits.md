@@ -6,8 +6,11 @@ result looks wrong; not at session start.
 - An STM32's clocks follow the RCC registers the firmware writes when the scenario gives no `systick_hz` and no `timer_hz` (engines/ClockTree.cs: SysTick, timers, USARTs,
   I2C and SPI rates; crystal `hse_hz`). With them the scenario's values count, and the report's `clock.note` says where the firmware set others. Not modelled: the switch
   to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run does not follow the clock: it is that of the family.
-- QEMU: no Wi-Fi/BT radio (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
+- QEMU: no Wi-Fi/BT radio; a firmware that has one gets a note before the run and in the hint of a failed step (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
   ADC2 arbiter, eFuse ADC calibration of the S3 and C3 not modelled. The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
+- Tried without Verino: ESP-IDF on the ESP32, S3, C3, C5 and C6; Arduino on the first three, eight STM32 families and the nRF52840; STM32Cube on eight families; Zephyr
+  on the nRF52840, STM32F411, G071 and i.MX RT1064 (its scenario gives `systick_hz`; clocks are followed on the STM32 alone); Rust (Embassy) once on the F411. Not tried: Arduino
+  on the C5 and C6, NXP's SDK alone, mbed, libopencm3, esp-hal. An Arduino `delay()` on the nRF52840 reads a timer all the time: 1.4 s of it took 19 s here.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
 - ADC pins that follow a signal: QEMU and Renode; esp-emulator takes one voltage at a time and the check refuses it. No filter, noise or settling of the
   converter; the workbench's meter and capture work the signal out from its formula, at most 50 000 points in a window. On the i.MX RT and the nRF52840 a value belongs to the microsecond the engine's clock shows.

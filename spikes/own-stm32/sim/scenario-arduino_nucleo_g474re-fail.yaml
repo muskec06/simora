@@ -1,0 +1,14 @@
+# Failing twin of scenario-arduino_nucleo_g474re.yaml: the clock is not what the firmware believes, must fail at step 2.
+board:
+  name: own-arduino-nucleo-g474re
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: lpuart1
+  hse_hz: 12000000   # the firmware counts on 24 MHz
+firmware: ../.pio/build/arduino_nucleo_g474re/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}

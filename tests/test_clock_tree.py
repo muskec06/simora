@@ -16,7 +16,7 @@ NOTHING = {"systick_hz": None, "timer_hz": None, "timer_hz_apb2": None, "hse_hz"
 def test_every_timer_and_uart_has_its_bus(chip):
     platform = generate(chip)
     units = dict(u.split(":") for u in clock_tree(chip, platform).split())
-    made = {n for n in re.findall(r"(?m)^(\w+): (?:Timers\.SimoraStm32Timer|UART\.)", platform) if not n.startswith("lp")}
+    made = {n for n in re.findall(r"(?m)^(\w+): (?:Timers\.SimoraStm32Timer|UART\.)", platform)}
     assert made <= set(units)
     one_bus = load(chip)["family"] in ("STM32G0", "STM32C0")
     assert units["timer1"] == ("1" if one_bus else "2") and units["timer3" if "timer3" in units else "timer2"] == "1"

@@ -1,0 +1,22 @@
+# Phase 31/01c: an Arduino sketch without Verino: time, a button's interrupt, an LED. Build first: pio run -e arduino_nrf52840_dk
+board:
+  name: own-arduino-nrf52840-dk
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/arduino_nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - at: 0
+    drive: {P0.23: 1}
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}
+  - drive: {P0.23: 0}
+  - expect: {uart: 'PRESSED 1\b', within: 50ms}
+  - expect: {pin: {name: P0.25, level: 1}, within: 10ms}
+  - drive: {P0.23: 1}
+  - expect: {uart: 'PRESSED 2\b', absent: true, within: 100ms}
+  - drive: {P0.23: 0}
+  - expect: {uart: 'PRESSED 2\b', within: 50ms}

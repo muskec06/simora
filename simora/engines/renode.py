@@ -541,14 +541,16 @@ class Renode:
                 i2c_rate(chip, p["bus"], 0 if follow else hz, board.get("timer_hz")) if chip and (hz or follow) else None
             if rate and rate[2]:
                 self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Rate "{rate[0]}" {rate[1]} {rate[2]:#x} {rate[3]:#x} {rate[4]}')
-        firmware, vectors = flash_image(firmware, out) if "imxrt" in name else (firmware, None)
+        firmware, vectors = flash_image(firmware, out) if self.imxrt else (firmware, None)
         self._include(RAM_FILL)
         self.cmd('machine LoadPlatformDescriptionFromString "ramFill: Miscellaneous.SimoraRamFill @ sysbus 0xDFF70000"')
         if board.get("ram") != "zero":   # a chip's RAM after power-up means nothing (RamFill.cs)
             self.cmd(f"sysbus.ramFill Fill {2 if kept else 1}")
         self.cmd(f"sysbus LoadELF @{firmware}")
         if vectors is not None:
-            self.cmd(f"cpu VectorTableOffset {vectors:#x}")
+            sp, pc = (int(self.cmd(f"sysbus ReadDoubleWord {vectors + n:#x}").split()[-1], 16) for n in (0, 4))   # Renode took them from its own guess
+            start = f"cpu VectorTableOffset {vectors:#x}; cpu SP {sp:#x}; cpu PC {pc:#x}"
+            self.cmd(start)
         for name_, address, size in self._flash if kept else ():   # after a power cut: the flash as it was
             self._flash_keep()
             self.cmd(f"sysbus.flashKeep Load @{kept}.{name_} {address}")
@@ -558,7 +560,7 @@ class Renode:
         # A software reset (NVIC SYSRESETREQ) runs the machine's "reset" macro: without one the CPU restarts from
         # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
         # store) keeps what the firmware wrote, as on the chip.
-        after = "; sysbus.clock Restore" if nrf else f"; cpu VectorTableOffset {vectors:#x}" if vectors is not None else ""   # pin levels from outside: NrfPower.cs
+        after = "; sysbus.clock Restore" if nrf else f"; {start}" if vectors is not None else ""   # pin levels from outside: NrfPower.cs
         if generated and family == "f1":   # Renode connects the timers' default pins only at a write of AFIO_MAPR; the chip has them from the reset
             remap = "sysbus WriteDoubleWord 0xDFFC0004 0"
             self.cmd(remap)
@@ -1279,26 +1281,29 @@ def uart_clock(text: str, board: dict) -> str:
 
 def flash_image(firmware, out: Path) -> tuple[Path, int | None]:
     """An i.MX RT1064 image that runs from its flash: (a copy that Renode loads right, the address of its vector table), or (the same file,
-    None) for an image in RAM. NXP's linker script puts the vector table first in flash; Renode would take the lowest address of all, which
+    None) for an image in RAM. An image with the boot ROM's header (image vector table at 0x1000: tag 0xD1, then the entry; reference manual
+    IMXRT1064RM 9.7.1) names the table itself, as Zephyr's does; else NXP's linker script puts it first in flash. Renode would take the lowest address of all, which
     is the code copied to the ITCM. Renode also writes the zeros of .bss at its load address, over that code: the copy has no such zeros
     (the start-up code clears .bss itself)."""
     elf = bytearray(Path(firmware).read_bytes())
     if elf[:5] != b"\x7fELF\x01":
         return firmware, None
     phoff, (size, count) = struct.unpack_from("<I", elf, 28)[0], struct.unpack_from("<HH", elf, 42)
-    vectors = None
+    vectors = entry = None
     for at in range(phoff, phoff + size * count, size):
-        kind, _, virt, load, stored = struct.unpack_from("<5I", elf, at)
+        kind, offset, virt, load, stored = struct.unpack_from("<5I", elf, at)
         if kind != 1 or not 0x70000000 <= load < 0x80000000:
             continue
         struct.pack_into("<I", elf, at + 20, stored)
+        if load <= 0x70001000 and load + stored >= 0x70001008 and elf[offset + 0x70001000 - load] == 0xD1:
+            entry = struct.unpack_from("<I", elf, offset + 0x70001004 - load)[0]
         if stored and virt == load:
             vectors = min(vectors or load, load)
     if vectors is None:
         return firmware, None
     copy = out / "flash-image.elf"
     copy.write_bytes(elf)
-    return copy, vectors
+    return copy, entry if entry and not entry & 0x7F else vectors
 
 
 def platform_copy(text: str, name: str, board: dict) -> str:

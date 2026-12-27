@@ -1046,3 +1046,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - "Failed once, passes here" was four times something real: the builds here were older than the library. Build with the same commit before calling a failure chance.
 - An app that starts 60 ms earlier moves every value read in whole milliseconds and every sampling phase. A scenario's range should come from what may vary, not from the last value.
 - The heap check took low points only; one sample between two buffers hid a loss. A TCP server that closes first keeps each connection for 2 x LWIP_TCP_MSL (120 s).
+
+## Zephyr, Arduino and Rust without Verino (2026-12-27, 31/01c)
+- Zephyr on the i.MX RT1064 starts at the flash configuration block (0x70000000) and has its vector table at 0x70002000: the entry of the image vector table at 0x70001000 says so.
+  Renode takes the lowest address and keeps SP and PC from that guess; setting VectorTableOffset alone does not change them.
+- Zephyr's nRF clock driver starts the LFCLK from the RC first, then writes LFCLKSRC and starts it again while it runs. LFCLKSTAT.SRC is the source that runs, LFCLKSRCCOPY the one asked for.
+- The Arduino core for the nRF52840 DK numbers its pins its own way: D11 is P0.23 (variants/nRF52DK/variant.cpp). Its `delay` and `millis` poll the RTC: slow in Renode.

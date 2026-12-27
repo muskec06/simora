@@ -1,0 +1,21 @@
+# Failing twin of scenario-nucleo_g071rb.yaml: the button is never released, must fail at step 11.
+board:
+  name: own-zephyr-nucleo-g071rb
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 8s
+steps:
+  - at: 0
+    drive: {PC13: 1}
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}
+  - drive: {PC13: 0}
+  - expect: {uart: 'PRESSED 1\b', within: 50ms}
+  - expect: {pin: {name: PA5, level: 1}, within: 10ms}
+  - expect: {uart: 'PRESSED 2\b', absent: true, within: 100ms}
+  - drive: {PC13: 0}
+  - expect: {uart: 'PRESSED 2\b', within: 50ms}

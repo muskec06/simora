@@ -6,6 +6,7 @@ checked against what the firmware printed or put on the bus by a given virtual t
 run in this process; a `set` step changes a model input between two slices.
 """
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from .powertime import PowerTime, judge as judge_power
 from .services.ble import NUS_RX
 from .engines import espemu, qemu, renode
 from .engines.renode import EngineError
+from .elfsym import radio_note
 from .faults import fail
 from .i2cmux import ChildPart
 from .devicehttp import DeviceRequests, _http_complete, _http_parts, _ws_session  # noqa: F401 (used by live, app, tests)
@@ -76,6 +78,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         want = self.sc.get("heap")
         self.heap = Heap(self.base / self.sc["firmware"], want, seconds((want or {}).get("from", FROM_S)))
         self.fill = FlashFill(self.board, self.sc.get("flash_store")) if self.sc.get("flash_years") else None   # pictures of the flash cost time
+        self.radio = radio_note(self.base / self.sc["firmware"], kind)
         self.source_root = None   # the folder that the firmware's line numbers are relative to, when it is not beside the firmware
         self.coverage = None   # simora/coverage.py, when the scenario or --coverage asks (runstart.py)
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
@@ -492,6 +495,8 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
     wall = time.time()
     try:
         r = Run(scenario, out, exe)
+        if r.radio:   # before the run: such a firmware can take minutes to fail
+            print(f"note: {r.radio}", file=sys.stderr, flush=True)
     except ScenarioError as ex:   # nothing ran: still write a report, so an agent reads one place
         out.mkdir(parents=True, exist_ok=True)
         report = {"simora": __version__, "format": FORMAT, "scenario": str(scenario), "result": "error",

@@ -1,0 +1,21 @@
+# Failing twin of scenario-nrf52840_dk.yaml: the button is never released, must fail at step 11.
+board:
+  name: own-zephyr-nrf52840-dk
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - at: 0
+    drive: {P0.11: 1}
+  - expect: {uart: 'START 1\b', within: 1s}
+  - expect: {uart: 'TICK 1\b', within: 520ms}
+  - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
+  - expect: {uart: 'TICK 2\b', within: 200ms}
+  - drive: {P0.11: 0}
+  - expect: {uart: 'PRESSED 1\b', within: 50ms}
+  - expect: {pin: {name: P0.13, level: 0}, within: 10ms}
+  - expect: {uart: 'PRESSED 2\b', absent: true, within: 100ms}
+  - drive: {P0.11: 0}
+  - expect: {uart: 'PRESSED 2\b', within: 50ms}

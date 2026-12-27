@@ -240,7 +240,7 @@ class Expectations:
 
     def _hint(self, e: dict) -> str:
         setup = "; ".join(self.setup_notes())
-        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *self.clock_notes()])
+        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *self.clock_notes(), *([self.radio] if getattr(self, "radio", "") else [])])
 
     def clock_notes(self) -> list:
         """How the firmware clocks a bus that a part does not take: an SPI mode, a rate."""

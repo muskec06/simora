@@ -130,7 +130,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x408: return hfOn || hf.Enabled ? 1u : 0;            // HFCLKRUN
             case 0x40C: return 1u << 16 | (hfOn ? 1u : 0);             // HFCLKSTAT: running, from the crystal or not
             case 0x414: return lfOn || lf.Enabled ? 1u : 0;
-            case 0x418: return lfOn ? 1u << 16 | regs[0x41C / 4] : 0;
+            case 0x418: return lfOn ? 1u << 16 | lfSource : 0;   // the source that runs, not the one that starts
             case 0x51C: return gpregret[0];
             case 0x520: return gpregret[1];
             default: return offset >= 0x200 && offset < Size ? regs[offset / 4] : 0;
@@ -195,7 +195,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 break;
             case 0x04: hf.Enabled = false; hfOn = false; break;
             case 0x08:
-                if(!lfOn && !lf.Enabled)
+                if(!lf.Enabled && (!lfOn || lfSource != (regs[0x518 / 4] & 3)))   // or from the RC to the crystal while it runs, as Zephyr does
                 {
                     regs[0x41C / 4] = regs[0x518 / 4] & 3;               // LFCLKSRCCOPY
                     After(lf, regs[0x41C / 4] == 1 ? 250000u : regs[0x41C / 4] == 0 ? 1000u : 1u);
@@ -226,6 +226,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lf.Enabled = false;
             lfOn = true;
+            lfSource = regs[0x41C / 4];
             Raise(1);
         }
 
@@ -335,6 +336,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] gpregret = new uint[2];
         private uint events, inten, resetReason, reason;
         private bool hfOn, lfOn, off;
+        private uint lfSource;
     }
 
     // Flash and UICR erase. Page size 4 kB, 1 MB.

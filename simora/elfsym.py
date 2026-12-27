@@ -3,6 +3,8 @@
 import struct
 from pathlib import Path
 
+RADIO = {"esp_wifi_start": "Wi-Fi", "esp_bt_controller_enable": "Bluetooth"}
+
 
 def symbols(path: Path, names) -> dict:
     """{name: address} for those of the names that the firmware has (a stripped file has none)."""
@@ -116,3 +118,15 @@ def jumps(path: Path, addresses) -> set:
         if jump:
             out.add(at)
     return out
+
+
+def radio_note(firmware: Path, engine: str) -> str:
+    """What to tell about a firmware that has a radio driver of ESP-IDF linked in and runs on an engine without a radio, else ""."""
+    try:
+        there = symbols(firmware, RADIO) if engine == "qemu" else {}
+    except (ValueError, OSError):
+        return ""
+    if not there:
+        return ""
+    return (f"the firmware has {' and '.join(kind for name, kind in RADIO.items() if name in there)} and QEMU has no radio: it stops or restarts where the driver "
+            "starts. `engine: esp-emu` runs it unchanged (docs/network.md)")

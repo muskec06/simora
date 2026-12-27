@@ -228,7 +228,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var times4 = family == "f4" || family == "f7" ? Bits(0x8C, 24, 1) == 1 : family == "h7" && Bits(0x10, 15, 1) == 1;   // TIMPRE
             c.Timer1 = Math.Min(c.Hclk, c.Pclk1 * (times4 ? 4u : 2u));
             c.Timer2 = Math.Min(c.Hclk, c.Pclk2 * (times4 ? 4u : 2u));
-            c.Uarts = family == "h7" ? Bits(0x54, 0, 6) : family == "f7" ? Bits(0x90, 0, 16) : family == "f1" || family == "f4" ? 0 : Bits(CcipR, 0, 10);
+            c.Uarts = family == "h7" ? Bits(0x54, 0, 6) : family == "f7" ? Bits(0x90, 0, 16) : family == "f1" || family == "f4" ? 0 : Bits(CcipR, 0, 12);
             return c;
         }
 
@@ -237,6 +237,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(family == "h7")
             {
                 return Select(now.Uarts >> (n == 1 || n == 6 ? 3 : 0) & 7, pclk, pclk, pclk, Hsi, 4000000, 32768);
+            }
+            if(n == 0)   // no choice: its APB
+            {
+                return pclk;
             }
             return Select(now.Uarts >> 2 * (n - 1) & 3, pclk, now.Sys, Hsi, 32768);
         }
@@ -275,7 +279,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 else
                 {
-                    var hz = (uint)Uart(int.Parse(new string(t[0].Where(char.IsDigit).ToArray())), second ? now.Pclk2 : now.Pclk1);
+                    var number = int.Parse(new string(t[0].Where(char.IsDigit).ToArray()));
+                    number = t[0].StartsWith("lpuart") ? 7 - number : family == "g0" && number > 3 ? 0 : number;   // CCIPR: LPUART1SEL 11:10, LPUART2SEL 9:8
+                    var hz = (uint)Uart(number, second ? now.Pclk2 : now.Pclk1);
                     Find(p, "frequency").SetValue(p, hz);
                     if(Find(p, "baudrate") != null && ((IDoubleWordPeripheral)p).ReadDoubleWord(8) is uint brr && brr != 0)
                     {

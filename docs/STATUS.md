@@ -56,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | done | c57e22d |
 | [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | partial |  |
-| [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | pending |  |
+| [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | partial |  |
 | [02-vendor-drivers](steps/phase-31/02-vendor-drivers.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
@@ -99,6 +99,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/01c — partial (HASH)
+- Runs unchanged: ESP-IDF on the C5 and C6, Arduino on the nRF52840 (spikes/own) and, over LPUART1, on the G071 and G474 (spikes/own-stm32), Zephyr on four chips
+  (spikes/own-zephyr); an Embassy app in Rust once on the F411. docs/limits.md lists what was not tried.
+- Found: an i.MX RT flash image was loaded wrong as soon as the scenario drove a pin (`name` overwritten), and its boot header was not read; the nRF52840's
+  LFCLK did not change from the RC to the crystal while it ran.
+- simora/elfsym.py `radio_note`: a firmware with Wi-Fi or Bluetooth on QEMU is told before the run and in the hint that `engine: esp-emu` runs it.
+- Left: the result on Actions. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`
+
 ### phase-31/01b — partial (c57e22d)
 - engines/ClockTree.cs: an STM32 runs at the clock its firmware writes to RCC when the scenario has no `systick_hz` and `timer_hz`; crystal `board.hse_hz`; report key `clock`
   with a `note` where the scenario says otherwise. spikes/own-stm32 (gen.py writes it): STM32Cube on eight families, with and without a clock set-up, Arduino on six.
@@ -106,12 +114,7 @@ States: pending · partial · done · skipped · deferred
 - Left: the full set of STM32 scenarios on Actions, with no `note` that is wrong. Next step will use: `Renode.stm32_clock()`.
 - Run: `bash scripts/scenarios.sh own-stm32`
 
-### phase-31/01a — done (c57e22d)
-- QEMU patch 0030: QIO, QOUT and DOUT flash, the S3's and C3's PLL_FREQ_SEL; docs/upstream/espressif-qemu-qio-flash.md. spikes/own: ESP-IDF and Arduino without
-  Verino on the ESP32, S3 and C3. Run: `bash scripts/scenarios.sh own`
-
 ### phase-30/04 — partial (c57e22d)
 - Full Actions run 52138673773 on 7be8ff1: 4 pairs of 880 failed, each explained and the same on every run here with the same builds: timer/esp32s3 and sleep/esp32c6 (apps
   start 60 ms earlier since the ADC driver left them; Verino d5ff167), heap/esp32c3 (heap.py missed the loss: `lasting`), net-esp32 server heap (TIME_WAIT on a slow computer).
-- A FAIL line of the CI job now says the step and the numbers it saw.
 - Left: a full run on this commit, then phase report, docs/history/phase-30.md, main.
