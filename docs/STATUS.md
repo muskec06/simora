@@ -106,6 +106,6 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh own-stm32`
 
 ### phase-30/04 — done (de7aeb9)
-- Full run 52151955810 on 12e8316, every job green: 916 of 916 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 18 stress runs. The generated documents did not change.
+- Full run 52151955810 on 12e8316, every job green: 916 of 916 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 20 stress runs and 18 examples under stress. The generated documents did not change.
 - The first full run (52138673773) failed in 4 pairs, each with a cause: docs/lessons.md, "A full run after a driver left the apps".
 - Report: docs/reports/2026-12-27-phase-30-phase-end.md. A FAIL line of the CI job now says the step and the numbers it saw.
