@@ -46,7 +46,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | HASH |
+| [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
 | [02-lines](steps/phase-30/02-lines.md) | pending |  |
 | [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-30/04-gate.md) | pending |  |
@@ -87,7 +87,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-30/01 — done (HASH)
+### phase-30/01 — done (7228cbf)
 - simora/coverage.py `Coverage(firmware, want)`, report `coverage`: `functions`, `percent`, `ran`, `never`, `not_linked`; scenario key `coverage: {min_percent, ran, of}`;
   `simora run --coverage`, `simora coverage <report.json> ...` (several runs together). Off unless asked; esp-emulator refused.
 - Engines take `functions=` (addresses) and answer `functions_run()`: a hook that fires once on Renode (Functions.cs), `-d in_asm -dfilter` on QEMU. No measurable cost.
