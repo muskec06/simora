@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """The functions that a run reports as run or not are those that the source says: python checks/coverage_list.py [boards] [--built] (phase 30/01).
 
-spikes/coverage/src/app.cpp marks each function with `runs: always | button | never | nobody`. For every board the run with the button and its twin without
+spikes/coverage/src/app.cpp and logic.cpp mark each function with `runs: always | button | never | nobody`. For every board the run with the button and its twin without
 are compared with the marks, function by function, and the two added up must miss `never` alone."""
 import argparse, json, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -13,13 +13,13 @@ from simora.coverage import together  # noqa: E402
 
 SPIKE = ROOT / "spikes" / "coverage"
 ENVS = ("blackpill", "nucleo_g071rb", "nrf52840_dk", "mimxrt1064_evk", "esp32", "esp32c3", "esp32s3")
-MADE = {"main", "app_main"}   # by VR_APP
+MADE = {"main", "app_main", "limited"}   # by VR_APP; and one that the compiler may put into its caller
 
 
 def marks() -> dict:
     """{function as the report names it: mark}, from the source."""
     out = {}
-    for line in (SPIKE / "src/app.cpp").read_text().splitlines():
+    for line in "\n".join((SPIKE / "src" / f).read_text() for f in ("app.cpp", "logic.cpp")).splitlines():
         if m := re.search(r"// runs: (\w+)\s*(\S*)$", line):
             name = re.search(r"(\w+)\(", re.sub(r"\[\[.*?\]\]|APART", "", line))[1]
             out[m[2] or name] = m[1]

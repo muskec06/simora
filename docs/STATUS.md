@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-30/02](steps/phase-30/02-lines.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-30/03](steps/phase-30/03-in-the-workbench.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-27-phase-29-phase-end.md
 
 ## Phases
@@ -47,7 +47,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
-| [02-lines](steps/phase-30/02-lines.md) | pending |  |
+| [02-lines](steps/phase-30/02-lines.md) | done | HASH |
 | [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | pending |  |
 | [04-gate](steps/phase-30/04-gate.md) | pending |  |
 
@@ -87,6 +87,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-30/02 — done (HASH)
+- simora/dwarfline.py `rows(elf)` (DWARF 2 to 5, own reader, no dependency); report `coverage.lines: {file: {ran, never, unsure}}`, `lines_percent`, `lines_exact`; key
+  `min_lines_percent`; `--lcov FILE` for `simora run` and `simora coverage`. Needs `build_src_flags = -g`: BlackPill's firmware.bin is the same with and without it.
+- checks/coverage_lines.py against gcov, eight builds: with -O0 every line with code agrees (BlackPill, C3); release builds leave 12 to 21 of 38 lines `unsure`, 1 wrong (nRF52840, GCC 7).
+- One hook a line, taken away when it fires: no measurable cost (BlackPill 5.8 s without, 5.8 s with it, three runs each).
+- Next step will use: `Coverage(firmware, want).report(engine)` in a live session; marks in the editor want -g -O0 for the app's own files (simora/build.py), and the stack grows with -O0.
+- Run: `python3 checks/coverage_lines.py blackpill blackpill_o0`
+
 ### phase-30/01 — done (7228cbf)
 - simora/coverage.py `Coverage(firmware, want)`, report `coverage`: `functions`, `percent`, `ran`, `never`, `not_linked`; scenario key `coverage: {min_percent, ran, of}`;
   `simora run --coverage`, `simora coverage <report.json> ...` (several runs together). Off unless asked; esp-emulator refused.
@@ -102,11 +110,3 @@ States: pending · partial · done · skipped · deferred
 - vibration/esp32s3 passed; the single failure of the run before stays unexplained.
 - Next step will use: QEMU `-d in_asm -D <file>` (`SIMORA_QEMU_ARGS` tries it by hand) and Renode's `TranslationCPU.SetHookAtBlockBegin`, a peripheral loaded as PowerTime.cs is; numbers in the step file.
 - Decision: T-047, phase 30.
-
-### phase-29/04 — done (0b98f16)
-- QEMU patch 0029: while the RTC models sleep, `simora_cpus_sleep()` (system/cpus.c) keeps every CPU still and -icount moves on to the wake-up. Device seconds a second in
-  battery_logger: ESP32-C3 0.31 → 12.2, ESP32 0.57 → 14.5 (waiting with vr::delay_ms: 7.7 and 5.3), S3 8.5. `power_time` agrees with the old engine within 1.3 ms in 8 s.
-- 49 scenario pairs pass unchanged. checks/sleep_pace.py (light, deep, waiting, a twin that computes) runs in the full run's `page` job.
-- Run: `python3 checks/sleep_pace.py --boards esp32c3`
-- Next step will use: the full Actions run; it builds the engines anew and has three checks that never ran there (sleep_pace, stack_depth, heap_loss).
-- Open: the start after a deep sleep: 0.35 s of the ESP32 take about 1.8 s of computer time.

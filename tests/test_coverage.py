@@ -42,7 +42,7 @@ class Engine:
     def __init__(self, *ran):
         self.ran = set(ran)
 
-    def functions_run(self):
+    def code_run(self):
         return self.ran
 
 

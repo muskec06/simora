@@ -150,7 +150,7 @@ class Qemu:
     name = "qemu"
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None, kept=None, timer_start_ms=0, functions=()):
+                 forwards=(), watch=(), gpio=False, spi=None, hostfwd=(), udp=None, ble=None, serials=None, can=None, kept=None, timer_start_ms=0, functions=None):
         self.exe = exe
         image = kept or flash_image(firmware.parent, out, board.get("machine", "esp32"))
         self._image = image
@@ -235,8 +235,8 @@ class Qemu:
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
         if self.gdb_port:
             args += ["-gdb", f"tcp:127.0.0.1:{self.gdb_port}"]
-        if functions:   # a block is logged when it is first translated, on its way to run; only those that begin a function (simora/coverage.py)
-            args += ["-d", "in_asm", "-dfilter", ",".join(f"{a:#x}+1" for a in sorted(functions))]
+        if functions:   # a block is logged when it is first translated, on its way to run; only in the functions asked for (simora/coverage.py)
+            args += ["-d", "in_asm", "-dfilter", ",".join(f"{lo:#x}..{hi - 1:#x}" for lo, hi in functions.spans)]
         args += os.environ.get("SIMORA_QEMU_ARGS", "").split()   # debugging, e.g. "-d unimp"
         args += ["-trace", "m25p80_flash_erase"]   # each sector erase in qemu.log, counted by simora/flashwear.py
         self.log = open(out / "qemu.log", "w")
@@ -338,10 +338,10 @@ class Qemu:
         run, light, deep, radio = (int(x) / 1e9 for x in ns)
         return {"idle": max(0.0, self.clock - run - light - deep), "light": light, "deep": deep, **({"radio": radio} if self.networked else {})}
 
-    def functions_run(self) -> set:
-        """The addresses of `functions` that ran since this engine started."""
+    def code_run(self) -> set:
+        """The addresses of `functions` that ran since this engine started, and others beside them."""
         self.log.flush()
-        return {int(a, 16) for a in re.findall(r"^IN:.*\n(0x[0-9a-f]+):", Path(self.log.name).read_text(errors="replace"), re.M)}
+        return {int(a, 16) for a in re.findall(r"^(0x[0-9a-f]+):", Path(self.log.name).read_text(errors="replace"), re.M)}
 
     def _gpio_reader(self):
         for line in self.gsock.makefile("r"):

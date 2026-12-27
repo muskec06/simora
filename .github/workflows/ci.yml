@@ -163,6 +163,7 @@ jobs:
             python3 checks/sleep_pace.py >> /tmp/first.log 2>&1 || rc=1   # a sleeping ESP32 costs no computer time
             python3 checks/stack_depth.py >> /tmp/first.log 2>&1 || rc=1   # against the compiler's frame sizes
             python3 checks/coverage_list.py >> /tmp/first.log 2>&1 || rc=1   # against the marks in the source
+            python3 checks/coverage_lines.py >> /tmp/first.log 2>&1 || rc=1   # against gcov
             python3 checks/heap_loss.py >> /tmp/first.log 2>&1 || rc=1     # against bytes times requests
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
@@ -181,7 +182,7 @@ jobs:
             python3 checks/example_try.py --examples "${RUN#examples }" > /tmp/first.log 2>&1; rc=$?
           fi
           if [ "$RUN" = page ]; then   # with QUIET_BUILD the page check quotes no compiler output
-            grep -E '^(ok|FAIL|     |stack depth:|heap loss:|coverage list:|[a-z0-9_]+: [0-9.]+ (bytes|functions))' /tmp/first.log | cut -c1-600
+            grep -E '^(ok|FAIL|     |stack depth:|heap loss:|coverage (list|lines):|[a-z0-9_]+: ([0-9.]+ (bytes|functions)|with the button))' /tmp/first.log | cut -c1-600
           elif [ "${RUN%% *}" = tasks ]; then
             grep -E '^(ok|FAIL|none|tasks:)|^ +(no serial|[a-z]+ should|.* has no |.*: no free)' /tmp/first.log | cut -c1-160
           elif [ "${RUN%% *}" = features ]; then

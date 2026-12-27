@@ -53,6 +53,7 @@
       "description": "Report which functions of the app ran and which never did (simora/coverage.py); the run fails when min_percent or ran is not met. Not on esp-emulator. simora run --coverage does it without this key",
       "properties": {
         "min_percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "Share of the app's functions that must run"},
+        "min_lines_percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "Share of the lines of the project's files that must run; the firmware needs debug information (build_src_flags = -g)"},
         "ran": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Functions that must run, by name (dig, Pump::stop) or with the file (src/app.cpp: dig)"},
         "of": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Folders of object files beside the firmware whose functions count (default: src, the app)"}
       }

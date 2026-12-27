@@ -12,6 +12,14 @@ Gate: full run 52085078218 on 548e1d0, all green: 876 of 876 pairs, 539 part tas
 
 ## Handoff notes
 
+### phase-29/04 — done (0b98f16)
+- QEMU patch 0029: while the RTC models sleep, `simora_cpus_sleep()` (system/cpus.c) keeps every CPU still and -icount moves on to the wake-up. Device seconds a second in
+  battery_logger: ESP32-C3 0.31 → 12.2, ESP32 0.57 → 14.5 (waiting with vr::delay_ms: 7.7 and 5.3), S3 8.5. `power_time` agrees with the old engine within 1.3 ms in 8 s.
+- 49 scenario pairs pass unchanged. checks/sleep_pace.py (light, deep, waiting, a twin that computes) runs in the full run's `page` job.
+- Run: `python3 checks/sleep_pace.py --boards esp32c3`
+- Next step will use: the full Actions run; it builds the engines anew and has three checks that never ran there (sleep_pace, stack_depth, heap_loss).
+- Open: the start after a deep sleep: 0.35 s of the ESP32 take about 1.8 s of computer time.
+
 ### phase-29/03 — done (0990593)
 - simora/livememory.py: message `memory` (stacks, heap) about once a device second, at most 5 % of the time; notes, each once: a stack with less than 256 bytes left, one that ran over,
   a heap that keeps growing (seen over 30 s and again over twice as long). Page: a line under the build's own (`memoryLine`, bench.js).

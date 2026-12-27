@@ -57,6 +57,9 @@ result looks wrong; not at session start.
   runs up; simora/coverage.py): QEMU and Renode, not esp-emulator. By function: one counts as run when its first instruction runs, whatever part of it follows. The functions are those of the
   object files in build/<env>/src, so the build directory must be there. A function that the compiler put into its caller is not in the list (only the caller is), nor are templates of
   Verino or the standard library; one that nothing calls is under `not_linked`. No firmware built with link-time optimisation. Not a certified tool.
+  Lines (`lines`, `min_lines_percent`, `--lcov FILE`) need debug information: `build_src_flags = -g`, which leaves the code as it is. They are exact when the app's own files are compiled with
+  -O0 (`lines_exact`; equal to gcov's, checks/coverage_lines.py): the switch labels have no code and are missing. In a release build about half of the lines are not known (`unsure`), and
+  a line can be wrong where the optimiser moved code ahead of its branch: 1 of 38 with the nRF52840's GCC 7, none with the others tried. No branches, no counts (lcov gets 1 or 0).
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

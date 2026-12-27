@@ -145,10 +145,10 @@ class BoardSetup:
         self._engine_args = {"forwards": forwards, "hostfwd": [(h, g) for g, h in self.served.items()], **extra}
         self._firmware = firmware
         if "coverage" in self.sc or os.environ.get("SIMORA_COVERAGE"):
-            if not hasattr(self.engine_cls, "functions_run"):
+            if not hasattr(self.engine_cls, "code_run"):
                 raise EngineError("coverage: not on esp-emulator, which does not tell what runs")
             self.coverage = Coverage(firmware, self.sc.get("coverage"))
-            self._engine_args["functions"] = self.coverage.at
+            self._engine_args["functions"] = self.coverage
         self.start_engine()
 
     def start_engine(self, kept=None):

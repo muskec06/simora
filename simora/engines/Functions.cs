@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
-// Simora: which functions of the firmware ran (simora/coverage.py). renode.py loads this file and
+// Simora: which functions and lines of the firmware ran (simora/coverage.py). renode.py loads this file and
 //   functions: Miscellaneous.SimoraFunctions @ sysbus 0xDFF30000
 // `sysbus.functions Watch "8001234,8001300"` waits for these addresses (hex), `sysbus.functions Read` answers those that ran. A hook that fired once
 // is taken away again, so the run is as fast as without; the block hook of the engine (every block, every time) made it 1.75 times slower.

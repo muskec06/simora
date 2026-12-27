@@ -4,6 +4,8 @@
 #include <verino.h>
 #include <verino_watchdog.h>
 
+#include "logic.h"
+
 #define APART [[gnu::noinline, gnu::noipa, gnu::used]]   // a function of its own, whatever the optimiser thinks
 
 namespace {
@@ -42,11 +44,13 @@ VR_APP() {                                             // runs: always   vr_app_
   vr::log::info("COVERAGE ready");
   pump.run();
   sink = scale(int(sink)) + twice(int(sink));
+  sink = logic(0) + logic(5);
   for (;;) {
     if (button.read()) {
       pressed();
       pump.stop();
       sink = int(scale(float(sink)));
+      sink = logic(300);
       vr::log::info("COVERAGE pressed");
       while (button.read()) vr::delay_ms(10);
     }

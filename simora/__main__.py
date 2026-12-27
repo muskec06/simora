@@ -34,11 +34,13 @@ def main(argv=None) -> int:
     st.add_argument("--out", type=Path, help="output folder (default: .simora/<scenario name>-stress next to it)")
     st.add_argument("--engine-exe", help="engine executable")
     st.add_argument("--json", action="store_true", help="print stress.json")
-    r.add_argument("--coverage", action="store_true", help="report which functions of the app never ran (QEMU and Renode)")
+    r.add_argument("--coverage", action="store_true", help="report which functions and lines of the app never ran (QEMU and Renode)")
+    r.add_argument("--lcov", type=Path, metavar="FILE", help="also write the lines as an lcov tracefile (firmware built with -g)")
     cov = sub.add_parser("coverage", help="which functions no run reached, from the reports of several runs of one firmware")
     cov.add_argument("reports", nargs="+", type=Path, help="report.json files of runs with coverage")
     cov.add_argument("--min", type=float, default=0, metavar="PERCENT", help="exit 1 when fewer functions ran")
     cov.add_argument("--json", action="store_true")
+    cov.add_argument("--lcov", type=Path, metavar="FILE", help="write the lines as an lcov tracefile")
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
@@ -176,8 +178,8 @@ def main(argv=None) -> int:
         return 2 if problems else 0
     if a.cmd == "coverage":
         from .coverage import main as coverage_main
-        return coverage_main(a.reports, a.min, a.json)
-    if getattr(a, "coverage", False):
+        return coverage_main(a.reports, a.min, a.json, a.lcov)
+    if getattr(a, "coverage", False) or getattr(a, "lcov", None):
         import os as os_
         os_.environ["SIMORA_COVERAGE"] = "1"   # runstart.py reads it
     if getattr(a, "gdb", None):
@@ -210,8 +212,11 @@ def main(argv=None) -> int:
     if (h := report.get("heap")) and h["lost_per_hour"] and not report.get("heap_wrong"):
         print(f"heap: {h['lost_per_hour']} bytes an hour do not come back, {h['in_use']} in use at the end")
     if c := report.get("coverage"):
-        from .coverage import text as coverage_text
+        from .coverage import text as coverage_text, write_lcov
         print(coverage_text(c))
+        if a.lcov and (why := write_lcov(c, a.lcov)):
+            print(f"error: {why}", file=sys.stderr)
+            return 2
     if report.get("coverage_wrong"):
         print(f"coverage: {report['coverage_wrong']}")
     if report.get("heap_wrong"):

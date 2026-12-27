@@ -1012,3 +1012,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Whose function: STM32, nRF52 and i.MX RT builds of PlatformIO have no debug information, so the app's own object files tell it. A static function appears in the ELF file after the name of its
   source (STT_FILE), which tells two of the same name apart. GCC writes a lambda of an unnamed namespace as `...M Ul...` in C++20.
 - PlatformIO: `-DX=(4)` in build_flags reaches a shell without quotes for some files: numbers only.
+
+## Which lines ran (2026-12-27, 30/02)
+
+- No blocks needed: the same hook that fires once, on the first address of each line. On QEMU the `-dfilter` takes the functions' ranges, and every instruction of a logged block ran.
+- An optimised build does not say which lines ran. The compiler merges two lines at one address, turns `if (x) y = 1;` into an IT block or a conditional move whose address is always passed, loads
+  a constant of a branch before the branch, and leaves the mark of a common `return` on one of its paths. GCC 12 and 15 mark what does not begin a statement (is_stmt 0), GCC 7 does not.
+  -Og is no better: two lines that ran were "never". With -O0 every line with code agrees with gcov.
+- `DW_AT_producer` has the compiler's options, the last -O counts; `DW_AT_stmt_list` leads from there to the file's line table.
+- PlatformIO throws away all build directories of a project when platformio.ini, an environment variable in it (VERINO_DIR, spelled differently) or the list of source files changes, and two `pio run`
+  in one project at once destroy each other's.
