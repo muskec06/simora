@@ -48,7 +48,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [01-code-that-never-ran](steps/phase-30/01-code-that-never-ran.md) | done | 7228cbf |
 | [02-lines](steps/phase-30/02-lines.md) | done | 719f5be |
-| [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | done | HASH |
+| [03-in-the-workbench](steps/phase-30/03-in-the-workbench.md) | done | 37e93e0 |
 | [04-gate](steps/phase-30/04-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -87,7 +87,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-30/03 — done (HASH)
+### phase-30/03 — done (37e93e0)
 - simora/livecoverage.py (`LiveCoverage`): message `coverage` once a device second; marks beside the editor's lines, "Never ran: …" under the build; assistant's and MCP's action
   `coverage` (functions and lines with their text); task `pump-never-tried`; page cases `cover_c3`, `cover_f411` with twins.
 - The build base has -g for the app's files; a kept firmware keeps the app's objects; include/simora-exact (button "Make the lines exact") gives -O0, never by default: it is not the app that ships.
