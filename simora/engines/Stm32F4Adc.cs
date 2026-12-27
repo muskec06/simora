@@ -11,7 +11,9 @@
 // update event; the timer's own registers (CEN, PSC, ARR; Renode keeps no CR2.MMS, so any master mode counts) give the rate, looked at every 1 ms
 // while a trigger is armed, then one conversion per period, with the timer clock set by TimerHz. DMA reads DR through the
 // system bus (Stm32F4Dma.cs) and so clears EOC.
-// Not modelled: scan and continuous sequences, injected channels, other trigger sources, watchdog.
+// Sequences (CR1.SCAN, SQR1..3) and continuous mode (CR2.CONT): one conversion each 10 us, not the time that SMPR and the ADC clock give; a scan that
+// the CPU reads waits for each read instead of an overrun.
+// Not modelled: injected channels, other trigger sources, watchdog.
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
@@ -32,6 +34,8 @@ namespace Antmicro.Renode.Peripherals.Analog
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
                                   WorkMode.Periodic, true, true);
             poll.LimitReached += Trigger;
+            go = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-next", StepUs, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            go.LimitReached += Continue;
             Reset();
         }
 
@@ -66,6 +70,8 @@ namespace Antmicro.Renode.Peripherals.Analog
             poll.Enabled = false;
             running = false;
             poll.Limit = 1000;
+            go.Enabled = false;
+            rank = 0;
         }
 
         public uint ReadDoubleWord(long offset)
@@ -83,6 +89,7 @@ namespace Antmicro.Renode.Peripherals.Analog
                 case 0x4C:
                     sr &= ~EOC;
                     UpdateIrq();
+                    if(rank > 0 && (cr2 & DMA) == 0) { Later(1); }   // a scan read by the CPU waits for it: no overrun
                     return dr;
                 case 0x300: return (sr & 0x3F);   // CSR: ADC1 flags
                 case 0x304: return ccr;
@@ -105,10 +112,16 @@ namespace Antmicro.Renode.Peripherals.Analog
                     cr2 = value & ~SWSTART;
                     poll.Enabled = (cr2 & EXTEN) != 0 && (cr2 & ADON) != 0;
                     running = false;
-            poll.Limit = 1000;
+                    poll.Limit = 1000;
+                    if((cr2 & ADON) == 0)
+                    {
+                        go.Enabled = false;
+                        rank = 0;
+                    }
                     if((value & SWSTART) != 0 && (cr2 & ADON) != 0)
                     {
-                        Convert();
+                        rank = 0;
+                        Sequence();
                     }
                     break;
                 case 0x0C: smpr1 = value; break;
@@ -148,10 +161,50 @@ namespace Antmicro.Renode.Peripherals.Analog
             return true;
         }
 
-        private void Convert(double when = -1)
+        private int Ranks => (cr1 & SCAN) != 0 ? (int)(sqr1 >> 20 & 0xF) + 1 : 1;
+
+        private int Channel(int n) => (int)((n < 6 ? sqr3 >> (5 * n) : n < 12 ? sqr2 >> (5 * (n - 6)) : sqr1 >> (5 * (n - 12))) & 0x1F);
+
+        // From the rank that is due: all of them at once when the DMA takes them or only the end of the sequence is told (EOCS = 0), else one, and
+        // the next when the CPU has read it. CONT starts over StepUs after the last one for each rank.
+        private void Sequence(double when = -1)
+        {
+            var ranks = Ranks;
+            do
+            {
+                Convert(when, Channel(rank));
+                rank = (rank + 1) % ranks;
+                if((cr2 & DMA) != 0)
+                {
+                    DmaRequest.Blink();
+                }
+            }
+            while(rank != 0 && (cr2 & (DMA | EOCS)) != EOCS);
+            if(rank == 0 && (cr2 & CONT) != 0)
+            {
+                Later((uint)ranks);
+            }
+        }
+
+        private void Later(uint conversions)
+        {
+            go.Limit = StepUs * conversions;
+            go.ResetValue();
+            go.Enabled = true;
+        }
+
+        private void Continue()
+        {
+            go.Enabled = false;
+            if((cr2 & ADON) != 0)
+            {
+                Sequence();
+            }
+        }
+
+        private void Convert(double when, int channel)
         {
             volts_.When = when;
-            var channel = (int)(sqr3 & 0x1F);
             var bits = 12 - 2 * (int)((cr1 >> 24) & 3);   // RES: 12, 10, 8, 6 bit
             var max = (1u << bits) - 1;
             var v = (channel == 16 || channel == 17) && (ccr & (1u << 23)) == 0 || !Analog(channel) ? 0.0 : volts_[channel];   // TSVREFE
@@ -184,8 +237,8 @@ namespace Antmicro.Renode.Peripherals.Analog
             if(running && (++count & 0xFF) != 0)
             {
                 Pace();
-                Convert(next);
-                DmaRequest.Blink();
+                rank = 0;
+                Sequence(next);
                 return;
             }
             var bus = machine.SystemBus;
@@ -203,13 +256,17 @@ namespace Antmicro.Renode.Peripherals.Analog
             next -= period;
             Pace();
             running = true;
-            Convert(next);
-            DmaRequest.Blink();
+            rank = 0;
+            Sequence(next);
         }
 
         private void UpdateIrq() => IRQ.Set((sr & EOC) != 0 && (cr1 & EOCIE) != 0);
 
         private const uint ADON = 1, ALIGN = 1u << 11, EXTEN = 3u << 28, SWSTART = 1u << 30, EOC = 1u << 1, STRT = 1u << 4, EOCIE = 1u << 5;
+        private const uint SCAN = 1u << 8, CONT = 1u << 1, DMA = 1u << 8, EOCS = 1u << 10;
+        private const ulong StepUs = 10;   // a conversion of a sequence or of continuous mode, whatever clock and sampling time are set
+        private readonly LimitTimer go;
+        private int rank;
         private readonly IMachine machine;
         private readonly LimitTimer poll;
         private bool running;

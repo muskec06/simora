@@ -7,7 +7,8 @@
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x50000000       layout: "g4"   (RM0440 chapter 21: as L4 but for the internal channels, CFGR.EXTSEL at bit 5 and CFGR.ALIGN at bit 15)
 //   adc1: Analog.SimoraStm32Adc @ sysbus 0x40022000       layout: "h7"   (RM0433 chapter 25: as G4 but for 8 to 16 bits in CFGR.RES, the channel
 //       preselection PCSEL, no channel without it, DMNGT in place of DMAEN; layout "h7-3" is ADC3, the one with the internal channels)
-// Single, software-started regular conversions as STM32Cube's HAL does them, the first channel of the sequence only,
+// Regular conversions as STM32Cube's HAL does them, single, in sequences and continuous (one conversion each 10 us there, not the time that the
+// sampling time and the clock give; a sequence that the CPU reads waits for each read instead of an overrun),
 // 12, 10, 8 or 6 bit (L4), right or left aligned. Channel voltages come from the scenario (SetChannelVoltage), the
 // internal channels are VREFINT (1.21 V) and the temperature sensor (25 C), each only while its enable bit is set.
 //   f1: CR2.ADON enables; SWSTART converts at once (SQR3 SQ1), sets SR.EOC; CAL and RSTCAL finish at once; DR read clears EOC.
@@ -21,8 +22,9 @@
 // L4 and G0: with CFGR.EXTEN != 0 ADSTART arms the ADC instead of converting; EXTSEL = TIM3_TRGO (L4 and G4 0100, G0 011) or TIM2_TRGO
 // (L4 and G4 1011, G0 010) then gives one conversion per update event of that timer, as on F1; ADSTP, ADDIS and a new ADSTART disarm or
 // re-arm. The channel DMA reads DR when CFGR.DMAEN and ISR.EOC.
-// Not modelled: scan and continuous sequences, injected channels, other triggers, watchdogs, oversampling.
+// Not modelled: injected channels, other triggers, watchdogs, oversampling.
 using System;
+using System.Collections.Generic;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
@@ -48,6 +50,8 @@ namespace Antmicro.Renode.Peripherals.Analog
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
                                   WorkMode.Periodic, true, true);
             poll.LimitReached += Trigger;
+            go = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-next", StepUs, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            go.LimitReached += Continue;
             Reset();
         }
 
@@ -80,7 +84,7 @@ namespace Antmicro.Renode.Peripherals.Analog
 
         public void Reset()
         {
-            isr = ier = cr = cfgr = sr1 = cr1 = cr2 = sqr1 = sqr3 = dr = ccr = 0;
+            isr = ier = cr = cfgr = sr1 = cr1 = cr2 = sqr1 = sqr2 = sqr3 = sqr4 = dr = ccr = 0;
             smpr = chselr = cfgr2 = pcsel = 0;
             if(l4 && !g0) { cr = DeepPwd; }
             volts_.Clear();
@@ -100,6 +104,8 @@ namespace Antmicro.Renode.Peripherals.Analog
             poll.Limit = 1000;
             running = false;
             armed = false;
+            go.Enabled = false;
+            rank = 0;
         }
 
         public uint ReadDoubleWord(long offset)
@@ -117,7 +123,14 @@ namespace Antmicro.Renode.Peripherals.Analog
                     case 0x1C: return pcsel;
                     case 0x28: return chselr;
                     case 0x30: return sqr1;
-                    case 0x40: isr &= ~(Eoc | Eos); UpdateIrq(); return dr;
+                    case 0x34: return sqr2;
+                    case 0x38: return sqr3;
+                    case 0x3C: return sqr4;
+                    case 0x40:
+                        isr &= rank > 0 ? ~Eoc : ~(Eoc | Eos);
+                        UpdateIrq();
+                        AfterRead();
+                        return dr;
                     case 0x308: return ccr;
                     default: return 0;
                 }
@@ -127,6 +140,8 @@ namespace Antmicro.Renode.Peripherals.Analog
                 case 0x00: return sr1;
                 case 0x04: return cr1;
                 case 0x08: return cr2;
+                case 0x2C: return sqr1;
+                case 0x30: return sqr2;
                 case 0x34: return sqr3;
                 case 0x4C: sr1 &= ~F1Eoc; UpdateIrq(); return dr;
                 default: return 0;
@@ -148,6 +163,9 @@ namespace Antmicro.Renode.Peripherals.Analog
                     case 0x1C: pcsel = value; break;
                     case 0x28: chselr = value; CfgDone(); break;
                     case 0x30: sqr1 = value; break;
+                    case 0x34: sqr2 = value; break;
+                    case 0x38: sqr3 = value; break;
+                    case 0x3C: sqr4 = value; break;
                     case 0x308: ccr = value; break;
                 }
                 return;
@@ -162,11 +180,18 @@ namespace Antmicro.Renode.Peripherals.Analog
                     poll.Enabled = !l4 && (cr2 & F1ExtTrig) != 0 && (cr2 & F1Adon) != 0 && ((cr2 >> 17) & 7) == 4;   // TIM3_TRGO
                     running = false;
                     poll.Limit = 1000;
+                    if((cr2 & F1Adon) == 0)
+                    {
+                        go.Enabled = false;
+                    }
                     if((value & F1SwStart) != 0 && (cr2 & F1Adon) != 0)
                     {
-                        ConvertF1();
+                        rank = 0;
+                        Sequence();
                     }
                     break;
+                case 0x2C: sqr1 = value; break;
+                case 0x30: sqr2 = value; break;
                 case 0x34: sqr3 = value; break;
             }
         }
@@ -227,16 +252,110 @@ namespace Antmicro.Renode.Peripherals.Analog
         private void ConvertTriggered()
         {
             volts_.When = next;
-            if(l4)
+            rank = 0;
+            Sequence();
+            volts_.When = -1;
+        }
+
+        // The channels of a regular sequence, in order (RM0008 11.12.9 to 11, RM0351 18.6.11 to 14, RM0444 15.12.9).
+        private int[] Channels()
+        {
+            var list = new List<int>();
+            if(!l4)
             {
-                ConvertL4();
+                var length = (cr1 & F1Scan) != 0 ? (int)(sqr1 >> 20 & 0xF) + 1 : 1;
+                for(var n = 0; n < length; n++)
+                {
+                    list.Add((int)((n < 6 ? sqr3 >> (5 * n) : n < 12 ? sqr2 >> (5 * (n - 6)) : sqr1 >> (5 * (n - 12))) & 0x1F));
+                }
+            }
+            else if(!g0)
+            {
+                for(var n = 1; n <= (int)(sqr1 & 0xF) + 1; n++)
+                {
+                    var word = n < 5 ? sqr1 : n < 10 ? sqr2 : n < 15 ? sqr3 : sqr4;
+                    list.Add((int)(word >> (6 * (n % 5)) & 0x1F));
+                }
+            }
+            else if((cfgr & (1u << 21)) != 0)   // CHSELRMOD = 1: SQ1 to SQ8 are the nibbles of CHSELR, 15 ends the sequence
+            {
+                for(var n = 0; n < 8 && (chselr >> (4 * n) & 0xF) != 15; n++)
+                {
+                    list.Add((int)(chselr >> (4 * n) & 0xF));
+                }
             }
             else
             {
-                ConvertF1();
+                for(var channel = 0; channel < volts_.Length; channel++)
+                {
+                    if((chselr & (1u << channel)) != 0) { list.Add(channel); }
+                }
+                if((cfgr & (1u << 2)) != 0) { list.Reverse(); }   // SCANDIR
             }
-            volts_.When = -1;
-            DmaRequest.Blink();
+            if(list.Count == 0) { list.Add(-1); }
+            return list.ToArray();
+        }
+
+        private bool Dma => l4 ? (cfgr & 1) != 0 : (cr2 & F1Dma) != 0;
+
+        private bool Continuous => l4 ? (cfgr & 1u << 13) != 0 : (cr2 & F1Cont) != 0;
+
+        // From the rank that is due: all of them at once when the DMA takes them (and on the F1, which tells the end of the sequence only), else one,
+        // and the next when the CPU has read it. Continuous mode starts over StepUs after the last one for each rank.
+        private void Sequence()
+        {
+            var channels = Channels();
+            rank %= channels.Length;
+            do
+            {
+                var channel = channels[rank];
+                rank = (rank + 1) % channels.Length;
+                if(l4)
+                {
+                    ConvertL4(channel, rank == 0);
+                }
+                else
+                {
+                    ConvertF1(channel);
+                }
+                if(Dma)
+                {
+                    DmaRequest.Blink();
+                }
+            }
+            while(rank != 0 && (Dma || !l4));
+            if(rank == 0 && Continuous)
+            {
+                Later((uint)channels.Length);
+            }
+            else if(rank == 0 && !armed)
+            {
+                cr &= ~AdStart;
+            }
+        }
+
+        private void AfterRead()
+        {
+            if(rank > 0 && !Dma)
+            {
+                Later(1);
+            }
+        }
+
+        private void Later(uint conversions)
+        {
+            go.Limit = StepUs * conversions;
+            go.ResetValue();
+            go.Enabled = true;
+        }
+
+        private void Continue()
+        {
+            go.Enabled = false;
+            if(l4 ? (cr & AdEn) != 0 : (cr2 & F1Adon) != 0)
+            {
+                Sequence();
+            }
         }
 
         private void Rearm()
@@ -262,7 +381,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 isr |= EoCal;
             }
-            cr = (value & ~(AdCal | AdStart | AdStop | AdDis)) | (old & AdEn);
+            cr = (value & ~(AdCal | AdStart | AdStop | AdDis)) | (old & (AdEn | AdStart));
             if((value & AdEn) != 0 && (old & AdEn) == 0)
             {
                 cr |= AdEn;
@@ -270,15 +389,18 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             if((value & AdDis) != 0 && (cr & AdEn) != 0)
             {
-                cr &= ~AdEn;
+                cr &= ~(AdEn | AdStart);
                 isr &= ~AdRdy;
                 armed = false;
+                go.Enabled = false;
             }
             if((value & AdStop) != 0)
             {
                 armed = false;
+                go.Enabled = false;
+                cr &= ~AdStart;
             }
-            if((value & AdStart) != 0 && (cr & AdEn) != 0)
+            if((value & AdStart) != 0 && (old & AdStart) == 0 && (cr & AdEn) != 0)
             {
                 if((cfgr & (3u << 10)) != 0)   // EXTEN: hardware trigger
                 {
@@ -286,7 +408,9 @@ namespace Antmicro.Renode.Peripherals.Analog
                 }
                 else
                 {
-                    ConvertL4();
+                    cr |= AdStart;   // reads 1 as long as the sequence or continuous mode goes on
+                    rank = 0;
+                    Sequence();
                 }
             }
             Rearm();
@@ -332,36 +456,19 @@ namespace Antmicro.Renode.Peripherals.Analog
             return left ? raw << (16 - bits) : raw;
         }
 
-        private void ConvertF1()
+        private void ConvertF1(int channel)
         {
-            var channel = (int)(sqr3 & 0x1F);
             var internalOn = (channel != 16 && channel != 17) || (cr2 & F1TsVrefe) != 0;
             dr = Sample(channel, 12, (cr2 & F1Align) != 0, internalOn);
             sr1 |= F1Eoc | F1Strt;
             UpdateIrq();
         }
 
-        private void ConvertL4()
+        private void ConvertL4(int channel, bool last)
         {
-            var channel = (int)((sqr1 >> 6) & 0x1F);
+            var done = Eoc | EoSmp | (last ? Eos : 0);
             var vref = c0 ? 10 : g0 ? 13 : g4 ? 18 : 0;
             var ts = c0 ? 9 : g0 ? 12 : g4 ? 16 : 17;
-            if(g0 && (cfgr & (1u << 21)) != 0)   // CHSELRMOD = 1: SQ1 is the low nibble of CHSELR
-            {
-                channel = (int)(chselr & 0xF);   // channels 0 to 14; 15 ends the sequence: nothing is converted
-                if(channel == 15)
-                {
-                    channel = -1;
-                }
-            }
-            else if(g0)
-            {
-                channel = 0;
-                while(channel < volts_.Length && (chselr & (1u << channel)) == 0)
-                {
-                    channel++;
-                }
-            }
             if(h7)
             {
                 var res = (cfgr >> 2) & 7;   // 16, 14, 12, 10, -, 14, 12 (low power), 8 bits; revision Y had 8 bits at 100
@@ -372,14 +479,14 @@ namespace Antmicro.Renode.Peripherals.Analog
                     on = false;
                 }
                 dr = Sample(channel, res < 4 ? 16 - 2 * (int)res : res == 5 ? 14 : res == 6 ? 12 : 8, false, on) << (int)(cfgr2 >> 28);
-                isr |= Eoc | Eos | EoSmp;
+                isr |= done;
                 UpdateIrq();
                 return;
             }
             var internalOn = !(channel == vref && (ccr & VrefEn) == 0) && !(channel == ts && (ccr & TsEn) == 0);
             var bits = 12 - 2 * (int)((cfgr >> 3) & 3);   // RES: 12, 10, 8, 6 bit
             dr = Sample(channel, bits, (cfgr & (1u << (g4 ? 15 : 5))) != 0, internalOn);
-            isr |= Eoc | Eos | EoSmp;
+            isr |= done;
             UpdateIrq();
         }
 
@@ -408,7 +515,11 @@ namespace Antmicro.Renode.Peripherals.Analog
         private uint count;
         private readonly bool l4, g0, g4, c0, h7, adc3;
         private uint smpr, chselr, cfgr2, pcsel;
-        private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr3, dr, ccr;
+        private uint isr, ier, cr, cfgr, sr1, cr1, cr2, sqr1, sqr2, sqr3, sqr4, dr, ccr;
+        private int rank;
+        private readonly LimitTimer go;
+        private const ulong StepUs = 10;   // a conversion of a sequence or of continuous mode, whatever clock and sampling time are set
+        private const uint F1Scan = 1u << 8, F1Dma = 1u << 8, F1Cont = 1u << 1;
         private string pins = "";
         private readonly SimoraVolts volts_;
     }

@@ -9,8 +9,8 @@
 // and, since the master sends a STOP by itself then, STOPF at the next look (ST's HAL takes both at once for success).
 // NBYTES bytes are asked from the device at once (the master fixes the count, so the device sees the same reads);
 // written bytes go to the device as one write at a STOP or a repeated START, RELOAD blocks joined.
-// Not modelled: timing (TIMINGR: a transfer takes no virtual time), clock stretching, arbitration, 10-bit
-// addresses, the slave mode, SMBus, PEC, DMA requests, data-byte NACKs from a device (only the address phase). STOPF or
+// Not modelled: timing (TIMINGR: a transfer takes no virtual time, only a refused address does), clock stretching, arbitration, 10-bit
+// addresses, the slave mode, SMBus, PEC, data-byte NACKs from a device (only the address phase). STOPF or
 // TC of a read comes after the firmware took the last byte, on the chip when that byte arrived.
 using System;
 using System.Collections.Generic;
@@ -18,16 +18,20 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Timers;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.I2C
 {
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord)]
-    public class SimoraStm32I2cV2 : SimpleContainer<II2CPeripheral>, IDoubleWordPeripheral, IKnownSize
+    public class SimoraStm32I2cV2 : SimpleContainer<II2CPeripheral>, IBytePeripheral, IWordPeripheral, IDoubleWordPeripheral, IKnownSize
     {
         public SimoraStm32I2cV2(IMachine machine) : base(machine)
         {
             EventInterrupt = new GPIO();
             ErrorInterrupt = new GPIO();
+            refusal = new LimitTimer(machine.ClockSource, 1000000, this, "simora-i2c-nack", RefusalUs, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            refusal.LimitReached += Refused;
             Reset();
         }
 
@@ -35,6 +39,21 @@ namespace Antmicro.Renode.Peripherals.I2C
         public GPIO EventInterrupt { get; private set; }
         public GPIO ErrorInterrupt { get; private set; }
         public Func<bool> BusHeld { get; set; }          // I2cHold.cs: a part holds SDA low
+
+        // The DMA moves bytes (PSIZE = 8 bit)
+        public byte ReadByte(long offset) => (byte)(offset % 4 == 0 ? ReadDoubleWord(offset) : 0);
+
+        public void WriteByte(long offset, byte value)
+        {
+            if(offset == 0x28) { WriteDoubleWord(offset, value); }
+        }
+
+        public ushort ReadWord(long offset) => (ushort)(offset % 4 == 0 ? ReadDoubleWord(offset) : 0);
+
+        public void WriteWord(long offset, ushort value)
+        {
+            if(offset == 0x28) { WriteDoubleWord(offset, value); }
+        }
 
         public uint ReadDoubleWord(long offset)
         {
@@ -166,12 +185,31 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             if(target == null)
             {
-                flags |= Nackf;                          // NACK: the master sends the STOP itself
-                Release();
-                stopAfterNack = true;
+                refusal.ResetValue();             // BUSY until then
+                refusal.Enabled = true;
                 return;
             }
             BeginBlock();
+        }
+
+        // An address nobody takes: START and nine clocks later NACKF is set. The time is that of fast mode (25 us) whatever TIMINGR says; without any,
+        // a loop that asks an EEPROM until it has written (HAL_I2C_IsDeviceReady) ran out of its trials in the first microseconds of the 5 ms.
+        private void Refused()
+        {
+            flags |= Nackf;                              // the master sends the STOP itself
+            Release();
+            stopAfterNack = true;
+            UpdateIrq();
+        }
+
+        public bool DmaAsks(bool toPeripheral, long offset)
+        {
+            return toPeripheral ? offset == 0x28 && (cr1 & 1u << 14) != 0 && Transmitting && txdr == null
+                                : offset == 0x24 && (cr1 & 1u << 15) != 0 && received.Count > 0;
+        }
+
+        public void DmaLast()
+        {
         }
 
         private void BeginBlock()
@@ -265,6 +303,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private void Release()
         {
             busy = false;
+            refusal.Enabled = false;
             stopAfterNack = false;
             target = null;
             remaining = 0;
@@ -300,6 +339,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         private bool Transmitting { get { return busy && !reading && target != null && remaining > 0; } }
         private int NBytes { get { return (int)(cr2 >> 16 & 0xFF); } }
 
+        private const ulong RefusalUs = 25;
+        private readonly LimitTimer refusal;
         private const uint Txis = 1u << 1, Rxne = 1u << 2, Nackf = 1u << 4, Stopf = 1u << 5, Tc = 1u << 6, Tcr = 1u << 7;
         private const uint Start = 1u << 13, Stop = 1u << 14, NackBit = 1u << 15, Reload = 1u << 24, AutoEnd = 1u << 25;
 

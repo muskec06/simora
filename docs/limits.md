@@ -123,12 +123,15 @@ result looks wrong; not at session start.
   (C5, C6): it does not tell the mode. A board can do something else in a wrong mode: near the edges the bits are a matter of nanoseconds.
 - nRF52840 chip setup: TWIM, SPIM and UARTE need ENABLE and their PSEL pins, SPIM also the GPIO direction of its pins. Not checked: drive
   strength, the GPIO settings of TWIM and UARTE (demanded only while the unit is off), PSEL written while the unit is on.
-- i.MX RT1064 FlexSPI2 and its flash: IP commands for erase, program and status; no timing (never busy), pads or DMA; a read or fetch during an operation is not caught. An image that runs from flash starts at its vector table: the boot ROM and its headers are not simulated.
+- i.MX RT1064 FlexSPI2 and its flash: IP commands for erase, program and status; no timing (never busy), pads or DMA; a read or fetch during an operation is not caught. An image that runs from flash starts at the entry of its image vector table; the boot ROM and the other headers are not simulated.
 - i.MX RT1064: no `vr::sleep` (T-029).
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
   FlexPWM, FlexCAN, ADC, GPIO) work without; the root clocks are assumed, not derived from the clock tree.
 - STM32 RTC v3 (G0, G4, C0): alarm A without its date, no alarm B, time stamp or tamper. STM32C0: no USB; the Nucleo-C071RB has no morpho map on the workbench.
 - STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE); FDCAN with classic frames only (Stm32Fdcan.cs: no bit timing, errors or bus-off); no high-resolution timer, DAC, comparator or op-amp.
+- STM32 through ST's HAL (docs/drivers.md, the rows that ran): transfers on I2C, SPI and by DMA take no time, only a refused I2C address does (25 us, 100 us in standard
+  mode); ADC sequences and continuous mode take 10 us a conversion whatever the sampling time and the clock, and have no overrun; a timer's DMA requests come at the
+  update, one a period. Not there: slave modes, SMBus and PEC, SPI CRC, injected conversions, the analog watchdog, DMA bursts of a timer (DCR, DMAR), double-buffer DMA.
   The workbench board has no Modbus or modem example yet.
 - Keypads model no bounce or ghosting; the multiplexed display does not judge flicker (it reports the refresh
   rate); the 74HC595 does

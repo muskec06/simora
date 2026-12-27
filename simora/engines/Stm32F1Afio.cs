@@ -20,8 +20,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class SimoraStm32F1Afio : IDoubleWordPeripheral, IKnownSize
     {
-        public SimoraStm32F1Afio(STM32F1AFIO inner, STM32F1GPIOPort[] gpioPorts)
+        public SimoraStm32F1Afio(IMachine machine, STM32F1AFIO inner, STM32F1GPIOPort[] gpioPorts)
         {
+            this.machine = machine;
+            odr = new uint[gpioPorts.Length];
             this.inner = inner;
             ports = gpioPorts;
         }
@@ -54,6 +56,43 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Reset()
         {
             mapr = 0;
+            System.Array.Clear(odr, 0, odr.Length);
+        }
+
+        // From renode.py. The output register takes a level while the pin is still an input, and drives it once the pin is an output (RM0008 9.1.1): CubeMX
+        // writes a chip select high before it configures the pin. Renode's port drops such a write, so it is given again after the configuration.
+        public void Watch()
+        {
+            for(var n = 0; n < ports.Length; n++)
+            {
+                var at = n;
+                var port = ports[n];
+                machine.SystemBus.SetHookBeforePeripheralWrite<uint>(port, (value, offset) =>
+                {
+                    if(offset == 0x0C) { odr[at] = value & 0xFFFF; }
+                    if(offset == 0x10) { odr[at] = odr[at] & ~(value >> 16) | value & 0xFFFF; }
+                    if(offset == 0x14) { odr[at] &= ~(value & 0xFFFF); }
+                    if(offset == 0x00 || offset == 0x04)
+                    {
+                        var first = offset == 0 ? 0 : 8;
+                        uint high = 0;
+                        for(var i = 0; i < 8; i++)
+                        {
+                            var pin = value >> (4 * i) & 0xF;
+                            if((pin & 3) != 0 && (pin & 8) == 0 && (odr[at] >> (first + i) & 1) != 0 && !port.Connections[first + i].IsSet)
+                            {
+                                high |= 1u << (first + i);
+                            }
+                        }
+                        if(high != 0)
+                        {
+                            port.WriteDoubleWord(offset, value);
+                            port.WriteDoubleWord(0x10, high);
+                        }
+                    }
+                    return value;
+                });
+            }
         }
 
         private const long Mapr = 4;
@@ -61,6 +100,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint SwjCfg = 7u << 24;
         private readonly STM32F1AFIO inner;
         private readonly STM32F1GPIOPort[] ports;
+        private readonly IMachine machine;
+        private readonly uint[] odr;
         private uint mapr;
     }
 }

@@ -76,6 +76,7 @@ STM32_I2C = Path(__file__).resolve().parent / "Stm32I2c.cs"   # the I2C v1 maste
 STM32_I2C_V2 = Path(__file__).with_name("Stm32I2cV2.cs")   # the I2C v2 master (F7, G0, L4...) in place of STM32F7_I2C
 STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
 STM32_TIMER = Path(__file__).with_name("Stm32Timer.cs")
+STM32_DMA_ASK = Path(__file__).with_name("Stm32DmaAsk.cs")   # text of both DMA models
 STM32_FDCAN = Path(__file__).with_name("Stm32Fdcan.cs")
 CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
 # (register, CPOL mask, CPHA mask) of the other chips' SPI units: LPSPI TCR, SPIM CONFIG
@@ -147,12 +148,13 @@ def timer_pins(repl: str) -> str:
 
 
 def model_file(path) -> Path:
-    """What to include for a C# model: the file, for one that uses AnalogSignal.cs a file with both texts (kept beside Renode's cache)."""
+    """What to include for a C# model: the file, for one that uses AnalogSignal.cs or Stm32DmaAsk.cs a file with both texts (kept beside Renode's cache)."""
     path = Path(path)
     text = path.read_text() if path.parent == ANALOG_SIGNAL.parent else ""
-    if "SimoraVolts" not in text or path == ANALOG_SIGNAL:
+    shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK)) if word in text]
+    if not shared or path in shared:
         return path
-    text += ANALOG_SIGNAL.read_text()
+    text += "".join(other.read_text() for other in shared)
     out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "models" / f"{path.stem}-{zlib.crc32(text.encode()):08x}.cs"
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -437,6 +439,12 @@ class Renode:
         if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
             self._watching = ["iwdg Attach"]
+            for dma in re.findall(r"(?m)^(dma\d*): DMA\.SimoraStm32", text)[:1]:   # one for both: hooks on the UARTs and SPI units (Stm32DmaAsk.cs)
+                self.cmd(f"sysbus.{dma} Watch")
+                self._watching.append(f"{dma} Watch")
+            if "SimoraStm32F1Afio" in text:
+                self.cmd("sysbus.afioRegs Watch")
+                self._watching.append("afioRegs Watch")
         if chip:
             self._include(CLOCK_TREE)
             self.cmd(f'machine LoadPlatformDescriptionFromString "clockTree: Miscellaneous.SimoraClockTree @ sysbus 0xDFF60000 {{ family: \\"{family}\\" }}"')

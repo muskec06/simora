@@ -12,6 +12,7 @@ KINDS = {"cube": "CubeMX's usual clock set-up", "reset": "the clock of the reset
 ini = ["; Simora phase 31/01b, written by gen.py: an app without Verino on every STM32 family of the workbench, with nothing about its clock in the scenario.",
        "[env]", "platform = ststm32", "platform_packages = platformio/toolchain-gccarmnoneeabi@~1.120301.0", "",
        "[cube]", "framework = stm32cube", "build_src_filter = +<cube.c>", "",
+       "[hal]", "framework = stm32cube", "build_src_filter = +<hal.c>", "",
        "[arduino]", "framework = arduino", "build_src_filter = +<arduino.cpp>"]
 for kind, what in KINDS.items():
     for board, (platform, uart, crystal, from_crystal) in MCU.items():
@@ -40,4 +41,34 @@ for kind, what in KINDS.items():
                 f"firmware: ../.pio/build/{env}/firmware.elf\ntimeout: 8s\nsteps:\n  - expect: {{uart: 'START 1\\b', within: 1s}}\n"
                 "  - expect: {uart: 'TICK 1\\b', within: 520ms}\n  - expect: {uart: 'TICK 2\\b', absent: true, within: 350ms}\n"
                 f"  - expect: {{uart: 'TICK 2\\b', within: 200ms}}\n{pwm}{sleep}{reset}")
+
+# Phase 31/02a: every bus through ST's HAL, polled, by interrupt and by DMA (src/hal.c). The twin's fault is in another bus from board to board.
+PA0, PA1 = 1.0, 2.0   # V
+COUNT = {v: round(v / 3.3 * 4095) for v in (PA0, PA1)}   # 12 bit, VDDA 3.3 V
+TWIN = {"i2c": "the EEPROM answers at 0x51, the firmware asks 0x50", "spi": "the flash hangs on another chip select",
+        "uart": "another text arrives than the firmware waits for", "adc": "the pin has 1.5 V", "pwm": "the timers run at half the clock that the firmware set"}
+FAULT = {"bluepill_f103c8": "i2c", "blackpill_f411ce": "spi", "nucleo_l476rg": "uart", "nucleo_g071rb": "adc", "nucleo_g474re": "pwm",
+         "nucleo_c071rb": "i2c", "nucleo_f767zi": "spi", "nucleo_h743zi": "uart"}
+for board, (platform, uart, crystal, from_crystal) in MCU.items():
+    env = f"hal_{board}"
+    ini += ["", f"[env:{env}]", "extends = hal", f"board = {board}", *([f"build_flags = -DHSE_VALUE={crystal}000000"] if from_crystal else [])]
+    for twin in (False, True):
+        bad = FAULT[board] if twin else ""
+        row = lambda bus, how, says="ok", within="1s": f"  - expect: {{uart: '{bus} {how} {says}\\b', within: {within}, new: false}}\n"   # noqa: E731
+        steps = "".join(row("I2C", how) for how in ("POLL", "IT", "DMA")) + "".join(row("SPI", how) for how in ("POLL", "IT", "DMA"))
+        for how, text in (("POLL", "polled__"), ("IT", "by_intr_"), ("DMA", "with_dma")):
+            steps += f"  - expect: {{uart: 'UART {how}\\?', within: 1s, new: false}}\n  - send: {{serial: '{'anything' if bad == 'uart' else text}'}}\n  - expect: {{uart: '{text}\\b', within: 1s, new: false}}\n" + row("UART", how)
+        steps += "".join(row("ADC", how, f"{COUNT[PA0]}") for how in ("POLL", "IT")) + row("ADC", "DMA", f"{COUNT[PA0]} {COUNT[PA1]}")
+        for how, duty in (("POLL", 25), ("IT", 50), ("DMA", 70)):
+            steps += row("PWM", how) + f"  - expect: {{pwm: {{pin: PA8, duty: [{duty - 1}, {duty + 1}], hz: [990, 1010]}}, within: 90ms}}\n"
+        half = {"nucleo_g474re": 170}   # MHz, what clocks() in src/family.h sets
+        head = (f"# Failing twin of scenario-{env}.yaml: {TWIN[bad]}, must fail at the first {bad.upper()} row.\n" if twin else
+                f"# Phase 31/02a: I2C, SPI, UART, ADC and PWM through ST's HAL, without Verino. Build first: pio run -e {env}\n")
+        (HERE / "sim" / f"scenario-{env}{'-fail' if twin else ''}.yaml").write_text(
+            f"{head}board:\n  name: own-{env.replace('_', '-')}\n  engine: renode\n  platform: {platform}\n  uart: {uart}\n"
+            + (f"  hse_hz: {crystal * 1_000_000}\n" if from_crystal else "") + (f"  timer_hz: {half[board] * 500_000}\n" if bad == "pwm" else "")
+            + f"  parts:\n    - {{name: eeprom, model: eeprom_24lc256, bus: i2c1, address: {'0x51' if bad == 'i2c' else '0x50'}}}\n"
+            f"    - {{name: flash, model: w25q32, bus: spi1, cs: {'PB0' if bad == 'spi' else 'PA4'}}}\n"
+            f"firmware: ../.pio/build/{env}/firmware.elf\ntimeout: 12s\nsteps:\n"
+            f"  - analog: {{PA0: {1.5 if bad == 'adc' else PA0}, PA1: {PA1}}}\n{steps}")
 (HERE / "platformio.ini").write_text("\n".join(ini) + "\n")

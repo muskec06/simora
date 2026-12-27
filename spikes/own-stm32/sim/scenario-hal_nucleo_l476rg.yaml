@@ -1,0 +1,40 @@
+# Phase 31/02a: I2C, SPI, UART, ADC and PWM through ST's HAL, without Verino. Build first: pio run -e hal_nucleo_l476rg
+board:
+  name: own-hal-nucleo-l476rg
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/hal_nucleo_l476rg/firmware.elf
+timeout: 12s
+steps:
+  - analog: {PA0: 1.0, PA1: 2.0}
+  - expect: {uart: 'I2C POLL ok\b', within: 1s, new: false}
+  - expect: {uart: 'I2C IT ok\b', within: 1s, new: false}
+  - expect: {uart: 'I2C DMA ok\b', within: 1s, new: false}
+  - expect: {uart: 'SPI POLL ok\b', within: 1s, new: false}
+  - expect: {uart: 'SPI IT ok\b', within: 1s, new: false}
+  - expect: {uart: 'SPI DMA ok\b', within: 1s, new: false}
+  - expect: {uart: 'UART POLL\?', within: 1s, new: false}
+  - send: {serial: 'polled__'}
+  - expect: {uart: 'polled__\b', within: 1s, new: false}
+  - expect: {uart: 'UART POLL ok\b', within: 1s, new: false}
+  - expect: {uart: 'UART IT\?', within: 1s, new: false}
+  - send: {serial: 'by_intr_'}
+  - expect: {uart: 'by_intr_\b', within: 1s, new: false}
+  - expect: {uart: 'UART IT ok\b', within: 1s, new: false}
+  - expect: {uart: 'UART DMA\?', within: 1s, new: false}
+  - send: {serial: 'with_dma'}
+  - expect: {uart: 'with_dma\b', within: 1s, new: false}
+  - expect: {uart: 'UART DMA ok\b', within: 1s, new: false}
+  - expect: {uart: 'ADC POLL 1241\b', within: 1s, new: false}
+  - expect: {uart: 'ADC IT 1241\b', within: 1s, new: false}
+  - expect: {uart: 'ADC DMA 1241 2482\b', within: 1s, new: false}
+  - expect: {uart: 'PWM POLL ok\b', within: 1s, new: false}
+  - expect: {pwm: {pin: PA8, duty: [24, 26], hz: [990, 1010]}, within: 90ms}
+  - expect: {uart: 'PWM IT ok\b', within: 1s, new: false}
+  - expect: {pwm: {pin: PA8, duty: [49, 51], hz: [990, 1010]}, within: 90ms}
+  - expect: {uart: 'PWM DMA ok\b', within: 1s, new: false}
+  - expect: {pwm: {pin: PA8, duty: [69, 71], hz: [990, 1010]}, within: 90ms}

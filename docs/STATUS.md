@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/02](steps/phase-31/02-vendor-drivers.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/02b](steps/phase-31/02b-esp-idf-drivers.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-27-phase-30-phase-end.md
 
 ## Phases
@@ -48,7 +48,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | done | c57e22d |
 | [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
-| [02-vendor-drivers](steps/phase-31/02-vendor-drivers.md) | pending |  |
+| [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | HASH |
+| [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | pending |  |
+| [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
@@ -90,6 +92,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/02a — done (HASH)
+- docs/drivers.md, made by checks/vendor_drivers.py from the runs: I2C, SPI, UART, ADC and PWM through ST's HAL, polled, by interrupt and by DMA, on eight STM32 boards.
+  App spikes/own-stm32/src/hal.c, scenarios and twins from gen.py (the twin's fault is in another bus from board to board).
+- Mended: engines/Stm32DmaAsk.cs (I2C and timers ask the DMA, CR3.DMAT kept, SPI FIFO packing, FRLVL), ADC sequences and continuous mode, the time of a refused I2C address,
+  BTF after TXE, the F1's output register behind an input pin. Limits: docs/limits.md, "STM32 through ST's HAL".
+- Next step will use: the lines "`BUS HOW ok`" of hal.c and SETS in checks/vendor_drivers.py. Run: `bash scripts/scenarios.sh own-stm32`
+
 ### phase-31/01c — done (6bfd407)
 - Runs unchanged: ESP-IDF on the C5 and C6, Arduino on the nRF52840 (spikes/own) and, over LPUART1, on the G071 and G474 (spikes/own-stm32), Zephyr on four chips
   (spikes/own-zephyr); an Embassy app in Rust once on the F411. docs/limits.md lists what was not tried.
@@ -104,8 +113,3 @@ States: pending · partial · done · skipped · deferred
 - Found: a second write hook on a Renode unit replaces the first (reset flags could not be cleared on strict boards); F1 timers had no default pins without AFIO.
 - The full run 52151955810 has all STM32 scenarios green; its notes found seven scenarios with a wrong clock (F446, F767), corrected. Next step will use: `Renode.stm32_clock()`.
 - Run: `bash scripts/scenarios.sh own-stm32`
-
-### phase-30/04 — done (de7aeb9)
-- Full run 52151955810 on 12e8316, every job green: 916 of 916 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 20 stress runs and 18 examples under stress. The generated documents did not change.
-- The first full run (52138673773) failed in 4 pairs, each with a cause: docs/lessons.md, "A full run after a driver left the apps".
-- Report: docs/reports/2026-12-27-phase-30-phase-end.md. A FAIL line of the CI job now says the step and the numbers it saw.

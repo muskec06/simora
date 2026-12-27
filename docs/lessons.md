@@ -1052,3 +1052,16 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   Renode takes the lowest address and keeps SP and PC from that guess; setting VectorTableOffset alone does not change them.
 - Zephyr's nRF clock driver starts the LFCLK from the RC first, then writes LFCLKSRC and starts it again while it runs. LFCLKSTAT.SRC is the source that runs, LFCLKSRCCOPY the one asked for.
 - The Arduino core for the nRF52840 DK numbers its pins its own way: D11 is P0.23 (variants/nRF52DK/variant.cpp). Its `delay` and `millis` poll the RTC: slow in Renode.
+
+## Buses through ST's HAL (2026-12-27, 31/02a)
+- Verino's drivers never asked these things of the models, so nobody saw them missing: I2C, timer and UART transmit requests of the DMA, ADC sequences and continuous
+  mode, two bytes in one access of an SPI with a FIFO, the F1's output register behind an input pin.
+- A model without time breaks loops that count: `HAL_I2C_IsDeviceReady(..., 1000 trials)` gave up in the EEPROM's 5 ms write because a refused address took no time.
+- Flags that come together where the chip has them one after the other choose another path in the HAL: BTF with the first TXE sent `HAL_I2C_Mem_Write_IT` past half of the
+  memory address. RXNE of an SPI with FRXTH = 0 comes with the second byte, not the first.
+- Renode's stock units drop bits they call reserved, and a read-modify-write then loses them: USART CR3.DMAT (F1, F4), TIM DIER's DMA enables, SPI CR2.DS and FRXTH.
+  A write hook and a read hook keep them (Stm32DmaAsk.cs). `SIMORA_RENODE_NOISY="spi1"` logs every access; look there first, then delete the log.
+- `HAL_SPI_*` on the L4 and F7 writes DR with 32 bits although it means two bytes; on the G0 it writes bytes and reads two of them for each RXNE.
+- A C# class of one included file is not found by another one that Renode compiles later when the first comes from its compiler cache: put the shared text into both
+  (`model_file` in renode.py) and find methods across files by name.
+- On the F1 `GPIO_InitTypeDef.Speed` left 0 means input. A test app has bugs too: read the register log before mending the model.

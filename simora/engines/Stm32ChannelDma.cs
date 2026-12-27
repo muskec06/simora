@@ -8,6 +8,7 @@
 //   USART v1/v2 (bases in `usart`) DR: TX when CR3.DMAT and SR.TXE, RX when CR3.DMAR and SR.RXNE
 //   USART v3+ (bases in `usart3`) TDR / RDR: TX when CR3.DMAT and ISR.TXE, RX when CR3.DMAR and ISR.RXNE
 //   ADC (`adc` F1: DR 0x4C, CR2.DMA and SR.EOC; `adc2` L4 and G0: DR 0x40, CFGR.DMAEN and ISR.EOC): RX
+//   I2C DR, TXDR, RXDR and a timer's CCR1..4 and ARR: the peripheral says so itself (Stm32DmaAsk.cs)
 // Other peripheral addresses and memory-to-memory move at once. Normal and circular mode, CNDTR counting down,
 // PINC/MINC, PSIZE/MSIZE, HTIF/TCIF/GIF with their interrupts (outputs 0.. = channel 1..), IFCR, EN kept set at
 // the end of a normal transfer (as on the chip). Channels are serviced when enabled and then every 50 us of
@@ -55,13 +56,20 @@ namespace Antmicro.Renode.Peripherals.DMA
         {
             // Request lines of Renode's own peripherals (SPI DMAReceive) are not used: requests are read from the peripherals' registers.
             // Simora's ADC tells of each triggered conversion, or a stream above 20 kHz loses samples between two looks (50 us apart).
-            if(number == AdcRequest && value)
+            if((number == AdcRequest || number == TimerRequest) && value)
             {
                 Service();
             }
         }
 
-        private const int AdcRequest = 100;
+        private const int AdcRequest = 100, TimerRequest = 101;
+
+        // From renode.py, at the start and after a woken snapshot: hooks are not in it
+        public void Watch()
+        {
+            SimoraDmaAsk.KeepDmat(machine, usartBases);
+            SimoraDmaAsk.PackSpi(machine, spiBases);
+        }
 
         public void Reset()
         {
@@ -200,6 +208,10 @@ namespace Antmicro.Renode.Peripherals.DMA
         // true / false: the peripheral asks or not; null: not a peripheral this model knows (moves at once).
         private bool? Request(IBusController bus, uint par, bool toPeripheral)
         {
+            if(SimoraDmaAsk.Asks(machine, par, toPeripheral) is bool asks)   // I2C, timers
+            {
+                return asks;
+            }
             foreach(var b in spiBases)
             {
                 if(par == b + 0x0C)
@@ -244,8 +256,12 @@ namespace Antmicro.Renode.Peripherals.DMA
             return null;
         }
 
-        private static void Move(IBusController bus, Channel ch, bool toPeripheral)
+        private void Move(IBusController bus, Channel ch, bool toPeripheral)
         {
+            if(ch.Cndtr == 1 && (ch.Ccr & (CIRC | MEM2MEM)) == 0)
+            {
+                SimoraDmaAsk.Last(machine, ch.Per);
+            }
             var psize = 1 << (int)((ch.Ccr >> 8) & 3);
             var msize = 1 << (int)((ch.Ccr >> 10) & 3);
             ulong src = toPeripheral ? ch.Mem : ch.Per;

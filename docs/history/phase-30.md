@@ -41,3 +41,8 @@ Gate: full run 52151955810 on 12e8316, all green: 916 of 916 pairs, 539 part tas
 - spikes/coverage on seven boards with twins; checks/coverage_list.py compares with the marks in the source, function by function, and runs in the full run's `page` job.
 - Next step will use: lines need the blocks (Renode's `SetHookAtBlockBegin`, 1.75 times slower) and debug information, which PlatformIO's STM32, nRF52 and i.MX RT builds do not have.
 - Run: `python3 checks/coverage_list.py blackpill esp32c3`
+
+### phase-30/04 — done (de7aeb9)
+- Full run 52151955810 on 12e8316, every job green: 916 of 916 pairs, 539 part tasks, 337 features (23 refused), 1804 pin checks, 20 stress runs and 18 examples under stress. The generated documents did not change.
+- The first full run (52138673773) failed in 4 pairs, each with a cause: docs/lessons.md, "A full run after a driver left the apps".
+- Report: docs/reports/2026-12-27-phase-30-phase-end.md. A FAIL line of the CI job now says the step and the numbers it saw.

@@ -30,21 +30,63 @@ namespace Antmicro.Renode.Peripherals.Timers
         {
             max = initialLimit;
             this.machine = machine;
+            LimitReached += AskDma;
+        }
+
+        // DIER.CC1DE..CC4DE and UDE: one request a period, at the update. The chip asks for a CCR at the match, but the value counts from the next
+        // update on (OCxPE, which ST's HAL sets for PWM and Renode does not model): written at the update the pin shows the same.
+        private void AskDma()
+        {
+            var on = dier >> 8 & 0x1F;
+            asks = 0;
+            if (on == 0 || !Enabled)
+            {
+                return;
+            }
+            asks = (on & 1) << 15 | (on >> 1 & 0xF);   // UDE: any register; CCxDE: the CCR of the channel
+            foreach (var name in new[] { "sysbus.dma1", "sysbus.dma2" })
+            {
+                if (machine.TryGetByName(name, out IGPIOReceiver dma))
+                {
+                    dma.OnGPIO(101, true);
+                }
+            }
+            asks = 0;
+        }
+
+        public bool DmaAsks(bool toPeripheral, long offset)
+        {
+            var bit = IsCompare(offset) ? 1u << (int)(offset - 0x34) / 4 : 0;
+            if (!toPeripheral || (asks & (bit | 1u << 15)) == 0)
+            {
+                return false;
+            }
+            asks &= ~((asks & bit) != 0 ? bit : 1u << 15);
+            return true;
+        }
+
+        public void DmaLast()
+        {
         }
 
         public new uint ReadDoubleWord(long offset)
         {
-            return IsCompare(offset) && above[(offset - 0x34) / 4] is uint kept ? kept : base.ReadDoubleWord(offset);
+            return IsCompare(offset) && above[(offset - 0x34) / 4] is uint kept ? kept : base.ReadDoubleWord(offset) | (offset == 0x0C ? dier : 0);
         }
 
         public new void Reset()
         {
             Array.Clear(above, 0, above.Length);
+            dier = 0;
             base.Reset();
         }
 
         public new void WriteDoubleWord(long offset, uint value)
         {
+            if (offset == 0x0C)
+            {
+                dier = value & 0x5F00;   // the DMA enables, which the stock timer does not keep
+            }
             if (IsCompare(offset))
             {
                 WriteCompare(offset, value);
@@ -244,6 +286,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         private readonly bool[] level = new bool[2];
+        private uint asks, dier;
         private readonly IMachine machine;
         private readonly Dictionary<int, bool> pins = new Dictionary<int, bool>();
         private readonly Dictionary<int, IPeripheral> ports = new Dictionary<int, IPeripheral>();
