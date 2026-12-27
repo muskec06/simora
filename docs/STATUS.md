@@ -38,7 +38,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 28 | How long the battery lasts | done |
 | 29 | Stack and heap from outside | done |
 | 30 | Code that never ran | active |
-| 31 | Bring your own project | planned |
+| 31 | Bring your own project | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 30 — Code that never ran
@@ -54,7 +54,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01-firmware-without-verino](steps/phase-31/01-firmware-without-verino.md) | pending |  |
+| [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | partial |  |
+| [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | pending |  |
+| [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | pending |  |
 | [02-vendor-drivers](steps/phase-31/02-vendor-drivers.md) | pending |  |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
@@ -97,6 +99,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/01a — partial (HASH)
+- QEMU patch 0030: QIO, QOUT and DOUT flash (quad-enable bit, dummy bytes), the S3's and C3's PLL_FREQ_SEL; docs/upstream/espressif-qemu-qio-flash.md. spikes/own:
+  ESP-IDF and Arduino without Verino on the ESP32, S3 and C3.
+- Left: the flash scenarios of the other spikes and of Verino on the patched engine; CI.
+- Run: `bash scripts/scenarios.sh own`
+
 ### phase-30/04 — partial (9cc6520)
 - Full Actions run 52138673773 on 7be8ff1 started; Verino 1fcb1b1 with it (ADC driver only where used, `vr::millis64/micros64`, `vr::Partition`). Phase 31 planned from a
   trial of five projects without Verino (step 01 has the results). spikes/long-run asks the 64-bit clocks for one turn.
@@ -110,11 +118,3 @@ States: pending · partial · done · skipped · deferred
 - Found: after hibernate and wake Renode's hooks were dead and code that ran was called "never ran"; mended, in scenario-blackpill of spikes/coverage.
 - Run: `python3 checks/web_page.py --chrome <chrome> cover_c3 cover_f411`
 - Open: the first build of each board after this change compiles the framework again (platformio.ini changed).
-
-### phase-30/02 — done (719f5be)
-- simora/dwarfline.py `rows(elf)` (DWARF 2 to 5, own reader, no dependency); report `coverage.lines: {file: {ran, never, unsure}}`, `lines_percent`, `lines_exact`; key
-  `min_lines_percent`; `--lcov FILE` for `simora run` and `simora coverage`. Needs `build_src_flags = -g`: BlackPill's firmware.bin is the same with and without it.
-- checks/coverage_lines.py against gcov, eight builds: with -O0 every line with code agrees (BlackPill, C3); release builds leave 12 to 21 of 38 lines `unsure`, 1 wrong (nRF52840, GCC 7).
-- One hook a line, taken away when it fires: no measurable cost (BlackPill 5.8 s without, 5.8 s with it, three runs each).
-- Next step will use: `Coverage(firmware, want).report(engine)` in a live session; marks in the editor want -g -O0 for the app's own files (simora/build.py), and the stack grows with -O0.
-- Run: `python3 checks/coverage_lines.py blackpill blackpill_o0`

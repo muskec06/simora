@@ -1,0 +1,136 @@
+Simora: QIO flash and the PLL frequency select of the ESP32-C3 and S3 (GPL-2.0-or-later).
+
+m25p80: the GigaDevice parts (the flash of these machines) take the quad-enable bit as Winbond's do: status register 2 written with 31h or with
+the second byte of 01h, read with 35h, as ESP-IDF's bootloader (flash_qio_mode.c) and esp_flash do it in QIO mode. Neither starts without it.
+The dummy clocks of a quad or dual read are one byte, as Espressif's controllers send them; esp32_spi sent none.
+esp32c3_clk, esp32s3_clk: SYSTEM_PLL_FREQ_SEL is 1 for 480 MHz, its reset value (ESP-IDF system_reg.h, clk_tree_ll.h). The names were the wrong way
+round, and rtc_clk_cpu_freq_get_config() of an S3 at 240 MHz called abort().
+
+diff --git a/hw/block/m25p80.c b/hw/block/m25p80.c
+index 46dbe7c..a46e7cb 100644
+--- a/hw/block/m25p80.c
++++ b/hw/block/m25p80.c
+@@ -821,6 +821,7 @@ static void complete_collecting_data(Flash *s)
+             }
+             break;
+         case MAN_WINBOND:
++        case MAN_GIGADEVICE:
+             if (s->len > 1) {
+                 s->quad_enable = !!(s->data[1] & 0x02);
+             }
+@@ -835,6 +836,7 @@ static void complete_collecting_data(Flash *s)
+     case WRSR2:
+         switch (get_man(s)) {
+         case MAN_WINBOND:
++        case MAN_GIGADEVICE:
+             s->quad_enable = !!(s->data[0] & 0x02);
+             break;
+         default:
+@@ -1003,6 +1005,7 @@ static void decode_fast_read_cmd(Flash *s)
+     switch (get_man(s)) {
+     /* Dummy cycles - modeled with bytes writes instead of bits */
+     case MAN_SST:
++    case MAN_GIGADEVICE:   /* Espressif's SPI controllers send 8 dummy clocks as one byte */
+         s->needed_bytes += 1;
+         break;
+     case MAN_WINBOND:
+@@ -1102,8 +1105,11 @@ static void decode_qio_read_cmd(Flash *s)
+     s->needed_bytes = get_addr_length(s);
+     /* Dummy cycles modeled with bytes writes instead of bits */
+     switch (get_man(s)) {
+-    case MAN_WINBOND:
+     case MAN_GIGADEVICE:
++        /* M7-0 and four dummy clocks: 6 clocks, which Espressif's SPI controllers send as one byte */
++        s->needed_bytes += GIGADEVICE_CONTINUOUS_READ_MODE_CMD_LEN;
++        break;
++    case MAN_WINBOND:
+         s->needed_bytes += WINBOND_CONTINUOUS_READ_MODE_CMD_LEN;
+         s->needed_bytes += 4;
+         break;
+@@ -1295,6 +1301,7 @@ static void decode_new_cmd(Flash *s, uint32_t value)
+             s->state = STATE_COLLECTING_VAR_LEN_DATA;
+             break;
+         case MAN_WINBOND:
++        case MAN_GIGADEVICE:
+             s->needed_bytes = 2;
+             s->state = STATE_COLLECTING_VAR_LEN_DATA;
+             break;
+@@ -1321,6 +1328,7 @@ static void decode_new_cmd(Flash *s, uint32_t value)
+ 
+         switch (get_man(s)) {
+         case MAN_WINBOND:
++        case MAN_GIGADEVICE:
+             s->needed_bytes = 1;
+             s->state = STATE_COLLECTING_DATA;
+             s->pos = 0;
+@@ -1500,6 +1508,7 @@ static void decode_new_cmd(Flash *s, uint32_t value)
+             s->quad_enable = true;
+             break;
+         case MAN_WINBOND:
++        case MAN_GIGADEVICE:
+             s->data[0] = (!!s->quad_enable) << 1;
+             s->pos = 0;
+             s->len = 1;
+diff --git a/hw/ssi/esp32_spi.c b/hw/ssi/esp32_spi.c
+index 968620e..f6c113c 100644
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -184,6 +184,7 @@ typedef struct Esp32SpiTransaction {
+     int cmd_bytes;
+     uint32_t cmd;
+     int addr_bytes;
++    int dummy_bytes;
+     uint32_t addr;
+     int data_tx_bytes;
+     int data_rx_bytes;
+@@ -475,6 +476,7 @@ static void esp32_spi_transaction(Esp32SpiState *s, Esp32SpiTransaction *t)
+     esp32_spi_cs_set(s, 0);
+     esp32_spi_phase(s, cmd, NULL, MIN(t->cmd_bytes, 4));
+     esp32_spi_phase(s, addr, NULL, MIN(t->addr_bytes, 4));
++    esp32_spi_phase(s, NULL, NULL, t->dummy_bytes);
+     if (FIELD_EX32(s->user_reg, SPI_USER, DOUTDIN) || !ntx || !nrx) {
+         int n = MAX(ntx, nrx);          /* full duplex, or only one direction */
+         uint8_t *out = g_malloc0(MAX(n, 1));
+@@ -604,6 +606,12 @@ static void esp32_spi_do_command(Esp32SpiState* s, uint32_t cmd_reg)
+             t.addr_bytes = bitlen_to_bytes(FIELD_EX32(s->user1_reg, SPI_USER1, ADDR_BITLEN));
+             t.addr = bswap32(s->addr_reg);
+         }
++        if (!s->tz && FIELD_EX32(s->user_reg, SPI_USER, DUMMY) &&
++            (FIELD_EX32(s->user1_reg, SPI_USER1, ADDR_BITLEN) + 1) % 8 == 0) {
++            /* The flash takes 8 dummy clocks as one byte; ESP-IDF adds up to two for the input delay. In DIO and QIO the address phase
++             * has 28 bits, sent as four bytes: the mode bits and their dummy clocks are in the fourth. */
++            t.dummy_bytes = (FIELD_EX32(s->user1_reg, SPI_USER1, DUMMY_CYCLELEN) + 1) / 8;
++        }
+         t.data = &s->data_reg[0];
+         if (FIELD_EX32(s->user_reg, SPI_USER, MOSI)) {
+             t.data_tx_bytes = bitlen_to_bytes(s->mosi_dlen_reg);
+diff --git a/include/hw/riscv/esp32c3_clk.h b/include/hw/riscv/esp32c3_clk.h
+index 5701606..573e463 100644
+--- a/include/hw/riscv/esp32c3_clk.h
++++ b/include/hw/riscv/esp32c3_clk.h
+@@ -31,8 +31,8 @@
+ /**
+  * Values for SYSTEM_PLL_FREQ_SEL
+  */
+-#define ESP32C3_FREQ_SEL_PLL_480    0
+-#define ESP32C3_FREQ_SEL_PLL_320    1
++#define ESP32C3_FREQ_SEL_PLL_480    1
++#define ESP32C3_FREQ_SEL_PLL_320    0
+ 
+ /**
+  * Values for SYSTEM_CPUPERIOD_SEL
+diff --git a/include/hw/xtensa/esp32s3_clk.h b/include/hw/xtensa/esp32s3_clk.h
+index 5aa3779..8c24b00 100644
+--- a/include/hw/xtensa/esp32s3_clk.h
++++ b/include/hw/xtensa/esp32s3_clk.h
+@@ -32,8 +32,8 @@
+ /**
+  * Values for SYSTEM_PLL_FREQ_SEL
+  */
+-#define ESP32S3_FREQ_SEL_PLL_480    0
+-#define ESP32S3_FREQ_SEL_PLL_320    1
++#define ESP32S3_FREQ_SEL_PLL_480    1
++#define ESP32S3_FREQ_SEL_PLL_320    0
+ 
+ /**
+  * Values for SYSTEM_CPUPERIOD_SEL

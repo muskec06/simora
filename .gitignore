@@ -11,6 +11,10 @@ spikes/*/sdkconfig.*
 !spikes/*/sdkconfig.defaults
 !spikes/*/sdkconfig.sim
 !spikes/*/sdkconfig.sim_wifi
+!spikes/own/CMakeLists.txt
+!spikes/own/src/CMakeLists.txt
+!spikes/own/sdkconfig.qio
+!spikes/own/sdkconfig.dout
 spikes/imxrt1064/out/
 spikes/nrf52840/out/
 hwcheck-out/

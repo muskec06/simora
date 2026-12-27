@@ -1025,3 +1025,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Renode's snapshot brings a CPU hook back switched off, and AddHook at the same address then adds to the dead one: after Load every hook must be removed and set again. Until 30/03 a scenario
   with `hibernate` and `coverage` said "never ran" about code that did.
 - A setting in the build base's platformio.ini costs every user's slot a full build. What changes often goes through a file that a `pre:` script looks for (simora/buildbase/src_flags.py).
+
+## Firmware without Verino (2026-12-27, 31/01a)
+- Arduino's board files for the ESP32-C3 and S3 ask for QIO flash; everything here was built DIO, so nobody saw that QEMU's GigaDevice flash refuses the quad-enable
+  bit. "Failed to set QIE bit" in the bootloader is not yet the end: `esp_flash_init_default_chip()` gives up later and the chip restarts for ever.
+- The bit alone is not enough: the app then starts, but every flash read by command (NVS, not the cache) came back shifted, and only a counter that must survive a restart
+  shows it. m25p80 counts dummy clocks in bytes; Espressif's controllers send 8 clocks as one byte. In DIO and QIO on the ESP32 the address phase has 28 bits and holds the mode bits.
+- An S3 app that asks for its clock at 240 MHz (Arduino's `setCpuFrequencyMhz`) called abort(): Espressif's names for PLL_FREQ_SEL were the wrong way round.
+- A simulator tried only with one library's firmware is a simulator of that library: `systick_hz` was right for Verino and 4.5 times wrong for a plain STM32Cube app.
+- spikes/ ignores `CMakeLists.txt` and `sdkconfig.*` (PlatformIO writes them). One a project needs has another name or an exception in .gitignore.
