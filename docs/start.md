@@ -23,7 +23,8 @@ and writes `sim/scenario.yaml` and its twin `sim/scenario-fail.yaml`. It prints 
 
 ## 3. Put your parts on the board
 
-Open `sim/scenario.yaml` and add what hangs on your board, with the bus and pins that `init` printed:
+Open `sim/scenario.yaml` and add what hangs on your board. The bus is the one that `init` wrote into the file's comment (`i2c0`, `i2c1`); the
+address and the pins are those that your source uses:
 
 ```yaml
 board:
@@ -42,17 +43,19 @@ board:
 | potentiometer, any voltage | no part: `analog: {GPIO3: 1.65}` in a step, in volts |
 | LED, relay | no part: expect the pin's level |
 
-`python -m simora models` lists every model; `python -m simora models bme280` shows one, with the inputs that `set` takes.
+`python -m simora models bme280` shows a model: the line to paste, its addresses and the inputs that `set` takes. [models.md](models.md) lists them all.
+A wrong name is answered with the nearest.
 
 ## 4. Say what should happen
 
-`steps` run in order. Times are the board's own, not your computer's.
+`steps` run in order. Times are the board's own, not your computer's. One pattern is looked for in one line. Each step looks at the lines after the one that the
+step before it found; after a `set`, `drive` or `at`, only at lines from then on.
 
 ```yaml
 steps:
-  - expect: {uart: 'Temperature = 23\.5', within: 3s}       # a line on the console, a regular expression
+  - expect: {uart: 'Temperature = 23\.5', within: 3s}       # a line on the console holds this regular expression
   - set: {air: {temperature_c: 30}}                         # change what the sensor feels
-  - expect: {uart: 'Temperature = 30', within: 3s}          # only lines from now on count
+  - expect: {uart: 'Temperature = 30', within: 3s}
   - drive: {GPIO9: 0}                                       # press a button that pulls to ground
   - at: 5s                                                  # not before the board's fifth second
     drive: {GPIO9: 1}
@@ -64,17 +67,22 @@ python -m simora check sim/scenario.yaml     # is it written right
 python -m simora run sim/scenario.yaml       # run it: ends with pass or fail, and why
 ```
 
-`within` is how long to wait. `timeout` at the top ends the whole run. A failed step says what came instead; everything else is in `sim/.simora/scenario/`:
-`uart.log` is the console, `report.json` is for programs.
+`within` is how long to wait: two of the firmware's reading periods after a `set`, since a sensor may still hand out what it measured before. `timeout` at the top ends
+the whole run. A failed step says what came instead, and whether the firmware ever talked to the part. The rest is in `sim/.simora/scenario/`: `uart.log` is the console,
+`trace.log` every transfer with the parts, `report.json` is for programs.
+
+`expect` also takes `pwm: {pin: GPIO5, duty: [48, 52]}`, `i2c: {device: air, write: [0xE0, 0xB6]}`, `display:`, `http:`, `mqtt:` and more; `check` names what a key can hold.
+`absent: true` beside `uart` says that the line must not come.
 
 ## 5. Make its twin fail
 
-A check that cannot fail proves nothing. Copy the scenario to `sim/scenario-fail.yaml`, break one real thing, and leave the steps as they are:
-the part has another address or is missing, the button is never pressed, the sensor feels another temperature. Run it: it must fail, at the step that you meant.
+A check that cannot fail proves nothing. When your scenario passes, copy it over `sim/scenario-fail.yaml` (the twin that `init` wrote was for its first line only) and
+break one real thing, leaving the steps as they are: the part has another address or hangs on another pin, the sensor feels another temperature, the button is never
+pressed. Run it: it must fail, at the step that you meant and for the reason that you meant.
 
 ## 6. Next
 
 - The same project live in the browser, with parts to click: `python -m simora app --project your-project`
-- Unplug every part and cut the power, by itself: `python -m simora stress sim/scenario.yaml` ([stress.md](stress.md))
+- Unplug every I2C and SPI part and cut the power, by itself: `python -m simora stress sim/scenario.yaml` ([stress.md](stress.md))
 - In CI: `run` returns 0 for pass and 1 for fail; `--junit FILE` writes the steps as test cases.
 - What the simulators cannot do: [limits.md](limits.md). Nothing has been compared with real hardware yet.

@@ -71,8 +71,9 @@ class Expectations:
         """Returns (found, detail) for an expectation over output since the step started."""
         if "uart" in e:
             rx = re.compile(e["uart"])
-            for at, line in self.uart[mark:]:
+            for i, (at, line) in enumerate(self.uart[mark:], mark + 1):
                 if rx.search(line):
+                    self._uart_at = i
                     return True, {"at_s": at, "line": line}
             return False, None
         if "i2c" in e:
@@ -240,7 +241,27 @@ class Expectations:
 
     def _hint(self, e: dict) -> str:
         setup = "; ".join(self.setup_notes())
-        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *self.clock_notes(), *([self.radio] if getattr(self, "radio", "") else [])])
+        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *self.clock_notes(), *self.silent_parts(), *self.restarts(), *([self.radio] if getattr(self, "radio", "") else [])])
+
+    def silent_parts(self) -> list:
+        """Parts on a bus that the firmware never talked to: another address, bus or chip select, or it did not get that far."""
+        out = []
+        for n, p in getattr(self, "parts", {}).items():
+            if getattr(p, "trace", None) or not (hasattr(p, "address") or hasattr(p, "cs")):
+                continue
+            if hasattr(p, "cs"):
+                out.append(f"nothing was sent to {n}, whose chip select is on {p.cs}")
+                continue
+            other = [f"0x{a:02X}" for a in getattr(p.model, "addresses", []) if a != p.address]
+            out.append(f"nothing was sent to {n} at 0x{p.address:02X}: does the firmware use another address" +
+                       (f" (the part can also have {', '.join(other[:7])})" if other else "") + " or another bus?")
+        return out + [f"{k} {m.early}" for k, m in getattr(self, "models", {}).items() if getattr(m, "early", "")]
+
+    def restarts(self) -> list:
+        """An ESP32 that stopped itself: its ROM tells every start."""
+        starts = sum(line.startswith("rst:0x") for _, line in getattr(self, "uart", []))
+        why = next((line for _, line in getattr(self, "uart", []) if re.search(r"ESP_ERROR_CHECK failed|Guru Meditation|assert failed|abort\(\) was called", line)), "")
+        return [f"the firmware stopped itself: {why.strip()!r}" + (f", and the chip started {starts} times" if starts > 1 else "")] if why else []
 
     def clock_notes(self) -> list:
         """How the firmware clocks a bus that a part does not take: an SPI mode, a rate."""
@@ -262,7 +283,11 @@ class Expectations:
                 return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
             last = self.uart[-1][1]
             near = nearest(e["uart"], [x for _, x in self.uart])
-            return f"pattern {e['uart']!r} not seen; " + (f"nearest line: {near!r}; " if near not in ("", last) else "") + f"last line: {last!r}"
+            before = [at for at, x in self.uart[:getattr(self, "_uart_mark", 0)] if re.search(e["uart"], x)]
+            if before and not e.get("absent"):
+                return (f"the line came at {before[-1]:.3f} s, before this step began: a step looks at lines after the step before it. "
+                        f"Put it earlier, or say new: false; last line: {last!r}")
+            return f"pattern '{e['uart']}' not seen; " + (f"nearest line: {near!r}; " if near not in ("", last) else "") + f"last line: {last!r}"
         if "pwm" in e:
             m = self._pwm(e["pwm"]["pin"])
             if not m:

@@ -363,8 +363,9 @@ def describe(name: str, models_dir: Path = MODELS) -> str:
     out = [f"{spec['name']} on {' or '.join(spec['bus'])}. Under board: parts: (your own names, bus and pins)", *("  " + x for x in lines)]
     if spec.get("inputs"):
         out.append("Inputs, for `set`:")
+        at = {**dev.DEFAULTS, **(dev.current_inputs() if hasattr(dev, "current_inputs") else {})}
         for k, v in spec["inputs"].items():
             v = v or {}
             out.append(f"  {k}" + (f"  {v['range'][0]} to {v['range'][1]}" if "range" in v else f"  {v['type']}" if "type" in v else "") +
-                       (f"  (until set: {dev.DEFAULTS[k]})" if k in dev.DEFAULTS else ""))
+                       (f"  (until set: {f'{at[k]:g}' if isinstance(at[k], (int, float)) else repr(at[k])})" if k in at else ""))
     return "\n".join([*out, f"Simulated: {fid.get('modelled')}", f"Not simulated: {'; '.join(map(str, fid.get('not_modelled', []))) or '-'}"])

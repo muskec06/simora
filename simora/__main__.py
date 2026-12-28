@@ -233,6 +233,8 @@ def main(argv=None) -> int:
         print(f"{mark} {s['n']:2d} {s['step']}" + (f"  @{s['at_s']} s" if "at_s" in s else ""))
         if s["result"] == "fail":
             print(f"          hint: {s['hint']}")
+    for part, why in report.get("early_reads", {}).items():
+        print(f"note: {part} {why}")
     if note := report.get("clock", {}).get("note"):
         print(f"clock: {note}")
     if report.get("power_wrong"):
@@ -241,7 +243,7 @@ def main(argv=None) -> int:
         print(f"current: {b['average_ma']:g} mA on average, estimated from data sheets" + (f"; the battery lasts {b['days']:g} days" if "days" in b else ""))
         print("  " + ", ".join(f"{s['what']} {s['ma']:g} mA ({s['percent']:g} %)" for s in b["shares"][:5]) + (f"; not known: {', '.join(b['not_known'])}" if "not_known" in b else ""))
     if s := report.get("stacks"):
-        print(f"stacks: {s[0]['stack']} is closest to its end, {s[0]['left']} bytes left" + (f" of {s[0]['size']}" if "size" in s[0] else ""))
+        print(f"stacks: the fullest, {s[0]['stack']}, still has {s[0]['left']} bytes" + (f" of {s[0]['size']}" if "size" in s[0] else "") + " free")
     if report.get("stack_wrong"):
         print(f"stacks: {report['stack_wrong']}")
     if (h := report.get("heap")) and h["lost_per_hour"] and not report.get("heap_wrong"):

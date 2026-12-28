@@ -379,7 +379,7 @@ def set_up(pins: dict, buses: dict) -> str:
     if not pins:
         return ""
     text = textwrap.fill("Pins that the firmware set up: " + "; ".join(f"{k} {v}" for k, v in pins.items()), 130, initial_indent="# ", subsequent_indent="#   ")
-    return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]\n" for k in list(buses)[:1])
+    return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]   with your part, and the address that your firmware uses\n" for k in list(buses)[:1])
 
 
 def init(path: Path, env: str | None = None, board: str | None = None, say=print) -> int:
@@ -417,7 +417,7 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
         say("pins it set up: " + ", ".join(f"{k} {v}" for k, v in pins.items()))
     sim.mkdir(exist_ok=True)
     good_head = f"# Written by `simora init`: the first line of the app, as the firmware printed it in a run. Build first: {p['build']}\n# Go on from here: parts on the buses, pins to drive and to expect (docs/init.md).\n{lines}"
-    bad_head = f"# The twin of {good.name}, must fail: it says that the same line never comes. It shows that the check sees the firmware's real output;\n# as {good.name} grows, put a real fault here (a part that is missing, a button never pressed).\n{lines}"
+    bad_head = f"# The twin of {good.name}, must fail: it says that the same line never comes. It shows that the check sees the firmware's real output;\n# as {good.name} grows, put a real fault here (a part at another address or on another pin, a button never pressed).\n{lines}"
     for f, head, step in ((good, good_head, f"  - expect: {{uart: {quoted(text)}, within: {within}s}}\n"), (bad, bad_head, f"  - expect: {{uart: {quoted(text)}, absent: true, within: {within}s}}\n")):
         with open(f, "x", encoding="utf-8") as out:   # x: never over a file that came in the meantime
             out.write(scenario_text(p, b, elf, step, head))

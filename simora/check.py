@@ -73,7 +73,7 @@ def schema_problems(data, name: str) -> list:
             best = max(relevant, key=lambda c: (len(list(c.absolute_path)), "then" in c.schema_path))
         msg = best.message
         if best.validator == "additionalProperties":
-            msg = msg.replace("Additional properties are not allowed", "unknown key")
+            msg = msg.replace("Additional properties are not allowed", "unknown key") + f"; known: {', '.join(best.schema.get('properties', {}))}"
         out.append(f"{_where(best.absolute_path)}: {msg}")
     return out
 

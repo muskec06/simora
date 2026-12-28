@@ -4,8 +4,8 @@ name: dht11
 version: 0.1.0
 fidelity:
   modelled: "the start-signal check (low for at least 18 ms), response 80/80 us, 40 bits (integral and decimal bytes), checksum"
-  timing: "the frame is played by the engine in virtual time when the firmware releases the line; a new input is in the next frame"
-  not_modelled: ["the 1 s minimum read interval", "sensor accuracy (+-2 C, +-5 %RH) and response time", "the last-measurement lag", "a bus without the pull-up"]
+  timing: "the frame is played by the engine in virtual time when the firmware releases the line; as on the sensor, a frame carries what was measured at the read before it, so a new input is in the second frame after it"
+  not_modelled: ["the 1 s minimum read interval", "sensor accuracy (+-2 C, +-5 %RH) and response time", "a bus without the pull-up"]
 bus:
   pin: {}
 inputs:

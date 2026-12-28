@@ -1302,7 +1302,7 @@ def clock_report(core: int, apb1: int, apb2: int, crystal: int, crystal_hz: int,
     says = {"systick_hz": (told.get("systick_hz"), core), "timer_hz": (told.get("timer_hz"), apb1),
             "timer_hz_apb2": (told.get("timer_hz_apb2") or told.get("timer_hz"), apb2)}
     wrong = [f"{k} {hz / 1e6:g} MHz, the firmware set {is_ / 1e6:g} MHz" for k, (hz, is_) in says.items() if hz and abs(hz - is_) > 0.01 * is_]
-    guess = f"the crystal is taken as {crystal_hz / 1e6:g} MHz (board.hse_hz)" if crystal and not told.get("hse_hz") else ""
+    guess = f"the crystal is taken as {crystal_hz / 1e6:g} MHz; another on your board: board.hse_hz" if crystal and not told.get("hse_hz") else ""
     if wrong:
         out["note"] = "; ".join(["the scenario says " + ", ".join(wrong), *([guess] if guess else [])])
     elif guess and not told.get("systick_hz"):

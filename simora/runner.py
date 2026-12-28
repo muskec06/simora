@@ -315,6 +315,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         pre = self._schedule(0)
         for n, st in enumerate(self.sc.get("steps", []), 1):
             r = {"n": n}
+            after, self._uart_at = getattr(self, "_uart_at", None), None   # the line behind the one that the step before found
             if failed:
                 r.update(step=_describe(st), result="skipped")
                 results.append(r)
@@ -431,6 +432,9 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                         "can": getattr(self.services.get("can"), "frames", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e or "dac" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
+                if kind == "uart" and "uart" in e and e.get("new", True) and after is not None and "at" not in st:
+                    mark = after   # lines that came in one burst are found by steps in a row
+                self._uart_mark = mark
                 self._pin_since = start if e.get("new", True) else 0.0
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
@@ -561,6 +565,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                   proof=run_proof(r.models),
                   **({"timing_violations": tv} if (tv := {k: m.dropped for k, m in r.models.items()
                                                           if getattr(m, "dropped", 0)}) else {}),
+                  **({"early_reads": er} if (er := {k: m.early for k, m in r.models.items() if getattr(m, "early", "")}) else {}),
                   **({"spi_clock": sc} if (sc := {p.name: {"hz": p.top_hz, **({"max_hz": int(p.model.spi_max_hz)} if p.model.spi_max_hz else {})}
                                                   for srv in getattr(r, "spi_buses", {}).values() for p in srv.by_cs.values() if p.top_hz}) else {}),
                   **({"i2c_clock": ic} if (ic := {n: {"hz": p.top_hz, **({"max_hz": int(p.model.i2c_max_hz)} if p.model.i2c_max_hz else {})}

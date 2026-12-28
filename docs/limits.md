@@ -72,6 +72,8 @@ result looks wrong; not at session start.
   a line can be wrong where the optimiser moved code ahead of its branch: 1 of 38 with the nRF52840's GCC 7, none with the others tried. No branches, no counts (lcov gets 1 or 0).
   The workbench shows the same beside the editor's lines, of the release build; "Make the lines exact" builds with -O0, which is not the app that ships: slower, more stack, other timing.
   After an update over the air the marks stay those of the version before it.
+- ESP32-C3 on QEMU: the cycle counter goes on through a software reset, where the chip starts at 0, so the times in ESP-IDF's log lines jump after a restart; `expect`, `at` and
+  the report use the run's own time.
 - Two cores (ESP32, S3): QEMU runs them in turn, 100 us each, and they share the instructions of a virtual second: when both compute, each has half (15 million with the default,
   125 with `icount: 2`). A firmware that samples on one core and computes on the other needs `icount: 2` or lower; it takes 1.5 to 3 times the wall time (measured, spikes/two-cores).
 - Inputs that follow a signal (`x_mg: {sine: ...}` or `{file: ..., rate_hz: n}`, simora/signals.py): a part reads the value of the moment its transfer begins, a part that nobody

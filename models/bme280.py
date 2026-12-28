@@ -69,6 +69,7 @@ class Bme280(RegisterDevice):
     DATA_LEN = 8
     STANDBY_MS = (0.5, 62.5, 125, 250, 500, 1000, 10, 20)   # t_sb, table 27
     conv_at = 0.0
+    early = ""   # the first read before a result was there, for the report
 
     def on_reset(self):
         cal = struct.pack("<HhhHhhhhhhhh", T[0], T[1], T[2], *P) + bytes([0x00, H1])
@@ -122,6 +123,9 @@ class Bme280(RegisterDevice):
         a = self.reg_addr["data"]
         if a <= addr < a + self.DATA_LEN:
             self._settle()
+            if not self.measured and self.conv_end is not None and not self.early:
+                self.early = (f"was read {(self.now - self.conv_at) * 1000:.1f} ms after its first measurement began, which can take {(self.conv_end - self.conv_at) * 1000:.1f} ms "
+                              "with these settings (data sheet, 9.1): that reading was the register's reset value, not the sensor's")
             return self.shown[addr - a]
         if addr == self.reg_addr["status"]:
             self._settle()
