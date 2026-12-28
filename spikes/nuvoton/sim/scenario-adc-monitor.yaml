@@ -1,0 +1,7 @@
+# Nuvoton's sample StdDriver/ADC_ResultMonitor as it comes: the ADC's comparators; 0x800 is 1.65 V.
+board: {name: adc-monitor, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ADC_ResultMonitor/firmware.elf
+timeout: 20s
+steps:
+  - analog: {PB2: 1.7}
+  - expect: {uart: 'Comparator 1 interrupt occurs', within: 1s}

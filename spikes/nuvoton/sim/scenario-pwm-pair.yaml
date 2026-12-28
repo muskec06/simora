@@ -1,0 +1,8 @@
+# PWM0 channels 2 and 3 as a pair, 10 kHz: half each, less 1 us of dead time before each one's rise: 49 of 100 us.
+board: {name: pwm-pair, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/analog/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'analog', within: 500ms}
+  - expect: {pwm: {pin: PB3, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 300ms}
+  - expect: {pwm: {pin: PA2, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 300ms}

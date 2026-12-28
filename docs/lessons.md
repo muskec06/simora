@@ -1112,3 +1112,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - StdDriver's I2C functions give up only after `SystemCoreClock` rounds of a loop, seconds of time: a firmware that looks at SDA first (GPIO `PIN` reads the pad whatever its function) sees a held bus at once.
 - The package's I2C_SingleByte_Master reads right after a write. Its partner is a second board; a real EEPROM would refuse the read for 5 ms, an FRAM (mb85rc256v) does not.
 - SPI's automatic select stays low through a burst when SUSPITV is below 3, and rises between words from 3 on (manual, figures 6.14-6 and 6.14-7). `SPI_Open` sets it to 0.
+- Nuvoton's package since its commit c314cbf (2026-08-28): `PWM_ConfigOutputChannel` and `BPWM_ConfigOutputChannel` no longer set the level at the zero and period points. By the manual
+  (6.12.5.12) the pin goes high at the first compare and stays there, so the samples PWM_OutputWaveform and BPWM_OutputWaveform make no wave. Call `PWM_SET_OUTPUT_LEVEL` after it, as
+  PWM_DutySwitch does. Read from source and manual and seen in the simulation (pwm-wave and its twin), not on a board.
+- ADC_ADCR's RESET bit is protected and `ADC_Open` writes it, in samples also with the registers locked: the write of that bit is ignored and the rest works.

@@ -1,0 +1,7 @@
+# FAILS on purpose: below the comparator's 1.65 V.
+board: {name: adc-monitor, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ADC_ResultMonitor/firmware.elf
+timeout: 20s
+steps:
+  - analog: {PB2: 1.6}
+  - expect: {uart: 'Comparator 1 interrupt occurs', within: 1s}

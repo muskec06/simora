@@ -1,0 +1,8 @@
+# FAILS on purpose: no dead time, both switches of a half bridge would meet.
+board: {name: pwm-pair, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/analog-dead/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'analog', within: 500ms}
+  - expect: {pwm: {pin: PB3, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 300ms}
+  - expect: {pwm: {pin: PA2, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 300ms}

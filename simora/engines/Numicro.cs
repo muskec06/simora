@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: the first units of a Nuvoton NuMicro M031/M032 for Renode, which has no model of the family: SYS with CLK (write lock, clock
-// tree, pin functions, resets), GPIO, UART, TIMER, WDT, I2C, SPI. Written from the register descriptions of Nuvoton's M031 package (Apache-2.0;
+// tree, pin functions, resets), GPIO, UART, TIMER, WDT, I2C, SPI, ADC, PWM, BPWM. Written from the register descriptions of Nuvoton's M031 package (Apache-2.0;
 // no code of it is here); reset values and formulas: M031/M032 Technical Reference Manual, Rev 2.02. simora/numicro.py makes the platform; renode.py loads this file with `include @Numicro.cs`.
 //
 // Strict, as the chip: a write to a protected register while SYS_REGLCTL is locked is ignored; a unit whose clock is off (APBCLK) reads 0
@@ -47,6 +47,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public long Size { get { return 0x400; } }
         public bool Strict { get; set; } = true;
         public event Action ClocksChanged, PinsChanged;
+        public event Action<uint> AdcTrigger, SyncStart;      // 1 a timer, 3 a PWM unit; PWM0, PWM1, BPWM0, BPWM1
+        public void StartAdc(uint source) { if(AdcTrigger != null) { AdcTrigger(source); } }
+        public void Together(uint source) { if(SyncStart != null) { SyncStart(source); } }
 
         public void Attach()     // the platform is complete: a software reset (AIRCR) and the SysTick clock are seen at the NVIC
         {
@@ -147,6 +150,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool HasPin(string signal)
         {
             return !Strict || Where(signal) != null;
+        }
+
+        public bool Heard(string signal)            // whether anything is connected to a pin that carries it
+        {
+            return On(signal).Any(p => ports[p.Item1] != null && ports[p.Item1].Connections[p.Item2].IsConnected);
         }
 
         public bool IsI2c(int port, int pin)
@@ -830,6 +838,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(!past) { return; }      // the counter went round
             }
             flag = true;
+            if((ctl & 1u << 21) != 0) { sys.StartAdc(1); }
             if(Mode == 0)
             {
                 running = timer.Enabled = false;
@@ -1402,6 +1411,549 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] other = new uint[32];
         private uint ctl, clkdiv, ssctl, fifoctl, flags, shift;
         private bool busy;
+    }
+
+    // The 12-bit ADC: PB0 to PB15 against AVDD (3.3 V), 17 clocks a conversion and EXTSMPT more; single, burst, single-cycle and continuous scan, single
+    // ended and differential, both comparators, calibration, triggers from TIMER and PWM. A scan's results come together at its end, each taken at its time.
+    // Not modelled: the band-gap channel, the STADC pin, PDMA, noise and errors.
+    public class SimoraNumicroAdc : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroAdc(IMachine machine, SimoraNumicroSys sys, double vref = 3.3)
+        {
+            this.sys = sys;
+            this.vref = vref;
+            input = new Antmicro.Renode.Peripherals.Analog.SimoraVolts(machine, 16);
+            IRQ = new GPIO();
+            work = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-adc", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            work.LimitReached += Done;
+            sys.Add(28, Clear);
+            sys.AdcTrigger += source =>
+            {
+                if((adcr & 0x100) != 0 && (adcr >> 4 & 3) == source && (adcr & 0x800) == 0) { adcr |= 0x800; Start(); }
+            };
+            Clear();
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+
+        public void SetChannelVoltage(int channel, double volts)
+        {
+            if(volts > vref + 0.05 || volts < -0.05) { this.Log(LogLevel.Warning, "Simora: {0} V on PB{1} is outside 0..AVDD ({2} V)", volts, channel, vref); }
+            input[channel] = volts;
+        }
+
+        public void SetChannelSignal(int channel, string path) { input.Follow(channel, path); }
+
+        public void Reset() { Clear(); }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.Clocked(this, 28)) { return 0; }
+            if(offset < 0x78)
+            {
+                var n = offset / 4;
+                if(Mode == Burst && n == 0)
+                {
+                    var oldest = fifo.Count > 0 ? fifo.Dequeue() | 1u << 17 : 0;
+                    if(fifo.Count == 0) { overrun = 0; }
+                    return oldest;
+                }
+                var value = data[n] | (valid >> (int)n & 1) << 17 | (overrun >> (int)n & 1) << 16;
+                valid &= ~(1u << (int)n);
+                overrun &= ~(1u << (int)n);
+                return value;
+            }
+            var full = Mode == Burst && fifo.Count > 0 ? 0x2000FFFFu : valid;
+            switch(offset)
+            {
+            case 0x80: return adcr;
+            case 0x84: return cher;
+            case 0x88: case 0x8C: return cmpr[offset == 0x88 ? 0 : 1];
+            case 0x90: return flags | (adcr >> 11 & 1) << 7 | (full != 0 ? 0x100u : 0) | (overrun != 0 ? 0x10000u : 0) | (uint)Channels().FirstOrDefault() << 27;
+            case 0x94: return full;
+            case 0x98: return overrun;
+            case 0xA0: return extend;
+            case 0x180: return calibrate;
+            case 0x184: return calibrated ? 1u : 0;
+            default: return 0;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.Clocked(this, 28)) { return; }
+            switch(offset)
+            {
+            case 0x80:
+                if((value & 0x200) != 0) { this.Log(LogLevel.Error, "Simora: ADC with PDMA (ADC_ADCR PTEN) is not modelled"); }
+                if((value & 0x130) == 0x100) { this.Log(LogLevel.Error, "Simora: starting the ADC from the STADC pin is not modelled"); }
+                value &= ~0x1000u;          // RESET, protected: ADC_Open writes it with the lock on in half of the samples; the calibration goes on without it
+                var was = adcr;
+                adcr = value;
+                if((value & 0x800) == 0) { work.Enabled = false; }
+                else if((was & 0x800) == 0) { Start(); }
+                break;
+            case 0x84: cher = value; break;
+            case 0x88: case 0x8C: cmpr[offset == 0x88 ? 0 : 1] = value; matches[offset == 0x88 ? 0 : 1] = 0; break;
+            case 0x90: flags &= ~(value & 7); break;
+            case 0xA0: extend = value & 0xFF; break;
+            case 0x180: calibrate = value; break;
+            case 0x184: if((value & 1) != 0) { calibrated = false; } break;
+            }
+            Update();
+        }
+
+        private uint Mode { get { return adcr >> 2 & 3; } }
+
+        private IEnumerable<int> Channels()
+        {
+            var on = Enumerable.Range(0, 30).Where(n => (cher >> n & 1) != 0);
+            return Mode >= 2 ? on : on.Take(1);
+        }
+
+        private void Start()
+        {
+            if((adcr & 1) == 0)
+            {
+                this.Log(LogLevel.Warning, "Simora: the ADC is started without ADEN: nothing is converted");
+                return;
+            }
+            var sel = sys.Reg(0x218) >> 20 & 3;
+            var hz = (sel == 0 ? sys.Hxt : sel == 1 ? sys.Pll() : sel == 2 ? sys.Pclk(1) : sys.Hirc) / ((sys.Reg(0x220) >> 16 & 0xFF) + 1);
+            if(hz == 0) { this.Log(LogLevel.Error, "Simora: the ADC's clock source is off: nothing is converted"); return; }
+            if(hz > 34000000) { this.Log(LogLevel.Warning, "Simora: the ADC runs at {0} Hz, 34 MHz is the most", hz); }
+            calibrating = (calibrate & 1) != 0;
+            step = 17 + extend;
+            var scans = calibrating ? 16 : Channels().Count();       // the manual gives no time for the calibration: 16 conversions, as its figure averages
+            if(scans == 0) { return; }
+            work.Frequency = hz;
+            work.Limit = (ulong)(step * scans);
+            work.ResetValue();
+            work.Enabled = true;
+        }
+
+        private void Done()
+        {
+            work.Enabled = false;
+            if(calibrating)
+            {
+                calibrated = true;
+                calibrate &= ~1u;
+                adcr &= ~0x800u;
+                Update();
+                return;
+            }
+            var channels = Channels().ToArray();
+            for(var i = 0; i < channels.Length; i++)
+            {
+                input.When = Math.Max(0, input.Now - step * (channels.Length - i) * 1e9 / work.Frequency);
+                Take(channels[i], Convert(channels[i]));
+            }
+            input.When = -1;
+            if(Mode == Burst) { if(fifo.Count >= 4) { flags |= 1; } }
+            else { flags |= 1; }
+            if(Mode == 0 || Mode == 2) { adcr &= ~0x800u; }
+            else { Start(); }
+            Update();
+        }
+
+        private uint Convert(int n)
+        {
+            if(n > 15) { this.Log(LogLevel.Error, "Simora: the ADC's band-gap channel is not modelled"); return 0; }
+            if((adcr & 0x400) == 0) { return Code(Volts(n) / vref, 4096); }
+            n &= ~1;
+            var code = Code((Volts(n) - Volts(n + 1)) / vref / 2 + 0.5, 4096);
+            return (adcr & 1u << 31) != 0 ? (code ^ 0x800) | ((code & 0x800) == 0 ? 0xF000u : 0) : code;
+        }
+
+        private double Volts(int n)
+        {
+            if(sys.HasPin("ADC_CH" + n)) { return input[n]; }
+            sys.Lacks(this, "CH" + n);
+            return 0;
+        }
+
+        private static uint Code(double part, int steps) { return (uint)Math.Max(0, Math.Min(steps - 1, Math.Floor(part * steps + 1e-3))); }
+
+        private void Take(int n, uint code)
+        {
+            if(Mode == Burst)
+            {
+                if(fifo.Count >= 8) { overrun = 0x2000FFFF; }
+                else { fifo.Enqueue(code); }
+            }
+            else
+            {
+                if((valid >> n & 1) != 0) { overrun |= 1u << n; }
+                data[n] = code;
+                valid |= 1u << n;
+            }
+            for(var i = 0; i < 2; i++)
+            {
+                var c = cmpr[i];
+                if((c & 1) == 0 || (c >> 3 & 0x1F) != n || ((code & 0xFFF) >= (c >> 16 & 0xFFF)) != ((c & 4) != 0)) { continue; }
+                if(++matches[i] > (c >> 8 & 0xF)) { flags |= 2u << i; matches[i] = 0; }
+            }
+        }
+
+        private void Update()
+        {
+            IRQ.Set(((adcr & 2) != 0 && (flags & 1) != 0) || ((cmpr[0] & 2) != 0 && (flags & 2) != 0) || ((cmpr[1] & 2) != 0 && (flags & 4) != 0)
+                    || ((calibrate & 2) != 0 && calibrated));
+        }
+
+        private void Clear()
+        {
+            work.Reset();
+            work.EventEnabled = true;
+            adcr = cher = flags = extend = valid = overrun = 0;
+            calibrate = 0x5C;
+            calibrated = calibrating = false;
+            Array.Clear(cmpr, 0, 2);
+            Array.Clear(matches, 0, 2);
+            Array.Clear(data, 0, data.Length);
+            fifo.Clear();
+            IRQ.Set(false);
+        }
+
+        private const uint Burst = 1;
+        private readonly SimoraNumicroSys sys;
+        private readonly Antmicro.Renode.Peripherals.Analog.SimoraVolts input;
+        private readonly double vref;
+        private readonly LimitTimer work;
+        private readonly uint[] data = new uint[30], cmpr = new uint[2], matches = new uint[2];
+        private readonly Queue<uint> fifo = new Queue<uint>();
+        private uint adcr, cher, flags, extend, calibrate, valid, overrun, step;
+        private bool calibrated, calibrating;
+    }
+
+    // PWM0, PWM1 (three counters, a pair of channels each) and BPWM0, BPWM1 (one counter for six channels). Events and their priority as in the manual,
+    // 6.12.5.12; both buffers with period, center and immediate loading; complementary pairs with dead time; mask, polarity, output enable; interrupts, ADC
+    // triggers, synchronous start. A counter wakes only for points that something needs: a pin that anything listens to, an interrupt, a trigger, a buffer to
+    // load. Not modelled: brake, capture, counting timer events.
+    public class SimoraNumicroPwm : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroPwm(IMachine machine, SimoraNumicroSys sys, int number, bool basic = false)
+        {
+            this.machine = machine;
+            this.sys = sys;
+            this.number = number;
+            this.basic = basic;
+            unit = (basic ? "BPWM" : "PWM") + number;
+            IRQ = new GPIO();
+            counters = new Counter[basic ? 1 : 3];
+            for(var i = 0; i < counters.Length; i++)
+            {
+                var c = counters[i] = new Counter { First = 2 * i };
+                c.Timer = new LimitTimer(machine.ClockSource, 1, this, "simora-numicro-pwm" + i, 1, Direction.Ascending, false, WorkMode.Periodic, true, false, 1);
+                c.Timer.LimitReached += () => Reached(c);
+                c.Dead = new LimitTimer(machine.ClockSource, 1, this, "simora-numicro-dead" + i, 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+                c.Dead.LimitReached += () => { c.Dead.Enabled = false; c.Waits = false; Show(c); };
+            }
+            sys.Add(Bit, Clear);
+            sys.ClocksChanged += () => { foreach(var c in counters) { Plan(c); } };
+            sys.PinsChanged += () => { foreach(var c in counters) { Show(c); Plan(c); } };
+            sys.SyncStart += source =>
+            {
+                if((regs[0x110 / 4] >> 8 & 3) == source) { WriteDoubleWord(0x20, regs[0x20 / 4] | (regs[0x110 / 4] & 0x3F)); }
+            };
+            Clear();
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+
+        public void Reset() { Clear(); }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.Clocked(this, Bit)) { return 0; }
+            if(offset >= 0x90 && offset < 0xA8)
+            {
+                var c = Of((int)(offset - 0x90) / 4);
+                if(!c.On) { return c.Stands; }
+                Sync();
+                var t = Now(c);
+                return c.Type == 1 ? (uint)(c.Period - t) : c.Type == 2 && t > c.Period ? (uint)(2 * c.Period - t) : (uint)t | (c.Type == 2 ? 1u << 16 : 0);
+            }
+            if(offset == 0xE8) { Flags(); }
+            if(offset >= 0x304 && offset < 0x31C) { return (uint)Of((int)(offset - 0x304) / 4).Period; }
+            if(offset >= 0x31C && offset < 0x334) { return (uint)compare[(offset - 0x31C) / 4]; }
+            return offset < 0x400 ? regs[offset / 4] : 0;
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.Clocked(this, Bit) || offset >= 0x400) { return; }
+            var i = offset / 4;
+            if(offset >= 0x70 && offset < 0x7C && !sys.Open) { sys.Lacks(this, "unlock " + unit + "_DTCTL"); return; }
+            Sync();
+            if(offset == 0xE8) { Flags(); regs[i] &= ~value; Update(); return; }
+            if(offset == 0x120) { regs[i] &= ~value; return; }
+            if(offset == 0x114) { if((value & 1) != 0) { sys.Together((uint)(number + (basic ? 2 : 0))); } return; }
+            if(offset == 0x24)
+            {
+                foreach(var c in counters.Where(c => (value >> c.First & 1) != 0)) { c.At = 0; c.Stands = 0; c.Timer.Value = 0; Plan(c); }
+                return;
+            }
+            if((offset == 0x200 || offset == 0x250) && value != 0) { this.Log(LogLevel.Error, "Simora: capture ({0}) is not modelled", unit); }
+            if(offset == 0x10 && value != 0) { this.Log(LogLevel.Error, "Simora: counting timer events ({0}_CLKSRC) is not modelled", unit); }
+            if((offset >= 0xC8 && offset < 0xD4 || offset == 0xDC) && value != 0 && !basic) { this.Log(LogLevel.Error, "Simora: the brake function ({0}) is not modelled", unit); }
+            regs[i] = value;
+            foreach(var c in counters)
+            {
+                var on = (regs[0x20 / 4] >> c.First & 1) != 0;
+                if(on && !c.On) { c.On = true; c.At = 0; c.Timer.Value = 0; Load(c, true); Point(c, 0); }
+                else if(!on && c.On) { c.Stands = (uint)Now(c); c.On = c.Timer.Enabled = false; }
+                else if(c.On && c.Period == 0 && Reg(0x30, Shared(c)) != 0) { c.At = 0; c.Timer.Value = 0; Load(c, true); Point(c, 0); }
+                Immediate(c);
+                Show(c);
+                Plan(c);
+            }
+            Update();
+        }
+
+        private class Counter
+        {
+            public int First, Type;           // its first channel; up, down, up and down
+            public LimitTimer Timer, Dead;
+            public bool On, Level, Waits;     // Level: of the even channel before dead time
+            public long At, Period, Done;     // the tick in the cycle where the timer began; PBUF; ticks since the flags were read
+            public uint Stands;
+        }
+
+        private int Bit { get { return 48 + number + (basic ? 2 : 0); } }
+        private Counter Of(int channel) { return counters[basic ? 0 : Math.Min(channel, 5) / 2]; }
+        private IEnumerable<int> Channels(Counter c) { return basic ? Enumerable.Range(0, 6) : new[] { c.First, c.First + 1 }; }
+        private uint Reg(long offset, int n) { return regs[offset / 4 + n]; }
+        private int Shared(Counter c) { return basic ? 0 : c.First; }
+        private bool Paired(Counter c) { return !basic && (regs[1] >> 24 + c.First / 2 & 1) != 0; }
+        private static long Length(Counter c) { return c.Period == 0 ? 1 : c.Type == 2 ? 2 * c.Period : c.Period + 1; }
+        private static long Now(Counter c) { return (c.At + (long)c.Timer.Value) % Length(c); }
+
+        private void Sync()
+        {
+            if(cpu == null) { cpu = machine.SystemBus.GetCPUs().OfType<Antmicro.Renode.Peripherals.CPU.TranslationCPU>().FirstOrDefault(); }
+            if(cpu != null) { cpu.SyncTime(); }
+        }
+
+        private void Load(Counter c, bool all)
+        {
+            if(all)
+            {
+                c.Period = Reg(0x30, Shared(c)) & 0xFFFF;
+                c.Type = (int)(regs[1] >> 2 * c.First & 3);
+                c.Timer.Divider = (ulong)(Reg(0x14, c.First / 2) & 0xFFF) + 1;
+            }
+            foreach(var n in Channels(c)) { if(all || (regs[0] >> n & 1) != 0) { compare[n] = Reg(0x50, n) & 0xFFFF; } }
+        }
+
+        private void Immediate(Counter c)
+        {
+            foreach(var n in Channels(c).Where(n => (regs[0] >> 16 + n & 1) != 0))
+            {
+                compare[n] = Reg(0x50, n) & 0xFFFF;
+                var period = Reg(0x30, Shared(c)) & 0xFFFF;
+                if(period == c.Period || !c.On) { continue; }
+                var at = Now(c);
+                c.Period = period;
+                c.At = at % Length(c);
+                c.Timer.Value = 0;
+            }
+        }
+
+        private bool Stale(Counter c)
+        {
+            return c.Period != (Reg(0x30, Shared(c)) & 0xFFFF) || c.Type != (int)(regs[1] >> 2 * c.First & 3) || c.Timer.Divider != (ulong)(Reg(0x14, c.First / 2) & 0xFFF) + 1
+                || Channels(c).Any(n => compare[n] != (Reg(0x50, n) & 0xFFFF));
+        }
+
+        private long Up(Counter c, int n) { return c.Type == 0 ? (compare[n] <= c.Period ? compare[n] : -1) : c.Type == 2 && compare[n] < c.Period ? compare[n] : -1; }
+        private long Down(Counter c, int n)
+        {
+            if(c.Type == 1) { return compare[n] <= c.Period ? c.Period - compare[n] : -1; }
+            return c.Type == 2 && compare[n] > 0 && compare[n] <= c.Period ? 2 * c.Period - compare[n] : -1;
+        }
+
+        // The counter arrives at tick t of its cycle.
+        private void Point(Counter c, long t)
+        {
+            if(c.Period == 0 && c.On && t != 0) { return; }
+            bool zero = t == (c.Type == 1 ? c.Period : 0), period = t == (c.Type == 1 ? 0 : c.Period);
+            foreach(var n in Channels(c))
+            {
+                var from = Paired(c) ? c.First : n;                        // a pair: both comparators make the even channel's pulse
+                var gen = regs[0xB0 / 4] >> 2 * n;
+                var cmp = regs[0xB4 / 4] >> 2 * n;
+                bool up = t == Up(c, n), down = t == Down(c, n);
+                if(n == from || !Paired(c))
+                {
+                    if(c.Type != 1 && zero) { Set(from, gen & 3); }
+                    if(c.Type != 0 && period) { Set(from, gen >> 16 & 3); }
+                }
+                if(up) { Set(from, cmp & 3); }
+                if(down) { Set(from, cmp >> 16 & 3); }
+                if(up) { regs[0xE8 / 4] |= 1u << 16 + n; }
+                if(down) { regs[0xE8 / 4] |= 1u << 24 + n; }
+                Trigger(n, zero, period, t);
+            }
+            foreach(var n in Paired(c) ? new[] { c.First } : Channels(c))  // the points above the comparators
+            {
+                var gen = regs[0xB0 / 4] >> 2 * n;
+                if(c.Type == 0 && period) { Set(n, gen >> 16 & 3); }
+                if(c.Type == 1 && zero) { Set(n, gen & 3); }
+            }
+            if(zero) { regs[0xE8 / 4] |= 1u << c.First; }
+            if(period) { regs[0xE8 / 4] |= 1u << 8 + c.First; }
+            Show(c);
+        }
+
+        private uint Trigger(int n) { return n < 4 ? regs[0xF8 / 4] >> 8 * n & 0xFF : regs[0xFC / 4] >> 8 * (n - 4) & 0xFF; }
+
+        // ADCTS0 and 1: a channel's selector names a point of its pair, 8 and 9 the odd channel's comparator.
+        private void Trigger(int n, bool zero, bool period, long t)
+        {
+            var sel = Trigger(n);
+            if((sel & 0x80) == 0) { return; }
+            var k = sel & 0xF;
+            var c = Of(n);
+            if(k == 0 && zero || k == 1 && period || k == 2 && (zero || period) || k == 3 && t == Up(c, n & ~1) || k == 4 && t == Down(c, n & ~1)
+               || k == 8 && t == Up(c, n | 1) || k == 9 && t == Down(c, n | 1))
+            {
+                regs[0x120 / 4] |= 1u << 16 + n;
+                sys.StartAdc(3);
+            }
+        }
+
+        private void Set(int n, uint action)
+        {
+            if(action != 0) { output[n] = action == 3 ? !output[n] : action == 2; }
+        }
+
+        private void Show(Counter c)
+        {
+            if(Paired(c) && output[c.First] != c.Level)
+            {
+                c.Level = output[c.First];
+                var dt = Reg(0x70, c.First / 2);
+                var hz = Clock();
+                if((dt & 0x10000) != 0 && hz != 0)
+                {
+                    c.Waits = true;
+                    c.Dead.Frequency = hz;
+                    c.Dead.Divider = (dt & 0x1000000) != 0 ? c.Timer.Divider : 1ul;
+                    c.Dead.Limit = (dt & 0xFFF) + 1;
+                    c.Dead.ResetValue();
+                    c.Dead.Enabled = true;
+                }
+            }
+            foreach(var n in Channels(c))
+            {
+                var on = Paired(c) ? !c.Waits && output[c.First] == (n % 2 == 0) : output[n];
+                if((regs[0xB8 / 4] >> n & 1) != 0) { on = (regs[0xBC / 4] >> n & 1) != 0; }
+                on ^= (regs[0xD4 / 4] >> n & 1) != 0;
+                sys.Drive(unit + "_CH" + n, on && (regs[0xD8 / 4] >> n & 1) != 0);          // an output that is off floats: low here
+            }
+        }
+
+        // The next tick that something needs.
+        private void Plan(Counter c)
+        {
+            var hz = Clock();
+            if(!c.On || c.Period == 0 || hz == 0) { c.Timer.Enabled = false; return; }
+            var length = Length(c);
+            var at = Now(c);
+            c.At = at;
+            var next = long.MaxValue;
+            Action<long> want = t => { if(t >= 0) { var d = (t - at + length) % length; next = Math.Min(next, d == 0 ? length : d); } };
+            var ints = regs[0xE0 / 4];
+            long zero = c.Type == 1 ? c.Period : 0, period = c.Type == 1 ? 0 : c.Period;
+            if(Stale(c)) { want(0); if(c.Type == 2) { want(c.Period); } }
+            if((ints >> c.First & 1) != 0) { want(zero); }
+            if((ints >> 8 + c.First & 1) != 0) { want(period); }
+            foreach(var n in Channels(c))
+            {
+var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
+                var pin = sys.Heard(unit + "_CH" + n) || Paired(c) && (sys.Heard(unit + "_CH" + c.First) || sys.Heard(unit + "_CH" + (c.First + 1)));
+                var gen = regs[0xB0 / 4] >> 2 * n;
+                var cmp = regs[0xB4 / 4] >> 2 * n;
+                if(trigger || pin && (gen & 3) != 0) { want(zero); }
+                if(trigger || pin && (gen >> 16 & 3) != 0) { want(period); }
+                if(trigger || pin && (cmp & 3) != 0 || (ints >> 16 + n & 1) != 0) { want(Up(c, n)); }
+                if(trigger || pin && (cmp >> 16 & 3) != 0 || (ints >> 24 + n & 1) != 0) { want(Down(c, n)); }
+            }
+            if(next == long.MaxValue) { next = length * (1 + (1L << 30) / length); }
+            c.Done += (long)c.Timer.Value;
+            c.Timer.Enabled = false;
+            if(c.Timer.Frequency != hz) { c.Timer.Frequency = hz; }
+            c.Timer.Limit = (ulong)next;
+            c.Timer.Value = 0;
+            c.Timer.Enabled = true;
+        }
+
+        private void Reached(Counter c)
+        {
+            if(!c.On) { return; }
+            c.At = (c.At + (long)c.Timer.Limit) % Length(c);
+            c.Done += (long)c.Timer.Limit;
+            c.Timer.Value = 0;
+            if(c.At == 0) { Load(c, true); }
+            else if(c.Type == 2 && c.At == c.Period) { Load(c, false); }
+            Point(c, c.At);
+            Plan(c);
+            Update();
+        }
+
+        // Points that nothing woke for are told when the flags are read: all of them once a whole cycle went by.
+        private void Flags()
+        {
+            foreach(var c in counters.Where(c => c.On && c.Period > 0))
+            {
+                Sync();
+                if(c.Done + (long)c.Timer.Value < Length(c)) { continue; }
+                c.Done = -(long)c.Timer.Value;
+                regs[0xE8 / 4] |= 0x101u << c.First;
+                foreach(var n in Channels(c)) { regs[0xE8 / 4] |= (Up(c, n) >= 0 ? 1u << 16 + n : 0) | (Down(c, n) >= 0 ? 1u << 24 + n : 0); }
+            }
+        }
+
+        private ulong Clock()
+        {
+            return (sys.Reg(0x218) >> (basic ? 8 : 0) + number & 1) == 0 ? sys.Pll() : sys.Pclk(number);
+        }
+
+        private void Update() { IRQ.Set((regs[0xE8 / 4] & regs[0xE0 / 4]) != 0); }
+
+        private void Clear()
+        {
+            Array.Clear(regs, 0, regs.Length);
+            Array.Clear(compare, 0, compare.Length);
+            Array.Clear(output, 0, output.Length);
+            foreach(var c in counters)
+            {
+                c.Timer.Reset();
+                c.Dead.Reset();
+                c.Timer.EventEnabled = c.Dead.EventEnabled = true;
+                c.On = c.Level = c.Waits = false;
+                c.At = c.Period = c.Done = 0;
+                c.Type = 0;
+                c.Stands = 0;
+                Show(c);
+            }
+            IRQ.Set(false);
+        }
+
+        private readonly IMachine machine;
+        private readonly SimoraNumicroSys sys;
+        private readonly int number;
+        private readonly bool basic;
+        private readonly string unit;
+        private readonly Counter[] counters;
+        private readonly uint[] regs = new uint[0x100];
+        private readonly long[] compare = new long[6];
+        private readonly bool[] output = new bool[6];
+        private Antmicro.Renode.Peripherals.CPU.TranslationCPU cpu;
     }
 
     // A unit that Simora does not have yet: it keeps what is written and says once that it is not modelled.

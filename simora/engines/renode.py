@@ -397,7 +397,7 @@ class Renode:
             self.family = family
         elif numicro.is_numicro(platform):
             self._include(NUMICRO)
-            self.numicro, self.family = True, "m031"
+            self.numicro, self.family, self.adc = True, "m031", True
             part, name = platform[8:].upper(), f"{platform[8:].upper()}.repl"
             platform = out / name
             platform.write_text(numicro.generate(part, int(board.get("hse_hz") or numicro.HXT)))
@@ -1588,6 +1588,8 @@ H7_ADC = {"PA0": 16, "PA1": 17, "PA2": 14, "PA3": 15, "PA4": 18, "PA5": 19, "PA6
 
 def adc_channel(pin: str, family: str = "f4"):
     """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC; G4: G4_ADC; C0: C0_ADC."""
+    if family == "m031":   # ADC_CH0 to CH15 are PB0 to PB15
+        return int(pin[2:]) if re.fullmatch(r"PB(\d|1[0-5])", pin) else None
     if family == "l4":
         return L4_ADC.get(pin)
     if family == "g4":

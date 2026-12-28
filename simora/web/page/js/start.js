@@ -4,7 +4,7 @@ function setMode(kind, text) { $("scrub").classList.toggle("hidden", kind === "l
 function title() { const h = S.hello; if (!h) return; const b = typeof bench !== "undefined" && bench.board && h.board === "workbench-" + bench.board.id ? bench.board.label : "";
   const n = (h.parts || []).length + (h.gpio_parts || []).length;
   $("title").textContent = b || h.board || "Session"; $("subtitle").textContent = `simulated, with ${n} part${n === 1 ? "" : "s"}`;
-  $("title").parentElement.title = `${(h.platform || "").replace(/^stm32:/, "")} on ${ENGINE[h.engine] || h.engine}, in steps of ${Math.round(h.slice_s * 1000)} ms`; }
+  $("title").parentElement.title = `${(h.platform || "").replace(/^(stm32|numicro):/, "")} on ${ENGINE[h.engine] || h.engine}, in steps of ${Math.round(h.slice_s * 1000)} ms`; }
 const ENGINE = { qemu: "QEMU", renode: "Renode", "esp-emu": "Espressif's emulator" };
 function status(s) { $("status").textContent = s; }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }

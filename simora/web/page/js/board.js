@@ -14,7 +14,7 @@ function buildBoard() {
   if (key === boardKey) return; boardKey = key;
   if (h && hw && headerRows(hw).header) return buildHeaderBoard(hw, h.wired ? h.wired : pins, h);
   $("board").setAttribute("viewBox", "0 0 420 300"); $("board").style.minHeight = "";
-  const plat = (S.hello?.platform || "").replace(/^stm32:/, "").replace(/^.*\/|\.repl$/g, "") || "MCU";
+  const plat = (S.hello?.platform || "").replace(/^(stm32|numicro):/, "").replace(/^.*\/|\.repl$/g, "") || "MCU";
   $("platform").textContent = S.hello ? `${S.hello.engine} · ${plat}` : "";
   const parts = S.hello?.parts || [];
   const svg = $("board");
@@ -57,7 +57,7 @@ function buildBoard() {
 }
 function buildHeaderBoard(hw, watched, h) {   // the workbench board: its header rows, each pin lit live
   const { header, schematic } = headerRows(hw), rows = Object.values(header).slice(0, 2);
-  const plat = (h.platform || "").replace(/^stm32:/, "").replace(/^simora:/, "").replace(/^.*\/|\.repl$/g, "");
+  const plat = (h.platform || "").replace(/^(stm32|numicro):/, "").replace(/^simora:/, "").replace(/^.*\/|\.repl$/g, "");
   $("platform").textContent = h.engine ? `simulated by ${ENGINE[h.engine] || h.engine}` : "";
   const P = 15, top = 46, n = Math.max(...rows.map(r => r.length)), H = top + n * P + 24, bx = 0, bw = 180, F = 10;
   const used = new Set([...watched, ...(h.gpio_parts || []).map(g => g.pin)]);

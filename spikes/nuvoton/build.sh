@@ -2,7 +2,8 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
-# or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here.
+# or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
+# analog-clock, analog-dead: analog.c here. wave: the sample PWM_OutputWaveform with the level that the package forgets.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -36,6 +37,12 @@ case "$1" in
   bus-fast) main=(-DI2C_HZ=1000000 bus.c) ;;
   bus-2mhz) main=(-DI2C_HZ=2000000 bus.c) ;;
   bus-stuck) main=(-DNO_RECOVERY bus.c) ;;
+  analog) main=(analog.c) ;;
+  analog-pin) main=(-DNO_PIN analog.c) ;;
+  analog-dead) main=(-DNO_DEAD analog.c) ;;
+  wave) mkdir -p out/wave; sed 's/^    PWM_Start(PWM0, 0x3F);/    PWM_SET_OUTPUT_LEVEL(PWM0, 0x3F, PWM_OUTPUT_NOTHING, PWM_OUTPUT_NOTHING, PWM_OUTPUT_LOW, PWM_OUTPUT_HIGH);\n&/' \
+          "$bsp/SampleCode/StdDriver/PWM_OutputWaveform/main.c" > out/wave/main.c; main=(out/wave/main.c) ;;
+  analog-clock) main=(-DNO_CLOCK analog.c) ;;
   *) main=("$bsp/SampleCode/StdDriver/$1/main.c") ;;
 esac
 mkdir -p "out/$1"

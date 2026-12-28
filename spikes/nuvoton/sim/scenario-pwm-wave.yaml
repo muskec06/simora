@@ -1,0 +1,7 @@
+# The same sample with the missing level given by PWM_SET_OUTPUT_LEVEL before the start (build.sh).
+board: {name: pwm-wave, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/wave/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'Press any key', within: 1s}
+  - expect: {pwm: {pin: PB0, duty: [35, 65], hz: [190000, 260000]}, within: 100ms}   # 240 kHz, half; Renode dates edges to 1 us

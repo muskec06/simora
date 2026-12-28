@@ -1,0 +1,9 @@
+# Nuvoton's sample StdDriver/ADC_PWM_Trigger as it comes: every period of PWM0 starts a conversion.
+board: {name: adc-pwm, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ADC_PWM_Trigger/firmware.elf
+timeout: 20s
+steps:
+  - analog: {PB2: 1.0}
+  - expect: {uart: 'Other keys', within: 1s}
+  - send: {serial: '1'}
+  - expect: {uart: '0x4D9 \(1241\)', within: 1s}

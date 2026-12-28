@@ -24,11 +24,12 @@ sys.path[:0] = [str(ROOT / "checks"), str(ROOT)]
 from web_page import ALONE, free_port   # noqa: E402
 from simora.battery import currents   # noqa: E402
 
-PINS = {"bluepill": ("PB12", "PB13", "PA1")}   # button, LED, the twin's LED
+PINS = {"bluepill": ("PB12", "PB13", "PA1"), "numaker_m032se": ("PC4", "PC5", "PC3")}   # button, LED, the twin's LED
 SONAR = {"bluepill": ("PA4", "PA5", "PA6")}   # HC-SR04: trigger, echo, the twin's echo; STM32duino's pulseIn() cannot do pins 8 to 15 (docs/lessons.md)
 FLASH = {"esp32c6": ("GPIO10", "GPIO3"), "esp32s3": ("GPIO10", "GPIO14"), "nucleo_l476rg": ("PA4", "PB0"), "nrf52840_dk": ("P0.22", "P0.28")}   # its chip select, the twin's
 SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "esp32s3": "GPIO8"}   # its SDA
-ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6")
+ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se")
+POT = {"numaker_m032se": ("PB7", "PB6")}   # A0; the twin's A1: another ADC channel
 CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103"}   # of simora/battery.py
 INI = "[env:bluepill]\nplatform = ststm32\nboard = bluepill_f103c8\nframework = arduino\n"
 SKETCH = """#include <Arduino.h>
@@ -40,6 +41,36 @@ void loop() {
   int now = digitalRead(PB12);
   if (was == HIGH && now == LOW) { digitalWrite(PB13, ++presses & 1); Serial.print("PRESSED "); Serial.println(presses); }
   was = now; delay(10);
+}
+"""
+
+NUMAKER_INI = "[env:numaker_m032se]\nplatform = symlink://%s\nboard = numaker_m032se\nframework = stddriver\n" % (ROOT / "simora" / "pio" / "numicro")
+NUMAKER = """#include <stdio.h>
+#include "NuMicro.h"
+static volatile uint32_t ms;
+void SysTick_Handler(void) { ms++; }
+int main(void) {
+  SYS_UnlockReg();
+  CLK_EnableModuleClock(UART0_MODULE); CLK_SetModuleClock(UART0_MODULE, CLK_CLKSEL1_UART0SEL_HIRC, CLK_CLKDIV0_UART0(1));
+  CLK_EnableModuleClock(ADC_MODULE); CLK_SetModuleClock(ADC_MODULE, CLK_CLKSEL2_ADCSEL_PCLK1, CLK_CLKDIV0_ADC(2));
+  SystemCoreClockUpdate();
+  SYS->GPB_MFPH = SYS_GPB_MFPH_PB12MFP_UART0_RXD | SYS_GPB_MFPH_PB13MFP_UART0_TXD; SYS->GPB_MFPL = SYS_GPB_MFPL_PB7MFP_ADC0_CH7;
+  ADC_POWER_ON(ADC); ADC_Open(ADC, ADC_ADCR_DIFFEN_SINGLE_END, ADC_ADCR_ADMD_SINGLE, BIT7);
+  SYS_LockReg();
+  UART_Open(UART0, 115200); printf("START 1\\n");
+  GPIO_SetMode(PC, BIT4, GPIO_MODE_QUASI); GPIO_SetMode(PC, BIT5, GPIO_MODE_OUTPUT); PC5 = 0;
+  SysTick_Config(SystemCoreClock / 1000);
+  uint32_t last = 0; int n = 0, presses = 0, was = 1;
+  while (1) {
+    if (ms - last >= 500) {
+      last += 500; printf("TICK %d\\n", ++n);
+      ADC_CLR_INT_FLAG(ADC, ADC_ADF_INT); ADC_START_CONV(ADC); while (!ADC_GET_INT_FLAG(ADC, ADC_ADF_INT));
+      printf("POT %lu\\n", (unsigned long)ADC_GET_CONVERSION_DATA(ADC, 7));
+    }
+    int now = PC4;
+    if (was && !now) { PC5 = ++presses & 1; printf("PRESSED %d\\n", presses); }
+    was = now; __WFI();
+  }
 }
 """
 
@@ -62,6 +93,8 @@ void loop() {
   delay(10);
 }
 """
+
+WRITTEN = {"bluepill": (INI, "main.cpp", SKETCH), "wifi_esp32c6": (WIFI_INI, "main.cpp", WIFI), "numaker_m032se": (NUMAKER_INI, "main.c", NUMAKER)}
 
 
 def sources(project: Path) -> dict:
@@ -97,6 +130,12 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
             await pg.select_option('[data-i="2"][data-k="kind"]', "m:generic_hcsr04")
             for role, pin in (("trig", SONAR[env][0]), ("echo", SONAR[env][2 if twin else 1])):
                 await pg.select_option(f'[data-i="2"][data-role="{role}"]', pin)
+        if env in POT:
+            await pg.click("#addPart")
+            await pg.fill('[data-i="2"][data-k="name"]', "knob")
+            await pg.keyboard.press("Tab")
+            await pg.select_option('[data-i="2"][data-k="kind"]', "t:pot")
+            await pg.select_option('[data-i="2"][data-k="pin"]', POT[env][twin])
         await pg.click("#buildRun")
         await pg.wait_for_function("(S.hello && /TICK \\d/.test(document.querySelector('#console').innerText)) || document.querySelector('#buildlog .bad')", timeout=240000)
         if bad := await pg.evaluate("document.querySelector('#buildlog .bad') ? document.querySelector('#buildlog').innerText.slice(0, 600) : ''"):
@@ -116,6 +155,10 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
             cm = int(re.findall(r"CM (\d+)", serial)[-1])
             print(f"     {env} {what}: {cm} cm, card {told}", flush=True)
             want((cm > 0 and abs(cm - float(next(iter(told.values()), -9))) <= 1) != twin, f"sonar: {cm} cm, card {told}")
+        if env in POT:   # at half, as it starts
+            raw = int(re.findall(r"POT (\d+)", serial)[-1])
+            print(f"     {env} {what}: the potentiometer reads {raw}", flush=True)
+            want((2040 <= raw <= 2056) != twin, f"potentiometer: {raw}")
         await pg.click('[data-dock="battery"]')
         if chip := CHIPS.get(env):
             await pg.wait_for_function("S.battery && S.battery.average_ma", timeout=60000)
@@ -137,7 +180,7 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
             print(f"     {env}: {log.splitlines()[-1][:150]} | {(await pg.inner_text('#stressBox'))[:120]!r}", flush=True)
         await pg.reload()
         await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
-        want(await pg.evaluate("bench.parts.map(p => p.name).join()") == ("key,lamp,sonar" if env in SONAR else "key,lamp"), "a reload loses the parts")
+        want(await pg.evaluate("bench.parts.map(p => p.name).join()") == ("key,lamp,sonar" if env in SONAR else "key,lamp,knob" if env in POT else "key,lamp"), "a reload loses the parts")
     finally:
         await b.close()
     return problems
@@ -220,10 +263,11 @@ async def wifi(pw, chrome: str, port: int, env: str, twin: bool) -> list:
 async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
     with tempfile.TemporaryDirectory(prefix="simora-own-") as t:
         project = Path(t) / "customer"
-        if env in ("bluepill", "wifi_esp32c6"):
+        if env in WRITTEN:
+            ini, name, text = WRITTEN[env]
             (project / "src").mkdir(parents=True)
-            (project / "platformio.ini").write_text(INI if env == "bluepill" else WIFI_INI)
-            (project / "src" / "main.cpp").write_text(SKETCH if env == "bluepill" else WIFI)
+            (project / "platformio.ini").write_text(ini)
+            (project / "src" / name).write_text(text)
         else:
             spike = ROOT / "spikes" / ("own-arduino" if env in SENSORS else "own")
             shutil.copytree(spike, project, ignore=shutil.ignore_patterns(".pio", "sim", "gen.py", "sdkconfig.idf*", ".simora"))

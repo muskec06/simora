@@ -1,0 +1,10 @@
+# Nuvoton's sample StdDriver/PWM_DutySwitch as it comes: 1200 Hz, half; the key 3 makes a quarter.
+board: {name: pwm-duty, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/PWM_DutySwitch/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'Other. Exit', within: 1s}
+  - expect: {pwm: {pin: PB5, duty: [49.9, 50.1], hz: [1199, 1201]}, within: 200ms}
+  - send: {serial: '3'}
+  - expect: {uart: 'Other. Exit', within: 200ms}
+  - expect: {pwm: {pin: PB5, duty: [24.9, 25.1], hz: [1199, 1201]}, within: 200ms}

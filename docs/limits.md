@@ -159,12 +159,14 @@ result looks wrong; not at session start.
   answered on both engines: QEMU patch 0004, PinParts.cs).
 - i.MX RT: conversions take no time and only software triggers are modelled (ImxrtAdc.cs); ws2812 not on the RT. Verino
   routes its pads since its change note 0026; no EVK has run it. No CAN on the workbench for this board.
-- Nuvoton M031/M032 (Numicro.cs, Renode): SYS, CLK, GPIO, UART, TIMER, WDT, I2C0/1, SPI0, QSPI0 (masters). Oscillators and the PLL are ready at once; power-down (`CLK_PowerDown`) only idles, so its current and wake-up
+- Nuvoton M031/M032 (Numicro.cs, Renode): SYS, CLK, GPIO, UART, TIMER, WDT, I2C0/1, SPI0, QSPI0 (masters), ADC, PWM0/1, BPWM0/1. Oscillators and the PLL are ready at once; power-down (`CLK_PowerDown`) only idles, so its current and wake-up
   times say nothing; `CPURST` restarts the whole chip (RAM is kept). Not there, and said in the log when used: timer capture and event counting, UART flow control, IrDA, RS-485, single wire, PDMA;
-  ADC, PWM, USCI and all other units only keep what is written (`simora check` refuses `analog` and `pwm`). SYS_PDID reads 0. CONFIG0 is taken as erased. WDT_CTL's reset value: the
+  USCI, RTC, CRC, FMC and all other units only keep what is written. SYS_PDID reads 0. CONFIG0 is taken as erased. WDT_CTL's reset value: the
   manual gives two (0x800 and 0x700), 0x800 is used. The GPIO units' clock (none on this chip) and the pins' drive strength are not looked at.
   I2C as a slave, general call, SMBus, 10-bit and clock stretching; SPI as a slave, half duplex, receive only, I2S, word sizes that are no whole bytes; QSPI with two or four data lines
   (one line works; the package's two flash samples use more). A line of I2C rests high without a pull-up in the scenario; SDA held low is seen by the unit as a busy bus.
+- Its ADC converts without noise or error against 3.3 V; no band-gap channel, STADC pin or PDMA; the manual gives no time for the calibration (16 conversions here). Its PWM has no
+  brake, capture or counting of timer events; an output that is switched off reads low; edges come on whole microseconds (Renode), so 240 kHz shows a duty of 25, 50 or 75 %.
 - Modem model: from Quectel's notes and the maintainer's EC200U firmware, not from a board. The EG91xN SSL and
   GNSS notes are not public (asked for); open question for a board: does QIACT work after pdpdeact without
   QIDEACT (round 23)?

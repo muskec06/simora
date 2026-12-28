@@ -137,7 +137,8 @@ PIN_MODELS = {   # single-wire sensors (bus "pin"): the part and the resistor it
 def bill(board_id: str, parts: list, own: dict | None = None) -> dict:
     """{"board", "items": [{item, qty, parts, note}], "wires": [{part, pin, board, net, via}], "notes"}."""
     from . import app, hwcatalog
-    if board_id not in app.BOARDS:
+    from .appboards import OWN_BOARDS
+    if board_id not in app.BOARDS and board_id not in OWN_BOARDS:
         raise ValueError(f"unknown board {board_id!r}; one of: {', '.join(app.BOARDS)}")
     b = app.BOARDS[board_id]
     w = app.resolve_parts(board_id, parts, own=own)

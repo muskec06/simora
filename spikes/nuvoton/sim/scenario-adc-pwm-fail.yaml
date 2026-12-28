@@ -1,0 +1,9 @@
+# FAILS on purpose: the key asks for the differential input.
+board: {name: adc-pwm, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ADC_PWM_Trigger/firmware.elf
+timeout: 20s
+steps:
+  - analog: {PB2: 1.0}
+  - expect: {uart: 'Other keys', within: 1s}
+  - send: {serial: '2'}
+  - expect: {uart: '0x4D9 \(1241\)', within: 1s}

@@ -91,6 +91,20 @@ BOARDS = {
                             "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
                   "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce", "i2c_pins": ("PB7", "PB6")},
 }
+
+
+class _Boards(dict):
+    """The boards that a project of the workbench can be for; a look-up by name also finds those for a project of the user's own only."""
+    def __missing__(self, key):
+        return OWN_BOARDS[key]
+
+
+# Chips that Verino has no backend for (simora/ownproject.py); i2c_pins: the board's Arduino connector.
+OWN_BOARDS = {
+    "numaker_m032se": {"label": "NuMaker-M032SE", "env": "numaker_m032se", "board": {"engine": "renode", "platform": "numicro:M032SE3AE", "uart": "uart0"},
+                       "i2c": "i2c0", "watch": [], "verino": "numaker_m032se", "i2c_pins": ("PC0", "PC1")},
+}
+BOARDS = _Boards(BOARDS)
 # The timers' clocks in Verino's setups (src/backends/stm32cube.cpp): the system clock, except where an APB prescaler of 4 leaves the timers of
 # that bus twice the bus clock: F446 APB1 25 MHz, F767 APB1 54 MHz, H743 both APBs 100 MHz. Without them the platform's timers run at 10 MHz.
 for _k, _b in BOARDS.items():
@@ -114,15 +128,15 @@ def family(board: str) -> str:
     return "ESP32 boards" if "esp32" in board else "Other"
 
 
-def catalog() -> dict:
-    """What the page needs to start a project: boards, their templates, default parts."""
+def catalog(own: str = "") -> dict:
+    """What the page needs to start a project: boards, their templates, default parts. own: the board of the user's own project."""
     from .model import catalog as model_catalog
     models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog()]
     from .hwcatalog import board_data, modules
     from . import expanders
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "family": family(k), "watch": b["watch"],
-                                        "template": (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
-                                        "try": starter_try(b.get("template", k)), "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
+                                        "template": "" if k in OWN_BOARDS else (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
+                                        "try": starter_try(b.get("template", k)), "hw": board_data(b["verino"])} for k, b in (*BOARDS.items(), *((k, OWN_BOARDS[k]) for k in (own,) if k in OWN_BOARDS))],
             "modules": modules(), "parts": DEFAULT_PARTS,
             "expanders": {"pins": expanders.PINS, "types": {"pca9685": list(expanders.PWM)}, "default_types": list(expanders.DIGITAL),
                           "int": list(expanders.INT_LINE)},   # simora/expanders.py: parts on their pins (on: "io.GPA0")

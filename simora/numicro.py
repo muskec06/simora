@@ -21,8 +21,7 @@ BOARDS = {"M031SE": "M031SE3AE", "M032SE": "M032SE3AE", "M031KI": "M031KIAAE", "
 MIPS = 0.9 * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
 HXT = 32_000_000   # the crystal that the package's system_M031Series.h assumes
 NOT_YET = {"pdma": (0x40008000, 0x1000), "fmc": (0x4000C000, 0x1000), "ebi": (0x40010000, 0x1000), "hdiv": (0x40014000, 0x1000), "crc": (0x40031000, 0x1000),
-           "wwdt": (0x40040100, 0x100), "rtc": (0x40041000, 0x1000), "adc": (0x40043000, 0x1000), "acmp": (0x40045000, 0x1000), "pwm0": (0x40058000, 0x1000), "pwm1": (0x40059000, 0x1000),
-           "bpwm0": (0x4005A000, 0x1000), "bpwm1": (0x4005B000, 0x1000),
+           "wwdt": (0x40040100, 0x100), "rtc": (0x40041000, 0x1000), "acmp": (0x40045000, 0x1000),
            "usbd": (0x400C0000, 0x1000), "usci0": (0x400D0000, 0x1000), "usci1": (0x400D1000, 0x1000)}
 UART_IRQ = {0: 12, 2: 12, 1: 13, 3: 13, 4: 27, 6: 27, 5: 17, 7: 17}
 
@@ -80,6 +79,11 @@ def generate(name: str, hxt: int = HXT) -> str:
     for name, at, irq, quad in (("spi0", 0x40061000, 14, "false"), ("qspi0", 0x40060000, 15, "true")):
         irqs[irq].append((name, "IRQ"))
         out.append(f"{name}: Miscellaneous.SimoraNumicroSpi @ sysbus {at:#x}\n    sys: sys\n    quad: {quad}")
+    irqs[29].append(("adc1", "IRQ"))
+    out.append("adc1: Miscellaneous.SimoraNumicroAdc @ sysbus 0x40043000\n    sys: sys")
+    for name, at, irq in (("pwm0", 0x40058000, 6), ("pwm1", 0x40059000, 7), ("bpwm0", 0x4005A000, 20), ("bpwm1", 0x4005B000, 21)):
+        irqs[irq].append((name, "IRQ"))
+        out.append(f"{name}: Miscellaneous.SimoraNumicroPwm @ sysbus {at:#x}\n    sys: sys\n    number: {name[-1]}\n    basic: {str(name[0] == 'b').lower()}")
     irqs[1].append(("wdt", "IRQ"))
     out.append("wdt: Miscellaneous.SimoraNumicroWdt @ sysbus 0x40040000\n    sys: sys")
     out += [f"{unit}: Miscellaneous.SimoraNumicroMissing @ sysbus {at[0]:#x}\n    size: {at[1]:#x}" for unit, at in NOT_YET.items()]

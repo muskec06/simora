@@ -104,8 +104,9 @@ def service_uart(board: dict, n: int) -> str:
     return ("lpuart" if console.startswith("lpuart") else "uart" if console in ("uart0", "uart1") else "usart") + str(n)
 
 
-def _numicro(board: dict, steps: list) -> list:
+def _numicro(board: dict, steps: list, base: Path) -> list:
     """What the M031/M032 model has no unit for yet is an error here, not a firmware that seems to fail."""
+    from .engines.renode import adc_channel
     from .numicro import part
     out = []
     if not part(board["platform"][8:]):
@@ -113,11 +114,12 @@ def _numicro(board: dict, steps: list) -> list:
     buses = ("i2c0", "i2c1", "spi0", "qspi0")
     out += [f"board.parts {p['name']}: {p['bus']} is not a bus of the M031/M032 (use {', '.join(buses)})"
             for p in board.get("parts", []) if p["bus"] not in ("pin", "spi", *buses)]
-    for i, st in enumerate(steps, 1):
-        if "analog" in st:
-            out.append(f"steps[{i}].analog: the ADC of the M031/M032 is not modelled yet")
-        if "pwm" in (st.get("expect") or {}):
-            out.append(f"steps[{i}].expect.pwm: the PWM units of the M031/M032 are not modelled yet")
+    for i, st in enumerate(steps):
+        for pin, v in (st.get("analog") or {}).items():
+            if adc_channel(pin, "m031") is None:
+                out.append(f"steps[{i}].analog.{pin}: not an ADC input of the M031/M032 (PB0..PB15)")
+            if isinstance(v, dict):
+                out += [f"steps[{i}].analog.{pin}: {m}" for m in analog_signal_problems(v, base, "renode")]
     return out
 
 
@@ -257,7 +259,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         if board.get(key) and board.get("engine") != "renode":
             problems.append(f"board.{key}: only for renode boards")
     if str(board.get("platform", "")).startswith("numicro:"):
-        problems += _numicro(board, sc.get("steps", []))
+        problems += _numicro(board, sc.get("steps") or [], scenario.parent)
     if str(board.get("platform", "")).startswith("stm32:"):   # a platform generated from stm32-data (S2-22)
         from .stm32gen import FAMILIES, load
         try:

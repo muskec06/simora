@@ -1,0 +1,9 @@
+# FAILS on purpose: PB2 was never given to the ADC.
+board: {name: adc, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/analog-pin/firmware.elf
+timeout: 20s
+steps:
+  - analog: {PB2: 1.0}
+  - expect: {uart: 'raw 124[12] mv (999|1000)', within: 500ms}      # 1.0 / 3.3 x 4096
+  - analog: {PB2: 2.475}
+  - expect: {uart: 'raw 307[12] ', within: 500ms}                   # three quarters

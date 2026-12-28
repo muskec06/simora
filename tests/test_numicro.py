@@ -54,7 +54,28 @@ def scenario(tmp_path: Path, board: str = "", steps: str = "  - expect: {uart: x
 def test_check_names_what_is_missing(tmp_path):
     assert not [m for m in scenario(tmp_path) if "platform" in m]
     assert any("not a part number" in m for m in scenario(tmp_path, chip="M999"))
-    assert any("ADC" in m and "not modelled yet" in m for m in scenario(tmp_path, steps="  - analog: {PB0: 1.0}\n"))
+    assert scenario(tmp_path, steps="  - analog: {PB15: 1.0}\n") == scenario(tmp_path)
+    assert any("not an ADC input" in m for m in scenario(tmp_path, steps="  - analog: {PA0: 1.0}\n"))
+
+
+def test_platform_has_adc_and_pwm():
+    text = numicro.generate("M032SE3AE")
+    for unit, kind, at, irq in (("adc1", "Adc", 0x40043000, 29), ("pwm0", "Pwm", 0x40058000, 6), ("pwm1", "Pwm", 0x40059000, 7), ("bpwm0", "Pwm", 0x4005A000, 20),
+                                ("bpwm1", "Pwm", 0x4005B000, 21)):   # M031Series.h: ADC_IRQn, PWM0_IRQn ...
+        assert re.search(rf"^{unit}: Miscellaneous\.SimoraNumicro{kind} @ sysbus {at:#x}$", text, re.M)
+        assert re.search(rf"{unit}:[^\n]*(\n    [^\n]*)*IRQ -> nvic@{irq}\b", text)
+
+
+def test_the_page_offers_the_board_to_an_own_project_only():
+    from simora.appboards import BOARDS, catalog
+    from simora.hwcatalog import board_data
+    from simora.ownproject import workbench_board
+    assert workbench_board({"mcu": "m032se3ae", "what": "", "pio_board": "numaker_m032se"}) == "numaker_m032se" not in BOARDS
+    assert "numaker_m032se" not in [b["id"] for b in catalog()["boards"]]
+    assert catalog("numaker_m032se")["boards"][-1]["hw"]["onboard"] == [{"pin": "PB14", "part": "led", "active": "low", "name": "LEDR1"}]
+    pins = [str(e).split(":")[1] for row in board_data("numaker_m032se")["header"].values() for e in row if ":" in str(e)]
+    s = numicro.signals()
+    assert len(pins) == len(set(pins)) == 22 and "PC0" in s["I2C0_SDA"] and "PC1" in s["I2C0_SCL"]
 
 
 def parts(bus, more="address: 0x50", model="eeprom_24lc256"):

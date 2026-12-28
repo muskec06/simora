@@ -1,0 +1,14 @@
+# Nuvoton's sample StdDriver/ADC_ContinuousScanMode as it comes: four channels round and round, then two differential pairs.
+board: {name: adc-scan, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ADC_ContinuousScanMode/firmware.elf
+timeout: 20s
+steps:
+  - analog: {PB0: 0.33, PB1: 1.0, PB2: 1.65, PB3: 3.0}
+  - expect: {uart: 'Other keys', within: 1s}
+  - send: {serial: '1'}
+  - expect: {uart: 'channel 0: 0x199 \(409\)', within: 1s}                 # 0.33 / 3.3 x 4096
+  - expect: {uart: 'channel 1: 0x4D9 \(1241\)', new: false, within: 1s}
+  - expect: {uart: 'channel 3: 0xE8B \(3723\)', new: false, within: 1s}
+  - expect: {uart: 'Other keys', within: 1s}
+  - send: {serial: '2'}
+  - expect: {uart: 'pair 0: 0x660 \(1632\)', within: 1s}                   # (0.33 - 1.0) / 3.3 / 2 + a half: 0.3985 x 4096

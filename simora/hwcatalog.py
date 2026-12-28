@@ -45,15 +45,24 @@ BOARD_EXTRA = {"esp32-c6-devkitc-1": {
     "header": {"J1": ["3V3", "RST", 4, 5, 6, 7, 0, 1, 8, 10, 11, 2, 3, "5V", "GND"],
                "J3": ["GND", "TX:16", "RX:17", 15, 23, 22, 21, 20, 19, 18, 9, "GND", 13, 12, "GND"]},
     "onboard": [{"pin": 8, "part": "ws2812", "name": "RGB LED"},
-                {"pin": 9, "part": "button", "active": "low", "name": "BOOT"}]}}
+                {"pin": 9, "part": "button", "active": "low", "name": "BOOT"}]},
+    # Nuvoton's user manual of the board, Rev 1.00: table 2-1 and figures 4-2, 4-3 (the red LED from VDD to PB14; no user button)
+    "numaker_m032se": {
+    "header": {"LEFT": ["NC", "IOREF", "NRST", "3V3", "5V", "GND", "GND", "VIN", "A0:PB7", "A1:PB6", "A2:PB5", "A3:PB4", "A4:PB0", "A5:PB1"],
+               "RIGHT": ["SCL:PC1", "SDA:PC0", "AREF", "GND", "D13:PA2", "D12:PA1", "D11:PA0", "D10:PA3", "D9:PA4", "D8:PA5",
+                         "D7:PA6", "D6:PA7", "D5:PC2", "D4:PC3", "D3:PC5", "D2:PC4", "D1:PB3", "D0:PB2"]},
+    "taken": {"PB12": "Nu-Link2-Me virtual COM port, UART0 RX", "PB13": "Nu-Link2-Me virtual COM port, UART0 TX", "PF0": "ICE_DAT to the Nu-Link2-Me",
+              "PF1": "ICE_CLK to the Nu-Link2-Me", "PF2": "32 MHz crystal", "PF3": "32 MHz crystal", "PF4": "32.768 kHz crystal", "PF5": "32.768 kHz crystal"},
+    "onboard": [{"pin": "PB14", "part": "led", "active": "low", "name": "LEDR1"}]}}
 
 
 def board_data(verino_board: str) -> dict | None:
     root = verino_dir()
     f = root and root / "chipdata" / "boards" / f"{verino_board}.yaml"
-    if not f or not f.exists():
+    there = bool(f and f.exists())
+    if not there and "taken" not in BOARD_EXTRA.get(verino_board, {}):   # what is whole here needs no file of Verino
         return None
-    b = {**BOARD_EXTRA.get(verino_board, {}), **read_yaml(f)}
+    b = {**BOARD_EXTRA.get(verino_board, {}), **(read_yaml(f) if there else {})}
     return {"verino": verino_board, "header": b.get("header") or {}, "labels": b.get("labels") or {},
             "onboard": b.get("onboard") or [], "taken": {str(k): v for k, v in (b.get("taken") or {}).items()},
             "morpho": b.get("morpho") or {}}

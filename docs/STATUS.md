@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | done | 6909784 |
 | [33/02-platformio](steps/phase-33/02-platformio.md) | done | 98db6d8 |
 | [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | done | 28d7365 |
-| [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | pending |  |
+| [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | partial | HASH |
 
 ## Phase 5 — Hardware parity
 
@@ -90,6 +90,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-33/04 — partial (HASH)
+- Numicro.cs `SimoraNumicroAdc` (all four modes, differential, comparators, calibration, triggers from TIMER and PWM) and `SimoraNumicroPwm` (PWM0/1; `basic`: BPWM0/1; pairs with dead time).
+- `analog` steps on PB0..PB15 and `expect: pwm` work. Nuvoton's ADC and PWM samples plus spikes/nuvoton/analog.c: eight new pairs.
+- The page: appboards.py `OWN_BOARDS` (chips without a Verino backend, for `simora app --project` only), the board's connectors in hwcatalog.py `BOARD_EXTRA`.
+- Run: `bash scripts/scenarios.sh nuvoton`; `python3 checks/own_page.py numaker_m032se`
+- Found: Nuvoton's package since c314cbf sets no level at zero and period, so two of its PWM samples make no wave by the manual (docs/lessons.md); not tried on a board.
+- Left: full Actions run, phase report, history.
+
 ### phase-33/03 — done (28d7365)
 - Numicro.cs `SimoraNumicroI2c` (I2C0, I2C1; status codes, SI, STO, time-out, `BusHeld`) and `SimoraNumicroSpi` (SPI0, QSPI0 with one line; FIFOs, own select or a GPIO, 8 to 32 bits).
 - They tell the parts' bridges mode and rate themselves (`BusHz`, `SpiMode`; SocketI2C.cs and SocketSPI.cs, `Rate "unit"`). Bus names in scenarios: i2c0, i2c1, spi0, qspi0.
@@ -102,9 +110,3 @@ States: pending · partial · done · skipped · deferred
 - simora/pio/numicro: PlatformIO platform for the M031 and M032, used as `symlink://`; framework `stddriver` fetches Nuvoton's package by commit. spikes/nuvoton/src: an app of our own, two boards.
 - Next step will use: spikes/nuvoton (platformio.ini for our apps, build.sh for Nuvoton's samples). Run: `python3 checks/pio_target.py nuvoton wrong`
 - Open: the click in VS Code, the i.MX RT and Windows not tried; no upload; publishing the platform waits for the owner.
-
-### phase-33/01b — done (6909784)
-- `simora init app.elf --board NuMaker-M032SE` (or a part number): console, first line, pins (pinscan.py `numicro`), scenario and twin. numicro.py `chip_of`, `BOARDS`.
-- Report `clock`: core_hz, pclk0_hz, pclk1_hz. A write to a locked register is a "chip setup" hint (Numicro.cs `Lacks(…, "unlock …")`).
-- Next step will use: `init.find` (a PlatformIO project's `board_build.mcu` reaches `board_of`), spikes/nuvoton/build.sh. Run: `python3 checks/init_projects.py --spikes nuvoton`
-- Found: Renode could not open an ELF file with a space in its name (folders were mended in 31/04c). Open: the page has no NuMaker board (33/04).
