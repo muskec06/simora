@@ -119,20 +119,6 @@ def riscv_exe() -> str:
     return exe
 
 
-def esptool() -> list:
-    explicit = os.environ.get("SIMORA_ESPTOOL")
-    if explicit:
-        return ["python3", explicit]
-    pio = Path.home() / ".platformio" / "packages"
-    for d in sorted(pio.glob("tool-esptoolpy*")):
-        if (d / "esptool.py").exists():
-            return ["python3", str(d / "esptool.py")]
-    exe = pio / "tool-esptool" / "esptool"   # espressif32 platforms from late 2026 ship esptool 5 as a program
-    if exe.exists():
-        return [str(exe)]
-    raise EngineError("esptool not found: set SIMORA_ESPTOOL or build an ESP32 firmware with PlatformIO first")
-
-
 def app_offset(table: bytes) -> int:
     """Where the app goes, from a partition table: the factory partition, else the first OTA slot (as PlatformIO flashes it)."""
     rows = [struct.unpack_from("<HBBII", table, i) for i in range(0, len(table) - 31, 32)]
@@ -141,25 +127,29 @@ def app_offset(table: bytes) -> int:
 
 
 def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
+    """The whole flash as one file, from the parts of a build."""
     if chip not in CHIP_OFFSETS:
         raise EngineError(f"machine {chip}: Simora runs esp32, esp32s3 and esp32c3 on QEMU, esp32c5 and esp32c6 on esp-emu")
     parts, idf = [], idf_files(build_dir)
     for offset, f in idf.get("parts", []):
         if not f.exists():
             raise EngineError(f"{f} missing: build the project first (idf.py build)")
-        parts += [offset, str(f)]
+        parts.append((int(offset, 0), f))
     for name, offset in CHIP_OFFSETS[chip] if not idf else ():
         f = build_dir / name
         if not f.exists():
             raise EngineError(f"{f} missing: build the {chip} environment first")
         if name == "firmware.bin":
             offset = app_offset((build_dir / "partitions.bin").read_bytes())
-        parts += [hex(offset), str(f)]
-    image = out / "flash.bin"
-    r = subprocess.run(esptool() + ["--chip", chip, "merge_bin", "--fill-flash-size", flash_size(build_dir, chip),
-                                    "-o", str(image)] + parts, capture_output=True, text=True)
-    if r.returncode:
-        raise EngineError("esptool merge_bin failed: " + (r.stderr or r.stdout).strip()[-300:])
+        parts.append((offset, f))
+    size, image, end = int(flash_size(build_dir, chip)[:-2]) << 20, out / "flash.bin", 0   # what `esptool merge_bin --fill-flash-size` writes
+    with open(image, "wb") as flash:
+        for offset, f in sorted(parts):
+            if offset < end or offset + f.stat().st_size > size:
+                raise EngineError(f"{f.name} at {offset:#x} does not fit: it overlaps another part, or the flash of {size >> 20} MB ends before it")
+            flash.write(b"\xff" * (offset - end) + f.read_bytes())
+            end = flash.tell()
+        flash.write(b"\xff" * (size - end))
     return image
 
 

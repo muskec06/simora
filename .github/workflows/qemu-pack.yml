@@ -3,7 +3,7 @@ name: qemu-pack
 on:
   workflow_dispatch:
   push:
-    paths: [scripts/qemu-pack.sh, checks/qemu_pack.sh, simora/engines/qemu-build.sh, "simora/engines/qemu-patches/**", .github/workflows/qemu-pack.yml]
+    paths: [scripts/qemu-pack.sh, checks/qemu_pack.sh, simora/engines/qemu-build.sh, simora/engines/qemu.py, "simora/engines/qemu-patches/**", .github/workflows/qemu-pack.yml]
 permissions:
   contents: read
 concurrency:
