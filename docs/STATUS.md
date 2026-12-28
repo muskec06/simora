@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [33/01a-the-chip](steps/phase-33/01a-the-chip.md) | done | b19d736 |
 | [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | done | 6909784 |
 | [33/02-platformio](steps/phase-33/02-platformio.md) | done | 98db6d8 |
-| [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | done | HASH |
+| [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | done | 28d7365 |
 | [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -90,7 +90,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-33/03 — done (HASH)
+### phase-33/03 — done (28d7365)
 - Numicro.cs `SimoraNumicroI2c` (I2C0, I2C1; status codes, SI, STO, time-out, `BusHeld`) and `SimoraNumicroSpi` (SPI0, QSPI0 with one line; FIFOs, own select or a GPIO, 8 to 32 bits).
 - They tell the parts' bridges mode and rate themselves (`BusHz`, `SpiMode`; SocketI2C.cs and SocketSPI.cs, `Rate "unit"`). Bus names in scenarios: i2c0, i2c1, spi0, qspi0.
 - Four of Nuvoton's master samples run as they come (I2C_EEPROM, two I2C masters, SPI_MasterFIFOMode); spikes/nuvoton/bus.c has three parts and one mistake per build: nine new pairs.
