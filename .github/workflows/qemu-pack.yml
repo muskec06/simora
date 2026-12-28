@@ -1,0 +1,39 @@
+# The ready-made QEMU for computers without a compiler (phase 32/01): built on Ubuntu 22.04, tried in clean containers. Kept as an artifact, not published.
+name: qemu-pack
+on:
+  workflow_dispatch:
+  push:
+    paths: [scripts/qemu-pack.sh, checks/qemu_pack.sh, simora/engines/qemu-build.sh, "simora/engines/qemu-patches/**", .github/workflows/qemu-pack.yml]
+permissions:
+  contents: read
+concurrency:
+  group: qemu-pack-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: pack
+        with:
+          path: pack
+          key: qemu-pack-${{ hashFiles('scripts/qemu-pack.sh', 'simora/engines/qemu-build.sh', 'simora/engines/qemu-patches/*') }}
+      - if: steps.pack.outputs.cache-hit != 'true'
+        run: docker run --rm -v "$PWD:/simora:ro" -v "$PWD/pack:/pack" ubuntu:22.04 bash /simora/scripts/qemu-pack.sh build /build /pack
+      - run: cat pack/*.sha256; ls -l pack
+      - uses: actions/upload-artifact@v4
+        with: {name: qemu-pack, path: pack, retention-days: 14, compression-level: 0}
+  try:
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@v4
+        with: {name: qemu-pack, path: pack}
+      - run: pip install -q platformio && pio run -s -d spikes/own -e arduino_esp32 -e arduino_esp32s3 -e arduino_esp32c3 > /tmp/pio.log 2>&1 || { tail -20 /tmp/pio.log; exit 1; }
+      - run: bash checks/qemu_pack.sh "pack/$(bash scripts/qemu-pack.sh name).tar.gz"

@@ -17,6 +17,8 @@ The material below is not covered by that license.
 ## Used, not included
 
 - Espressif QEMU (GPL-2.0) and Renode (MIT) run as separate programs (T-003).
+- `scripts/qemu-pack.sh` packs that QEMU for computers without a compiler: a program under GPL-2.0 with its own licence texts and the libraries it needs
+  (GLib, libgcrypt and others, LGPL or permissive). Its source (Espressif's tag, Simora's patches, the build script, the libraries' packages) goes with it in a second archive.
 - Espressif esp-emulator (ESP32-C6, T-023) runs as a separate program the user installs from Espressif's releases; the
   program's own licence is not stated in its archive, so Simora never ships it. `simora/engines/espemu.py` follows the
   published message definitions (proto/esp_cosim.proto, Apache-2.0) and contains none of their code.
