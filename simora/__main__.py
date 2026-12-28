@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """simora run <scenario.yaml> [--out DIR]: exit 0 pass, 1 fail, 2 error (setup or engine).
+simora init [folder | file.elf]: a first scenario for a project of your own, and its twin (simora/init.py).
 simora check <scenario.yaml>: exit 0 if the scenario is valid, 2 with one line per problem.
 simora models [--json | --markdown]: the device models and what each simulates (fidelity)."""
 import argparse
@@ -21,6 +22,10 @@ def main(argv=None) -> int:
         return subeval_main(argv[1:])
     ap = argparse.ArgumentParser(prog="simora")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    i = sub.add_parser("init", help="from your own project folder or ELF file to a first scenario that runs (docs/init.md)")
+    i.add_argument("path", nargs="?", type=Path, default=Path("."), help="a PlatformIO, ESP-IDF or CubeMX folder, or an ELF file (default: this folder)")
+    i.add_argument("-e", "--env", help="PlatformIO environment (default: the project's first default); writes sim/scenario-<env>.yaml")
+    i.add_argument("--board", metavar="CHIP", help="the chip, when the project does not say it or Simora lacks it: STM32F411CE, esp32c3, nRF52840")
     r = sub.add_parser("run", help="run a scenario and write report.json")
     r.add_argument("scenario", type=Path)
     r.add_argument("--out", type=Path, help="output folder (default: .simora/<scenario name> next to it)")
@@ -98,6 +103,9 @@ def main(argv=None) -> int:
     ev.add_argument("--repeat", type=int, default=1, help="run every task this many times per model (models vary run to run)")
     ev.add_argument("--junit", type=Path, help="also write JUnit XML here (a case per task and model)")
     a = ap.parse_args(argv)
+    if a.cmd == "init":
+        from .init import main as init_main
+        return init_main(a.path, a.env, a.board)
     if a.cmd == "eval":
         from . import evals
         if a.list:

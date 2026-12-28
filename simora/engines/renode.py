@@ -7,11 +7,13 @@ answering at once cuts start-up from ~16 s to ~3.5 s. A command sent before the 
 start, so the client waits for a prompt after every command. Errors come back as text, so every answer
 is checked for them.
 """
+import atexit
 import fcntl
 import hashlib
 import os
 import re
 import select
+import shutil
 import socket
 import struct
 import subprocess
@@ -96,6 +98,25 @@ def gpio_ref(port: str) -> str:
     """Peripheral name of a GPIO port: gpioPortA on STM32, gpio5 on the i.MX RT, gpio0 on the nRF52840
     (pins.parse gives \"rt5\", \"nrf0\")."""
     return f"gpio{port[-1]}" if port.startswith(("rt", "nrf")) else f"gpioPort{port}"
+
+
+_links = {}   # folder with a space in its path -> a link to it without one
+
+
+def link_folder(path: Path):
+    """Renode's monitor ends a path at a space ("Could not tokenize"): commands name such a folder by a link."""
+    folder = str(path if Path(path).is_dir() else Path(path).parent)
+    if re.search(r"\s", folder) and folder not in _links:
+        at = Path(tempfile.mkdtemp(prefix="simora-link-"))
+        atexit.register(shutil.rmtree, at, ignore_errors=True)   # the link goes, not what it points to
+        (at / "d").symlink_to(folder, target_is_directory=True)
+        _links[folder] = str(at / "d")
+
+
+def by_links(line: str) -> str:
+    for folder in sorted(_links, key=len, reverse=True):
+        line = line.replace(folder, _links[folder])
+    return line
 
 
 def spawn_renode(exe: str, stderr):
@@ -232,7 +253,7 @@ class RenodePool:
 
     @staticmethod
     def _ask(proc, line: str) -> bool:
-        proc.stdin.write(f"{line}\n".encode())
+        proc.stdin.write(f"{by_links(line)}\n".encode())
         proc.stdin.flush()
         buf, deadline = b"", time.time() + 60
         while True:
@@ -298,6 +319,8 @@ class Renode:
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=None):   # no network on Renode boards yet
         from ..pins import parse
+        for f in (out, firmware.parent, uart_path.parent, Path(__file__).parent, *([kept] if kept else [])):
+            link_folder(f)
         self._start(exe, out / "renode.log")
         self.watch = list(watch)
         self._gpio_path, self._gpio_off = out / "gpio.log", 0
@@ -793,6 +816,7 @@ class Renode:
         self.sock.sendall(b"\xff\xfb\x00\xff\xfd\x01\xff\xfd\x03\xff\xfe\x22")
 
     def cmd(self, line: str, timeout: float = 60.0) -> str:
+        line = by_links(line)
         if line or not self.pipe or self._buf:
             self._send((line + "\n").encode())
         deadline = time.time() + timeout
@@ -1217,6 +1241,7 @@ class Renode:
     def hibernate(self, path: Path):
         """S3-02: the emulation to a snapshot file (Renode Save) and the Renode process ended, so a paused
         session holds no engine. The device models keep running in Simora's process (their servers still listen)."""
+        link_folder(path)
         self.cmd(f"Save @{path}", timeout=300)
         self._hibernated_includes = sorted(getattr(self.proc, "simora_included", set()))
         self.close()
@@ -1261,8 +1286,6 @@ class Renode:
         self.log.close()
         # Renode 1.17 (.NET) keeps a per-process temp folder (compiled C# peripherals; ~100 MB when it was
         # killed mid-start) and does not remove it: drop the one of this process.
-        import shutil
-        import tempfile
         shutil.rmtree(Path(tempfile.gettempdir()) / f"renode-{self.proc.pid}", ignore_errors=True)
 
 

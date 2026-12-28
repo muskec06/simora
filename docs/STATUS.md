@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/03](steps/phase-31/03-start-from-a-folder.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/04](steps/phase-31/04-own-project-in-the-workbench.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-31-interim.md
 
 ## Phases
@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
 | [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
-| [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
+| [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | HASH |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
@@ -92,6 +92,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/03 — done (HASH)
+- `simora init [folder | file.elf]` (simora/init.py: `find`, `listen`, `own_lines`, `board_of`, `nearest`; docs/init.md): PlatformIO, ESP-IDF, CubeMX folders or an ELF file with `--board`;
+  the console UART and the first line come from a short run, both files are run before it ends, none is overwritten, a missing chip is named with the nearest.
+- Mended: Renode with a space in a folder's name (renode.py `link_folder`), QEMU and esp-emulator from `idf.py build`'s own folder (qemu.py `idf_files`).
+- Next step will use: `find(path, env, board, say)` and `listen(p, board, work)`. Run: `python3 checks/init_projects.py --spikes own-idf`
+- Open: CubeMX was tried with a hand-written .ioc and ST's HAL built by PlatformIO, not with a project that CubeMX itself wrote.
+
 ### phase-31/02c — done (a02e90c)
 - docs/drivers.md has a third table: one Arduino sketch (spikes/own-arduino, boards and twins from its gen.py) on eight STM32 boards, the ESP32, S3, C3, C5, C6 and the
   nRF52840: Wire, SPI, Serial1, analogRead, analogWrite, and Adafruit's BME280 and SSD1306 libraries as PlatformIO's registry has them. Not there, by name: GAPS in the check.
@@ -106,10 +113,3 @@ States: pending · partial · done · skipped · deferred
 - Mended: QEMU patch 0031 (LEDC fades and their end, the ESP32's SPI interrupt, I2C's BUS_BUSY at END); espemu.py judges once, at the first transfer, who drives a chip select.
 - Next step will use: SETS in checks/vendor_drivers.py (rows per bus). Run: `bash scripts/scenarios.sh own-idf`
 - Open: the S3's eFuse has no ADC calibration (docs/limits.md, with the message); to mend it changes the raw codes of every S3 scenario.
-
-### phase-31/02a — done (cb70090)
-- docs/drivers.md, made by checks/vendor_drivers.py from the runs: I2C, SPI, UART, ADC and PWM through ST's HAL, polled, by interrupt and by DMA, on eight STM32 boards.
-  App spikes/own-stm32/src/hal.c, scenarios and twins from gen.py (the twin's fault is in another bus from board to board).
-- Mended: engines/Stm32DmaAsk.cs (I2C and timers ask the DMA, CR3.DMAT kept, SPI FIFO packing, FRLVL), ADC sequences and continuous mode, the time of a refused I2C address,
-  BTF after TXE, the F1's output register behind an input pin. Limits: docs/limits.md, "STM32 through ST's HAL".
-- Next step will use: the lines "`BUS HOW ok`" of hal.c and SETS in checks/vendor_drivers.py. Run: `bash scripts/scenarios.sh own-stm32`

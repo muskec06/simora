@@ -15,6 +15,7 @@ Needs a QEMU built from Espressif's fork with Simora's patch (engines/qemu-patch
 The flash image is merged from PlatformIO's bootloader.bin, partitions.bin and firmware.bin.
 """
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -80,10 +81,21 @@ FLASH_SIZE = {"esp32": "4MB", "esp32s3": "8MB", "esp32c3": "4MB", "esp32c5": "4M
 HEADER_MB = {0: 1, 1: 2, 2: 4, 3: 8, 4: 16}   # byte 3 of an image, high nibble (ESP-IDF, "App Image Format"); QEMU has no larger chip
 
 
+def idf_files(build_dir: Path) -> dict:
+    """What `idf.py build` left for flashing, from its flasher_args.json: {"bootloader": path, "parts": [(offset, path), ...]}; {} for a folder that has
+    PlatformIO's names (its ESP-IDF builds have the same file, with files of its own beside it)."""
+    args = build_dir / "flasher_args.json"
+    if (build_dir / "bootloader.bin").exists() or not args.exists():
+        return {}
+    a = json.loads(args.read_text())
+    parts = [(offset, build_dir / f) for offset, f in a.get("flash_files", {}).items()]
+    return {"bootloader": build_dir / a["bootloader"]["file"], "parts": parts} if parts and "bootloader" in a else {}
+
+
 def flash_size(build_dir: Path, chip: str) -> str:
     """The flash the firmware was built for, at least the usual board's. ESP-IDF refuses to start on a smaller one."""
     mb = int(FLASH_SIZE[chip][:-2])
-    with open(build_dir / "bootloader.bin", "rb") as f:
+    with open(idf_files(build_dir).get("bootloader", build_dir / "bootloader.bin"), "rb") as f:
         head = f.read(4)
     if len(head) == 4 and head[0] == 0xE9:
         if head[3] >> 4 not in HEADER_MB:
@@ -130,8 +142,12 @@ def app_offset(table: bytes) -> int:
 def flash_image(build_dir: Path, out: Path, chip: str = "esp32") -> Path:
     if chip not in CHIP_OFFSETS:
         raise EngineError(f"machine {chip}: Simora runs esp32, esp32s3 and esp32c3 on QEMU, esp32c5 and esp32c6 on esp-emu")
-    parts = []
-    for name, offset in CHIP_OFFSETS[chip]:
+    parts, idf = [], idf_files(build_dir)
+    for offset, f in idf.get("parts", []):
+        if not f.exists():
+            raise EngineError(f"{f} missing: build the project first (idf.py build)")
+        parts += [offset, str(f)]
+    for name, offset in CHIP_OFFSETS[chip] if not idf else ():
         f = build_dir / name
         if not f.exists():
             raise EngineError(f"{f} missing: build the {chip} environment first")

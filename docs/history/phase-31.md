@@ -20,3 +20,10 @@
   LFCLK did not change from the RC to the crystal while it ran.
 - simora/elfsym.py `radio_note`: a firmware with Wi-Fi or Bluetooth on QEMU is told before the run and in the hint that `engine: esp-emu` runs it.
 - Actions runs 52161966161, 52161978534 and 52163965073 green: 190 pairs, 39 of them without Verino. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`
+
+### phase-31/02a — done (cb70090)
+- docs/drivers.md, made by checks/vendor_drivers.py from the runs: I2C, SPI, UART, ADC and PWM through ST's HAL, polled, by interrupt and by DMA, on eight STM32 boards.
+  App spikes/own-stm32/src/hal.c, scenarios and twins from gen.py (the twin's fault is in another bus from board to board).
+- Mended: engines/Stm32DmaAsk.cs (I2C and timers ask the DMA, CR3.DMAT kept, SPI FIFO packing, FRLVL), ADC sequences and continuous mode, the time of a refused I2C address,
+  BTF after TXE, the F1's output register behind an input pin. Limits: docs/limits.md, "STM32 through ST's HAL".
+- Next step will use: the lines "`BUS HOW ok`" of hal.c and SETS in checks/vendor_drivers.py. Run: `bash scripts/scenarios.sh own-stm32`

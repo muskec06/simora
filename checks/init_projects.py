@@ -1,0 +1,62 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""`simora init` on projects without Verino, each copied to a folder of its own: python checks/init_projects.py [--spikes own,own-stm32] [--envs a,b] [--jobs 3]
+Per environment that is built (or with --build): init must write both files, the scenario must pass and its twin fail, without an edit. The spike's own first line is
+not told to it. Afterwards `simora init` again must leave both files as they are."""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SPIKES = ("own", "own-stm32", "own-idf", "own-arduino", "own-zephyr")
+
+
+def one(spike: Path, env: str) -> tuple:
+    with tempfile.TemporaryDirectory(prefix="simora-init-") as t:
+        copy = Path(t) / "their project"   # a space in the path, as people have
+        copy.mkdir()
+        for f in spike.iterdir():
+            if f.name not in ("sim", ".pio", "gen.py"):
+                (shutil.copytree if f.is_dir() else shutil.copy2)(f, copy / f.name)
+        if (spike / ".pio" / "build" / env).exists():
+            shutil.copytree(spike / ".pio" / "build" / env, copy / ".pio" / "build" / env, ignore=shutil.ignore_patterns("*.o", "*.a", "lib*", "esp-idf"))
+            (copy / ".pio" / "build" / env / "firmware.elf").touch()
+        cmd = [sys.executable, "-m", "simora", "init", str(copy), "-e", env]
+        r = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+        said = [line for line in r.stdout.splitlines() if line.startswith("at ")] or (r.stderr or r.stdout).strip().splitlines()[-1:]
+        files = [copy / "sim" / f"scenario-{env}{twin}.yaml" for twin in ("", "-fail")]
+        if r.returncode or not all(f.exists() for f in files):
+            return spike.name, env, False, said[0] if said else f"exit {r.returncode}"
+        was = [f.read_bytes() for f in files]
+        again = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+        reports = [json.loads((copy / "sim" / ".simora" / f.stem / "report.json").read_text())["result"] for f in files]
+        ok = reports == ["pass", "fail"] and again.returncode == 2 and "is there already" in again.stderr and was == [f.read_bytes() for f in files]
+        return spike.name, env, ok, said[0]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--spikes", default=",".join(SPIKES))
+    ap.add_argument("--envs", default="")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--build", action="store_true", help="environments that are not built yet, too")
+    a = ap.parse_args()
+    jobs = []
+    for name in a.spikes.split(","):
+        spike = ROOT / "spikes" / name
+        envs = [line.strip()[5:-1] for line in (spike / "platformio.ini").read_text().splitlines() if line.startswith("[env:")]
+        jobs += [(spike, e) for e in envs if (not a.envs or e in a.envs.split(",")) and (a.build or (spike / ".pio" / "build" / e / "firmware.elf").exists())]
+    with ThreadPoolExecutor(a.jobs) as pool:
+        results = list(pool.map(lambda j: one(*j), jobs))
+    for spike, env, ok, said in results:
+        print(f"{'ok  ' if ok else 'FAIL'} {spike:12} {env:28} {said}")
+    print(f"init: {sum(r[2] for r in results)} of {len(results)} projects start without an edit")
+    return 0 if results and all(r[2] for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

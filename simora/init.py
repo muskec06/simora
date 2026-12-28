@@ -1,0 +1,416 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""`simora init`: from a project folder (PlatformIO, ESP-IDF, CubeMX) or an ELF file to a scenario that runs, with a twin that must fail (phase 31/03).
+The chip comes from the project's own files, the console and the expected line from a short run of the firmware. No file is ever overwritten."""
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from .elfsym import radio_note
+from .engines.renode import EngineError
+from .stm32gen import HAND_CHIPS, crystal_hz, load
+from .stm32gen import chips as generated
+
+LONGEST = 10.0   # virtual seconds that the short run waits for the app's first line
+QEMU, ESP_EMU = ("esp32", "esp32s3", "esp32c3"), ("esp32c5", "esp32c6")
+COUSINS = {"esp32s2": "esp32s3", "esp32s31": "esp32s3", "esp32p4": "esp32s3", "esp32c2": "esp32c3", "esp8684": "esp32c3", "esp32c61": "esp32c6", "esp32h2": "esp32c6"}   # the nearest by core and SDK
+MACHINES = {40: "Arm", 94: "Xtensa", 243: "RISC-V"}   # e_machine of an ELF file
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+STAMP = re.compile(r"^(?:[EWIDV] \(\d+\) |[EWIDV] \([\d:. -]+\) |\[[\d:.,]+\] )")   # the time in front of a line of ESP-IDF's or Zephyr's log
+# Lines of the ROM, the second-stage bootloader and the system's start, which every firmware prints.
+ROM = re.compile(r"^(ets \w|ESP-ROM:|Build:|rst:0x|configsip:|clk_drv:|mode:|load:0x|t?ho \d+ tail|entry 0x|SPIWP:|SPI mode:|Saved PC:|Chip Revision|\*\*\* Booting |\s*$)")
+SYSTEM = {"boot", "boot.esp32", "boot.esp32s3", "boot.esp32c3", "boot.esp32c5", "boot.esp32c6", "bootloader_flash", "esp_image", "cpu_start", "app_init", "app_start", "efuse_init", "heap_init",
+          "spi_flash", "sleep", "sleep_gpio", "sleep_clock", "main_task", "octal_psram", "quad_psram", "esp_psram", "MSPI DQS", "MSPI Timing", "cpu", "app_cpu", "pro_cpu", "coexist", "rtc", "flash_init", "pmu_init", "psram_mspi", "rtcinit", "phy_init", "phy", "BLE_INIT", "wifi", "wifi_init", "net80211", "pp",
+          "sleep_sys_periph", "MSPI Timing Tuning", "opi psram", "psram", "clk", "intr_alloc", "esp_core_dump_flash"}
+
+
+class Stop(Exception):
+    """The command cannot go on; the text says why and what to do."""
+
+
+def known() -> list:
+    return sorted([*generated(), *HAND_CHIPS.values()]) + ["nRF52840", "MIMXRT1064"] + [c.upper().replace("ESP32", "ESP32-", 1).rstrip("-") for c in QEMU + ESP_EMU]
+
+
+def nearest(mcu: str) -> str:
+    """The chip that Simora has with the most of the name in common, of the same family; "" when there is none."""
+    m = re.sub(r"[^a-z0-9]", "", mcu.lower())
+    if m.startswith(("esp32", "esp8684")):
+        return COUSINS.get(m, "")
+    if m.startswith("nrf52"):
+        return "nRF52840"
+    if m.startswith("mimxrt10"):
+        return "MIMXRT1064"
+    same = lambda c: len(os.path.commonprefix([c.lower(), m]))   # noqa: E731
+    best = max(sorted([*generated(), *HAND_CHIPS.values()]), key=lambda c: (same(c), c[-1].lower() == m[10:11]))
+    return best if same(best) >= 7 else ""   # STM32F4: the family
+
+
+def board_of(mcu: str) -> dict:
+    """The board keys of a chip by its name in PlatformIO's board files, a .ioc or --board (esp32c3, stm32f411ceu6, nrf52840_xxaa); {} when Simora lacks it."""
+    m = re.sub(r"[^a-z0-9]", "", mcu.lower())
+    if m in QEMU:
+        return {"engine": "qemu", "machine": m}
+    if m in ESP_EMU:
+        return {"engine": "esp-emu", "machine": m}
+    if m.startswith("nrf52840"):
+        return {"engine": "renode", "platform": "platforms/cpus/nrf52840.repl"}
+    if m.startswith("mimxrt1064"):
+        return {"engine": "renode", "platform": "platforms/boards/mimxrt1064_evk.repl"}
+    chip = m[:11].upper()
+    if chip in generated():
+        return {"engine": "renode", "platform": f"stm32:{chip}"}
+    hand = {c: f for f, c in HAND_CHIPS.items()}
+    return {"engine": "renode", "platform": f"simora:{hand[chip]}"} if chip in hand else {}
+
+
+def consoles(board: dict) -> list:
+    """The UARTs a console can be on, the usual one first."""
+    p = board["platform"]
+    if p.endswith("nrf52840.repl"):
+        return ["uart0", "uart1"]
+    if "imxrt" in p:
+        return ["lpuart1", *(f"lpuart{n}" for n in range(2, 9))]
+    chip = p[6:] if p.startswith("stm32:") else HAND_CHIPS[p[7:]]
+    units = [u["name"].lower() for u in load(chip)["peripherals"] if u.get("kind") == "usart"]
+    first = "usart3" if chip in HAND_CHIPS.values() else "usart2" if chip[9] == "R" else "usart1"   # a Nucleo-144's, a Nucleo-64's, else
+    return sorted(units, key=lambda u: (u != first, u))
+
+
+# ---- the project ----
+
+def _pio() -> str:
+    for exe in (shutil.which("pio"), shutil.which("platformio"), *(Path.home() / ".platformio" / "penv" / d for d in ("bin/pio", "Scripts/pio.exe"))):
+        if exe and Path(exe).exists():
+            return str(exe)
+    raise Stop("this is a PlatformIO project and `pio` is not found: install PlatformIO, or give the ELF file with --board")
+
+
+def _board_file(root: Path, board: str) -> dict:
+    core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or Path.home() / ".platformio")
+    for f in (root / "boards" / f"{board}.json", core / "boards" / f"{board}.json", *sorted((core / "platforms").glob(f"*/boards/{board}.json"))):
+        if f.exists():
+            return json.loads(f.read_text())
+    return {}
+
+
+def _text(v) -> str:
+    return " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
+
+
+def _hse(flags: str) -> int | None:
+    m = re.search(r"-D\s*HSE_VALUE=\S*?(\d{7,8})(?!\d)", flags)
+    return int(m.group(1)) if m else None
+
+
+def platformio(root: Path, env: str | None, override: str | None, say) -> dict:
+    pio = _pio()
+    r = subprocess.run([pio, "project", "config", "--json-output", "-d", str(root)], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop(f"PlatformIO cannot read platformio.ini: {(r.stderr or r.stdout).strip()[-300:]}")
+    conf = {name: dict(options) for name, options in json.loads(r.stdout)}
+    envs = [n[4:] for n in conf if n.startswith("env:")]
+    top = conf.get("platformio", {})
+    if env and env not in envs:
+        raise Stop(f"platformio.ini has no environment {env}; it has {', '.join(envs) or 'none'}")
+    if not envs:
+        raise Stop("platformio.ini has no environment")
+    chosen = env or (top.get("default_envs") or envs)[0]
+    o = conf[f"env:{chosen}"]
+    board = o.get("board", "")
+    build = Path(os.environ.get("PLATFORMIO_BUILD_DIR") or top.get("build_dir") or ".pio/build")
+    folder = (build if build.is_absolute() else root / build) / chosen
+    data = _board_file(root, board)
+    mcu = override or o.get("board_build.mcu") or data.get("build", {}).get("mcu", "")
+    if mcu:   # before a build that may take minutes
+        chip_board(mcu, f"board {board} ({mcu})" if not override else mcu)
+    _free(root, env)
+    elf = _newest(folder)
+    if not elf or _changed(root, elf):
+        say(f"building {chosen}: pio run -e {chosen}")
+        r = subprocess.run([pio, "run", "-d", str(root), "-e", chosen], capture_output=True, text=True)
+        if r.returncode:
+            raise Stop(f"the build failed; the end of its output:\n{(r.stdout + r.stderr).strip()[-1500:]}")
+        elf = _newest(folder)
+        data = data or _board_file(root, board)
+        mcu = mcu or data.get("build", {}).get("mcu", "")
+    if not elf:
+        raise Stop(f"no ELF file in {folder} after the build")
+    if not mcu:
+        raise Stop(f"PlatformIO's board file of {board or 'this environment'} is not found: name the chip with --board (e.g. --board STM32F411CE)")
+    b = data.get("build", {})
+    flags = _text(o.get("build_flags")) + " " + _text(b.get("extra_flags"))
+    memory = _text(o.get("board_build.arduino.memory_type") or b.get("arduino", {}).get("memory_type") if isinstance(b.get("arduino"), dict) else "")
+    sdk = next((f for f in (root / f"sdkconfig.{chosen}", root / "sdkconfig") if f.exists()), None) if "espidf" in _text(o.get("framework")) else None
+    return {"kind": "PlatformIO", "root": root, "name": f"{root.name}-{chosen}", "mcu": mcu, "what": f"environment {chosen}" + (f", board {board}" if board else ""), "elf": elf, "hse": _hse(_text(o.get("build_flags"))),
+            "psram": ("oct" if memory.endswith("opi") else "quad") if "BOARD_HAS_PSRAM" in flags else _psram(sdk), "build": f"pio run -e {chosen}", "env": chosen,
+            "others": [e for e in envs if e != chosen] if not env else []}
+
+
+def _changed(root: Path, elf: Path) -> bool:
+    """The project's own files are newer than the build."""
+    files = [root / "platformio.ini", *(f for d in ("src", "include", "lib", "boards") for f in (root / d).rglob("*") if f.is_file())]
+    return any(f.exists() and f.stat().st_mtime > elf.stat().st_mtime for f in files)
+
+
+def _free(root: Path, env: str | None) -> tuple:
+    """The two files to write, before anything slow; Stop when one is there."""
+    stem = f"scenario-{env}" if env else "scenario"
+    both = root / "sim" / f"{stem}.yaml", root / "sim" / f"{stem}-fail.yaml"
+    for f in both:
+        if f.exists():
+            raise Stop(f"{_short(f)} is there already and stays as it is; move it away for a new one, or run it: python -m simora run {_short(f)}")
+    return both
+
+
+def _psram(sdkconfig: Path | None) -> str:
+    text = sdkconfig.read_text(errors="replace") if sdkconfig and sdkconfig.exists() else ""
+    return "" if not re.search(r"(?m)^CONFIG_SPIRAM=y", text) else "oct" if re.search(r"(?m)^CONFIG_SPIRAM_MODE_OCT=y", text) else "quad"
+
+
+def _newest(*folders) -> Path | None:
+    elfs = [f for d in folders if d.is_dir() for f in d.glob("*.elf")]
+    return max(elfs, key=lambda f: (f.name == "firmware.elf", f.stat().st_mtime), default=None)
+
+
+def esp_idf(root: Path, build: Path, override: str | None) -> dict:
+    d = json.loads((build / "project_description.json").read_text())
+    return {"kind": "ESP-IDF", "root": root, "name": d.get("project_name") or root.name, "mcu": override or d["target"], "what": f"target {d['target']}", "elf": build / d["app_elf"], "hse": None,
+            "psram": _psram(Path(d.get("config_file") or root / "sdkconfig") if Path(d.get("config_file") or "/nowhere").exists() else root / "sdkconfig"), "build": "idf.py build"}
+
+
+def cubemx(root: Path, ioc: Path, elf: Path | None, override: str | None) -> dict:
+    keys = dict(line.split("=", 1) for line in ioc.read_text(errors="replace").splitlines() if "=" in line)
+    folders = [root / d for d in ("Debug", "Release", "build", "build/Debug", "build/Release", "cmake-build-debug")]
+    if not (elf := elf or _newest(*folders)):
+        raise Stop(f"no ELF file in {', '.join(str(f.relative_to(root)) for f in folders)}: build the project first, or give the ELF file itself")
+    mcu = override or keys.get("Mcu.CPN") or keys.get("Mcu.UserName") or keys.get("Mcu.Name", "")
+    hse = keys.get("RCC.HSE_VALUE", "")
+    return {"kind": "CubeMX", "root": root, "name": root.name, "mcu": mcu, "what": f"{ioc.name}, {mcu}", "elf": elf, "hse": int(hse) if hse.isdigit() else None, "psram": "", "build": "your usual build",
+            "uarts": [u.lower() for k, u in keys.items() if re.fullmatch(r"Mcu\.IP\d+", k) and re.fullmatch(r"(LP)?US?ART\d", u)]}
+
+
+def chip_board(mcu: str, what: str) -> dict:
+    board = board_of(mcu)
+    if not board:
+        near = nearest(mcu)
+        raise Stop(f"{what}: Simora does not have this chip. " + (f"The nearest that it has is {near}; to try the firmware on it: --board {near}" if near else f"It has none like it; it has {', '.join(known())}"))
+    return board
+
+
+def find(path: Path, env: str | None, board: str | None, say) -> dict:
+    """What there is to run: the project, its ELF file and chip."""
+    path = path.resolve()
+    if not path.exists():
+        raise Stop(f"{path} does not exist")
+    given = path if path.is_file() else None
+    if not given and (path / "platformio.ini").exists():
+        return platformio(path, env, board, say)
+    if env:
+        raise Stop(f"--env is for PlatformIO projects; {path} has no platformio.ini")
+    if given:   # an ELF file: its project may lie around it
+        with open(given, "rb") as f:
+            if f.read(4) != b"\x7fELF":
+                raise Stop(f"{given} is not an ELF file (a .bin or .hex does not say enough: give the .elf that the build leaves)")
+        for root in list(given.parents)[:4]:
+            if (given.parent / "project_description.json").exists() and (root / "CMakeLists.txt").exists() and root != given.parent:
+                return dict(esp_idf(root, given.parent, board), elf=given)
+            if ioc := next(iter(sorted(root.glob("*.ioc"))), None):
+                return cubemx(root, ioc, given, board)
+        if not board:
+            raise Stop("an ELF file does not say its chip: name it with --board, one of " + ", ".join(known()))
+        at = given.parent
+        while at.name.lower() in ("build", "debug", "release") and at.parent != at:
+            at = at.parent
+        return {"kind": "ELF file", "root": at, "name": given.stem, "mcu": board, "what": board, "elf": given, "hse": None, "psram": "", "build": "your usual build"}
+    if (path / "build" / "project_description.json").exists():
+        return esp_idf(path, path / "build", board)
+    if ioc := next(iter(sorted(path.glob("*.ioc"))), None):
+        return cubemx(path, ioc, None, board)
+    if (path / "CMakeLists.txt").exists() and "project.cmake" in (path / "CMakeLists.txt").read_text(errors="replace"):
+        raise Stop("an ESP-IDF project without a build folder: run `idf.py build` first")
+    elfs = sorted(path.glob("*.elf"))
+    if len(elfs) == 1:
+        return find(elfs[0], None, board, say)
+    raise Stop(f"{path} has no platformio.ini, no ESP-IDF build and no .ioc" + (f", and {len(elfs)} ELF files: name one of them" if elfs else "; give the ELF file with --board"))
+
+
+# ---- the short run ----
+
+def own_lines(lines: list, last: bool = False) -> tuple:
+    """(index of the first line that the app itself prints, index of the last line of the system before it), None for what there is not.
+    ESP-IDF's log says when the app begins; `last`: no more lines come, so a log without that line is judged by its tags."""
+    app, system, start = None, None, 0
+    if any(re.search(r"\b(boot|cpu_start): ", t) for t in lines):
+        start = next((i + 1 for i, t in enumerate(lines) if "Calling app_main()" in t), None if not last else 0)
+        if start is None:
+            return None, None
+        system = start - 1 if start else None
+    for i, raw in enumerate(lines[start:], start):
+        text = ANSI.sub("", raw).rstrip()
+        if ROM.match(text):
+            system = i if text.strip() else system
+            continue
+        if (m := STAMP.match(text)) and ":" in text[m.end():] and text[m.end():].split(":", 1)[0].strip() in SYSTEM:
+            system = i
+            continue
+        if "\ufffd" in text or not re.search(r"[A-Za-z0-9]{2}", text):   # noise of another baud rate, a ruler of dashes
+            continue
+        app = i
+        break
+    return app, system
+
+
+def pattern(raw: str) -> str:
+    """The expected text as a regular expression: without the time in front and the colours."""
+    text = STAMP.sub("", ANSI.sub("", raw).strip())
+    return re.escape(text).replace("\\ ", " ").replace("\\-", "-").replace("\\#", "#").replace("\\&", "&").replace("\\~", "~") + (r"\b" if re.search(r"\w$", text) else "")
+
+
+def quoted(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def scenario_text(p: dict, board: dict, elf: str, steps: str, head: str) -> str:
+    keys = "".join(f"  {k}: {v}\n" for k, v in board.items())
+    return f"{head}board:\n{keys}firmware: {elf}\ntimeout: {int(LONGEST) + 5}s\nsteps:\n{steps}"
+
+
+def listen(p: dict, board: dict, work: Path) -> dict:
+    """Runs the firmware until its app prints a line: {"line", "at_s", "uart" (Renode), "system": the line is the system's own}."""
+    from .runner import Run
+    work.mkdir(parents=True, exist_ok=True)
+    units = consoles(board) if board["engine"] == "renode" else []
+    units.sort(key=lambda u: u not in p.get("uarts", []))   # CubeMX says which it set up
+    f = work / "listen.yaml"
+    f.write_text(scenario_text(p, {**board, **({"uart": units[0]} if units else {})}, str(p["elf"]), "  - expect: {uart: never}\n", ""))
+    r = Run(f, work / "listen")
+    heard = {}   # unit -> (file, lines, time of each)
+    try:
+        r.start()
+        for u in units[1:]:
+            try:
+                r.engine.cmd(f"sysbus.{u} CreateFileBackend @{r.out / f'{u}.log'} true")
+                heard[u] = []
+            except EngineError:
+                pass   # not in this platform
+        while r.vt < LONGEST:
+            r.advance(0.05)
+            found = []
+            for u in [units[0] if units else "", *heard]:
+                if u in heard:
+                    log = r.out / f"{u}.log"
+                    lines = log.read_bytes().rpartition(b"\n")[0].decode(errors="replace").splitlines() if log.exists() else []
+                    heard[u] += [(round(r.vt, 3), t) for t in lines[len(heard[u]):]]
+                got = heard[u] if u in heard else r.uart
+                app, _ = own_lines([t for _, t in got])
+                if app is not None:
+                    found.append((got[app][0], u, got[app][1]))
+            if found:
+                at, u, line = min(found, key=lambda x: x[0])
+                return {"line": line, "at_s": at, "uart": u, "system": False}
+        for u in [units[0] if units else "", *heard]:
+            got = heard[u] if u in heard else r.uart
+            app, system = own_lines([t for _, t in got], last=True)
+            if app is not None:
+                return {"line": got[app][1], "at_s": got[app][0], "uart": u, "system": False}
+            if system is not None:
+                return {"line": got[system][1], "at_s": got[system][0], "uart": u, "system": True}
+        faults = [f"{bus} {what}" for bus, what in r.engine.setup_faults()] if hasattr(r.engine, "setup_faults") else []
+        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB, RTT or semihosting is not heard; "
+                   "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else ""))
+    finally:
+        r.engine.close() if hasattr(r, "engine") else None
+        for s in [*r.parts.values(), *r.spi_buses.values(), *r.services.values()]:
+            s.close()
+
+
+def _arch(elf: Path, board: dict):
+    with open(elf, "rb") as f:
+        head = f.read(20)
+    got = struct.unpack_from("<H", head, 18)[0]
+    want = 40 if board["engine"] == "renode" else 94 if board["machine"] in ("esp32", "esp32s3") else 243
+    if got != want:
+        raise Stop(f"{elf.name} is for {MACHINES.get(got, f'machine {got}')}, the chip is {MACHINES[want]}")
+
+
+def init(path: Path, env: str | None = None, board: str | None = None, say=print) -> int:
+    """Writes sim/scenario.yaml and its twin into the project, runs both; the exit code: 0 when they do what they must."""
+    from .runner import run
+    p = find(path, env, board, say)
+    keys = chip_board(p["mcu"], p["what"])
+    _arch(p["elf"], keys)
+    good, bad = _free(p["root"], env)
+    sim = good.parent
+    say(f"{p['kind']} project {p['root'].name}: {p['what']}")
+    if p.get("others"):
+        say(f"other environments (--env): {', '.join(p['others'])}")
+    b = {"name": re.sub(r"[^\w.-]+", "-", p["name"]).strip("-").lower() or "own", **keys}
+    notes = []
+    if keys["engine"] == "qemu" and radio_note(p["elf"], "qemu"):
+        b["engine"] = "esp-emu"
+        b["network"] = "user"
+        notes.append("The firmware has a radio, so esp-emulator runs it. Its access point is simora / simora-pass; another: board.wifi (docs/network.md)")
+    elif keys["engine"] == "qemu" and p["psram"] and keys["machine"] != "esp32c3":
+        b["psram_mb"] = 8 if p["psram"] == "oct" else 4 if keys["machine"] == "esp32" else 2
+        if p["psram"] == "oct":
+            b["psram_octal"] = "true"
+        notes.append(f"The project uses PSRAM; {b['psram_mb']} MB is a guess, the usual module's")
+    if keys.get("platform", "").startswith(("stm32:", "simora:")):
+        chip = p["mcu"][:11].upper()
+        if p["hse"] and p["hse"] != crystal_hz(chip):
+            b["hse_hz"] = p["hse"]
+    say("running the firmware to see what it prints ...")
+    work = sim / ".simora" / "init"
+    got = listen(p, b, work)
+    if got["uart"]:
+        b["uart"] = got["uart"]
+    text = pattern(got["line"])
+    shown = STAMP.sub("", ANSI.sub("", got["line"]).strip())
+    say(f"at {got['at_s']:g} s" + (f" on {got['uart']}" if got["uart"] else "") + f": {shown}")
+    if got["system"]:
+        notes.append(f"The app itself printed nothing in {LONGEST:g} s; the expected line is the system's own")
+    within = max(1, int(got["at_s"] * 2 + 0.999))
+    elf = os.path.relpath(p["elf"], sim).replace(os.sep, "/")
+    elf = quoted(elf) if re.search(r"[^\w./-]", elf) else elf
+    lines = "".join(f"# {n}.\n" for n in notes)
+    sim.mkdir(exist_ok=True)
+    good_head = f"# Written by `simora init`: the first line of the app, as the firmware printed it in a run. Build first: {p['build']}\n# Go on from here: parts on the buses, pins to drive and to expect (docs/init.md).\n{lines}"
+    bad_head = f"# The twin of {good.name}, must fail: it says that the same line never comes. It shows that the check sees the firmware's real output;\n# as {good.name} grows, put a real fault here (a part that is missing, a button never pressed).\n{lines}"
+    for f, head, step in ((good, good_head, f"  - expect: {{uart: {quoted(text)}, within: {within}s}}\n"), (bad, bad_head, f"  - expect: {{uart: {quoted(text)}, absent: true, within: {within}s}}\n")):
+        with open(f, "x", encoding="utf-8") as out:   # x: never over a file that came in the meantime
+            out.write(scenario_text(p, b, elf, step, head))
+    for n in notes:
+        say(f"note: {n}")
+    with ThreadPoolExecutor(2) as pool:
+        reports = list(pool.map(lambda f: run(f, sim / ".simora" / f.stem), (good, bad)))
+    results = list(zip((good, bad), ("pass", "fail"), reports))
+    for f, want, rep in results:
+        say(f"{'ok  ' if rep['result'] == want else 'WRONG'} {_short(f)}: {rep['result']}" + (", as it must" if rep["result"] == want == "fail" else f" ({rep.get('error', '')})" if rep["result"] == "error" else ""))
+    shutil.rmtree(work, ignore_errors=True)
+    if any(rep["result"] != want for _, want, rep in results):
+        return 1
+    if note := results[0][2].get("clock", {}).get("note"):
+        say(f"clock: {note}")
+    say(f"next: python -m simora run {_short(good)}")
+    return 0
+
+
+def _short(f: Path) -> str:
+    try:
+        return str(f.relative_to(Path.cwd()))
+    except ValueError:
+        return str(f)
+
+
+def main(path: Path, env: str | None, board: str | None) -> int:
+    try:
+        return init(path, env, board)
+    except (Stop, EngineError, ValueError) as ex:
+        print(f"error: {ex}", file=sys.stderr)
+        return 2
