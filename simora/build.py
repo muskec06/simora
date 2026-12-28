@@ -29,6 +29,8 @@ import threading
 import time
 from pathlib import Path
 
+from .install import platformio
+
 SKIP = {".pio", ".git", ".simora", "__pycache__", ".vscode", "managed_components"}   # ESP-IDF fetches the last once
 SIZE = re.compile(r"^(RAM|Flash):.*$", re.M)
 
@@ -369,7 +371,7 @@ class BuildPool:
             first = not (build_dir / "firmware.elf").exists()   # the framework too: minutes instead of seconds
             with self._installs_alone(env, first):
                 for _ in range(2):
-                    code, log = run_logged(["pio", "run", "-e", env], slot, timeout,
+                    code, log = run_logged([platformio() or "pio", "run", "-e", env], slot, timeout,
                                            progress and (lambda step, n: progress(step, n, first)))
                     if code == 0 or not LOST_FOLDER.search(log):
                         break

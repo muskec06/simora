@@ -76,6 +76,6 @@ jobs:
           wsl -d Ubuntu-24.04 -u root -- bash /check.sh inside
           exit $LASTEXITCODE
       - run: |
-          $app = Start-Process wsl -PassThru -ArgumentList '-d','Ubuntu-24.04','-u','root','--cd','/root/project','--','/root/v/bin/simora','app','--project','.','-e','blackpill_f411ce','--port','8765'
-          foreach ($i in 1..30) { Start-Sleep 3; try { $page = (Invoke-WebRequest http://localhost:8765/ -TimeoutSec 5).Content; break } catch {} }
-          if ($page -match '<title>Simora workbench') { 'ok   the page opens from Windows' } else { 'FAIL the page does not open from Windows'; exit 1 }
+          $app = Start-Process wsl -PassThru -ArgumentList '-d','Ubuntu-24.04','-u','root','--cd','/root/project','--','/root/v/bin/simora','app','--project','.','-e','blackpill_f411ce','--port','8765' -RedirectStandardOutput app.log -RedirectStandardError app.err
+          foreach ($i in 1..60) { Start-Sleep 3; try { $page = (Invoke-WebRequest http://localhost:8765/ -TimeoutSec 5).Content; break } catch {} }
+          if ($page -match '<title>Simora workbench') { 'ok   the page opens from Windows' } else { Get-Content app.log, app.err | Select-Object -Last 20; 'FAIL the page does not open from Windows'; exit 1 }

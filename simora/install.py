@@ -50,6 +50,12 @@ def engine(var: str) -> str | None:
     return os.environ.get(var) or next((str(cache() / p) for p in ENGINES[var][1] if (cache() / p).is_file()), None) or (shutil.which("esp-emu") if var == "ESP_EMU" else None)
 
 
+def platformio() -> str | None:
+    """The `pio` program: on the path, beside this Python (an environment that was not activated), or where the IDE extension keeps it."""
+    beside = [Path(sys.executable).parent / "pio", Path.home() / ".platformio" / "penv" / "bin" / "pio"]
+    return shutil.which("pio") or shutil.which("platformio") or next((str(p) for p in beside if p.is_file()), None)
+
+
 def missing(var: str) -> str:
     """What to tell when a run needs it."""
     return f"the simulator for {ENGINES[var][0]} is not installed: simora setup{ENGINES[var][2]}   (or set {var} to the program; `simora doctor` shows what is there)"
@@ -190,6 +196,6 @@ def doctor(say=print) -> int:
         except SetupError as ex:
             bad = 1
             say(f"broken   {var}: {exe} does not start: {ex}")
-    pio = shutil.which("pio") or next((str(p) for p in [Path.home() / ".platformio" / "penv" / "bin" / "pio"] if p.exists()), None)
+    pio = platformio()
     say(f"ok       PlatformIO at {pio}" if pio else "no       PlatformIO: only for projects that it builds. Get it: pip install platformio")
     return int(bad)

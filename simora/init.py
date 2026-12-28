@@ -93,9 +93,9 @@ def consoles(board: dict) -> list:
 # ---- the project ----
 
 def _pio() -> str:
-    for exe in (shutil.which("pio"), shutil.which("platformio"), *(Path.home() / ".platformio" / "penv" / d for d in ("bin/pio", "Scripts/pio.exe"))):
-        if exe and Path(exe).exists():
-            return str(exe)
+    from .install import platformio
+    if exe := platformio():
+        return exe
     raise Stop("this is a PlatformIO project and `pio` is not found: install PlatformIO, or give the ELF file with --board")
 
 

@@ -112,3 +112,14 @@ def test_the_package_may_be_reached_by_a_link(clean):
     code = "from simora.engines import renode as r; print(r.model_file(r.STM32F4_DMA) != r.STM32F4_DMA, r.model_file(r.STM32F4_ADC) != r.STM32F4_ADC)"
     r = subprocess.run([sys.executable, "-c", code], env={"PYTHONPATH": str(clean / "by-link"), "XDG_CACHE_HOME": str(clean)}, cwd=clean, capture_output=True, text=True)
     assert r.stdout.split() == ["True", "True"], r.stderr
+
+
+def test_platformio_beside_this_python_is_found(clean, monkeypatch):
+    """`<environment>/bin/simora` called by its path: the environment's other programs are not on the path."""
+    monkeypatch.setattr(install.Path, "home", lambda: clean)
+    monkeypatch.setattr(install.sys, "executable", str(clean / "v" / "bin" / "python3"))
+    monkeypatch.setenv("PATH", str(clean))
+    assert install.platformio() is None
+    (clean / "v" / "bin").mkdir(parents=True)
+    (clean / "v" / "bin" / "pio").touch()
+    assert install.platformio() == str(clean / "v" / "bin" / "pio")
