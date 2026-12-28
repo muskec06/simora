@@ -11,7 +11,7 @@ if [ "$1" = inside ]; then
   if command -v cc || command -v gcc; then echo "FAIL a compiler is there: this container proves nothing"; exit 1; fi
   cp -r /project /root/project && cd /root/project && python3 -m venv /root/v && . /root/v/bin/activate || exit 1
   step() { local t=$SECONDS name=$1; shift; "$@" > /tmp/step.log 2>&1 || { tail -25 /tmp/step.log; echo "FAIL $name"; exit 1; }; echo "ok   $name: $((SECONDS - t)) s"; }
-  simora_missing() { ! simora doctor && simora doctor | grep -q '^missing  RENODE'; }
+  simora_missing() { local said; said=$(simora doctor) && return 1; grep -q '^missing  RENODE' <<<"$said"; }   # it ends with 1
   step "pip install the wheel" pip install -q --disable-pip-version-check /wheel/*.whl
   step "simora doctor says that Renode is missing" simora_missing
   step "simora setup" simora setup --qemu /pack
