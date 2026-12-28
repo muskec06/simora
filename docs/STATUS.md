@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | done | 6909784 |
 | [33/02-platformio](steps/phase-33/02-platformio.md) | done | 98db6d8 |
 | [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | done | 28d7365 |
-| [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | partial | HASH |
+| [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | partial | 094b994 |
 
 ## Phase 5 — Hardware parity
 
@@ -90,7 +90,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-33/04 — partial (HASH)
+### phase-33/04 — partial (094b994)
 - Numicro.cs `SimoraNumicroAdc` (all four modes, differential, comparators, calibration, triggers from TIMER and PWM) and `SimoraNumicroPwm` (PWM0/1; `basic`: BPWM0/1; pairs with dead time).
 - `analog` steps on PB0..PB15 and `expect: pwm` work. Nuvoton's ADC and PWM samples plus spikes/nuvoton/analog.c: eight new pairs.
 - The page: appboards.py `OWN_BOARDS` (chips without a Verino backend, for `simora app --project` only), the board's connectors in hwcatalog.py `BOARD_EXTRA`.
