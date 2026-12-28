@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # The first minutes on a new computer (docs/start.md), in clean containers without a compiler: the wheel, `simora setup`, `simora init` in a PlatformIO project
-# (spikes/own-arduino: Adafruit's BME280 library on a BlackPill). Prints the seconds and the size of each part.
+# (spikes/own-arduino: Adafruit's BME280 library on a BlackPill and an ESP32-C3). Prints the seconds and the size of each part.
 #   checks/wheel_setup.sh WHEEL FOLDER_WITH_THE_QEMU_ARCHIVE [image ...]     needs docker
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,10 +16,12 @@ if [ "$1" = inside ]; then
   step "simora doctor says that Renode is missing" simora_missing
   step "simora setup" simora setup --qemu /pack
   step "pip install platformio" pip install -q --disable-pip-version-check platformio
-  step "simora init, with PlatformIO's first build" simora init -e blackpill_f411ce
-  grep -E "pass|fail" /tmp/step.log
-  step "simora run" simora run sim/scenario-blackpill_f411ce.yaml
-  simora run sim/scenario-blackpill_f411ce-fail.yaml > /tmp/twin.log 2>&1; [ $? = 1 ] && echo "ok   the twin fails" || { tail -5 /tmp/twin.log; echo "FAIL the twin"; exit 1; }
+  for e in blackpill_f411ce esp32c3; do   # Renode, QEMU
+    step "simora init -e $e, with PlatformIO's first build" simora init -e $e
+    grep -E "pass|fail" /tmp/step.log
+    step "simora run" simora run sim/scenario-$e.yaml
+    simora run sim/scenario-$e-fail.yaml > /tmp/twin.log 2>&1; [ $? = 1 ] && echo "ok   the twin fails" || { tail -5 /tmp/twin.log; echo "FAIL the twin"; exit 1; }
+  done
   du -sh /root/.cache/simora/* /root/.platformio /root/v | sed 's/^/     /'
   exit 0
 fi

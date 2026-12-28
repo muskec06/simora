@@ -13,7 +13,7 @@ dir=$2 out=$3
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 mkdir -p "$dir" "$out"
 if [ "$1" = build ]; then   # only the libraries that are named here end up in the programs
-  sed -i 's/^# deb-src/deb-src/' /etc/apt/sources.list
+  sed -i -E 's/^# deb-src/deb-src/; s|^deb-src http://ports.ubuntu.com/ubuntu-ports/?|deb-src http://archive.ubuntu.com/ubuntu/|' /etc/apt/sources.list   # arm64: the sources are the same
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends ca-certificates git build-essential ninja-build pkg-config python3-venv python3-tomli flex bison patchelf \
     xz-utils dpkg-dev libglib2.0-dev libpixman-1-dev libslirp-dev libgcrypt20-dev >/dev/null

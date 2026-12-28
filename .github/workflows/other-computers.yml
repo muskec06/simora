@@ -1,4 +1,4 @@
-# Simora on computers other than an x86-64 Linux (phase 32/03): what runs unchanged there. By hand, or when this file changes.
+# Simora on a Mac (phase 32/03b): what runs unchanged there. By hand, or when this file changes.
 name: other-computers
 on:
   workflow_dispatch:
@@ -7,23 +7,42 @@ on:
 permissions:
   contents: read
 jobs:
-  releases:   # which files the simulators' own release pages have
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env: {GH_TOKEN: "${{ github.token }}"}
+  renode:
+    runs-on: macos-15
+    timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
       - run: |
-          for r in renode/renode/releases/tags/v1.17.0 espressif/esp-emulator/releases/tags/v1.6.0; do
-            gh api "repos/$r" --jq '.assets[] | [.name, .size, .digest] | @tsv'; done
-  windows:   # is there a WSL2 on Actions' Windows
-    runs-on: windows-2025
-    timeout-minutes: 20
+          curl -fsSLo r.dmg https://github.com/renode/renode/releases/download/v1.17.0/renode-1.17.0.osx-arm64-portable.dmg
+          shasum -a 256 r.dmg; mkdir m; hdiutil attach -nobrowse -readonly -mountpoint "$PWD/m" r.dmg | tail -2
+          ls -la m; find m -maxdepth 4 | head -40; find m -name renode -type f -perm +111; find m -type d -name platforms
+      - run: |
+          exe=$(find "$PWD/m" -name renode -type f -perm +111 | head -1)
+          cp -R "$(dirname "$exe")" "$PWD/r"; export RENODE="$PWD/r/renode"; "$RENODE" --version
+          pip install -q pyyaml platformio; PYTHONPATH=. bash scripts/wheel.sh "$PWD/dist"; pip install -q dist/*.whl
+          cp -r spikes/own-arduino "$RUNNER_TEMP/p"; cd "$RUNNER_TEMP/p"; rm -rf sim
+          simora doctor || true
+          simora init -e blackpill_f411ce 2>&1 | tail -30
+  qemu:
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
-      - shell: pwsh
-        run: |
-          $env:WSL_UTF8 = "1"
-          wsl --version
-          wsl --install -d Ubuntu-24.04 --no-launch
-          wsl --list --verbose
-          wsl -d Ubuntu-24.04 -u root -- uname -a
-          wsl --list --verbose
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: brew install -q ninja pkgconf glib pixman libslirp libgcrypt bison flex 2>&1 | tail -5
+      - run: |
+          export PATH="$(brew --prefix bison)/bin:$PATH"
+          sh simora/engines/qemu-build.sh "$PWD/q" > q.log 2>&1 || { tail -60 q.log; exit 1; }
+          tail -2 q.log; otool -L q/qemu/build/qemu-system-xtensa
+      - run: |
+          export QEMU_XTENSA="$PWD/q/qemu/build/qemu-system-xtensa" QEMU_RISCV32="$PWD/q/qemu/build-riscv/qemu-system-riscv32"
+          pip install -q platformio pyyaml jsonschema websockets
+          pio run -s -d spikes/own -e arduino_esp32 -e arduino_esp32s3 -e arduino_esp32c3 > pio.log 2>&1 || { tail -20 pio.log; exit 1; }
+          rc=0
+          for n in arduino_esp32 arduino_esp32s3 arduino_esp32c3; do
+            python -m simora run spikes/own/sim/scenario-$n.yaml > $n.log 2>&1 && echo "ok   $n" || { tail -15 $n.log; echo "FAIL $n"; rc=1; }
+            python -m simora run spikes/own/sim/scenario-$n-fail.yaml > $n.log 2>&1 || [ $? = 1 ] && grep -q '"result": "fail"' $n.log && echo "ok   $n-fail" || { tail -15 $n.log; echo "FAIL $n-fail"; rc=1; }
+          done; exit $rc

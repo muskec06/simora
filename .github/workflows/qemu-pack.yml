@@ -1,4 +1,5 @@
-# The ready-made QEMU for computers without a compiler (phase 32/01): built on Ubuntu 22.04, tried in clean containers, alone and with the wheel (02). Kept as an artifact, not published.
+# The ready-made QEMU for computers without a compiler (phase 32/01): built on Ubuntu 22.04, tried in clean containers, alone and with the wheel (02),
+# on x86-64 and arm64, and in WSL2 on Windows (03). Kept as artifacts, not published.
 name: qemu-pack
 on:
   workflow_dispatch:
@@ -11,7 +12,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   pack:
-    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-24.04, ubuntu-24.04-arm]}}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -19,33 +21,61 @@ jobs:
         id: pack
         with:
           path: pack
-          key: qemu-pack-${{ hashFiles('scripts/qemu-pack.sh', 'simora/engines/qemu-build.sh', 'simora/engines/qemu-patches/*') }}
+          key: qemu-pack-${{ matrix.on }}-${{ hashFiles('scripts/qemu-pack.sh', 'simora/engines/qemu-build.sh', 'simora/engines/qemu-patches/*') }}
       - if: steps.pack.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD:/simora:ro" -v "$PWD/pack:/pack" ubuntu:22.04 bash /simora/scripts/qemu-pack.sh build /build /pack
       - run: cat pack/*.sha256; ls -l pack
       - uses: actions/upload-artifact@v4
-        with: {name: qemu-pack, path: pack, retention-days: 14, compression-level: 0}
+        with: {name: "qemu-pack-${{ matrix.on }}", path: pack, retention-days: 14, compression-level: 0}
   try:
     needs: pack
-    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-24.04, ubuntu-24.04-arm]}}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - uses: actions/download-artifact@v4
-        with: {name: qemu-pack, path: pack}
+        with: {name: "qemu-pack-${{ matrix.on }}", path: pack}
       - run: pip install -q platformio && pio run -s -d spikes/own -e arduino_esp32 -e arduino_esp32s3 -e arduino_esp32c3 > /tmp/pio.log 2>&1 || { tail -20 /tmp/pio.log; exit 1; }
       - run: bash checks/qemu_pack.sh "pack/$(bash scripts/qemu-pack.sh name).tar.gz"
   wheel:
     needs: pack
-    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {on: [ubuntu-24.04, ubuntu-24.04-arm]}}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - uses: actions/download-artifact@v4
-        with: {name: qemu-pack, path: pack}
+        with: {name: "qemu-pack-${{ matrix.on }}", path: pack}
       - run: pip install -q pyyaml && PYTHONPATH=. bash scripts/wheel.sh dist
       - run: bash checks/wheel_setup.sh dist/simora-*.whl pack
+      - uses: actions/upload-artifact@v4
+        with: {name: "wheel-${{ matrix.on }}", path: dist, retention-days: 14}
+  wsl:   # Windows: the same check inside WSL2, then the live page from Windows' side
+    needs: [pack, wheel]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults: {run: {shell: pwsh}}
+    env: {WSL_UTF8: "1"}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: simora}
+      - uses: actions/download-artifact@v4
+        with: {name: qemu-pack-ubuntu-24.04, path: pack}
+      - uses: actions/download-artifact@v4
+        with: {name: wheel-ubuntu-24.04, path: wheel}
+      - run: |
+          wsl --install -d Ubuntu-24.04 --no-launch
+          $here = wsl -d Ubuntu-24.04 -u root -- wslpath -a "$($PWD.Path -replace '\\','/')"
+          wsl -d Ubuntu-24.04 -u root -- bash -c "mkdir -p /project && cp -r '$here/simora/spikes/own-arduino/platformio.ini' '$here/simora/spikes/own-arduino/src' /project/ && cp -r '$here/pack' /pack && cp -r '$here/wheel' /wheel && tr -d '\r' < '$here/simora/checks/wheel_setup.sh' > /check.sh && find /project -type f -exec sed -i 's/\r$//' {} +"
+          wsl -d Ubuntu-24.04 -u root -- bash /check.sh inside
+          exit $LASTEXITCODE
+      - run: |
+          $app = Start-Process wsl -PassThru -ArgumentList '-d','Ubuntu-24.04','-u','root','--cd','/root/project','--','/root/v/bin/simora','app','--project','.','-e','blackpill_f411ce','--port','8765'
+          foreach ($i in 1..30) { Start-Sleep 3; try { $page = (Invoke-WebRequest http://localhost:8765/ -TimeoutSec 5).Content; break } catch {} }
+          if ($page -match '<title>Simora workbench') { 'ok   the page opens from Windows' } else { 'FAIL the page does not open from Windows'; exit 1 }
