@@ -31,69 +31,70 @@ from ..runutil import free_port
 ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
 PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
 ERRORS = ("There was an error", "No such command", "Could not", "Exception")
-SOCKET_I2C = Path(__file__).resolve().parent / "SocketI2C.cs"
-IMXRT_FLEXPWM = Path(__file__).resolve().parent / "ImxrtFlexPwm.cs"
-NRF_SERIAL = Path(__file__).with_name("NrfSerial.cs")
-NRF_UART = Path(__file__).with_name("NrfUart.cs")
-NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
-NRF_COUNT = Path(__file__).with_name("NrfCount.cs")
-NRF_POWER = Path(__file__).with_name("NrfPower.cs")
-NUMICRO = Path(__file__).with_name("Numicro.cs")
-IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
-CLOCK_GATE = Path(__file__).resolve().parent / "ClockGate.cs"
-DWT = Path(__file__).resolve().parent / "Dwt.cs"
-CLOCK_TREE = Path(__file__).resolve().parent / "ClockTree.cs"
-FLASH_KEEP = Path(__file__).resolve().parent / "FlashKeep.cs"
-UART_PINS = Path(__file__).resolve().parent / "UartPins.cs"
-CHIP_SETUP = Path(__file__).resolve().parent / "ChipSetup.cs"
-IMXRT_REGS = Path(__file__).resolve().parent / "ImxrtRegs.cs"
-IMXRT_LPI2C = Path(__file__).resolve().parent / "ImxrtLpi2c.cs"
-IMXRT_WDOG = Path(__file__).resolve().parent / "ImxrtWdog.cs"
-IMXRT_GPIO = Path(__file__).with_name("ImxrtGpio.cs")   # the two interrupt outputs of each GPIO
-IMXRT_PIT = Path(__file__).resolve().parent / "ImxrtPit.cs"
-IMXRT_FLEXSPI = Path(__file__).with_name("ImxrtFlexSpi.cs")
-IMXRT_FLEXCAN = Path(__file__).resolve().parent / "ImxrtFlexCan.cs"
-GPIO_WATCH = Path(__file__).resolve().parent / "GpioWatch.cs"
-STM32F4_SYSCFG = Path(__file__).with_name("stm32f4-syscfg.repl")
-STM32G0_EXTI = Path(__file__).with_name("Stm32G0Exti.cs")
-STM32G0_RCC = Path(__file__).with_name("Stm32G0Rcc.cs")
-STM32F1_RCC = Path(__file__).with_name("Stm32F1Rcc.cs")
-STM32F1_AFIO = Path(__file__).with_name("Stm32F1Afio.cs")
-STM32L4_RCC = Path(__file__).with_name("Stm32L4Rcc.cs")
+HERE = Path(__file__).resolve().parent   # resolved: a virtual environment can come in by its lib64 link (Fedora)
+SOCKET_I2C = HERE / "SocketI2C.cs"
+IMXRT_FLEXPWM = HERE / "ImxrtFlexPwm.cs"
+NRF_SERIAL = HERE / "NrfSerial.cs"
+NRF_UART = HERE / "NrfUart.cs"
+NRF_ANALOG = HERE / "NrfAnalog.cs"
+NRF_COUNT = HERE / "NrfCount.cs"
+NRF_POWER = HERE / "NrfPower.cs"
+NUMICRO = HERE / "Numicro.cs"
+IMXRT_ADC_MODEL = HERE / "ImxrtAdc.cs"
+CLOCK_GATE = HERE / "ClockGate.cs"
+DWT = HERE / "Dwt.cs"
+CLOCK_TREE = HERE / "ClockTree.cs"
+FLASH_KEEP = HERE / "FlashKeep.cs"
+UART_PINS = HERE / "UartPins.cs"
+CHIP_SETUP = HERE / "ChipSetup.cs"
+IMXRT_REGS = HERE / "ImxrtRegs.cs"
+IMXRT_LPI2C = HERE / "ImxrtLpi2c.cs"
+IMXRT_WDOG = HERE / "ImxrtWdog.cs"
+IMXRT_GPIO = HERE / "ImxrtGpio.cs"   # the two interrupt outputs of each GPIO
+IMXRT_PIT = HERE / "ImxrtPit.cs"
+IMXRT_FLEXSPI = HERE / "ImxrtFlexSpi.cs"
+IMXRT_FLEXCAN = HERE / "ImxrtFlexCan.cs"
+GPIO_WATCH = HERE / "GpioWatch.cs"
+STM32F4_SYSCFG = HERE / "stm32f4-syscfg.repl"
+STM32G0_EXTI = HERE / "Stm32G0Exti.cs"
+STM32G0_RCC = HERE / "Stm32G0Rcc.cs"
+STM32F1_RCC = HERE / "Stm32F1Rcc.cs"
+STM32F1_AFIO = HERE / "Stm32F1Afio.cs"
+STM32L4_RCC = HERE / "Stm32L4Rcc.cs"
 # Platforms whose EXTI takes GPIO lines through SYSCFG (EXTICR at SYSCFG + 0x08): the overlay's address.
 SYSCFG_AT = {"stm32f4.repl": "0x40013800", "stm32l151.repl": "0x40010000"}
 G0_GPIO_BASE = 64   # Stm32G0Exti.cs: GPIO inputs at 64 + 16 * port + pin
-ANALOG_SIGNAL = Path(__file__).with_name("AnalogSignal.cs")   # part of every ADC of ours (model_file)
-STM32F4_ADC = Path(__file__).resolve().parent / "Stm32F4Adc.cs"
-STM32H7_PWR = Path(__file__).resolve().parent / "Stm32H7Pwr.cs"
-STM32H7_RCC = Path(__file__).resolve().parent / "Stm32H7Rcc.cs"
-STM32H7_SPI = Path(__file__).resolve().parent / "Stm32H7Spi.cs"
-STM32F4_DMA = Path(__file__).resolve().parent / "Stm32F4Dma.cs"
-STM32_CHANNEL_DMA = Path(__file__).with_name("Stm32ChannelDma.cs")
-STM32_FLASH = Path(__file__).with_name("Stm32Flash.cs")
-FLASH_TELL = Path(__file__).with_name("FlashTell.cs")   # erases of Renode's own F4 and H7 flash units
+ANALOG_SIGNAL = HERE / "AnalogSignal.cs"   # part of every ADC of ours (model_file)
+STM32F4_ADC = HERE / "Stm32F4Adc.cs"
+STM32H7_PWR = HERE / "Stm32H7Pwr.cs"
+STM32H7_RCC = HERE / "Stm32H7Rcc.cs"
+STM32H7_SPI = HERE / "Stm32H7Spi.cs"
+STM32F4_DMA = HERE / "Stm32F4Dma.cs"
+STM32_CHANNEL_DMA = HERE / "Stm32ChannelDma.cs"
+STM32_FLASH = HERE / "Stm32Flash.cs"
+FLASH_TELL = HERE / "FlashTell.cs"   # erases of Renode's own F4 and H7 flash units
 FLASH_TELLS = {"f4": "flashTell", "h7": "flashTell", "f7": "flash_regs", "nrf52": "nvmc", **dict.fromkeys(("f1", "g0", "c0", "g4", "l4"), "flash_controller")}
-STM32_LP_PWR = Path(__file__).with_name("Stm32LpPwr.cs")
-STM32G0_RTC = Path(__file__).with_name("Stm32G0Rtc.cs")
-STM32_ADC = Path(__file__).with_name("Stm32Adc.cs")
-STM32F1_RTC = Path(__file__).with_name("Stm32F1Rtc.cs")
-STM32F4_PWR = Path(__file__).resolve().parent / "Stm32F4Pwr.cs"
-STM32_I2C = Path(__file__).resolve().parent / "Stm32I2c.cs"   # the I2C v1 master (F1, F4, L1) in place of STM32F1_I2C
-STM32_I2C_V2 = Path(__file__).with_name("Stm32I2cV2.cs")   # the I2C v2 master (F7, G0, L4...) in place of STM32F7_I2C
-STM32_IWDG = Path(__file__).resolve().parent / "Stm32Iwdg.cs"
-STM32_TIMER = Path(__file__).with_name("Stm32Timer.cs")
-STM32_DMA_ASK = Path(__file__).with_name("Stm32DmaAsk.cs")   # text of both DMA models
-STM32_FDCAN = Path(__file__).with_name("Stm32Fdcan.cs")
-CAN_BRIDGE = Path(__file__).resolve().parent / "CanBridge.cs"
+STM32_LP_PWR = HERE / "Stm32LpPwr.cs"
+STM32G0_RTC = HERE / "Stm32G0Rtc.cs"
+STM32_ADC = HERE / "Stm32Adc.cs"
+STM32F1_RTC = HERE / "Stm32F1Rtc.cs"
+STM32F4_PWR = HERE / "Stm32F4Pwr.cs"
+STM32_I2C = HERE / "Stm32I2c.cs"   # the I2C v1 master (F1, F4, L1) in place of STM32F1_I2C
+STM32_I2C_V2 = HERE / "Stm32I2cV2.cs"   # the I2C v2 master (F7, G0, L4...) in place of STM32F7_I2C
+STM32_IWDG = HERE / "Stm32Iwdg.cs"
+STM32_TIMER = HERE / "Stm32Timer.cs"
+STM32_DMA_ASK = HERE / "Stm32DmaAsk.cs"   # text of both DMA models
+STM32_FDCAN = HERE / "Stm32Fdcan.cs"
+CAN_BRIDGE = HERE / "CanBridge.cs"
 # (register, CPOL mask, CPHA mask) of the other chips' SPI units: LPSPI TCR, SPIM CONFIG
 SPI_MODE_BITS = {**{f"imxrt:lpspi{n}": (0x40394060 + 0x4000 * (n - 1), 1 << 31, 1 << 30) for n in range(1, 5)},
                  **{f"nrf:spi{n}": (a + 0x554, 4, 2) for n, a in enumerate((0x40003000, 0x40004000, 0x40023000, 0x4002F000))}}
-SOCKET_SPI = Path(__file__).resolve().parent / "SocketSPI.cs"
-PIN_PARTS = Path(__file__).with_name("PinParts.cs")
-POWER_TIME = Path(__file__).with_name("PowerTime.cs")
-FUNCTIONS = Path(__file__).with_name("Functions.cs")
-RAM_FILL = Path(__file__).with_name("RamFill.cs")
-I2C_HOLD = Path(__file__).with_name("I2cHold.cs")
+SOCKET_SPI = HERE / "SocketSPI.cs"
+PIN_PARTS = HERE / "PinParts.cs"
+POWER_TIME = HERE / "PowerTime.cs"
+FUNCTIONS = HERE / "Functions.cs"
+RAM_FILL = HERE / "RamFill.cs"
+I2C_HOLD = HERE / "I2cHold.cs"
 
 
 def gpio_ref(port: str) -> str:
@@ -137,7 +138,7 @@ def models_ready(exe: str) -> None:
     """compile_models once per Renode and set of models: two Renodes that store the same new model at once end with "being used by
     another process". The first caller compiles, the others wait. A stamp in Simora's cache remembers it, so later starts cost nothing."""
     digest = hashlib.sha256(f"{Path(exe).resolve()} {Path(exe).stat().st_mtime_ns}".encode())
-    for p in sorted(Path(__file__).parent.glob("*.cs")):
+    for p in sorted(HERE.glob("*.cs")):
         digest.update(p.read_bytes())
     stamp = renode_config().with_name("models.stamp")
     with open(stamp.with_suffix(".lock"), "w") as lock:
@@ -199,7 +200,7 @@ def compile_models(exe: str) -> bool:
     model at once keep different assemblies and only one is cached; a snapshot of the other never loads ("incompatible").
     Renode reads the cache's list at its start, so a lock around the include does not help: compile before starting several."""
     proc = spawn_renode(exe, subprocess.DEVNULL)
-    text = "".join(f"include @{model_file(p)}\n" for p in sorted(Path(__file__).parent.glob("*.cs")) if p != ANALOG_SIGNAL) + "quit\n"
+    text = "".join(f"include @{model_file(p)}\n" for p in sorted(HERE.glob("*.cs")) if p != ANALOG_SIGNAL) + "quit\n"
     os.set_blocking(proc.stdout.fileno(), True)
     out = proc.communicate(text.encode(), timeout=300)[0].decode(errors="replace")
     return proc.returncode == 0 and not any(e in out for e in ERRORS)
@@ -327,7 +328,7 @@ class Renode:
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=None):   # no network on Renode boards yet
         from ..pins import parse
-        for f in (out, firmware, uart_path.parent, Path(__file__).parent, *([kept] if kept else [])):
+        for f in (out, firmware, uart_path.parent, HERE, *([kept] if kept else [])):
             link_folder(f)
         self._start(exe, out / "renode.log")
         self.watch = list(watch)
@@ -365,7 +366,7 @@ class Renode:
             self._include(PIN_PARTS)
         platform = board["platform"]
         if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
-            platform = str(Path(__file__).with_name(platform[7:]))
+            platform = str(HERE / platform[7:])
         name = Path(platform).name
         from .. import imxrtgen, numicro
         from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, clock_tree, cpu_mips, crystal_hz, family_of, generate, spi_mode_bits, i2c_rate, spi_rate

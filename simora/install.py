@@ -4,6 +4,7 @@ A variable that is set wins ($RENODE, $QEMU_XTENSA, $QEMU_RISCV32, $ESP_EMU); el
 import hashlib
 import os
 import platform
+import posixpath
 import re
 import shutil
 import subprocess
@@ -70,13 +71,11 @@ def unpack(archive: Path, folder: Path) -> None:
     folder.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".setup-") as t:
         with tarfile.open(archive) as tar:
-            if hasattr(tarfile, "data_filter"):
-                tar.extractall(t, filter="data")
-            else:
-                for m in tar:
-                    if Path(m.name).is_absolute() or ".." in Path(m.name).parts:
-                        raise SetupError(f"{archive.name}: unsafe path {m.name}")
-                tar.extractall(t)
+            for m in tar:   # checked here: the `data` filter of older Pythons (3.10.12) refuses Renode's own links
+                at = posixpath.join(posixpath.dirname(m.name), m.linkname) if m.issym() else m.linkname if m.islnk() else m.name
+                if any(n.startswith("/") or posixpath.normpath(n).split("/")[0] == ".." for n in (m.name, at)) or m.isdev():
+                    raise SetupError(f"{archive.name}: unsafe path {m.name}")
+            tar.extractall(t, **({"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}))
         tops = list(Path(t).iterdir())
         if len(tops) != 1 or not tops[0].is_dir():
             raise SetupError(f"{archive.name}: not one folder inside")

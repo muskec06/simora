@@ -90,3 +90,26 @@ def test_setup_leaves_what_is_there(clean, monkeypatch):
     monkeypatch.setattr(install, "fetch", lambda *a, **k: pytest.fail("nothing to fetch"))
     monkeypatch.setattr(install, "doctor", lambda say: 0)
     assert install.setup(say=str) == 0
+
+
+def test_links_inside_an_archive_are_kept_and_links_out_refused(clean):
+    def archive(target):
+        f = clean / "a.tar.gz"
+        with tarfile.open(f, "w:gz") as tar:
+            m = tarfile.TarInfo("renode/plugins/x/lib/socket")
+            m.type, m.linkname = tarfile.SYMTYPE, target
+            tar.addfile(m)
+        return f
+    install.unpack(archive("../../../libs/socket"), clean / "out")   # Renode's own look like this
+    assert (clean / "out" / "plugins" / "x" / "lib" / "socket").is_symlink()
+    with pytest.raises(install.SetupError, match="unsafe"):
+        install.unpack(archive("../../../../../etc"), clean / "out2")
+
+
+def test_the_package_may_be_reached_by_a_link(clean):
+    """Fedora's virtual environments: lib64 is a link to lib; shared C# text was then left out of the models."""
+    import sys
+    (clean / "by-link").symlink_to(ROOT)
+    code = "from simora.engines import renode as r; print(r.model_file(r.STM32F4_DMA) != r.STM32F4_DMA, r.model_file(r.STM32F4_ADC) != r.STM32F4_ADC)"
+    r = subprocess.run([sys.executable, "-c", code], env={"PYTHONPATH": str(clean / "by-link"), "XDG_CACHE_HOME": str(clean)}, cwd=clean, capture_output=True, text=True)
+    assert r.stdout.split() == ["True", "True"], r.stderr
