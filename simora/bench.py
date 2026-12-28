@@ -6,6 +6,8 @@ import threading
 import time
 from pathlib import Path
 
+import yaml
+
 
 from .build import BASE, EXACT, BuildPool
 from .coverage import spans_of
@@ -15,7 +17,7 @@ from .live import LiveSession
 from .appboards import BOARDS, BOARD_PINS, DEFAULT_PARTS, TEMPLATES
 from .appparts import resolve_parts
 from .stacks import narrow
-from .appsession import no_can, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, wants_update, write_project
+from .appsession import session_spec, no_can, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, wants_update, write_project
 
 
 def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True) -> dict:
@@ -40,7 +42,8 @@ class Bench:
     """One browser connection: its build, its live session, its assistant. The page's messages and the
     assistant's tools use the same methods, so the model can do only what the user can."""
 
-    def __init__(self, out: Path, pool: BuildPool, put):
+    def __init__(self, out: Path, pool: BuildPool, put, own=None):
+        self.own = own   # ownproject.OwnProject: this server shows the user's own project, not the workbench's
         # absolute: the session file names its firmware relative to itself, and a relative work folder (simora
         # eval's default --out eval-results) made it point into a folder that does not exist ("not built")
         self.out, self.pool, self.put = Path(out).resolve(), pool, put
@@ -52,6 +55,46 @@ class Bench:
             self.sess.stop()
             await asyncio.to_thread(self.thread.join, 30)
             self.sess = self.thread = None
+
+    async def run_own(self, parts: list | None, watch=None, inputs: list | None = None) -> dict:
+        """The user's own project (`simora app --project`): built by itself, a copy of its firmware run with the page's parts."""
+        from .init import Stop
+        from .ownproject import build_errors, take_firmware
+        async with self.busy:
+            await self.stop_session()
+            board_id, parts = self.own.board, parts or []
+            wiring = resolve_parts(board_id, parts, own=True)
+            if wiring.get("open"):
+                raise ValueError("; ".join(wiring["open"]))
+            self.put(dict(wiring, t="wiring", board=board_id))
+            self.put({"t": "build", "state": "running", "board": board_id})
+            t0, done = time.monotonic(), {"t": "build", "state": "done", "size": [], "compiled": 0, "own": True, "log_tail": [], "errors": []}
+            try:
+                p = await asyncio.to_thread(self.own.look)
+                firmware = take_firmware(p["elf"], self.out / "firmware")
+                spec = session_spec(board_id, wiring["bus"], firmware, wiring["gpio"], files={})
+                spec, notes = await asyncio.to_thread(self.own.spec, dict(p, elf=firmware), spec, self.out / "listen")
+                if spec["board"]["engine"] == "esp-emu":   # installed by the user
+                    espemu.default_exe()
+            except (Stop, EngineError) as ex:
+                self.put({**done, "ok": False, "seconds": round(time.monotonic() - t0, 1), "errors": build_errors(str(ex)) or str(ex).splitlines()[-12:]})
+                return {"ok": False}   # told with the build
+            self.put({**done, "ok": True, "seconds": round(time.monotonic() - t0, 1), "elf": str(p["elf"]), "notes": notes})
+            path = self.out / "session.yaml"
+            path.write_text(yaml.safe_dump(spec, sort_keys=False))
+            self._begin(LiveSession(path, self.out / "run", watch=watch or BOARDS[board_id]["watch"]), inputs, p["root"])
+            self.parts, self.board_id, self.env = parts, board_id, p.get("env")
+            return {"ok": True}
+
+    def _begin(self, sess: LiveSession, inputs: list | None, source_root) -> None:
+        sess.listeners.append(self.put)
+        if (self.out / "firmware" / "src").is_dir() and sess.run.board["engine"] != "esp-emu":   # which does not tell what runs
+            sess.coverage_on(source_root)
+        sess.on_keep = lambda key, m: self.put({"t": "keep", "key": key, "input": m})
+        if inputs:
+            sess.restore(inputs)
+        self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
+        self.thread.start()
 
     async def build_run(self, board_id: str, files: dict, parts: list | None, watch=None, inputs: list | None = None, exact: bool = False) -> dict:
         """inputs: what the project keeps (simora/keptinputs.py); they are there before the firmware runs. exact: the app's own files without the
@@ -82,16 +125,9 @@ class Bench:
             spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
                                 network=net, ble=ble, serve=server_port(files), buses=buses, files=files)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
-            sess.listeners.append(self.put)
-            if (self.out / "firmware" / "src").is_dir() and BOARDS[board_id]["board"]["engine"] != "esp-emu":   # which does not tell what runs
-                sess.coverage_on(r["slot"])
-            sess.on_keep = lambda key, m: self.put({"t": "keep", "key": key, "input": m})
-            if inputs:
-                sess.restore(inputs)
             self.parts = parts
             self.board_id, self.env = board_id, p["env"]
-            self.sess, self.thread = sess, threading.Thread(target=sess.run_forever, daemon=True)
-            self.thread.start()
+            self._begin(sess, inputs, r["slot"])
             return {"ok": True, "build_seconds": r["seconds"], "size": r["size"]}
 
     async def _build(self, project: Path, env: str, out: Path, **about) -> dict:

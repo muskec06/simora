@@ -33,7 +33,10 @@ from .appsession import SAFE_PATH, write_project, web_assets, wants_network, wan
 from .bench import Bench  # noqa: F401 (public names of this module)
 
 
-async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: list, model_factory=None, warmer=None):
+OF_THE_WORKBENCH = ("offer_update", "chat", "project_pack", "project_open", "eval_run")   # they write or replace the app's source
+
+
+async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: list, model_factory=None, warmer=None, own=None):
     import websockets
     from .agent import Agent, default_model
     if limits.active >= limits.max_sessions:
@@ -44,7 +47,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
     loop = asyncio.get_running_loop()
     outbox: asyncio.Queue = asyncio.Queue()
     put = lambda m: loop.call_soon_threadsafe(outbox.put_nowait, m)
-    bench = Bench(root / f"bench-{os.getpid()}-{counter[0]}", pool, put)   # two servers on one computer never share a folder
+    bench = Bench(root / f"bench-{os.getpid()}-{counter[0]}", pool, put, own)   # two servers on one computer never share a folder
     agent = Agent(bench, (model_factory or default_model)(), put)
 
     async def pump():
@@ -54,7 +57,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
 
     async def build_run(m):
         try:
-            res = await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"), m.get("inputs"), bool(m.get("exact")))
+            res = await bench.run_own(m.get("parts"), m.get("watch"), m.get("inputs")) if own else await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"), m.get("inputs"), bool(m.get("exact")))
             if not res.get("ok") and res.get("error"):
                 put({"t": "error", "error": res["error"]})
         except Exception as ex:   # files refused, parts that fail the scenario checks
@@ -79,14 +82,16 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
     try:
         from .agent import available_models, make_model
         put(dict(catalog(), assistant=agent.model is not None, assistant_models=available_models(),
-                 assistant_model=getattr(agent.model, "id", None)))
+                 assistant_model=getattr(agent.model, "id", None), **({"own": own.about()} if own else {})))
         async for raw in ws:
             try:
                 m = json.loads(raw)
             except ValueError:
                 put({"t": "error", "error": "bad message: not JSON"})
                 continue
-            if m.get("t") == "build_run":
+            if own and m.get("t") in OF_THE_WORKBENCH:
+                put({"t": "error", "error": f"{m['t']}: this server shows your own project; start `simora app` without --project for the workbench's"})
+            elif m.get("t") == "build_run":
                 spawn(build_run(m))
             elif m.get("t") == "offer_update":
                 spawn(offer_update(m))
@@ -94,7 +99,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                 if warmer and m.get("board") in BOARDS:
                     warmer.want(m["board"])
                 try:
-                    put(dict(resolve_parts(m.get("board"), m.get("parts") or []), t="wiring", board=m.get("board")))
+                    put(dict(resolve_parts(m.get("board"), m.get("parts") or [], own=own is not None), t="wiring", board=m.get("board")))
                 except (ValueError, KeyError) as ex:
                     put({"t": "error", "error": f"wiring: {ex}"})
             elif m.get("t") == "bom":   # parts and wiring list (S3-09b) for the page's Save buttons
@@ -194,10 +199,12 @@ async def _eval_run(m: dict, root: Path, pool, put):
 
 
 def _page(connection, request):
-    if request.headers.get("Upgrade", "").lower() == "websocket":
-        return None
     from websockets.datastructures import Headers
     from websockets.http11 import Response
+    if (origin := request.headers.get("Origin")) and origin.split("://")[-1] != request.headers.get("Host"):
+        return Response(403, "Forbidden", Headers([("Content-Length", "0")]), b"")   # another site's page in the same browser: no builds and runs for it
+    if request.headers.get("Upgrade", "").lower() == "websocket":
+        return None
     if request.path.split("?")[0] not in ("/", "/index.html"):
         return Response(404, "Not Found", Headers([("Content-Length", "0")]), b"")
     body = page().replace("<body>", '<body data-served="1" data-bench="1">', 1).encode()
@@ -250,7 +257,7 @@ class Warmer:
             self.build(board)
 
 
-def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = None, slots: int = 2, warm: bool = False):
+def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = None, slots: int = 2, warm: bool = False, own=None):
     import websockets
     from .engines import renode
     root = root or Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "bench"
@@ -266,8 +273,10 @@ def run_app(port: int = 8765, limits: Limits | None = None, root: Path | None = 
         warmer.want(next(iter(BOARDS)))
 
     async def main():
-        async with websockets.serve(lambda ws: _workbench(ws, root, pool, limits, counter, warmer=warmer), "127.0.0.1", port,
+        async with websockets.serve(lambda ws: _workbench(ws, root, pool, limits, counter, warmer=warmer, own=own), "127.0.0.1", port,
                                     process_request=_page, max_size=4 * 1024 * 1024):
+            if own:
+                print(f"{own.p['kind']} project {own.p['root'].name}: {own.p['what']}")
             print(f"Simora workbench: open http://127.0.0.1:{port}/", flush=True)
             await asyncio.Future()
 

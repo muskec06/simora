@@ -17,7 +17,8 @@ SPIKES = ("own", "own-stm32", "own-idf", "own-arduino", "own-zephyr")
 
 def one(spike: Path, env: str) -> tuple:
     with tempfile.TemporaryDirectory(prefix="simora-init-") as t:
-        copy = Path(t) / "their project"   # a space in the path, as people have
+        # a space in the path, as people have; ESP-IDF itself refuses to build in such a folder
+        copy = Path(t) / ("their-project" if env.startswith("idf") or spike.name == "own-idf" else "their project")
         copy.mkdir()
         for f in spike.iterdir():
             if f.name not in ("sim", ".pio", "gen.py"):

@@ -22,8 +22,25 @@ It never writes over a file.
 - **First line.** The ROM's, the bootloader's and the system's own lines are passed over, and the time stamp of ESP-IDF's and Zephyr's logs is left out of the expected text.
   An app that prints nothing itself gets the system's last line, and the file says so.
 - **Crystal.** From the .ioc or `-DHSE_VALUE`, else the usual one of the chip's board; the report's `clock` line says which was taken.
+- **A space in the folder's name** is fine for Simora; ESP-IDF itself refuses to build there.
 - **PSRAM.** The project says whether it uses it, not how much: the size in the file is a guess and marked as one.
 - **Wi-Fi, BLE.** An ESP32, S3 or C3 firmware with a radio goes to esp-emulator (docs/network.md); set `board.wifi` to the network that your firmware looks for.
 - **The parts on your board are not guessed.** Add them under `board: parts:`; docs/models.md lists what there is.
 
-Checked by `python3 checks/init_projects.py`: the projects of spikes/own, own-stm32, own-idf, own-arduino and own-zephyr, each copied to an empty folder.
+## The same project on the page
+
+```
+python -m simora app --project your-project        # -e <env>, or an ELF file with --board, as above
+```
+
+The workbench opens with your board instead of its editor. Add the parts that hang on your board, say on which pins, and press "Build & run": a PlatformIO project
+is built as it is, any other is taken as you built it, and a copy of the firmware runs live. Your files are never changed; the parts are kept in the browser, by project.
+
+- **Pins.** Every pin of the chip can be chosen. Simora does not check the choice against your source: a part on a pin the firmware does not use stays silent.
+- **Parts.** Parts with one pin and I2C modules on the board's usual I2C pins. Parts with several pins and SPI modules are not offered yet.
+- **Readings.** "Try failures", the stacks, the heap and the functions that never ran work as in the workbench; on the C5, C6 and firmware with a radio, esp-emulator
+  shows no memory, so there are no stacks, heap or functions, and the page says so.
+- **Boards.** The page needs a board to draw: a chip that no board on the page has is refused with a word on `simora init`, which needs none.
+- `simora serve` has no such option: it would run your project's build scripts for whoever opens the page.
+
+The page is checked by `python3 checks/own_page.py`, `simora init` by `python3 checks/init_projects.py`: the projects of spikes/own, own-stm32, own-idf, own-arduino and own-zephyr, each copied to an empty folder.

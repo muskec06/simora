@@ -814,6 +814,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 
 ## RAM and the clock at power-up on Renode (2026-12-24, phase 19)
 - RAM is zero in a new machine: an app that trusts a variable nobody set looks right. RamFill.cs fills it before LoadELF.
+- Renode's LoadELF writes zeros for a segment without bytes in the file, also in the reset macro. STM32duino's `.noinit` and heap/stack segment has its
+  load address in RAM, so the RAM pattern and `.noinit` were lost: `without_ram_zeros` (renode.py) loads a copy without such segments.
 - Orphan sections (`.noinit`) land where the linker likes; Verino's nRF52840 start-up clears `.noinit` after power-up on purpose (VR_KEEP).
 - A counter written by a CPU hook on main() is safe: no wait is running yet. Written in the middle of a run it ends the waits that are.
 - Host ports from bind(0) lie in the range of outgoing connections: another program can take one before the engine opens it (runutil.py `free_port`).

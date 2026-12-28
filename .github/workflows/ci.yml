@@ -123,6 +123,7 @@ jobs:
           - "stress"
           - "init own"
           - "init own-stm32"
+          - "own page"
           - "features esp32,esp32s3,esp32c3,esp32c5,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk"
           - "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill"
           - "tasks esp32,esp32c3,esp32s3,esp32c5,esp32c6,xiao_esp32s3"
@@ -167,6 +168,9 @@ jobs:
             python3 checks/coverage_list.py >> /tmp/first.log 2>&1 || rc=1   # against the marks in the source
             python3 checks/coverage_lines.py >> /tmp/first.log 2>&1 || rc=1   # against gcov
             python3 checks/heap_loss.py >> /tmp/first.log 2>&1 || rc=1     # against bytes times requests
+          elif [ "$RUN" = "own page" ]; then   # `simora app --project` on projects without Verino, in a browser
+            pip install -q playwright
+            python3 checks/own_page.py --chrome "$(command -v google-chrome)" > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = stress ]; then   # five kinds of app against `simora stress`
@@ -195,6 +199,8 @@ jobs:
             grep -E '^(ok|FAIL|stress kinds:|examples under stress:)' /tmp/first.log | cut -c1-80
           elif [ "${RUN%% *}" = init ]; then
             grep -E '^(ok|FAIL|init:)' /tmp/first.log | cut -c1-160
+          elif [ "$RUN" = "own page" ]; then
+            grep -E '^(ok|FAIL|own page:)|^     ' /tmp/first.log | cut -c1-300
           elif [ "$RUN" = saved ]; then
             grep -E '^(ok|FAIL|projects:)' /tmp/first.log | cut -c1-80
           elif [ "$RUN" = pins ]; then

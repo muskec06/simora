@@ -1,7 +1,7 @@
 // ---------- workbench (simora app) ----------
 const bench = { catalog: null, board: null, parts: [], cm: null, building: false };
 function benchCatalog(m) {
-  bench.catalog = m; document.body.classList.add("has-bench");
+  bench.catalog = m; document.body.classList.add("has-bench"); if (m.own) return benchOwn(m);
   for (const id of ["codeBtn", "railChat", "railEval", "projectBar", "buildRun"]) $(id).classList.remove("hidden");
   const ms = m.assistant_models || [];
   $("modelSel").innerHTML = ms.map(x => `<option value="${esc(x.id)}">${esc(x.label)}${x.recommended ? " (recommended)" : ""}</option>`).join("");
@@ -21,6 +21,18 @@ function benchCatalog(m) {
   $("askText").disabled = $("askBtn").disabled = !m.assistant;
   if (kept) { showTab("code"); buildLog(`Your last project is back. "Starter project" under Examples starts over.`); }
   $("title").textContent = "Workbench"; $("subtitle").textContent = "Write the app, choose parts, Build & run (Ctrl+Enter)"; setMode("live", "Ready");
+}
+// `simora app --project`: the user's own project. Its code stays in the user's editor; here are its parts, its build and its run.
+function benchOwn(m) {
+  const o = m.own; document.body.classList.add("own");
+  for (const id of ["codeBtn", "buildRun"]) $(id).classList.remove("hidden");
+  $("boardSel").innerHTML = m.boards.map(b => `<option value="${esc(b.id)}">${esc(b.label)}</option>`).join("");
+  $("buildRun").lastChild.textContent = o.builds ? "Build & run" : "Run";
+  $("buildRun").title = (o.builds ? `${o.build}, then run it` : `Run ${o.elf}`) + " (Ctrl+Enter)";
+  const kept = savedProject();
+  showProject({ board: o.board, files: {}, parts: kept?.parts || [], inputs: kept?.inputs || [] });
+  $("title").textContent = o.name; $("subtitle").textContent = `${o.kind} · ${o.what}`; setMode("live", "Ready"); showTab("code");
+  buildLog(o.builds ? "Write the code in your own editor. Build &amp; run builds it when a file has changed." : `Build it as you always do (${esc(o.build)}); Run takes the newest firmware.`);
 }
 function showTab(t) {
   for (const b of document.querySelectorAll(".tabs button[data-tab]")) b.classList.toggle("on", b.dataset.tab === t);
@@ -44,7 +56,7 @@ function showProject(p) {
   bench.inputs = Object.fromEntries((p.inputs || []).map(m => [inputKey(m), m]));
 }
 // The project stays in this browser: a reload brings it back (this tab's own first, else the last one saved).
-const KEEP = "simora.project";
+const KEEP = () => bench.catalog.own ? "simora.own:" + bench.catalog.own.path : "simora.project";
 const project = () => { const inputs = keptInputs(); return { board: bench.board.id, files: projectFiles(), parts: bench.parts, ...(inputs.length ? { inputs } : {}) }; };
 // The sensor values, knobs and signals as they were left (simora/keptinputs.py says which): with the project, and in place when it runs again.
 bench.inputs = {};
@@ -60,13 +72,13 @@ function keepInput(m) {   // a value that moves goes to the end: "all" of a mult
 }
 function savedProject() {
   for (const store of ["sessionStorage", "localStorage"]) {
-    try { const p = JSON.parse(window[store].getItem(KEEP)); if (p && p.files && bench.catalog.boards.some(b => b.id === p.board)) return p; } catch { /* storage off or damaged: start fresh */ }
+    try { const p = JSON.parse(window[store].getItem(KEEP())); if (p && p.files && bench.catalog.boards.some(b => b.id === p.board)) return p; } catch { /* storage off or damaged: start fresh */ }
   }
   return null;
 }
 function keepProject() {
   if (!bench.board) return; const text = JSON.stringify(project()); if (text === bench.kept) return; bench.kept = text;
-  for (const store of ["sessionStorage", "localStorage"]) { try { window[store].setItem(KEEP, text); } catch { /* storage off or full */ } }
+  for (const store of ["sessionStorage", "localStorage"]) { try { window[store].setItem(KEEP(), text); } catch { /* storage off or full */ } }
 }
 setInterval(() => { if (bench.catalog) keepProject(); }, 1000);
 addEventListener("pagehide", () => { if (bench.catalog) keepProject(); });
@@ -125,7 +137,7 @@ const DRIVERS = { motor: { tb6612: "TB6612FNG", l298n: "L298N", drv8833: "DRV883
 const CHOICE_KEY = { shift595: "drives" };   // the param the picker sets (default: driver)
 function benchPins() {   // header pins a part may use, from Verino's board data (taken pins left out)
   const hw = bench.board?.hw; if (!hw) return [];
-  const taken = new Set(Object.keys(hw.taken || {})), out = [];
+  const own = bench.catalog.own, taken = new Set(own ? [] : Object.keys(hw.taken || {})), out = [];
   for (const row of Object.values(hw.header || {})) for (const e of row) {
     const s = String(e), m = s.match(/^(?:([^:]+):)?(\d+)$/);
     if (typeof e === "number" || (m && m[1])) { const n = m[2]; if (!taken.has(n)) out.push(["GPIO" + n, m[1] ? `${m[1]} · GPIO${n}` : "GPIO" + n]); }
@@ -133,6 +145,7 @@ function benchPins() {   // header pins a part may use, from Verino's board data
     else if (/^[^:]+:(P([A-K]\d+|[01]\.\d+)|GPIO\d_IO\d\d)$/.test(s)) { const [l, p] = s.split(":"); if (!taken.has(p) && !out.some(([v]) => v === p)) out.push([p, `${l} · ${p}`]); }
   }
   for (const [label, n] of Object.entries(hw.labels || {})) if (!taken.has(String(n))) out.push(["GPIO" + n, `${label} · GPIO${n}`]);
+  for (const p of own?.pins || []) if (!out.some(([v]) => v === p)) { const t = hw.taken?.[p] || hw.taken?.[p.replace(/^GPIO/, "")]; out.push([p, t ? `${p} (${t})` : p]); }
   return out;
 }
 function expanderPins(type) {   // "io.GPA0" for each expander chip in the parts whose pins take this part type
@@ -142,16 +155,17 @@ function expanderPins(type) {   // "io.GPA0" for each expander chip in the parts
 }
 function intBox(p, i) {   // an expander's INT to a board pin (pins.h <NAME>_INT)
   const ex = bench.catalog.expanders;
-  return ex && ex.int.includes(p.model) ? `<label class="k" title="wire its INT output to a board pin"><input type="checkbox" data-i="${i}" data-k="int" ${p.int ? "checked" : ""}> INT</label>` : "";
+  return ex && !bench.catalog.own && ex.int.includes(p.model) ? `<label class="k" title="wire its INT output to a board pin"><input type="checkbox" data-i="${i}" data-k="int" ${p.int ? "checked" : ""}> INT</label>` : "";
 }
 function partKind(p) { return p.type ? "t:" + p.type : "m:" + (p.module || "generic_" + p.model); }
 function renderPartsEdit() {
-  const mods = bench.catalog.modules || [], byId = Object.fromEntries(mods.map(m => [m.id, m]));
+  const own = bench.catalog.own, mods = (bench.catalog.modules || []).filter(m => !own || m.bus === "i2c"),   // own project: what needs one pin or the I2C bus
+    byId = Object.fromEntries(mods.map(m => [m.id, m]));
   const vendor = mods.filter(m => m.vendor), generic = mods.filter(m => !m.vendor);
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
   const kinds = (cur) => `<optgroup label="Breakout modules">${vendor.map(m => opt("m:" + m.id, m.name, cur)).join("")}</optgroup>` +
     `<optgroup label="Chips (generic breakout)">${generic.map(m => opt("m:" + m.id, m.name, cur)).join("")}</optgroup>` +
-    `<optgroup label="Simple parts">${Object.entries(SIMPLE).map(([k, t]) => opt("t:" + k, t, cur)).join("")}</optgroup>`;
+    `<optgroup label="Simple parts">${Object.entries(SIMPLE).filter(([k]) => !own || !MULTI.includes(k)).map(([k, t]) => opt("t:" + k, t, cur)).join("")}</optgroup>`;
   const pins = benchPins();
   const third = (p, i) => {
     if (MULTI.includes(p.type) && !DRIVERS[p.type]) return `<span class="auto" title="Verino's pin solver picks a pin for each of its connections">pins auto</span>`;
@@ -159,7 +173,7 @@ function renderPartsEdit() {
       return `<select data-i="${i}" data-k="choice" aria-label="${key === "driver" ? "Motor driver" : "What it drives"}" title="Pins: Verino's pin solver picks one per connection">${Object.entries(DRIVERS[p.type]).map(([k, n]) => opt(k, n, p.params?.[key] || Object.keys(DRIVERS[p.type])[0])).join("")}</select>`; }
     if (p.type) {   // a board pin, or a pin of an I/O expander in the parts (on: "io.GPA0", simora/expanders.py)
       const ex = expanderPins(p.type), cur = p.on || p.pin || "";
-      return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) ? "auto" : "pick a pin", cur)}${pins.map(([v, t]) => opt(v, t, cur)).join("")}` +
+      return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) && !bench.catalog.own ? "auto" : "pick a pin", cur)}${pins.map(([v, t]) => opt(v, t, cur)).join("")}` +
         `${ex.length ? `<optgroup label="I/O expander pins">${ex.map(v => opt(v, v, cur)).join("")}</optgroup>` : ""}</select>`;
     }
     const m = byId[p.module || "generic_" + p.model];
@@ -171,7 +185,8 @@ function renderPartsEdit() {
     return `<select data-i="${i}" data-k="address" aria-label="I2C address">${addrs.map(a => `<option value="${a}" ${a === cur ? "selected" : ""} title="${esc(a === m.address ? "default" : m.address_options[a])}">0x${a.toString(16).padStart(2, "0")}${a === m.address ? "" : " *"}</option>`).join("")}</select>${muxSel}${intBox(p, i)}`;
   };
   const box = $("partsEdit");
-  box.innerHTML = `<div class="dh" style="display:flex;gap:8px;color:var(--muted);font-size:11.5px"><b style="color:var(--text)">Parts</b> modules on I2C, simple parts on pins<span style="flex:1"></span><button class="btn" id="addPart">Add part</button></div>` +
+  box.innerHTML = (bench.catalog.own ? `<div class="ownbox"><b>${esc(bench.catalog.own.name)}</b><span>${esc(bench.catalog.own.kind)} · ${esc(bench.catalog.own.what)}</span><span class="mono" title="${esc(bench.catalog.own.path)}">${esc(bench.catalog.own.path)}</span></div>` : "") +
+    `<div class="dh" style="display:flex;gap:8px;color:var(--muted);font-size:11.5px"><b style="color:var(--text)">Parts</b> modules on I2C, simple parts on pins<span style="flex:1"></span><button class="btn" id="addPart">Add part</button></div>` +
     bench.parts.map((p, i) => `<div class="prow"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" aria-label="Name">
       <select data-i="${i}" data-k="kind" aria-label="Part">${kinds(partKind(p))}</select><span class="pt">${third(p, i)}</span>
       <button class="x" data-del="${i}" title="Remove">✕</button></div>`).join("") +
@@ -185,7 +200,7 @@ function renderPartsEdit() {
       renderPartsEdit();
     } else if (k === "address") p.address = +el.value;
     else if (k === "choice") p.params = { ...(p.params || {}), [CHOICE_KEY[p.type] || "driver"]: el.value };
-    else if (k === "pin") { delete p.pin; delete p.on; if (el.value.includes(".")) p.on = el.value; else if (el.value) p.pin = el.value; }
+    else if (k === "pin") { delete p.pin; delete p.on; if (/^[a-z]\w*\./.test(el.value)) p.on = el.value;   /* "io.GPA0", not the nRF52840's "P0.23" */ else if (el.value) p.pin = el.value; }
     else if (k === "int") { if (el.checked) p.int = true; else delete p.int; }
     else if (k === "mux") { if (el.value) p.mux = el.value; else delete p.mux; }
     else p[k] = el.value.toLowerCase().replace(/[^a-z0-9_]/g, "_");
@@ -198,7 +213,7 @@ let wireTimer = null;
 function wireSoon() { clearTimeout(wireTimer); wireTimer = setTimeout(() => send({ t: "wire", board: bench.board.id, parts: bench.parts }), 250); }
 function wiringHtml(w) {
   const chips = w.gpio.filter(g => !MULTI.includes(g.type)).map(g => `<span class="wchip${g.onboard ? " ob" : ""}" title="${esc(SIMPLE[g.type] || (g.type.startsWith("_m") ? (g.kind ? SIMPLE[g.kind] + " · " + g.role : "driver input") : g.type))}${g.onboard ? " on the board" : ""}"><b>${esc(g.name)}</b> ${esc(g.pin || (g.via ? `${g.via.part}.${g.via.pin}` : "?"))}</span>`).join("");
-  const off = (w.notes || []).filter(n => n.startsWith("not simulated")), notes = (w.notes || []).filter(n => !off.includes(n));   // a part this board cannot run here: always in sight
+  const off = [...(w.open || []), ...(w.notes || []).filter(n => n.startsWith("not simulated"))], notes = (w.notes || []).filter(n => !off.includes(n));   // a part this board cannot run here: always in sight
   return `<div class="wl">${chips}</div>${off.map(n => `<div class="wn off">${esc(n)}</div>`).join("")}${notes.length ? `<details class="wns"${bench.notesOpen ? " open" : ""}><summary>${notes.length} wiring note${notes.length > 1 ? "s" : ""} for the real board</summary>${notes.map(n => `<div class="wn">${esc(n)}</div>`).join("")}</details>` : ""}` +
     `<details><summary>include/pins.h</summary><pre>${esc(w.pins_h)}</pre></details>`;
 }
@@ -372,6 +387,7 @@ function benchBuild(m) {
   if (m.state === "running") { clearErrors(); if (!m.update) coverageStart(); bench.building = true; bench.run = { board: m.board, update: m.update, t0: performance.now() }; $("buildRun").disabled = $("updateGo").disabled = true; buildProgress(); return; }
   if (m.state === "progress") { Object.assign(bench.run ||= { board: bench.board.id, t0: performance.now() }, m); bench.building = true; buildProgress(); return; }
   bench.building = false; $("buildRun").disabled = $("updateGo").disabled = false; if (!m.update) showTry(m.ok ? "run" : "failed");   // an update: the device and its hint go on
+  if (m.own && m.ok) { buildLog(`<span class="ok">Ready in ${m.seconds} s</span> · ${esc(m.elf)}${(m.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}`); return; }
   const head = m.ok ? `<span class="ok">${m.cached ? "Ready</span> · built before, nothing to compile" : `Built in ${m.seconds} s</span> · ${m.compiled} files compiled`}${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "").replace(/ \(used (\d+) bytes from (\d+) bytes\)/g, (_, u, n) => ` of ${Math.round(n / 1024)} KB`).replace(/:\s+/g, " ")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
   buildLog(head + (m.ok ? "" : "\n\n" + errorLines((m.errors && m.errors.length ? m.errors : m.log_tail) || [])));
   for (const b of $("buildlog").querySelectorAll("[data-at]")) b.onclick = () => { const [f, l, c] = b.dataset.at.split(":"); goTo(f, +l, +c); };
@@ -409,7 +425,7 @@ function coverageShow() {
   const html = (names.length ? `Never ran: ${names.slice(0, 6).map(n => `<span>${esc(n)}</span>`).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}` : `All ${m.functions} functions ran`)
     + (never.length ? ` · <button class="undo" id="covNext" title="Go to the next line that no input has reached yet">${never.length} line${never.length > 1 ? "s" : ""} never ran</button>` : "")
     + (m.ended !== undefined ? " · marks of the version before the update" : "")
-    + (m.lines ? ` · <button class="undo" id="covExact" title="${m.lines_exact ? "Build again as the app is shipped" : "The compiler merges and moves lines, so some marks are missing. Without its optimiser every line is known; the app is then larger, slower and takes more stack"}">${m.lines_exact ? "Lines are exact, app not optimised: back to normal" : "Make the lines exact"}</button>` : "");
+    + (m.lines && !bench.catalog.own ? ` · <button class="undo" id="covExact" title="${m.lines_exact ? "Build again as the app is shipped" : "The compiler merges and moves lines, so some marks are missing. Without its optimiser every line is known; the app is then larger, slower and takes more stack"}">${m.lines_exact ? "Lines are exact, app not optimised: back to normal" : "Make the lines exact"}</button>` : "");
   if (el.shown === html) return; el.innerHTML = el.shown = html;
   if ($("covNext")) $("covNext").onclick = () => {
     const at = never.map(n => bench.docs["src/app.cpp"].getLineNumber(bench.cover.lines["src/app.cpp"][n - 1]?.[0])).filter(n => n !== null && n !== undefined);
@@ -429,6 +445,7 @@ let tryAt = 0, tryWait = null;
 function showTry(state, k = 0) {
   clearInterval(tryWait);
   if (state === "failed") return tryBar('<span><b>The build failed.</b> The message at the bottom left opens the line.</span>');
+  if (bench.catalog.own && state !== "run") return tryBar(`<span><b>${esc($("buildRun").textContent.trim())}</b> starts your firmware on a simulated ${esc(bench.board.label)}. Add the parts that hang on your board first.</span>`);
   if (state === "ready") return tryBar(`<span><b>Build &amp; run</b> starts this app on a simulated ${esc(bench.board.label)}. No hardware is needed.</span>`);
   const hints = hintsOf(code()); if (!hints.length) return tryBar("");
   tryAt = k % hints.length; const h = hints[tryAt];

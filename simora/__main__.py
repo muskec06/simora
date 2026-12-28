@@ -88,6 +88,10 @@ def main(argv=None) -> int:
     wb.add_argument("--port", type=int, default=8765)
     wb.add_argument("--max-sessions", type=int, default=4)
     wb.add_argument("--slots", type=int, default=2, help="build slots per board (default 2)")
+    wb.add_argument("--project", type=Path, metavar="PATH", help="show your own project (a PlatformIO, ESP-IDF or CubeMX folder, or an ELF file) instead of the "
+                    "workbench's; its build scripts run on this computer (docs/init.md)")
+    wb.add_argument("-e", "--env", help="with --project: the PlatformIO environment")
+    wb.add_argument("--board", metavar="CHIP", help="with --project: the chip, as for `simora init`")
     wb.add_argument("--no-warm", action="store_true", help="do not build the shown board's starter project in the background")
     wm = sub.add_parser("warm", help="build the workbench's starter projects ahead, so that a first Build & run takes seconds")
     wm.add_argument("boards", nargs="*", help="workbench board ids, or all (default: the board the page opens with)")
@@ -129,7 +133,18 @@ def main(argv=None) -> int:
     if a.cmd == "app":
         from .app import run_app
         from .serve import Limits
-        run_app(a.port, Limits(a.max_sessions), slots=a.slots, warm=not a.no_warm)
+        own = None
+        if a.project:
+            from .init import Stop
+            from .ownproject import OwnProject
+            try:
+                own = OwnProject(a.project, a.env, a.board)
+            except (Stop, ValueError) as ex:
+                print(f"error: {ex}", file=sys.stderr)
+                return 2
+        elif a.env or a.board:
+            ap.error("--env and --board belong to --project")
+        run_app(a.port, Limits(a.max_sessions), slots=a.slots, warm=not (a.no_warm or own), own=own)
         return 0
     if a.cmd == "build":
         from .build import main_build

@@ -1,17 +1,21 @@
 // ---------- console ----------
 let uartShown = 0, evShown = 0;
-function lineClass(s) { if (/^\[E\]|error|panic|abort/i.test(s)) return "E"; if (/^\[W\]/.test(s)) return "W"; if (/^\[I\]/.test(s)) return "I"; return "boot"; }
-function isBoot(s) { return !/^\[[IWE]\]/.test(s); }
+// A user's own firmware (bench.catalog.own) prints as it likes, with ESP-IDF's colours; its server names the lines of the start.
+const ANSI = /\x1b\[[0-9;]*m/g;
+const ownBoot = () => { const o = typeof bench !== "undefined" && bench.catalog?.own; return o ? (o.bootRe ||= new RegExp(o.boot)) : null; };
+function lineClass(s) { if (ownBoot()) return /^E \(|error|panic|abort/i.test(s) ? "E" : /^W \(/.test(s) ? "W" : isBoot(s) ? "boot" : "I";
+  if (/^\[E\]|error|panic|abort/i.test(s)) return "E"; if (/^\[W\]/.test(s)) return "W"; if (/^\[I\]/.test(s)) return "I"; return "boot"; }
+function isBoot(s) { const own = ownBoot(); return own ? own.test(s) : !/^\[[IWE]\]/.test(s); }
 function renderConsole(reset) {
   const box = $("console"), q = $("filter").value.toLowerCase(), boot = $("showBoot").checked;
   if (reset) { box.innerHTML = ""; uartShown = 0; }
   const frag = document.createDocumentFragment();
   for (; uartShown < S.uart.length; uartShown++) {
-    const m = S.uart[uartShown];
-    if (!boot && isBoot(m.line)) continue;
-    if (q && !m.line.toLowerCase().includes(q)) continue;
+    const m = S.uart[uartShown], line = m.line.replace(ANSI, "");
+    if (!boot && isBoot(line)) continue;
+    if (q && !line.toLowerCase().includes(q)) continue;
     const d = document.createElement("div"); d.className = "ln";
-    d.innerHTML = `<span class="t">${m.vt.toFixed(2)}</span><span class="${lineClass(m.line)}">${esc(m.line)}</span>`;
+    d.innerHTML = `<span class="t">${m.vt.toFixed(2)}</span><span class="${lineClass(line)}">${esc(line)}</span>`;
     frag.appendChild(d);
   }
   box.appendChild(frag);

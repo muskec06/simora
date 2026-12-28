@@ -11,7 +11,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .elfsym import radio_note
+from .elfsym import RADIO, radio_note, symbols
 from .engines.renode import EngineError
 from .stm32gen import HAND_CHIPS, crystal_hz, load
 from .stm32gen import chips as generated
@@ -108,7 +108,7 @@ def _hse(flags: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def platformio(root: Path, env: str | None, override: str | None, say) -> dict:
+def platformio(root: Path, env: str | None, override: str | None, say, writes: bool = True) -> dict:
     pio = _pio()
     r = subprocess.run([pio, "project", "config", "--json-output", "-d", str(root)], capture_output=True, text=True)
     if r.returncode:
@@ -129,7 +129,8 @@ def platformio(root: Path, env: str | None, override: str | None, say) -> dict:
     mcu = override or o.get("board_build.mcu") or data.get("build", {}).get("mcu", "")
     if mcu:   # before a build that may take minutes
         chip_board(mcu, f"board {board} ({mcu})" if not override else mcu)
-    _free(root, env)
+    if writes:
+        _free(root, env)
     elf = _newest(folder)
     if not elf or _changed(root, elf):
         say(f"building {chosen}: pio run -e {chosen}")
@@ -148,7 +149,7 @@ def platformio(root: Path, env: str | None, override: str | None, say) -> dict:
     memory = _text(o.get("board_build.arduino.memory_type") or b.get("arduino", {}).get("memory_type") if isinstance(b.get("arduino"), dict) else "")
     sdk = next((f for f in (root / f"sdkconfig.{chosen}", root / "sdkconfig") if f.exists()), None) if "espidf" in _text(o.get("framework")) else None
     return {"kind": "PlatformIO", "root": root, "name": f"{root.name}-{chosen}", "mcu": mcu, "what": f"environment {chosen}" + (f", board {board}" if board else ""), "elf": elf, "hse": _hse(_text(o.get("build_flags"))),
-            "psram": ("oct" if memory.endswith("opi") else "quad") if "BOARD_HAS_PSRAM" in flags else _psram(sdk), "build": f"pio run -e {chosen}", "env": chosen,
+            "psram": ("oct" if memory.endswith("opi") else "quad") if "BOARD_HAS_PSRAM" in flags else _psram(sdk), "build": f"pio run -e {chosen}", "env": chosen, "pio_board": board,
             "others": [e for e in envs if e != chosen] if not env else []}
 
 
@@ -203,14 +204,15 @@ def chip_board(mcu: str, what: str) -> dict:
     return board
 
 
-def find(path: Path, env: str | None, board: str | None, say) -> dict:
-    """What there is to run: the project, its ELF file and chip."""
+def find(path: Path, env: str | None, board: str | None, say, writes: bool = True) -> dict:
+    """What there is to run: the project, its ELF file and chip. A PlatformIO project is built first when it has to be. writes: for `simora init`,
+    whose files must not be there yet."""
     path = path.resolve()
     if not path.exists():
         raise Stop(f"{path} does not exist")
     given = path if path.is_file() else None
     if not given and (path / "platformio.ini").exists():
-        return platformio(path, env, board, say)
+        return platformio(path, env, board, say, writes)
     if env:
         raise Stop(f"--env is for PlatformIO projects; {path} has no platformio.ini")
     if given:   # an ELF file: its project may lie around it
@@ -277,7 +279,7 @@ def quoted(text: str) -> str:
 
 
 def scenario_text(p: dict, board: dict, elf: str, steps: str, head: str) -> str:
-    keys = "".join(f"  {k}: {v}\n" for k, v in board.items())
+    keys = "".join(f"  {k}: {str(v).lower() if isinstance(v, bool) else v}\n" for k, v in board.items())
     return f"{head}board:\n{keys}firmware: {elf}\ntimeout: {int(LONGEST) + 5}s\nsteps:\n{steps}"
 
 
@@ -339,6 +341,25 @@ def _arch(elf: Path, board: dict):
         raise Stop(f"{elf.name} is for {MACHINES.get(got, f'machine {got}')}, the chip is {MACHINES[want]}")
 
 
+def board_keys(p: dict) -> tuple:
+    """(the scenario's board for a project of `find`, without its console; what to tell about it)."""
+    keys, notes = chip_board(p["mcu"], p["what"]), []
+    b = {"name": re.sub(r"[^\w.-]+", "-", p["name"]).strip("-").lower() or "own", **keys}
+    if keys["engine"] == "qemu" and radio_note(p["elf"], "qemu"):
+        b["engine"] = "esp-emu"
+        notes.append("The firmware has a radio, so esp-emulator runs it. Its access point is simora / simora-pass; another: board.wifi (docs/network.md)")
+    elif keys["engine"] == "qemu" and p["psram"] and keys["machine"] != "esp32c3":
+        b["psram_mb"] = 8 if p["psram"] == "oct" else 4 if keys["machine"] == "esp32" else 2
+        if p["psram"] == "oct":
+            b["psram_octal"] = True
+        notes.append(f"The project uses PSRAM; {b['psram_mb']} MB is a guess, the usual module's")
+    if b["engine"] == "esp-emu" and symbols(p["elf"], RADIO):
+        b["network"] = "user"
+    if keys.get("platform", "").startswith(("stm32:", "simora:")) and p["hse"] and p["hse"] != crystal_hz(p["mcu"][:11].upper()):
+        b["hse_hz"] = p["hse"]
+    return b, notes
+
+
 def init(path: Path, env: str | None = None, board: str | None = None, say=print) -> int:
     """Writes sim/scenario.yaml and its twin into the project, runs both; the exit code: 0 when they do what they must."""
     from .runner import run
@@ -350,21 +371,7 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     say(f"{p['kind']} project {p['root'].name}: {p['what']}")
     if p.get("others"):
         say(f"other environments (--env): {', '.join(p['others'])}")
-    b = {"name": re.sub(r"[^\w.-]+", "-", p["name"]).strip("-").lower() or "own", **keys}
-    notes = []
-    if keys["engine"] == "qemu" and radio_note(p["elf"], "qemu"):
-        b["engine"] = "esp-emu"
-        b["network"] = "user"
-        notes.append("The firmware has a radio, so esp-emulator runs it. Its access point is simora / simora-pass; another: board.wifi (docs/network.md)")
-    elif keys["engine"] == "qemu" and p["psram"] and keys["machine"] != "esp32c3":
-        b["psram_mb"] = 8 if p["psram"] == "oct" else 4 if keys["machine"] == "esp32" else 2
-        if p["psram"] == "oct":
-            b["psram_octal"] = "true"
-        notes.append(f"The project uses PSRAM; {b['psram_mb']} MB is a guess, the usual module's")
-    if keys.get("platform", "").startswith(("stm32:", "simora:")):
-        chip = p["mcu"][:11].upper()
-        if p["hse"] and p["hse"] != crystal_hz(chip):
-            b["hse_hz"] = p["hse"]
+    b, notes = board_keys(p)
     say("running the firmware to see what it prints ...")
     work = sim / ".simora" / "init"
     got = listen(p, b, work)

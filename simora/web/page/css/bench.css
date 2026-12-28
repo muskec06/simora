@@ -263,3 +263,9 @@ dialog.examples::backdrop { background: rgb(0 0 0 / .55); }
 .stressbox .trial span:first-child { color: var(--text); } .stressbox .why { overflow-wrap: anywhere; }
 .stressbox b.ok, .stressbox .head b.pass { color: var(--ok); } .stressbox b.silent, .stressbox b.warning { color: var(--warn); }
 .stressbox b.crash, .stressbox b.hang, .stressbox b.lost, .stressbox b.fail, .stressbox b.error { color: #ff8a80; }
+/* simora app --project: the user's own project has no editor, assistant or examples here */
+.own :is(#boardSel, #examplesBtn, #saveProject, #openProject, #fileTabs, #editor, #updateBox, .tabs button[data-tab], #wiring details:has(pre)) { display: none; }
+.own .parts-edit { flex: 1; max-height: none; }
+.ownbox { display: grid; gap: 2px; padding-bottom: 10px; font-size: 12px; color: var(--muted); }
+.ownbox b { color: var(--text); font-size: 13px; }
+.ownbox .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

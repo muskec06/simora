@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/04](steps/phase-31/04-own-project-in-the-workbench.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/04b](steps/phase-31/04b-own-buses-and-pins.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-31-interim.md
 
 ## Phases
@@ -52,7 +52,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
-| [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
+| [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | HASH |
+| [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 
@@ -92,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/04a — done (HASH)
+- `simora app --project <folder | file.elf> [-e ENV] [--board CHIP]` (simora/ownproject.py `OwnProject`: `look`, `spec`, `console`, `chip_pins`; bench.py `run_own`; page
+  js/bench.js `benchOwn`): the project's own build, a copy of its firmware, parts on any pin (`resolve_parts(..., own=True)`, no solver); docs/init.md.
+- Mended: Renode wrote zeros into RAM segments without bytes, so STM32duino's `.noinit` was lost at a reset and its stack looked full (renode.py `without_ram_zeros`); the local
+  server refuses pages of other sites (app.py `_page`); ESP-IDF refuses a folder with a space (the 31/03 check).
+- Next step will use: `OwnProject.spec(p, spec, work)`, `chip_pins(board)`, the filters `own` in bench.js. Run: `python3 checks/own_page.py bluepill`
+- Open: a chip without a board on the page is refused; a live nRF52840 Arduino project runs far slower than real time (its `delay()`); the battery panel is not in the page check.
+
 ### phase-31/03 — done (98453d8)
 - `simora init [folder | file.elf]` (simora/init.py: `find`, `listen`, `own_lines`, `board_of`, `nearest`; docs/init.md): PlatformIO, ESP-IDF, CubeMX folders or an ELF file with `--board`;
   the console UART and the first line come from a short run, both files are run before it ends, none is overwritten, a missing chip is named with the nearest.
@@ -106,10 +115,3 @@ States: pending · partial · done · skipped · deferred
   (keeps the scenario's inputs), the I2C clock limit (edges counted), services on USART1 beside a console on LPUART1 (check.py `service_uart`).
 - Next step will use: spikes/own and spikes/own-arduino as folders a user brings. Run: `bash scripts/scenarios.sh own-arduino`
 - Open: Arduino's SPI and analogWrite on the nRF52840 need `pinMode` lines (data sheet; docs/limits.md); whether a chip works without them only a board can say.
-
-### phase-31/02b — done (3ea9154)
-- docs/drivers.md has a second table: ESP-IDF 6.1.1's `i2c_master`, `spi_master`, `uart`, `esp_adc` and `ledc` on the ESP32, S3, C3 (QEMU), C5 and C6 (esp-emulator), waiting, by
-  interrupt and by DMA. App spikes/own-idf/src/main.c, scenarios and twins from its gen.py; `python3 checks/vendor_drivers.py own-idf` makes that table alone.
-- Mended: QEMU patch 0031 (LEDC fades and their end, the ESP32's SPI interrupt, I2C's BUS_BUSY at END); espemu.py judges once, at the first transfer, who drives a chip select.
-- Next step will use: SETS in checks/vendor_drivers.py (rows per bus). Run: `bash scripts/scenarios.sh own-idf`
-- Open: the S3's eFuse has no ADC calibration (docs/limits.md, with the message); to mend it changes the raw codes of every S3 scenario.

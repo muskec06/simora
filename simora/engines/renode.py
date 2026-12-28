@@ -579,7 +579,7 @@ class Renode:
                 i2c_rate(chip, p["bus"], 0 if follow else hz, board.get("timer_hz")) if chip and (hz or follow) else None
             if rate and rate[2]:
                 self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Rate "{rate[0]}" {rate[1]} {rate[2]:#x} {rate[3]:#x} {rate[4]}')
-        firmware, vectors = flash_image(firmware, out) if self.imxrt else (firmware, None)
+        firmware, vectors = flash_image(firmware, out) if self.imxrt else (without_ram_zeros(firmware, out), None)
         self._include(RAM_FILL)
         self.cmd('machine LoadPlatformDescriptionFromString "ramFill: Miscellaneous.SimoraRamFill @ sysbus 0xDFF70000"')
         if board.get("ram") != "zero":   # a chip's RAM after power-up means nothing (RamFill.cs)
@@ -1342,6 +1342,26 @@ def flash_image(firmware, out: Path) -> tuple[Path, int | None]:
     copy = out / "flash-image.elf"
     copy.write_bytes(elf)
     return copy, entry if entry and not entry & 0x7F else vectors
+
+
+def without_ram_zeros(firmware, out: Path):
+    """The firmware, or a copy without the segments that are only a place in RAM (load address in RAM, no bytes in the file: .noinit, the heap and
+    stack of ST's linker scripts). Renode writes zeros there at every load, also at a software reset; a chip's RAM keeps what it had."""
+    elf = bytearray(Path(firmware).read_bytes())
+    if elf[:5] != b"\x7fELF\x01":
+        return firmware
+    phoff, (size, count) = struct.unpack_from("<I", elf, 28)[0], struct.unpack_from("<HH", elf, 42)
+    found = False
+    for at in range(phoff, phoff + size * count, size):
+        kind, _, _, load, stored, length = struct.unpack_from("<6I", elf, at)
+        if kind == 1 and length and not stored and (0x20000000 <= load < 0x40000000 or 0x10000000 <= load < 0x10100000):
+            struct.pack_into("<I", elf, at, 0)   # PT_NULL
+            found = True
+    if not found:
+        return firmware
+    copy = out / "no-ram-zeros.elf"
+    copy.write_bytes(elf)
+    return copy
 
 
 def platform_copy(text: str, name: str, board: dict) -> str:

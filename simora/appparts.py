@@ -20,11 +20,13 @@ def pin_id(pin: str) -> int:
     raise ValueError(f"pin {pin!r}: GPIO<n>, P<port><n>, P<port>.<n> or GPIO<port>_IO<nn>")
 
 
-def resolve_parts(board_id: str, parts: list) -> dict:
+def resolve_parts(board_id: str, parts: list, own: bool = False) -> dict:
     """The page's or the assistant's parts -> bus parts, gpio parts with pins, notes and include/pins.h.
     A part is {name, model, address} (a chip), {name, module[, address]} (a breakout from the catalog) or
     {name, type[, pin]} (a simple part; Verino's pin solver picks a missing pin, ESP and STM32 boards).
-    The board's own LEDs and buttons are added as gpio parts."""
+    The board's own LEDs and buttons are added as gpio parts.
+    own: the firmware is the user's (simora/ownproject.py) and its pins are fixed: no solver, any pin of the chip; a part without
+    one is left out, and key `open` says so."""
     from . import expanders, gpioparts, hwcatalog
     from .hwcatalog import morpho_place
     b = BOARDS[board_id]
@@ -139,10 +141,16 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     for o in hwcatalog.onboard_parts(b["verino"]):
         if o["name"] not in names and all(g.get("pin") != o["pin"] for g in gpio):
             gpio.append(o)
-    notes = []
+    notes, open_ = [], []
     sda, scl = b["i2c_pins"]
     i2c_kept = True
-    if any(not g.get("onboard") for g in gpio):   # the solver picks missing pins and checks given ones
+    if own:
+        from .pins import fits
+        open_ = [f"{g['name']}: choose the pin that your firmware uses" for g in gpio if not g.get("pin")]
+        gpio = [g for g in gpio if g.get("pin")]
+        if bad := next((g for g in gpio if not fits(g["pin"], b["board"])), None):
+            raise ValueError(f"part {bad['name']}: {b['label']} has no pin {bad['pin']}")
+    elif any(not g.get("onboard") for g in gpio):   # the solver picks missing pins and checks given ones
         i2c = {"i2c_sda": ("i2c_sda", sda), "i2c_scl": ("i2c_scl", scl)}
         todo = [g for g in gpio if not g.get("onboard")]
         try:
@@ -157,7 +165,7 @@ def resolve_parts(board_id: str, parts: list) -> dict:
             raise ValueError(str(e)) from None
         byname = {w["name"]: w for w in wired}
         gpio = [byname.get(g["name"], g) for g in gpio]
-    used = {sda: "I2C SDA", scl: "I2C SCL"} if i2c_kept else {}
+    used = {sda: "I2C SDA", scl: "I2C SCL"} if i2c_kept and not own else {}
     for g in gpio:
         if g["pin"] in used:
             raise ValueError(f"part {g['name']}: {g['pin']} is already {used[g['pin']]}")
@@ -319,6 +327,6 @@ def resolve_parts(board_id: str, parts: list) -> dict:
     from .appsession import refused_parts
     if why := refused_parts(board_id, {"bus": bus, "gpio": gpio}):
         notes.insert(0, f"not simulated: {why}")
-    return {"bus": bus, "gpio": gpio + via, "notes": notes, "pins_h": "\n".join(lines),
+    return {"bus": bus, "gpio": gpio + via, "notes": notes, **({"open": open_} if open_ else {}), "pins_h": "\n".join(lines),
             "wires": hwcatalog.wires(b["verino"], b["i2c_pins"], [q for q in bus if q.get("bus") != "pin"],
                                      [g for g in gpio + via if g["type"] not in gpioparts.MULTI])}

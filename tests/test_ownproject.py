@@ -1,0 +1,95 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""`simora app --project` (phase 31/04) without an engine or a browser: checks/own_page.py has both."""
+import json
+import re
+from types import SimpleNamespace
+
+import pytest
+from test_init import elf
+
+from simora import app, ownproject
+from simora.appparts import resolve_parts
+from simora.appsession import session_spec
+from simora.init import Stop
+
+
+def project(tmp_path, chip="STM32F411CE", machine=40):
+    return ownproject.OwnProject(elf(tmp_path / "their" / "build" / "x.elf", machine), None, chip, say=lambda s: None)
+
+
+@pytest.mark.parametrize("p, board", [({"mcu": "stm32f411ceu6", "what": "x"}, "blackpill"), ({"mcu": "esp32c3", "what": "x", "pio_board": "esp32-c3-devkitm-1"}, "esp32c3"),
+                                      ({"mcu": "stm32h743zit6", "what": "x"}, "nucleo_h743zi"), ({"mcu": "esp32s3", "what": "x", "pio_board": "seeed_xiao_esp32s3"}, "xiao_esp32s3")])
+def test_the_page_shows_the_projects_board(p, board):
+    assert ownproject.workbench_board(p) == board
+
+
+def test_a_chip_without_a_board_on_the_page_is_said():
+    with pytest.raises(Stop, match="simora init"):
+        ownproject.workbench_board({"mcu": "stm32f405rg", "what": "their board"})
+
+
+def test_the_firmwares_own_clock_and_console(tmp_path, monkeypatch):
+    own = project(tmp_path)
+    runs = []
+    monkeypatch.setattr(ownproject, "listen", lambda p, b, w: runs.append(1) or {"uart": "usart6"})
+    wiring = resolve_parts(own.board, [{"name": "key", "type": "button", "pin": "PB2"}], own=True)
+    for _ in range(2):
+        spec, _ = own.spec(own.p, session_spec(own.board, wiring["bus"], "x.elf", wiring["gpio"], files={}), tmp_path)
+    b = spec["board"]
+    assert b["uart"] == "usart6" and len(runs) == 1   # one short run for each build
+    assert not {"systick_hz", "timer_hz", "timer_hz_apb2", "uart_hz"} & set(b)
+    assert [g["pin"] for g in b["gpio_parts"] if g["name"] == "key"] == ["PB2"]
+
+
+def test_a_silent_firmware_keeps_the_boards_usual_console(tmp_path, monkeypatch):
+    def silent(*_):
+        raise Stop("no line")
+    monkeypatch.setattr(ownproject, "listen", silent)
+    own = project(tmp_path)
+    assert own.console(own.p, {}, tmp_path) == ownproject.BOARDS[own.board]["board"]["uart"]
+
+
+def test_the_users_pins_are_not_argued_with():
+    taken = [{"name": "key", "type": "button", "pin": "GPIO4"}]   # the workbench's I2C pin on this board
+    with pytest.raises(ValueError):
+        resolve_parts("esp32c3", taken)
+    assert next(g for g in resolve_parts("esp32c3", taken, own=True)["gpio"] if g["name"] == "key")["pin"] == "GPIO4"
+    w = resolve_parts("esp32c3", [{"name": "lamp", "type": "led"}], own=True)   # no solver: the firmware's pin is fixed
+    assert w["open"] == ["lamp: choose the pin that your firmware uses"] and all(g["name"] != "lamp" for g in w["gpio"])
+    with pytest.raises(ValueError, match="no pin GPIO45"):
+        resolve_parts("esp32c3", [{"name": "lamp", "type": "led", "pin": "GPIO45"}], own=True)
+    with pytest.raises(ValueError, match="already"):
+        resolve_parts("esp32c3", [*taken, {"name": "lamp", "type": "led", "pin": "GPIO4"}], own=True)
+
+
+def test_every_pin_offered_is_one_of_the_board():
+    from simora.pins import fits
+    for b in ownproject.BOARDS.values():
+        assert all(fits(p, b["board"]) for p in ownproject.chip_pins(b["board"]))
+
+
+def test_the_start_is_folded_away_and_the_app_is_not():
+    hidden = re.compile(ownproject.BOOT)
+    assert all(hidden.match(t) for t in ("ESP-ROM:esp32c3-api1-20210207", "I (24) boot: ESP-IDF", "I (110) main_task: Calling app_main()", ""))
+    assert not any(hidden.match(t) for t in ("START 1", "I (120) own: START 1", "W (9) wifi:lost", "[E] mine", "boot counter: 3"))
+    json.dumps(ownproject.BOOT)
+
+
+def test_a_copy_of_an_idf_build_has_its_images(tmp_path):
+    e = elf(tmp_path / "build" / "own.elf", 243)
+    (e.parent / "bootloader").mkdir()
+    (e.parent / "bootloader" / "bootloader.bin").write_bytes(b"b")
+    (e.parent / "own.bin").write_bytes(b"a")
+    (tmp_path / "secret").write_bytes(b"s")
+    (e.parent / "flasher_args.json").write_text(json.dumps({"flash_files": {"0x0": "bootloader/bootloader.bin", "0x10000": "own.bin", "0x20000": "../secret"}}))
+    copy = ownproject.take_firmware(e, tmp_path / "copy")
+    assert copy.name == "firmware.elf" and (copy.parent / "bootloader" / "bootloader.bin").exists() and (copy.parent / "own.bin").exists()
+    assert not (tmp_path / "secret2").exists() and not list(copy.parent.rglob("secret"))
+
+
+@pytest.mark.parametrize("origin, status", [(None, 200), ("http://127.0.0.1:8765", 200), ("https://evil.example", 403)])
+def test_another_sites_page_gets_nothing(origin, status):
+    h = {"Host": "127.0.0.1:8765", **({"Origin": origin} if origin else {})}
+    assert app._page(None, SimpleNamespace(headers=h, path="/")).status_code == status
+    ws = app._page(None, SimpleNamespace(headers={**h, "Upgrade": "websocket"}, path="/"))
+    assert (ws is None) == (status == 200)
