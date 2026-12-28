@@ -1,0 +1,7 @@
+# Must FAIL at step 2: TIMER0 has no clock
+board: {name: setup-clock, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/setup-clock/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'setup', within: 100ms}
+  - expect: {uart: 'timer ok', within: 100ms}

@@ -1,0 +1,7 @@
+# Must FAIL at step 2: the PLL is set while the registers are locked
+board: {name: setup, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/setup-locked/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'setup', within: 100ms}
+  - expect: {uart: 'pll 66000000', within: 100ms}

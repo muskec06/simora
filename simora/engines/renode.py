@@ -38,6 +38,7 @@ NRF_UART = Path(__file__).with_name("NrfUart.cs")
 NRF_ANALOG = Path(__file__).with_name("NrfAnalog.cs")
 NRF_COUNT = Path(__file__).with_name("NrfCount.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
+NUMICRO = Path(__file__).with_name("Numicro.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
 CLOCK_GATE = Path(__file__).resolve().parent / "ClockGate.cs"
 DWT = Path(__file__).resolve().parent / "Dwt.cs"
@@ -360,7 +361,7 @@ class Renode:
         if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
             platform = str(Path(__file__).with_name(platform[7:]))
         name = Path(platform).name
-        from .. import imxrtgen
+        from .. import imxrtgen, numicro
         from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, clock_tree, cpu_mips, crystal_hz, family_of, generate, spi_mode_bits, i2c_rate, spi_rate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
@@ -388,6 +389,12 @@ class Renode:
             platform.write_text(timer_pins(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board)))
             self.adc = family in ("f4", "f1", "l4", "g0", "g4", "c0")
             self.family = family
+        elif numicro.is_numicro(platform):
+            self._include(NUMICRO)
+            self.family = "m031"
+            part, name = platform[8:].upper(), f"{platform[8:].upper()}.repl"
+            platform = out / name
+            platform.write_text(numicro.generate(part, int(board.get("hse_hz") or numicro.HXT)))
         elif name in HAND_FILES or name == "nrf52840.repl" or "imxrt" in name or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
@@ -414,7 +421,7 @@ class Renode:
             self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
-        self.mips = int(board.get("mips") or cpu_mips("nrf52" if nrf else family))
+        self.mips = int(board.get("mips") or numicro.MIPS if getattr(self, "family", "") == "m031" else cpu_mips("nrf52" if nrf else family))
         self.cmd(f"sysbus.cpu PerformanceInMips {self.mips}")
         text = Path(platform).read_text() if Path(platform).is_absolute() and Path(platform).exists() else ""
         self._flash = re.findall(r"(?m)^(flash\w*): Memory\.MappedMemory @ sysbus (0x[0-9A-Fa-f]+)\n\s+size: (0x[0-9A-Fa-f]+)", text)
@@ -423,6 +430,10 @@ class Renode:
             if board.get("lenient"):   # units work without their pins (NrfSerial.cs, NrfUart.cs)
                 for unit in ("i2c0", "i2c1", "serial2", "serial3", "uart0", "uart1"):
                     self.cmd(f"sysbus.{unit} Strict false")
+        if getattr(self, "family", "") == "m031":
+            self.cmd("sysbus.sys Attach")
+            if board.get("lenient"):   # units work without their clock and pins (Numicro.cs)
+                self.cmd("sysbus.sys Strict false")
         follow = bool(chip) and not (board.get("systick_hz") or board.get("timer_hz"))   # the clocks the firmware sets (ClockTree.cs)
         self.imxrt = "imxrt" in name
         if "imxrt" in name:   # the platform leaves the GPIO interrupts unwired: combined 0..15 and 16..31 of GPIO1..5

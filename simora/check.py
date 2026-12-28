@@ -99,7 +99,24 @@ def service_uart(board: dict, n: int) -> str:
     console = board.get("uart") or ""
     if "stm32" in str(board.get("platform", "")):
         return f"usart{n}"
+    if str(board.get("platform", "")).startswith("numicro:"):
+        return f"uart{n}"
     return ("lpuart" if console.startswith("lpuart") else "uart" if console in ("uart0", "uart1") else "usart") + str(n)
+
+
+def _numicro(board: dict, steps: list) -> list:
+    """What the M031/M032 model has no unit for yet is an error here, not a firmware that seems to fail."""
+    from .numicro import part
+    out = []
+    if not part(board["platform"][8:]):
+        out.append(f"board.platform: {board['platform'][8:]!r} is not a part number of Nuvoton's M031/M032 series (for example numicro:M032SE3AE)")
+    out += [f"board.{key}: this bus is not modelled for the M031/M032 yet (UART, GPIO, timers and the watchdog are)" for key in ("i2c", "spi") if board.get(key)]
+    for i, st in enumerate(steps, 1):
+        if "analog" in st:
+            out.append(f"steps[{i}].analog: the ADC of the M031/M032 is not modelled yet")
+        if "pwm" in (st.get("expect") or {}):
+            out.append(f"steps[{i}].expect.pwm: the PWM units of the M031/M032 are not modelled yet")
+    return out
 
 
 def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, list]:
@@ -237,6 +254,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     for key in ("timer_hz", "timer_hz_apb2", "systick_hz", "uart_hz", "hse_hz", "mips"):
         if board.get(key) and board.get("engine") != "renode":
             problems.append(f"board.{key}: only for renode boards")
+    if str(board.get("platform", "")).startswith("numicro:"):
+        problems += _numicro(board, sc.get("steps", []))
     if str(board.get("platform", "")).startswith("stm32:"):   # a platform generated from stm32-data (S2-22)
         from .stm32gen import FAMILIES, load
         try:
@@ -299,7 +318,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if h["port"] not in board.get("serve", []):
                 problems.append(f"steps[{i}].request.{next(iter(st['request']))}.port: {h['port']} is not in board.serve "
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
-        if "analog" in st:
+        if "analog" in st and not str(board.get("platform", "")).startswith("numicro:"):
             from .engines.renode import adc_channel
             nrf = board.get("platform", "").endswith("nrf52840.repl")
             fam = "nrf52" if nrf else family_of(board.get("platform", ""))

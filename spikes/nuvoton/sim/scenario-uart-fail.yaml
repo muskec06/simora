@@ -1,0 +1,11 @@
+# Must FAIL at step 6: only a 0 ends the sample
+board: {name: uart, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/UART_TxRxFunction/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'any to start', within: 1s}
+  - send: {serial: 'a'}
+  - expect: {uart: 'Input:a', within: 100ms}
+  - send: {serial: '1'}
+  - expect: {uart: '^aTransmission Test:', within: 100ms}
+  - expect: {uart: 'Demo End', within: 100ms}

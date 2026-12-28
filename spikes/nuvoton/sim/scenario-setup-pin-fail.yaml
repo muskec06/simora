@@ -1,0 +1,6 @@
+# Must FAIL at step 1: no pin carries UART0's TXD
+board: {name: setup-pin, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/setup-pin/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'setup', within: 100ms}

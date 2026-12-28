@@ -1,0 +1,12 @@
+# Nuvoton's sample StdDriver/SYS_PLLClockOutput as it comes (spikes/nuvoton/build.sh).
+# Three PLL settings as HCLK, then a restart of the CPU: RAM is kept, the reset source is known.
+board: {name: pll, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/SYS_PLLClockOutput/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'Reset Source 0x43', within: 1s}
+  - expect: {uart: 'system clock to 28000000 Hz .*OK', within: 5s}
+  - expect: {uart: 'system clock to 36000000 Hz .*OK', within: 5s}
+  - expect: {uart: 'system clock to 48000000 Hz .*OK', within: 5s}
+  - expect: {uart: 'Reset CPU', within: 3s}
+  - expect: {uart: 'CPU Reset success', within: 100ms}

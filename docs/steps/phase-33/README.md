@@ -24,7 +24,7 @@ Revised 2026-12-28 at the owner's request, smaller: four steps bring a useful M0
 Keil and NuEclipse projects in `simora init`; a Verino backend. USCI, USB, I2S, EBI and ACMP wait for somebody who needs them.
 
 **Not in it:** a Verino backend for the NuMicro (a phase of its own in Verino; the page's assistant and examples need it), USB, the 8051 chips (N76E003 and its like: another core that no engine here runs).
-Nuvoton's code is not copied into this repository; checks fetch it by commit. Each step gets its own file when the phase begins.
+Nuvoton's code is not copied into this repository; checks fetch it by commit. Step 01 is split: 01a the chip, 01b `simora init` and the report.
 
 **The owner decides:** where the platform of 02 is published. A platform needs its own repository to be installed by name or address, and people expect an open licence (T-015 forbids one in this repository).
 Until then it is used from a folder.

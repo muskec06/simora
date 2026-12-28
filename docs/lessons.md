@@ -1102,3 +1102,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - By hand a wrong clock mode can work: a firmware that reads MISO after the sampling edge gets the bit that the edge brought (MAX31865 in mode 0). A unit samples at the edge. The check
   firmware reads before it.
 - A select counts once the firmware has driven it high: a pin that becomes an output with a 0 in its latch would select its part before the first `digitalWrite`.
+
+## Nuvoton M031 on Renode (2026-12-28, 33/01a)
+- Renode's timers cost real time at every read: `TIMER_Delay()` reads CNT and CTL in a loop and ran at a fortieth of real time with `SyncTime()` in each read. Now once per time slice, and the
+  instructions that ran since then count on (Numicro.cs `Count`): about eight times faster, one second still ends after one second.
+- The package's `SystemCoreClock` starts with 96 MHz, the chip with 48: without `SystemCoreClockUpdate()` every `CLK_SysTickDelay()` lasts twice as long. The chip does that too.
+- StdDriver's retarget.c leaves "text without a line end" in newlib's buffer: the scenario sees it with the next line.
+- C#: `ulong` and a conditional with an `int` do not mix (CS0266): write `0u`, `2u`. Files loaded by `include` are compiled apart and cannot see each other's classes.

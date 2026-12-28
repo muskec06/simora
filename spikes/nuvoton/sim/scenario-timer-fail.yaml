@@ -1,0 +1,7 @@
+# Must FAIL at step 2: three periods of 1 Hz take three seconds
+board: {name: timer, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/TIMER_PeriodicINT/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'interrupt counts :', within: 1s}
+  - expect: {uart: 'TMR0:  3', within: 2s}

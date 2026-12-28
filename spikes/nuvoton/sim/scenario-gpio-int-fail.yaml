@@ -1,0 +1,12 @@
+# Must FAIL at step 5: the level goes back after 40 ms, before the second sample
+board: {name: gpio-int, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/GPIO_INT/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'falling edge', within: 1s}
+  - drive: {PC1: 1, PB2: 0}
+  - at: 300ms
+    drive: {PB2: 1}
+  - at: 340ms
+    drive: {PB2: 0}
+  - expect: {uart: 'PB.2 INT', new: false, within: 200ms}

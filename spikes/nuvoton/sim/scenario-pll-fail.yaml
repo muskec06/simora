@@ -1,0 +1,8 @@
+# Must FAIL at step 3: nothing lowers the supply
+board: {name: pll, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/SYS_PLLClockOutput/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'Reset Source 0x43', within: 1s}
+  - expect: {uart: 'Reset CPU', within: 15s}
+  - expect: {uart: 'Brown Out', within: 500ms}

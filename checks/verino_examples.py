@@ -96,6 +96,8 @@ def main(names) -> int:
                         built[ex, env] = build([sys.executable, "-m", "simora", *cmd.split()], ROOT, tmp / "build.lock")
                     elif f"[env:{env}]" in ini:
                         built[ex, env] = build(["pio", "run", "-s", "-e", env], ex, tmp / "build.lock")
+                    elif (ex / "build.sh").exists():
+                        built[ex, env] = build(["bash", "build.sh", env], ex, tmp / "build.lock")
                     else:   # no env of platformio.ini: the file has to be there already
                         built[ex, env] = (sim / f).resolve().exists()
                 if not built[ex, env]:

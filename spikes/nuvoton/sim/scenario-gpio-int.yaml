@@ -1,0 +1,16 @@
+# Nuvoton's sample StdDriver/GPIO_INT as it comes (spikes/nuvoton/build.sh).
+# De-bounce: 1024 clocks of the 38.4 kHz oscillator a sample, 26.7 ms; an edge counts when the level stays for two samples, 53.3 ms:
+# 60 ms is enough, the twin's 40 ms is not.
+board: {name: gpio-int, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/GPIO_INT/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'falling edge', within: 1s}
+  - drive: {PC1: 1, PB2: 0}
+  - at: 300ms
+    drive: {PB2: 1}
+  - at: 360ms
+    drive: {PB2: 0}
+  - expect: {uart: 'PB.2 INT', new: false, within: 200ms}
+  - drive: {PC1: 0}
+  - expect: {uart: 'PC.1 INT', within: 200ms}

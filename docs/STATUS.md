@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-31/06](steps/phase-31/06-gate.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-31-interim-2.md
 
 ## Phases
@@ -38,26 +38,21 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 28 | How long the battery lasts | done |
 | 29 | Stack and heap from outside | done |
 | 30 | Code that never ran | done |
-| 31 | Bring your own project | active |
+| 31 | Bring your own project | active: the gate |
+| 33 | Nuvoton NuMicro, PlatformIO | active |
+| 32 | Installation in one command | after 33 |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 31 — Bring your own project
+## Now: the gate of phase 31, then phase 33
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [01a-firmware-without-verino](steps/phase-31/01a-firmware-without-verino.md) | done | c57e22d |
-| [01b-the-clock-the-firmware-set](steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
-| [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
-| [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
-| [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
-| [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
-| [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
-| [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
-| [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
-| [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | done | 198f79f |
-| [05-first-user](steps/phase-31/05-first-user.md) | done | 7153870 |
-| [05b-buses-by-hand](steps/phase-31/05b-buses-by-hand.md) | done | 899e029 |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
+| [33/01a-the-chip](steps/phase-33/01a-the-chip.md) | done | HASH |
+| [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | pending |  |
+| [33/02-platformio](steps/phase-33/02-platformio.md) | pending |  |
+| [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | pending |  |
+| [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
 
@@ -73,7 +68,7 @@ States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
-- Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840) with exact virtual time.
+- Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840, Nuvoton M031/M032) with exact virtual time.
 - `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 49 device models, 48 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 69 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
@@ -95,6 +90,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-33/01a — done (HASH), while phase 31's last full run went on
+- `platform: "numicro:M032SE3AE"`: Numicro.cs (`SimoraNumicroSys` holds clocks, locks, pin functions; every unit asks it with `Clocked`, `HasPin`), numicro.py (`part`, `signals`, `generate`).
+- Seven of Nuvoton's samples run as they come (UART, GPIO twice, TIMER twice, WDT, PLL), and setup.c with three ways to forget something: ten pairs. Reset values from the manual, Rev 2.02.
+- Next step will use: `sysbus.sys Report`, `numicro.signals()`, check.py `_numicro`. Run: `bash scripts/scenarios.sh nuvoton`
+- Open: power-down only idles; units without a model keep what is written (docs/limits.md).
+
 ### phase-31/05b — done (899e029)
 - `bus: spi` with `pins: {sck, mosi, miso}`: SPI by hand on QEMU (patch 0033, `wires_update`) and Renode (PinParts.cs `WireEdge`); bridge.py `ahead` answers a byte before it is in, `wire_edges` says
   how a part hears its clock. Adafruit's MAX31855 example as it comes: right on an ESP32-S3 and a BlackPill. spikes/spi-hand: four modes, three parts, eight boards.
@@ -109,11 +110,3 @@ States: pending · partial · done · skipped · deferred
   `restarts`); BME280 read before its first result (`model.early`, report `early_reads`); `simora models NAME` (`model.describe`); an unknown key is answered with the known ones.
 - Next step will use: PinParts.cs `HxEdge`, `Sr165`; QEMU patches 0003, 0005; esp-part/pins.c. Run: `python -m simora models max31855`
 - Open: Adafruit's bme280test reads 100 ms after it starts a measurement that can take 112.8 ms; the C3's cycle counter runs through a software reset on QEMU (docs/limits.md).
-
-### phase-31/04c — done (198f79f)
-- On the page for an own project: SPI modules and parts with several connections, a pin for each (`appparts.connections`, `_own_pins`; page `p.pins[role]`, server `wiring.connections`);
-  Wi-Fi name, password and served port (`OwnProject._network`); `resolve_parts(..., own=own.now["buses"])`: {bus: {line: pin}}, `None` for the workbench's own boards.
-- `OwnProject.ask(p, work)` before `spec(p, spec, net)`; pinscan names MISO of the ESP32 family (`IN_SEL`).
-- Mended: checks that build in parallel do the first PlatformIO build alone; Actions input `first` runs chosen first-use jobs only.
-- Run: `python3 checks/own_page.py wifi_esp32c6 bluepill`. Next step will use: `simora app --project`, `simora init`, docs/init.md.
-- Open: STM32duino's `pulseIn()` answers 0 on pins 8 to 15 (its own mask, docs/lessons.md); the page checks one part with two pins and one SPI memory, the others only by unit test.

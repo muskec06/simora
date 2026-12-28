@@ -1,0 +1,6 @@
+# As scenario-setup; the twin leaves the console's pins as GPIO.
+board: {name: setup-pin, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/setup/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'setup', within: 100ms}

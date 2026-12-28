@@ -1,0 +1,9 @@
+# Nuvoton's sample StdDriver/TIMER_PeriodicINT as it comes (spikes/nuvoton/build.sh).
+# Four timers at 1, 2, 4 and 8 Hz, one of them on PCLK0 = HCLK / 2.
+board: {name: timer, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/TIMER_PeriodicINT/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'interrupt counts :', within: 1s}
+  - expect: {uart: 'TMR0:  1    TMR1:  2    TMR2:  4    TMR3:  8', within: 1010ms}
+  - expect: {uart: 'TMR0:  3    TMR1:  6    TMR2: 12    TMR3: 24', within: 2010ms}

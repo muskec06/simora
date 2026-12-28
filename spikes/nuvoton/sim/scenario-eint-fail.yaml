@@ -1,0 +1,10 @@
+# Must FAIL at step 4: PA.6 waits for a falling edge
+board: {name: eint, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/GPIO_EINTAndDebounce/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'both falling edge and rising', within: 1s}
+  - drive: {PA6: 0, PA7: 0, PB5: 0, PB4: 0}
+  - at: 300ms
+    drive: {PA6: 1}
+  - expect: {uart: 'PA.6 EINT0', within: 200ms}

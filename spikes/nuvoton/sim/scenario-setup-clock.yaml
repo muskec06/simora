@@ -1,0 +1,7 @@
+# As scenario-setup; the twin leaves TIMER0 without its clock.
+board: {name: setup-clock, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/setup/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'setup', within: 100ms}
+  - expect: {uart: 'timer ok', within: 100ms}

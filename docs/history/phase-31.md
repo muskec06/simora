@@ -65,3 +65,28 @@
 - Checked: 14 boards against the cores' own pins; Adafruit's BME280 library on the page, with twins, on the ESP32-S3, C6, STM32L476 and nRF52840.
 - Next step will use: `found["buses"]["spi2"]` (sck, mosi, miso, cs), `ownUnit` and `pinOptions` in bench.js. Run: `python3 checks/pin_scan.py`
 - Open: checks/pin_scan.py is not on Actions; i.MX RT: I2C pads only; a pin like after a reset is not told (docs/limits.md).
+
+### phase-31/04c — done (198f79f)
+- On the page for an own project: SPI modules and parts with several connections, a pin for each (`appparts.connections`, `_own_pins`; page `p.pins[role]`, server `wiring.connections`);
+  Wi-Fi name, password and served port (`OwnProject._network`); `resolve_parts(..., own=own.now["buses"])`: {bus: {line: pin}}, `None` for the workbench's own boards.
+- `OwnProject.ask(p, work)` before `spec(p, spec, net)`; pinscan names MISO of the ESP32 family (`IN_SEL`).
+- Mended: checks that build in parallel do the first PlatformIO build alone; Actions input `first` runs chosen first-use jobs only.
+- Run: `python3 checks/own_page.py wifi_esp32c6 bluepill`. Next step will use: `simora app --project`, `simora init`, docs/init.md.
+- Open: STM32duino's `pulseIn()` answers 0 on pins 8 to 15 (its own mask, docs/lessons.md); the page checks one part with two pins and one SPI memory, the others only by unit test.
+
+## Steps
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [01a-firmware-without-verino](../steps/phase-31/01a-firmware-without-verino.md) | done | c57e22d |
+| [01b-the-clock-the-firmware-set](../steps/phase-31/01b-the-clock-the-firmware-set.md) | done | c57e22d |
+| [01c-other-tools-and-chips](../steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
+| [02a-stm32-hal](../steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
+| [02b-esp-idf-drivers](../steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
+| [02c-arduino-libraries](../steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
+| [03-start-from-a-folder](../steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
+| [04a-own-project-in-the-workbench](../steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
+| [04b-own-buses-and-pins](../steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
+| [04c-own-project-the-rest](../steps/phase-31/04c-own-project-the-rest.md) | done | 198f79f |
+| [05-first-user](../steps/phase-31/05-first-user.md) | done | 7153870 |
+| [05b-buses-by-hand](../steps/phase-31/05b-buses-by-hand.md) | done | 899e029 |

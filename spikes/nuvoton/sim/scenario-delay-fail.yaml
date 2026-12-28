@@ -1,0 +1,7 @@
+# Must FAIL at step 2: one second is not over
+board: {name: delay, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/TIMER_Delay/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'Delay 1 second', within: 100ms}
+  - expect: {uart: 'Delay 1 second', within: 800ms}

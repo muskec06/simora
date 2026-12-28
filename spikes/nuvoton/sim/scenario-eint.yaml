@@ -1,0 +1,17 @@
+# Nuvoton's sample StdDriver/GPIO_EINTAndDebounce as it comes (spikes/nuvoton/build.sh).
+# External interrupts 0 and 1, each on two pins, on interrupt lines of their own.
+board: {name: eint, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/GPIO_EINTAndDebounce/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'both falling edge and rising', within: 1s}
+  - drive: {PA6: 1, PA7: 0, PB5: 0, PB4: 0}
+  - at: 300ms
+    drive: {PA6: 0}
+  - expect: {uart: 'PA.6 EINT0', within: 60ms}
+  - drive: {PB5: 1}
+  - expect: {uart: 'PB.5 EINT0', within: 60ms}
+  - drive: {PA7: 1}
+  - expect: {uart: 'PA.7 EINT1', within: 60ms}
+  - drive: {PB4: 1}
+  - expect: {uart: 'PB.4 EINT1', within: 60ms}

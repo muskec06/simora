@@ -1,0 +1,12 @@
+# Nuvoton's sample StdDriver/WDT_TimeoutWakeupAndReset as it comes (spikes/nuvoton/build.sh).
+# 2^14 clocks of 38.4 kHz = 426.7 ms an interrupt, PA.0 turns with each; after ten nobody feeds the dog: a restart 18 clocks after the 11th,
+# 11 x 426.7 + 0.5 = 4693.8 ms after the start.
+board: {name: wdt, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/WDT_TimeoutWakeupAndReset/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'power-down mode', within: 100ms}
+  - expect: {uart: 'counts: 1\.', within: 430ms}
+  - expect: {pin: {name: PA0, level: 0}, within: 10ms}
+  - expect: {uart: 'counts: 10\.', within: 3900ms}
+  - expect: {uart: 'reset by WDT', within: 440ms}

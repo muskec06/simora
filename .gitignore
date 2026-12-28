@@ -19,6 +19,7 @@ spikes/*/sdkconfig.*
 !spikes/own/sdkconfig.dout
 spikes/imxrt1064/out/
 spikes/nrf52840/out/
+spikes/nuvoton/out/
 hwcheck-out/
 eval-results/
 parity/out/

@@ -1,0 +1,8 @@
+# Must FAIL at step 3: the chip restarts 0.5 ms after the 11th interrupt, before the sample has written the line
+board: {name: wdt, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/WDT_TimeoutWakeupAndReset/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'power-down mode', within: 100ms}
+  - expect: {uart: 'counts: 10\.', within: 4400ms}
+  - expect: {uart: 'counts: 11\.', within: 1s}

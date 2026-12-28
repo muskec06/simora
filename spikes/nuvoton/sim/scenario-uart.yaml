@@ -1,0 +1,14 @@
+# Nuvoton's sample StdDriver/UART_TxRxFunction as it comes (spikes/nuvoton/build.sh).
+# Receive and transmit interrupts; the echo comes from the transmit interrupt, "Transmission Test:"
+# waits in newlib's line buffer until the next line end.
+board: {name: uart, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/UART_TxRxFunction/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'any to start', within: 1s}
+  - send: {serial: 'a'}
+  - expect: {uart: 'Input:a', within: 100ms}
+  - send: {serial: '0'}
+  - expect: {uart: '^aTransmission Test:', within: 100ms}
+  - expect: {uart: 'Input:0', within: 100ms}
+  - expect: {uart: 'Demo End', within: 100ms}

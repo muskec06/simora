@@ -1,0 +1,104 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""Renode platforms for Nuvoton's NuMicro M031/M032 (Cortex-M0): `platform: "numicro:M032SE3AE"` in a scenario.
+
+The units are Simora's own (engines/Numicro.cs). simora/chipdata/numicro/M031.json holds which pin can carry which signal, taken from the
+register header of Nuvoton's M031BSP (Apache-2.0): python -m simora.numicro --import <folder of the package>
+Print a platform: python -m simora.numicro M032SE3AE
+"""
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent / "chipdata" / "numicro"
+# Nuvoton's part numbers: M03<1|2> <package> <flash> <SRAM> A E, sizes in KB
+FLASH = {"B": 16, "C": 32, "D": 64, "E": 128, "G": 256, "I": 512}
+SRAM = {"0": 2, "1": 4, "2": 8, "3": 16, "6": 32, "8": 64, "A": 96}
+PART = re.compile(r"^M03([12])([A-Z])([BCDEGI])([012368A])A[EN]$")
+MIPS = 0.9 * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
+HXT = 32_000_000   # the crystal that the package's system_M031Series.h assumes
+NOT_YET = {"pdma": (0x40008000, 0x1000), "fmc": (0x4000C000, 0x1000), "ebi": (0x40010000, 0x1000), "hdiv": (0x40014000, 0x1000), "crc": (0x40031000, 0x1000),
+           "wwdt": (0x40040100, 0x100), "rtc": (0x40041000, 0x1000), "adc": (0x40043000, 0x1000), "acmp": (0x40045000, 0x1000), "pwm0": (0x40058000, 0x1000), "pwm1": (0x40059000, 0x1000),
+           "bpwm0": (0x4005A000, 0x1000), "bpwm1": (0x4005B000, 0x1000), "qspi0": (0x40060000, 0x1000), "spi0": (0x40061000, 0x1000), "i2c0": (0x40080000, 0x1000), "i2c1": (0x40081000, 0x1000),
+           "usbd": (0x400C0000, 0x1000), "usci0": (0x400D0000, 0x1000), "usci1": (0x400D1000, 0x1000)}
+UART_IRQ = {0: 12, 2: 12, 1: 13, 3: 13, 4: 27, 6: 27, 5: 17, 7: 17}
+
+
+def is_numicro(platform: str) -> bool:
+    return str(platform).startswith("numicro:")
+
+
+def part(name: str) -> dict | None:
+    """Memory and clock limits by the part number (M032SE3AE); None for a name that is not an M031 or M032."""
+    m = PART.match(re.sub(r"[^A-Z0-9]", "", name.upper()))
+    if not m:
+        return None
+    flash = FLASH[m.group(3)]
+    return {"name": m.group(0), "flash": flash * 1024, "ram": SRAM[m.group(4)] * 1024, "pll": flash >= 64, "max_hz": 72_000_000 if flash >= 256 else 48_000_000}
+
+
+def signals() -> dict:
+    """{signal: {pin: its number in GPx_MFP}}"""
+    return json.loads((DATA / "M031.json").read_text())["signals"]
+
+
+def generate(name: str, hxt: int = HXT) -> str:
+    chip = part(name)
+    if not chip:
+        raise ValueError(f"{name} is not a part number of the M031/M032 series (for example M032SE3AE)")
+    pins = ";".join(f"{s}=" + ",".join(f"{p[1:]}:{n}" for p, n in where.items()) for s, where in signals().items())
+    out = [f"// Nuvoton {chip['name']}, made by simora/numicro.py",
+           f"flash: Memory.MappedMemory @ sysbus 0x0\n    size: {chip['flash']:#x}", f"sram: Memory.MappedMemory @ sysbus 0x20000000\n    size: {chip['ram']:#x}",
+           "nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n    systickFrequency: 48000000\n    priorityMask: 0xC0\n    IRQ -> cpu@0",
+           'cpu: CPU.CortexM @ sysbus\n    cpuType: "cortex-m0"\n    nvic: nvic',
+           f'sys: Miscellaneous.SimoraNumicroSys @ sysbus 0x40000000\n    nvic: nvic\n    pins: "{pins}"\n    hxt: {hxt}\n    pll: {str(chip["pll"]).lower()}\n    maxHz: {chip["max_hz"]}']
+    irqs = defaultdict(list)   # NVIC line: [(unit, its output)]
+    for n, port in enumerate("ABCDEFGH"):
+        irqs[4 if port in "ABGH" else 5].append((f"gpioPort{port}", "IRQ"))
+        irqs[2].append((f"gpioPort{port}", "EINT024"))
+        irqs[3].append((f"gpioPort{port}", "EINT135"))
+        out.append(f"gpioPort{port}: Miscellaneous.SimoraNumicroGpio @ sysbus {0x40004000 + 0x40 * n:#x}\n    sys: sys\n    port: {n}")
+    out.append("gpioPins: Miscellaneous.SimoraNumicroPins @ sysbus 0x40004440\n" + "\n".join(f"    {p.lower()}: gpioPort{p}" for p in "ABCDEFGH"))
+    for n in range(8):
+        irqs[UART_IRQ[n]].append((f"uart{n}", "IRQ"))
+        out.append(f"uart{n}: Miscellaneous.SimoraNumicroUart @ sysbus {0x40070000 + 0x1000 * n:#x}\n    sys: sys\n    number: {n}")
+    for n, at in enumerate((0x40050000, 0x40050020, 0x40051000, 0x40051020)):
+        irqs[8 + n].append((f"timer{n}", "IRQ"))
+        out.append(f"timer{n}: Miscellaneous.SimoraNumicroTimer @ sysbus {at:#x}\n    sys: sys\n    number: {n}")
+    irqs[1].append(("wdt", "IRQ"))
+    out.append("wdt: Miscellaneous.SimoraNumicroWdt @ sysbus 0x40040000\n    sys: sys")
+    out += [f"{unit}: Miscellaneous.SimoraNumicroMissing @ sysbus {at[0]:#x}\n    size: {at[1]:#x}" for unit, at in NOT_YET.items()]
+    links = defaultdict(list)
+    for line, sources in sorted(irqs.items()):
+        if len(sources) == 1:
+            links[sources[0][0]].append(f"    {sources[0][1]} -> nvic@{line}")
+            continue
+        out.append(f"nvicInput{line}: Miscellaneous.CombinedInput @ none\n    numberOfInputs: {len(sources)}\n    -> nvic@{line}")
+        for i, (unit, output) in enumerate(sources):
+            links[unit].append(f"    {output} -> nvicInput{line}@{i}")
+    return "\n\n".join(block + "".join("\n" + line for line in links.get(block.split(":")[0], ())) for block in out) + "\n"
+
+
+def import_signals(bsp: Path) -> dict:
+    """The pin functions from the package's sys.h: SYS_GPB_MFPH_PB13MFP_UART0_TXD (0x06UL<<...)"""
+    text = (bsp / "Library/StdDriver/inc/sys.h").read_text(errors="replace")
+    found = defaultdict(dict)
+    for port, pin, signal, value in re.findall(r"SYS_GP[A-H]_MFP[LH]_P([A-H])(\d+)MFP_(\w+?)\s+\(0x([0-9A-Fa-f]+)UL", text):
+        if signal != "GPIO" and not signal.startswith("EBI_"):
+            found[re.sub(r"^ADC0_", "ADC_", signal)][f"P{port}{pin}"] = int(value, 16)
+    return {s: found[s] for s in sorted(found)}
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--import"]:
+        DATA.mkdir(parents=True, exist_ok=True)
+        rows = ",\n".join(f'  "{s}": {json.dumps(w)}' for s, w in import_signals(Path(argv[1])).items())
+        (DATA / "M031.json").write_text('{"source": "Nuvoton M031BSP, Library/StdDriver/inc/sys.h (Apache-2.0)", "signals": {\n' + rows + "\n}}\n")
+        return
+    print(generate(argv[0]))
+
+
+if __name__ == "__main__":
+    main()
