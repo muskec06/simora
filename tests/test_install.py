@@ -149,3 +149,17 @@ def test_a_debugger_is_seen_in_a_macs_netstat():
     said = ("Active Internet connections (including servers)\nProto Recv-Q Send-Q  Local Address          Foreign Address        (state)\n"
             "tcp4       0      0  127.0.0.1.3333         127.0.0.1.50312        ESTABLISHED\ntcp4       0      0  127.0.0.1.3334         *.*                    LISTEN\n")
     assert mac_established(said, 3333) and not mac_established(said, 3334) and not mac_established(said, 333)
+
+
+def test_the_version_has_an_entry_among_the_changes(capsys):
+    import re
+
+    import pytest
+
+    from simora import __version__
+    from simora.__main__ import main
+    top = re.search(r"^## (\S+) ", (Path(__file__).parents[1] / "CHANGELOG.md").read_text(), re.M).group(1)
+    assert top == __version__
+    with pytest.raises(SystemExit) as e:
+        main(["--version"])
+    assert e.value.code == 0 and capsys.readouterr().out.strip() == f"simora {__version__}"

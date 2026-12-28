@@ -84,6 +84,7 @@ Do not scan the whole repo.
   most 5 lines). Older notes and finished step tables move to docs/history/phase-<N>.md. Limit: 120 lines.
 - DECISIONS.md: one line each; a changed decision is not deleted, "→ changed by T-NNN" is appended. Over 60 lines:
   move changed ones to docs/history/decisions-archive.md.
+- A phase end raises the minor number in simora/__init__.py and adds an entry to CHANGELOG.md; a wheel handed out in between gets a patch number (T-053).
 - The last step of every phase writes the next phase's step files and STATUS table.
 - docs/models.md is generated (`python -m simora models --markdown`); new engine lessons go to docs/lessons.md.
 

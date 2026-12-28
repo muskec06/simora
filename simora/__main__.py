@@ -9,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import __version__
 from .engines.renode import EngineError
 from .runner import run
 
@@ -22,6 +23,7 @@ def main(argv=None) -> int:
         from .subeval import main as subeval_main
         return subeval_main(argv[1:])
     ap = argparse.ArgumentParser(prog="simora")
+    ap.add_argument("--version", action="version", version=f"simora {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("init", help="from your own project folder or ELF file to a first scenario that runs (docs/init.md)")
     i.add_argument("path", nargs="?", type=Path, default=Path("."), help="a PlatformIO, ESP-IDF or CubeMX folder, or an ELF file (default: this folder)")
