@@ -32,3 +32,12 @@ def test_bus_faults_counts_unmapped_accesses_across_calls(tmp_path):
     both = e.bus_faults()
     assert first["count"] == 2 and first["first"] == {"pc": "0x80073E0", "access": "ReadByte", "address": "0x2005439E"}
     assert both["count"] == 3 and both["last"]["access"] == "WriteDoubleWord" and both["first"] == first["first"]
+
+
+def test_a_pwm_on_an_input_pin_is_a_fault_of_the_chips_setup(tmp_path):
+    e = renode.Renode.__new__(renode.Renode)
+    e._log_path = tmp_path / "renode.log"
+    e._log_path.write_text("[ERROR] pwm0: Simora: PWM on P0.14, which is not an output (DIR)\n")
+    assert e.setup_faults() == [("pwm0", "output P0.14")]
+    e._log_path.write_text("[INFO] pwm0: nothing\n")
+    assert e.setup_faults() == []

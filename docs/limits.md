@@ -91,7 +91,7 @@ result looks wrong; not at session start.
 - Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external
   parts (W25Q, EEPROM). The life is the data sheet's cycles times the time between erases in this run, so the run must be longer than two rounds through the
   store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.
-- I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
+- I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
   400 kHz all the same.
 - SPI clock rate: compared with what the part takes on QEMU, on STM32 and nRF52840 (strict boards; the part then answers one bit late, the hint and the report's `spi_clock` say why).
@@ -135,6 +135,12 @@ result looks wrong; not at session start.
   (one range; the C5's and C6's gamma ranges are esp-emulator's); a fade that goes on past an update of its channel was not tried. Not tried: I2C and SPI slave modes, 10-bit
   addresses, dual and quad SPI, a UART's DMA (UHCI), the ADC's filter and monitor. On esp-emulator a chip select that the firmware drives as a GPIO, never high before, and
   more than 5 us before the first transfer (30 us in the slots 3 to 5 of the controller, which ESP-IDF gives such devices first) is taken for the controller's own.
+- Arduino (docs/drivers.md, the rows that ran). STM32H7: Adafruit GFX 2.0.1 does not compile (`'GPIO_TypeDef' has no member named 'BRR'`, in the core's own
+  `portClearRegister()`); drawing without it works. nRF52840: the core has one UART, `Serial`; `analogWrite` runs at 62.7 kHz (255 counts of 16 MHz), of
+  which a scenario sees whole microseconds (6 % of its duty); SPI and
+  `analogWrite` work only after `pinMode(pin, OUTPUT)` for SCK, MOSI and the PWM's pin, which the core leaves out and the data sheet asks for: the hints say "chip
+  setup: spi2: no pin carries SCK, MOSI" and "pwm0: P0.14 is an input (GPIO direction)". ESP32-S3: `analogReadMilliVolts` prints "Calibration required eFuse bits not burnt". Not tried: Wi-Fi and BLE libraries, USB.
+- The cycle counter `DWT->CYCCNT` (Renode: M3, M4, M7) counts virtual time at the core's clock; it counts without `DEMCR.TRCENA` too, which a chip asks for.
 - STM32 through ST's HAL (docs/drivers.md, the rows that ran): transfers on I2C, SPI and by DMA take no time, only a refused I2C address does (25 us, 100 us in standard
   mode); ADC sequences and continuous mode take 10 us a conversion whatever the sampling time and the clock, and have no overrun; a timer's DMA requests come at the
   update, one a period. Not there: slave modes, SMBus and PEC, SPI CRC, injected conversions, the analog watchdog, DMA bursts of a timer (DCR, DMAR), double-buffer DMA.

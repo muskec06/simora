@@ -37,6 +37,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         public long Size { get { return 0x400; } }
         public GPIO EventInterrupt { get; private set; }
         public GPIO ErrorInterrupt { get; private set; }
+        private bool sr1Read;                             // since ADDR came
         public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
 
         // The DMA moves bytes (PSIZE = 8 bit)
@@ -69,10 +70,11 @@ namespace Antmicro.Renode.Peripherals.I2C
                 value = Sr1();
                 if(fresh) { value &= ~(1u << 2); }        // BTF comes a byte's time after TXE: a handler that asks at once sees TXE alone
                 fresh = false;
+                sr1Read = addr;
                 break;
             case 0x18:
                 value = Sr2();
-                if(addr)                                  // ADDR: cleared by reading SR1 then SR2
+                if(addr && sr1Read)                       // ADDR: cleared by reading SR1 then SR2; HAL's interrupt handler reads SR2 first, which clears nothing
                 {
                     addr = false;
                     addressed = true;
@@ -235,6 +237,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                     return;
                 }
                 addr = true;
+                sr1Read = false;
                 return;
             }
             if(master && addressed && !reading && target != null)
@@ -390,6 +393,10 @@ namespace Antmicro.Renode.Peripherals.I2C
         private void UpdateIrq()
         {
             var s = Sr1();
+            if(master && addressed && reading && target != null && dr == null && !last)
+            {
+                s |= 1u << 6;                                        // a byte is on its way: the handler's read of SR1 brings it
+            }
             var evt = (cr2 & ItEvtEn) != 0 && ((s & 0x1F) != 0 || ((cr2 & ItBufEn) != 0 && (s & 0xC0) != 0));
             var err = (cr2 & ItErrEn) != 0 && (errors & 0xDF00) != 0;
             EventInterrupt.Set(evt);

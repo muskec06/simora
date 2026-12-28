@@ -1078,3 +1078,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - I2C stopped at an END command is not a busy bus. ESP-IDF's asynchronous mode sends in pieces and looks at BUS_BUSY between them; with 1 its interrupt spun until the watchdog.
 - LEDC: `ledc_set_fade_with_time()` works in the unit, not in the CPU. A model that takes the new duty at once must still step the fade and end it with DUTY_CHNG_END.
 - A pause after a line that a scenario waits for: the scenario looks at the pin after the line, and the next row had already begun to fade it.
+
+## Arduino sketches and libraries (2026-12-28, 31/02c)
+- A library that waits on `DWT->CYCCNT` (Arduino's `delayMicroseconds()` on STM32) hung for ever: Renode's STM32 platforms have no such unit and a read gave 0. Dwt.cs. The
+  sign is a log full of "ReadDoubleWord from non existing peripheral at 0xE0001004".
+- I2C v1: ADDR falls when SR1 was read after it rose and then SR2. HAL's interrupt handler reads SR2 first; a model that took that for enough lost ADDR, the read of one byte
+  never got its NACK and STOP, and 65536 bytes ran over the stack. A 16-byte read worked: try one byte too.
+- A soft reset of a sensor puts its registers back, not the weather: the BME280 model forgot the scenario's inputs, and Adafruit's `begin()` starts with a reset.
+- The ESP32 has two LEDC groups. ESP-IDF examples and Verino take the low-speed one, Arduino the high-speed one first (QEMU patch 0032).
+- Arduino on the ESP32 uses VSPI, which is `spi3` in a scenario; on the G474 I2C1 has no SCL on PB6; the console of the G071 and G474 Nucleo is LPUART1, beside USART1.
+- `lenient: true` also makes the parts lenient: an EEPROM is then written at once. To get past one rule of the chip's setup, set the pin in the sketch.

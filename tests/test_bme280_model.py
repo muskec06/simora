@@ -70,8 +70,9 @@ def test_forced_mode_returns_to_sleep_and_soft_reset():
     m.i2c_write(bytes([0xF4, 0x25]))
     assert m.regs[0xF4] & 0x03 == 0          # one conversion, then sleep
     m.set_input("temperature_c", 40.0)
-    m.i2c_write(bytes([0xE0, 0xB6]))         # soft reset back to the reference state
-    assert m.expected()[0] == pytest.approx(25.0825, abs=1e-4)
+    m.i2c_write(bytes([0xE0, 0xB6]))         # soft reset: the registers' defaults, not another weather (Adafruit's library begins with one)
+    assert m.regs[0xF4] == 0 and m.expected()[0] == pytest.approx(40.0, abs=1e-2)
+    assert new().expected()[0] == pytest.approx(25.0825, abs=1e-4)   # nothing set: the reference state
 
 
 def test_negative_twin_wrong_chip_id():

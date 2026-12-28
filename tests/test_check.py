@@ -461,3 +461,11 @@ def test_a_key_that_is_there_twice_is_an_error(tmp_path):
     f.write_text("board: b.yaml\nfirmware: x.elf\nsteps:\n  - expect: {uart: a}\n")
     _, _, problems = check(f)
     assert any("key 'engine' is there twice (first in line 1)" in p for p in problems)
+
+
+def test_a_service_uart_beside_a_console_on_lpuart1():
+    from simora.check import service_uart
+    g071 = {"platform": "stm32:STM32G071RB", "uart": "lpuart1"}
+    assert service_uart(g071, 1) == "usart1" and service_uart(g071 | {"uart": "usart1"}, 1) == "usart1"   # the twin: here it is the console
+    assert service_uart({"platform": "platforms/boards/mimxrt1064_evk.repl", "uart": "lpuart1"}, 1) == "lpuart1"
+    assert service_uart({"platform": "platforms/cpus/nrf52840.repl", "uart": "uart0"}, 1) == "uart1"

@@ -1,0 +1,159 @@
+Simora: the ESP32's high-speed LEDC channels (GPL-2.0-or-later).
+
+LEDC (ESP32): channels 0 to 7 and timers 0 to 3 of the high-speed group play their waveform on LEDC_HS_SIG_OUT0..7 as the low-speed ones do. They were
+memory before: no waveform, and ESP-IDF's ledc_update_duty() waited for ever for DUTY_START to fall. Arduino's analogWrite() takes them first.
+
+--- a/hw/misc/simora_esp32_ledc.c
++++ b/hw/misc/simora_esp32_ledc.c
+@@ -8,12 +8,14 @@
+  * CONF1.DUTY_START for the duty, as on the chip; DUTY_START with DUTY_SCALE 0 also raises DUTY_CHNG_END at
+  * once. With a DUTY_SCALE it fades: the duty moves by that much every DUTY_CYCLE periods, DUTY_NUM times, then DUTY_CHNG_END. Each enabled channel plays its waveform in virtual time, one
+  * timer step per edge, and every level change goes out to the GPIO model with its exact virtual time on the
+- * pins whose matrix output selects LEDC_LS_SIG_OUT<ch> (73 + ch). Period = divider / 256 * 2^resolution
++ * pins whose matrix output selects LEDC_HS_SIG_OUT<ch> (71 + ch) or LEDC_LS_SIG_OUT<ch> (79 + ch). Period = divider / 256 * 2^resolution
+  * ticks of the timer's clock: REF_TICK (1 MHz) when its TICK_SEL bit is 0, else the slow clock
+  * LEDC_CONF.APB_CLK_SEL picks (0: RTC8M 8 MHz, 1: APB 80 MHz) (ESP-IDF ledc_struct.h, ledc_ll.h; REF_CLK_FREQ
+  * in soc.h). ESP-IDF picks REF_TICK for low frequencies such as a 50 Hz servo. High time = DUTY / 16 ticks of
+  * the counter. 0 % stays low, a full duty stays high, a paused timer or a disabled output holds the idle level.
+- * Low-speed channels and timers only (as Verino's backend uses them); high-speed ones are not modelled. Not modelled: HPOINT phase, timer overflow counting and interrupts, gamma fades.
++ * Channels 0 to 7 here are the high-speed ones, 8 to 15 the low-speed ones; timers 0 to 3 and 4 to 7 the same. The high-speed ones take a
++ * setting when it is written, without an update bit, and their TICK_SEL chooses between REF_TICK and APB (Arduino's analogWrite and ledcAttach
++ * use them, and ledc_ll_set_duty_start waits for DUTY_START to fall). Not modelled: HPOINT phase, timer overflow counting and interrupts, gamma fades.
+  *
+  * Copyright (c) 2026 Simora contributors
+  * SPDX-License-Identifier: GPL-2.0-or-later
+@@ -28,12 +30,12 @@
+ #include "hw/gpio/esp32_gpio.h"
+ #include "hw/misc/simora_esp32_ledc.h"
+ 
+-#define NCH 8
+-#define NTIMER 4
+-#define NCH_LS 8
+-#define SIG_OUT0 79   /* LEDC_LS_SIG_OUT0_IDX */
+-#define CH0 0xa0
+-#define TMR0 0x160
++#define NCH 16
++#define NTIMER 8
++#define HS(n) ((n) < 8)
++#define SIG_OUT0 71   /* LEDC_HS_SIG_OUT0_IDX, eight further LEDC_LS_SIG_OUT0_IDX */
++#define CH0 0x00
++#define TMR0 0x140
+ #define R_INT_RAW    0x180
+ #define R_INT_ST     0x184
+ #define R_INT_ENA    0x188
+@@ -66,6 +68,17 @@
+     TzLedcCh ch[NCH];
+ };
+ 
++static int timer_of(TzLedcCh *c)
++{
++    return (c->conf0 & 3) + (HS(c->ch) ? 0 : 4);
++}
++
++/* The clock of a timer in Hz. TICK_SEL 0: REF_TICK; 1: APB for the high-speed ones, LEDC_CONF.APB_CLK_SEL for the low-speed ones (0 RTC8M, 1 APB). */
++static double clock_hz(TzLedcCh *c, uint32_t t)
++{
++    return !((t >> 25) & 1) ? 1e6 : HS(c->ch) || (c->s->regs[R_CONF / 4] & 1) ? 80e6 : 8e6;
++}
++
+ static int64_t now_ps(void)
+ {
+     return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) * 1000;
+@@ -83,8 +96,7 @@
+ static bool waveform(TzLedcCh *c, int64_t *period, int64_t *high, int *level)
+ {
+     TzEsp32LedcState *s = c->s;
+-    uint32_t t = s->timer_conf[c->conf0 & 3];
+-    static const double clk[2] = {8e6, 80e6};   /* LEDC_CONF.APB_CLK_SEL: 0 RTC8M, 1 APB */
++    uint32_t t = s->timer_conf[timer_of(c)];
+     int res = t & 0x1f;
+     uint32_t div = (t >> 5) & 0x3ffff;
+     *level = (c->conf0 >> 3) & 1;                     /* IDLE_LV */
+@@ -101,7 +113,7 @@
+         *level = 1;
+         return false;
+     }
+-    double hz = ((t >> 25) & 1) ? clk[s->regs[R_CONF / 4] & 1] : 1e6;   /* TICK_SEL 0: REF_TICK */
++    double hz = clock_hz(c, t);
+     double tick_ps = 1e12 / hz * div / 256.0;
+     *period = (int64_t)(tick_ps * counts + 0.5);
+     *high = (int64_t)(tick_ps * duty + 0.5);
+@@ -165,14 +177,13 @@
+ static int64_t period_ps(TzLedcCh *c)
+ {
+     TzEsp32LedcState *s = c->s;
+-    uint32_t t = s->timer_conf[c->conf0 & 3];
+-    static const double clk[2] = {8e6, 80e6};   /* LEDC_CONF.APB_CLK_SEL: 0 RTC8M, 1 APB */
++    uint32_t t = s->timer_conf[timer_of(c)];
+     int res = t & 0x1f;
+     uint32_t div = (t >> 5) & 0x3ffff;
+     if ((t >> 23) & 1 || div == 0 || res == 0) {
+         return 0;
+     }
+-    double hz = ((t >> 25) & 1) ? clk[s->regs[R_CONF / 4] & 1] : 1e6;
++    double hz = clock_hz(c, t);
+     return (int64_t)(1e12 / hz * div / 256.0 * (double)(1u << res) + 0.5);
+ }
+ 
+@@ -196,14 +207,14 @@
+         return;
+     }
+     s->regs[(CH0 + n * 0x14 + 0x0c) / 4] &= ~DUTY_START;
+-    s->regs[R_INT_RAW / 4] |= 1u << (16 + n);
++    s->regs[R_INT_RAW / 4] |= 1u << (8 + n);
+     update_irq(s);
+ }
+ 
+ static uint64_t ledc_read(void *opaque, hwaddr addr, unsigned size)
+ {
+     TzEsp32LedcState *s = opaque;
+-    if (addr >= CH0 && addr < CH0 + 8 * 0x14 && (addr - CH0) % 0x14 == 0x10) {   /* CHn_DUTY_R */
++    if (addr < CH0 + NCH * 0x14 && (addr - CH0) % 0x14 == 0x10) {   /* CHn_DUTY_R */
+         return s->ch[(addr - CH0) / 0x14].duty & 0x1ffffff;
+     }
+     switch (addr) {
+@@ -224,15 +235,15 @@
+     if (addr >= sizeof(s->regs)) {
+         return;
+     }
+-    if (addr >= CH0 && addr < CH0 + 8 * 0x14) {
++    if (addr < CH0 + NCH * 0x14) {
+         int n = (addr - CH0) / 0x14, r = (addr - CH0) % 0x14;
+         TzLedcCh *c = &s->ch[n];
+         if (r == 0x00) {
+             s->regs[addr / 4] = value & ~CH_UPDATE;
+-            if (value & CH_UPDATE) {
++            if (HS(n) || (value & CH_UPDATE)) {
+                 uint32_t old = c->conf0;
+                 c->conf0 = value;
+-                if (!timer_pending(c->fader)) {
++                if (!HS(n) && !timer_pending(c->fader)) {
+                     c->duty = s->regs[(CH0 + n * 0x14 + 0x08) / 4];
+                 }
+                 apply(c, old);
+@@ -249,21 +260,21 @@
+                     c->fade_ps = now_ps();
+                     fade_next(c, value);
+                 } else {
+-                    s->regs[R_INT_RAW / 4] |= 1u << (16 + n);   /* DUTY_CHNG_END_LSCHn */
++                    s->regs[R_INT_RAW / 4] |= 1u << (8 + n);   /* DUTY_CHNG_END of the channel */
+                 }
+             }
+         } else if (r != 0x10) {
+             s->regs[addr / 4] = value;
+         }
+-    } else if (addr >= TMR0 && addr < TMR0 + 4 * 8) {
++    } else if (addr >= TMR0 && addr < TMR0 + NTIMER * 8) {
+         int t = (addr - TMR0) / 8;
+         if ((addr - TMR0) % 8 == 0) {
+             s->regs[addr / 4] = value & ~TIMER_UPDATE;
+             /* RST holds the counter at zero; it applies at once, like PAUSE in a running timer */
+-            if ((value & TIMER_UPDATE) || ((value ^ s->timer_conf[t]) & (3u << 23))) {
++            if (t < 4 || (value & TIMER_UPDATE) || ((value ^ s->timer_conf[t]) & (3u << 23))) {
+                 s->timer_conf[t] = value & ~TIMER_UPDATE;
+                 for (int i = 0; i < NCH; i++) {
+-                    if ((s->ch[i].conf0 & 3) == (uint32_t)t) {
++                    if (timer_of(&s->ch[i]) == t) {
+                         restart(&s->ch[i]);
+                     }
+                 }

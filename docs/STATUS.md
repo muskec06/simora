@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/02c](steps/phase-31/02c-arduino-libraries.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-27-phase-30-phase-end.md
+**Next step:** [phase-31/03](steps/phase-31/03-start-from-a-folder.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-31-interim.md
 
 ## Phases
 
@@ -50,7 +50,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
 | [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
 | [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
-| [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | pending |  |
+| [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | HASH |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
@@ -92,6 +92,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/02c — done (HASH)
+- docs/drivers.md has a third table: one Arduino sketch (spikes/own-arduino, boards and twins from its gen.py) on eight STM32 boards, the ESP32, S3, C3, C5, C6 and the
+  nRF52840: Wire, SPI, Serial1, analogRead, analogWrite, and Adafruit's BME280 and SSD1306 libraries as PlatformIO's registry has them. Not there, by name: GAPS in the check.
+- Mended: engines/Dwt.cs (the cycle counter), QEMU patch 0032 (the ESP32's high-speed LEDC group), Stm32I2c.cs (ADDR falls after SR1 and SR2 only), the nRF52840's PWM with four channels on one pin, the BME280's soft reset
+  (keeps the scenario's inputs), the I2C clock limit (edges counted), services on USART1 beside a console on LPUART1 (check.py `service_uart`).
+- Next step will use: spikes/own and spikes/own-arduino as folders a user brings. Run: `bash scripts/scenarios.sh own-arduino`
+- Open: Arduino's SPI and analogWrite on the nRF52840 need `pinMode` lines (data sheet; docs/limits.md); whether a chip works without them only a board can say.
+
 ### phase-31/02b — done (3ea9154)
 - docs/drivers.md has a second table: ESP-IDF 6.1.1's `i2c_master`, `spi_master`, `uart`, `esp_adc` and `ledc` on the ESP32, S3, C3 (QEMU), C5 and C6 (esp-emulator), waiting, by
   interrupt and by DMA. App spikes/own-idf/src/main.c, scenarios and twins from its gen.py; `python3 checks/vendor_drivers.py own-idf` makes that table alone.
@@ -105,11 +113,3 @@ States: pending · partial · done · skipped · deferred
 - Mended: engines/Stm32DmaAsk.cs (I2C and timers ask the DMA, CR3.DMAT kept, SPI FIFO packing, FRLVL), ADC sequences and continuous mode, the time of a refused I2C address,
   BTF after TXE, the F1's output register behind an input pin. Limits: docs/limits.md, "STM32 through ST's HAL".
 - Next step will use: the lines "`BUS HOW ok`" of hal.c and SETS in checks/vendor_drivers.py. Run: `bash scripts/scenarios.sh own-stm32`
-
-### phase-31/01c — done (6bfd407)
-- Runs unchanged: ESP-IDF on the C5 and C6, Arduino on the nRF52840 (spikes/own) and, over LPUART1, on the G071 and G474 (spikes/own-stm32), Zephyr on four chips
-  (spikes/own-zephyr); an Embassy app in Rust once on the F411. docs/limits.md lists what was not tried.
-- Found: an i.MX RT flash image was loaded wrong as soon as the scenario drove a pin (`name` overwritten), and its boot header was not read; the nRF52840's
-  LFCLK did not change from the RC to the crystal while it ran.
-- simora/elfsym.py `radio_note`: a firmware with Wi-Fi or Bluetooth on QEMU is told before the run and in the hint that `engine: esp-emu` runs it.
-- Actions runs 52161966161, 52161978534 and 52163965073 green: 190 pairs, 39 of them without Verino. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`

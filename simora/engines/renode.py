@@ -21,6 +21,7 @@ import time
 import zlib
 from pathlib import Path
 
+from ..check import service_uart
 from ..elfsym import symbols
 from ..runutil import free_port
 
@@ -36,6 +37,7 @@ NRF_COUNT = Path(__file__).with_name("NrfCount.cs")
 NRF_POWER = Path(__file__).with_name("NrfPower.cs")
 IMXRT_ADC_MODEL = Path(__file__).resolve().parent / "ImxrtAdc.cs"
 CLOCK_GATE = Path(__file__).resolve().parent / "ClockGate.cs"
+DWT = Path(__file__).resolve().parent / "Dwt.cs"
 CLOCK_TREE = Path(__file__).resolve().parent / "ClockTree.cs"
 FLASH_KEEP = Path(__file__).resolve().parent / "FlashKeep.cs"
 UART_PINS = Path(__file__).resolve().parent / "UartPins.cs"
@@ -367,6 +369,7 @@ class Renode:
             for inc in re.findall(r'^using "(platforms/[^"]+)"\s*$', text, re.M):   # Renode's own file, read here
                 text = text.replace(f'using "{inc}"', keep_exti((Path(exe).resolve().parent / inc).read_text()))
             text = uart_clock(platform_copy(text, name, board), board)
+            text = re.sub(r"(?m)^dwt: .*\n(?:[ \t]+\S.*\n)*", "", text)   # Renode's cycle counter keeps one frequency: Dwt.cs in its place
             if "Timers.STM32_Timer @" in text:   # Simora's timer here too: a duty of 0 takes the output down at once
                 self._include(STM32_TIMER)
                 text = timer_pins(text.replace("Timers.STM32_Timer @", "Timers.SimoraStm32Timer @"))
@@ -445,6 +448,10 @@ class Renode:
             if "SimoraStm32F1Afio" in text:
                 self.cmd("sysbus.afioRegs Watch")
                 self._watching.append("afioRegs Watch")
+        if not re.search(r'cpuType: "cortex-m0', text) and not re.search(r"(?m)^dwt: ", text):   # the M0 and M0+ have no cycle counter
+            self._include(DWT)
+            self.cmd('machine LoadPlatformDescriptionFromString "dwt: Miscellaneous.SimoraDwt @ sysbus 0xE0001000"')
+            self.cmd("sysbus.dwt Attach")
         if chip:
             self._include(CLOCK_TREE)
             self.cmd(f'machine LoadPlatformDescriptionFromString "clockTree: Miscellaneous.SimoraClockTree @ sysbus 0xDFF60000 {{ family: \\"{family}\\" }}"')
@@ -622,12 +629,10 @@ class Renode:
             self.cmd(self._can_attach)
         self._serials = []
         for n, link in (serials or {}).items():   # USARTn to a model (services/serial.py): Renode serves, it connects
-            # i.MX RT: LPUARTn; nRF52: uart0 and uart1 (STM32 counts from 1)
-            kind = "lpuart" if board["uart"].startswith("lpuart") else "uart" if board["uart"] in ("uart0", "uart1") else "usart"
-            if f"{kind}{n}" == board["uart"]:
-                raise EngineError(f"{kind}{n} is the console (board.uart): put the service on another UART")
-            self._serials.append((f"{kind}{n}", link))
-            self._serial_terminal(f"{kind}{n}", link)
+            if (unit := service_uart(board, n)) == board["uart"]:
+                raise EngineError(f"{unit} is the console (board.uart): put the service on another UART")
+            self._serials.append((unit, link))
+            self._serial_terminal(unit, link)
         self.now = 0.0
 
     def _load_chip_setup(self):
@@ -1063,6 +1068,8 @@ class Renode:
             return []
         found = dict(re.findall(r"chip setup: (\w+) lacks ([\w ]+)", text))
         found.update({u: "clock" for u in re.findall(r"Tried to write a locked peripheral: \w+\.(\w+)", text)})   # ClockGate.cs
+        found.update({u: f"output {pin}"   # NrfAnalog.cs
+                      for u, pin in re.findall(r"(\w+): Simora: PWM on (P\d\.\d+), which is not an output", text)})
         return list(found.items())
 
     def resets(self) -> int:

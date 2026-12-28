@@ -22,7 +22,19 @@ SETS = [("STM32: ST's HAL", "own-stm32", "hal_", "STM32Cube of the PlatformIO pl
           "SPI": ("W25Q32: identity, 32 bytes programmed, read back; `spi_device_polling_transmit`, queued without DMA, queued with DMA", "POLL IT DMA"),
           "UART": ("8 characters received and sent back; read with a time limit, and from the driver's event queue", "POLL IT"),
           "ADC": ("two pins, in millivolts through the calibration (the ESP32-S3 has none in its eFuse here: raw codes); one-shot, and continuous with DMA", "POLL DMA"),
-          "PWM": ("25 % set; faded to 70 % by the unit, whose interrupt calls back", "POLL IT")})]
+          "PWM": ("25 % set; faded to 70 % by the unit, whose interrupt calls back", "POLL IT")}),
+        ("Arduino: one sketch for all", "own-arduino", "", "the Arduino cores for STM32, ESP32 and nRF5 of PlatformIO, and two libraries of its registry as they are: "
+         "Adafruit BME280 2.3.0 and Adafruit SSD1306 2.5.18 (with Adafruit GFX and BusIO)", {"CORE": "the core's calls", "LIB": "library"},
+         {"I2C": ("`Wire`, 24LC256: 16 bytes to a page, asked until it has written, read back", "CORE"),
+          "SPI": ("`SPI`, W25Q32: identity, 16 bytes programmed, read back", "CORE"),
+          "UART": ("the second UART (`Serial1`): a Modbus RTU meter answers", "CORE"),
+          "ADC": ("`analogRead` of two pins; on the ESP32 family also `analogReadMilliVolts` (not on the ESP32-S3, whose eFuse has no calibration here)", "CORE"),
+          "PWM1": ("`analogWrite(64)`: 25 % at the core's frequency", "CORE"), "PWM2": ("`analogWrite(179)`: 70 %", "CORE"),
+          "BME280": ("the library reads 23.5 C, 40 % and 1000 hPa, as the scenario set them", "LIB"),
+          "SSD1306": ("the library draws a frame, a filled box and three letters; the dots are counted on the display", "LIB")})]
+# (spike, bus, chip): what stands in the table where a row cannot run, and why
+GAPS = {("own-arduino", "UART", "NRF52840"): ("none", "the nRF5 core has one UART, which is the console"),
+        ("own-arduino", "SSD1306", "H743"): ("not built", "Adafruit GFX 2.0.1 does not compile for the STM32H7: the core's `portClearRegister()` names `BRR`, a register this line has not")}
 
 
 def run(scenario: Path):
@@ -33,7 +45,7 @@ def run(scenario: Path):
 
 
 def chip(name: str) -> str:
-    return (re.search(r"_([a-z]\d{3})", name) or re.search(r"-(esp32\w*)", name))[1].upper()
+    return (re.search(r"_([a-z]\d{3})", name) or re.search(r"-(esp32\w*|nrf\d+)", name))[1].upper()
 
 
 def section(title, spike, kind, drivers, ways, buses):
@@ -47,11 +59,12 @@ def section(title, spike, kind, drivers, ways, buses):
     buses = {bus: what if isinstance(what, tuple) else (what, " ".join(ways)) for bus, what in buses.items()}
     for bus, (_, does) in buses.items():
         for how, name in ((h, n) for h, n in ways.items() if h in does.split()):
-            cells = [("yes" if re.search(rf"(?m)^{bus} {how} (ok|[\d ]+(raw, [-\d ]+mV)?)\r?$", got[f][1]) and got[f][0] == 0 else "**no**") for f in good]
+            row = re.compile(rf"(?m)^{bus} {how} (ok|[\d. ]+(raw, ([-\d ]+mV|E .*not burnt))?)\r?$")
+            cells = ["yes" if row.search(got[f][1]) and got[f][0] == 0 else GAPS.get((spike, bus, c), ["**no**"])[0] for f, c in zip(good, chips)]
             rows.append(f"| {bus} | {name} | " + " | ".join(cells) + " |")
     text = [f"## {title}", "", f"Drivers: {drivers}. Scenarios: spikes/{spike}/sim/scenario-{kind}*.yaml, each with a twin that fails.", "",
             "| Bus | How | " + " | ".join(chips) + " |", "| --- | --- |" + " --- |" * len(chips), *rows, "",
-            *(f"- {bus}: {what}." for bus, (what, _) in buses.items())]
+            *(f"- {bus}: {what}." for bus, (what, _) in buses.items()), *(f"- {c}, {bus}: {why}." for (at, bus, c), (_, why) in GAPS.items() if at == spike)]
     return "\n".join(text) + "\n", wrong
 
 

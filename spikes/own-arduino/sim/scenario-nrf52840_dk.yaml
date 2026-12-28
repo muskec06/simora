@@ -1,0 +1,27 @@
+# Phase 31/02c: Wire, SPI, Serial1, analogRead, analogWrite and two libraries in an Arduino sketch, without Verino. Build first: pio run -e nrf52840_dk
+board:
+  name: own-arduino-nrf52840-dk
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: bme280, model: bme280, bus: i2c1, address: 0x76, set: {temperature_c: 23.5, humidity_pct: 40, pressure_pa: 100000}}
+    - {name: oled, model: ssd1306, bus: i2c1, address: 0x3C}
+    - {name: flash, model: w25q32, bus: spi2, cs: P0.22}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 15s
+steps:
+  - analog: {P0.3: 1.0, P0.4: 2.0}
+  - expect: {uart: 'I2C CORE ok', within: 3s, new: false}
+  - expect: {uart: 'SPI CORE ok', within: 3s, new: false}
+  - expect: {uart: 'ADC CORE 1365 2730\b', within: 3s, new: false}
+  - expect: {uart: 'BME280 LIB 23\.5 40 1000\b', within: 3s, new: false}
+  - expect: {uart: 'SSD1306 LIB ok', within: 3s, new: false}
+  - expect: {display: {device: oled, powered: true, lit: {min: 128, max: 128}, region: [0, 0, 128, 1]}}   # the frame's top edge
+  - expect: {display: {device: oled, lit: {min: 240, max: 240}, region: [10, 20, 30, 8]}}
+  - expect: {display: {device: oled, lit: {min: 36, max: 36}, region: [60, 40, 18, 8]}}   # o, w and n have 12 dots each (glcdfont.c)
+  - expect: {uart: 'PWM1 CORE ok', within: 3s, new: false}
+  - expect: {pwm: {pin: P0.14, duty: [18.8, 31.4], hz: [62000, 63500]}, within: 300ms}
+  - expect: {uart: 'PWM2 CORE ok', within: 3s, new: false}
+  - expect: {pwm: {pin: P0.14, duty: [63.9, 76.5], hz: [62000, 63500]}, within: 300ms}

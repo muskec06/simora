@@ -12,3 +12,11 @@
 - Found: a second write hook on a Renode unit replaces the first (reset flags could not be cleared on strict boards); F1 timers had no default pins without AFIO.
 - The full run 52151955810 has all STM32 scenarios green; its notes found seven scenarios with a wrong clock (F446, F767), corrected. Next step will use: `Renode.stm32_clock()`.
 - Run: `bash scripts/scenarios.sh own-stm32`
+
+### phase-31/01c — done (6bfd407)
+- Runs unchanged: ESP-IDF on the C5 and C6, Arduino on the nRF52840 (spikes/own) and, over LPUART1, on the G071 and G474 (spikes/own-stm32), Zephyr on four chips
+  (spikes/own-zephyr); an Embassy app in Rust once on the F411. docs/limits.md lists what was not tried.
+- Found: an i.MX RT flash image was loaded wrong as soon as the scenario drove a pin (`name` overwritten), and its boot header was not read; the nRF52840's
+  LFCLK did not change from the RC to the crystal while it ran.
+- simora/elfsym.py `radio_note`: a firmware with Wi-Fi or Bluetooth on QEMU is told before the run and in the hint that `engine: esp-emu` runs it.
+- Actions runs 52161966161, 52161978534 and 52163965073 green: 190 pairs, 39 of them without Verino. Next step will use: spikes/own-zephyr, own-stm32 as projects a user brings. Run: `bash scripts/scenarios.sh own-zephyr`

@@ -80,8 +80,8 @@ class Bme280(RegisterDevice):
         self.regs[a:a + len(e1)] = e1
         if self.chip_id is not None:
             self.regs[self.reg_addr["id"]] = self.chip_id
-        self.adc = dict(REF_ADC)
-        self.inputs = {}
+        if not self.inputs:                      # a soft reset does not change the weather
+            self.adc = dict(REF_ADC)
         self._latch()
         self.conv_end, self.forced, self.measured = None, False, False
         self.shown = bytes([0x80, 0, 0, 0x80, 0, 0, 0x80, 0][:self.DATA_LEN])
@@ -179,8 +179,8 @@ class Bmp280(Bme280):
         self.regs[a:a + len(cal)] = cal
         if self.chip_id is not None:
             self.regs[self.reg_addr["id"]] = self.chip_id
-        self.adc = dict(REF_ADC)
-        self.inputs = {}
+        if not self.inputs:                      # a soft reset does not change the weather
+            self.adc = dict(REF_ADC)
         self._latch()
         self.conv_end, self.forced, self.measured = None, False, False
         self.shown = bytes([0x80, 0, 0, 0x80, 0, 0])

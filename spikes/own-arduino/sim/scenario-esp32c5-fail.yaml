@@ -1,0 +1,33 @@
+# Failing twin of scenario-esp32c5.yaml: the display answers at 0x3D, the library asks 0x3C, must fail at its row.
+board:
+  name: own-arduino-esp32c5
+  engine: esp-emu
+  machine: esp32c5
+  buses: {i2c0: {sda: GPIO4, scl: GPIO5}, spi2: {sck: GPIO6, mosi: GPIO7, miso: GPIO2}, uart1: {tx: GPIO9, rx: GPIO8}}
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c0, address: 0x50}
+    - {name: bme280, model: bme280, bus: i2c0, address: 0x76, set: {temperature_c: 23.5, humidity_pct: 40, pressure_pa: 100000}}
+    - {name: oled, model: ssd1306, bus: i2c0, address: 0x3D}
+    - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+services:
+  modbus:
+    uart: 1
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301, 500]}}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 15s
+steps:
+  - analog: {GPIO3: 1.0, GPIO1: 2.0}
+  - expect: {uart: 'I2C CORE ok', within: 3s, new: false}
+  - expect: {uart: 'SPI CORE ok', within: 3s, new: false}
+  - expect: {uart: 'UART CORE ok', within: 3s, new: false}
+  - expect: {uart: 'ADC CORE \d+ \d+ raw, (997|998|999|1000|1001|1002|1003) (1997|1998|1999|2000|2001|2002|2003) mV', within: 3s, new: false}
+  - expect: {uart: 'BME280 LIB 23\.5 40 1000\b', within: 3s, new: false}
+  - expect: {uart: 'SSD1306 LIB ok', within: 3s, new: false}
+  - expect: {display: {device: oled, powered: true, lit: {min: 128, max: 128}, region: [0, 0, 128, 1]}}   # the frame's top edge
+  - expect: {display: {device: oled, lit: {min: 240, max: 240}, region: [10, 20, 30, 8]}}
+  - expect: {display: {device: oled, lit: {min: 36, max: 36}, region: [60, 40, 18, 8]}}   # o, w and n have 12 dots each (glcdfont.c)
+  - expect: {uart: 'PWM1 CORE ok', within: 3s, new: false}
+  - expect: {pwm: {pin: GPIO0, duty: [24.1, 26.1], hz: [990, 1010]}, within: 300ms}
+  - expect: {uart: 'PWM2 CORE ok', within: 3s, new: false}
+  - expect: {pwm: {pin: GPIO0, duty: [69.2, 71.2], hz: [990, 1010]}, within: 300ms}

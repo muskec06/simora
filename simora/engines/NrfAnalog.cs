@@ -508,6 +508,10 @@ namespace Antmicro.Renode.Peripherals.Timers
                 this.Log(LogLevel.Error, "Simora: PWM on P{0}.{1:00}, which is not an output (DIR)", select >> 5 & 1, number);
                 return;
             }
+            for(var other = 0; other < c; other++)
+            {
+                if(pin[other] == port.Connections[number]) { return; }     // Arduino's core gives all four channels one pin: the first drives it
+            }
             pin[c] = port.Connections[number];
             idle[c] = pin[c].IsSet;
         }

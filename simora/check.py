@@ -94,6 +94,14 @@ def load_board(sc: dict, base: Path):
 ESP32_ADC_GPIOS = {32, 33, 34, 35, 36, 37, 38, 39, 0, 2, 4, 12, 13, 14, 15, 25, 26, 27}
 
 
+def service_uart(board: dict, n: int) -> str:
+    """The Renode unit that a service's `uart: n` means: i.MX RT LPUARTn, nRF52 uart0 and uart1, STM32 USARTn (also beside a console on its LPUART1)."""
+    console = board.get("uart") or ""
+    if "stm32" in str(board.get("platform", "")):
+        return f"usart{n}"
+    return ("lpuart" if console.startswith("lpuart") else "uart" if console in ("uart0", "uart1") else "usart") + str(n)
+
+
 def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, list]:
     """Returns (scenario, board, problems)."""
     from .pins import example, fits, parse
@@ -255,20 +263,20 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if "ble" in services and board.get("engine") not in ("qemu", "esp-emu"):
         problems.append("services.ble: needs an ESP32 board")
     mbus = services.get("modbus")
-    if mbus and board.get("engine") == "renode" and board.get("uart") in (f"usart{mbus['uart']}", f"lpuart{mbus['uart']}"):
-        problems.append(f"services.modbus.uart: usart{mbus['uart']} is the console (board.uart); use another USART")
+    if mbus and board.get("engine") == "renode" and board.get("uart") == service_uart(board, mbus["uart"]):
+        problems.append(f"services.modbus.uart: {board['uart']} is the console (board.uart); use another UART")
     if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
         problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
     gps = services.get("gps")
-    if gps and board.get("engine") == "renode" and board.get("uart") in (f"usart{gps['uart']}", f"lpuart{gps['uart']}"):
-        problems.append(f"services.gps.uart: usart{gps['uart']} is the console (board.uart); use another USART")
+    if gps and board.get("engine") == "renode" and board.get("uart") == service_uart(board, gps["uart"]):
+        problems.append(f"services.gps.uart: {board['uart']} is the console (board.uart); use another UART")
     if gps and mbus and gps["uart"] == mbus["uart"]:
         problems.append("services.gps.uart: the Modbus service already uses that UART")
     if gps and board.get("engine") == "qemu" and gps["uart"] == 1 and "ble" in services:
         problems.append("services.gps.uart: UART1 carries the BLE controller; use UART2")
     modem = services.get("modem")
-    if modem and board.get("engine") == "renode" and board.get("uart") in (f"usart{modem['uart']}", f"lpuart{modem['uart']}"):
-        problems.append(f"services.modem.uart: usart{modem['uart']} is the console (board.uart); use another USART")
+    if modem and board.get("engine") == "renode" and board.get("uart") == service_uart(board, modem["uart"]):
+        problems.append(f"services.modem.uart: {board['uart']} is the console (board.uart); use another UART")
     if modem and board.get("engine") == "qemu" and modem["uart"] == 1 and "ble" in services:
         problems.append("services.modem.uart: UART1 carries the BLE controller; use UART2")
     for other in ("gps", "modbus"):

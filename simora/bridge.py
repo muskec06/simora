@@ -94,11 +94,14 @@ class ModelServer:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def fast(self, hz: str) -> bool:
-        """A transfer at this clock rate (empty or 0: not known) reaches a part that does not take it. 10 %: the engines compute the
-        rate from the unit's registers without the edges' rise time. A part behind a multiplexer is not checked."""
+        """A transfer at this clock rate (empty or 0: not known) reaches a part that does not take it. The engines compute the rate from the
+        unit's registers, without the time of the edges; who works out the registers leaves that time to them, 640 + 20 ns at 100 kHz, 250 +
+        100 ns at 400 kHz and 60 + 100 ns at 1 MHz (I2C_Charac in twi.c of the STM32 Arduino core). So the limit is the rate without the edges
+        and 4 % (that core's choice at 80 MHz is 3.9 % over), or 10 % where that is more. A part behind a multiplexer is not checked."""
         rate, most = int(hz or 0), getattr(self.model, "i2c_max_hz", 0)
         self.top_hz = max(self.top_hz, rate)
-        if not (most and rate > most * 1.1 and self.model.strict):
+        edges = 660e-9 if most <= 100_000 else 350e-9 if most <= 400_000 else 160e-9 if most <= 1_000_000 else 0
+        if not (most and rate > max(1.1 * most, 1.04 / (1 / most - edges)) and self.model.strict):
             return False
         self.too_fast = rate
         return True

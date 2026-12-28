@@ -31,11 +31,18 @@ def ask():
         srv.close()
 
 
-@pytest.mark.parametrize("hz, ok", [("", True), (" 0", True), (" 100000", True), (" 109000", True), (" 111000", False), (" 400000", False)])
+@pytest.mark.parametrize("hz, ok", [("", True), (" 0", True), (" 100000", True), (" 111000", True), (" 112000", False), (" 400000", False)])
 def test_the_pcf8574_takes_100_khz(ask, hz, ok):
     srv, line = ask("pcf8574", 0x20)
     assert (line("S" + hz) != "NACK") == ok and (line("A" + hz) != "NACK") == ok
     assert srv.too_fast == (None if ok else int(hz))
+
+
+@pytest.mark.parametrize("hz, ok", [(400000, True), (481927, True), (500000, False)])
+def test_400_khz_counts_the_edges(ask, hz, ok):
+    """481927: what the STM32 Arduino core writes for 400 kHz on an 80 MHz L476; with edges of 350 ns that is 412 kHz."""
+    assert 1 / (1 / 481927 + 350e-9) == pytest.approx(412_000, rel=0.01)
+    assert (ask("ssd1306", 0x3C)[1](f"S {hz}") != "NACK") == ok
 
 
 def test_a_lenient_board_only_reports(ask):

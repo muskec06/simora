@@ -253,6 +253,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             machine.TryGetByName("sysbus.nvic", out IPeripheral nvic);
             Set(nvic, "Frequency", now.Core);
+            if(machine.TryGetByName("sysbus.dwt", out IPeripheral dwt))
+            {
+                dwt.GetType().GetMethod("Clock").Invoke(dwt, new object[] { now.Core });
+            }
             foreach(var unit in units.Split(' '))
             {
                 var t = unit.Split(':');
