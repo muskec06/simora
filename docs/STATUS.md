@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-32/03a](steps/phase-32/03a-arm64-and-windows.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-32/03b](steps/phase-32/03b-macos.md) and the gate
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-33-phase-end.md
 
 ## Phases
@@ -49,7 +49,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [32/01-engines-without-a-compiler](steps/phase-32/01-engines-without-a-compiler.md) | done | 2c2502d, 9360302 |
 | [32/02-one-command](steps/phase-32/02-one-command.md) | done | f234ae9, 156aa48 |
-| [32/03a-arm64-and-windows](steps/phase-32/03a-arm64-and-windows.md) | partial | |
+| [32/03a-arm64-and-windows](steps/phase-32/03a-arm64-and-windows.md) | done | c95dc74 |
 | [32/03b-macos](steps/phase-32/03b-macos.md) | partial | |
 | [32/04-gate](steps/phase-32/04-gate.md) | partial | 2648500 |
 
@@ -105,8 +105,8 @@ States: pending · partial · done · skipped · deferred
 - Open: no MPU-6500/9250 (mpu6050 answers with its own WHO_AM_I); `simora init` does not say that a firmware aborts after its first line.
 - Left: full Actions run, phase report, history, the next phase.
 
-### phase-32/03a, 03b — partial (b58b6d8, c95dc74, 9a6da4b)
-- arm64 Linux: pack, containers and the three commands are green (qemu-pack.yml, matrix). WSL2 on Actions' Windows: the three commands too; the page did not open from Windows, because
+### phase-32/03a — done (c95dc74), 03b — partial (9a6da4b)
+- arm64 Linux: pack, containers and the three commands are green (qemu-pack.yml, matrix). WSL2 on Actions' Windows: the three commands, and the page opens from Windows (run 52333670998); at first it did not, because
   `<environment>/bin/simora` did not find the PlatformIO beside it (install.py `platformio()`).
 - Mac: Renode's own .dmg runs a BlackPill project and its twin unchanged; install.py `unpack_dmg`, scripts/qemu-pack.sh packs with Homebrew's libraries inside. Run: other-computers.yml
-- Left: the page from Windows' side seen open; QEMU on the Mac (the job often waits long for a free one).
+- Left: QEMU on the Mac (the job often waits long for a free one).
