@@ -8,6 +8,7 @@
 # QEMU is GPL-2.0; the patches are GPL-2.0-or-later and stay with QEMU (Simora talks to it over sockets, T-003).
 # The extra C flag: the bundled libfdt builds with -Werror and newer glibc headers make it warn (Ubuntu runners, 2026-12).
 set -e
+quiet=--extra-cflags=-Wno-error=discarded-qualifiers; [ "$(uname -s)" = Darwin ] && quiet=--extra-cflags=   # a name that only GCC knows
 TAG=esp-develop-9.2.2-20260417
 DIR=${1:-$HOME/.cache/simora}
 PATCHES="$(cd "$(dirname "$0")" && pwd)/qemu-patches"
@@ -21,7 +22,7 @@ done
 mkdir -p build
 cd build
 [ -f build.ninja ] || ../configure --target-list=xtensa-softmmu --enable-gcrypt --enable-slirp --disable-docs \
-  --disable-werror --extra-cflags=-Wno-error=discarded-qualifiers --disable-user --disable-capstone --disable-vnc --disable-sdl --disable-gtk --disable-opengl \
+  --disable-werror "$quiet" --disable-user --disable-capstone --disable-vnc --disable-sdl --disable-gtk --disable-opengl \
   --disable-tools
 ninja qemu-system-xtensa
 echo "QEMU_XTENSA=$(pwd)/qemu-system-xtensa"
@@ -31,7 +32,7 @@ if [ "${SIMORA_RISCV:-1}" = 1 ]; then
   mkdir -p build-riscv
   cd build-riscv
   [ -f build.ninja ] || ../configure --target-list=riscv32-softmmu --enable-gcrypt --enable-slirp --disable-docs \
-    --disable-werror --extra-cflags=-Wno-error=discarded-qualifiers --disable-user --disable-capstone --disable-vnc --disable-sdl --disable-gtk --disable-opengl \
+    --disable-werror "$quiet" --disable-user --disable-capstone --disable-vnc --disable-sdl --disable-gtk --disable-opengl \
     --disable-tools
   ninja qemu-system-riscv32
   echo "QEMU_RISCV32=$(pwd)/qemu-system-riscv32"
