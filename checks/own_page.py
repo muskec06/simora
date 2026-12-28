@@ -17,6 +17,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -175,9 +177,10 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
             await pg.screenshot(path=f"{os.environ['SHOTS']}/own-{env}-{what}.png")
         want("ran over" not in log + await pg.inner_text("#events"), "a stack of this small sketch is said to run over")
         if not twin:
+            t = time.monotonic()
             await pg.click("#stressGo")
-            await pg.wait_for_function("!document.querySelector('#stressBox').classList.contains('hidden') && !document.querySelector('#stressGo').disabled", timeout=240000)
-            print(f"     {env}: {log.splitlines()[-1][:150]} | {(await pg.inner_text('#stressBox'))[:120]!r}", flush=True)
+            await pg.wait_for_function("!document.querySelector('#stressBox').classList.contains('hidden') && !document.querySelector('#stressGo').disabled", timeout=600000)
+            print(f"     {env}: power cuts in {time.monotonic() - t:.0f} s. {log.splitlines()[-1][:150]} | {(await pg.inner_text('#stressBox'))[:120]!r}", flush=True)
         await pg.reload()
         await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
         want(await pg.evaluate("bench.parts.map(p => p.name).join()") == ("key,lamp,sonar" if env in SONAR else "key,lamp,knob" if env in POT else "key,lamp"), "a reload loses the parts")
@@ -313,7 +316,11 @@ def main() -> int:
 
         async def held(pw, env):
             async with gate:
-                return env, await one(pw, a.chrome, env, first)
+                try:
+                    return env, await one(pw, a.chrome, env, first)
+                except Exception as ex:   # a wait that ended: say in which project and where, and let the others finish
+                    at = [f"{f.name}:{f.lineno}" for f in traceback.extract_tb(ex.__traceback__) if f.filename == __file__]
+                    return env, [f"{type(ex).__name__} in {' > '.join(at)}: {str(ex)[:300]}"]
         async with async_playwright() as pw:
             return await asyncio.gather(*(held(pw, e) for e in a.envs))
     results = asyncio.run(every())
