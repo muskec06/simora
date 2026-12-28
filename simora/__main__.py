@@ -49,7 +49,8 @@ def main(argv=None) -> int:
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
-    m = sub.add_parser("models", help="list the device models and their fidelity")
+    m = sub.add_parser("models", help="list the device models and their fidelity; with a name: how it is written in a scenario")
+    m.add_argument("name", nargs="?", help="one model, e.g. bme280")
     m.add_argument("--json", action="store_true")
     m.add_argument("--markdown", action="store_true", help="the table in docs/models.md")
     lv = sub.add_parser("live", help="run a session file in real time and record its state events (session.jsonl)")
@@ -183,7 +184,14 @@ def main(argv=None) -> int:
         from .mcp import main as mcp_main
         return mcp_main(a.work)
     if a.cmd == "models":
-        from .model import catalog, catalog_markdown
+        from .model import catalog, catalog_markdown, describe
+        if a.name:
+            try:
+                print(describe(a.name))
+            except KeyError as e:
+                print(f"error: {e.args[0]}", file=sys.stderr)
+                return 2
+            return 0
         cat = catalog()
         print(json.dumps(cat, indent=1) if a.json else catalog_markdown(cat))
         return 0
