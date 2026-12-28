@@ -40,7 +40,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 30 | Code that never ran | done |
 | 31 | Bring your own project | done |
 | 33 | Nuvoton NuMicro, PlatformIO | done |
-| 32 | Installation in one command | done but for the last job of run 52336536084 |
+| 32 | Installation in one command | done |
 | 34 | What the newcomers missed | planned; the owner may put Nuvoton M480 first |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
@@ -103,7 +103,7 @@ States: pending · partial · done · skipped · deferred
   BME280 on a BlackPill (75, 81), ESP-IDF i2c_basic on a C3 (94, 96): 3 of 3. PlatformIO's compilers were there already.
 - Mended: `simora docs <page>` (the wheel had no pages), PlatformIO in the first block, a library's default address, a part without a model (check.py, model.py `no_model`), `next: simora run`.
 - Open: no MPU-6500/9250 (mpu6050 answers with its own WHO_AM_I); `simora init` does not say that a firmware aborts after its first line.
-- Full Actions run 52336536084: 30 of 31 jobs green, the last one still going; 990 scenario pairs, none failed. Report: docs/reports/2026-12-28-phase-32-phase-end.md
+- Full Actions run 52336536084: 31 of 31 jobs green, 990 scenario pairs, none failed. Report: docs/reports/2026-12-28-phase-32-phase-end.md
 
 ### phase-32/03a — done (c95dc74), 03b — done (2b223e0)
 - arm64 Linux: pack, containers and the three commands are green (qemu-pack.yml, matrix). WSL2 on Actions' Windows: the three commands, and the page opens from Windows (run 52333670998); at first it did not, because

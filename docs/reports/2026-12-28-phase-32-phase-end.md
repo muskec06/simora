@@ -17,7 +17,7 @@ in WSL2 on Windows and on a Mac with an Apple chip. Three newcomers with only th
 | Metric | Value | Previous |
 | --- | --- | --- |
 | Scenario pairs on Actions (run 52336536084) | 990, none failed | 990, none failed |
-| Jobs of that run | 30 of 31 green, the last one still going | 30 of 31 |
+| Jobs of that run | 31 of 31 green | 30 of 31 |
 | Unit tests | 1262 passed, 6 skipped | 1258 passed, 6 skipped |
 | Systems with the three commands, two projects and twins | 10 (4 Linux on x86-64, 4 on arm64, WSL2, macOS 15) | 4 (one project) |
 | Download, without PlatformIO | about 75 MB; `simora setup` 1 to 5 s on Actions | same |
