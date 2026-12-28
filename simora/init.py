@@ -374,12 +374,21 @@ def board_keys(p: dict) -> tuple:
     return b, notes
 
 
-def set_up(pins: dict, buses: dict) -> str:
+def set_up(pins: dict, buses: dict, found: dict) -> str:
     """The comment on what the firmware has set up (pinscan.py), with a part for its first I2C bus."""
     if not pins:
         return ""
     text = textwrap.fill("Pins that the firmware set up: " + "; ".join(f"{k} {v}" for k, v in pins.items()), 130, initial_indent="# ", subsequent_indent="#   ")
-    return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]   with your part, and the address that your firmware uses\n" for k in list(buses)[:1])
+    return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]   with your part, and the address that your firmware uses\n" for k in list(buses)[:1]) + _hand_hint(pins, found)
+
+
+def _hand_hint(pins: dict, found: dict) -> str:
+    """No unit of a bus is set up, but pins as software SPI needs them: at least a clock and a select out, one in."""
+    out, back = [k for k, v in pins.items() if v.startswith("output")], [k for k, v in pins.items() if v.startswith("input")]
+    if found or len(out) < 2 or not back:
+        return ""
+    return ("# No I2C or SPI unit is set up. If the firmware drives an SPI part by hand (software SPI), under board, with your part and pins:\n"
+            f"#   parts: [{{name: oven, model: max31855, bus: spi, cs: {out[0]}, pins: {{sck: {out[1]}, miso: {back[0]}}}}}]\n")
 
 
 def init(path: Path, env: str | None = None, board: str | None = None, say=print) -> int:
@@ -410,7 +419,7 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     within = max(1, int(got["at_s"] * 2 + 0.999))
     elf = os.path.relpath(p["elf"], sim).replace(os.sep, "/")
     elf = quoted(elf) if re.search(r"[^\w./-]", elf) else elf
-    lines = "".join(f"# {n}.\n" for n in notes) + set_up(pins, buses)
+    lines = "".join(f"# {n}.\n" for n in notes) + set_up(pins, buses, (scan.found or {}).get("buses", {}))
     if b["engine"] == "esp-emu" and buses:   # it wires parts by the pads of their bus
         b["buses"] = "{" + ", ".join(f"{k}: {{sda: {v['sda']}, scl: {v['scl']}}}" for k, v in buses.items()) + "}"
     if pins:

@@ -315,7 +315,9 @@ class Sx1262(RegisterDevice):
             self.command(op, bytes(self.frame[1:]))
             return before
         elif n == 0 and op not in WRITES:
+            before = self.status()                  # it cannot know the opcode while it answers its first byte
             self.cmd_status = FAULTY
+            return before
         return self.status()
 
     def spi_deselect(self):

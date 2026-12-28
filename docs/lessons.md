@@ -1094,3 +1094,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   environment of the first (espidf.py, ensure_python_venv_available). A check that builds in parallel does the first build alone.
 - STM32duino 2.x `pulseIn()` answers 0 on pins 8 to 15 of a port: it keeps the pin's mask in a uint8_t (cores/arduino/wiring_pulse.cpp). The same sketch read an HC-SR04
   on PA4 and PA5, and a loop of digitalRead() on PB15; look there before the sensor's model.
+
+## SPI by hand (2026-12-28, phase-31/05b)
+- A part's answer is due before the firmware's byte is in, so the engine asks for it at the byte's start: a copy of the model answers a byte of zeros (0.03 to 0.15 ms). Only a part that
+  answers within the byte that names the channel (MCP3008, XPT2046) is asked again after each bit. `tests/test_wires.py` holds every model to it; it found the SX1262 answering its first
+  byte with what that byte says.
+- By hand a wrong clock mode can work: a firmware that reads MISO after the sampling edge gets the bit that the edge brought (MAX31865 in mode 0). A unit samples at the edge. The check
+  firmware reads before it.
+- A select counts once the firmware has driven it high: a pin that becomes an output with a 0 in its latch would select its part before the first `digitalWrite`.

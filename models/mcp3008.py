@@ -23,6 +23,8 @@ class Mcp3008(RegisterDevice):
     DEFAULTS = {"ch0_v": 0.0, "ch1_v": 0.0, "ch2_v": 0.0, "ch3_v": 0.0, "ch4_v": 0.0,
                 "ch5_v": 0.0, "ch6_v": 0.0, "ch7_v": 0.0, "vref_v": 3.3}
 
+    SPI_ANSWERS_WITHIN = True
+
     def on_reset(self):
         self.conversions = 0
         self.spi_select()

@@ -216,8 +216,9 @@ class LiveChanges:
             if pin in self._tm_pin and prev != level:
                 name, role = self._tm_pin[pin]
                 self._tm1637[name].edge(at, role, level)
+        by_hand = {pin for srv in getattr(r, "spi_buses", {}).values() for pin in (srv.wires or {}).values()}   # its clock looks like an LED strip's data
         for pin, edges in by_pin.items():   # stepper pins too: the page traces them (a STEP train reads as PWM)
-            if len(edges) > EDGES_AS_PWM and is_ws2812(edges):
+            if len(edges) > EDGES_AS_PWM and pin not in by_hand and is_ws2812(edges):
                 frame = ws2812_frame(edges)
                 leds = r._ws2812_leds(frame) if frame else None
                 if leds and self._leds.get(pin) != leds:

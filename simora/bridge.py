@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Serves a device model to an engine's socket peripheral (protocol in engines/SocketI2C.cs) and keeps
 a trace of bus transactions in Verino's replay-script syntax, each tagged with virtual time."""
+import copy
 import socket
 import socketserver
 import threading
@@ -141,6 +142,20 @@ class SpiPart:
         pass   # the bus server owns the socket
 
 
+def wire_edges(model) -> str:
+    """How a part on wires that the firmware drives by hand hears its clock: one letter for a clock that is low when the
+    part is selected, one for a clock that is high. r: it samples when the clock rises and changes its output when it
+    falls; f: the other way round; F: every fall moves on to the next bit (a part of mode 0 whose clock idles high
+    loses its first bit, as on a board). "-": not a chip select but a display's D/C pin."""
+    out = ""
+    for cpol in (0, 1):
+        own = [m for m in model.SPI_MODES if m >> 1 == cpol]
+        mode = (own or list(model.SPI_MODES))[0]
+        rise = (mode >> 1) == (mode & 1)
+        out += "F" if not own and mode == 0 else "r" if rise else "f"
+    return out
+
+
 class SpiBusServer:
     """Serves the devices of one SPI bus to an engine's socket peripheral, routed by chip-select pin.
 
@@ -150,6 +165,12 @@ class SpiBusServer:
       "X <hex bytes>"    -> "<hex>"  bytes clocked out on MOSI; the answer has as many bytes from MISO
       "M <0-3> [<Hz>]"   no answer   the clock mode (CPOL << 1 | CPHA) and rate of the bytes from here on (0: not known)
       "RESET"            -> "OK"
+    Wires that the firmware drives by hand (software SPI; the engine counts the clock edges, QEMU patch 0033 and
+    PinParts.cs WireEdge):
+      "WIRES"            -> "<sck> <mosi> <miso> <pin>:<edges> ..."  the pins (-1: not wired) and wire_edges() of each select
+      "P <n> <bits>"     -> "<hex> <0|1>"  the byte the parts will answer, when n bits of the firmware's byte are known;
+                                         1: it hangs on bits that are still to come, so ask again after each
+      "W <hex> <hex>"    -> as P 0 0   a whole byte came in and this one was answered; then the next answer
     Chip-select lines carry no answer: the engine sends them in order with the bytes, so the next X
     already sees the new selection, at no extra round trip. With nothing selected MISO reads FFh.
 
@@ -157,6 +178,9 @@ class SpiBusServer:
     report a pin's output latch (0 after reset) before the firmware made it an output, which would select
     every part on the bus at once (seen on Renode's STM32: the ADC answered during the flash's ID read).
     """
+
+    wires = None    # {"sck": pin, "mosi": pin, "miso": pin} of a bus that the firmware drives by hand (runstart.py)
+    wiring = ""     # the same for the engine that asks "WIRES"
 
     def __init__(self, parts: list, clock):
         self.clock = clock
@@ -202,6 +226,15 @@ class SpiBusServer:
                             if outer.model.i2c_read_nack():
                                 answer = "NACK"
                                 outer.log(f"N {outer.address:02X} (read refused)")
+                        elif cmd == "P":
+                            n, _, bits = rest.partition(" ")
+                            answer = outer.ahead(int(n), int(bits or 0))
+                        elif cmd == "W":
+                            got, _, told = rest.partition(" ")
+                            outer.exchange(bytes.fromhex(got), bytes.fromhex(told))
+                            answer = outer.ahead()
+                        elif cmd == "WIRES":
+                            answer = outer.wiring
                         elif cmd == "RESET":
                             for pin, p in outer.by_cs.items():   # the chip restarted: its selects float up, the parts go on
                                 if p.selected:
@@ -243,7 +276,19 @@ class SpiBusServer:
         if p.mosi:
             p.trace.append((self.clock(), "T " + p.mosi.hex(" ").upper() + " > " + p.miso.hex(" ").upper()))
 
-    def exchange(self, data: bytes) -> bytes:
+    def ahead(self, n: int = 0, bits: int = 0) -> str:
+        """The answer to the byte that begins, asked from a copy of each selected part: on wires the first bit is due before
+        the firmware's byte is in. n bits of that byte are known. A part drives a bit before it samples the one of the same
+        clock, so bits that are not in yet cannot change it (tests/test_wires.py holds every model to that)."""
+        r, late = 0xFF, 0
+        for p in self.by_cs.values():
+            if p.selected:
+                r &= copy.deepcopy(p.model).spi_exchange(bits << 8 - n & 0xFF) & 0xFF
+                late |= p.model.SPI_ANSWERS_WITHIN
+        return f"{r:02X} {int(late)}"
+
+    def exchange(self, data: bytes, told: bytes = b"") -> bytes:
+        """told: what the parts have already answered, on wires; the trace shows that."""
         sel = [p for p in self.by_cs.values() if p.selected]
         out = bytearray()
         for b in data:
@@ -263,7 +308,7 @@ class SpiBusServer:
                 r &= said
                 p.mosi.append(seen)
             for p in sel:
-                p.miso.append(r)
+                p.miso.append(told[len(out)] if told else r)
             out.append(r)
         return bytes(out)
 

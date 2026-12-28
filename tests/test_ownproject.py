@@ -134,7 +134,7 @@ def test_each_connection_of_a_part_has_a_pin_of_its_own():
     assert parts["far"]["pins"] == {"trig": "GPIO0", "echo": "GPIO1"} and parts["damp"]["pin"] == "GPIO18"
     assert next(g for g in w["gpio"] if g["name"] == "fan")["pins"] == {"pwm": "GPIO19", "tach": "GPIO8"}
     assert {x["pin"] for x in w["gpio"] if x["type"].startswith("_spi")} == {"GPIO6", "GPIO7", "GPIO2"}
-    assert "SPI bus" in resolve_parts("esp32c3", [dict(lcd, pins={"cs": "GPIO10", "dc": "GPIO3"})], own={})["open"][0]   # twin: a firmware without one
+    assert "no SPI unit" in resolve_parts("esp32c3", [dict(lcd, pins={"cs": "GPIO10", "dc": "GPIO3"})], own={})["open"][0]   # twin: a firmware without one
 
 
 def test_the_network_that_the_firmware_looks_for():
@@ -146,3 +146,20 @@ def test_the_network_that_the_firmware_looks_for():
     for bad in ({"ssid": "x" * 33}, {"ssid": "home", "password": "short"}, {"port": 70000}, {"port": "80; rm"}):
         with pytest.raises(Stop):
             ownproject.OwnProject._network({}, bad)
+
+
+def test_software_spi_asks_for_its_wires(tmp_path):
+    from simora.check import check
+    tc = {"name": "tc", "model": "max31855", "module": "generic_max31855"}
+    w = resolve_parts("esp32c3", [tc], own={})   # the firmware set up no SPI unit
+    assert w["connections"]["tc"] == ["cs", "sck", "mosi", "miso"] and any("drives the wires itself" in o for o in w["open"])
+    pins = {"cs": "GPIO4", "sck": "GPIO5", "miso": "GPIO3"}
+    two = [dict(tc, pins=pins), dict(tc, name="cold", pins=dict(pins, cs="GPIO6"))]   # two on the same wires
+    w = resolve_parts("esp32c3", two, own={})
+    assert "open" not in w and [(q["bus"], q["cs"], q["pins"]) for q in w["bus"]] == [("spi", c, {"sck": "GPIO5", "miso": "GPIO3"}) for c in ("GPIO4", "GPIO6")]
+    spec = session_spec("esp32c3", w["bus"], "x.elf", w["gpio"], files={})
+    (tmp_path / "x.elf").write_bytes(b"")
+    (tmp_path / "s.yaml").write_text(json.dumps({**{k: v for k, v in spec.items() if k != "live"}, "steps": [{"expect": {"uart": "x"}}]}))
+    assert not check(tmp_path / "s.yaml")[2]
+    assert "pins" not in resolve_parts("esp32c3", [dict(tc, pins=pins)], own=BUSES)["bus"][0]   # with a unit its own pins count
+    assert any("too fast" in o for o in resolve_parts("esp32c6", [dict(tc, pins=pins)], own={})["open"])

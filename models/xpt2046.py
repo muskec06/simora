@@ -32,6 +32,8 @@ class Xpt2046(RegisterDevice):
     DEFAULTS = {"pen": "", "contact_ohm": 500.0, "noise": 3.0}
     pd = 0                      # PD1 PD0 of the last control byte; power-up: PENIRQ enabled
 
+    SPI_ANSWERS_WITHIN = True
+
     def on_reset(self):
         self.random = random.Random(1)      # the same run gives the same noise
         self.pd = 0

@@ -57,3 +57,11 @@
   server refuses pages of other sites (app.py `_page`); ESP-IDF refuses a folder with a space (the 31/03 check, which now installs toolchains one at a time and shows the error line of a build).
 - Next step will use: `OwnProject.spec(p, spec, work)`, `chip_pins(board)`, the filters `own` in bench.js. Run: `python3 checks/own_page.py bluepill`
 - Open: a chip without a board on the page is refused; a live nRF52840 Arduino project runs far slower than real time (its `delay()`); the battery panel is not in the page check.
+
+### phase-31/04b — done (ccb0d7e)
+- simora/pinscan.py (`Scan(board)`: `before`, `finish`, `found`): the pins and buses that an unchanged firmware set up, from the chip's registers (`engine.registers(at, words)` on
+  QEMU, Renode and, by its debugger port, esp-emulator). `init.listen(p, board, work, scan)`; `OwnProject.ask`, `i2c`, `found`; `resolve_parts(..., own={bus: (SDA, SCL)})`.
+- The page offers those pins first and hangs an I2C module on the firmware's own bus; `simora init` writes the pins into its scenario as a comment.
+- Checked: 14 boards against the cores' own pins; Adafruit's BME280 library on the page, with twins, on the ESP32-S3, C6, STM32L476 and nRF52840.
+- Next step will use: `found["buses"]["spi2"]` (sck, mosi, miso, cs), `ownUnit` and `pinOptions` in bench.js. Run: `python3 checks/pin_scan.py`
+- Open: checks/pin_scan.py is not on Actions; i.MX RT: I2C pads only; a pin like after a reset is not told (docs/limits.md).

@@ -23,6 +23,7 @@ import time
 import zlib
 from pathlib import Path
 
+from ..bridge import wire_edges
 from ..check import service_uart
 from ..elfsym import symbols
 from ..runutil import free_port
@@ -338,6 +339,9 @@ class Renode:
             if p["bus"] == "pin":
                 for name in ([p["pin"]] if p.get("pin") else list(p["pins"].values())):   # trig/echo, sck/dout
                     self.pin_index.setdefault(name, len(self.pin_index))
+        for srv in [s for s in (spi or {}).values() if s.wires]:   # SPI that the firmware drives by hand
+            for name in [*srv.wires.values(), *srv.by_cs, *srv.by_dc]:
+                self.pin_index.setdefault(name, len(self.pin_index))
         for g in board.get("gpio_parts", []):   # a TM1637's lines: PinParts.cs answers its ACK
             if g.get("type") in ("tm1637", "shift165", "keypad"):   # a 74HC165's and a keypad's too
                 for role in g["pins"]:
@@ -513,6 +517,11 @@ class Renode:
             for name, i in self.pin_index.items():   # releasing a line = switching to input, or open drain
                 port, n = parse(name, "renode")
                 self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
+        for srv in [s for s in (spi or {}).values() if s.wires]:
+            w = " ".join(str(self.pin_index[srv.wires[k]]) if k in srv.wires else "-1" for k in ("sck", "mosi", "miso"))
+            cs = " ".join([*(f"{self.pin_index[c]}:{wire_edges(p.model)}:{c}" for c, p in srv.by_cs.items()),
+                           *(f"{self.pin_index[d]}:--:{d}" for d in srv.by_dc)])
+            self.cmd(f'sysbus.tzpins ArmWires {srv.port} {w} "{cs}"')
         lines_of_tm = {p for g in board.get("gpio_parts", []) if g.get("type") == "tm1637" for p in g["pins"].values()}
         if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
             repl = f'tzgpio: Miscellaneous.SimoraGpioWatch @ none\n    path: "{self._gpio_path}"\n'
@@ -540,7 +549,7 @@ class Renode:
             if text and not board.get("lenient"):
                 self._load_chip_setup()
                 self.cmd(f'{bridge} Needs "{bus}" "{text}"')
-        for bus, srv in (spi or {}).items():   # one peripheral per bus; chip selects wired from the ports
+        for bus, srv in [(b, s) for b, s in (spi or {}).items() if not s.wires]:   # one peripheral per bus; chip selects wired from the ports
             names = list(srv.by_cs) + [d for d in srv.by_dc if d not in srv.by_cs]   # D/C pins of displays too
             at = f"{bus} 0" if bus.startswith("lpspi") else bus   # LPSPI registers children by address (chip select number)
             repl = f'tz{bus}: SPI.SimoraSocketSPI @ {at}\n    port: {srv.port}\n    pins: "{" ".join(names)}"\n'

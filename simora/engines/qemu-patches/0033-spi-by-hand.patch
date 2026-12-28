@@ -1,0 +1,191 @@
+Simora: SPI on pins that the firmware drives by hand (GPL-2.0-or-later).
+
+The GPIO model counts the clock edges on the pins that the runner names (chardev simora-wires<n>, simora/bridge.py SpiBusServer "WIRES"), asks the
+model process for each byte before its first bit is due and hands over each whole byte that came in. What "software SPI" libraries do was not heard.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -693,6 +693,154 @@
+ 
+ static void amux_update(Esp32GpioState *s);
+ 
++/*
++ * Simora: SPI on pins that the firmware drives by hand. The runner names the pins over the chardev simora-wires<n> ("WIRES"); each
++ * select has two letters, for a clock that is low or high when the part is selected: r samples on the rising edge and answers on
++ * the falling one, f the other way round, F moves on at each falling edge, - is a display's D/C pin. The model process is asked for a byte before
++ * its first bit is due ("P") and told each whole byte ("W"); simora/bridge.py, SpiBusServer. A select counts once the firmware has
++ * driven it high. The answer is on MISO at the edge itself, without the part's output delay.
++ */
++#define NWIRES 4
++static struct {
++    CharBackend fe;
++    bool on;
++    int sck, mosi, miso, ncs, sel;
++    struct { int pin, last; char edge[2]; bool seen; } cs[12];
++    int clk, bits, late, want;      /* want: the level MISO gets, -1 none */
++    char edge;
++    unsigned in, ans;
++} tz_wires[NWIRES];
++
++static void wires_ask(int k, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
++static void wires_ask(int k, const char *fmt, ...)
++{
++    char line[96], got[200];
++    int n, len = 0;
++    va_list ap;
++    va_start(ap, fmt);
++    n = vsnprintf(line, sizeof(line), fmt, ap);
++    va_end(ap);
++    n += snprintf(line + n, sizeof(line) - n, " @%" PRId64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    qemu_chr_fe_write_all(&tz_wires[k].fe, (const uint8_t *)line, n);
++    if (line[0] == 'C') {
++        return;                     /* a select has no answer */
++    }
++    while (len < (int)sizeof(got) - 1 && qemu_chr_fe_read_all(&tz_wires[k].fe, (uint8_t *)got + len, 1) == 1 && got[len] != '\n') {
++        len++;
++    }
++    got[len] = 0;
++    if (line[0] == 'P' || line[0] == 'W') {
++        if (sscanf(got, "%x %d", &tz_wires[k].ans, &tz_wires[k].late) != 2) {
++            tz_wires[k].ans = 0xff;
++            tz_wires[k].late = 0;
++        }
++    }
++}
++
++static void wires_update(Esp32GpioState *s, int k)
++{
++    __typeof__(tz_wires[0]) *w = &tz_wires[k];
++    int sel = -1, clk = level_of(s, w->sck);
++    w->want = -1;
++    for (int i = 0; i < w->ncs; i++) {
++        bool driven = (s->enable >> w->cs[i].pin) & 1, dc = w->cs[i].edge[0] == '-';
++        int lv = driven ? level_of(s, w->cs[i].pin) : 1;
++        w->cs[i].seen |= dc || (driven && lv);
++        if (w->cs[i].seen && lv != w->cs[i].last) {
++            w->cs[i].last = lv;
++            wires_ask(k, "C GPIO%d %d", w->cs[i].pin, lv);
++        }
++        if (w->cs[i].seen && !dc && !w->cs[i].last && sel < 0) {
++            sel = i;
++        }
++    }
++    if (sel != w->sel) {
++        w->sel = sel;
++        w->bits = 0;
++        w->in = 0;
++        w->clk = clk;
++        w->want = 1;                /* nobody drives MISO: high */
++        if (sel >= 0) {
++            w->edge = w->cs[sel].edge[clk];
++            wires_ask(k, "P 0 0");
++            if (w->edge != 'f') {
++                w->want = (w->ans >> 7) & 1;
++            }
++        }
++        return;
++    }
++    if (sel < 0 || clk == w->clk) {
++        return;
++    }
++    w->clk = clk;
++    bool sample = w->edge == 'r' ? clk : !clk;
++    if (sample) {
++        w->in = (w->in << 1) | (w->mosi >= 0 ? level_of(s, w->mosi) : 0);
++        w->bits++;
++        if (w->bits == 8) {
++            w->bits = 0;
++            wires_ask(k, "W %02X %02X", w->in & 0xff, w->ans);
++            w->in = 0;
++        } else if (w->late) {
++            wires_ask(k, "P %d %u", w->bits, w->in);
++        }
++    }
++    if (!sample || w->edge == 'F') {
++        w->want = (w->ans >> (7 - w->bits)) & 1;
++    }
++}
++
++static void wires_connect(Esp32GpioState *s)
++{
++    for (int k = 0; k < NWIRES; k++) {
++        __typeof__(tz_wires[0]) *w = &tz_wires[k];
++        g_autofree char *id = g_strdup_printf("simora-wires%d", k);
++        Chardev *chr = qemu_chr_find(id);
++        if (!chr) {
++            return;
++        }
++        qemu_chr_fe_init(&w->fe, chr, &error_fatal);
++        qemu_chr_fe_write_all(&w->fe, (const uint8_t *)"WIRES\n", 6);
++        char got[400], *p = got;
++        int len = 0, used = 0;
++        while (len < (int)sizeof(got) - 1 && qemu_chr_fe_read_all(&w->fe, (uint8_t *)got + len, 1) == 1 && got[len] != '\n') {
++            len++;
++        }
++        got[len] = 0;
++        if (sscanf(p, "%d %d %d%n", &w->sck, &w->mosi, &w->miso, &used) != 3 || w->sck < 0 || w->sck >= NPINS || w->mosi >= NPINS || w->miso >= NPINS) {
++            error_report("simora-wires%d: no pins", k);
++            continue;
++        }
++        for (p += used; w->ncs < (int)ARRAY_SIZE(w->cs); p += used, w->ncs++) {
++            if (sscanf(p, " %d:%c%c%n", &w->cs[w->ncs].pin, &w->cs[w->ncs].edge[0], &w->cs[w->ncs].edge[1], &used) != 3
++                || w->cs[w->ncs].pin < 0 || w->cs[w->ncs].pin >= NPINS) {
++                break;
++            }
++            w->cs[w->ncs].last = -1;
++        }
++        w->sel = -1;
++        w->on = true;
++        if (w->miso >= 0) {
++            s->ext |= 1ULL << w->miso;
++        }
++    }
++}
++
++/* The chip restarted: its selects float up, the parts go on. */
++static void wires_reset(void)
++{
++    for (int k = 0; k < NWIRES; k++) {
++        if (tz_wires[k].on) {
++            wires_ask(k, "RESET");
++            tz_wires[k].sel = -1;
++            for (int i = 0; i < tz_wires[k].ncs; i++) {
++                tz_wires[k].cs[i].seen = false;
++                tz_wires[k].cs[i].last = -1;
++            }
++        }
++    }
++}
++
+ /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
+ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
+ {
+@@ -734,6 +882,13 @@
+     if (out != old_out || enable != old_en) {
+         kp_update(s, false);
+         amux_update(s);
++        for (int k = 0; k < NWIRES && tz_wires[k].on; k++) {   /* SPI by hand: MISO changes at the edge itself */
++            wires_update(s, k);
++            int miso = tz_wires[k].miso, lv = tz_wires[k].want;
++            if (miso >= 0 && lv >= 0 && ((s->ext >> miso) & 1) != lv) {
++                set_state(s, s->out, s->enable, s->ext ^ (1ULL << miso));
++            }
++        }
+     }
+     apply_levels(s);
+     update_irq(s);
+@@ -1277,12 +1432,14 @@
+     tz_gpio_dev = s;
+     qemu_chr_fe_set_handlers(&s->chr, tz_can_read, tz_read, NULL, NULL, s, NULL, true);
+     s->sched_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sched_fire, s);
++    wires_connect(s);
+ }
+ 
+ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32GpioState *s = ESP32_GPIO(obj);
+     s->out = s->enable = s->status = 0;
++    wires_reset();
+     memset(s->pin, 0, sizeof(s->pin));
+     for (int i = 0; i < NPINS; i++) {
+         s->func_out[i] = 0x100;   /* reset: simple GPIO output (signal 256) */

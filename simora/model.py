@@ -55,6 +55,7 @@ def input_value(spec: dict, name: str, value):
 
 class RegisterDevice:
     DEFAULTS: dict = {}   # input name -> the value read until it is set (the workbench sliders start there)
+    SPI_ANSWERS_WITHIN = False   # an answer hangs on earlier bits of the byte it is given in (an ADC that is told its channel): bridge.py `ahead`
     SPI_MODES: tuple = (0, 3)   # clock modes (CPOL << 1 | CPHA) the part takes; most sample on the rising edge, either way the clock idles
     KEEPS: tuple = ()     # attributes that survive a loss of power: EEPROM and flash cells, what a battery backs
 
@@ -364,7 +365,7 @@ def describe(name: str, models_dir: Path = MODELS) -> str:
                      (f"   # addresses: {', '.join(f'0x{a:02X}' for a in b['addresses'])}" if len(b.get("addresses", [])) > 1 else ""))
     out = [f"{spec['name']} on {' or '.join(spec['bus'])}. Under board: parts: (your own names, bus and pins)", *("  " + x for x in lines)]
     if spi:
-        out.append("spi2 is the chip's SPI unit, on the pins that the firmware gives it. Software SPI, on pins that the firmware drives by hand, is not simulated.")
+        out.append("spi2 is the chip's SPI unit, on the pins that the firmware gives it. A firmware that drives the wires by hand (software SPI): bus: spi, with pins: {sck: .., mosi: .., miso: ..}.")
     if spec.get("inputs"):
         out.append("Inputs, for `set`:")
         at = {**dev.DEFAULTS, **(dev.current_inputs() if hasattr(dev, "current_inputs") else {})}

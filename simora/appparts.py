@@ -20,7 +20,10 @@ def pin_id(pin: str) -> int:
     raise ValueError(f"pin {pin!r}: GPIO<n>, P<port><n>, P<port>.<n> or GPIO<port>_IO<nn>")
 
 
-def connections(p: dict) -> list:
+HAND = ("sck", "mosi", "miso")   # the wires of an SPI part whose firmware sets up no SPI unit: it drives them by hand
+
+
+def connections(p: dict, by_hand: bool = False) -> list:
     """The pins of a part that has more than one, or that hangs on an SPI bus: the names under which `pins` has them on the page of the user's own project."""
     from . import gpioparts, hwcatalog
     if p.get("type"):
@@ -28,7 +31,7 @@ def connections(p: dict) -> list:
     bus, spec = next(iter(hwcatalog.model_buses().get(p.get("model"), {"i2c": None}).items()))
     if bus == "pin":
         return (spec or {}).get("pins") or ["data"]
-    return ["cs", *(["dc"] if "dc" in (spec or {}) else []), *(spec or {}).get("lines", [])] if bus == "spi" else []
+    return ["cs", *(HAND if by_hand else ()), *(["dc"] if "dc" in (spec or {}) else []), *(spec or {}).get("lines", [])] if bus == "spi" else []
 
 
 def _own_pins(p: dict) -> dict:
@@ -42,7 +45,7 @@ def _own_pins(p: dict) -> dict:
     elif names[0] != "cs":
         q["pins"] = pins
     else:
-        q.update({k: pins.get(k) for k in ("cs", "dc") if k in names}, lines={k: pins.get(k) for k in names[1:] if k != "dc"})
+        q.update({k: pins.get(k) for k in ("cs", "dc") if k in names}, lines={k: pins.get(k) for k in names[1:] if k != "dc"}, pins={k: pins[k] for k in HAND if k in pins})
     return q
 
 
@@ -133,10 +136,18 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
     if spi_parts:   # one SPI bus for all of them, a chip select each (the solver picks what is not given)
         if own is not None:
             for q in spi_parts:
-                q["bus"] = q["bus"] if q.get("bus") in spi_own else next(iter(spi_own), None)
-            if not spi_own:
-                open_ += [f"{q['name']}: your firmware has set up no SPI bus that Simora can see (docs/limits.md)" for q in spi_parts]
-            for k in dict.fromkeys(q["bus"] for q in spi_parts if q["bus"]):
+                q["bus"] = q["bus"] if q.get("bus") in spi_own else next(iter(spi_own), "spi")
+                wires = q.pop("pins", None) or {}
+                if spi_own:
+                    continue
+                q["pins"] = wires   # no unit is set up: the firmware drives them by hand
+                if b["board"]["engine"] == "esp-emu":
+                    open_.append(f"{q['name']}: your firmware has set up no SPI unit, and SPI by hand is too fast for this board's emulator (docs/limits.md)")
+                elif "sck" not in wires or len(wires) < 2:
+                    open_.append(f"{q['name']}: your firmware has set up no SPI unit, so it drives the wires itself: choose their pins (MOSI or MISO stays open where the part has none)")
+                gpio += [{"name": f"{q['name']}_{role}", "type": f"_spi_{'clk' if role == 'sck' else role}", "pin": pin} for role, pin in wires.items()
+                         if pin not in [g.get("pin") for g in gpio if g["type"].startswith("_spi_")]]   # parts may share them
+            for k in dict.fromkeys(q["bus"] for q in spi_parts if spi_own):
                 gpio += [{"name": f"{k}_{role}", "type": f"_spi_{role}", "pin": spi_own[k][line], "port": int(re.sub(r"\D", "", k))}
                          for role, line in (("clk", "sck"), ("mosi", "mosi"), ("miso", "miso")) if line in spi_own[k]]
         for role in ("clk", "mosi", "miso") if own is None else ():
@@ -379,5 +390,5 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
     else:
         wires = hwcatalog.wires(b["verino"], b["i2c_pins"], drawn, rest)
     return {"bus": bus, "gpio": gpio + via, "notes": notes, **({"open": open_} if open_ else {}),
-            **({"connections": {p["name"]: connections(p) for p in parts if connections(p)}} if own is not None else {}), "pins_h": "\n".join(lines),
+            **({"connections": {p["name"]: connections(p, not spi_own) for p in parts if connections(p)}} if own is not None else {}), "pins_h": "\n".join(lines),
             "wires": wires}

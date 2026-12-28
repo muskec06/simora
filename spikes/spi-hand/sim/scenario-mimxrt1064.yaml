@@ -1,0 +1,24 @@
+# Phase 31/05b: the firmware moves clock and data by hand, as software SPI libraries do. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-spi-hand
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+  - {name: flash, model: w25q32, bus: spi, cs: GPIO1_IO04, pins: &wires {sck: GPIO3_IO12, mosi: GPIO3_IO14, miso: GPIO3_IO15}}
+  - {name: rtd, model: max31865, bus: spi, cs: GPIO1_IO05, pins: *wires}
+  - {name: adc, model: mcp3008, bus: spi, cs: GPIO3_IO13, pins: *wires, set: {ch0_v: 1.5}}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH mode 0 ok', within: 2s}
+  - expect: {uart: 'RTD mode 0 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 1 bad', within: 2s}
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH mode 2 bad', within: 2s}
+  - expect: {uart: 'RTD mode 2 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 3 ok', within: 2s}
+  - expect: {uart: 'RTD mode 3 ok', within: 2s}
+  - expect: {uart: 'ADC 1498 mV', within: 2s}
+  - set: {adc: {ch0_v: 2.4}}
+  - expect: {uart: 'ADC 2397 mV', within: 2s}

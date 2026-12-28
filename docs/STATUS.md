@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/05b](steps/phase-31/05b-buses-by-hand.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/06](steps/phase-31/06-gate.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-31-interim-2.md
 
 ## Phases
@@ -56,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
 | [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | done | 198f79f |
 | [05-first-user](steps/phase-31/05-first-user.md) | done | 7153870 |
-| [05b-buses-by-hand](steps/phase-31/05b-buses-by-hand.md) | pending |  |
+| [05b-buses-by-hand](steps/phase-31/05b-buses-by-hand.md) | done | HASH |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -95,6 +95,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/05b — done (HASH)
+- `bus: spi` with `pins: {sck, mosi, miso}`: SPI by hand on QEMU (patch 0033, `wires_update`) and Renode (PinParts.cs `WireEdge`); bridge.py `ahead` answers a byte before it is in, `wire_edges` says
+  how a part hears its clock. Adafruit's MAX31855 example as it comes: right on an ESP32-S3 and a BlackPill. spikes/spi-hand: four modes, three parts, eight boards.
+- `simora init` names the pins; the page asks for them when the firmware set up no SPI unit (appparts.py `HAND`, `connections`). The SX1262 no longer answers its first byte with what it says.
+- Not on the C5 and C6 (a pin change reaches a part 2 to 7 us late), and no software I2C (docs/limits.md). Run: `bash scripts/scenarios.sh spi-hand`
+- Next step will use: the full run of this step (new engine key, about 2 h).
+
 ### phase-31/05 — done (7153870)
 - docs/start.md, tried by agents that saw only it and a project of somebody else's: BME280 on a BlackPill (green after 82 s, red twin after 91), ESP-IDF i2c_basic with an MPU6050 on a C3
   (178, 184), DHT22 on a C6 (108, 121): 3 of 3. A fourth, on the mended page: a MAX31855 on an S3 by software SPI: not possible → 05b. Agents, not people: a person is slower.
@@ -110,11 +117,3 @@ States: pending · partial · done · skipped · deferred
 - Mended: checks that build in parallel do the first PlatformIO build alone; Actions input `first` runs chosen first-use jobs only.
 - Run: `python3 checks/own_page.py wifi_esp32c6 bluepill`. Next step will use: `simora app --project`, `simora init`, docs/init.md.
 - Open: STM32duino's `pulseIn()` answers 0 on pins 8 to 15 (its own mask, docs/lessons.md); the page checks one part with two pins and one SPI memory, the others only by unit test.
-
-### phase-31/04b — done (ccb0d7e)
-- simora/pinscan.py (`Scan(board)`: `before`, `finish`, `found`): the pins and buses that an unchanged firmware set up, from the chip's registers (`engine.registers(at, words)` on
-  QEMU, Renode and, by its debugger port, esp-emulator). `init.listen(p, board, work, scan)`; `OwnProject.ask`, `i2c`, `found`; `resolve_parts(..., own={bus: (SDA, SCL)})`.
-- The page offers those pins first and hangs an I2C module on the firmware's own bus; `simora init` writes the pins into its scenario as a comment.
-- Checked: 14 boards against the cores' own pins; Adafruit's BME280 library on the page, with twins, on the ESP32-S3, C6, STM32L476 and nRF52840.
-- Next step will use: `found["buses"]["spi2"]` (sck, mosi, miso, cs), `ownUnit` and `pinOptions` in bench.js. Run: `python3 checks/pin_scan.py`
-- Open: checks/pin_scan.py is not on Actions; i.MX RT: I2C pads only; a pin like after a reset is not told (docs/limits.md).

@@ -24,7 +24,7 @@ and writes `sim/scenario.yaml` and its twin `sim/scenario-fail.yaml`. It prints 
 ## 3. Put your parts on the board
 
 Open `sim/scenario.yaml` and add what hangs on your board. The bus is the one that `init` wrote into the file's comment (`i2c0`, `i2c1`); the
-address and the pins are those that your source uses. No bus in the comment: the firmware set none up in its first seconds, or drives the wires itself.
+address and the pins are those that your source uses. No bus in the comment: the firmware set none up in its first seconds, or drives the wires itself (the row on software SPI).
 
 ```yaml
 board:
@@ -37,7 +37,7 @@ board:
 | --- | --- |
 | on I2C | `{name: air, model: bme280, bus: i2c0, address: 0x76}` |
 | on SPI | `{name: mem, model: w25q32, bus: spi2, cs: GPIO10}`; a display also `dc: GPIO3` |
-| on SPI pins that the firmware drives by hand ("software SPI") | not simulated yet: use the chip's SPI unit |
+| on SPI pins that the firmware drives by hand ("software SPI") | `{name: oven, model: max31855, bus: spi, cs: GPIO4, pins: {sck: GPIO5, miso: GPIO3}}` |
 | on one pin | `{name: room, model: dht22, bus: pin, pin: GPIO4}` |
 | on two pins | `{name: far, model: hcsr04, bus: pin, pins: {trig: GPIO4, echo: GPIO5}}` |
 | button, switch, any level | no part: `drive: {GPIO9: 0}` in a step |

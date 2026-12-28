@@ -1,0 +1,26 @@
+# at step 1: MOSI is not wired, so no part hears its command
+# Phase 31/05b: the firmware moves clock and data by hand, as software SPI libraries do. Build first: pio run -e nucleo_l476rg
+board:
+  name: nucleo-l476rg-spi-hand
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  parts:
+  - {name: flash, model: w25q32, bus: spi, cs: PA4, pins: &wires {sck: PA5, miso: PA6}}
+  - {name: rtd, model: max31865, bus: spi, cs: PB0, pins: *wires}
+  - {name: adc, model: mcp3008, bus: spi, cs: PB1, pins: *wires, set: {ch0_v: 1.5}}
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'FLASH mode 0 ok', within: 2s}
+  - expect: {uart: 'RTD mode 0 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 1 bad', within: 2s}
+  - expect: {uart: 'RTD mode 1 ok', within: 2s}
+  - expect: {uart: 'FLASH mode 2 bad', within: 2s}
+  - expect: {uart: 'RTD mode 2 bad', within: 2s}
+  - expect: {uart: 'FLASH mode 3 ok', within: 2s}
+  - expect: {uart: 'RTD mode 3 ok', within: 2s}
+  - expect: {uart: 'ADC 1498 mV', within: 2s}
+  - set: {adc: {ch0_v: 2.4}}
+  - expect: {uart: 'ADC 2397 mV', within: 2s}

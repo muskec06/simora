@@ -81,6 +81,8 @@ def test_nrf52840_units_that_are_on():
 
 
 def test_the_comment_that_init_writes():
-    text = set_up({"PB6": "I2C1 SCL", "PB7": "I2C1 SDA"}, {"i2c1": {"scl": "PB6", "sda": "PB7"}})
+    text = set_up({"PB6": "I2C1 SCL", "PB7": "I2C1 SDA"}, {"i2c1": {"scl": "PB6", "sda": "PB7"}}, {"i2c1": {}})
     assert all(line.startswith("#") for line in text.splitlines()) and "bus: i2c1" in text
-    assert set_up({}, {}) == ""
+    assert set_up({}, {}, {}) == ""
+    oven = {"GPIO3": "input", "GPIO4": "output", "GPIO5": "output"}   # software SPI: no unit
+    assert "bus: spi, cs: GPIO4, pins: {sck: GPIO5, miso: GPIO3}" in set_up(oven, {}, {}) and "bus: spi" not in set_up(oven, {}, {"spi2": {}})

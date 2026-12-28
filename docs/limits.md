@@ -98,8 +98,10 @@ result looks wrong; not at session start.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
   400 kHz all the same.
-- Software SPI and I2C (the firmware moves clock and data as plain pins: Adafruit's constructors with a clock pin, SoftWire): the parts are not on such wires, so they do not answer.
-  Only the parts that are made for plain pins (HX711, TM1637, 74HC595, 74HC165, DHT, DS18B20) work there. Planned: phase-31/05b.
+- Software SPI (`bus: spi` with `pins`): the answer is on MISO at the clock's edge, without the part's output delay, and the clock's rate is not compared with the
+  data sheet (an instruction's time is not the chip's). Interrupt lines of such a part change between time slices. Not on esp-emulator (C5, C6): it hands a pin change to a part 2 to 7 us late.
+- Software I2C (SoftWire, a driver that moves SDA and SCL as plain pins): the parts are not on such wires. The parts that are made for plain pins work there (HX711, TM1637, 74HC595,
+  74HC165, DHT, DS18B20).
 - SPI clock rate: compared with what the part takes on QEMU, on STM32 and nRF52840 (strict boards; the part then answers one bit late, the hint and the report's `spi_clock` say why).
   Not on the i.MX RT1064 and not on esp-emulator. Displays (ST7789, ILI9341) have no limit: most boards run them faster than their data sheet. On an STM32 the core clock is the
   scenario's `systick_hz`.

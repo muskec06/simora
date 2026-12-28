@@ -12,3 +12,6 @@
 **Done when:** the unchanged MAX31855 example reads the set temperature on an ESP32-S3, a C6 and an STM32, each with a twin that fails.
 
 **Out of scope:** parts with several data lines (QSPI, SDIO).
+
+**Changed while doing it:** not on a C6: esp-emulator hands a pin change to a part 2 to 7 us late, so `check` refuses it by name. Software I2C stays in docs/limits.md: a protocol of
+its own on both engines, and no trial has needed it.

@@ -427,7 +427,7 @@ def _esp_emu(board: dict, services: dict) -> list:
     for bus, lines in board.get("buses", {}).items():
         out += [f"board.buses.{bus}.{k}: {pin!r} is not a pin of an esp-emu board ({example('esp-emu')})"
                 for k, pin in lines.items() if parse(pin, "esp-emu") not in GPIOS[board["machine"]]]
-    used = {p["bus"] for p in board.get("parts", []) if p["bus"] != "pin"}
+    used = {p["bus"] for p in board.get("parts", []) if p["bus"] not in ("pin", "spi")}
     return out + [f"board.buses: {b} has parts but no pads (e.g. {b}: "
                   + ("{sda: GPIO6, scl: GPIO7})" if b.startswith("i2c") else "{sck: GPIO21, mosi: GPIO19, miso: GPIO20})")
                   for b in sorted(used - set(board.get("buses", {}))) if b in ("i2c0", "spi2", "spi3")]
@@ -460,15 +460,27 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         if "address" in part or "cs" in part:
             out.append(f"{where}: a pin part has neither address nor cs")
         return out
-    out = [f"{where}.{k}: a part on {part['bus']} uses that unit's own pins, which the firmware sets up; a bus that the firmware drives by hand is not simulated (docs/limits.md)"
-           for k in ("pin", "pins") if k in part]
+    by_hand = part["bus"] == "spi"
+    out = [f"{where}.{k}: a part on {part['bus']} uses that unit's own pins, which the firmware sets up"
+           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith("spi") else "")
+           for k in ("pin", "pins") if k in part and not (by_hand and k == "pins")]
+    if by_hand:
+        pins = part.get("pins") or {}
+        if "sck" not in pins:
+            out.append(f"{where}: bus: spi is SPI on pins that the firmware drives by hand; it needs pins: {{sck: .., mosi: .., miso: ..}} (leave out what is not "
+                       "wired). For the chip's own SPI unit give its number (spi1, spi2)")
+        used = [*pins.values(), part.get("cs"), part.get("dc")]
+        out += [f"{where}.pins.{k}: {x!r} is not a pin of a {engine} board ({example(engine)})" for k, x in pins.items() if parse(x, engine) is None]
+        out += [f"{where}: {x} is given twice" for x in sorted({x for x in used if x and used.count(x) > 1})]
+        if engine == "esp-emu":
+            out.append(f"{where}: SPI on pins that the firmware drives by hand is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)")
     kind = ("spi" if part["bus"].startswith("lpspi") else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
                    f"(it has: {', '.join(model_buses) or 'none'})")
     allowed = BUSES.get(engine, {}).get(kind)
-    if allowed and part["bus"] not in allowed:
+    if allowed and not by_hand and part["bus"] not in allowed:
         out.append(f"{where}.bus: {part['bus']} is not a {kind.upper()} bus of the {engine} board "
                    f"(use {' or '.join(allowed)})")
     if kind == "i2c":

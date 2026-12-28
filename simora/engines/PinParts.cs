@@ -18,6 +18,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Sockets;
 using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.CPU;
@@ -52,7 +53,114 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public long Size => 4;
         public uint ReadDoubleWord(long offset) => 0;
         public void WriteDoubleWord(long offset, uint value) { }
-        public void Reset() { }
+        public void Reset()
+        {
+            lock(sync)
+            {
+                foreach(var w in wires)   // the chip restarted: its selects float up, the parts go on
+                {
+                    w.Ask("RESET", Now());
+                    w.Sel = -1;
+                    foreach(var c in w.Selects)
+                    {
+                        c.Seen = pins[c.Input].WasHigh = false;
+                        c.Last = -1;
+                    }
+                }
+            }
+        }
+
+        // SPI on pins that the firmware drives by hand, as in Simora's esp32_gpio.c (wires_update): inputs sck, mosi and
+        // miso (-1: not wired), then "<input>:<edges>:<name>" for each select. The model process is asked for a byte
+        // before its first bit is due and told each whole byte (simora/bridge.py, SpiBusServer).
+        public void ArmWires(int port, int sck, int mosi, int miso, string selects)
+        {
+            lock(sync)
+            {
+                var w = new Wires { Port = port, Sck = sck, Mosi = mosi, Miso = miso };
+                foreach(var t in selects.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var f = t.Split(':');
+                    w.Selects.Add(new Select { Input = int.Parse(f[0], CultureInfo.InvariantCulture), Edges = f[1], Name = f[2] });
+                }
+                wires.Add(w);
+                foreach(var i in w.Selects.Select(c => c.Input).Concat(new[] { sck }))
+                {
+                    pins[i].OnWires = true;
+                }
+            }
+        }
+
+        private void WireEdge(Wires w, long now)
+        {
+            var sel = -1;
+            for(var i = 0; i < w.Selects.Count; i++)
+            {
+                var c = w.Selects[i];
+                var p = pins[c.Input];
+                var level = p.Output == 1 ? p.Odr : 1;
+                var dc = c.Edges[0] == '-';
+                c.Seen |= dc || p.WasHigh;   // a select counts once the firmware has driven it high
+                if(c.Seen && level != c.Last)
+                {
+                    c.Last = level;
+                    w.Ask("C " + c.Name + " " + level, now);
+                }
+                if(c.Seen && !dc && c.Last == 0 && sel < 0)
+                {
+                    sel = i;
+                }
+            }
+            var clk = pins[w.Sck].Out == 1 ? 1 : 0;
+            if(sel != w.Sel)
+            {
+                w.Sel = sel;
+                w.Bits = w.In = 0;
+                w.Clk = clk;
+                var level = true;                                // nobody drives MISO: high
+                if(sel >= 0)
+                {
+                    w.Edge = w.Selects[sel].Edges[clk];
+                    w.Ask("P 0 0", now);
+                    level = w.Edge == 'f' || (w.Answer & 0x80) != 0;
+                }
+                Miso(w, level, now);
+                return;
+            }
+            if(sel < 0 || clk == w.Clk)
+            {
+                return;
+            }
+            w.Clk = clk;
+            var sample = (w.Edge == 'r') == (clk == 1);
+            if(sample)
+            {
+                w.In = w.In << 1 | (w.Mosi >= 0 && pins[w.Mosi].Out == 1 ? 1 : 0);
+                w.Bits++;
+                if(w.Bits == 8)
+                {
+                    var got = w.In & 0xFF;
+                    w.Bits = w.In = 0;
+                    w.Ask(string.Format(CultureInfo.InvariantCulture, "W {0:X2} {1:X2}", got, w.Answer), now);
+                }
+                else if(w.Late)
+                {
+                    w.Ask("P " + w.Bits + " " + w.In, now);
+                }
+            }
+            if(!sample || w.Edge == 'F')
+            {
+                Miso(w, ((w.Answer >> (7 - w.Bits)) & 1) != 0, now);
+            }
+        }
+
+        private void Miso(Wires w, bool level, long now)
+        {
+            if(w.Miso >= 0 && pins[w.Miso].Line != (level ? 1 : 0))
+            {
+                HxSched(w.Miso, level, now, false, -1);
+            }
+        }
 
         // DHT-style frame: when the firmware stops holding input i low after at least minLow ns, after `wait` the
         // sensor pulls low for respLow, releases for respHigh, then per bit (MSB first) low bitLow and high high0
@@ -500,6 +608,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var p = pins[number];
             var level = p.Output == 0 ? 1 : p.Odr;
+            p.WasHigh |= p.Output == 1 && p.Odr == 1;
             if(level < 0 || level == p.Out)
             {
                 return;
@@ -519,6 +628,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(sr >= 0 && pins[sr].SrArmed)
             {
                 Sr165(pins[sr], Now(), false);
+            }
+            if(p.OnWires)   // SPI by hand: a select or its clock
+            {
+                foreach(var w in wires)
+                {
+                    WireEdge(w, Now());
+                }
             }
             var tm = p.TmArmed ? number : p.TmClk;   // a TM1637's clk or dio: every level, the first one too
             if(tm >= 0 && pins[tm].TmArmed)
@@ -942,6 +1058,49 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             timer.Enabled = true;
         }
 
+        private readonly List<Wires> wires = new List<Wires>();
+
+        private class Select
+        {
+            public int Input, Last = -1;
+            public string Edges, Name;
+            public bool Seen;
+        }
+
+        private class Wires
+        {
+            public int Port, Sck, Mosi, Miso, Sel = -1, Clk, Bits, In, Answer = 0xFF;
+            public bool Late;
+            public char Edge;
+            public List<Select> Selects = new List<Select>();
+            // Not part of a snapshot: after Load it connects again
+            [Transient] private TcpClient client;
+            [Transient] private StreamReader reader;
+            [Transient] private StreamWriter writer;
+
+            public void Ask(string text, long now)
+            {
+                if(client == null)
+                {
+                    client = new TcpClient("127.0.0.1", Port) { NoDelay = true };
+                    reader = new StreamReader(client.GetStream());
+                    writer = new StreamWriter(client.GetStream()) { AutoFlush = true, NewLine = "\n" };
+                }
+                writer.WriteLine(text + " @" + now.ToString(CultureInfo.InvariantCulture));
+                if(text[0] == 'C')   // a select has no answer
+                {
+                    return;
+                }
+                var answer = reader.ReadLine();
+                if(text[0] == 'R' || answer == null)
+                {
+                    return;
+                }
+                Answer = int.Parse(answer.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                Late = answer.EndsWith("1");
+            }
+        }
+
         private void Set(int i, bool level)
         {
             pins[i].Line = level ? 1 : 0;
@@ -990,7 +1149,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public int Out = -1, Odr = -1, Output = -1, Line = 1, PortPin;
             public bool WaveArmed, EchoArmed, OwArmed, Strict, HxArmed, TmArmed, TmFrame;
             public int TmDio = -1, TmClk = -1, TmClocks, TmClkWas = 1, TmDioWas = 1;
-            public bool SrArmed;
+            public bool SrArmed, OnWires, WasHigh;
             public int KpSlot = -1;
             public int AmSlot = -1;
             public int SrClk = -1, SrQh = -1, SrShld = -1, SrData, SrReg, SrShldWas = -1, SrClkWas = -1;

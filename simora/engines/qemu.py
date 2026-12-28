@@ -27,6 +27,7 @@ import tempfile
 import threading
 from pathlib import Path
 
+from ..bridge import wire_edges
 from ..services import GUEST_IP
 from .renode import EngineError
 
@@ -234,7 +235,12 @@ class Qemu:
             args += ["-icount", f"shift={icount},sleep={sleep}"]
         self.icount = icount
         from ..pins import parse
-        for bus, srv in (spi or {}).items():   # SPI host spi2/spi3; chip selects follow the GPIO model
+        for i, srv in enumerate(s for s in (spi or {}).values() if s.wires):   # driven by hand: the GPIO model counts the clock (patch 0033)
+            srv.wiring = " ".join([*(str(parse(srv.wires[k], "qemu")) if k in srv.wires else "-1" for k in ("sck", "mosi", "miso")),
+                                   *(f"{parse(cs, 'qemu')}:{wire_edges(p.model)}" for cs, p in srv.by_cs.items()),
+                                   *(f"{parse(dc, 'qemu')}:--" for dc in srv.by_dc)])
+            args += ["-chardev", f"socket,id=simora-wires{i},host=127.0.0.1,port={srv.port},nodelay=on"]
+        for bus, srv in [(b, s) for b, s in (spi or {}).items() if not s.wires]:   # SPI host spi2/spi3; chip selects follow the GPIO model
             pins = "-".join(str(parse(cs, "qemu")) for cs in list(srv.by_cs) + list(srv.by_dc))   # D/C pins too
             args += ["-chardev", f"socket,id=simora-{bus}-{pins},host=127.0.0.1,port={srv.port},nodelay=on"]
         seen = set()
