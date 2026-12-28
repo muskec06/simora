@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
 | [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
-| [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | HASH |
+| [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
 | [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
@@ -94,7 +94,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/04b — done (HASH)
+### phase-31/04b — done (ccb0d7e)
 - simora/pinscan.py (`Scan(board)`: `before`, `finish`, `found`): the pins and buses that an unchanged firmware set up, from the chip's registers (`engine.registers(at, words)` on
   QEMU, Renode and, by its debugger port, esp-emulator). `init.listen(p, board, work, scan)`; `OwnProject.ask`, `i2c`, `found`; `resolve_parts(..., own={bus: (SDA, SCL)})`.
 - The page offers those pins first and hangs an I2C module on the firmware's own bus; `simora init` writes the pins into its scenario as a comment.
