@@ -24,7 +24,7 @@ cd your-project
 simora init
 ```
 
-It builds a PlatformIO project itself (ESP-IDF and CubeMX: build first; only an ELF file: `simora init app.elf --board STM32F411CE`), runs the firmware for a moment
+It builds a PlatformIO project itself, whatever its framework (a project of `idf.py` or CubeMX: build it first; only an ELF file: `simora init app.elf --board STM32F411CE`), runs the firmware for a moment
 and writes `sim/scenario.yaml` and its twin `sim/scenario-fail.yaml`. It prints what the firmware said and which pins and buses it set up. More: [init.md](init.md).
 
 ## 3. Put your parts on the board
@@ -53,7 +53,10 @@ board:
 
 `simora models bme280` shows a model: the line to paste, its addresses, and the inputs that `set` takes, with the value each has when you do not set it.
 `set` stands on the part (from the start) or in a step (from then on). [models.md](models.md) lists them all.
-A wrong name is answered with the nearest.
+A wrong name is answered with names like it.
+
+Your part is not in the list? A relative with the same registers can stand in, as `mpu6050` for an MPU-9250: what your firmware reads as the part's identity (WHO_AM_I) is then the
+relative's, and a firmware that insists on its own will refuse it. Without a relative: leave the part out and check what your firmware does without it.
 
 ## 4. Say what should happen
 

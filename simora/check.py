@@ -160,8 +160,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
             continue
         if not f.exists():
-            known = ", ".join(sorted(x.stem for x in models_dir.glob("*.yaml")))
-            problems.append(f"board.parts[{i}].model: no model {part['model']!r} (known: {known})")
+            known = sorted(x.stem for x in models_dir.glob("*.yaml"))
+            problems.append(f"board.parts[{i}].model: {model.no_model(str(part['model']), known)}")
             continue
         specs[part["name"]] = yaml.safe_load(f.read_text())
         problems += input_problems(specs[part["name"]], part.get("set", {}), f"board.parts[{i}].set", scenario.parent)

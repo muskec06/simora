@@ -6,6 +6,7 @@ and the inputs a scenario may set; `behaviour: <file>.py:<Class>` names a subcla
 that adds what a table cannot say (calibration, conversions, commands). `load(name)` returns an
 instance. Unlisted addresses read 0 and ignore writes, like reserved registers on most parts.
 """
+import difflib
 import importlib.util
 from pathlib import Path
 
@@ -343,13 +344,16 @@ def catalog_markdown(cat: list) -> str:
     return "\n".join(rows)
 
 
+def no_model(name: str, names: list) -> str:
+    near = [n for n in names if name.lower() in n] or difflib.get_close_matches(name.lower(), names, 3, 0.5)
+    return f"no model {name!r}" + (f"; names like it: {', '.join(near)} (another part may answer with another ID)" if near else "") + "; `simora models` lists them"
+
+
 def describe(name: str, models_dir: Path = MODELS) -> str:
     """`simora models NAME`: the line for a scenario, what `set` takes, what is not simulated. KeyError with the nearest names."""
-    import difflib
     names = sorted(f.stem for f in models_dir.glob("*.yaml"))
     if name.lower() not in names:
-        near = [n for n in names if name.lower() in n] or difflib.get_close_matches(name.lower(), names, 3, 0.5)
-        raise KeyError(f"no model {name!r}" + (f"; near: {', '.join(near)}" if near else "; `simora models` lists them"))
+        raise KeyError(no_model(name, names))
     dev = load(name.lower(), models_dir)
     spi = False
     spec, fid, lines = dev.spec, dev.spec.get("fidelity") or {}, []
