@@ -2,6 +2,7 @@
 """simora run <scenario.yaml> [--out DIR]: exit 0 pass, 1 fail, 2 error (setup or engine).
 simora init [folder | file.elf]: a first scenario for a project of your own, and its twin (simora/init.py).
 simora check <scenario.yaml>: exit 0 if the scenario is valid, 2 with one line per problem.
+simora setup, simora doctor: the simulators on this computer (simora/install.py).
 simora models [--json | --markdown]: the device models and what each simulates (fidelity)."""
 import argparse
 import json
@@ -26,6 +27,11 @@ def main(argv=None) -> int:
     i.add_argument("path", nargs="?", type=Path, default=Path("."), help="a PlatformIO, ESP-IDF or CubeMX folder, or an ELF file (default: this folder)")
     i.add_argument("-e", "--env", help="PlatformIO environment (default: the project's first default); writes sim/scenario-<env>.yaml")
     i.add_argument("--board", metavar="CHIP", help="the chip, when the project does not say it or Simora lacks it: STM32F411CE, esp32c3, nRF52840")
+    su = sub.add_parser("setup", help="bring the simulators into Simora's cache folder (docs/start.md)")
+    su.add_argument("--qemu", metavar="WHERE", help="the ready-made QEMU for the ESP32, S3 and C3: its archive, or the folder or address that holds it and its .sha256 file")
+    su.add_argument("--esp-emu", action="store_true", help="also Espressif's esp-emulator, from Espressif's release page: a closed program under Espressif's terms (ESP32-C5, C6, Wi-Fi, BLE)")
+    su.add_argument("--only-esp-emu", action="store_true", help="that one and nothing else")
+    sub.add_parser("doctor", help="which simulators are there, what is missing and how to get it")
     r = sub.add_parser("run", help="run a scenario and write report.json")
     r.add_argument("scenario", type=Path)
     r.add_argument("--out", type=Path, help="output folder (default: .simora/<scenario name> next to it)")
@@ -111,6 +117,12 @@ def main(argv=None) -> int:
     if a.cmd == "init":
         from .init import main as init_main
         return init_main(a.path, a.env, a.board)
+    if a.cmd == "setup":
+        from .install import setup
+        return setup(a.qemu, a.esp_emu, a.only_esp_emu)
+    if a.cmd == "doctor":
+        from .install import doctor
+        return doctor()
     if a.cmd == "eval":
         from . import evals
         if a.list:

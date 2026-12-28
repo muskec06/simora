@@ -6,9 +6,8 @@ _cache="${XDG_CACHE_HOME:-$HOME/.cache}/simora"
 _default() { eval "[ -n \"\${$1:-}\" ]" || { [ -e "$2" ] && export "$1=$2"; }; return 0; }
 _default VERINO_DIR "$_simora/../verino"
 _default VERINO_DRIVERS_DIR "$_simora/../verino-drivers"
-_default RENODE "$_cache/renode/renode"
-_default QEMU_XTENSA "$_cache/qemu/build/qemu-system-xtensa"
-_default QEMU_RISCV32 "$_cache/qemu/build-riscv/qemu-system-riscv32"
-_default ESP_EMU "$_cache/esp-emu/esp-emu"
+for _v in "RENODE renode/renode" "QEMU_XTENSA qemu/build/qemu-system-xtensa" "QEMU_XTENSA qemu-pack/bin/qemu-system-xtensa" \
+          "QEMU_RISCV32 qemu/build-riscv/qemu-system-riscv32" "QEMU_RISCV32 qemu-pack/bin/qemu-system-riscv32" "ESP_EMU esp-emu/esp-emu"; do   # as simora/install.py finds them
+  _default "${_v%% *}" "$_cache/${_v#* }"; done
 export PATH PYTHONPATH="$_simora"
-unset _simora _cache; unset -f _default
+unset _simora _cache _v; unset -f _default

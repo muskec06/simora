@@ -1618,7 +1618,12 @@ def adc_channel(pin: str, family: str = "f4"):
 
 
 def default_exe() -> str:
-    exe = os.environ.get("RENODE")
-    if not exe:
-        raise EngineError("set RENODE to the renode executable (Renode portable, 1.17.0 or 1.15.3)")
-    return exe
+    return find("RENODE")
+
+
+def find(var: str) -> str:
+    """The program of an engine (simora/install.py); EngineError says how to get it."""
+    from ..install import engine, missing
+    if exe := engine(var):
+        return exe
+    raise EngineError(missing(var))

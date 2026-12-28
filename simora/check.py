@@ -13,12 +13,13 @@ import yaml
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
+from . import data
 from .faults import can_fail, can_hold
 from .model import input_value
 from .signals import Signal
 from .stm32gen import family_of
 
-SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
+SCHEMAS = data("schemas")
 FORMAT = 1
 
 

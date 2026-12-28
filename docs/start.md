@@ -6,16 +6,21 @@ You need Linux, and for a PlatformIO project `pio` on the path. Your source file
 ## 1. Set up, once
 
 ```
-cd simora
-bash scripts/setup.sh engines      # Python packages and the simulators; the first time it builds QEMU
-. scripts/env.sh                   # in every new terminal
+pip install simora-0.0.1-py3-none-any.whl            # in a Python environment of its own (3.10 or newer)
+simora setup --qemu <folder with the QEMU archive>   # Renode from its own releases; QEMU for the ESP32, S3 and C3, ready-made
 ```
+
+`simora doctor` shows what is there, what is missing and the command that brings it. For the ESP32-C5 and C6, Wi-Fi and BLE add `--esp-emu`: Espressif's own program,
+from Espressif's release page. Everything goes to `~/.cache/simora`; nothing needs `sudo` or a compiler.
+
+From a checkout of this repository instead: `bash scripts/setup.sh engines` (builds QEMU the first time), then `. scripts/env.sh` in every new terminal.
+The wheel and the QEMU archive are not published yet: `scripts/wheel.sh` and `scripts/qemu-pack.sh` make them.
 
 ## 2. From your project to a first run
 
 ```
 cd your-project
-python -m simora init
+simora init
 ```
 
 It builds a PlatformIO project itself (ESP-IDF and CubeMX: build first; only an ELF file: `simora init app.elf --board STM32F411CE`), runs the firmware for a moment
@@ -44,7 +49,7 @@ board:
 | potentiometer, any voltage | no part: `analog: {GPIO3: 1.65}` in a step, in volts |
 | LED, relay | no part: expect the pin's level |
 
-`python -m simora models bme280` shows a model: the line to paste, its addresses and the inputs that `set` takes. [models.md](models.md) lists them all.
+`simora models bme280` shows a model: the line to paste, its addresses and the inputs that `set` takes. [models.md](models.md) lists them all.
 A wrong name is answered with the nearest.
 
 ## 4. Say what should happen
@@ -64,8 +69,8 @@ steps:
 ```
 
 ```
-python -m simora check sim/scenario.yaml     # is it written right
-python -m simora run sim/scenario.yaml       # run it: ends with pass or fail, and why
+simora check sim/scenario.yaml     # is it written right
+simora run sim/scenario.yaml       # run it: ends with pass or fail, and why
 ```
 
 `within` is how long to wait: two of the firmware's reading periods after a `set`, since a sensor may still hand out what it measured before. `timeout` at the top ends
@@ -83,7 +88,7 @@ pressed. Run it: it must fail, at the step that you meant and for the reason tha
 
 ## 6. Next
 
-- The same project live in the browser, with parts to click: `python -m simora app --project your-project`
-- Unplug every I2C and SPI part and cut the power, by itself: `python -m simora stress sim/scenario.yaml` ([stress.md](stress.md))
+- The same project live in the browser, with parts to click: `simora app --project your-project`
+- Unplug every I2C and SPI part and cut the power, by itself: `simora stress sim/scenario.yaml` ([stress.md](stress.md))
 - In CI: `run` returns 0 for pass and 1 for fail; `--junit FILE` writes the steps as test cases.
 - What the simulators cannot do: [limits.md](limits.md). Nothing has been compared with real hardware yet.

@@ -1,9 +1,9 @@
-# The ready-made QEMU for computers without a compiler (phase 32/01): built on Ubuntu 22.04, tried in clean containers. Kept as an artifact, not published.
+# The ready-made QEMU for computers without a compiler (phase 32/01): built on Ubuntu 22.04, tried in clean containers, alone and with the wheel (02). Kept as an artifact, not published.
 name: qemu-pack
 on:
   workflow_dispatch:
   push:
-    paths: [scripts/qemu-pack.sh, checks/qemu_pack.sh, simora/engines/qemu-build.sh, simora/engines/qemu.py, "simora/engines/qemu-patches/**", .github/workflows/qemu-pack.yml]
+    paths: [scripts/qemu-pack.sh, checks/qemu_pack.sh, simora/engines/qemu-build.sh, simora/engines/qemu.py, simora/install.py, scripts/wheel.sh, checks/wheel_setup.sh, "simora/engines/qemu-patches/**", .github/workflows/qemu-pack.yml]
 permissions:
   contents: read
 concurrency:
@@ -37,3 +37,15 @@ jobs:
         with: {name: qemu-pack, path: pack}
       - run: pip install -q platformio && pio run -s -d spikes/own -e arduino_esp32 -e arduino_esp32s3 -e arduino_esp32c3 > /tmp/pio.log 2>&1 || { tail -20 /tmp/pio.log; exit 1; }
       - run: bash checks/qemu_pack.sh "pack/$(bash scripts/qemu-pack.sh name).tar.gz"
+  wheel:
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@v4
+        with: {name: qemu-pack, path: pack}
+      - run: pip install -q pyyaml && PYTHONPATH=. bash scripts/wheel.sh dist
+      - run: bash checks/wheel_setup.sh dist/simora-*.whl pack

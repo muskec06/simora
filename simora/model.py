@@ -11,9 +11,10 @@ from pathlib import Path
 
 import yaml
 
+from . import data
 from .signals import Signal
 
-MODELS = Path(__file__).resolve().parents[1] / "models"
+MODELS = data("models")
 
 
 def input_value(spec: dict, name: str, value):

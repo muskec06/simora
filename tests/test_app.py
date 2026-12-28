@@ -365,8 +365,9 @@ def test_esp32c6_without_the_emulator_says_so_before_a_build(tmp_path, monkeypat
     from simora.bench import Bench
     monkeypatch.delenv("ESP_EMU", raising=False)
     monkeypatch.setenv("PATH", str(tmp_path))          # not installed
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     r = asyncio.run(Bench(tmp_path, None, lambda m: None).build_run("esp32c6", {"src/app.cpp": "x"}, []))
-    assert not r["ok"] and "install Espressif's esp-emulator" in r["error"]
+    assert not r["ok"] and "simora setup --esp-emu" in r["error"]
 
 
 def test_every_starter_and_example_has_something_to_try():

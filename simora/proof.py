@@ -12,6 +12,7 @@ Which engines ran it (QEMU for the ESP32 boards, Renode for the STM32 and i.MX R
 tasks that did are listed, so a reader can rerun them. This reads files only: it does not run the scenarios
 (CI and the selftest do).
 """
+import json
 from pathlib import Path
 
 import yaml
@@ -38,6 +39,9 @@ def evidence(root: Path = ROOT, verino: Path | None | bool = True) -> dict:
     for twin-checked runs. verino: True finds Verino (verino_root()), None or False leaves it out."""
     if verino is True:
         verino = verino_root()
+    packed = Path(__file__).with_name("proof.json")   # an installed wheel has no spikes: what its checkout said (scripts/wheel.sh)
+    if root == ROOT and packed.is_file():
+        return {k: {"engines": set(v["engines"]), "by": set(v["by"])} for k, v in json.loads(packed.read_text()).items()}
     out: dict = {}
 
     def add(model, engine, by):

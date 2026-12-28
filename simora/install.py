@@ -114,16 +114,16 @@ def qemu_pack(source: str, machine: str, say=print) -> None:
         unpack(fetch(f"{base}/{name}.tar.gz", Path(t) / "q.tar.gz", sums[f"{name}.tar.gz"], say), cache() / "qemu-pack")
 
 
-def setup(qemu: str | None = None, esp_emu: bool = False, say=print) -> int:
+def setup(qemu: str | None = None, esp_emu: bool = False, only_esp_emu: bool = False, say=print) -> int:
     """Brings what is not there yet; the exit code."""
     machine, bad = platform.machine(), 0
     if platform.system() != "Linux":
         say(f"{platform.system()}: not tried yet; use Linux, or WSL2 on Windows")
         return 1
-    jobs = [("Renode", lambda: _release("RENODE", "renode", RENODE_FROM, machine, say))]
+    jobs = [] if only_esp_emu else [("Renode", lambda: _release("RENODE", "renode", RENODE_FROM, machine, say))]
     if qemu:
         jobs.append(("QEMU", lambda: qemu_pack(qemu, machine, say)))
-    if esp_emu:
+    if esp_emu or only_esp_emu:
         jobs.append(("esp-emulator", lambda: _release("ESP_EMU", "esp-emu", ESP_EMU_FROM, machine, say)))
     for name, job in jobs:
         try:
@@ -131,7 +131,7 @@ def setup(qemu: str | None = None, esp_emu: bool = False, say=print) -> int:
         except (SetupError, OSError, tarfile.TarError) as ex:
             bad = 1
             say(f"{name}: {ex}")
-    return max(bad, doctor(say))
+    return bad if only_esp_emu else max(bad, doctor(say))
 
 
 def answers(exe: str) -> str:

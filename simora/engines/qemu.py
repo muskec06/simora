@@ -29,7 +29,7 @@ from pathlib import Path
 
 from ..bridge import wire_edges
 from ..services import GUEST_IP
-from .renode import EngineError
+from .renode import EngineError, find
 
 FWD = Path(__file__).resolve().parents[1] / "fwd.py"
 
@@ -106,17 +106,11 @@ def flash_size(build_dir: Path, chip: str) -> str:
 
 
 def default_exe() -> str:
-    exe = os.environ.get("QEMU_XTENSA")
-    if not exe:
-        raise EngineError("set QEMU_XTENSA to qemu-system-xtensa built with Simora's patches")
-    return exe
+    return find("QEMU_XTENSA")
 
 
 def riscv_exe() -> str:
-    exe = os.environ.get("QEMU_RISCV32")
-    if not exe:
-        raise EngineError("set QEMU_RISCV32 to qemu-system-riscv32 built with Simora's patches (esp32c3 machine)")
-    return exe
+    return find("QEMU_RISCV32")
 
 
 def app_offset(table: bytes) -> int:

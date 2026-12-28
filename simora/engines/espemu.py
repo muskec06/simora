@@ -13,7 +13,6 @@ other nodes of a CAN bus hear and answer the firmware at stops 1 ms apart. The m
 """
 import heapq
 import json
-import os
 import shutil
 import signal
 import re
@@ -26,7 +25,7 @@ from pathlib import Path
 
 from ..runutil import free_port
 from ..pins import parse
-from .renode import EngineError
+from .renode import EngineError, find
 
 GPIOS = {"esp32": [*range(20), 21, 22, 23, 25, 26, 27, *range(32, 40)], "esp32s3": [*range(22), *range(26, 49)],   # the pads each chip has
          "esp32c3": [*range(22)], "esp32c5": [*range(29)], "esp32c6": [*range(31)]}
@@ -44,11 +43,7 @@ LINES = {"i2c": ("sda", "scl"), "spi": ("sck", "mosi", "miso")}
 
 
 def default_exe() -> str:
-    exe = os.environ.get("ESP_EMU") or shutil.which("esp-emu")
-    if not exe:
-        raise EngineError("esp-emu not found: install Espressif's esp-emulator and set ESP_EMU to the program "
-                          "(github.com/espressif/esp-emulator, releases)")
-    return exe
+    return find("ESP_EMU")
 
 
 # --- protobuf wire format: varints (type 0) and length-delimited fields (type 2) ---
