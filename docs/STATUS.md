@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/02](steps/phase-34/02-m031-flash.md)
+**Next step:** [phase-34/03](steps/phase-34/03-m031-sleep.md)
 **Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-32-phase-end.md
 
@@ -50,8 +50,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [34/01-m031-parts](steps/phase-34/01-m031-parts.md) | done | d2c8ffd |
-| [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | active | |
-| [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | pending | |
+| [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | HASH |
+| [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | active | |
 | [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | pending | |
 | [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | pending | |
 | [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | pending | |
@@ -94,6 +94,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/02 — done (HASH)
+- What exists: Numicro.cs `SimoraNumicroFmc` (read, erase, program, multi-word, checksum, all-one, DFBA; 20 ms a page and 60 us a word with the CPU still), `SimoraNumicroCrc`, `SimoraNumicroHdiv`,
+  `sys.AhbClocked(unit, bit)`, `AhbReset`; numicro.py `part()` has page, ldrom, sprom, pdid; flash wear by 20,000 cycles.
+- A failure says "APUEN is not set, so the flash refused (ISPFF)" or "programmed over a word that was not erased (0x3C08)", also when it was before a power cut (runner.py `cut_notes`).
+- spikes/nuvoton/store.c on the 2 KB part: four pairs; Nuvoton's FMC_RW, FMC_CRC32, FMC_MultiWordProgram, CRC_CCITT, HDIV: five pairs. `simora stress` found the stack running into newlib's stdout buffer.
+- Next step will use: `SimoraNumicroSys` (CLK_PWRCTL is still "not modelled"), the CPU stall of `SimoraNumicroFmc.Busy`. Run: `bash scripts/scenarios.sh nuvoton`
+- Open: start from LDROM, vector remap, bank model, SPROM security (docs/limits.md).
+
 ### phase-34/01 — done (d2c8ffd)
 - What exists: chipdata/numicro/parts.json (38 parts, units and pins), simora/numicro.py (`part`, `parts`, `lacks`, `--import-parts`), Numicro.cs `SimoraNumicroMissing(part)`:
   what is written is lost, the failure says "bpwm0: the M032SE3AE has no such unit"; check.py `_numicro` asks for pins and buses.
@@ -106,9 +114,3 @@ States: pending · partial · done · skipped · deferred
 - Mended: `simora docs <page>` (the wheel had no pages), PlatformIO in the first block, a library's default address, a part without a model (check.py, model.py `no_model`), `next: simora run`.
 - Open: no MPU-6500/9250 (mpu6050 answers with its own WHO_AM_I); `simora init` does not say that a firmware aborts after its first line.
 - Full Actions run 52336536084: 31 of 31 jobs green, 990 scenario pairs, none failed. Report: docs/reports/2026-12-28-phase-32-phase-end.md
-
-### phase-32/03a — done (c95dc74), 03b — done (2b223e0)
-- arm64 Linux: pack, containers and the three commands are green (qemu-pack.yml, matrix). WSL2 on Actions' Windows: the three commands, and the page opens from Windows (run 52333670998); at first it did not, because
-  `<environment>/bin/simora` did not find the PlatformIO beside it (install.py `platformio()`).
-- Mac (macOS 15, Apple chip): the three commands with both projects, Homebrew moved away; install.py `unpack_dmg`, scripts/qemu-pack.sh packs with its libraries inside. Run: other-computers.yml
-- Open: no simulated Wi-Fi on a Mac (netns.py says so); gdbwait.py's netstat was not tried on one. A Mac job often waits long for a free computer.

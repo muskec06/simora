@@ -1,0 +1,6 @@
+# The CRC unit: CRC-CCITT of "12345678" in half-words, seed 0xFFFF; the sample knows the result.
+board: {name: crc-unit, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/CRC_CCITT/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'CRC checksum is 0xA12B \.\.\. PASS', within: 1s}

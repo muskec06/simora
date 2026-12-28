@@ -1,0 +1,14 @@
+# The third save goes to a page that holds an older value: it is erased first.
+board: {name: store-erase, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/store/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'value 20, the default', within: 200ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 21', within: 100ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 22', within: 100ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 23', within: 100ms}
+  - power: cycle
+  - expect: {uart: 'value 23 from page', within: 200ms}

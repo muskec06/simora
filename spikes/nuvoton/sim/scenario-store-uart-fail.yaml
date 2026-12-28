@@ -1,0 +1,10 @@
+# Must FAIL at the last step: the same line right behind the '+' (3.6 ms at 115200) runs over the FIFO while the page is erased.
+board: {name: store-uart, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/store/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'value 20, the default', within: 200ms}
+  - send: {serial: "+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"}
+  - expect: {uart: 'saved 21', within: 100ms}
+  - send: {serial: "\n"}
+  - expect: {uart: 'heard 40', new: false, within: 100ms}

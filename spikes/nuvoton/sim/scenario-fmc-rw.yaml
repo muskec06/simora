@@ -1,0 +1,16 @@
+# Nuvoton's FMC_RW: data flash set up in the user configuration, a chip reset, then LDROM, SPROM, APROM and data flash erased, written and read back.
+board: {name: fmc-rw, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/FMC_RW/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'Data Flash Base Address \.+ \[0x00004000\]', within: 1s}
+  - expect: {uart: 'LDROM CRC32 checksum', within: 1s}
+  - expect: {uart: 'LDROM test =>', within: 3s}
+  - expect: {uart: 'Flash Test Passed', within: 3s}
+  - expect: {uart: 'SPROM test =>', within: 3s}
+  - expect: {uart: 'Flash Test Passed', within: 3s}
+  - expect: {uart: 'APROM test =>', within: 3s}
+  - expect: {uart: 'Flash Test Passed', within: 3s}
+  - expect: {uart: 'Data Flash test =>', within: 3s}
+  - expect: {uart: 'Flash Test Passed', within: 3s}
+  - expect: {uart: 'FMC Sample Code Completed', within: 8s}

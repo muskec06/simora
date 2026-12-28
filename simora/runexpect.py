@@ -236,12 +236,12 @@ class Expectations:
     def setup_notes(self) -> list:
         """What the last transfers of a bus found wrong in the chip's setup: "i2c0: no pin carries SCL"."""
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
-        return [f"{bus}: " + (f"the {lacks.split()[-1]} has no such unit" if lacks.startswith("a place on") else "the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)" if lacks.startswith("unlock ") else f"{lacks[7:]} is an input (GPIO direction)" if lacks.startswith("output ") else f"no pin carries {lacks.replace(' ', ', ')}")
+        return [f"{bus}: " + (f"the {lacks.split()[-1]} has no such unit" if lacks.startswith("a place on") else "the unit's clock is off" if "clock" in lacks else f"{lacks} is not set, so the flash refused (ISPFF)" if lacks in ("ISPEN", "APUEN", "LDUEN", "CFGUEN", "SPUEN") else f"programmed over a word that was not erased ({lacks.split()[-1]})" if lacks.startswith("an erased word") else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)" if lacks.startswith("unlock ") else f"{lacks[7:]} is an input (GPIO direction)" if lacks.startswith("output ") else f"no pin carries {lacks.replace(' ', ', ')}")
                 for bus, lacks in faults if lacks != "MISO"]   # a write-only part needs no MISO
 
     def _hint(self, e: dict) -> str:
         setup = "; ".join(self.setup_notes())
-        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *self.clock_notes(), *self.silent_parts(), *self.restarts(), *([self.radio] if getattr(self, "radio", "") else [])])
+        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *([f"before the power cut: {'; '.join(notes)}"] if (notes := getattr(self, "cut_notes", [])) else []), *self.clock_notes(), *self.silent_parts(), *self.restarts(), *([self.radio] if getattr(self, "radio", "") else [])])
 
     def silent_parts(self) -> list:
         """Parts on a bus that the firmware never talked to: another address, bus or chip select, or it did not get that far."""

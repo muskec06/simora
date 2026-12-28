@@ -1,0 +1,14 @@
+# Must FAIL at the last step: written over the old value without an erase, ones do not come back; the failure names the word.
+board: {name: store-erase, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/store-no-erase/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'value 20, the default', within: 200ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 21', within: 100ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 22', within: 100ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 23', within: 100ms}
+  - power: cycle
+  - expect: {uart: 'value 23 from page', within: 200ms}

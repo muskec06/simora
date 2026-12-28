@@ -152,3 +152,16 @@ def test_check_asks_the_part_for_its_pins_and_buses(tmp_path):
     board = {"platform": "numicro:M031FB0AE", "uart": "uart4", "parts": [{"name": "f", "model": "w25q32", "bus": "qspi0", "cs": "PA3"}]}
     assert _numicro(board, [{"drive": {"PC5": 1}}, {"drive": {"PB5": 1}}], tmp_path) == [
         "board.parts f: the M031FB0AE has no qspi0", "board.uart: the M031FB0AE has no uart4", "PC5: the M031FB0AE has no such pin"]
+
+
+def test_flash_units_have_the_parts_sizes():
+    text = numicro.generate("M031FB0AE")
+    assert re.search(r"^fmc: .*0x4000C000\n(    .*\n)+    apromSize: 0x4000\n    ldromSize: 0x800\n    spromSize: 0x200\n    pageSize: 0x200$", text, re.M)
+    big = numicro.generate("M031KIAAE")
+    assert "pageSize: 0x800" in big and "spromSize: 0x800" in big and "ldromSize: 0x2000" in big
+    assert "pdid: 0xb00" in text and "pdid: 0x100" in big   # CHIP_SERIES_NUM_B and _I
+
+
+def test_flash_wear_counts_the_data_sheets_cycles():
+    from simora.flashwear import endurance
+    assert endurance({"platform": "numicro:M031FB0AE", "engine": "renode"}) == 20_000

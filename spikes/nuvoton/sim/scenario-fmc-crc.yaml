@@ -1,0 +1,8 @@
+# The flash checksum: CRC-32 with its bits turned round but not inverted at the end (manual, figure 6.4-23): zlib's value for the same bytes, inverted.
+board: {name: fmc-crc, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/FMC_CRC32/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'LDROM .* 0x455ea1f1', within: 1s}
+  - expect: {uart: 'SPROM .* 0x42843c60', within: 1s}
+  - expect: {uart: 'checksum test done', within: 1s}

@@ -15,8 +15,10 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.I2C;
 using Antmicro.Renode.Peripherals.IRQControllers;
+using Antmicro.Renode.Peripherals.Memory;
 using Antmicro.Renode.Peripherals.SPI;
 using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Peripherals.UART;
@@ -28,13 +30,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class SimoraNumicroSys : IDoubleWordPeripheral, IKnownSize
     {
         // pins: "UART0_TXD=B13:6,D3:9;UART0_RXD=..." every pin a signal can be on, with its number in GPx_MFP
-        public SimoraNumicroSys(IMachine machine, NVIC nvic, string pins, ulong hxt = 32000000, bool pll = true, ulong maxHz = 48000000, bool hasLxt = true)
+        public SimoraNumicroSys(IMachine machine, NVIC nvic, string pins, ulong hxt = 32000000, bool pll = true, ulong maxHz = 48000000, bool hasLxt = true, uint pdid = 0)
         {
             this.machine = machine;
             this.nvic = nvic;
             this.hxt = hxt;
             this.hasPll = pll;
             this.hasLxt = hasLxt;
+            this.pdid = pdid;
             this.maxHz = maxHz;
             foreach(var entry in pins.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -73,6 +76,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             switch(offset)
             {
+            case 0x000: return pdid;
             case 0x004: return resets;
             case 0x100: return open ? 1u : 0u;
             case 0x250: return Status();
@@ -103,6 +107,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x008:
                 if((value & 1) != 0) { Restart(PowerOnFlag); }      // CHIPRST
                 else if((value & 2) != 0) { Restart(CpuReset); }    // CPURST: here the whole chip restarts
+                else if(AhbReset != null) { AhbReset(value); }
                 return;
             case 0x00C: case 0x010:                                 // IPRST1, IPRST2
                 regs[i] = value;
@@ -144,6 +149,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool Clocked(IPeripheral unit, int bit)
         {
             if(!Strict || (regs[0x208 / 4 + bit / 32] >> bit % 32 & 1) != 0) { return true; }
+            Lacks(unit, "clock");
+            return false;
+        }
+
+        public event Action<uint> AhbReset;       // SYS_IPRST0: the units on the AHB 
+        public bool AhbClocked(IPeripheral unit, int bit)
+        {
+            if(!Strict || (regs[0x204 / 4] >> bit & 1) != 0) { return true; }
             Lacks(unit, "clock");
             return false;
         }
@@ -317,6 +330,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly NVIC nvic;
         private readonly ulong hxt, maxHz;
         private readonly bool hasPll, hasLxt;
+        private readonly uint pdid;
         private readonly uint[] regs = new uint[0x100];
         private readonly Dictionary<string, Tuple<int, int, uint>[]> signals = new Dictionary<string, Tuple<int, int, uint>[]>();
         private readonly Dictionary<int, List<Action>> units = new Dictionary<int, List<Action>>();
@@ -1983,5 +1997,405 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
         private readonly string part;
         private readonly Dictionary<long, uint> regs = new Dictionary<long, uint>();
         private bool said;
+    }
+
+    // Simora: the flash controller (FMC), the CRC unit and the divider of Nuvoton's M031/M032 by the Technical Reference Manual Rev 2.02,
+    // chapters 6.4, 6.23 and 6.24; times by the data sheet, 8.7. 
+    //
+    // FMC: read, page and bank erase, program (32 and 64 bits, multi-word), checksum, all-one, IDs, DFBA and CBS from the user configuration. Programming only turns ones
+    // into zeros; a word that was not erased is told and sets PGFF. An operation without its enable bit (APUEN, LDUEN, CFGUEN, SPUEN) or outside the memory sets ISPFF.
+    // Time: 20 ms a page, 60 us a word (or pair of words), in which the CPU stands still unless it runs from RAM. A bank erase takes a page's time (the data sheet gives none);
+    // reading, checksum and all-one take none. Not there: booting from LDROM, the vector page remap, the address model of two banks, SPROM's security, the interrupt of G and I parts.
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
+    public class SimoraNumicroFmc : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroFmc(IMachine machine, SimoraNumicroSys sys, MappedMemory aprom, MappedMemory ldrom, MappedMemory sprom, MappedMemory config,
+                                uint apromSize, uint ldromSize, uint spromSize, uint pageSize)
+        {
+            this.machine = machine;
+            this.sys = sys;
+            this.pageSize = pageSize;
+            areas = new[] { new Area(aprom, 0, apromSize, 1u << 3, "APUEN"), new Area(ldrom, 0x100000, ldromSize, 1u << 5, "LDUEN"),
+                            new Area(sprom, 0x200000, spromSize, 1u << 2, "SPUEN"), new Area(config, 0x300000, 12, 1u << 4, "CFGUEN") };
+            foreach(var a in areas) { a.Memory.WriteBytes(0, Enumerable.Repeat((byte)0xFF, (int)a.Memory.Size).ToArray()); }   // delivered erased
+            config.WriteDoubleWord(8, 0xFFFFFF5A);
+            Reset();
+        }
+
+        public long Size { get { return 0x1000; } }
+
+        public void Reset()
+        {
+            turn++;
+            Resume();
+            ctl = addr = cmd = status = checksum = allOne = mpStatus = mpAddr = ftctl = 0;
+            Array.Clear(data, 0, data.Length);
+            started = running = false;
+        }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!Ready()) { return 0; }
+            switch(offset)
+            {
+            case 0x00: return ctl | (status & Fail);
+            case 0x04: return addr;
+            case 0x08: case 0x80: return data[0];
+            case 0x0C: return cmd;
+            case 0x10: return running ? 1u : 0;
+            case 0x14: return config1;
+            case 0x18: return ftctl;
+            case 0x40: return status | (config0 >> 6 & 3) << 1 | (running ? 1u : 0);
+            case 0x84: case 0x88: case 0x8C: return data[(offset - 0x80) / 4];
+            case 0xC0: return mpStatus | (running && cmd == 0x27 ? 1u : 0) | (status & Fail) >> 4;
+            case 0xC4: return mpAddr;
+            default: return 0;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!Ready()) { return; }
+            switch(offset)
+            {
+            case 0x00:
+                if(!Open("FMC_ISPCTL")) { return; }
+                if((value & Fail) != 0) { status &= ~Fail; }
+                ctl = value & 0x0100003F;
+                return;
+            case 0x04: addr = value; return;
+            case 0x08: case 0x80: Data(0, value); return;
+            case 0x0C: cmd = value & 0x7F; return;
+            case 0x10:
+                if((value & 1) != 0 && Open("FMC_ISPTRG") && !running) { Go(); }
+                return;
+            case 0x18: if(Open("FMC_FTCTL")) { ftctl = value & 0x70; } return;       // CACHEINV is done at once
+            case 0x40: status &= ~(value & (AllOnes | Fail | Done)); return;
+            case 0x84: case 0x88: case 0x8C: Data((int)(offset - 0x80) / 4, value); return;
+            }
+        }
+
+        private void Data(int n, uint value)
+        {
+            data[n] = value;
+            mpStatus |= 1u << 4 + n;
+        }
+
+        private bool Open(string register)
+        {
+            if(sys.Open) { return true; }
+            this.Log(LogLevel.Error, "Simora: write to the protected register {0} while SYS_REGLCTL is locked: ignored", register);
+            sys.Lacks(this, "unlock " + register);
+            return false;
+        }
+
+        private bool Ready()
+        {
+            if(!started)                 // the user configuration, as it is when the chip starts
+            {
+                started = true;
+                config0 = areas[3].Memory.ReadDoubleWord(0);
+                config1 = (config0 & 1) == 0 ? areas[3].Memory.ReadDoubleWord(4) & 0xFFFFF : 0xFFFFFFFF;
+                if((config0 >> 7 & 1) == 0) { this.Log(LogLevel.Error, "Simora: CONFIG0 asks for a start from LDROM, which is not modelled: the APROM runs"); }
+            }
+            return sys.AhbClocked(this, 2);
+        }
+
+        private Area Where(uint size)       // the memory that ISPADDR is in, null outside
+        {
+            return areas.FirstOrDefault(a => addr >= a.Base && addr + size <= a.Base + a.Size);
+        }
+
+        private void Refuse(string why)
+        {
+            status |= Fail | Done;
+            this.Log(LogLevel.Warning, "Simora: ISP command 0x{0:X2} at 0x{1:X8} refused: {2}", cmd, addr, why);
+        }
+
+        private bool May(Area area)
+        {
+            if(area == null) { Refuse("no such flash address"); return false; }
+            if((ctl & area.Enable) != 0 || (area == areas[0] && addr >= config1)) { return true; }     // the data flash needs no APUEN (Nuvoton's FMC_RW)
+            Refuse(area.Bit + " is not set");
+            sys.Lacks(this, area.Bit);
+            return false;
+        }
+
+        private void Go()
+        {
+            if((ctl & 1) == 0)
+            {
+                Refuse("ISPEN is not set");
+                sys.Lacks(this, "ISPEN");
+                return;
+            }
+            status &= ~Done;
+            Area area;
+            switch(cmd)
+            {
+            case 0x00: case 0x40:
+                area = Where(cmd == 0 ? 4u : 8u);
+                if(area == null || addr % (cmd == 0 ? 4 : 8) != 0) { Refuse("no such flash address"); return; }
+                data[0] = area.Memory.ReadDoubleWord(addr - area.Base);
+                if(cmd == 0x40) { data[1] = area.Memory.ReadDoubleWord(addr - area.Base + 4); }
+                break;
+            case 0x04: data[0] = addr == 0x70 ? 0u : addr % 4 == 0 && addr < 0x20 ? 0x53494D00u + addr / 4 : 0; break;     // made-up IDs ("SIM", the word's number)
+            case 0x0B: data[0] = 0xDA; status &= ~Mismatch; break;
+            case 0x0C: data[0] = sys.ReadDoubleWord(0); break;
+            case 0x0D: data[0] = checksum; break;
+            case 0x08: data[0] = allOne; break;
+            case 0x21:
+                area = Where(4);
+                if(!May(area)) { return; }
+                if(addr % 4 != 0) { Refuse("not a word's address"); return; }
+                Program(area, addr, data[0]);
+                Busy(WordUs);
+                return;
+            case 0x61:
+                area = Where(8);
+                if(!May(area)) { return; }
+                if(addr % 8 != 0) { Refuse("not the address of a pair of words"); return; }
+                Program(area, addr, data[0]);
+                Program(area, addr + 4, data[1]);
+                Busy(WordUs);
+                return;
+            case 0x27:
+                if(!May(Where(8))) { return; }
+                if(addr % 8 != 0) { Refuse("not the address of a pair of words"); return; }
+                mpAddr = addr;
+                mpStatus = 0xF0;
+                Busy(WordUs);
+                return;
+            case 0x22: case 0x23:
+                area = Where(4);
+                if(!May(area)) { return; }
+                if(cmd == 0x23 && area != areas[0]) { Refuse("only a bank of the APROM can be erased"); return; }
+                if(area == areas[2] && data[0] != 0x0055AA03) { Refuse("the SPROM asks for 0x0055AA03 in ISPDAT"); return; }
+                if(area != areas[3] && addr % pageSize != 0) { Refuse("not a page's address"); return; }
+                Erase(area, cmd == 0x23 ? addr & ~0x3FFFFu : addr, cmd == 0x23 ? Math.Min(0x40000u, area.Size) : Math.Min(pageSize, area.Size));
+                status &= ~Mismatch;
+                Busy(PageUs);
+                return;
+            case 0x28: case 0x2D:
+                area = Where(Math.Max(4, data[0]));
+                checksum = allOne = 0;
+                if(area == null || data[0] == 0 || addr % 512 != 0 || data[0] % 512 != 0) { Refuse("address or size is not whole blocks of 512 bytes in the flash"); return; }
+                var bytes = area.Memory.ReadBytes(addr - area.Base, (int)data[0]);
+                if(cmd == 0x2D) { checksum = Reverse(bytes.Aggregate(0xFFFFFFFFu, (c, b) => SimoraNumicroCrc.Step(c, (byte)(Reverse(b) >> 24), 0x04C11DB7, 32))); break; }
+                var blank = bytes.All(b => b == 0xFF);
+                allOne = blank ? 0xA11FFFFFu : 0xA1100000u;
+                status = blank ? status | AllOnes : status & ~AllOnes;
+                break;
+            default:
+                this.Log(LogLevel.Error, "Simora: ISP command 0x{0:X2} is not modelled", cmd);
+                Refuse(cmd == 0x2C || cmd == 0x2E ? "not modelled" : "no such command");
+                return;
+            }
+            status |= Done;
+        }
+
+        private void Program(Area area, uint at, uint value)
+        {
+            var old = area.Memory.ReadDoubleWord(at - area.Base);
+            area.Memory.WriteDoubleWord(at - area.Base, old & value);
+            if((old & value) == value) { return; }
+            status |= Mismatch;
+            this.Log(LogLevel.Error, "Simora: 0x{0:X8} was programmed at 0x{1:X8} over 0x{2:X8}, which was not erased: it holds 0x{3:X8} now", value, at, old, old & value);
+            sys.Lacks(this, string.Format("an erased word at 0x{0:X}", at));
+        }
+
+        private void Erase(Area area, uint at, uint size)
+        {
+            area.Memory.WriteBytes(at - area.Base, Enumerable.Repeat((byte)0xFF, (int)size).ToArray());
+            if(area == areas[3]) { area.Memory.WriteDoubleWord(8, 0xFFFFFF5A); }     // CONFIG2: an erase leaves the chip unlocked
+            this.Log(LogLevel.Info, "flash erase 0x{0:X8} 0x{1:X}", at, size);   // counted by simora/flashwear.py
+            IDoubleWordPeripheral keep;
+            if(machine.TryGetByName("sysbus.flashKeep", out keep))   // a power cut is waiting for an erase (FlashKeep.cs)
+            {
+                keep.WriteDoubleWord(0, size);
+                keep.WriteDoubleWord(4, at);
+            }
+        }
+
+        private void Busy(ulong us)
+        {
+            running = true;
+            After(us);
+            var cpu = machine.SystemBus.GetCPUs().OfType<TranslationCPU>().FirstOrDefault();
+            if(cpu != null && cpu.PC.RawValue < 0x20000000 && !cpu.IsHalted)   // it fetches from the flash, which is busy
+            {
+                stalled = cpu;
+                cpu.IsHalted = true;
+            }
+        }
+
+        private void After(ulong us)
+        {
+            var mine = ++turn;                                   // a reset in between makes it void
+            machine.ScheduleAction(TimeInterval.FromMicroseconds(us), _ => { if(mine == turn) { Finished(); } });
+        }
+
+        private void Finished()
+        {
+            if(cmd == 0x27)                                      // a pair is in; the next one, if it came in time
+            {
+                var area = areas.FirstOrDefault(a => mpAddr >= a.Base && mpAddr + 8 <= a.Base + a.Size);
+                var pair = (int)(mpAddr >> 2 & 2);
+                if(area != null)
+                {
+                    Program(area, mpAddr, data[pair]);
+                    Program(area, mpAddr + 4, data[pair + 1]);
+                }
+                mpStatus &= ~(3u << 4 + pair);
+                var next = mpAddr + 8;
+                if(area != null && next % 256 != 0 && (mpStatus >> 4 + (pair ^ 2) & 3) == 3)
+                {
+                    mpAddr = next;
+                    After(WordUs);
+                    return;
+                }
+            }
+            running = false;
+            status |= Done;
+            Resume();
+        }
+
+        private void Resume()
+        {
+            if(stalled != null)
+            {
+                stalled.IsHalted = false;
+                stalled = null;
+            }
+        }
+
+        private static uint Reverse(uint v)
+        {
+            var r = 0u;
+            for(var i = 0; i < 32; i++) { r = r << 1 | (v >> i & 1); }
+            return r;
+        }
+
+        private class Area
+        {
+            public Area(MappedMemory memory, uint at, uint size, uint enable, string bit) { Memory = memory; Base = at; Size = size; Enable = enable; Bit = bit; }
+            public readonly MappedMemory Memory;
+            public readonly uint Base, Size, Enable;
+            public readonly string Bit;
+        }
+
+        private const uint Fail = 1u << 6, Mismatch = 1u << 5, AllOnes = 1u << 7, Done = 1u << 8;
+        private const ulong WordUs = 60, PageUs = 20000;      // data sheet 8.7, typical
+        private readonly IMachine machine;
+        private readonly SimoraNumicroSys sys;
+        private readonly Area[] areas;
+        private readonly uint pageSize;
+        private readonly uint[] data = new uint[4];
+        private TranslationCPU stalled;
+        private uint ctl, addr, cmd, status, checksum, allOne, mpStatus, mpAddr, ftctl, config0, config1;
+        private bool started, running;
+        private int turn;
+    }
+
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
+    public class SimoraNumicroCrc : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroCrc(SimoraNumicroSys sys)
+        {
+            this.sys = sys;
+            sys.AhbReset += bits => { if((bits & 1u << 7) != 0) { Reset(); } };
+        }
+
+        public long Size { get { return 0x1000; } }
+        public void Reset() { ctl = 0x20000000; dat = 0; seed = 0xFFFFFFFF; crc = 0xFFFFFFFF; }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.AhbClocked(this, 7)) { return 0; }
+            return offset == 0 ? ctl : offset == 4 ? dat : offset == 8 ? seed : offset == 12 ? Checksum() : 0;
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.AhbClocked(this, 7)) { return; }
+            if(offset == 0)
+            {
+                ctl = value & ~2u;
+                if((value & 2) != 0) { crc = seed & Mask; }      // CHKSINIT clears itself
+            }
+            else if(offset == 8) { seed = value; }
+            else if(offset == 4)
+            {
+                dat = value;
+                if((ctl & 1) == 0) { return; }
+                var length = ctl >> 28 & 3;
+                for(var i = 0; i < (length == 0 ? 1 : length == 1 ? 2 : 4); i++)       // the low byte first
+                {
+                    var b = (byte)(value >> 8 * i);
+                    if((ctl & 1u << 26) != 0) { b = (byte)~b; }
+                    if((ctl & 1u << 24) != 0) { b = (byte)Reverse(b, 8); }
+                    crc = Step(crc, b, Poly, Width);
+                }
+            }
+        }
+
+        public static uint Step(uint crc, byte value, uint poly, int width)
+        {
+            for(var i = 7; i >= 0; i--)
+            {
+                var top = (crc >> width - 1 & 1) ^ (uint)(value >> i & 1);
+                crc = (crc << 1) ^ (top != 0 ? poly : 0);
+            }
+            return width == 32 ? crc : crc & (1u << width) - 1;
+        }
+
+        private uint Checksum()
+        {
+            var v = (ctl & 1u << 25) != 0 ? Reverse(crc, Width) : crc;
+            return (ctl & 1u << 27) != 0 ? ~v & Mask : v;
+        }
+
+        private static uint Reverse(uint v, int bits)
+        {
+            var r = 0u;
+            for(var i = 0; i < bits; i++) { r = r << 1 | (v >> i & 1); }
+            return r;
+        }
+
+        private int Width { get { return ctl >> 30 == 1 ? 8 : ctl >> 30 == 3 ? 32 : 16; } }
+        private uint Mask { get { return Width == 32 ? 0xFFFFFFFF : (1u << Width) - 1; } }
+        private uint Poly { get { return new uint[] { 0x1021, 0x07, 0x8005, 0x04C11DB7 }[ctl >> 30]; } }
+        private readonly SimoraNumicroSys sys;
+        private uint ctl = 0x20000000, dat, seed = 0xFFFFFFFF, crc = 0xFFFFFFFF;
+    }
+
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
+    public class SimoraNumicroHdiv : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroHdiv(SimoraNumicroSys sys)
+        {
+            this.sys = sys;
+            sys.AhbReset += bits => { if((bits & 1u << 4) != 0) { Reset(); } };
+        }
+
+        public long Size { get { return 0x1000; } }
+        public void Reset() { regs[0] = regs[2] = regs[3] = 0; regs[1] = 0xFFFF; regs[4] = 1; }
+
+        public uint ReadDoubleWord(long offset) { return sys.AhbClocked(this, 4) && offset < 0x14 ? regs[offset / 4] : 0; }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.AhbClocked(this, 4) || offset >= 0x10) { return; }
+            regs[offset / 4] = offset == 4 ? value & 0xFFFF : value;
+            if(offset != 4) { return; }
+            long x = (int)regs[0], y = (short)value;
+            regs[4] = y == 0 ? 3u : 1u;
+            if(y == 0) { this.Log(LogLevel.Warning, "Simora: division by zero"); return; }
+            regs[2] = (uint)(x / y);
+            regs[3] = (uint)(x % y);
+        }
+
+        private readonly SimoraNumicroSys sys;
+        private readonly uint[] regs = { 0, 0xFFFF, 0, 0, 1 };
     }
 }

@@ -1,0 +1,7 @@
+# The hardware divider: 12341 / 123 = 100, remainder 41.
+board: {name: hdiv, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/HDIV/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '12341 / 123 = 100', within: 1s}
+  - expect: {uart: '12341 % 123 = 41', within: 1s}

@@ -20,7 +20,7 @@ PART = re.compile(r"^M03([12])([A-Z])([BCDEGI])([012368A])A[EN]$")
 BOARDS = {"M031SE": "M031SE3AE", "M032SE": "M032SE3AE", "M031KI": "M031KIAAE", "M032KI": "M032KIAAE"}
 MIPS = 0.9 * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
 HXT = 32_000_000   # the crystal that the package's system_M031Series.h assumes
-NOT_YET = {"pdma": (0x40008000, 0x1000), "fmc": (0x4000C000, 0x1000), "ebi": (0x40010000, 0x1000), "hdiv": (0x40014000, 0x1000), "crc": (0x40031000, 0x1000),
+NOT_YET = {"pdma": (0x40008000, 0x1000), "ebi": (0x40010000, 0x1000),
            "wwdt": (0x40040100, 0x100), "rtc": (0x40041000, 0x1000), "acmp": (0x40045000, 0x1000),
            "usbd": (0x400C0000, 0x1000), "usci0": (0x400D0000, 0x1000), "usci1": (0x400D1000, 0x1000)}
 UART_IRQ = {0: 12, 2: 12, 1: 13, 3: 13, 4: 27, 6: 27, 5: 17, 7: 17}
@@ -37,7 +37,10 @@ def part(name: str) -> dict | None:
         return None
     flash = FLASH[m.group(3)]
     has = parts().get(re.sub(r"N$", "E", m.group(0)))   # None: a part number that the manual does not list; it gets every unit
-    return {"name": m.group(0), "flash": flash * 1024, "ram": SRAM[m.group(4)] * 1024, "pll": bool(has["units"]["pll"]) if has else flash >= 64,
+    # flash of 256 KB and more: pages of 2 KB (manual 6.4.4.1); PDID: only the digit that Nuvoton's M031Series.h names (CHIP_SERIES_NUM_x)
+    more = {"page": 2048 if flash >= 256 else 512, "ldrom": 1024 * (has["units"]["ldrom"] if has else 4), "sprom": has["units"]["sprom"] if has else 512,
+            "pdid": ({"G": 6, "I": 1}.get(m.group(3)) or int(m.group(3), 16)) << 8}
+    return {**more, "name": m.group(0), "flash": flash * 1024, "ram": SRAM[m.group(4)] * 1024, "pll": bool(has["units"]["pll"]) if has else flash >= 64,
             "max_hz": 72_000_000 if flash >= 256 else 48_000_000, "units": has and has["units"], "pins": has and set(has["pins"].split())}
 
 
@@ -78,7 +81,12 @@ def generate(name: str, hxt: int = HXT) -> str:
            f"flash: Memory.MappedMemory @ sysbus 0x0\n    size: {chip['flash']:#x}", f"sram: Memory.MappedMemory @ sysbus 0x20000000\n    size: {chip['ram']:#x}",
            "nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n    systickFrequency: 48000000\n    priorityMask: 0xC0\n    IRQ -> cpu@0",
            'cpu: CPU.CortexM @ sysbus\n    cpuType: "cortex-m0"\n    nvic: nvic',
-           f'sys: Miscellaneous.SimoraNumicroSys @ sysbus 0x40000000\n    nvic: nvic\n    pins: "{pins}"\n    hxt: {hxt}\n    pll: {str(chip["pll"]).lower()}\n    maxHz: {chip["max_hz"]}\n    hasLxt: {str(not lacks(chip, "lxt")).lower()}']
+           f'sys: Miscellaneous.SimoraNumicroSys @ sysbus 0x40000000\n    nvic: nvic\n    pins: "{pins}"\n    hxt: {hxt}\n    pll: {str(chip["pll"]).lower()}\n    maxHz: {chip["max_hz"]}\n    hasLxt: {str(not lacks(chip, "lxt")).lower()}\n    pdid: {chip["pdid"]:#x}']
+    for memory, at in (("Ldrom", 0x100000), ("Sprom", 0x200000), ("Config", 0x300000)):
+        out.append(f"flash{memory}: Memory.MappedMemory @ sysbus {at:#x}\n    size: 0x2000")
+    out += [f"fmc: Miscellaneous.SimoraNumicroFmc @ sysbus 0x4000C000\n    sys: sys\n    aprom: flash\n    ldrom: flashLdrom\n    sprom: flashSprom\n    config: flashConfig\n"
+            f"    apromSize: {chip['flash']:#x}\n    ldromSize: {chip['ldrom']:#x}\n    spromSize: {chip['sprom']:#x}\n    pageSize: {chip['page']:#x}",
+            "crc: Miscellaneous.SimoraNumicroCrc @ sysbus 0x40031000\n    sys: sys", "hdiv: Miscellaneous.SimoraNumicroHdiv @ sysbus 0x40014000\n    sys: sys"]
     irqs = defaultdict(list)   # NVIC line: [(unit, its output)]
     for n, port in enumerate("ABCDEFGH"):
         irqs[4 if port in "ABGH" else 5].append((f"gpioPort{port}", "IRQ"))
@@ -138,7 +146,7 @@ def import_parts(manual: str) -> dict:
     """The units and pins of every part out of the Technical Reference Manual (Rev 2.02, `pdftotext -layout`): chapter 3.2 and the tables 4.1-n."""
     lines = manual.splitlines()
     rows = {"pll": r"PLL \(MHz\)", "timer": "32-bit Timer", "usci": "USCI", "uart": "UART", "qspi": "QSPI", "pwm": "PWM", "bpwm": "BPWM", "pdma": "PDMA", "ebi": "EBI",
-            "hxt": "HXT", "lxt": "LXT", "rtc": "RTC", "acmp": "Analog Comparator", "io": "I/O"}
+            "ldrom": r"LDROM \(KB\)", "sprom": r"SPROM \(Bytes\)", "hxt": "HXT", "lxt": "LXT", "rtc": "RTC", "acmp": "Analog Comparator", "io": "I/O"}
     found, names = {}, []
     for line in lines:
         words = line.split()

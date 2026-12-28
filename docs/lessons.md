@@ -1116,3 +1116,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   (6.12.5.12) the pin goes high at the first compare and stays there, so the samples PWM_OutputWaveform and BPWM_OutputWaveform make no wave. Call `PWM_SET_OUTPUT_LEVEL` after it, as
   PWM_DutySwitch does. Read from source and manual and seen in the simulation (pwm-wave and its twin), not on a board.
 - ADC_ADCR's RESET bit is protected and `ADC_Open` writes it, in samples also with the registers locked: the write of that bit is ignored and the rest works.
+- On the 2 KB of RAM of the smallest part newlib's line buffer for `stdout` (1 KB from the heap) leaves the stack 384 bytes, and `printf` runs over them; `simora stress` found it.
+  `setvbuf(stdout, NULL, _IONBF, 0)` gives the 1 KB back.
+
+## Flash, CRC and divider of the M031 (2026-12-28, 34/02)
+- Files loaded by `include` cannot share classes: units that ask `SimoraNumicroSys` have to stand in Numicro.cs.
+- A one-shot LimitTimer refused a new `Limit` and `Value` ("Value cannot be larger than limit") in either order; `machine.ScheduleAction` with a turn number does the same and is simpler.
+- A unit without `AllowedTranslations` answers 0 to a half-word read, silently: HDIV_Mod reads its remainder that way.
+- CONFIG2 reads 0xFFFFFF5A after an erase, and the data flash (from DFBA on) needs no APUEN: both are only in Nuvoton's driver and FMC_RW sample, not in the manual's text.
+- The FMC's CRC-32 has its bits turned round but is not inverted at the end: `zlib.crc32(b) ^ 0xffffffff`.
+- FMC_RW says "Completed" also after "test failed!": a scenario has to look for each test's own line.

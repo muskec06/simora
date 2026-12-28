@@ -1,0 +1,8 @@
+# Must FAIL at step 3: without APUEN the flash controller refuses (ISPFF); the failure says so.
+board: {name: store-enable, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/store-no-enable/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'value 20, the default', within: 200ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 21 in page 0', within: 100ms}

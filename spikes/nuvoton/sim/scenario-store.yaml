@@ -1,0 +1,15 @@
+# store.c on the smallest M031: a setting in two pages of the flash outlives a power cut in the middle of a save.
+board: {name: store, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/store/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'value 20, the default', within: 200ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 21', within: 100ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 22', within: 100ms}
+  - at: 500ms
+    send: {serial: '+'}
+  - at: 510ms                     # the page's erase takes 20 ms (data sheet 8.7), the new value is not there yet
+    power: cycle
+  - expect: {uart: 'value 22 from page', within: 200ms}

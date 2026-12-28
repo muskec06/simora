@@ -1,0 +1,6 @@
+# Must FAIL at step 1: the M031SE3AE has 128 KB and no such mode; the sample asks SYS_PDID and stops.
+board: {name: fmc-multi, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/FMC_MultiWordProgram/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'programmed length = 256', within: 1s}

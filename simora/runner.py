@@ -127,6 +127,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.power.engine_ends(self.engine)
         if self.coverage:
             self.coverage.engine_ends(self.engine)
+        self.cut_notes = [n for n in self.setup_notes() if n not in getattr(self, "cut_notes", [])] + getattr(self, "cut_notes", [])   # that engine's log ends here
         kept = self.engine.cut_power(self.out / "flash-kept")
         for name, m in self.models.items():
             with self.parts[name].lock:

@@ -1,0 +1,10 @@
+# A page erase holds the CPU for 20 ms, and the receive FIFO takes 16 characters: a line sent after the answer arrives whole.
+board: {name: store-uart, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/store/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'value 20, the default', within: 200ms}
+  - send: {serial: '+'}
+  - expect: {uart: 'saved 21', within: 100ms}
+  - send: {serial: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"}
+  - expect: {uart: 'heard 40', within: 100ms}

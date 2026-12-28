@@ -27,3 +27,9 @@
 | 03a arm64 and Windows | c95dc74 |
 | 03b macOS | 2b223e0 |
 | 04 gate | 2648500 |
+
+### phase-32/03a — done (c95dc74), 03b — done (2b223e0)
+- arm64 Linux: pack, containers and the three commands are green (qemu-pack.yml, matrix). WSL2 on Actions' Windows: the three commands, and the page opens from Windows (run 52333670998); at first it did not, because
+  `<environment>/bin/simora` did not find the PlatformIO beside it (install.py `platformio()`).
+- Mac (macOS 15, Apple chip): the three commands with both projects, Homebrew moved away; install.py `unpack_dmg`, scripts/qemu-pack.sh packs with its libraries inside. Run: other-computers.yml
+- Open: no simulated Wi-Fi on a Mac (netns.py says so); gdbwait.py's netstat was not tried on one. A Mac job often waits long for a free computer.

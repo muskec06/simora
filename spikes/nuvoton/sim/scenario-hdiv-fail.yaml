@@ -1,0 +1,6 @@
+# Must FAIL at step 1: the quotient is cut off, not rounded up.
+board: {name: hdiv, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/HDIV/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '12341 / 123 = 101', within: 1s}

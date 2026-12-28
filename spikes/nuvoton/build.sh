@@ -3,7 +3,7 @@
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
 # or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
-# analog-clock, analog-dead: analog.c here. wave: the sample PWM_OutputWaveform with the level that the package forgets.
+# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -38,14 +38,25 @@ case "$1" in
   bus-2mhz) main=(-DI2C_HZ=2000000 bus.c) ;;
   bus-stuck) main=(-DNO_RECOVERY bus.c) ;;
   analog) main=(analog.c) ;;
+  store) main=(store.c); small=1 ;;
+  store-one-page) main=(-DONE_PAGE store.c); small=1 ;;
+  store-no-enable) main=(-DNO_ENABLE store.c); small=1 ;;
+  store-no-erase) main=(-DNO_ERASE store.c); small=1 ;;
   analog-pin) main=(-DNO_PIN analog.c) ;;
   analog-dead) main=(-DNO_DEAD analog.c) ;;
   wave) mkdir -p out/wave; sed 's/^    PWM_Start(PWM0, 0x3F);/    PWM_SET_OUTPUT_LEVEL(PWM0, 0x3F, PWM_OUTPUT_NOTHING, PWM_OUTPUT_NOTHING, PWM_OUTPUT_LOW, PWM_OUTPUT_HIGH);\n&/' \
           "$bsp/SampleCode/StdDriver/PWM_OutputWaveform/main.c" > out/wave/main.c; main=(out/wave/main.c) ;;
   analog-clock) main=(-DNO_CLOCK analog.c) ;;
+  FMC_ReadAllOne) main=(-DPAGE_SIZE_2048 "$bsp/SampleCode/StdDriver/$1/main.c") ;;   # for the parts with 256 KB and more
+  FMC_MultiWordProgram) main=(-DPAGE_SIZE_2048 "$bsp/SampleCode/StdDriver/$1/main.c" "$bsp/SampleCode/StdDriver/$1/multi_word_prog.c"); own=$bsp/SampleCode/StdDriver/$1/GCC ;;
   *) main=("$bsp/SampleCode/StdDriver/$1/main.c") ;;
 esac
 mkdir -p "out/$1"
+script=$device/Source/GCC/gcc_arm_128k.ld startup=$device/Source/GCC/startup_M031Series.S
+if [ -n "$own" ]; then script=$own/$1.ld startup=$own/startup_M031Series.S; fi   # part of it runs from RAM
+if [ -n "$small" ]; then   # the memory of the smallest part, M031FB0AE: 16 KB and 2 KB
+  sed -E 's/(FLASH.*LENGTH = )[^ ]+/\10x4000/; s/(RAM.*LENGTH = )[^ ]+/\10x800/' "$script" > "out/$1/memory.ld"; script=out/$1/memory.ld
+fi
 "$gcc" -mcpu=cortex-m0 -mthumb -Os -g -ffunction-sections -fdata-sections -I"$device/Include" -I"$bsp/Library/StdDriver/inc" -I"$packages/framework-cmsis/CMSIS/Core/Include" \
-  -Wl,--gc-sections -Wl,--no-warnings --specs=nano.specs --specs=nosys.specs -T"$device/Source/GCC/gcc_arm_128k.ld" "$device/Source/system_M031Series.c" \
-  "$device/Source/GCC/startup_M031Series.S" "$device/Source/GCC/_syscalls.c" "$bsp"/Library/StdDriver/src/*.c "${main[@]}" -o "out/$1/firmware.elf"
+  -Wl,--gc-sections -Wl,--no-warnings --specs=nano.specs --specs=nosys.specs -T"$script" "$device/Source/system_M031Series.c" \
+  "$startup" "$device/Source/GCC/_syscalls.c" "$bsp"/Library/StdDriver/src/*.c "${main[@]}" -o "out/$1/firmware.elf"
