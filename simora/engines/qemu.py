@@ -602,6 +602,11 @@ class Qemu:
         self._monitor(f'pmemsave {at:#x} {n} "{path}"')
         return path.read_bytes()
 
+    def registers(self, at: int, words: int) -> list:
+        """Peripheral registers as a debugger reads them (simora/pinscan.py)."""
+        text = self._monitor(f"xp /{words}wx {at:#x}").decode(errors="replace")
+        return [int(v, 16) for v in re.findall(r"0x([0-9a-f]{8})\b", text)[-words:]]   # the command is echoed first
+
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
         raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")
 

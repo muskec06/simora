@@ -2,6 +2,8 @@
 """The workbench on a project of the user's own (`simora app --project`), in a headless browser: python checks/own_page.py [--chrome PATH] [--jobs 2] [env ...]
 The project is spikes/own in a folder of its own: a button that turns an LED over, without Verino, by ESP-IDF or Arduino, on QEMU and esp-emulator; for Renode a sketch of the same kind on a Blue Pill (SKETCH).
 A person adds a button and an LED on the page, runs, presses: the firmware prints PRESSED 1 and the LED lights. Twin: the LED hangs on another pin, so it stays dark.
+A sensor project (SENSORS: spikes/own-arduino, whose I2C pins or unit are not the workbench's): the person adds a BME280 and types no pin; Adafruit's library reads what the card says.
+Twin: the module has the other address, so the library does not find it.
 Then "Try failures" ends with a result, the memory line and, where the engine tells it, the coverage line show; a reload keeps the parts; no source file has changed."""
 import argparse
 import asyncio
@@ -19,7 +21,8 @@ sys.path.insert(0, str(ROOT / "checks"))
 from web_page import ALONE, free_port   # noqa: E402
 
 PINS = {"bluepill": ("PB12", "PB13", "PA1")}   # button, LED, the twin's LED
-ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill")
+SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "esp32s3": "GPIO8"}   # its SDA
+ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg")
 INI = "[env:bluepill]\nplatform = ststm32\nboard = bluepill_f103c8\nframework = arduino\n"
 SKETCH = """#include <Arduino.h>
 unsigned long last; int n, presses, was = HIGH;
@@ -91,6 +94,43 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
     return problems
 
 
+async def sensor(pw, chrome: str, port: int, env: str, twin: bool) -> list:
+    problems, what = [], "twin" if twin else "app"
+    b = await pw.chromium.launch(executable_path=chrome or None, args=ALONE)
+    try:
+        pg = await b.new_page(viewport={"width": 1440, "height": 900})
+        pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
+        about = await pg.inner_text(".ownbox")
+        if f"SDA {SENSORS[env]}" not in about:
+            problems.append(f"{what}: the page does not name the bus: {about!r}")
+        await pg.click("#addPart")
+        await pg.fill('[data-i="0"][data-k="name"]', "air")
+        await pg.keyboard.press("Tab")
+        await pg.select_option('[data-i="0"][data-k="kind"]', "m:generic_bme280")
+        if twin:
+            await pg.select_option('[data-i="0"][data-k="address"]', "119")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.hello && /BME280 LIB/.test(document.querySelector('#console').innerText) || document.querySelector('#buildlog .bad')", timeout=240000)
+        if bad := await pg.evaluate("document.querySelector('#buildlog .bad') ? document.querySelector('#buildlog').innerText.slice(0, 600) : ''"):
+            return [*problems, f"{what}: no run: {bad}"]
+        line = await pg.evaluate("document.querySelector('#console').innerText.match(/BME280 LIB.*/)[0]")
+        part = await pg.evaluate("S.hello.parts.find(p => p.name === 'air')")
+        told = await pg.evaluate("Object.fromEntries([...document.querySelectorAll('[data-part=\"air\"][data-input], [data-dev=\"air\"][data-input]')].map(e => [e.dataset.input, e.value]))")
+        read = [float(v) for v in re.findall(r"-?[0-9.]+", line.partition("LIB")[2])]
+        print(f"     {env} {what}: {line!r}, bus {part.get('bus')}, card {told}", flush=True)
+        want = [float(told[k]) / scale for k, scale in (("temperature_c", 1), ("humidity_pct", 1), ("pressure_pa", 100))]
+        if (len(read) == 3 and all(abs(r - w) <= 1 for r, w in zip(read, want, strict=True))) == twin:   # the sketch prints no decimals of the last two
+            problems.append(f"{what}: {line!r}")
+        if os.environ.get("SHOTS"):
+            await pg.click("[data-tab=wiring]") if await pg.query_selector("[data-tab=wiring]") else None
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/own-{env}-{what}.png")
+    finally:
+        await b.close()
+    return problems
+
+
 async def one(pw, chrome: str, env: str) -> list:
     with tempfile.TemporaryDirectory(prefix="simora-own-") as t:
         project = Path(t) / "customer"
@@ -99,7 +139,12 @@ async def one(pw, chrome: str, env: str) -> list:
             (project / "platformio.ini").write_text(INI)
             (project / "src" / "main.cpp").write_text(SKETCH)
         else:
-            shutil.copytree(ROOT / "spikes" / "own", project, ignore=shutil.ignore_patterns(".pio", "sim", "gen.py", "sdkconfig.idf*", ".simora"))
+            spike = ROOT / "spikes" / ("own-arduino" if env in SENSORS else "own")
+            shutil.copytree(spike, project, ignore=shutil.ignore_patterns(".pio", "sim", "gen.py", "sdkconfig.idf*", ".simora"))
+            built = spike / ".pio" / "build" / env   # a build that is there already is taken along; on Actions there is none
+            if env in SENSORS and (built / "firmware.elf").exists():
+                shutil.copytree(built, project / ".pio" / "build" / env, ignore=shutil.ignore_patterns("*.a", "lib*", "Framework*"))
+                (project / ".pio" / "build" / env / "firmware.elf").touch()
         was, port = sources(project), free_port()
         app = await asyncio.create_subprocess_exec(sys.executable, "-m", "simora", "app", "--project", str(project), "-e", env, "--port", str(port), cwd=ROOT,
                                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, PYTHONPATH=str(ROOT)))
@@ -109,7 +154,7 @@ async def one(pw, chrome: str, env: str) -> list:
                     break
             else:
                 return [f"no server: {(await app.stderr.read()).decode()[-600:]}"]
-            problems = [p for r in [await visit(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
+            problems = [p for r in [await (sensor if env in SENSORS else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
         finally:
             if app.returncode is None:
                 app.terminate()

@@ -4,13 +4,16 @@ its own platformio.ini; the page shows no editor and none of its source files is
 import json
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 from .appboards import BOARDS
 from .build import FIRMWARE
 from .elfsym import RADIO, symbols
 from .engines.espemu import GPIOS
+from .engines.renode import EngineError
 from .init import ROM, SYSTEM, Stop, _arch, board_keys, board_of, find, listen
+from .pinscan import LATE, Scan
 from .stm32gen import HAND_CHIPS, load
 
 
@@ -43,9 +46,10 @@ def chip_pins(board: dict) -> list:
 class OwnProject:
     def __init__(self, path: Path, env: str | None = None, chip: str | None = None, say=print):
         self.path, self.env, self.chip = Path(path), env, chip
-        self.heard = {}   # (ELF file, its time, size) -> its console UART
+        self.heard = {}   # (ELF file, its time, size) -> {"uart": its console, "pins", "buses": pinscan.Scan.found}
         self.p = self.look(say)
         self.board = workbench_board(self.p)
+        self.now = {"pins": {}, "buses": {}}   # of the newest firmware that ran
 
     def look(self, say=lambda s: None) -> dict:
         """The project as it is now; built when its files are newer than the firmware (PlatformIO). Stop with the reason."""
@@ -56,27 +60,56 @@ class OwnProject:
     def about(self) -> dict:
         """For the page (message `catalog`, key `own`)."""
         p = self.p
-        return {"name": p["root"].name, "kind": p["kind"], "what": p["what"], "path": str(p["root"]), "elf": str(p["elf"]), "board": self.board, "builds": p["kind"] == "PlatformIO", "build": p["build"], "boot": BOOT, "pins": chip_pins(BOARDS[self.board]["board"])}
+        return {"name": p["root"].name, "kind": p["kind"], "what": p["what"], "path": str(p["root"]), "elf": str(p["elf"]), "board": self.board, "builds": p["kind"] == "PlatformIO", "build": p["build"], "boot": BOOT, "pins": chip_pins(BOARDS[self.board]["board"]), **self.found()}
 
-    def console(self, p: dict, board: dict, work: Path) -> str:
-        """The UART that the firmware prints on, from a short run of each new build (Renode boards)."""
+    def found(self) -> dict:
+        """What the page offers first: the pins that the firmware has set up, and its I2C buses."""
+        return {"used": self.now["pins"], "units": self.now["buses"]}
+
+    def i2c(self) -> dict:
+        """{bus: (SDA, SCL)} of the firmware, for appparts.resolve_parts."""
+        return {k: (v["sda"], v["scl"]) for k, v in self.now["buses"].items() if "sda" in v}
+
+    def first_look(self) -> None:
+        """Before the page opens: the firmware runs for a moment, so that its pins can be offered."""
+        with tempfile.TemporaryDirectory(prefix="simora-look-") as t:
+            try:
+                self.ask(self.p, board_keys(self.p)[0], Path(t))
+            except EngineError:   # said when it is run (esp-emulator is not there)
+                pass
+
+    def ask(self, p: dict, board: dict, work: Path) -> dict:
+        """The UART that the firmware prints on (Renode boards), its pins and buses, from a short run of each new build."""
         st = p["elf"].stat()
         key = str(p["elf"]), st.st_mtime_ns, st.st_size
         if key not in self.heard:
+            scan = Scan(board)
             try:
-                self.heard[key] = listen(p, board, work)["uart"]
+                uart = listen(p, board, work, scan)["uart"]
             except Stop:   # it prints nothing: the board's usual one
-                self.heard[key] = BOARDS[self.board]["board"]["uart"]
-        return self.heard[key]
+                uart = BOARDS[self.board]["board"].get("uart", "")
+            self.heard[key] = {"uart": uart, **(scan.found or {"pins": {}, "buses": {}})}
+        self.now = self.heard[key]
+        return self.now
 
     def spec(self, p: dict, spec: dict, work: Path) -> tuple:
         """(the workbench's session for its own board and parts with the firmware's needs put in, notes)."""
         b, notes = board_keys(p)
+        seen = self.ask(p, b, work)
         if b["engine"] == "renode":
-            b["uart"] = self.console(p, b, work)
+            b["uart"] = seen["uart"]
         parts = {k: v for k, v in spec["board"].items() if k in ("parts", "gpio_parts", "buses")}
+        i2c = {k: v for k, v in seen["buses"].items() if "sda" in v}
+        for q in parts.get("parts", ()):
+            if q["bus"] != "pin" and q["bus"] not in i2c:   # what the page asked for, or the workbench's own bus
+                if i2c:
+                    q["bus"] = next(iter(i2c))
+                else:
+                    notes = [*notes, f"{q['name']}: the firmware set up no I2C bus in its first {LATE:g} s, so nothing talks to it"]
         if b["engine"] != "esp-emu":
             parts.pop("buses", None)
+        elif i2c:
+            parts["buses"] = {k: {line: v[line] for line in ("sda", "scl")} for k, v in i2c.items()}
         out = {**spec, "board": {**b, "name": spec["board"]["name"], **parts}}   # none of the workbench's fixed clocks: the firmware sets its own
         if b.get("network"):
             services = out.setdefault("services", {})

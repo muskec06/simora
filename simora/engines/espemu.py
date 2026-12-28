@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import signal
+import re
 import socket
 import struct
 import subprocess
@@ -335,6 +336,7 @@ class EspEmu:
             self.sock = self._connect(port)
             self._send(sub(4, num(1, 1) + sub(2, b"simora")
                            + b"".join(sub(3, c) for c in claims(board, watch, spi or {}))))
+            self._gdb = gdb
             with self._connect(gdb) as g:   # the CPU stands at its reset vector: let it go and leave the debugger
                 g.sendall(b"+$D#44")
                 g.settimeout(10)
@@ -354,6 +356,29 @@ class EspEmu:
         except (OSError, EngineError) as ex:
             self.close()
             raise ex if isinstance(ex, EngineError) else EngineError(f"esp-emu did not start: {ex}; see esp-emu.log") from ex
+
+    def registers(self, at: int, words: int) -> list:
+        """Peripheral registers through the emulator's debugger port (simora/pinscan.py). Halting the CPU costs the run a little: for a run whose times nobody reads."""
+        with self._connect(self._gdb) as g:
+            g.settimeout(10)
+            answer = b""
+
+            def ask(text: str) -> str:
+                nonlocal answer
+                g.sendall(f"${text}#{sum(text.encode()) & 0xFF:02x}".encode())
+                while not (m := re.search(rb"\$([^#]*)#..", answer)):
+                    if not (piece := g.recv(4096)):
+                        raise EngineError("esp-emu closed its debugger port")
+                    answer += piece
+                answer = answer[m.end():]
+                g.sendall(b"+")
+                return m[1].decode()
+            ask("?")
+            got = "".join(ask(f"m{at + 4 * n:x},{4 * min(64, words - n):x}") for n in range(0, words, 64))
+            ask("D")
+        if len(got) != 8 * words:
+            raise EngineError(f"esp-emu: no registers at {at:#x}: {got[:40]}")
+        return list(struct.unpack(f"<{words}I", bytes.fromhex(got)))
 
     # --- the socket ---
     def _connect(self, port: int) -> socket.socket:

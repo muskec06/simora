@@ -63,7 +63,7 @@ class Bench:
         async with self.busy:
             await self.stop_session()
             board_id, parts = self.own.board, parts or []
-            wiring = resolve_parts(board_id, parts, own=True)
+            wiring = resolve_parts(board_id, parts, own=self.own.i2c())
             if wiring.get("open"):
                 raise ValueError("; ".join(wiring["open"]))
             self.put(dict(wiring, t="wiring", board=board_id))
@@ -79,7 +79,8 @@ class Bench:
             except (Stop, EngineError) as ex:
                 self.put({**done, "ok": False, "seconds": round(time.monotonic() - t0, 1), "errors": build_errors(str(ex)) or str(ex).splitlines()[-12:]})
                 return {"ok": False}   # told with the build
-            self.put({**done, "ok": True, "seconds": round(time.monotonic() - t0, 1), "elf": str(p["elf"]), "notes": notes})
+            self.put({**done, "ok": True, "seconds": round(time.monotonic() - t0, 1), "elf": str(p["elf"]), "notes": notes, **self.own.found()})
+            self.put(dict(resolve_parts(board_id, parts, own=self.own.i2c()), t="wiring", board=board_id))
             path = self.out / "session.yaml"
             path.write_text(yaml.safe_dump(spec, sort_keys=False))
             self._begin(LiveSession(path, self.out / "run", watch=watch or BOARDS[board_id]["watch"]), inputs, p["root"])

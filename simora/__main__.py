@@ -139,6 +139,8 @@ def main(argv=None) -> int:
             from .ownproject import OwnProject
             try:
                 own = OwnProject(a.project, a.env, a.board)
+                print("running it for a moment to see which pins it sets up")
+                own.first_look()
             except (Stop, ValueError) as ex:
                 print(f"error: {ex}", file=sys.stderr)
                 return 2

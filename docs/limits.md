@@ -52,6 +52,8 @@ result looks wrong; not at session start.
   lis3dh, ssd1306 (no pre-charge, an ideal charge pump: a floor), sx1262 (LDO only); others appear under `not_known` and count as nothing. Not in it: regulator, flash chip, LEDs and leakage of
   the board, pull-ups, peaks, voltage drop, ageing and temperature of the battery. No i.MX RT, C5 or C6; waiting with the crystal on is not known for the nRF52840.
   In the workbench (tab "Battery") the average runs from 2 s after the start: it means something only over several rounds of the app's rhythm.
+- Pins that a firmware set up (simora/pinscan.py: `simora init`, `simora app --project`): as the registers stand after 1 s, or 3 s when no I2C or SPI bus is there by then. Not told: a pin left as the
+  reset leaves it (on the F1, F4 and F7 also a plain input without a pull; on the F1 an analog one), ESP32 family: UART RX and SPI MISO by name (they show as inputs); i.MX RT: all but I2C.
 - Stack depth (`stacks` in the report, scenario key `stacks: {min_left: 512, of: [app]}`; simora/stacks.py): QEMU and Renode, firmware with its ELF file beside it; not esp-emulator, whose RAM
   cannot be read. It is a lower bound: a frame that reserves bytes and never writes them is seen only by what lies below it. Tasks that have ended are not in it, nor stacks in PSRAM. The
   size of a task's stack is known only where the kernel records its end (ESP-IDF; `configRECORD_STACK_HIGH_ADDRESS`). `main` on Cortex-M is start-up and interrupts under FreeRTOS;

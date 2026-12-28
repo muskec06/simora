@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/04b](steps/phase-31/04b-own-buses-and-pins.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/04c](steps/phase-31/04c-own-project-the-rest.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-31-interim.md
 
 ## Phases
@@ -53,7 +53,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
 | [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
-| [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | pending |  |
+| [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | HASH |
+| [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 
@@ -93,6 +94,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/04b — done (HASH)
+- simora/pinscan.py (`Scan(board)`: `before`, `finish`, `found`): the pins and buses that an unchanged firmware set up, from the chip's registers (`engine.registers(at, words)` on
+  QEMU, Renode and, by its debugger port, esp-emulator). `init.listen(p, board, work, scan)`; `OwnProject.ask`, `i2c`, `found`; `resolve_parts(..., own={bus: (SDA, SCL)})`.
+- The page offers those pins first and hangs an I2C module on the firmware's own bus; `simora init` writes the pins into its scenario as a comment.
+- Checked: 14 boards against the cores' own pins; Adafruit's BME280 library on the page, with twins, on the ESP32-S3, C6, STM32L476 and nRF52840.
+- Next step will use: `found["buses"]["spi2"]` (sck, mosi, miso, cs), `ownUnit` and `pinOptions` in bench.js. Run: `python3 checks/pin_scan.py`
+- Open: checks/pin_scan.py is not on Actions; i.MX RT: I2C pads only; a pin like after a reset is not told (docs/limits.md).
+
 ### phase-31/04a — done (c622077)
 - `simora app --project <folder | file.elf> [-e ENV] [--board CHIP]` (simora/ownproject.py `OwnProject`: `look`, `spec`, `console`, `chip_pins`; bench.py `run_own`; page
   js/bench.js `benchOwn`): the project's own build, a copy of its firmware, parts on any pin (`resolve_parts(..., own=True)`, no solver); docs/init.md.
@@ -107,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Mended: Renode with a space in a folder's name (renode.py `link_folder`), QEMU and esp-emulator from `idf.py build`'s own folder (qemu.py `idf_files`).
 - Next step will use: `find(path, env, board, say)` and `listen(p, board, work)`. Run: `python3 checks/init_projects.py --spikes own-idf`
 - Open: CubeMX was tried with a hand-written .ioc and ST's HAL built by PlatformIO, not with a project that CubeMX itself wrote.
-
-### phase-31/02c — done (a02e90c)
-- docs/drivers.md has a third table: one Arduino sketch (spikes/own-arduino, boards and twins from its gen.py) on eight STM32 boards, the ESP32, S3, C3, C5, C6 and the
-  nRF52840: Wire, SPI, Serial1, analogRead, analogWrite, and Adafruit's BME280 and SSD1306 libraries as PlatformIO's registry has them. Not there, by name: GAPS in the check.
-- Mended: engines/Dwt.cs (the cycle counter), QEMU patch 0032 (the ESP32's high-speed LEDC group), Stm32I2c.cs (ADDR falls after SR1 and SR2 only), the nRF52840's PWM with four channels on one pin, the BME280's soft reset
-  (keeps the scenario's inputs), the I2C clock limit (edges counted), services on USART1 beside a console on LPUART1 (check.py `service_uart`).
-- Next step will use: spikes/own and spikes/own-arduino as folders a user brings. Run: `bash scripts/scenarios.sh own-arduino`
-- Open: Arduino's SPI and analogWrite on the nRF52840 need `pinMode` lines (data sheet; docs/limits.md); whether a chip works without them only a board can say.

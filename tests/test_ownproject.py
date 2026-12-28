@@ -32,8 +32,8 @@ def test_a_chip_without_a_board_on_the_page_is_said():
 def test_the_firmwares_own_clock_and_console(tmp_path, monkeypatch):
     own = project(tmp_path)
     runs = []
-    monkeypatch.setattr(ownproject, "listen", lambda p, b, w: runs.append(1) or {"uart": "usart6"})
-    wiring = resolve_parts(own.board, [{"name": "key", "type": "button", "pin": "PB2"}], own=True)
+    monkeypatch.setattr(ownproject, "listen", lambda p, b, w, s: runs.append(1) or {"uart": "usart6"})
+    wiring = resolve_parts(own.board, [{"name": "key", "type": "button", "pin": "PB2"}], own={})
     for _ in range(2):
         spec, _ = own.spec(own.p, session_spec(own.board, wiring["bus"], "x.elf", wiring["gpio"], files={}), tmp_path)
     b = spec["board"]
@@ -47,7 +47,7 @@ def test_a_silent_firmware_keeps_the_boards_usual_console(tmp_path, monkeypatch)
         raise Stop("no line")
     monkeypatch.setattr(ownproject, "listen", silent)
     own = project(tmp_path)
-    assert own.console(own.p, {}, tmp_path) == ownproject.BOARDS[own.board]["board"]["uart"]
+    assert own.ask(own.p, {}, tmp_path)["uart"] == ownproject.BOARDS[own.board]["board"]["uart"]
 
 
 @pytest.mark.skipif(verino_dir() is None, reason="needs Verino's pin solver")
@@ -58,13 +58,13 @@ def test_the_workbench_itself_keeps_its_bus_pins():
 
 def test_the_users_pins_are_not_argued_with():
     taken = [{"name": "key", "type": "button", "pin": "GPIO4"}]   # the workbench's I2C pin on this board
-    assert next(g for g in resolve_parts("esp32c3", taken, own=True)["gpio"] if g["name"] == "key")["pin"] == "GPIO4"
-    w = resolve_parts("esp32c3", [{"name": "lamp", "type": "led"}], own=True)   # no solver: the firmware's pin is fixed
+    assert next(g for g in resolve_parts("esp32c3", taken, own={})["gpio"] if g["name"] == "key")["pin"] == "GPIO4"
+    w = resolve_parts("esp32c3", [{"name": "lamp", "type": "led"}], own={})   # no solver: the firmware's pin is fixed
     assert w["open"] == ["lamp: choose the pin that your firmware uses"] and all(g["name"] != "lamp" for g in w["gpio"])
     with pytest.raises(ValueError, match="no pin GPIO45"):
-        resolve_parts("esp32c3", [{"name": "lamp", "type": "led", "pin": "GPIO45"}], own=True)
+        resolve_parts("esp32c3", [{"name": "lamp", "type": "led", "pin": "GPIO45"}], own={})
     with pytest.raises(ValueError, match="already"):
-        resolve_parts("esp32c3", [*taken, {"name": "lamp", "type": "led", "pin": "GPIO4"}], own=True)
+        resolve_parts("esp32c3", [*taken, {"name": "lamp", "type": "led", "pin": "GPIO4"}], own={})
 
 
 def test_every_pin_offered_is_one_of_the_board():
@@ -98,3 +98,22 @@ def test_another_sites_page_gets_nothing(origin, status):
     assert app._page(None, SimpleNamespace(headers=h, path="/")).status_code == status
     ws = app._page(None, SimpleNamespace(headers={**h, "Upgrade": "websocket"}, path="/"))
     assert (ws is None) == (status == 200)
+
+
+def test_a_sensor_goes_to_the_bus_of_the_firmware(tmp_path, monkeypatch):
+    own = project(tmp_path, "esp32c6", 243)
+    parts = [{"name": "air", "model": "bme280", "address": 0x76}, {"name": "far", "model": "bme280", "address": 0x76, "bus": "i2c9"}]
+
+    def session(buses):
+        monkeypatch.setattr(ownproject, "listen", lambda p, b, w, scan: setattr(scan, "found", {"pins": {}, "buses": buses}) or {"uart": ""})
+        own.heard.clear()
+        wiring = resolve_parts(own.board, parts, own=own.i2c())
+        return own.spec(own.p, session_spec(own.board, wiring["bus"], "x.elf", wiring["gpio"], files={}), tmp_path)
+    spec, notes = session({"i2c0": {"sda": "GPIO2", "scl": "GPIO3"}, "spi2": {"sck": "GPIO6"}})   # not the workbench's GPIO6, GPIO7
+    assert spec["board"]["buses"] == {"i2c0": {"sda": "GPIO2", "scl": "GPIO3"}} and [q["bus"] for q in spec["board"]["parts"]] == ["i2c0", "i2c0"]
+    assert not any("no I2C bus" in n for n in notes)
+    assert own.about()["units"]["i2c0"]["sda"] == "GPIO2"
+    wires = resolve_parts(own.board, parts[:1], own=own.i2c())["wires"]
+    assert {w["board"] for w in wires if w["net"] in ("SDA", "SCL")} == {"GPIO2", "GPIO3"}
+    spec, notes = session({})
+    assert sum("no I2C bus" in n for n in notes) == 2   # twin: a firmware without a bus is told so

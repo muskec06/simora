@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import textwrap
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -283,8 +284,9 @@ def scenario_text(p: dict, board: dict, elf: str, steps: str, head: str) -> str:
     return f"{head}board:\n{keys}firmware: {elf}\ntimeout: {int(LONGEST) + 5}s\nsteps:\n{steps}"
 
 
-def listen(p: dict, board: dict, work: Path) -> dict:
-    """Runs the firmware until its app prints a line: {"line", "at_s", "uart" (Renode), "system": the line is the system's own}."""
+def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
+    """Runs the firmware until its app prints a line: {"line", "at_s", "uart" (Renode), "system": the line is the system's own}. scan: a pinscan.Scan, which looks at
+    the pins after that."""
     from .runner import Run
     work.mkdir(parents=True, exist_ok=True)
     units = consoles(board) if board["engine"] == "renode" else []
@@ -295,6 +297,8 @@ def listen(p: dict, board: dict, work: Path) -> dict:
     heard = {}   # unit -> (file, lines, time of each)
     try:
         r.start()
+        if scan:
+            scan.before(r.engine)
         for u in units[1:]:
             try:
                 r.engine.cmd(f"sysbus.{u} CreateFileBackend @{r.out / f'{u}.log'} true")
@@ -327,6 +331,11 @@ def listen(p: dict, board: dict, work: Path) -> dict:
         raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB, RTT or semihosting is not heard; "
                    "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else ""))
     finally:
+        try:
+            if scan and hasattr(r, "engine"):
+                scan.finish(r)
+        except EngineError as e:
+            scan.why = str(e)
         r.engine.close() if hasattr(r, "engine") else None
         for s in [*r.parts.values(), *r.spi_buses.values(), *r.services.values()]:
             s.close()
@@ -360,8 +369,17 @@ def board_keys(p: dict) -> tuple:
     return b, notes
 
 
+def set_up(pins: dict, buses: dict) -> str:
+    """The comment on what the firmware has set up (pinscan.py), with a part for its first I2C bus."""
+    if not pins:
+        return ""
+    text = textwrap.fill("Pins that the firmware set up: " + "; ".join(f"{k} {v}" for k, v in pins.items()), 130, initial_indent="# ", subsequent_indent="#   ")
+    return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]\n" for k in list(buses)[:1])
+
+
 def init(path: Path, env: str | None = None, board: str | None = None, say=print) -> int:
     """Writes sim/scenario.yaml and its twin into the project, runs both; the exit code: 0 when they do what they must."""
+    from .pinscan import Scan
     from .runner import run
     p = find(path, env, board, say)
     keys = chip_board(p["mcu"], p["what"])
@@ -374,7 +392,9 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     b, notes = board_keys(p)
     say("running the firmware to see what it prints ...")
     work = sim / ".simora" / "init"
-    got = listen(p, b, work)
+    scan = Scan(b)
+    got = listen(p, b, work, scan)
+    pins, buses = (scan.found or {}).get("pins", {}), {k: v for k, v in (scan.found or {}).get("buses", {}).items() if "sda" in v}
     if got["uart"]:
         b["uart"] = got["uart"]
     text = pattern(got["line"])
@@ -385,7 +405,11 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     within = max(1, int(got["at_s"] * 2 + 0.999))
     elf = os.path.relpath(p["elf"], sim).replace(os.sep, "/")
     elf = quoted(elf) if re.search(r"[^\w./-]", elf) else elf
-    lines = "".join(f"# {n}.\n" for n in notes)
+    lines = "".join(f"# {n}.\n" for n in notes) + set_up(pins, buses)
+    if b["engine"] == "esp-emu" and buses:   # it wires parts by the pads of their bus
+        b["buses"] = "{" + ", ".join(f"{k}: {{sda: {v['sda']}, scl: {v['scl']}}}" for k, v in buses.items()) + "}"
+    if pins:
+        say("pins it set up: " + ", ".join(f"{k} {v}" for k, v in pins.items()))
     sim.mkdir(exist_ok=True)
     good_head = f"# Written by `simora init`: the first line of the app, as the firmware printed it in a run. Build first: {p['build']}\n# Go on from here: parts on the buses, pins to drive and to expect (docs/init.md).\n{lines}"
     bad_head = f"# The twin of {good.name}, must fail: it says that the same line never comes. It shows that the check sees the firmware's real output;\n# as {good.name} grows, put a real fault here (a part that is missing, a button never pressed).\n{lines}"

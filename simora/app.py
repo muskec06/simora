@@ -99,7 +99,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                 if warmer and m.get("board") in BOARDS:
                     warmer.want(m["board"])
                 try:
-                    put(dict(resolve_parts(m.get("board"), m.get("parts") or [], own=own is not None), t="wiring", board=m.get("board")))
+                    put(dict(resolve_parts(m.get("board"), m.get("parts") or [], own=own.i2c() if own else None), t="wiring", board=m.get("board")))
                 except (ValueError, KeyError) as ex:
                     put({"t": "error", "error": f"wiring: {ex}"})
             elif m.get("t") == "bom":   # parts and wiring list (S3-09b) for the page's Save buttons

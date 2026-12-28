@@ -157,6 +157,14 @@ function intBox(p, i) {   // an expander's INT to a board pin (pins.h <NAME>_INT
   const ex = bench.catalog.expanders;
   return ex && !bench.catalog.own && ex.int.includes(p.model) ? `<label class="k" title="wire its INT output to a board pin"><input type="checkbox" data-i="${i}" data-k="int" ${p.int ? "checked" : ""}> INT</label>` : "";
 }
+const ownI2c = () => Object.entries(bench.catalog.own?.units || {}).filter(([, l]) => l.sda && l.scl);   // the firmware's own buses (simora/pinscan.py)
+const ownUnit = ([name, l]) => `${name.toUpperCase()} · SDA ${l.sda}, SCL ${l.scl}`;
+function pinOptions(pins, cur, opt) {   // own project: the pins that the firmware has set up come first, with what for
+  const used = bench.catalog.own?.used || {}, label = Object.fromEntries(pins), first = Object.keys(used).filter(p => label[p] && !/^(I2C|SPI|LPI2C)\d/.test(used[p]));
+  if (!first.length) return pins.map(([v, t]) => opt(v, t, cur)).join("");
+  return `<optgroup label="Set up by your firmware">${first.map(p => opt(p, `${p} · ${used[p]}`, cur)).join("")}</optgroup>` +
+    `<optgroup label="Other pins">${pins.filter(([v]) => !first.includes(v)).map(([v, t]) => opt(v, used[v] ? `${t} (${used[v]})` : t, cur)).join("")}</optgroup>`;
+}
 function partKind(p) { return p.type ? "t:" + p.type : "m:" + (p.module || "generic_" + p.model); }
 function renderPartsEdit() {
   const own = bench.catalog.own, mods = (bench.catalog.modules || []).filter(m => !own || m.bus === "i2c"),   // own project: what needs one pin or the I2C bus
@@ -173,7 +181,7 @@ function renderPartsEdit() {
       return `<select data-i="${i}" data-k="choice" aria-label="${key === "driver" ? "Motor driver" : "What it drives"}" title="Pins: Verino's pin solver picks one per connection">${Object.entries(DRIVERS[p.type]).map(([k, n]) => opt(k, n, p.params?.[key] || Object.keys(DRIVERS[p.type])[0])).join("")}</select>`; }
     if (p.type) {   // a board pin, or a pin of an I/O expander in the parts (on: "io.GPA0", simora/expanders.py)
       const ex = expanderPins(p.type), cur = p.on || p.pin || "";
-      return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) && !bench.catalog.own ? "auto" : "pick a pin", cur)}${pins.map(([v, t]) => opt(v, t, cur)).join("")}` +
+      return `<select data-i="${i}" data-k="pin" aria-label="Pin">${opt("", pins.length && /^GPIO/.test(pins[0][0]) && !bench.catalog.own ? "auto" : "pick a pin", cur)}${pinOptions(pins, cur, opt)}` +
         `${ex.length ? `<optgroup label="I/O expander pins">${ex.map(v => opt(v, v, cur)).join("")}</optgroup>` : ""}</select>`;
     }
     const m = byId[p.module || "generic_" + p.model];
@@ -182,10 +190,11 @@ function renderPartsEdit() {
     const cur = p.address ?? m.address;
     const muxes = bench.parts.filter(q => q.model === "tca9548a" && q !== p).map(q => q.name);
     const muxSel = muxes.length && p.model !== "tca9548a" ? `<select data-i="${i}" data-k="mux" aria-label="Multiplexer channel" title="behind a TCA9548A: its channel">${opt("", "main bus", p.mux || "")}${muxes.flatMap(n => [...Array(8)].map((_, c) => opt(`${n}.${c}`, `${n} ch ${c}`, p.mux || ""))).join("")}</select>` : "";
-    return `<select data-i="${i}" data-k="address" aria-label="I2C address">${addrs.map(a => `<option value="${a}" ${a === cur ? "selected" : ""} title="${esc(a === m.address ? "default" : m.address_options[a])}">0x${a.toString(16).padStart(2, "0")}${a === m.address ? "" : " *"}</option>`).join("")}</select>${muxSel}${intBox(p, i)}`;
+    const units = ownI2c(), busSel = units.length > 1 ? `<select data-i="${i}" data-k="bus" aria-label="I2C bus">${units.map(u => opt(u[0], ownUnit(u), p.bus || units[0][0])).join("")}</select>` : "";
+    return `<select data-i="${i}" data-k="address" aria-label="I2C address">${addrs.map(a => `<option value="${a}" ${a === cur ? "selected" : ""} title="${esc(a === m.address ? "default" : m.address_options[a])}">0x${a.toString(16).padStart(2, "0")}${a === m.address ? "" : " *"}</option>`).join("")}</select>${muxSel}${busSel}${intBox(p, i)}`;
   };
   const box = $("partsEdit");
-  box.innerHTML = (bench.catalog.own ? `<div class="ownbox"><b>${esc(bench.catalog.own.name)}</b><span>${esc(bench.catalog.own.kind)} · ${esc(bench.catalog.own.what)}</span><span class="mono" title="${esc(bench.catalog.own.path)}">${esc(bench.catalog.own.path)}</span></div>` : "") +
+  box.innerHTML = (bench.catalog.own ? `<div class="ownbox"><b>${esc(bench.catalog.own.name)}</b><span>${esc(bench.catalog.own.kind)} · ${esc(bench.catalog.own.what)}</span><span class="mono" title="${esc(bench.catalog.own.path)}">${esc(bench.catalog.own.path)}</span><span>${ownI2c().length ? "I2C of your firmware: " + ownI2c().map(u => esc(ownUnit(u))).join("; ") : "Your firmware has set up no I2C bus yet"}</span></div>` : "") +
     `<div class="dh" style="display:flex;gap:8px;color:var(--muted);font-size:11.5px"><b style="color:var(--text)">Parts</b> modules on I2C, simple parts on pins<span style="flex:1"></span><button class="btn" id="addPart">Add part</button></div>` +
     bench.parts.map((p, i) => `<div class="prow"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" aria-label="Name">
       <select data-i="${i}" data-k="kind" aria-label="Part">${kinds(partKind(p))}</select><span class="pt">${third(p, i)}</span>
@@ -202,6 +211,7 @@ function renderPartsEdit() {
     else if (k === "choice") p.params = { ...(p.params || {}), [CHOICE_KEY[p.type] || "driver"]: el.value };
     else if (k === "pin") { delete p.pin; delete p.on; if (/^[a-z]\w*\./.test(el.value)) p.on = el.value;   /* "io.GPA0", not the nRF52840's "P0.23" */ else if (el.value) p.pin = el.value; }
     else if (k === "int") { if (el.checked) p.int = true; else delete p.int; }
+    else if (k === "bus") p.bus = el.value;
     else if (k === "mux") { if (el.value) p.mux = el.value; else delete p.mux; }
     else p[k] = el.value.toLowerCase().replace(/[^a-z0-9_]/g, "_");
     wireSoon();
@@ -387,6 +397,7 @@ function benchBuild(m) {
   if (m.state === "running") { clearErrors(); if (!m.update) coverageStart(); bench.building = true; bench.run = { board: m.board, update: m.update, t0: performance.now() }; $("buildRun").disabled = $("updateGo").disabled = true; buildProgress(); return; }
   if (m.state === "progress") { Object.assign(bench.run ||= { board: bench.board.id, t0: performance.now() }, m); bench.building = true; buildProgress(); return; }
   bench.building = false; $("buildRun").disabled = $("updateGo").disabled = false; if (!m.update) showTry(m.ok ? "run" : "failed");   // an update: the device and its hint go on
+  if (m.own && m.used) { Object.assign(bench.catalog.own, { used: m.used, units: m.units }); renderPartsEdit(); }
   if (m.own && m.ok) { buildLog(`<span class="ok">Ready in ${m.seconds} s</span> · ${esc(m.elf)}${(m.notes || []).map(n => `<div class="wn">${esc(n)}</div>`).join("")}`); return; }
   const head = m.ok ? `<span class="ok">${m.cached ? "Ready</span> · built before, nothing to compile" : `Built in ${m.seconds} s</span> · ${m.compiled} files compiled`}${m.size?.length ? " · " + esc(m.size.join(" · ").replace(/\[=* *\]\s*/g, "").replace(/ \(used (\d+) bytes from (\d+) bytes\)/g, (_, u, n) => ` of ${Math.round(n / 1024)} KB`).replace(/:\s+/g, " ")) : ""}` : `<span class="bad">Build failed after ${m.seconds} s</span>`;
   buildLog(head + (m.ok ? "" : "\n\n" + errorLines((m.errors && m.errors.length ? m.errors : m.log_tail) || [])));

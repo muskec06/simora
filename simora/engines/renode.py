@@ -1076,6 +1076,10 @@ class Renode:
         m = re.search(r"bytes ([0-9A-F]+)", self.cmd(f"sysbus.ramFill Read {at:#x} {n}"))
         return bytes.fromhex(m[1]) if m else b""
 
+    def registers(self, at: int, words: int) -> list:
+        """Peripheral registers as a debugger reads them (simora/pinscan.py)."""
+        return [int(re.search(r"0x([0-9A-Fa-f]+)", self.cmd(f"sysbus ReadDoubleWord {at + 4 * n:#x}"))[1], 16) for n in range(words)]
+
     def lowest_used(self, low: int, high: int) -> int:
         """The lowest address from `low` on that something has written since power-up; `high`: none (RamFill.cs)."""
         m = re.search(r"lowest (\d+)", self.cmd(f"sysbus.ramFill Lowest {low:#x} {high:#x}"))
