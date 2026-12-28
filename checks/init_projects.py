@@ -22,7 +22,7 @@ INSTALL = threading.Lock()   # two PlatformIO builds must not install the same t
 
 def why(text: str) -> str:
     """The line that names the error, else the last one that is more than a ruler."""
-    lines = [line for line in text.strip().splitlines() if re.search(r"[A-Za-z0-9]", line)]
+    lines = [line for line in text.strip().splitlines() if re.search(r"[A-Za-z0-9]", line) and not line.endswith("the end of its output:")]
     return next((line for line in lines if re.search(r"error", line, re.I)), lines[-1] if lines else "no output")[:200]
 
 
@@ -65,8 +65,11 @@ def main() -> int:
         spike = ROOT / "spikes" / name
         envs = [line.strip()[5:-1] for line in (spike / "platformio.ini").read_text().splitlines() if line.startswith("[env:")]
         jobs += [(spike, e) for e in envs if (not a.envs or e in a.envs.split(",")) and (a.build or (spike / ".pio" / "build" / e / "firmware.elf").exists())]
+    first = {spike: i for i, (spike, _) in reversed(list(enumerate(jobs)))}.values() if a.build else ()
+    results = {i: one(*jobs[i]) for i in first}   # alone: on a new computer two first builds break each other's PlatformIO folder and ESP-IDF's Python environment
     with ThreadPoolExecutor(a.jobs) as pool:
-        results = list(pool.map(lambda j: one(*j), jobs))
+        results.update(pool.map(lambda i: (i, one(*jobs[i])), [i for i in range(len(jobs)) if i not in results]))
+    results = [results[i] for i in range(len(jobs))]
     for spike, env, ok, said in results:
         print(f"{'ok  ' if ok else 'FAIL'} {spike:12} {env:28} {said}")
     print(f"init: {sum(r[2] for r in results)} of {len(results)} projects start without an edit")

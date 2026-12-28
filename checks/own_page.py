@@ -131,7 +131,7 @@ async def sensor(pw, chrome: str, port: int, env: str, twin: bool) -> list:
     return problems
 
 
-async def one(pw, chrome: str, env: str) -> list:
+async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
     with tempfile.TemporaryDirectory(prefix="simora-own-") as t:
         project = Path(t) / "customer"
         if env == "bluepill":
@@ -146,13 +146,17 @@ async def one(pw, chrome: str, env: str) -> list:
                 shutil.copytree(built, project / ".pio" / "build" / env, ignore=shutil.ignore_patterns("*.a", "lib*", "Framework*"))
                 (project / ".pio" / "build" / env / "firmware.elf").touch()
         was, port = sources(project), free_port()
+        await first.acquire()   # one start, with its build, at a time: on a new computer two would install the same tools at once
         app = await asyncio.create_subprocess_exec(sys.executable, "-m", "simora", "app", "--project", str(project), "-e", env, "--port", str(port), cwd=ROOT,
                                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, PYTHONPATH=str(ROOT)))
         try:
-            while line := (await asyncio.wait_for(app.stdout.readline(), 900)).decode():   # the first build comes before the page
-                if "open http" in line:
-                    break
-            else:
+            try:
+                while line := (await asyncio.wait_for(app.stdout.readline(), 900)).decode():
+                    if "open http" in line:
+                        break
+            finally:
+                first.release()
+            if not line:
                 return [f"no server: {(await app.stderr.read()).decode()[-600:]}"]
             problems = [p for r in [await (sensor if env in SENSORS else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
         finally:
@@ -175,11 +179,11 @@ def main() -> int:
     from playwright.async_api import async_playwright
 
     async def every():
-        gate = asyncio.Semaphore(a.jobs)
+        gate, first = asyncio.Semaphore(a.jobs), asyncio.Lock()
 
         async def held(pw, env):
             async with gate:
-                return env, await one(pw, a.chrome, env)
+                return env, await one(pw, a.chrome, env, first)
         async with async_playwright() as pw:
             return await asyncio.gather(*(held(pw, e) for e in a.envs))
     results = asyncio.run(every())

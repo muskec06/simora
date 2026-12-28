@@ -12,6 +12,9 @@ on:
       drivers_ref:
         description: "verino-drivers branch, empty = its default branch"
         default: ""
+      first:
+        description: 'only these first-use jobs and no scenarios, as JSON: ["init own", "own page"]; empty = all of both'
+        default: ""
 
 permissions:
   contents: read
@@ -50,7 +53,7 @@ jobs:
         run: bash scripts/setup.sh engines
 
   scenarios:   # all names in 8 parts; with names given, only the first part runs them
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.first == ''
     runs-on: ubuntu-24.04
     needs: [check, engines]
     timeout-minutes: 350
@@ -109,26 +112,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run:
-          - "examples blink_knob,button_lamp,two_tasks"
-          - "examples servo_knob,thermostat"
-          - "examples data_logger,motion_light,battery_logger"
-          - "examples w5500_mqtt"
-          - "examples web_server_w5500,can_node,modbus_meter"
-          - "examples wifi_mqtt,web_server_wifi,http_client,ble_uart"
-          - "examples ota_update"
-          - "page"
-          - "pins"
-          - "saved"
-          - "stress"
-          - "init own"
-          - "init own-stm32"
-          - "own page"
-          - "features esp32,esp32s3,esp32c3,esp32c5,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk"
-          - "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill"
-          - "tasks esp32,esp32c3,esp32s3,esp32c5,esp32c6,xiao_esp32s3"
-          - "tasks nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,bluepill_f103c8,blackpill_f401cc,nrf52840_dk"
-          - "tasks nucleo_l476rg,nucleo_l432kc,nucleo_g474re,nucleo_f767zi,nucleo_h743zi,mimxrt1064_evk,blackpill,esp32c3-mini1"
+        run: >-
+          ${{ fromJSON(inputs.first || '[
+          "examples blink_knob,button_lamp,two_tasks",
+          "examples servo_knob,thermostat",
+          "examples data_logger,motion_light,battery_logger",
+          "examples w5500_mqtt",
+          "examples web_server_w5500,can_node,modbus_meter",
+          "examples wifi_mqtt,web_server_wifi,http_client,ble_uart",
+          "examples ota_update",
+          "page",
+          "pins",
+          "saved",
+          "stress",
+          "init own",
+          "init own-stm32",
+          "own page",
+          "features esp32,esp32s3,esp32c3,esp32c5,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk",
+          "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill",
+          "tasks esp32,esp32c3,esp32s3,esp32c5,esp32c6,xiao_esp32s3",
+          "tasks nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,bluepill_f103c8,blackpill_f401cc,nrf52840_dk",
+          "tasks nucleo_l476rg,nucleo_l432kc,nucleo_g474re,nucleo_f767zi,nucleo_h743zi,mimxrt1064_evk,blackpill,esp32c3-mini1"
+          ]') }}
     steps:
       - uses: actions/checkout@v5
         with: {path: simora}

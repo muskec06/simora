@@ -1090,3 +1090,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The ESP32 has two LEDC groups. ESP-IDF examples and Verino take the low-speed one, Arduino the high-speed one first (QEMU patch 0032).
 - Arduino on the ESP32 uses VSPI, which is `spi3` in a scenario; on the G474 I2C1 has no SCL on PB6; the console of the G071 and G474 Nucleo is LPUART1, beside USART1.
 - `lenient: true` also makes the parts lenient: an EEPROM is then written at once. To get past one rule of the chip's setup, set the pin in the sketch.
+- Two first PlatformIO calls at once on a new computer: one ends with FileExistsError (its core folder), and of two first ESP-IDF builds the second removes the Python
+  environment of the first (espidf.py, ensure_python_venv_available). A check that builds in parallel does the first build alone.

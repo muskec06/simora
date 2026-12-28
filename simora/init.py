@@ -104,6 +104,11 @@ def _text(v) -> str:
     return " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
 
 
+def _pio_error(text: str) -> str:
+    """PlatformIO's own message: of a crash the line before its long advice on where to report it."""
+    return text.partition("\n====")[0].strip()[-300:].rpartition("\n")[2] if "\n====" in text else text.strip()[-300:]
+
+
 def _hse(flags: str) -> int | None:
     m = re.search(r"-D\s*HSE_VALUE=\S*?(\d{7,8})(?!\d)", flags)
     return int(m.group(1)) if m else None
@@ -113,7 +118,7 @@ def platformio(root: Path, env: str | None, override: str | None, say, writes: b
     pio = _pio()
     r = subprocess.run([pio, "project", "config", "--json-output", "-d", str(root)], capture_output=True, text=True)
     if r.returncode:
-        raise Stop(f"PlatformIO cannot read platformio.ini: {(r.stderr or r.stdout).strip()[-300:]}")
+        raise Stop(f"PlatformIO cannot read platformio.ini: {_pio_error(r.stderr or r.stdout)}")
     conf = {name: dict(options) for name, options in json.loads(r.stdout)}
     envs = [n[4:] for n in conf if n.startswith("env:")]
     top = conf.get("platformio", {})

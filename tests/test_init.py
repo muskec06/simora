@@ -144,3 +144,9 @@ def test_renode_gets_folders_with_spaces_by_a_link(tmp_path):
     assert open(line.split("@")[1].split()[0]).read() == "x"
     link_folder(tmp_path)
     assert str(tmp_path) not in _links   # no space, no link
+
+
+def test_a_crash_of_platformio_is_told_by_its_own_line():
+    crash = "Traceback (most recent call last):\n  File x\nFileExistsError: [Errno 17] File exists: '/x'\n\n" + "=" * 60 + "\nAn unexpected error occurred. Further steps:\n* Verify\n" + "=" * 60 + "\n"
+    assert init._pio_error(crash) == "FileExistsError: [Errno 17] File exists: '/x'"
+    assert init._pio_error("Error: no such option\n") == "Error: no such option"
