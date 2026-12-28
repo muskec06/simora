@@ -86,6 +86,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(!open && Protected.TryGetValue(offset, out locked) && ((regs[i] ^ value) & locked) != 0)
             {
                 this.Log(LogLevel.Error, "Simora: write of 0x{0:X8} to the protected register 0x{1:X8} while SYS_REGLCTL is locked: ignored", value, 0x40000000 + offset);
+                Lacks(this, "unlock " + Name(offset));
                 value = (value & ~locked) | (regs[i] & locked);
             }
             switch(offset)
@@ -198,6 +199,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public ulong Pclk(int n) { return Hclk() >> (int)Math.Min(4, regs[0x234 / 4] >> 4 * n & 7); }
 
         public string Report() { return string.Format("{0} {1} {2} {3} {4}", Hclk(), Pclk(0), Pclk(1), Crystal() ? 1 : 0, hxt); }
+
+        private static string Name(long offset)
+        {
+            switch(offset)
+            {
+            case 0x008: return "SYS_IPRST0";
+            case 0x018: return "SYS_BODCTL";
+            case 0x200: return "CLK_PWRCTL";
+            case 0x208: return "CLK_APBCLK0";
+            case 0x210: return "CLK_CLKSEL0";
+            case 0x214: return "CLK_CLKSEL1";
+            case 0x240: return "CLK_PLLCTL";
+            default: return string.Format("0x{0:X}", 0x40000000 + offset);
+            }
+        }
 
         private bool Crystal()
         {
@@ -881,6 +897,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             const uint clear = 0x2C;                         // RSTF, IF, WKF: written 1
             if(!sys.Open && ((now ^ value) & ~clear) != 0)
             {
+                sys.Lacks(this, "unlock WDT_" + (offset == 0 ? "CTL" : "ALTCTL"));
                 this.Log(LogLevel.Error, "Simora: write of 0x{0:X8} to the protected WDT register {1} while SYS_REGLCTL is locked: ignored", value, offset);
                 value = (now & ~clear) | (offset == 0 ? value & clear : 0);
             }

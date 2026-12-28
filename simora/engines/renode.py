@@ -102,7 +102,7 @@ def gpio_ref(port: str) -> str:
     return f"gpio{port[-1]}" if port.startswith(("rt", "nrf")) else f"gpioPort{port}"
 
 
-_links = {}   # folder with a space in its path -> a link to it without one
+_links = {}   # folder or file with a space in its path -> a link to it without one
 
 
 def link_folder(path: Path):
@@ -113,6 +113,11 @@ def link_folder(path: Path):
         atexit.register(shutil.rmtree, at, ignore_errors=True)   # the link goes, not what it points to
         (at / "d").symlink_to(folder, target_is_directory=True)
         _links[folder] = str(at / "d")
+    if Path(path).is_file() and re.search(r"\s", Path(path).name) and str(path) not in _links:
+        at = Path(tempfile.mkdtemp(prefix="simora-link-"))
+        atexit.register(shutil.rmtree, at, ignore_errors=True)
+        (at / "f").symlink_to(path)
+        _links[str(path)] = str(at / "f")
 
 
 def by_links(line: str) -> str:
@@ -321,7 +326,7 @@ class Renode:
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=None):   # no network on Renode boards yet
         from ..pins import parse
-        for f in (out, firmware.parent, uart_path.parent, Path(__file__).parent, *([kept] if kept else [])):
+        for f in (out, firmware, uart_path.parent, Path(__file__).parent, *([kept] if kept else [])):
             link_folder(f)
         self._start(exe, out / "renode.log")
         self.watch = list(watch)

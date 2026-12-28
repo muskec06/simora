@@ -74,6 +74,14 @@
 - Run: `python3 checks/own_page.py wifi_esp32c6 bluepill`. Next step will use: `simora app --project`, `simora init`, docs/init.md.
 - Open: STM32duino's `pulseIn()` answers 0 on pins 8 to 15 (its own mask, docs/lessons.md); the page checks one part with two pins and one SPI memory, the others only by unit test.
 
+### phase-31/05 — done (7153870)
+- docs/start.md, tried by agents that saw only it and a project of somebody else's: BME280 on a BlackPill (green after 82 s, red twin after 91), ESP-IDF i2c_basic with an MPU6050 on a C3
+  (178, 184), DHT22 on a C6 (108, 121): 3 of 3. A fourth, on the mended page: a MAX31855 on an S3 by software SPI: not possible → 05b. Agents, not people: a person is slower.
+- Mended: steps in a row find lines of one burst (runner.py `_uart_at`); hints on a part nobody asked, a line that came too early, a firmware that stopped itself (runexpect.py `silent_parts`,
+  `restarts`); BME280 read before its first result (`model.early`, report `early_reads`); `simora models NAME` (`model.describe`); an unknown key is answered with the known ones.
+- Next step will use: PinParts.cs `HxEdge`, `Sr165`; QEMU patches 0003, 0005; esp-part/pins.c. Run: `python -m simora models max31855`
+- Open: Adafruit's bme280test reads 100 ms after it starts a measurement that can take 112.8 ms; the C3's cycle counter runs through a software reset on QEMU (docs/limits.md).
+
 ## Steps
 
 | Step | State | Commit |

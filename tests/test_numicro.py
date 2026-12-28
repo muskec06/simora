@@ -59,3 +59,31 @@ def test_check_names_what_is_missing(tmp_path):
 
 def test_services_use_the_uart_by_its_number():
     assert service_uart({"platform": "numicro:M032SE3AE", "uart": "uart4"}, 1) == "uart1"
+
+
+def test_names_as_users_write_them():
+    from simora.init import board_of, consoles, nearest
+    assert numicro.chip_of("NuMaker-M032SE") == numicro.chip_of("m032se3ae") == "M032SE3AE"
+    assert board_of("numaker_m031se") == {"engine": "renode", "platform": "numicro:M031SE3AE"}
+    assert consoles(board_of("M032SE"))[0] == "uart0"
+    assert board_of("M480SIDAE") == {} and nearest("M480SIDAE") == ""
+    assert board_of("M032XX") == {} and nearest("M032XX") == "M032SE3AE"
+
+
+class Registers:
+    def __init__(self, values):
+        self.values = values
+
+    def registers(self, at, words):
+        return [self.values.get(at + 4 * i, 0) for i in range(words)]
+
+
+def test_pin_scan_reads_functions_and_modes():
+    from simora.pinscan import Scan
+    regs = Registers({0x4000003C: 0x660000, 0x40000034: 0, 0x40000030: 0x44, 0x40000058: 0xEE, 0x40004000: 1 << 10, 0x40004040: 2 << 4})
+    scan = Scan({"engine": "renode", "platform": "numicro:M032SE3AE"})
+    found = scan.after(regs)
+    assert found["pins"]["PB12"] == "UART0 RX" and found["pins"]["PB13"] == "UART0 TX"
+    assert found["pins"]["PA5"] == "output" and found["pins"]["PB2"] == "output, open drain"
+    assert "PF0" not in found["pins"] and "PF1" not in found["pins"]      # the debugger's
+    assert found["pins"]["PA0"].startswith("SPI0 ")

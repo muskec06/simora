@@ -14,10 +14,11 @@ It never writes over a file.
 | PlatformIO (any framework) | platformio.ini, PlatformIO's board file | `simora init`, or `-e <env>` for another environment (writes `scenario-<env>.yaml`) |
 | ESP-IDF | build/project_description.json and flasher_args.json, sdkconfig | `idf.py build`, then `simora init` |
 | CubeMX, CubeIDE | the .ioc: chip, crystal, UARTs; the newest ELF file in Debug, Release or build | build, then `simora init` |
-| Only an ELF file | nothing else | `simora init app.elf --board STM32F411CE` |
+| Only an ELF file | nothing else | `simora init app.elf --board STM32F411CE`; Nuvoton: `--board NuMaker-M032SE`, or the part number |
 
 - **Chip.** A chip that Simora lacks is refused with the nearest that it has. `--board <that one>` tries the firmware on it: pins, memory and units can differ.
-- **Console.** On STM32, nRF52840 and i.MX RT every UART is listened to, and the one with the first line goes into the file. A console over USB, RTT or semihosting is not heard. For a firmware without any console, write a
+- **Nuvoton.** Every M031 and M032 by its part number (`M032SE3AE`); it says flash and RAM. UART, GPIO, timers and the watchdog are modelled, the other units not yet (docs/limits.md).
+- **Console.** On STM32, nRF52840, M031 and i.MX RT every UART is listened to, and the one with the first line goes into the file. A console over USB, RTT or semihosting is not heard. For a firmware without any console, write a
   scenario that expects a pin: `- expect: {pin: {name: PC13, level: 1}, within: 1s}`.
 - **First line.** The ROM's, the bootloader's and the system's own lines are passed over, and the time stamp of ESP-IDF's and Zephyr's logs is left out of the expected text.
   An app that prints nothing itself gets the system's last line, and the file says so.

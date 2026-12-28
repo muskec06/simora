@@ -12,6 +12,7 @@ import textwrap
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from . import numicro
 from .elfsym import RADIO, radio_note, symbols
 from .engines.renode import EngineError
 from .stm32gen import HAND_CHIPS, crystal_hz, load
@@ -35,7 +36,7 @@ class Stop(Exception):
 
 
 def known() -> list:
-    return sorted([*generated(), *HAND_CHIPS.values()]) + ["nRF52840", "MIMXRT1064", "M032SE3AE (and every other M031, M032)"] + [c.upper().replace("ESP32", "ESP32-", 1).rstrip("-") for c in QEMU + ESP_EMU]
+    return sorted([*generated(), *HAND_CHIPS.values()]) + ["nRF52840", "MIMXRT1064", "M032SE3AE"] + [c.upper().replace("ESP32", "ESP32-", 1).rstrip("-") for c in QEMU + ESP_EMU]
 
 
 def nearest(mcu: str) -> str:

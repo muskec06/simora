@@ -113,3 +113,14 @@ def test_simoras_own_units_have_addresses_of_their_own():
         for unit, at in re.findall(r"(\w+) @ sysbus \{?(0xDFF[0-9A-F]{5})", f.read_text()):
             names.setdefault(at, set()).add(unit)
     assert len(names) >= 6 and all(len(n) == 1 for n in names.values()), names
+
+
+def test_a_file_name_with_a_space_goes_to_renode_as_a_link(tmp_path):
+    from simora.engines.renode import by_links, link_folder
+    folder = tmp_path / "their project"
+    folder.mkdir()
+    elf = folder / "their app.elf"
+    elf.write_bytes(b"x")
+    link_folder(elf)
+    line = by_links(f"sysbus LoadELF @{elf}")
+    assert line.count(" ") == 2 and Path(line.rpartition("@")[2]).read_bytes() == b"x"

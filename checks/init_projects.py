@@ -14,7 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SPIKES = ("own", "own-stm32", "own-idf", "own-arduino", "own-zephyr")
+SPIKES = ("own", "own-stm32", "own-idf", "own-arduino", "own-zephyr", "nuvoton")
+ELF_ONLY = {"nuvoton": {"UART_TxRxFunction": "NuMaker-M032SE", "SYS_PLLClockOutput": "M032SE3AE"}}   # no project file: the ELF alone, and --board (built by the spike's build.sh)
 
 
 INSTALL = threading.Lock()   # two PlatformIO builds must not install the same toolchain at the same time
@@ -26,7 +27,19 @@ def why(text: str) -> str:
     return next((line for line in lines if re.search(r"error", line, re.I)), lines[-1] if lines else "no output")[:200]
 
 
+def elf_only(spike: Path, name: str, chip: str) -> tuple:
+    subprocess.run(["bash", "build.sh", name], cwd=spike, check=True)
+    with tempfile.TemporaryDirectory(prefix="simora-init-") as t:
+        elf = Path(t) / "their app.elf"
+        shutil.copy2(spike / "out" / name / "firmware.elf", elf)
+        r = subprocess.run([sys.executable, "-m", "simora", "init", str(elf), "--board", chip], capture_output=True, text=True, cwd=ROOT)
+        said = [line for line in r.stdout.splitlines() if line.startswith("at ")] or [why(r.stderr or r.stdout)]
+        return spike.name, name, r.returncode == 0, said[0]
+
+
 def one(spike: Path, env: str) -> tuple:
+    if spike.name in ELF_ONLY:
+        return elf_only(spike, env, ELF_ONLY[spike.name][env])
     with tempfile.TemporaryDirectory(prefix="simora-init-") as t:
         # a space in the path, as people have; ESP-IDF itself refuses to build in such a folder
         copy = Path(t) / ("their-project" if env.startswith("idf") or spike.name == "own-idf" else "their project")
@@ -63,6 +76,9 @@ def main() -> int:
     jobs = []
     for name in a.spikes.split(","):
         spike = ROOT / "spikes" / name
+        if name in ELF_ONLY:
+            jobs += [(spike, e) for e in ELF_ONLY[name] if not a.envs or e in a.envs.split(",")]
+            continue
         envs = [line.strip()[5:-1] for line in (spike / "platformio.ini").read_text().splitlines() if line.startswith("[env:")]
         jobs += [(spike, e) for e in envs if (not a.envs or e in a.envs.split(",")) and (a.build or (spike / ".pio" / "build" / e / "firmware.elf").exists())]
     first = {spike: i for i, (spike, _) in reversed(list(enumerate(jobs)))}.values() if a.build else ()
