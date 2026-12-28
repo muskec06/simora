@@ -10,6 +10,7 @@ from test_init import elf
 from simora import app, ownproject
 from simora.appparts import resolve_parts
 from simora.appsession import session_spec
+from simora.hwcatalog import verino_dir
 from simora.init import Stop
 
 
@@ -49,10 +50,14 @@ def test_a_silent_firmware_keeps_the_boards_usual_console(tmp_path, monkeypatch)
     assert own.console(own.p, {}, tmp_path) == ownproject.BOARDS[own.board]["board"]["uart"]
 
 
+@pytest.mark.skipif(verino_dir() is None, reason="needs Verino's pin solver")
+def test_the_workbench_itself_keeps_its_bus_pins():
+    with pytest.raises(ValueError):
+        resolve_parts("esp32c3", [{"name": "key", "type": "button", "pin": "GPIO4"}])
+
+
 def test_the_users_pins_are_not_argued_with():
     taken = [{"name": "key", "type": "button", "pin": "GPIO4"}]   # the workbench's I2C pin on this board
-    with pytest.raises(ValueError):
-        resolve_parts("esp32c3", taken)
     assert next(g for g in resolve_parts("esp32c3", taken, own=True)["gpio"] if g["name"] == "key")["pin"] == "GPIO4"
     w = resolve_parts("esp32c3", [{"name": "lamp", "type": "led"}], own=True)   # no solver: the firmware's pin is fixed
     assert w["open"] == ["lamp: choose the pin that your firmware uses"] and all(g["name"] != "lamp" for g in w["gpio"])
