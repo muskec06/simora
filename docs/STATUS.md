@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/06](steps/phase-31/06-gate.md)
-**Report counter:** 6/4, the phase 31 report covers them finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-31-interim-2.md
+**Next step:** [phase-33/04](steps/phase-33/04-adc-pwm-page-gate.md), the gate
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-31-phase-end.md
 
 ## Phases
 
@@ -38,16 +38,15 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 28 | How long the battery lasts | done |
 | 29 | Stack and heap from outside | done |
 | 30 | Code that never ran | done |
-| 31 | Bring your own project | active: the gate |
+| 31 | Bring your own project | done |
 | 33 | Nuvoton NuMicro, PlatformIO | active |
 | 32 | Installation in one command | after 33 |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: the gate of phase 31, then phase 33
+## Now: phase 33
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [06-gate](steps/phase-31/06-gate.md) | pending |  |
 | [33/01a-the-chip](steps/phase-33/01a-the-chip.md) | done | b19d736 |
 | [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | done | 6909784 |
 | [33/02-platformio](steps/phase-33/02-platformio.md) | done | 98db6d8 |
@@ -62,7 +61,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 30).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 31).
 
 States: pending · partial · done · skipped · deferred
 
