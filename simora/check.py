@@ -110,7 +110,9 @@ def _numicro(board: dict, steps: list) -> list:
     out = []
     if not part(board["platform"][8:]):
         out.append(f"board.platform: {board['platform'][8:]!r} is not a part number of Nuvoton's M031/M032 series (for example numicro:M032SE3AE)")
-    out += [f"board.{key}: this bus is not modelled for the M031/M032 yet (UART, GPIO, timers and the watchdog are)" for key in ("i2c", "spi") if board.get(key)]
+    buses = ("i2c0", "i2c1", "spi0", "qspi0")
+    out += [f"board.parts {p['name']}: {p['bus']} is not a bus of the M031/M032 (use {', '.join(buses)})"
+            for p in board.get("parts", []) if p["bus"] not in ("pin", "spi", *buses)]
     for i, st in enumerate(steps, 1):
         if "analog" in st:
             out.append(f"steps[{i}].analog: the ADC of the M031/M032 is not modelled yet")
@@ -481,7 +483,7 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         return out
     by_hand = part["bus"] == "spi"
     out = [f"{where}.{k}: a part on {part['bus']} uses that unit's own pins, which the firmware sets up"
-           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith("spi") else "")
+           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith(("spi", "qspi")) else "")
            for k in ("pin", "pins") if k in part and not (by_hand and k == "pins")]
     if by_hand:
         pins = part.get("pins") or {}
@@ -493,7 +495,7 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         out += [f"{where}: {x} is given twice" for x in sorted({x for x in used if x and used.count(x) > 1})]
         if engine == "esp-emu":
             out.append(f"{where}: SPI on pins that the firmware drives by hand is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)")
-    kind = ("spi" if part["bus"].startswith("lpspi") else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
+    kind = ("spi" if part["bus"].startswith(("lpspi", "qspi")) else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
@@ -582,7 +584,7 @@ def _muxes(parts: list) -> list:
     out, by = [], {p["name"]: p for p in parts}
     seen = {}
     for i, p in enumerate(parts):
-        if p.get("bus", "").startswith(("spi", "lpspi")) or p.get("bus") == "pin" or "address" not in p:
+        if p.get("bus", "").startswith(("spi", "qspi", "lpspi")) or p.get("bus") == "pin" or "address" not in p:
             continue
         m = p.get("mux")
         if m:

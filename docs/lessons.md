@@ -1109,3 +1109,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The package's `SystemCoreClock` starts with 96 MHz, the chip with 48: without `SystemCoreClockUpdate()` every `CLK_SysTickDelay()` lasts twice as long. The chip does that too.
 - StdDriver's retarget.c leaves "text without a line end" in newlib's buffer: the scenario sees it with the next line.
 - C#: `ulong` and a conditional with an `int` do not mix (CS0266): write `0u`, `2u`. Files loaded by `include` are compiled apart and cannot see each other's classes.
+- StdDriver's I2C functions give up only after `SystemCoreClock` rounds of a loop, seconds of time: a firmware that looks at SDA first (GPIO `PIN` reads the pad whatever its function) sees a held bus at once.
+- The package's I2C_SingleByte_Master reads right after a write. Its partner is a second board; a real EEPROM would refuse the read for 5 ms, an FRAM (mb85rc256v) does not.
+- SPI's automatic select stays low through a burst when SUSPITV is below 3, and rises between words from 3 on (manual, figures 6.14-6 and 6.14-7). `SPI_Open` sets it to 0.

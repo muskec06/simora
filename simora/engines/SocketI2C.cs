@@ -76,7 +76,7 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         // From the monitor: how the unit's registers give the clock rate of a transfer, which goes with its address ("S <Hz>").
         // v1: PCLK in MHz from CR2 (at) and the divider in CCR (at + 0x18). v2: TIMINGR (at) with the unit's clock hz / the APB prescaler
-        // (3 bits at preShift of the RCC register preAt; 0: hz as it is), and 4 clocks + 100 ns to see the edges. nrf52: FREQUENCY (at).
+        // (3 bits at preShift of the RCC register preAt; 0: hz as it is), and 4 clocks + 100 ns to see the edges. nrf52: FREQUENCY (at). unit: BusHz() of the unit's model.
         public void Rate(string kind, ulong hz, ulong at, ulong preAt, int preShift)
         {
             rate = kind;
@@ -95,6 +95,11 @@ namespace Antmicro.Renode.Peripherals.I2C
             if(machine == null)
             {
                 EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
+            }
+            if(rate == "unit")       // the unit's own model says it (Numicro.cs)
+            {
+                machine.TryGetByName("sysbus." + bus, out IPeripheral unit);
+                return " " + ((ulong)unit.GetType().GetMethod("BusHz").Invoke(unit, null)).ToString(CultureInfo.InvariantCulture);
             }
             ulong value = machine.SystemBus.ReadDoubleWord(rateAt), result;
             if(rate == "nrf52")

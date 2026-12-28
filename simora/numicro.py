@@ -22,7 +22,7 @@ MIPS = 0.9 * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
 HXT = 32_000_000   # the crystal that the package's system_M031Series.h assumes
 NOT_YET = {"pdma": (0x40008000, 0x1000), "fmc": (0x4000C000, 0x1000), "ebi": (0x40010000, 0x1000), "hdiv": (0x40014000, 0x1000), "crc": (0x40031000, 0x1000),
            "wwdt": (0x40040100, 0x100), "rtc": (0x40041000, 0x1000), "adc": (0x40043000, 0x1000), "acmp": (0x40045000, 0x1000), "pwm0": (0x40058000, 0x1000), "pwm1": (0x40059000, 0x1000),
-           "bpwm0": (0x4005A000, 0x1000), "bpwm1": (0x4005B000, 0x1000), "qspi0": (0x40060000, 0x1000), "spi0": (0x40061000, 0x1000), "i2c0": (0x40080000, 0x1000), "i2c1": (0x40081000, 0x1000),
+           "bpwm0": (0x4005A000, 0x1000), "bpwm1": (0x4005B000, 0x1000),
            "usbd": (0x400C0000, 0x1000), "usci0": (0x400D0000, 0x1000), "usci1": (0x400D1000, 0x1000)}
 UART_IRQ = {0: 12, 2: 12, 1: 13, 3: 13, 4: 27, 6: 27, 5: 17, 7: 17}
 
@@ -74,6 +74,12 @@ def generate(name: str, hxt: int = HXT) -> str:
     for n, at in enumerate((0x40050000, 0x40050020, 0x40051000, 0x40051020)):
         irqs[8 + n].append((f"timer{n}", "IRQ"))
         out.append(f"timer{n}: Miscellaneous.SimoraNumicroTimer @ sysbus {at:#x}\n    sys: sys\n    number: {n}")
+    for n, at in enumerate((0x40080000, 0x40081000)):
+        irqs[18 + n].append((f"i2c{n}", "IRQ"))
+        out.append(f"i2c{n}: Miscellaneous.SimoraNumicroI2c @ sysbus {at:#x}\n    sys: sys\n    number: {n}")
+    for name, at, irq, quad in (("spi0", 0x40061000, 14, "false"), ("qspi0", 0x40060000, 15, "true")):
+        irqs[irq].append((name, "IRQ"))
+        out.append(f"{name}: Miscellaneous.SimoraNumicroSpi @ sysbus {at:#x}\n    sys: sys\n    quad: {quad}")
     irqs[1].append(("wdt", "IRQ"))
     out.append("wdt: Miscellaneous.SimoraNumicroWdt @ sysbus 0x40040000\n    sys: sys")
     out += [f"{unit}: Miscellaneous.SimoraNumicroMissing @ sysbus {at[0]:#x}\n    size: {at[1]:#x}" for unit, at in NOT_YET.items()]

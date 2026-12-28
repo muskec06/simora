@@ -1,0 +1,13 @@
+# Nuvoton's sample StdDriver/I2C_EEPROM as it comes: interrupt driven, 256 single bytes written and read back; the memory answers no address while it writes.
+board:
+  name: eeprom
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: memory, model: eeprom_24lc256, bus: i2c0, address: 0x50}
+firmware: ../out/I2C_EEPROM/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'I2C clock 100000 Hz', within: 1s}
+  - expect: {uart: 'I2C0 Access EEPROM Test OK', within: 5s}

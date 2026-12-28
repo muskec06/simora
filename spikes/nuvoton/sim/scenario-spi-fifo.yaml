@@ -1,0 +1,16 @@
+# Nuvoton's sample StdDriver/SPI_MasterFIFOMode as it comes: 16 words of 32 bits by interrupt (TX FIFO threshold, RX FIFO time-out), SPI0 with its
+# automatic select. The other side is a flash here, which has no answer to these words: the data line stays high.
+board:
+  name: spi-fifo
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/SPI_MasterFIFOMode/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'Press any key', within: 1s}
+  - send: {serial: 'x'}
+  - expect: {uart: '15:\s+0xFFFFFFFF', within: 1s}
+  - expect: {uart: 'The data transfer was done', within: 200ms}

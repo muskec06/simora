@@ -1,0 +1,15 @@
+# FAILS on purpose: PB4 was never given to I2C0: SDA reaches nobody.
+board:
+  name: bus
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: air, model: sht3x, bus: i2c0, address: 0x44}
+    - {name: memory, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/bus-pin/firmware.elf
+timeout: 20s
+steps:
+  - set: {air: {temperature_c: 23.5}}
+  - expect: {uart: 'bus ok', within: 500ms}

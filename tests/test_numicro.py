@@ -57,6 +57,25 @@ def test_check_names_what_is_missing(tmp_path):
     assert any("ADC" in m and "not modelled yet" in m for m in scenario(tmp_path, steps="  - analog: {PB0: 1.0}\n"))
 
 
+def parts(bus, more="address: 0x50", model="eeprom_24lc256"):
+    return f", parts: [{{name: m, model: {model}, bus: {bus}, {more}}}]"
+
+
+def test_check_takes_the_buses_there_are(tmp_path):
+    clean = scenario(tmp_path)
+    for board in (parts("i2c0"), parts("i2c1"), parts("spi0", "cs: PA3", "w25q32"), parts("qspi0", "cs: PA3", "w25q32")):
+        assert scenario(tmp_path, board=board) == clean
+    for board in (parts("i2c2"), parts("spi1", "cs: PA3", "w25q32")):
+        assert any("is not a bus of the M031/M032 (use i2c0, i2c1, spi0, qspi0)" in m for m in scenario(tmp_path, board=board))
+
+
+def test_platform_has_the_bus_units_on_their_interrupts():
+    text = numicro.generate("M032SE3AE")
+    for unit, at, irq in (("i2c0", 0x40080000, 18), ("i2c1", 0x40081000, 19), ("spi0", 0x40061000, 14), ("qspi0", 0x40060000, 15)):
+        assert re.search(rf"^{unit}: Miscellaneous\.SimoraNumicro(I2c|Spi) @ sysbus {at:#x}$", text, re.M)
+        assert re.search(rf"{unit}:[^\n]*(\n    [^\n]*)*IRQ -> nvic@{irq}\b", text)
+
+
 def test_services_use_the_uart_by_its_number():
     assert service_uart({"platform": "numicro:M032SE3AE", "uart": "uart4"}, 1) == "uart1"
 

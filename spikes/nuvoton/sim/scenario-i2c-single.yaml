@@ -1,0 +1,14 @@
+# Nuvoton's sample StdDriver/I2C_SingleByte_Master as it comes: 256 single bytes through the polling driver functions, each read back.
+# It gives its slave no time to write (the sample's own is a second board): an FRAM keeps up, the twin's EEPROM does not.
+board:
+  name: i2c-single
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: memory, model: mb85rc256v, bus: i2c0, address: 0x15}
+firmware: ../out/I2C_SingleByte_Master/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'I2C clock 100000 Hz', within: 1s}
+  - expect: {uart: 'Single byte Read\/Write access Pass', within: 5s}

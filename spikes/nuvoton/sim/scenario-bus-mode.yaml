@@ -1,0 +1,15 @@
+# The flash in SPI mode 3, which it takes as well as 0.
+board:
+  name: bus-mode
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: air, model: sht3x, bus: i2c0, address: 0x44}
+    - {name: memory, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/bus-mode/firmware.elf
+timeout: 20s
+steps:
+  - set: {air: {temperature_c: 23.5}}
+  - expect: {uart: 'bus ok', within: 500ms}

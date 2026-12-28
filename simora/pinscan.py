@@ -79,7 +79,7 @@ class Scan:
         buses = {}
         for pin, use in pins.items():
             unit, _, line = use.partition(" ")
-            if unit.lower().startswith(("i2c", "spi", "lpi2c")) and line:
+            if unit.lower().startswith(("i2c", "spi", "qspi", "lpi2c")) and line:
                 buses.setdefault(unit.lower(), {})[line.lower()] = pin
         return {"pins": pins, "buses": {k: v for k, v in sorted(buses.items()) if "sck" in v or {"sda", "scl"} <= set(v)}}
 

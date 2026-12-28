@@ -1,0 +1,14 @@
+# Nuvoton's sample StdDriver/I2C_MultiBytes_Master as it comes: 256 bytes in blocks through the polling driver functions, then read in one go.
+board:
+  name: i2c-multi
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: memory, model: eeprom_24lc256, bus: i2c0, address: 0x15}
+firmware: ../out/I2C_MultiBytes_Master/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'I2C clock 100000 Hz', within: 1s}
+  - expect: {uart: 'Multi bytes Read access Pass', within: 5s}
+  - expect: {uart: 'compare fail', absent: true, new: false, within: 100ms}

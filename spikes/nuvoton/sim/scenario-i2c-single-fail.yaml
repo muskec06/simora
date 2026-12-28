@@ -1,0 +1,13 @@
+# FAILS on purpose: an EEPROM answers no address for 5 ms after a write, and the sample reads at once.
+board:
+  name: i2c-single
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: memory, model: eeprom_24lc256, bus: i2c0, address: 0x15}
+firmware: ../out/I2C_SingleByte_Master/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'I2C clock 100000 Hz', within: 1s}
+  - expect: {uart: 'Single byte Read\/Write access Pass', within: 5s}

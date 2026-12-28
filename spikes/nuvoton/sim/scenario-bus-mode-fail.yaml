@@ -1,0 +1,15 @@
+# FAILS on purpose: the flash takes SPI mode 0 or 3, the firmware uses 1.
+board:
+  name: bus-mode
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: air, model: sht3x, bus: i2c0, address: 0x44}
+    - {name: memory, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/bus-mode1/firmware.elf
+timeout: 20s
+steps:
+  - set: {air: {temperature_c: 23.5}}
+  - expect: {uart: 'bus ok', within: 500ms}

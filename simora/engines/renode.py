@@ -322,6 +322,7 @@ class EngineError(RuntimeError):
 
 class Renode:
     name = "renode"
+    numicro = False   # a Nuvoton M031 or M032 (Numicro.cs)
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=None):   # no network on Renode boards yet
@@ -396,7 +397,7 @@ class Renode:
             self.family = family
         elif numicro.is_numicro(platform):
             self._include(NUMICRO)
-            self.family = "m031"
+            self.numicro, self.family = True, "m031"
             part, name = platform[8:].upper(), f"{platform[8:].upper()}.repl"
             platform = out / name
             platform.write_text(numicro.generate(part, int(board.get("hse_hz") or numicro.HXT)))
@@ -426,7 +427,7 @@ class Renode:
             self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
-        self.mips = int(board.get("mips") or numicro.MIPS if getattr(self, "family", "") == "m031" else cpu_mips("nrf52" if nrf else family))
+        self.mips = int(board.get("mips") or numicro.MIPS if self.numicro else cpu_mips("nrf52" if nrf else family))
         self.cmd(f"sysbus.cpu PerformanceInMips {self.mips}")
         text = Path(platform).read_text() if Path(platform).is_absolute() and Path(platform).exists() else ""
         self._flash = re.findall(r"(?m)^(flash\w*): Memory\.MappedMemory @ sysbus (0x[0-9A-Fa-f]+)\n\s+size: (0x[0-9A-Fa-f]+)", text)
@@ -435,7 +436,7 @@ class Renode:
             if board.get("lenient"):   # units work without their pins (NrfSerial.cs, NrfUart.cs)
                 for unit in ("i2c0", "i2c1", "serial2", "serial3", "uart0", "uart1"):
                     self.cmd(f"sysbus.{unit} Strict false")
-        if getattr(self, "family", "") == "m031":
+        if self.numicro:
             self.cmd("sysbus.sys Attach")
             self.crystal_told = bool(board.get("hse_hz"))
             if board.get("lenient"):   # units work without their clock and pins (Numicro.cs)
@@ -579,6 +580,8 @@ class Renode:
             (out / f"{bus}.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
             needs(bus, f"sysbus.{bus}.tz{bus}")
+            if self.numicro and not board.get("lenient"):   # the unit checks its pins and clock itself; it tells the mode and rate
+                self.cmd(f'sysbus.{bus}.tz{bus} Needs "{bus}" ""; sysbus.{bus}.tz{bus} Rate "unit" 0 0 0 0 0')
             mode = spi_mode_bits(chip, bus) if chip else SPI_MODE_BITS.get(f"{'imxrt' if self.imxrt else 'nrf' if nrf else ''}:{bus}")
             if mode and not board.get("lenient"):
                 self.cmd(f"sysbus.{bus}.tz{bus} {'ModeWritten' if self.imxrt else 'Mode'} " + " ".join(f"{v:#x}" for v in mode))
@@ -600,6 +603,8 @@ class Renode:
             self.cmd(f'machine LoadPlatformDescriptionFromString "tzp_{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
             needs(p["bus"], f"sysbus.{p['bus']}.tzp_{p['name']}")
+            if self.numicro and not board.get("lenient"):
+                self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Needs "{p["bus"]}" ""; sysbus.{p["bus"]}.tzp_{p["name"]} Rate "unit" 0 0 0 0')
             hz = board.get("systick_hz") or (64_000_000 if family == "g0" else None)
             rate = ("nrf52", 0, {"i2c0": 0x40003524, "i2c1": 0x40004524}.get(p["bus"], 0), 0, 0) if nrf else \
                 i2c_rate(chip, p["bus"], 0 if follow else hz, board.get("timer_hz")) if chip and (hz or follow) else None
@@ -1008,7 +1013,7 @@ class Renode:
             elif getattr(self, "family", "") == "f1":               # CRL, CRH: MODE
                 on = reg(port, 4 * (n // 8)) >> 4 * (n % 8) & 3
             else:                                                   # MODER: output or alternate function
-                on = (reg(port, 0) >> 2 * n & 3) in (1, 2)
+                on = (reg(port, 0) >> 2 * n & 3) in ((1, 2, 3) if self.numicro else (1, 2))
             if on:
                 out.add(name)
         return out
@@ -1082,7 +1087,7 @@ class Renode:
 
     def stm32_clock(self) -> dict | None:
         """The clocks an STM32's firmware set, those held longest (ClockTree.cs), and what the scenario says otherwise."""
-        if getattr(self, "family", "") == "m031":
+        if self.numicro:
             m = re.search(r"(?m)^(\d+) (\d+) (\d+) ([01]) (\d+)\s*$", self.cmd("sysbus.sys Report"))
             hclk, pclk0, pclk1, crystal, hz = map(int, m.groups())
             note = f"the crystal is taken as {hz / 1e6:g} MHz; another on your board: board.hse_hz" if crystal and not self.crystal_told else ""
@@ -1222,6 +1227,14 @@ class Renode:
             return int(re.search(r"0x[0-9A-Fa-f]+", self.cmd(f"sysbus{at}")).group(), 16)
         out = []
         for line, psel in (("sda", 0x50C), ("scl", 0x508)):
+            if self.numicro:
+                from ..numicro import signals
+                pin = next((f'"gpioPort{p[1]}" {p[2:]}' for p, n in signals()[f"{bus}_{line}".upper()].items()
+                            if word(f" ReadDoubleWord {0x40000030 + 8 * (ord(p[1]) - 65) + int(p[2:]) // 8 * 4:#x}") >> 4 * (int(p[2:]) % 8) & 15 == n), None)
+                if pin is None:
+                    raise EngineError(f"fault stuck: no pin is set up as {line.upper()} of {bus} yet")
+                out.append(pin)
+                continue
             if getattr(self, "imxrt", False):
                 pin = next((f'"gpio{port}" {n}' for mux, mode, port, n in imxrtgen.pads(f"{bus}_{line}")
                             if word(f" ReadDoubleWord {mux:#x}") & 0xF == mode), None)

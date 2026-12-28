@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
-# <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here.
+# <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
+# or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -26,6 +27,15 @@ case "$1" in
   setup-locked) main=(-DLOCKED setup.c) ;;
   setup-clock) main=(-DNO_CLOCK setup.c) ;;
   setup-pin) main=(-DNO_PIN setup.c) ;;
+  bus) main=(bus.c) ;;
+  bus-qspi) main=(-DQUAD -DGPIO_SS bus.c) ;;
+  bus-pin) main=(-DNO_SDA bus.c) ;;
+  bus-clock) main=(-DQUAD -DGPIO_SS -DNO_CLOCK bus.c) ;;
+  bus-mode) main=(-DFLASH_MODE=SPI_MODE_3 bus.c) ;;
+  bus-mode1) main=(-DFLASH_MODE=SPI_MODE_1 bus.c) ;;
+  bus-fast) main=(-DI2C_HZ=1000000 bus.c) ;;
+  bus-2mhz) main=(-DI2C_HZ=2000000 bus.c) ;;
+  bus-stuck) main=(-DNO_RECOVERY bus.c) ;;
   *) main=("$bsp/SampleCode/StdDriver/$1/main.c") ;;
 esac
 mkdir -p "out/$1"

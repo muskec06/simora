@@ -159,10 +159,12 @@ result looks wrong; not at session start.
   answered on both engines: QEMU patch 0004, PinParts.cs).
 - i.MX RT: conversions take no time and only software triggers are modelled (ImxrtAdc.cs); ws2812 not on the RT. Verino
   routes its pads since its change note 0026; no EVK has run it. No CAN on the workbench for this board.
-- Nuvoton M031/M032 (Numicro.cs, Renode): SYS, CLK, GPIO, UART, TIMER, WDT. Oscillators and the PLL are ready at once; power-down (`CLK_PowerDown`) only idles, so its current and wake-up
+- Nuvoton M031/M032 (Numicro.cs, Renode): SYS, CLK, GPIO, UART, TIMER, WDT, I2C0/1, SPI0, QSPI0 (masters). Oscillators and the PLL are ready at once; power-down (`CLK_PowerDown`) only idles, so its current and wake-up
   times say nothing; `CPURST` restarts the whole chip (RAM is kept). Not there, and said in the log when used: timer capture and event counting, UART flow control, IrDA, RS-485, single wire, PDMA;
-  I2C, SPI, ADC, PWM and all other units only keep what is written (`simora check` refuses I2C, SPI, `analog` and `pwm`). SYS_PDID reads 0. CONFIG0 is taken as erased. WDT_CTL's reset value: the
+  ADC, PWM, USCI and all other units only keep what is written (`simora check` refuses `analog` and `pwm`). SYS_PDID reads 0. CONFIG0 is taken as erased. WDT_CTL's reset value: the
   manual gives two (0x800 and 0x700), 0x800 is used. The GPIO units' clock (none on this chip) and the pins' drive strength are not looked at.
+  I2C as a slave, general call, SMBus, 10-bit and clock stretching; SPI as a slave, half duplex, receive only, I2S, word sizes that are no whole bytes; QSPI with two or four data lines
+  (one line works; the package's two flash samples use more). A line of I2C rests high without a pull-up in the scenario; SDA held low is seen by the unit as a busy bus.
 - Modem model: from Quectel's notes and the maintainer's EC200U firmware, not from a board. The EG91xN SSL and
   GNSS notes are not public (asked for); open question for a board: does QIACT work after pdpdeact without
   QIDEACT (round 23)?

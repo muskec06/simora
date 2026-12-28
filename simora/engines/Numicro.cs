@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // Simora: the first units of a Nuvoton NuMicro M031/M032 for Renode, which has no model of the family: SYS with CLK (write lock, clock
-// tree, pin functions, resets), GPIO, UART, TIMER, WDT. Written from the register descriptions of Nuvoton's M031 package (Apache-2.0;
+// tree, pin functions, resets), GPIO, UART, TIMER, WDT, I2C, SPI. Written from the register descriptions of Nuvoton's M031 package (Apache-2.0;
 // no code of it is here); reset values and formulas: M031/M032 Technical Reference Manual, Rev 2.02. simora/numicro.py makes the platform; renode.py loads this file with `include @Numicro.cs`.
 //
 // Strict, as the chip: a write to a protected register while SYS_REGLCTL is locked is ignored; a unit whose clock is off (APBCLK) reads 0
@@ -12,9 +12,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Core.Structure;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.I2C;
 using Antmicro.Renode.Peripherals.IRQControllers;
+using Antmicro.Renode.Peripherals.SPI;
 using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Peripherals.UART;
 using Antmicro.Renode.Time;
@@ -43,7 +46,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public long Size { get { return 0x400; } }
         public bool Strict { get; set; } = true;
-        public event Action ClocksChanged;
+        public event Action ClocksChanged, PinsChanged;
 
         public void Attach()     // the platform is complete: a software reset (AIRCR) and the SysTick clock are seen at the NVIC
         {
@@ -105,6 +108,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var was = regs[i];
             regs[i] = value;
             if(offset == 0x200 && (value & 0x80) != 0) { this.Log(LogLevel.Warning, "Simora: power-down (CLK_PWRCTL PDEN) is not modelled: the chip only idles"); }
+            if(offset >= 0x30 && offset < 0x70 && was != value)
+            {
+                var port = ports[(offset - 0x30) / 8];
+                if(port != null) { port.Refresh(0xFFFF, true); }
+                if(PinsChanged != null) { PinsChanged(); }
+            }
             if(offset >= 0x200 && offset < 0x250 && was != value)
             {
                 if(Hclk() == 0)
@@ -138,6 +147,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool HasPin(string signal)
         {
             return !Strict || Where(signal) != null;
+        }
+
+        public bool IsI2c(int port, int pin)
+        {
+            var function = Function(port, pin);
+            return function != 0 && signals.Any(s => s.Key.StartsWith("I2C", StringComparison.Ordinal) && (s.Key.EndsWith("SDA", StringComparison.Ordinal) || s.Key.EndsWith("SCL", StringComparison.Ordinal))
+                                                     && s.Value.Any(p => p.Item1 == port && p.Item2 == pin && p.Item3 == function));
         }
 
         public void Lacks(IPeripheral unit, string what)
@@ -304,7 +320,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
     // A port. Modes: input, push-pull, open drain, quasi-bidirectional. The connections carry what the pin puts on the line (DOUT, or the unit
     // that has the pin); OnGPIO is the outside. An open-drain or quasi-bidirectional pin that nothing outside drives reads what DOUT says
-    // (its pull-up; for open drain the board's).
+    // (its pull-up; for open drain the board's), and so does a line of I2C: high.
     public class SimoraNumicroGpio : IDoubleWordPeripheral, IKnownSize, INumberedGPIOOutput, IGPIOReceiver
     {
         public SimoraNumicroGpio(IMachine machine, SimoraNumicroSys sys, int port)
@@ -377,7 +393,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var set = (known >> n & 1) != 0;
             switch(sys.Function(port, n) == 0 ? mode >> 2 * n & 3 : 0)
             {
-            case 0: return ext;
+            case 0: return ext || (!set && sys.IsI2c(port, n));
             case 1: return (dout >> n & 1) != 0;
             default: return (dout >> n & 1) != 0 && (!set || ext);
             }
@@ -393,12 +409,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public uint Debounce { get; set; }      // GPIO_DBCTL, one for all ports
 
-        private void Refresh(uint which, bool edges)
+        public void Refresh(uint which, bool edges)
         {
             for(var n = 0; n < 16; n++)
             {
                 if((which >> n & 1) == 0) { continue; }
-                if(sys.Function(port, n) == 0) { Connections[n].Set((mode >> 2 * n & 3) != 0 && (dout >> n & 1) != 0); }
+                if(sys.Function(port, n) == 0)
+                {
+                    var on = (mode >> 2 * n & 3) != 0;
+                    if(on || (driven >> n & 1) != 0) { Connections[n].Set(on && (dout >> n & 1) != 0); }     // an input that was never an output says nothing to the parts
+                    driven = on ? driven | 1u << n : driven & ~(1u << n);
+                }
                 var level = Line(n);
                 if(level != ((last >> n & 1) == 1) || !edges)
                 {
@@ -453,7 +474,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly SimoraNumicroSys sys;
         private readonly int port;
         private readonly int[] turns = new int[16];
-        private uint mode, dinoff, dout, mask, dben, type, inten, src, outside, known, last, steady;
+        private uint mode, dinoff, dout, mask, dben, type, inten, src, outside, known, last, steady, driven;
     }
 
     // GPIO_DBCTL (0x40004440) and the word per pin at 0x40004800 (PA0 and so on in the package's gpio.h)
@@ -951,6 +972,436 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly LimitTimer timer;
         private uint ctl = 0x800, alt;
         private bool bitten, waiting;
+    }
+
+    // I2C0, I2C1 as a master: the status codes of UM10204's classic controllers (0x08 start, 0x18 address taken, 0x28 byte taken ...). Every step
+    // begins when SI is cleared and ends with SI after its time on the wire. STO clears itself. The slave side, the monitor, SMBus and PDMA are not modelled.
+    public class SimoraNumicroI2c : SimpleContainer<II2CPeripheral>, IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroI2c(IMachine machine, SimoraNumicroSys sys, int number) : base(machine)
+        {
+            this.sys = sys;
+            this.number = number;
+            IRQ = new GPIO();
+            wire = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-i2c", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            wire.LimitReached += () => { wire.Enabled = false; var d = then; then = null; if(d != null) { d(); } Update(); };
+            late = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-i2cto", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            late.LimitReached += () => { late.Enabled = false; timeout |= 1; Update(); };
+            sys.Add(8 + number, Clear);
+            Clear();
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+        public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
+
+        public ulong BusHz() { return sys.Pclk(number) / (4 * ((clkdiv & 0x3FF) + 1)); }
+
+        public override void Reset()
+        {
+            foreach(var c in ChildCollection.Values) { c.Reset(); }
+            Clear();
+        }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.Clocked(this, 8 + number)) { return 0; }
+            switch(offset)
+            {
+            case 0x00: return ctl | (sta ? 0x20u : 0) | (sto ? 0x10u : 0) | (si ? 8u : 0);
+            case 0x08: return dat;
+            case 0x0C: return status;
+            case 0x10: return clkdiv;
+            case 0x14: return timeout;
+            case 0x48: return owner || Held() ? 0x100u : 0;
+            default: return other[(offset & 0x7F) / 4];
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.Clocked(this, 8 + number)) { return; }
+            switch(offset)
+            {
+            case 0x00: Control(value); break;
+            case 0x08: dat = value & 0xFF; return;
+            case 0x10: clkdiv = value & 0x3FF; return;
+            case 0x14:
+                timeout = (value & 6) | (timeout & ~value & 1);
+                Wait();
+                break;
+            case 0x44:
+                if((value & 3) != 0) { this.Log(LogLevel.Error, "Simora: I2C with PDMA (I2C_CTL1) is not modelled"); }
+                other[0x11] = value;
+                return;
+            case 0x50:
+                if((value & 0x80) != 0) { this.Log(LogLevel.Error, "Simora: the SMBus functions (I2C_BUSCTL) are not modelled"); }
+                other[0x14] = value;
+                return;
+            default: other[(offset & 0x7F) / 4] = value; return;
+            }
+            Update();
+        }
+
+        public void StopSeen()       // I2cHold.cs: the part lets go
+        {
+            if(sta && !owner && then == null) { Go(1, Started); }
+        }
+
+        private void Control(uint value)
+        {
+            ctl = value & 0xC4;
+            sta = (value & 0x20) != 0;
+            sto |= (value & 0x10) != 0;
+            if((ctl & 0x40) == 0)
+            {
+                Finish();
+                wire.Enabled = late.Enabled = false;
+                then = null;
+                sta = sto = si = false;
+                status = 0xF8;
+                return;
+            }
+            var cleared = (value & 8) != 0 && si;
+            if(cleared) { si = false; Wait(); }
+            if(si || then != null) { return; }
+            if(sto) { Go(1, Stopped); }
+            else if(sta) { if(owner || !Held()) { Go(1, Started); } }
+            else if(cleared && owner) { Next(); }
+        }
+
+        private void Started()
+        {
+            Flush();
+            status = owner ? 0x10u : 0x08u;
+            owner = si = true;
+        }
+
+        private void Stopped()
+        {
+            Finish();
+            sto = false;
+            status = 0xF8;
+            if(sta && !Held()) { Go(1, Started); }
+        }
+
+        private void Next()
+        {
+            switch(status)
+            {
+            case 0x08: case 0x10: Go(9, Addressed); break;
+            case 0x18: case 0x20: case 0x28: case 0x30:
+                Go(9, () =>
+                {
+                    if(target != null) { pending.Add((byte)dat); }
+                    status = target != null ? 0x28u : 0x30u;
+                    si = true;
+                });
+                break;
+            case 0x40: case 0x50:
+                Go(9, () =>
+                {
+                    var got = target.Read(1);
+                    dat = got.Length > 0 ? got[0] : 0xFFu;
+                    status = (ctl & 4) != 0 ? 0x50u : 0x58u;
+                    si = true;
+                });
+                break;
+            }
+        }
+
+        private void Addressed()
+        {
+            II2CPeripheral part = null;
+            var reading = (dat & 1) != 0;
+            var lacks = string.Join(" ", new[] { "SCL", "SDA" }.Where(l => !sys.HasPin("I2C" + number + "_" + l)));
+            if(lacks != "") { sys.Lacks(this, lacks); }
+            else if(TryGetByAddress((int)(dat >> 1), out part) && !Accepts(part, reading)) { part = null; }
+            target = part;
+            status = reading ? (part != null ? 0x40u : 0x48u) : (part != null ? 0x18u : 0x20u);
+            si = true;
+        }
+
+        private static bool Accepts(II2CPeripheral part, bool reading)
+        {
+            var ask = part.GetType().GetMethod(reading ? "AcceptsRead" : "AcceptsWrite");
+            return ask == null || (bool)ask.Invoke(part, null);
+        }
+
+        private void Flush()
+        {
+            if(target != null && pending.Count > 0) { target.Write(pending.ToArray()); }
+            pending.Clear();
+        }
+
+        private void Finish()
+        {
+            Flush();
+            if(target != null) { target.FinishTransmission(); }
+            target = null;
+            owner = false;
+        }
+
+        private void Go(int bits, Action done)
+        {
+            var hz = BusHz();
+            if(hz == 0) { return; }
+            then = done;
+            wire.Frequency = hz;
+            wire.Limit = (ulong)bits;
+            wire.ResetValue();
+            wire.Enabled = true;
+        }
+
+        private void Wait()        // the time-out counter runs while SI is 0
+        {
+            late.Enabled = false;
+            if((timeout & 4) == 0 || si || (ctl & 0x40) == 0) { return; }
+            late.Frequency = Math.Max(1, sys.Pclk(number) / ((timeout & 2) != 0 ? 4u : 1u));
+            late.Limit = 1 << 14;
+            late.ResetValue();
+            late.Enabled = true;
+        }
+
+        private bool Held() { return BusHeld != null && BusHeld(); }
+
+        private void Update()
+        {
+            if(si) { late.Enabled = false; }
+            IRQ.Set((ctl & 0x80) != 0 && (si || (timeout & 1) != 0));
+        }
+
+        private void Clear()
+        {
+            wire.Reset();
+            late.Reset();
+            wire.EventEnabled = late.EventEnabled = true;
+            then = null;
+            target = null;
+            pending.Clear();
+            Array.Clear(other, 0, other.Length);
+            ctl = dat = clkdiv = timeout = 0;
+            status = 0xF8;
+            sta = sto = si = owner = false;
+            IRQ.Set(false);
+        }
+
+        private readonly SimoraNumicroSys sys;
+        private readonly int number;
+        private readonly LimitTimer wire, late;
+        private readonly List<byte> pending = new List<byte>();
+        private readonly uint[] other = new uint[32];
+        private II2CPeripheral target;
+        private Action then;
+        private uint ctl, dat, clkdiv, timeout, status;
+        private bool sta, sto, si, owner;
+    }
+
+    // SPI0 and QSPI0 (one data line) as a master: FIFOs, 8 to 32 bits a word, its own slave select (by hand and automatic) or a GPIO. Not modelled: slave, I2S, PDMA, half duplex, RXONLY.
+    public class SimoraNumicroSpi : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroSpi(IMachine machine, SimoraNumicroSys sys, bool quad = false) : base(machine)
+        {
+            this.sys = sys;
+            IRQ = new GPIO();
+            this.quad = quad;
+            unit = quad ? "QSPI0" : "SPI0";
+            wire = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-spi", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            wire.LimitReached += Shifted;
+            late = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-spito", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            late.LimitReached += () => { late.Enabled = false; if(rx.Count > 0) { flags |= 1u << 12; Update(); } };
+            sys.Add(Bit, Clear);
+            sys.PinsChanged += Select;
+            Clear();
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+
+        public ulong BusHz() { return Clock() / ((clkdiv & 0x1FF) + 1); }
+
+        public int SpiMode()
+        {
+            var high = (ctl & 8) != 0;
+            return (high ? 2 : 0) | ((ctl & 4) != 0 == high ? 1 : 0);      // TXNEG: data changes on the falling edge
+        }
+
+        public override void Reset()
+        {
+            if(RegisteredPeripheral != null) { RegisteredPeripheral.Reset(); }
+            Clear();
+        }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.Clocked(this, Bit)) { return 0; }
+            switch(offset)
+            {
+            case 0x00: return ctl;
+            case 0x04: return clkdiv;
+            case 0x08: return ssctl;
+            case 0x10: return fifoctl;
+            case 0x14: return flags | Levels();
+            case 0x30:
+                var value = rx.Count > 0 ? rx.Dequeue() : 0;
+                flags &= ~(1u << 12);
+                Idle();
+                Update();
+                return value;
+            default: return other[(offset & 0x7F) / 4];
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.Clocked(this, Bit)) { return; }
+            switch(offset)
+            {
+            case 0x00:
+                if((value & 0x610000) != 0) { this.Log(LogLevel.Error, "Simora: dual, quad and two-bit transfers (QSPI_CTL 0x{0:X}) are not modelled", value); }
+                if((value & 0x4C000) != 0) { this.Log(LogLevel.Error, "Simora: SPI as a slave, in half duplex or receive only (SPI_CTL 0x{0:X}) is not modelled", value); }
+                ctl = value;
+                Pump();
+                break;
+            case 0x04: clkdiv = value & 0x1FF; break;
+            case 0x08: ssctl = value; Select(); break;
+            case 0x0C:
+                if((value & 3) != 0) { this.Log(LogLevel.Error, "Simora: SPI with PDMA (SPI_PDMACTL) is not modelled"); }
+                other[3] = value;
+                break;
+            case 0x10:
+                if((value & 0x101) != 0) { rx.Clear(); flags &= ~(1u << 12 | 1u << 11); late.Enabled = false; }
+                if((value & 0x202) != 0) { tx.Clear(); }
+                fifoctl = value & ~0x303u;
+                break;
+            case 0x14: flags &= ~value; break;
+            case 0x20:
+                if(tx.Count < Depth) { tx.Enqueue(value); }
+                else { this.Log(LogLevel.Warning, "Simora: a word written to a full SPI FIFO is lost"); }
+                Pump();
+                break;
+            case 0x60:
+                if((value & 1) != 0) { this.Log(LogLevel.Error, "Simora: I2S (SPI_I2SCTL) is not modelled"); }
+                other[0x18] = value;
+                break;
+            default: other[(offset & 0x7F) / 4] = value; break;
+            }
+            Update();
+        }
+
+        private int Bit { get { return quad ? 12 : 13; } }
+        private int Width { get { var w = (int)(ctl >> 8 & 0x1F); return w == 0 ? 32 : w; } }
+        private int Depth { get { return Width > 16 ? 4 : 8; } }
+
+        private ulong Clock()
+        {
+            var sel = sys.Reg(0x218) >> (quad ? 2 : 4) & 3;
+            return sel == 0 ? sys.Hxt : sel == 1 ? sys.Pll() : sel == 2 ? sys.Pclk(quad ? 0 : 1) : sys.Hirc;
+        }
+
+        private uint Levels()
+        {
+            return (busy || tx.Count > 0 ? 1u : 0) | (rx.Count == 0 ? 1u << 8 : 0) | (rx.Count >= Depth ? 1u << 9 : 0) | (rx.Count > (fifoctl >> 24 & 7) ? 1u << 10 : 0)
+                 | (ctl & 1) << 15 | (tx.Count == 0 ? 1u << 16 : 0) | (tx.Count >= Depth ? 1u << 17 : 0) | (tx.Count <= (fifoctl >> 28 & 7) ? 1u << 18 : 0)
+                 | (uint)rx.Count << 24 | (uint)tx.Count << 28;
+        }
+
+        private void Pump()
+        {
+            if(busy || tx.Count == 0 || (ctl & 0x40001) != 1) { return; }
+            var hz = BusHz();
+            if(hz == 0) { this.Log(LogLevel.Error, "Simora: the SPI unit's clock source is off: nothing is sent"); return; }
+            shift = tx.Dequeue();
+            busy = true;
+            Select();
+            wire.Frequency = 2 * hz;
+            wire.Limit = (ulong)(2 * Width + 2 * (ctl >> 4 & 0xF) + 1);        // and (SUSPITV + 0.5) clocks before the next
+            wire.ResetValue();
+            wire.Enabled = true;
+        }
+
+        private void Shifted()
+        {
+            wire.Enabled = false;
+            if(!busy) { return; }
+            var width = Width;
+            var word = (ctl & 1u << 13) != 0 ? Reverse(shift, width) : shift;
+            uint got = 0;
+            var lacks = string.Join(" ", new[] { "CLK", "MOSI", "MISO" }.Where(l => !sys.HasPin(unit + "_" + l + (quad && l != "CLK" ? "0" : "")))).Replace("CLK", "SCK");
+            if(lacks != "") { sys.Lacks(this, lacks); }
+            if(width % 8 != 0) { this.Log(LogLevel.Error, "Simora: SPI words of {0} bits are not modelled (8, 16, 24, 32 are)", width); }
+            for(var n = 0; n < width / 8; n++)
+            {
+                var at = (ctl & 1u << 19) != 0 ? 8 * n : width - 8 - 8 * n;          // REORDER: the low byte first
+                var sent = lacks.Contains("MOSI") ? (byte)0xFF : (byte)(word >> at);
+                var back = RegisteredPeripheral == null || lacks.Contains("SCK") ? (byte)0xFF : RegisteredPeripheral.Transmit(sent);
+                got |= (uint)(lacks.Contains("MISO") ? (byte)0xFF : back) << at;
+            }
+            if((ctl & 1u << 13) != 0) { got = Reverse(got, width); }
+            busy = false;
+            flags |= 2;
+            if(rx.Count >= Depth) { flags |= 1u << 11; }
+            else { rx.Enqueue(got); }
+            if((ctl >> 4 & 0xF) >= 3 || tx.Count == 0) { Select(); }         // automatic select: low through a burst when the pause is shorter than 3.5 clocks
+            Pump();
+            Idle();
+            Update();
+        }
+
+        private static uint Reverse(uint value, int width)
+        {
+            uint r = 0;
+            for(var i = 0; i < width; i++) { r = r << 1 | (value >> i & 1); }
+            return r;
+        }
+
+        private void Idle()      // 64 clocks of the unit without a read from a FIFO that holds something
+        {
+            late.Enabled = false;
+            var hz = Clock();
+            if(rx.Count == 0 || hz == 0) { return; }
+            late.Frequency = hz;
+            late.Limit = 64;
+            late.ResetValue();
+            late.Enabled = true;
+        }
+
+        private void Select()
+        {
+            var active = (ssctl & 1) != 0 && ((ssctl & 8) == 0 || busy);
+            sys.Drive(unit + "_SS", active == ((ssctl & 4) != 0));
+        }
+
+        private void Update()
+        {
+            var s = flags | Levels();
+            IRQ.Set(((ctl & 1u << 17) != 0 && (s & 2) != 0) || ((fifoctl & 4) != 0 && (s & 1u << 10) != 0) || ((fifoctl & 8) != 0 && (s & 1u << 18) != 0)
+                    || ((fifoctl & 0x10) != 0 && (s & 1u << 12) != 0) || ((fifoctl & 0x20) != 0 && (s & 1u << 11) != 0));
+        }
+
+        private void Clear()
+        {
+            wire.Reset();
+            late.Reset();
+            wire.EventEnabled = late.EventEnabled = true;
+            ctl = 0x34;
+            fifoctl = 0x22000000;
+            clkdiv = ssctl = flags = shift = 0;
+            busy = false;
+            rx.Clear();
+            tx.Clear();
+            Array.Clear(other, 0, other.Length);
+            IRQ.Set(false);
+        }
+
+        private readonly SimoraNumicroSys sys;
+        private readonly string unit;
+        private readonly bool quad;
+        private readonly LimitTimer wire, late;
+        private readonly Queue<uint> tx = new Queue<uint>(), rx = new Queue<uint>();
+        private readonly uint[] other = new uint[32];
+        private uint ctl, clkdiv, ssctl, fifoctl, flags, shift;
+        private bool busy;
     }
 
     // A unit that Simora does not have yet: it keeps what is written and says once that it is not modelled.

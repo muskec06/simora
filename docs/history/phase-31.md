@@ -89,6 +89,12 @@
 - Not on the C5 and C6 (a pin change reaches a part 2 to 7 us late), and no software I2C (docs/limits.md). Run: `bash scripts/scenarios.sh spi-hand`
 - Next step will use: the full run of this step (new engine key, about 2 h).
 
+### phase-33/01a — done (b19d736), while phase 31's last full run went on
+- `platform: "numicro:M032SE3AE"`: Numicro.cs (`SimoraNumicroSys` holds clocks, locks, pin functions; every unit asks it with `Clocked`, `HasPin`), numicro.py (`part`, `signals`, `generate`).
+- Seven of Nuvoton's samples run as they come (UART, GPIO twice, TIMER twice, WDT, PLL), and setup.c with three ways to forget something: ten pairs. Reset values from the manual, Rev 2.02.
+- Next step will use: `sysbus.sys Report`, `numicro.signals()`, check.py `_numicro`. Run: `bash scripts/scenarios.sh nuvoton`
+- Open: power-down only idles; units without a model keep what is written (docs/limits.md).
+
 ## Steps
 
 | Step | State | Commit |

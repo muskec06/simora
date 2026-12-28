@@ -184,7 +184,7 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         private void TellMode()
         {
-            if(modeAt == 0)
+            if(modeAt == 0 && rate != "unit")
             {
                 return;
             }
@@ -192,9 +192,20 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 EmulationManager.Instance.CurrentEmulation.TryGetMachineForPeripheral(this, out machine);
             }
-            var value = sniff ? written : (ulong)machine.SystemBus.ReadDoubleWord(modeAt);
-            var now = ((value & cpol) != 0 ? 2 : 0) | ((value & cpha) != 0 ? 1 : 0);
-            var hz = Hz();
+            int now;
+            ulong hz;
+            if(rate == "unit")                           // the unit's own model says both (Numicro.cs)
+            {
+                machine.TryGetByName("sysbus." + bus, out IPeripheral unit);
+                now = (int)unit.GetType().GetMethod("SpiMode").Invoke(unit, null);
+                hz = (ulong)unit.GetType().GetMethod("BusHz").Invoke(unit, null);
+            }
+            else
+            {
+                var value = sniff ? written : (ulong)machine.SystemBus.ReadDoubleWord(modeAt);
+                now = ((value & cpol) != 0 ? 2 : 0) | ((value & cpha) != 0 ? 1 : 0);
+                hz = Hz();
+            }
             if(now != mode || hz != toldHz)
             {
                 mode = now;

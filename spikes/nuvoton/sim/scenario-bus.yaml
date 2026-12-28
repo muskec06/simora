@@ -1,0 +1,19 @@
+# I2C0, I2C1 and SPI0 of the M031 with three of Simora's parts (bus.c); each -fail twin forgets or mistakes one thing.
+board:
+  name: bus
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: air, model: sht3x, bus: i2c0, address: 0x44}
+    - {name: memory, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/bus/firmware.elf
+timeout: 20s
+steps:
+  - set: {air: {temperature_c: 23.5}}
+  - expect: {uart: 't 23(49|50)', within: 500ms}
+  - expect: {uart: 'flash ef4016', within: 100ms}
+  - expect: {uart: 'bus ok', within: 100ms}
+  - set: {air: {temperature_c: -12}}
+  - expect: {uart: 't -120[01]', within: 1s}        # 0.0027 K a step, cut off by the firmware

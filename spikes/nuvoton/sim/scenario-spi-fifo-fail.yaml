@@ -1,0 +1,14 @@
+# FAILS on purpose: nobody presses the key that the sample waits for.
+board:
+  name: spi-fifo
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/SPI_MasterFIFOMode/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'Press any key', within: 1s}
+  - expect: {uart: '15:\s+0xFFFFFFFF', within: 1s}
+  - expect: {uart: 'The data transfer was done', within: 200ms}
