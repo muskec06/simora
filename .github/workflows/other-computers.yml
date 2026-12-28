@@ -1,0 +1,29 @@
+# Simora on computers other than an x86-64 Linux (phase 32/03): what runs unchanged there. By hand, or when this file changes.
+name: other-computers
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/other-computers.yml]
+permissions:
+  contents: read
+jobs:
+  releases:   # which files the simulators' own release pages have
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - run: |
+          for r in renode/renode/releases/tags/v1.17.0 espressif/esp-emulator/releases/tags/v1.6.0; do
+            gh api "repos/$r" --jq '.assets[] | [.name, .size, .digest] | @tsv'; done
+  windows:   # is there a WSL2 on Actions' Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          wsl --version
+          wsl --install -d Ubuntu-24.04 --no-launch
+          wsl --list --verbose
+          wsl -d Ubuntu-24.04 -u root -- uname -a
+          wsl --list --verbose
