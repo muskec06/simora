@@ -92,11 +92,16 @@ def consoles(board: dict) -> list:
 
 # ---- the project ----
 
+def command() -> str:
+    """How this Simora is called: `simora` when it was installed (scripts/wheel.sh)."""
+    return "simora" if shutil.which("simora") or (Path(sys.executable).parent / "simora").is_file() else "python -m simora"
+
+
 def _pio() -> str:
     from .install import platformio
     if exe := platformio():
         return exe
-    raise Stop("this is a PlatformIO project and `pio` is not found: install PlatformIO, or give the ELF file with --board")
+    raise Stop("this is a PlatformIO project and `pio` is not found: pip install platformio, or give the ELF file with --board")
 
 
 def _board_file(root: Path, board: str) -> dict:
@@ -185,7 +190,7 @@ def _free(root: Path, env: str | None) -> tuple:
     both = root / "sim" / f"{stem}.yaml", root / "sim" / f"{stem}-fail.yaml"
     for f in both:
         if f.exists():
-            raise Stop(f"{_short(f)} is there already and stays as it is; move it away for a new one, or run it: python -m simora run {_short(f)}")
+            raise Stop(f"{_short(f)} is there already and stays as it is; move it away for a new one, or run it: {command()} run {_short(f)}")
     return both
 
 
@@ -495,7 +500,7 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
         return 1
     if note := results[0][2].get("clock", {}).get("note"):
         say(f"clock: {note}")
-    say(f"next: python -m simora run {_short(good)}")
+    say(f"next: {command()} run {_short(good)}")
     if (p["root"] / "platformio.ini").exists():
         if line := pio_link(p["root"]):
             say(line)

@@ -9,6 +9,8 @@ stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 git ls-files simora models schemas | grep -Ev '^simora/engines/(qemu-patches/|qemu-build\.sh)|^simora/(subeval\.py|evals/)' | tar -cf - -T - | tar -xf - -C "$stage"
 mv "$stage/models" "$stage/schemas" "$stage/simora/"
 cp LICENSE NOTICE.md "$stage/"
+mkdir "$stage/simora/docs"
+for page in $(python3 -c 'from simora.install import PAGES; print(*PAGES)'); do cp "docs/$page.md" "$stage/simora/docs/"; done
 python3 - "$stage" <<'E2'
 import json
 import sys

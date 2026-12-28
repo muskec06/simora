@@ -31,6 +31,8 @@ def main(argv=None) -> int:
     su.add_argument("--qemu", metavar="WHERE", help="the ready-made QEMU for the ESP32, S3 and C3: its archive, or the folder or address that holds it and its .sha256 file")
     su.add_argument("--esp-emu", action="store_true", help="also Espressif's esp-emulator, from Espressif's release page: a closed program under Espressif's terms (ESP32-C5, C6, Wi-Fi, BLE)")
     su.add_argument("--only-esp-emu", action="store_true", help="that one and nothing else")
+    dc = sub.add_parser("docs", help="the pages that messages speak of: simora docs limits")
+    dc.add_argument("page", nargs="?", help="start, init, limits ...; without it, their names")
     sub.add_parser("doctor", help="which simulators are there, what is missing and how to get it")
     r = sub.add_parser("run", help="run a scenario and write report.json")
     r.add_argument("scenario", type=Path)
@@ -120,6 +122,9 @@ def main(argv=None) -> int:
     if a.cmd == "setup":
         from .install import setup
         return setup(a.qemu, a.esp_emu, a.only_esp_emu)
+    if a.cmd == "docs":
+        from .install import docs
+        return docs(a.page)
     if a.cmd == "doctor":
         from .install import doctor
         return doctor()

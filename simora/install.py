@@ -168,6 +168,20 @@ def setup(qemu: str | None = None, esp_emu: bool = False, only_esp_emu: bool = F
     return bad if only_esp_emu else max(bad, doctor(say))
 
 
+PAGES = ("start", "init", "limits", "models", "stress", "platformio", "network", "modem", "debugging", "live-protocol")   # docs/ for users: in the wheel (scripts/wheel.sh)
+
+
+def docs(page: str | None, say=print) -> int:
+    from . import data
+    name = Path(page or "").name.removesuffix(".md")
+    if name in PAGES:
+        say((data("docs") / f"{name}.md").read_text())
+        return 0
+    for p in PAGES:
+        say(f"simora docs {p:<15} {(data('docs') / f'{p}.md').read_text().splitlines()[0].lstrip('# ')}")
+    return 1 if page else 0
+
+
 def answers(exe: str) -> str:
     """The first line that tells its version, or "" when it does not start; SetupError says why."""
     try:

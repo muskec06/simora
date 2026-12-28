@@ -123,3 +123,22 @@ def test_platformio_beside_this_python_is_found(clean, monkeypatch):
     (clean / "v" / "bin").mkdir(parents=True)
     (clean / "v" / "bin" / "pio").touch()
     assert install.platformio() == str(clean / "v" / "bin" / "pio")
+
+
+def test_every_page_that_a_message_names_can_be_read():
+    import re
+    named = {m for f in (ROOT / "simora").rglob("*.py") for m in re.findall(r"docs/([a-z-]+)\.md", f.read_text())} - {"lessons"}   # lessons: in comments, for us
+    named |= set(re.findall(r"\]\(([a-z-]+)\.md", (ROOT / "docs" / "start.md").read_text()))
+    assert named <= set(install.PAGES)
+    said = []
+    assert install.docs("docs/limits.md", said.append) == 0 and said[0].startswith("# ")
+    said.clear()
+    assert install.docs("nothing", said.append) == 1 and len(said) == len(install.PAGES)
+
+
+def test_a_silent_part_on_wires_by_hand_is_not_told_to_use_them():
+    from types import SimpleNamespace as N
+
+    from simora.runexpect import Expectations
+    said = [Expectations.silent_parts(N(parts={"oven": N(cs="GPIO10", trace=[], on_wires=w)}))[0] for w in (True, False)]
+    assert "software SPI" not in said[0] and "software SPI" in said[1]

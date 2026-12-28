@@ -250,7 +250,8 @@ class Expectations:
             if getattr(p, "trace", None) or not (hasattr(p, "address") or hasattr(p, "cs")):
                 continue
             if hasattr(p, "cs"):
-                out.append(f"nothing was sent to {n}, whose chip select is on {p.cs}: does the firmware use another chip select or SPI unit, or drive the wires itself (software SPI: bus: spi with pins: {{sck, mosi, miso}})?")
+                out.append(f"nothing was sent to {n}, whose chip select is on {p.cs}: does the firmware use " + ("other pins, or a chip select on another one (what it reads without an answer means nothing)?"
+                           if getattr(p, "on_wires", False) else "another chip select or SPI unit, or drive the wires itself (software SPI: bus: spi with pins: {sck, mosi, miso})?"))
                 continue
             other = [f"0x{a:02X}" for a in getattr(p.model, "addresses", []) if a != p.address]
             out.append(f"nothing was sent to {n} at 0x{p.address:02X}: does the firmware use another address" +
