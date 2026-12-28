@@ -56,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
 | [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | done | 198f79f |
 | [05-first-user](steps/phase-31/05-first-user.md) | done | 7153870 |
-| [05b-buses-by-hand](steps/phase-31/05b-buses-by-hand.md) | done | HASH |
+| [05b-buses-by-hand](steps/phase-31/05b-buses-by-hand.md) | done | 899e029 |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -95,7 +95,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/05b — done (HASH)
+### phase-31/05b — done (899e029)
 - `bus: spi` with `pins: {sck, mosi, miso}`: SPI by hand on QEMU (patch 0033, `wires_update`) and Renode (PinParts.cs `WireEdge`); bridge.py `ahead` answers a byte before it is in, `wire_edges` says
   how a part hears its clock. Adafruit's MAX31855 example as it comes: right on an ESP32-S3 and a BlackPill. spikes/spi-hand: four modes, three parts, eight boards.
 - `simora init` names the pins; the page asks for them when the firmware set up no SPI unit (appparts.py `HAND`, `connections`). The SX1262 no longer answers its first byte with what it says.
