@@ -53,10 +53,19 @@ while [ $i -lt ${#todo[@]} ]; do
     fi
   done
 done
+echo "libslirp $(ls "$(brew --cellar)/libslirp" | tail -1)" >> "$dir/pack/sources"   # inside the programs, not beside them
 sort -u -o "$dir/pack/sources" "$dir/pack/sources"
 while read -r formula version; do
   for f in "$(brew --cellar)/$formula/$version"/{COPYING,LICEN,LICENSES/}*; do if [ -f "$f" ]; then cp "$f" "$top/licenses/$formula-$(basename "$f").txt"; fi; done
-  if [ "$1" = build ]; then brew fetch -q -s "$formula" </dev/null >/dev/null 2>&1; cp -L "$(brew --cache -s "$formula")" "$src/libraries/"; fi
+  # a package without its licence beside it: out of its source
+  if [ "$1" = build ]; then brew fetch -q -s "$formula" </dev/null >/dev/null 2>&1; cp -L "$(brew --cache -s "$formula")" "$src/libraries/"
+    if ! ls "$top/licenses/$formula-"* >/dev/null 2>&1; then
+      mkdir -p "$dir/pack/l"; tar -xf "$(brew --cache -s "$formula")" -C "$dir/pack/l"
+      for f in "$dir"/pack/l/*/{COPYING,COPYRIGHT,LICENSE}* "$dir"/pack/l/*/LICENSES/*; do if [ -f "$f" ]; then cp "$f" "$top/licenses/$formula-$(basename "$f" .txt).txt"; fi; done
+      rm -rf "$dir/pack/l"
+    fi
+    ls "$top/licenses/$formula-"* >/dev/null || { echo "no licence text for $formula"; exit 1; }
+  fi
 done < "$dir/pack/sources"
 codesign --force -s - "$top"/lib/* "$top"/bin/* 2>/dev/null   # ad hoc: an Apple chip starts nothing unsigned
 needs="macOS $(sw_vers -productVersion) on $(uname -m)" made="macOS $(sw_vers -productVersion)"

@@ -113,7 +113,7 @@ Run it: it must fail, at the step that you meant and for the reason that you mea
 | --- | --- |
 | Linux x86-64 and arm64: Ubuntu 22.04 and 24.04, Debian 12, Fedora 42 | this page's steps 1 and 2 in empty containers, a BlackPill and an ESP32-C3 project, both with their twins |
 | Windows 2025 with WSL2, Ubuntu 24.04 in it | the same. In a terminal: `wsl --install`, then everything inside it. The live page (`simora app`) opens from Windows at the address that it prints |
-| Mac with an Apple chip | Renode with the BlackPill project and its twin; QEMU is not there yet |
+| Mac with an Apple chip | macOS 15: the same. Not there: the simulated Wi-Fi (`--esp-emu` with `network: user`), which needs Linux |
 | Windows without WSL2, Mac with an Intel chip | not possible |
 
 Disk: Simora and its simulators 0.3 GB; PlatformIO's compilers 2 GB for STM32, 8 GB with the ESP32 family.

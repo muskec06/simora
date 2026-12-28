@@ -109,6 +109,8 @@ class NetNs:
     the same port of the namespace's loopback, which the emulator forwards to a server on the device."""
 
     def __init__(self, command: list, ip: str, tcp: dict, udp: dict, serve=(), resolv: str = "", **popen):
+        if sys.platform != "linux":
+            raise OSError("the simulated Wi-Fi needs Linux (its network namespaces), or Windows with WSL2; docs/network.md, \"Wi-Fi\"")
         self.lock, self.socks = threading.Lock(), []
         self.up, theirs = socket.socketpair()
         with theirs:

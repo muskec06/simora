@@ -142,3 +142,10 @@ def test_a_silent_part_on_wires_by_hand_is_not_told_to_use_them():
     from simora.runexpect import Expectations
     said = [Expectations.silent_parts(N(parts={"oven": N(cs="GPIO10", trace=[], on_wires=w)}))[0] for w in (True, False)]
     assert "software SPI" not in said[0] and "software SPI" in said[1]
+
+
+def test_a_debugger_is_seen_in_a_macs_netstat():
+    from simora.engines.gdbwait import mac_established
+    said = ("Active Internet connections (including servers)\nProto Recv-Q Send-Q  Local Address          Foreign Address        (state)\n"
+            "tcp4       0      0  127.0.0.1.3333         127.0.0.1.50312        ESTABLISHED\ntcp4       0      0  127.0.0.1.3334         *.*                    LISTEN\n")
+    assert mac_established(said, 3333) and not mac_established(said, 3334) and not mac_established(said, 333)

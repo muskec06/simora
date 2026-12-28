@@ -1,11 +1,20 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Wait for a debugger on an engine's GDB port (simora run --gdb, plan S3-08e)."""
+import subprocess
 import sys
 import time
 
 
+def mac_established(netstat: str, port: int) -> bool:
+    rows = [r.split() for r in netstat.splitlines()]
+    return any(len(r) > 5 and r[3] == f"127.0.0.1.{port}" and r[5] == "ESTABLISHED" for r in rows)
+
+
 def _established(port: int) -> bool:
-    """Linux: an established TCP connection whose local end is 127.0.0.1:port (/proc/net/tcp, hex fields)."""
+    """An established TCP connection whose local end is 127.0.0.1:port. Linux: /proc/net/tcp, hex fields; a Mac: netstat."""
+    if sys.platform == "darwin":
+        said = subprocess.run(["/usr/sbin/netstat", "-an", "-p", "tcp"], capture_output=True, text=True).stdout
+        return mac_established(said, port)
     want = f":{port:04X}"
     for f in ("/proc/net/tcp", "/proc/net/tcp6"):
         try:
