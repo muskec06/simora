@@ -101,7 +101,14 @@ def _pio() -> str:
 
 def _board_file(root: Path, board: str) -> dict:
     core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or Path.home() / ".platformio")
-    for f in (root / "boards" / f"{board}.json", core / "boards" / f"{board}.json", *sorted((core / "platforms").glob(f"*/boards/{board}.json"))):
+    linked = []   # platform = symlink://<folder>
+    for f in sorted((core / "platforms").glob("*.pio-link")):
+        try:
+            link = json.loads(f.read_text())
+            linked.append(Path(link["cwd"], link["spec"]["uri"].partition("://")[2]) / "boards" / f"{board}.json")
+        except (KeyError, TypeError, ValueError):
+            pass
+    for f in (root / "boards" / f"{board}.json", core / "boards" / f"{board}.json", *sorted((core / "platforms").glob(f"*/boards/{board}.json")), *linked):
         if f.exists():
             return json.loads(f.read_text())
     return {}
@@ -398,6 +405,45 @@ def _hand_hint(pins: dict, found: dict) -> str:
             f"#   parts: [{{name: oven, model: max31855, bus: spi, cs: {out[0]}, pins: {{sck: {out[1]}, miso: {back[0]}}}}}]\n")
 
 
+PIO_LINK = '''# Written by `simora init`: `pio run -t simulate` builds the project and runs sim/ in Simora, each twin too. In platformio.ini, for every environment that has a scenario:
+#   extra_scripts = post:sim/simora_pio.py
+# It looks for Simora where `simora init` last ran on this computer (pio.json in Simora's cache folder), or in $SIMORA_ROOT.
+import importlib.util
+import json
+import os
+import sys
+from pathlib import Path
+
+Import("env")  # noqa: F821
+
+known = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "simora" / "pio.json"
+home = json.loads(known.read_text(encoding="utf-8")) if known.exists() else {}
+if os.environ.get("SIMORA_ROOT"):
+    home = {"python": os.environ.get("SIMORA_PYTHON") or sys.executable, "root": os.environ["SIMORA_ROOT"]}
+target = Path(home.get("root", "")) / "simora" / "pio" / "simulate.py"
+if home and target.exists():
+    spec = importlib.util.spec_from_file_location("simora_simulate", target)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.add_to(env, home)  # noqa: F821
+else:
+    env.AddCustomTarget("simulate", None, "@echo Simora is not known on this computer: run simora init in any project once, or set SIMORA_ROOT && exit 1", title="Simulate")  # noqa: F821
+'''
+
+
+def pio_link(root: Path) -> str:
+    """Lets the project's PlatformIO find Simora: sim/simora_pio.py (never over a file that is there), and where Simora is on this computer. The line to tell the user."""
+    from .pio.simulate import ENGINES
+    known = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "simora" / "pio.json"
+    known.parent.mkdir(parents=True, exist_ok=True)
+    known.write_text(json.dumps({"python": sys.executable, "root": str(Path(__file__).resolve().parents[1]), "engines": {k: os.environ[k] for k in ENGINES if os.environ.get(k)}}, indent=1), encoding="utf-8")
+    link = root / "sim" / "simora_pio.py"
+    if not link.exists():
+        link.write_text(PIO_LINK, encoding="utf-8")
+    ini = (root / "platformio.ini").read_text(encoding="utf-8", errors="replace")
+    return "" if "simora_pio.py" in ini else "to run it from PlatformIO (`pio run -t simulate`, or its task list), add to the environment in platformio.ini:  extra_scripts = post:sim/simora_pio.py"
+
+
 def init(path: Path, env: str | None = None, board: str | None = None, say=print) -> int:
     """Writes sim/scenario.yaml and its twin into the project, runs both; the exit code: 0 when they do what they must."""
     from .pinscan import Scan
@@ -450,6 +496,9 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     if note := results[0][2].get("clock", {}).get("note"):
         say(f"clock: {note}")
     say(f"next: python -m simora run {_short(good)}")
+    if (p["root"] / "platformio.ini").exists():
+        if line := pio_link(p["root"]):
+            say(line)
     return 0
 
 

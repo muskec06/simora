@@ -82,6 +82,13 @@
 - Next step will use: PinParts.cs `HxEdge`, `Sr165`; QEMU patches 0003, 0005; esp-part/pins.c. Run: `python -m simora models max31855`
 - Open: Adafruit's bme280test reads 100 ms after it starts a measurement that can take 112.8 ms; the C3's cycle counter runs through a software reset on QEMU (docs/limits.md).
 
+### phase-31/05b — done (899e029)
+- `bus: spi` with `pins: {sck, mosi, miso}`: SPI by hand on QEMU (patch 0033, `wires_update`) and Renode (PinParts.cs `WireEdge`); bridge.py `ahead` answers a byte before it is in, `wire_edges` says
+  how a part hears its clock. Adafruit's MAX31855 example as it comes: right on an ESP32-S3 and a BlackPill. spikes/spi-hand: four modes, three parts, eight boards.
+- `simora init` names the pins; the page asks for them when the firmware set up no SPI unit (appparts.py `HAND`, `connections`). The SX1262 no longer answers its first byte with what it says.
+- Not on the C5 and C6 (a pin change reaches a part 2 to 7 us late), and no software I2C (docs/limits.md). Run: `bash scripts/scenarios.sh spi-hand`
+- Next step will use: the full run of this step (new engine key, about 2 h).
+
 ## Steps
 
 | Step | State | Commit |

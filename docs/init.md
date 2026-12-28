@@ -29,6 +29,8 @@ It never writes over a file.
 - **Pins and buses** that the firmware set up are written into scenario.yaml as a comment, read from the chip's registers after a second of run (docs/limits.md).
 - **The parts on your board are not guessed.** Add them under `board: parts:`; docs/models.md lists what there is.
 
+A PlatformIO project can run its scenarios with `pio run -t simulate`: docs/platformio.md.
+
 ## The same project on the page
 
 ```

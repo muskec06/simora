@@ -128,6 +128,7 @@ jobs:
           "init own",
           "init own-stm32",
           "init nuvoton",
+          "pio",
           "own page",
           "features esp32,esp32s3,esp32c3,esp32c5,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk",
           "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill",
@@ -177,6 +178,8 @@ jobs:
           elif [ "$RUN" = "own page" ]; then   # `simora app --project` on projects without Verino, in a browser
             pip install -q playwright
             python3 checks/own_page.py --chrome "$(command -v google-chrome)" > /tmp/first.log 2>&1; rc=$?
+          elif [ "$RUN" = pio ]; then   # `pio run -t simulate` (docs/platformio.md)
+            python3 checks/pio_target.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = saved ]; then   # projects saved from the page, built without Simora
             python3 checks/saved_projects.py > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = stress ]; then   # five kinds of app against `simora stress`

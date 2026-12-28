@@ -1,0 +1,17 @@
+{
+  "build": {
+    "cpu": "cortex-m0",
+    "mcu": "m032kiaae",
+    "f_cpu": "48000000L"
+  },
+  "frameworks": [
+    "stddriver"
+  ],
+  "name": "NuMaker-M032KI",
+  "upload": {
+    "maximum_ram_size": 98304,
+    "maximum_size": 524288
+  },
+  "url": "https://www.nuvoton.com",
+  "vendor": "Nuvoton"
+}

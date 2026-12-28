@@ -1,0 +1,13 @@
+{
+  "name": "numicro",
+  "title": "Nuvoton NuMicro",
+  "description": "Nuvoton M031 and M032 (Cortex-M0) with the StdDriver library of Nuvoton's own package. Part of Simora, used from a folder.",
+  "version": "0.1.0",
+  "license": "SEE LICENSE IN SIMORA",
+  "engines": {"platformio": "^6"},
+  "frameworks": {"stddriver": {"script": "builder/stddriver.py", "title": "Nuvoton StdDriver", "description": "Library/StdDriver of Nuvoton's M031BSP, fetched by commit"}},
+  "packages": {
+    "toolchain-gccarmnoneeabi": {"type": "toolchain", "owner": "platformio", "version": "~1.120301.0"},
+    "framework-cmsis": {"type": "framework", "owner": "platformio", "version": "~2.60300.0"}
+  }
+}

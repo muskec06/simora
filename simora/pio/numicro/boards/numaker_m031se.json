@@ -1,0 +1,17 @@
+{
+  "build": {
+    "cpu": "cortex-m0",
+    "mcu": "m031se3ae",
+    "f_cpu": "48000000L"
+  },
+  "frameworks": [
+    "stddriver"
+  ],
+  "name": "NuMaker-M031SE",
+  "upload": {
+    "maximum_ram_size": 16384,
+    "maximum_size": 131072
+  },
+  "url": "https://www.nuvoton.com",
+  "vendor": "Nuvoton"
+}
