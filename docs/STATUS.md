@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
-| [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | HASH |
+| [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
 | [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
@@ -93,7 +93,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/04a — done (HASH)
+### phase-31/04a — done (c622077)
 - `simora app --project <folder | file.elf> [-e ENV] [--board CHIP]` (simora/ownproject.py `OwnProject`: `look`, `spec`, `console`, `chip_pins`; bench.py `run_own`; page
   js/bench.js `benchOwn`): the project's own build, a copy of its firmware, parts on any pin (`resolve_parts(..., own=True)`, no solver); docs/init.md.
 - Mended: Renode wrote zeros into RAM segments without bytes, so STM32duino's `.noinit` was lost at a reset and its stack looked full (renode.py `without_ram_zeros`); the local
