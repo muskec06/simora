@@ -26,7 +26,7 @@ jobs:
       - if: steps.pack.outputs.cache-hit != 'true'
         run: |
           brew install -q ninja pkgconf glib pixman libslirp libgcrypt bison flex gnu-tar xz 2>&1 | tail -3
-          PATH="$(brew --prefix bison)/bin:$PATH" bash scripts/qemu-pack.sh build "$RUNNER_TEMP/q" pack > q.log 2>&1 || { tail -70 q.log; exit 1; }
+          PATH="$(brew --prefix bison)/bin:$PATH" bash scripts/qemu-pack.sh build "$RUNNER_TEMP/q" pack > q.log 2>&1 || { grep -n -B1 -A8 "error:\|ERROR" q.log | tail -60; tail -5 q.log; exit 1; }
           tail -5 q.log
       - if: steps.pack.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

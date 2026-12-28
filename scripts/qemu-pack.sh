@@ -59,7 +59,7 @@ while read -r formula version; do
   if [ "$1" = build ]; then brew fetch -q -s "$formula" </dev/null >/dev/null 2>&1; cp -L "$(brew --cache -s "$formula")" "$src/libraries/"; fi
 done < "$dir/pack/sources"
 codesign --force -s - "$top"/lib/* "$top"/bin/* 2>/dev/null   # ad hoc: an Apple chip starts nothing unsigned
-needs="macOS $(sw_vers -productVersion | cut -d. -f1) on $(uname -m)" made="macOS $(sw_vers -productVersion)"
+needs="macOS $(sw_vers -productVersion) on $(uname -m)" made="macOS $(sw_vers -productVersion)"
 else
 # the libraries that a plain Linux may lack: all but the C library's own
 ldd "$top"/bin/* | awk '$3 ~ /^\// {print $3}' | sort -u | grep -Ev '/(libc|libm|libdl|librt|libpthread|libresolv|ld-linux[^/]*)\.so' > "$dir/pack/libs"
