@@ -41,6 +41,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 31 | Bring your own project | done |
 | 33 | Nuvoton NuMicro, PlatformIO | done |
 | 32 | Installation in one command | active |
+| 34 | What the newcomers missed | [planned](steps/phase-34/01-imu-family.md); the owner may put Nuvoton M480 first |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Now: phase 32
