@@ -49,7 +49,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 | [33/01a-the-chip](steps/phase-33/01a-the-chip.md) | done | b19d736 |
-| [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | done | HASH |
+| [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | done | 6909784 |
 | [33/02-platformio](steps/phase-33/02-platformio.md) | pending |  |
 | [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | pending |  |
 | [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | pending |  |
@@ -90,7 +90,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-33/01b — done (HASH)
+### phase-33/01b — done (6909784)
 - `simora init app.elf --board NuMaker-M032SE` (or a part number): console, first line, pins (pinscan.py `numicro`), scenario and twin. numicro.py `chip_of`, `BOARDS`.
 - Report `clock`: core_hz, pclk0_hz, pclk1_hz. A write to a locked register is a "chip setup" hint (Numicro.cs `Lacks(…, "unlock …")`).
 - Next step will use: `init.find` (a PlatformIO project's `board_build.mcu` reaches `board_of`), spikes/nuvoton/build.sh. Run: `python3 checks/init_projects.py --spikes nuvoton`
