@@ -50,8 +50,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [32/01-engines-without-a-compiler](steps/phase-32/01-engines-without-a-compiler.md) | done | 2c2502d, 9360302 |
 | [32/02-one-command](steps/phase-32/02-one-command.md) | done | f234ae9, 156aa48 |
 | [32/03a-arm64-and-windows](steps/phase-32/03a-arm64-and-windows.md) | partial | |
-| [32/03b-macos](steps/phase-32/03b-macos.md) | pending | |
-| [32/04-gate](steps/phase-32/04-gate.md) | pending | |
+| [32/03b-macos](steps/phase-32/03b-macos.md) | partial | |
+| [32/04-gate](steps/phase-32/04-gate.md) | partial | 2648500 |
 
 ## Phase 5 — Hardware parity
 
@@ -98,15 +98,15 @@ States: pending · partial · done · skipped · deferred
 - Found there: Python 3.10.12 refuses links that Renode's archive has; Fedora reaches the package by a link (lib64) and shared C# text was left out.
 - Open: where the wheel and the archive are served (owner); arm64 not packed yet.
 
-### phase-32/01 — done (2c2502d, 9360302)
-- scripts/qemu-pack.sh packs the patched QEMU with its libraries, licences and source (14 MB, 44 MB unpacked); checks/qemu_pack.sh tries it in clean containers.
-- The flash image is put together by qemu.py itself, byte for byte as esptool did (60 builds, five chips): no esptool is needed to run.
-- Proven on Actions (qemu-pack.yml, job `try`): Ubuntu 22.04 and 24.04, Debian 12, Fedora 42; three chips, pairs, no compiler.
+### phase-32/04 — partial (e462a05, 2648500)
+- Three newcomers (agents, not people) with nothing but docs/start.md, the wheel and the QEMU archive in an empty home: MAX31855 on an S3 (green after 40 s, red twin after 42),
+  BME280 on a BlackPill (75, 81), ESP-IDF i2c_basic on a C3 (94, 96): 3 of 3. PlatformIO's compilers were there already.
+- Mended: `simora docs <page>` (the wheel had no pages), PlatformIO in the first block, a library's default address, a part without a model (check.py, model.py `no_model`), `next: simora run`.
+- Open: no MPU-6500/9250 (mpu6050 answers with its own WHO_AM_I); `simora init` does not say that a firmware aborts after its first line.
+- Left: full Actions run, phase report, history, the next phase.
 
-### phase-33/04 — done (094b994)
-- Numicro.cs `SimoraNumicroAdc` (all four modes, differential, comparators, calibration, triggers from TIMER and PWM) and `SimoraNumicroPwm` (PWM0/1; `basic`: BPWM0/1; pairs with dead time).
-- `analog` steps on PB0..PB15 and `expect: pwm` work. Nuvoton's ADC and PWM samples plus spikes/nuvoton/analog.c: eight new pairs.
-- The page: appboards.py `OWN_BOARDS` (chips without a Verino backend, for `simora app --project` only), the board's connectors in hwcatalog.py `BOARD_EXTRA`.
-- Run: `bash scripts/scenarios.sh nuvoton`; `python3 checks/own_page.py numaker_m032se`
-- Found: Nuvoton's package since c314cbf sets no level at zero and period, so two of its PWM samples make no wave by the manual (docs/lessons.md); not tried on a board.
-- Full Actions run 52302349827. The own-page job went red once there, on a wait of 240 s that the power cuts outlasted (f034d2f).
+### phase-32/03a, 03b — partial (b58b6d8, c95dc74, 9a6da4b)
+- arm64 Linux: pack, containers and the three commands are green (qemu-pack.yml, matrix). WSL2 on Actions' Windows: the three commands too; the page did not open from Windows, because
+  `<environment>/bin/simora` did not find the PlatformIO beside it (install.py `platformio()`).
+- Mac: Renode's own .dmg runs a BlackPill project and its twin unchanged; install.py `unpack_dmg`, scripts/qemu-pack.sh packs with Homebrew's libraries inside. Run: other-computers.yml
+- Left: the page from Windows' side seen open; QEMU on the Mac (the job often waits long for a free one).

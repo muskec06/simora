@@ -27,7 +27,13 @@
 - Next step will use: `NOT_YET` in numicro.py (adc, pwm0, bpwm0 ...), check.py `_numicro`. Run: `bash scripts/scenarios.sh nuvoton`
 - Open: slaves, SMBus, PDMA, half duplex, dual and quad QSPI (docs/limits.md): the package's two flash samples do not run.
 
-(33/04: docs/STATUS.md while it is among the last three.)
+### phase-33/04 — done (094b994)
+- Numicro.cs `SimoraNumicroAdc` (all four modes, differential, comparators, calibration, triggers from TIMER and PWM) and `SimoraNumicroPwm` (PWM0/1; `basic`: BPWM0/1; pairs with dead time).
+- `analog` steps on PB0..PB15 and `expect: pwm` work. Nuvoton's ADC and PWM samples plus spikes/nuvoton/analog.c: eight new pairs.
+- The page: appboards.py `OWN_BOARDS` (chips without a Verino backend, for `simora app --project` only), the board's connectors in hwcatalog.py `BOARD_EXTRA`.
+- Run: `bash scripts/scenarios.sh nuvoton`; `python3 checks/own_page.py numaker_m032se`
+- Found: Nuvoton's package since c314cbf sets no level at zero and period, so two of its PWM samples make no wave by the manual (docs/lessons.md); not tried on a board.
+- Full Actions run 52302349827. The own-page job went red once there, on a wait of 240 s that the power cuts outlasted (f034d2f).
 
 ## Steps
 
