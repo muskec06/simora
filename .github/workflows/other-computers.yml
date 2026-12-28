@@ -1,48 +1,39 @@
-# Simora on a Mac (phase 32/03b): what runs unchanged there. By hand, or when this file changes.
+# Simora on a Mac with an Apple chip (phase 32/03b): the QEMU pack, then the three commands of docs/start.md. By hand, or when a file of it changes.
+# Homebrew: only for the build and the pack; the check moves it out of the way.
 name: other-computers
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/other-computers.yml]
+    paths: [.github/workflows/other-computers.yml, scripts/qemu-pack.sh, simora/engines/qemu-build.sh, "simora/engines/qemu-patches/**"]
 permissions:
   contents: read
+concurrency:
+  group: other-computers-${{ github.ref }}
+  cancel-in-progress: false   # a run that waits is replaced, one that runs is not
 jobs:
-  renode:
+  mac:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
+      - uses: actions/cache/restore@v4
+        id: pack
+        with:
+          path: pack
+          key: qemu-pack-macos-15-${{ hashFiles('scripts/qemu-pack.sh', 'simora/engines/qemu-build.sh', 'simora/engines/qemu-patches/*') }}
+      - if: steps.pack.outputs.cache-hit != 'true'
+        run: |
+          brew install -q ninja pkgconf glib pixman libslirp libgcrypt bison flex gnu-tar xz 2>&1 | tail -3
+          PATH="$(brew --prefix bison)/bin:$PATH" bash scripts/qemu-pack.sh build "$RUNNER_TEMP/q" pack > q.log 2>&1 || { tail -70 q.log; exit 1; }
+          tail -5 q.log
+      - if: steps.pack.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: {path: pack, key: "${{ steps.pack.outputs.cache-primary-key }}"}
+      - uses: actions/upload-artifact@v4
+        with: {name: qemu-pack-macos-15, path: pack, retention-days: 14, compression-level: 0}
       - run: |
-          curl -fsSLo r.dmg https://github.com/renode/renode/releases/download/v1.17.0/renode-1.17.0.osx-arm64-portable.dmg
-          shasum -a 256 r.dmg; mkdir m; hdiutil attach -nobrowse -readonly -mountpoint "$PWD/m" r.dmg | tail -2
-          ls -la m; find m -maxdepth 4 | head -40; find m -name renode -type f -perm +111; find m -type d -name platforms
-      - run: |
-          exe=$(find "$PWD/m" -name renode -type f -perm +111 | head -1)
-          cp -R "$(dirname "$exe")" "$PWD/r"; export RENODE="$PWD/r/renode"; "$RENODE" --version
-          pip install -q pyyaml platformio; PYTHONPATH=. bash scripts/wheel.sh "$PWD/dist"; pip install -q dist/*.whl
-          cp -r spikes/own-arduino "$RUNNER_TEMP/p"; cd "$RUNNER_TEMP/p"; rm -rf sim
-          simora doctor || true
-          simora init -e blackpill_f411ce 2>&1 | tail -30
-  qemu:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
-      - run: brew install -q ninja pkgconf glib pixman libslirp libgcrypt bison flex 2>&1 | tail -5
-      - run: |
-          export PATH="$(brew --prefix bison)/bin:$PATH"
-          sh simora/engines/qemu-build.sh "$PWD/q" > q.log 2>&1 || { tail -60 q.log; exit 1; }
-          tail -2 q.log; otool -L q/qemu/build/qemu-system-xtensa
-      - run: |
-          export QEMU_XTENSA="$PWD/q/qemu/build/qemu-system-xtensa" QEMU_RISCV32="$PWD/q/qemu/build-riscv/qemu-system-riscv32"
-          pip install -q platformio pyyaml jsonschema websockets
-          pio run -s -d spikes/own -e arduino_esp32 -e arduino_esp32s3 -e arduino_esp32c3 > pio.log 2>&1 || { tail -20 pio.log; exit 1; }
-          rc=0
-          for n in arduino_esp32 arduino_esp32s3 arduino_esp32c3; do
-            python -m simora run spikes/own/sim/scenario-$n.yaml > $n.log 2>&1 && echo "ok   $n" || { tail -15 $n.log; echo "FAIL $n"; rc=1; }
-            python -m simora run spikes/own/sim/scenario-$n-fail.yaml > $n.log 2>&1 || [ $? = 1 ] && grep -q '"result": "fail"' $n.log && echo "ok   $n-fail" || { tail -15 $n.log; echo "FAIL $n-fail"; rc=1; }
-          done; exit $rc
+          sudo mv /opt/homebrew /opt/homebrew-away
+          pip install -q pyyaml && PYTHONPATH=. bash scripts/wheel.sh dist
+          bash checks/wheel_setup.sh dist/simora-*.whl pack here

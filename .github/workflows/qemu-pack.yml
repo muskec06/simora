@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: qemu-pack-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false   # a run that waits is replaced, one that runs is not
 jobs:
   pack:
     strategy: {fail-fast: false, matrix: {on: [ubuntu-24.04, ubuntu-24.04-arm]}}

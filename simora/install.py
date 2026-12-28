@@ -16,12 +16,14 @@ from pathlib import Path
 
 RENODE = "1.17.0"
 ESP_EMU = "1.6.0"
-QEMU_PACK = "simora-qemu-9.2.2-20260417-d92d1bf9a519-linux-{machine}"   # scripts/qemu-pack.sh name
-RENODE_FROM = {m: (f"https://github.com/renode/renode/releases/download/v{RENODE}/renode-{RENODE}.{name}.tar.gz", sha) for m, name, sha in (
-    ("x86_64", "linux-portable", "4ba7c68b59e2447f188ef4b4b112fcccd2802582c460beedceb63b84e5605a5f"),
-    ("aarch64", "linux-arm64-portable", "e9051578411441bfb47b77de0381cfba3badce03663367fab561472fd7807f1f"))}
-ESP_EMU_FROM = {m: (f"https://github.com/espressif/esp-emulator/releases/download/v{ESP_EMU}/esp-emu-{ESP_EMU}-{m}-unknown-linux-gnu.tar.gz", sha) for m, sha in (
-    ("x86_64", "702c6b3e10eeca2634c4a760cb7f03997a47cbf30c58fc155c95f7b610402dec"), ("aarch64", "c13ae18cf8733aa95242a3c232b281b597ab5bc36b80d0fdf0bdf66149217f3f"))}
+QEMU_PACK = "simora-qemu-9.2.2-20260417-d92d1bf9a519-{machine}"   # scripts/qemu-pack.sh name
+RENODE_FROM = {m: (f"https://github.com/renode/renode/releases/download/v{RENODE}/renode-{RENODE}.{name}", sha) for m, name, sha in (
+    ("linux-x86_64", "linux-portable.tar.gz", "4ba7c68b59e2447f188ef4b4b112fcccd2802582c460beedceb63b84e5605a5f"),
+    ("linux-aarch64", "linux-arm64-portable.tar.gz", "e9051578411441bfb47b77de0381cfba3badce03663367fab561472fd7807f1f"),
+    ("macos-arm64", "osx-arm64-portable.dmg", "63b1fb691207f503cea937e4ec8fad3e068a517d0abac3c24c0206c62f6c4d12"))}
+ESP_EMU_FROM = {m: (f"https://github.com/espressif/esp-emulator/releases/download/v{ESP_EMU}/esp-emu-{ESP_EMU}-{name}.tar.gz", sha) for m, name, sha in (
+    ("linux-x86_64", "x86_64-unknown-linux-gnu", "702c6b3e10eeca2634c4a760cb7f03997a47cbf30c58fc155c95f7b610402dec"), ("linux-aarch64", "aarch64-unknown-linux-gnu", "c13ae18cf8733aa95242a3c232b281b597ab5bc36b80d0fdf0bdf66149217f3f"),
+    ("macos-arm64", "aarch64-apple-darwin", "9d5e3af3ce4b54642f6a4a45957fcae6d0e5628513eaeb01bb72ffd9062169dc"))}
 # variable: what it runs, where it can be in the cache folder (one built here first), the option of `simora setup` that brings it
 ENGINES = {"RENODE": ("STM32, i.MX RT, nRF52840, Nuvoton", ("renode/renode",), ""),
            "QEMU_XTENSA": ("ESP32, ESP32-S3", ("qemu/build/qemu-system-xtensa", "qemu-pack/bin/qemu-system-xtensa"), " --qemu <archive>"),
@@ -31,6 +33,12 @@ ENGINES = {"RENODE": ("STM32, i.MX RT, nRF52840, Nuvoton", ("renode/renode",), "
 
 class SetupError(RuntimeError):
     pass
+
+
+def machine() -> str:
+    """linux-x86_64, linux-aarch64, macos-arm64: the key of the tables above."""
+    system = {"Darwin": "macos"}.get(platform.system(), platform.system().lower())
+    return f"{system}-{platform.machine()}"
 
 
 def cache() -> Path:
@@ -85,18 +93,38 @@ def unpack(archive: Path, folder: Path) -> None:
         tops[0].rename(folder)
 
 
+def unpack_dmg(image: Path, folder: Path) -> None:
+    """A Mac's disk image with one app in it: the app's program folder becomes `folder`."""
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".setup-") as t:
+        at = Path(t) / "image"
+        at.mkdir()
+        try:
+            subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", str(at), str(image)], check=True)
+            try:
+                shutil.copytree(next(at.glob("*.app")) / "Contents" / "MacOS", Path(t) / "app", symlinks=True)
+            finally:
+                subprocess.run(["hdiutil", "detach", "-quiet", "-force", str(at)], check=True)
+        except (StopIteration, subprocess.CalledProcessError) as ex:
+            raise SetupError(f"{image.name}: could not be unpacked ({ex!r})") from ex
+        if folder.exists():
+            shutil.rmtree(folder)
+        (Path(t) / "app").rename(folder)
+
+
 def _release(var: str, folder: str, where: dict, machine: str, say) -> None:
     if engine(var):
         return
     if machine not in where:
-        raise SetupError(f"{folder}: no release for {platform.system()} {machine} that Simora was tried with; set {var} to a program of your own")
+        raise SetupError(f"{folder}: no release for {machine} that Simora was tried with; set {var} to a program of your own")
     with tempfile.TemporaryDirectory() as t:
-        unpack(fetch(where[machine][0], Path(t) / "a.tar.gz", where[machine][1], say), cache() / folder)
+        url, sha = where[machine]
+        (unpack_dmg if url.endswith(".dmg") else unpack)(fetch(url, Path(t) / url.rsplit("/", 1)[1], sha, say), cache() / folder)
 
 
-def qemu_pack(source: str, machine: str, say=print) -> None:
+def qemu_pack(source: str, on: str, say=print) -> None:
     """source: the archive of scripts/qemu-pack.sh, or the folder or address that holds it and its .sha256 file."""
-    name = QEMU_PACK.format(machine=machine)
+    name = QEMU_PACK.format(machine=on)
     base = re.sub(rf"/?({re.escape(name)}\.tar\.gz)?$", "", source) or "."
     with tempfile.TemporaryDirectory() as t:
         listed = Path(t) / "sums"
@@ -116,16 +144,15 @@ def qemu_pack(source: str, machine: str, say=print) -> None:
 
 def setup(qemu: str | None = None, esp_emu: bool = False, only_esp_emu: bool = False, say=print) -> int:
     """Brings what is not there yet; the exit code."""
-    machine, bad = platform.machine(), 0
-    if platform.system() != "Linux":
-        say("Windows: Simora runs in WSL2, not beside it. In a terminal: wsl --install   then everything inside it as on Linux (docs/start.md)"
-            if platform.system() == "Windows" else f"{platform.system()}: not there yet; Linux, or Windows with WSL2 (docs/start.md)")
+    on, bad = machine(), 0
+    if platform.system() not in ("Linux", "Darwin"):
+        say(f"{platform.system()}: Simora runs in WSL2, not beside it. In a terminal: wsl --install   then everything inside it as on Linux (docs/start.md)")
         return 1
-    jobs = [] if only_esp_emu else [("Renode", lambda: _release("RENODE", "renode", RENODE_FROM, machine, say))]
+    jobs = [] if only_esp_emu else [("Renode", lambda: _release("RENODE", "renode", RENODE_FROM, on, say))]
     if qemu:
-        jobs.append(("QEMU", lambda: qemu_pack(qemu, machine, say)))
+        jobs.append(("QEMU", lambda: qemu_pack(qemu, on, say)))
     if esp_emu or only_esp_emu:
-        jobs.append(("esp-emulator", lambda: _release("ESP_EMU", "esp-emu", ESP_EMU_FROM, machine, say)))
+        jobs.append(("esp-emulator", lambda: _release("ESP_EMU", "esp-emu", ESP_EMU_FROM, on, say)))
     for name, job in jobs:
         try:
             job()

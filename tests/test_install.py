@@ -2,7 +2,6 @@
 """`simora setup` and `simora doctor` (simora/install.py), without a network: archives of a few bytes in a folder."""
 import hashlib
 import io
-import platform
 import subprocess
 import tarfile
 from pathlib import Path
@@ -12,7 +11,7 @@ import pytest
 from simora import install
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = install.QEMU_PACK.format(machine=platform.machine())
+NAME = install.QEMU_PACK.format(machine=install.machine())
 
 
 @pytest.fixture
@@ -45,7 +44,7 @@ def test_the_name_is_the_one_that_the_pack_has():
 def test_a_pack_from_a_folder_or_its_archive_is_found_without_variables(clean, monkeypatch):
     where = pack(clean / "pack")
     for source in (str(where), str(where / f"{NAME}.tar.gz")):
-        install.qemu_pack(source, platform.machine(), say=str)
+        install.qemu_pack(source, install.machine(), say=str)
         assert install.engine("QEMU_XTENSA") == str(install.cache() / "qemu-pack" / "bin" / "qemu-system-xtensa")
         assert "9.2.2" in install.answers(install.engine("QEMU_RISCV32"))
     monkeypatch.setenv("QEMU_XTENSA", "/my/own")
@@ -57,15 +56,15 @@ def test_another_file_than_expected_is_refused_and_leaves_nothing(clean):
     with open(where / f"{NAME}.tar.gz", "ab") as f:
         f.write(b"x")
     with pytest.raises(install.SetupError, match="nothing was installed"):
-        install.qemu_pack(str(where), platform.machine(), say=str)
+        install.qemu_pack(str(where), install.machine(), say=str)
     with pytest.raises(install.SetupError, match="this Simora needs simora-qemu"):
-        install.qemu_pack(str(clean), platform.machine(), say=str)
+        install.qemu_pack(str(clean), install.machine(), say=str)
     assert install.engine("QEMU_XTENSA") is None and not (install.cache() / "qemu-pack").exists()
 
 
 def test_an_archive_cannot_write_elsewhere(clean):
     with pytest.raises((install.SetupError, tarfile.TarError)):
-        install.qemu_pack(str(pack(clean / "pack", name="../../evil")), platform.machine(), say=str)
+        install.qemu_pack(str(pack(clean / "pack", name="../../evil")), install.machine(), say=str)
     assert not list(clean.rglob("evil"))
 
 
