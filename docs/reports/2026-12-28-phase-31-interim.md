@@ -10,7 +10,7 @@ three ways found faults that Verino's own drivers never touched; that is the mai
 | 31/01c other tools and chips | 6bfd407 | ESP-IDF on the C5 and C6, Arduino on the nRF52840, Zephyr on four chips |
 | 31/02a STM32 HAL | cb70090 | five buses polled, by interrupt and by DMA on eight STM32 boards |
 | 31/02b ESP-IDF drivers | 3ea9154 | the same on the ESP32, S3, C3, C5 and C6 |
-| 31/02c Arduino and libraries | HASH | one sketch on 14 boards; Adafruit's BME280 and SSD1306 libraries read and draw the right values |
+| 31/02c Arduino and libraries | a02e90c | one sketch on 14 boards; Adafruit's BME280 and SSD1306 libraries read and draw the right values |
 
 ## Measurements
 | Metric | Value | Previous |

@@ -50,7 +50,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [01c-other-tools-and-chips](steps/phase-31/01c-other-tools-and-chips.md) | done | 6bfd407 |
 | [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
 | [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
-| [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | HASH |
+| [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | pending |  |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/02c — done (HASH)
+### phase-31/02c — done (a02e90c)
 - docs/drivers.md has a third table: one Arduino sketch (spikes/own-arduino, boards and twins from its gen.py) on eight STM32 boards, the ESP32, S3, C3, C5, C6 and the
   nRF52840: Wire, SPI, Serial1, analogRead, analogWrite, and Adafruit's BME280 and SSD1306 libraries as PlatformIO's registry has them. Not there, by name: GAPS in the check.
 - Mended: engines/Dwt.cs (the cycle counter), QEMU patch 0032 (the ESP32's high-speed LEDC group), Stm32I2c.cs (ADDR falls after SR1 and SR2 only), the nRF52840's PWM with four channels on one pin, the BME280's soft reset
