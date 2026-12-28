@@ -50,7 +50,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [34/01-m031-parts](steps/phase-34/01-m031-parts.md) | done | d2c8ffd |
-| [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | HASH |
+| [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | 6911024 |
 | [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | active | |
 | [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | pending | |
 | [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | pending | |
@@ -94,7 +94,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-34/02 — done (HASH)
+### phase-34/02 — done (6911024)
 - What exists: Numicro.cs `SimoraNumicroFmc` (read, erase, program, multi-word, checksum, all-one, DFBA; 20 ms a page and 60 us a word with the CPU still), `SimoraNumicroCrc`, `SimoraNumicroHdiv`,
   `sys.AhbClocked(unit, bit)`, `AhbReset`; numicro.py `part()` has page, ldrom, sprom, pdid; flash wear by 20,000 cycles.
 - A failure says "APUEN is not set, so the flash refused (ISPFF)" or "programmed over a word that was not erased (0x3C08)", also when it was before a power cut (runner.py `cut_notes`).
