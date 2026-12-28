@@ -89,7 +89,7 @@
 - Not on the C5 and C6 (a pin change reaches a part 2 to 7 us late), and no software I2C (docs/limits.md). Run: `bash scripts/scenarios.sh spi-hand`
 - Next step will use: the full run of this step (new engine key, about 2 h).
 
-### phase-31/06 — done (HASH)
+### phase-31/06 — done (159878c)
 - Full Actions run 52279569100: 29 jobs, 960 scenario pairs, none failed. Report: docs/reports/2026-12-28-phase-31-phase-end.md
 
 ## Steps
@@ -108,4 +108,4 @@
 | [04c-own-project-the-rest](../steps/phase-31/04c-own-project-the-rest.md) | done | 198f79f |
 | [05-first-user](../steps/phase-31/05-first-user.md) | done | 7153870 |
 | [05b-buses-by-hand](../steps/phase-31/05b-buses-by-hand.md) | done | 899e029 |
-| [06-gate](../steps/phase-31/06-gate.md) | done | HASH |
+| [06-gate](../steps/phase-31/06-gate.md) | done | 159878c |

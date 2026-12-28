@@ -9,7 +9,7 @@ one-page guide and a stranger's project had a green scenario and a red twin in a
 | --- | --- | --- |
 | 31/05 first user | 7153870 | docs/start.md, tried on three projects of others: 3 of 3; a fourth showed that SPI by hand was missing |
 | 31/05b buses by hand | 899e029 | SPI on ordinary pins, on QEMU and Renode: Adafruit's MAX31855 example runs as it comes |
-| 31/06 gate | HASH | full run, this report |
+| 31/06 gate | 159878c | full run, this report |
 | 33/01a, 01b, 02, 03 | b19d736 6909784 98db6d8 28d7365 | meanwhile: Nuvoton M031/M032 from the chip to I2C and SPI; `pio run -t simulate`, a PlatformIO platform |
 
 ## Measurements
