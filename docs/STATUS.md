@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-33/04](steps/phase-33/04-adc-pwm-page-gate.md), the gate
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-31-phase-end.md
+**Next step:** [phase-32/03](steps/phase-32/03-other-computers.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-33-phase-end.md
 
 ## Phases
 
@@ -39,19 +39,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 29 | Stack and heap from outside | done |
 | 30 | Code that never ran | done |
 | 31 | Bring your own project | done |
-| 33 | Nuvoton NuMicro, PlatformIO | active |
-| 32 | Installation in one command | after 33 |
+| 33 | Nuvoton NuMicro, PlatformIO | done but for the last four jobs of run 52302349827 |
+| 32 | Installation in one command | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 33
+## Now: phase 32
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [33/01a-the-chip](steps/phase-33/01a-the-chip.md) | done | b19d736 |
-| [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | done | 6909784 |
-| [33/02-platformio](steps/phase-33/02-platformio.md) | done | 98db6d8 |
-| [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | done | 28d7365 |
-| [33/04-adc-pwm-page-gate](steps/phase-33/04-adc-pwm-page-gate.md) | partial | 094b994 |
+| [32/01-engines-without-a-compiler](steps/phase-32/01-engines-without-a-compiler.md) | done | 2c2502d, 9360302 |
+| [32/02-one-command](steps/phase-32/02-one-command.md) | done | f234ae9, 156aa48 |
+| [32/03-other-computers](steps/phase-32/03-other-computers.md) | pending | |
+| [32/04-gate](steps/phase-32/04-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -61,14 +60,14 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 31).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 31, 33).
 
 States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840, Nuvoton M031/M032) with exact virtual time.
-- `simora run|check|live|serve|app|eval|tool|mcp|bom|models`; 49 device models, 48 twin-checked, none against hardware.
+- `simora init|run|check|live|serve|app|eval|tool|mcp|bom|models|setup|doctor`; 49 device models, 48 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 69 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
@@ -89,23 +88,24 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-33/04 — partial (094b994)
+### phase-32/02 — done (f234ae9, 156aa48)
+- simora/install.py: `engine(var)` (variable, then cache folder), `missing(var)`, `setup`, `doctor`, `qemu_pack`; `QEMU_PACK` holds the pack's name with the hash of the patches (a test compares it).
+- `scripts/wheel.sh OUT`: the wheel, 1.1 MB, from the files git knows; proof.json holds the evidence, `simora.data()` finds models and schemas. Not in it: QEMU patches, tests, eval tasks, Verino.
+- scripts/setup.sh and scripts/env.sh find the same places; `SIMORA_QEMU_PACK=<folder>` spares the QEMU build.
+- Next step will use: `checks/wheel_setup.sh WHEEL PACK [image]` (Actions: qemu-pack.yml, job `wheel`). Run: `simora doctor`
+- Clean containers: setup 1 to 3 s (75 MB to download), first `simora init` 75 s (PlatformIO fetches its tools, 2.1 GB on disk), run 3 s, the twin fails.
+- Found there: Python 3.10.12 refuses links that Renode's archive has; Fedora reaches the package by a link (lib64) and shared C# text was left out.
+- Open: where the wheel and the archive are served (owner); arm64 not packed yet.
+
+### phase-32/01 — done (2c2502d, 9360302)
+- scripts/qemu-pack.sh packs the patched QEMU with its libraries, licences and source (14 MB, 44 MB unpacked); checks/qemu_pack.sh tries it in clean containers.
+- The flash image is put together by qemu.py itself, byte for byte as esptool did (60 builds, five chips): no esptool is needed to run.
+- Proven on Actions (qemu-pack.yml, job `try`): Ubuntu 22.04 and 24.04, Debian 12, Fedora 42; three chips, pairs, no compiler.
+
+### phase-33/04 — done (094b994)
 - Numicro.cs `SimoraNumicroAdc` (all four modes, differential, comparators, calibration, triggers from TIMER and PWM) and `SimoraNumicroPwm` (PWM0/1; `basic`: BPWM0/1; pairs with dead time).
 - `analog` steps on PB0..PB15 and `expect: pwm` work. Nuvoton's ADC and PWM samples plus spikes/nuvoton/analog.c: eight new pairs.
 - The page: appboards.py `OWN_BOARDS` (chips without a Verino backend, for `simora app --project` only), the board's connectors in hwcatalog.py `BOARD_EXTRA`.
 - Run: `bash scripts/scenarios.sh nuvoton`; `python3 checks/own_page.py numaker_m032se`
 - Found: Nuvoton's package since c314cbf sets no level at zero and period, so two of its PWM samples make no wave by the manual (docs/lessons.md); not tried on a board.
-- Left: full Actions run, phase report, history.
-
-### phase-33/03 — done (28d7365)
-- Numicro.cs `SimoraNumicroI2c` (I2C0, I2C1; status codes, SI, STO, time-out, `BusHeld`) and `SimoraNumicroSpi` (SPI0, QSPI0 with one line; FIFOs, own select or a GPIO, 8 to 32 bits).
-- They tell the parts' bridges mode and rate themselves (`BusHz`, `SpiMode`; SocketI2C.cs and SocketSPI.cs, `Rate "unit"`). Bus names in scenarios: i2c0, i2c1, spi0, qspi0.
-- Four of Nuvoton's master samples run as they come (I2C_EEPROM, two I2C masters, SPI_MasterFIFOMode); spikes/nuvoton/bus.c has three parts and one mistake per build: nine new pairs.
-- Next step will use: `NOT_YET` in numicro.py (adc, pwm0, bpwm0 ...), check.py `_numicro`. Run: `bash scripts/scenarios.sh nuvoton`
-- Open: slaves, SMBus, PDMA, half duplex, dual and quad QSPI (docs/limits.md): the package's two flash samples do not run.
-
-### phase-33/02 — done (98db6d8)
-- `pio run -t simulate`: sim/simora_pio.py (written by `simora init`, init.py `PIO_LINK`, `pio_link`) loads simora/pio/simulate.py from where pio.json in the cache folder says. docs/platformio.md
-- simora/pio/numicro: PlatformIO platform for the M031 and M032, used as `symlink://`; framework `stddriver` fetches Nuvoton's package by commit. spikes/nuvoton/src: an app of our own, two boards.
-- Next step will use: spikes/nuvoton (platformio.ini for our apps, build.sh for Nuvoton's samples). Run: `python3 checks/pio_target.py nuvoton wrong`
-- Open: the click in VS Code, the i.MX RT and Windows not tried; no upload; publishing the platform waits for the owner.
+- Full Actions run 52302349827. The own-page job went red once there, on a wait of 240 s that the power cuts outlasted (f034d2f).
