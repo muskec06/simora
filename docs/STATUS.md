@@ -55,7 +55,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
 | [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
 | [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | done | 198f79f |
-| [05-first-user](steps/phase-31/05-first-user.md) | done | HASH |
+| [05-first-user](steps/phase-31/05-first-user.md) | done | 7153870 |
 | [05b-buses-by-hand](steps/phase-31/05b-buses-by-hand.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 
@@ -95,7 +95,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/05 — done (HASH)
+### phase-31/05 — done (7153870)
 - docs/start.md, tried by agents that saw only it and a project of somebody else's: BME280 on a BlackPill (green after 82 s, red twin after 91), ESP-IDF i2c_basic with an MPU6050 on a C3
   (178, 184), DHT22 on a C6 (108, 121): 3 of 3. A fourth, on the mended page: a MAX31855 on an S3 by software SPI: not possible → 05b. Agents, not people: a person is slower.
 - Mended: steps in a row find lines of one burst (runner.py `_uart_at`); hints on a part nobody asked, a line that came too early, a firmware that stopped itself (runexpect.py `silent_parts`,
