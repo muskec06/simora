@@ -2,7 +2,7 @@
 
 ## Summary
 Simora runs firmware for Nuvoton's M031 and M032: UART, GPIO, timers, watchdog, I2C, SPI, ADC and PWM, by Nuvoton's own samples and by apps of ours.
-PlatformIO starts a simulation with `pio run -t simulate`, and a PlatformIO platform builds for these chips. The full Actions run has 24 of 29 jobs green, four still going (this line is updated when they end);
+PlatformIO starts a simulation with `pio run -t simulate`, and a PlatformIO platform builds for these chips. The full Actions run has 30 of 31 jobs green;
 the own-page job stopped at a wait of 240 s, which three power cuts of the Blue Pill project outlasted (246 s there), and passed alone with a longer one.
 
 ## Finished steps (since the last report)
