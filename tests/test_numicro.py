@@ -59,7 +59,7 @@ def test_check_names_what_is_missing(tmp_path):
 
 
 def test_platform_has_adc_and_pwm():
-    text = numicro.generate("M032SE3AE")
+    text = numicro.generate("M032KIAAE")
     for unit, kind, at, irq in (("adc1", "Adc", 0x40043000, 29), ("pwm0", "Pwm", 0x40058000, 6), ("pwm1", "Pwm", 0x40059000, 7), ("bpwm0", "Pwm", 0x4005A000, 20),
                                 ("bpwm1", "Pwm", 0x4005B000, 21)):   # M031Series.h: ADC_IRQn, PWM0_IRQn ...
         assert re.search(rf"^{unit}: Miscellaneous\.SimoraNumicro{kind} @ sysbus {at:#x}$", text, re.M)
@@ -83,15 +83,15 @@ def parts(bus, more="address: 0x50", model="eeprom_24lc256"):
 
 
 def test_check_takes_the_buses_there_are(tmp_path):
-    clean = scenario(tmp_path)
+    clean = scenario(tmp_path, chip="M032KIAAE")
     for board in (parts("i2c0"), parts("i2c1"), parts("spi0", "cs: PA3", "w25q32"), parts("qspi0", "cs: PA3", "w25q32")):
-        assert scenario(tmp_path, board=board) == clean
+        assert scenario(tmp_path, board=board, chip="M032KIAAE") == clean
     for board in (parts("i2c2"), parts("spi1", "cs: PA3", "w25q32")):
         assert any("is not a bus of the M031/M032 (use i2c0, i2c1, spi0, qspi0)" in m for m in scenario(tmp_path, board=board))
 
 
 def test_platform_has_the_bus_units_on_their_interrupts():
-    text = numicro.generate("M032SE3AE")
+    text = numicro.generate("M032KIAAE")
     for unit, at, irq in (("i2c0", 0x40080000, 18), ("i2c1", 0x40081000, 19), ("spi0", 0x40061000, 14), ("qspi0", 0x40060000, 15)):
         assert re.search(rf"^{unit}: Miscellaneous\.SimoraNumicro(I2c|Spi) @ sysbus {at:#x}$", text, re.M)
         assert re.search(rf"{unit}:[^\n]*(\n    [^\n]*)*IRQ -> nvic@{irq}\b", text)
@@ -127,3 +127,28 @@ def test_pin_scan_reads_functions_and_modes():
     assert found["pins"]["PA5"] == "output" and found["pins"]["PB2"] == "output, open drain"
     assert "PF0" not in found["pins"] and "PF1" not in found["pins"]      # the debugger's
     assert found["pins"]["PA0"].startswith("SPI0 ")
+
+
+def test_every_part_has_its_own_units_and_pins():
+    for name in numicro.parts():
+        chip = numicro.part(name)
+        assert chip["name"] == name and {"PF0", "PF1"} <= chip["pins"]   # the debugger's
+    small, big = numicro.part("M031FB0AE"), numicro.part("M032KIAAE")
+    assert [u for u in ("timer1", "timer2", "uart2", "uart3", "pwm0", "pwm1", "bpwm0", "qspi0", "i2c1", "spi0") if numicro.lacks(small, u)] == ["timer2", "uart3", "pwm1", "bpwm0", "qspi0"]
+    assert not any(numicro.lacks(big, u) for u in ("timer3", "uart7", "pwm1", "bpwm1", "qspi0", "rtc", "usbd"))
+    assert numicro.part("M031LC2AE")["pll"] and not numicro.part("M031FC1AE")["pll"]   # both 32 KB
+
+
+def test_a_missing_unit_takes_no_interrupt_and_a_missing_pin_carries_nothing():
+    text = numicro.generate("M031FB0AE")
+    assert re.search(r'^timer2: Miscellaneous\.SimoraNumicroMissing @ sysbus 0x40051000\n    size: 0x20\n    part: "M031FB0AE"$', text, re.M)
+    assert "PWM1_CH0=" not in text and "UART0_TXD=A1:" in text and "hasLxt: false" in text
+    at = {m[1]: m[0] for m in re.finditer(r"^(\w+): .*(?:\n .*)*", text, re.M)}
+    assert not any("IRQ ->" in at[u] for u in ("timer2", "uart3", "pwm1", "qspi0"))
+
+
+def test_check_asks_the_part_for_its_pins_and_buses(tmp_path):
+    from simora.check import _numicro
+    board = {"platform": "numicro:M031FB0AE", "uart": "uart4", "parts": [{"name": "f", "model": "w25q32", "bus": "qspi0", "cs": "PA3"}]}
+    assert _numicro(board, [{"drive": {"PC5": 1}}, {"drive": {"PB5": 1}}], tmp_path) == [
+        "board.parts f: the M031FB0AE has no qspi0", "board.uart: the M031FB0AE has no uart4", "PC5: the M031FB0AE has no such pin"]

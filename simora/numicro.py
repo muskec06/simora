@@ -36,7 +36,23 @@ def part(name: str) -> dict | None:
     if not m:
         return None
     flash = FLASH[m.group(3)]
-    return {"name": m.group(0), "flash": flash * 1024, "ram": SRAM[m.group(4)] * 1024, "pll": flash >= 64, "max_hz": 72_000_000 if flash >= 256 else 48_000_000}
+    has = parts().get(re.sub(r"N$", "E", m.group(0)))   # None: a part number that the manual does not list; it gets every unit
+    return {"name": m.group(0), "flash": flash * 1024, "ram": SRAM[m.group(4)] * 1024, "pll": bool(has["units"]["pll"]) if has else flash >= 64,
+            "max_hz": 72_000_000 if flash >= 256 else 48_000_000, "units": has and has["units"], "pins": has and set(has["pins"].split())}
+
+
+def parts() -> dict:
+    """{part number: {"units": {name: how many}, "pins": "PA0 PA1 ..."}} by Nuvoton's manual"""
+    return json.loads((DATA / "parts.json").read_text())["parts"]
+
+
+def lacks(chip: dict, unit: str) -> bool:
+    """Whether this part has no such unit (uart3, pwm1, qspi0, rtc), though others of the series do."""
+    name, n = re.fullmatch(r"(.*?)(\d*)", unit).groups()
+    count = (chip["units"] or {}).get({"usbd": "usb"}.get(name, name))
+    if name == "usci":   # the manual counts one on the M032xC and names its pins USCI1
+        return count == 0
+    return count is not None and int(n or 0) >= (count // 6 if name in ("pwm", "bpwm") else count)   # PWM: channels, six in a unit
 
 
 def chip_of(name: str) -> str:
@@ -54,12 +70,15 @@ def generate(name: str, hxt: int = HXT) -> str:
     chip = part(name)
     if not chip:
         raise ValueError(f"{name} is not a part number of the M031/M032 series (for example M032SE3AE)")
-    pins = ";".join(f"{s}=" + ",".join(f"{p[1:]}:{n}" for p, n in where.items()) for s, where in signals().items())
+    there = {s: {p: n for p, n in where.items() if chip["pins"] is None or p in chip["pins"]} for s, where in signals().items()
+             if not ((unit := re.match(r"(?:UART|B?PWM|QSPI|USCI|ACMP)\d", s)) and lacks(chip, unit[0].lower()))}
+    pins = ";".join(f"{s}=" + ",".join(f"{p[1:]}:{n}" for p, n in where.items()) for s, where in there.items() if where)
+    hxt = 0 if lacks(chip, "hxt") else hxt
     out = [f"// Nuvoton {chip['name']}, made by simora/numicro.py",
            f"flash: Memory.MappedMemory @ sysbus 0x0\n    size: {chip['flash']:#x}", f"sram: Memory.MappedMemory @ sysbus 0x20000000\n    size: {chip['ram']:#x}",
            "nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n    systickFrequency: 48000000\n    priorityMask: 0xC0\n    IRQ -> cpu@0",
            'cpu: CPU.CortexM @ sysbus\n    cpuType: "cortex-m0"\n    nvic: nvic',
-           f'sys: Miscellaneous.SimoraNumicroSys @ sysbus 0x40000000\n    nvic: nvic\n    pins: "{pins}"\n    hxt: {hxt}\n    pll: {str(chip["pll"]).lower()}\n    maxHz: {chip["max_hz"]}']
+           f'sys: Miscellaneous.SimoraNumicroSys @ sysbus 0x40000000\n    nvic: nvic\n    pins: "{pins}"\n    hxt: {hxt}\n    pll: {str(chip["pll"]).lower()}\n    maxHz: {chip["max_hz"]}\n    hasLxt: {str(not lacks(chip, "lxt")).lower()}']
     irqs = defaultdict(list)   # NVIC line: [(unit, its output)]
     for n, port in enumerate("ABCDEFGH"):
         irqs[4 if port in "ABGH" else 5].append((f"gpioPort{port}", "IRQ"))
@@ -87,8 +106,15 @@ def generate(name: str, hxt: int = HXT) -> str:
     irqs[1].append(("wdt", "IRQ"))
     out.append("wdt: Miscellaneous.SimoraNumicroWdt @ sysbus 0x40040000\n    sys: sys")
     out += [f"{unit}: Miscellaneous.SimoraNumicroMissing @ sysbus {at[0]:#x}\n    size: {at[1]:#x}" for unit, at in NOT_YET.items()]
+    for i, block in enumerate(out):   # what only the bigger parts have
+        unit = re.match(r"(\w+): Miscellaneous\.SimoraNumicro(?:Uart|Timer|I2c|Spi|Pwm|Missing) @ sysbus (0x\w+)", block)
+        if unit and lacks(chip, unit[1]):
+            size = NOT_YET.get(unit[1], (0, 0x20 if "timer" in unit[1] else 0x1000))[1]
+            out[i] = f'{unit[1]}: Miscellaneous.SimoraNumicroMissing @ sysbus {unit[2]}\n    size: {size:#x}\n    part: "{chip["name"]}"'
+            for line in irqs:
+                irqs[line] = [x for x in irqs[line] if x[0] != unit[1]]
     links = defaultdict(list)
-    for line, sources in sorted(irqs.items()):
+    for line, sources in sorted((n, x) for n, x in irqs.items() if x):
         if len(sources) == 1:
             links[sources[0][0]].append(f"    {sources[0][1]} -> nvic@{line}")
             continue
@@ -108,12 +134,49 @@ def import_signals(bsp: Path) -> dict:
     return {s: found[s] for s in sorted(found)}
 
 
+def import_parts(manual: str) -> dict:
+    """The units and pins of every part out of the Technical Reference Manual (Rev 2.02, `pdftotext -layout`): chapter 3.2 and the tables 4.1-n."""
+    lines = manual.splitlines()
+    rows = {"pll": r"PLL \(MHz\)", "timer": "32-bit Timer", "usci": "USCI", "uart": "UART", "qspi": "QSPI", "pwm": "PWM", "bpwm": "BPWM", "pdma": "PDMA", "ebi": "EBI",
+            "hxt": "HXT", "lxt": "LXT", "rtc": "RTC", "acmp": "Analog Comparator", "io": "I/O"}
+    found, names = {}, []
+    for line in lines:
+        words = line.split()
+        if re.match(r"3\.2\.\d+ +M03[12] ", line.strip()):
+            series, names = re.search(r"M03[12]", line).group(0), []
+        elif not names and words and all(re.fullmatch(r"[FETLSK][B-EGI][0-9A]AE", w) for w in words):
+            names = [series + w for w in words]
+            found.update({n: {"units": {"i2c": 2, "spi": 1, "usb": int(series == "M032")}} for n in names})
+        for unit, title in rows.items() if names else ():
+            m = re.match(rf"\s*{title}((?:\s+(?:\d+|-|√))+)\s*$", line)
+            if m and unit not in found[names[0]]["units"]:
+                each = [int(v) if v.isdigit() else int(v == "√") for v in m[1].split()]
+                for n, v in zip(names, each if len(each) > 1 else each * len(names), strict=True):
+                    found[n]["units"][unit] = v
+    begin = max(i for i, line in enumerate(lines) if re.match(r"\s*3\.3 +M031/M032 Series Feature Comparison", line))   # the pins' chapter follows
+    for i, line in enumerate(lines):
+        m = re.search(r"Table 4\.1-\d+ (M03[12]\w+) Multi-function Pin Table(?! *\.)", line)
+        if m:
+            text = "\n".join(lines[begin:i])
+            pins = {f"P{a}{b}" for a, b in re.findall(r"(?m)^\s*(?:\d+)?\s*P([A-H])\.(\d+)\s*(?:/|$)", text[text.find("Pin Function"):])}
+            name = {"M032SE2AE": "M032SE3AE"}.get(m[1], m[1])   # a slip in that table's title
+            if len(pins) != found[name]["units"].pop("io"):     # the two chapters have to agree
+                raise ValueError(f"{name}: {len(pins)} pins, not what chapter 3.2 says")
+            found[name]["pins"] = " ".join(sorted(pins, key=lambda p: (p[1], int(p[2:]))))
+            begin = i + 1
+    return found
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--import"]:
         DATA.mkdir(parents=True, exist_ok=True)
         rows = ",\n".join(f'  "{s}": {json.dumps(w)}' for s, w in import_signals(Path(argv[1])).items())
         (DATA / "M031.json").write_text('{"source": "Nuvoton M031BSP, Library/StdDriver/inc/sys.h (Apache-2.0)", "signals": {\n' + rows + "\n}}\n")
+        return
+    if argv[:1] == ["--import-parts"]:
+        rows = ",\n".join(f'  "{n}": {json.dumps(p)}' for n, p in import_parts(Path(argv[1]).read_text(errors="replace")).items())
+        (DATA / "parts.json").write_text('{"source": "Nuvoton M031/M032 Technical Reference Manual Rev 2.02, chapters 3.2 and 4.1", "parts": {\n' + rows + "\n}}\n")
         return
     print(generate(argv[0]))
 

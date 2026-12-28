@@ -1,5 +1,5 @@
 # FAILS on purpose: PB2 was never given to the ADC.
-board: {name: adc, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+board: {name: adc, engine: renode, platform: "numicro:M032KIAAE", uart: uart0}
 firmware: ../out/analog-pin/firmware.elf
 timeout: 20s
 steps:

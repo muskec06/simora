@@ -1,5 +1,5 @@
 # The same firmware as scenario-adc; the twin forgets the clock.
-board: {name: adc-clock, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+board: {name: adc-clock, engine: renode, platform: "numicro:M032KIAAE", uart: uart0}
 firmware: ../out/analog/firmware.elf
 timeout: 20s
 steps:

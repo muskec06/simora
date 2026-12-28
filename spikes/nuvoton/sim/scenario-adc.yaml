@@ -1,5 +1,5 @@
 # The ADC of the M031 reads the voltage that the scenario puts on PB2 (analog.c).
-board: {name: adc, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+board: {name: adc, engine: renode, platform: "numicro:M032KIAAE", uart: uart0}
 firmware: ../out/analog/firmware.elf
 timeout: 20s
 steps:

@@ -28,12 +28,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class SimoraNumicroSys : IDoubleWordPeripheral, IKnownSize
     {
         // pins: "UART0_TXD=B13:6,D3:9;UART0_RXD=..." every pin a signal can be on, with its number in GPx_MFP
-        public SimoraNumicroSys(IMachine machine, NVIC nvic, string pins, ulong hxt = 32000000, bool pll = true, ulong maxHz = 48000000)
+        public SimoraNumicroSys(IMachine machine, NVIC nvic, string pins, ulong hxt = 32000000, bool pll = true, ulong maxHz = 48000000, bool hasLxt = true)
         {
             this.machine = machine;
             this.nvic = nvic;
             this.hxt = hxt;
             this.hasPll = pll;
+            this.hasLxt = hasLxt;
             this.maxHz = maxHz;
             foreach(var entry in pins.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -192,7 +193,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool Open { get { return open; } }
         public uint Reg(long offset) { return regs[offset / 4]; }
         public ulong Hxt { get { return (regs[0x200 / 4] & 1) != 0 ? hxt : 0; } }
-        public ulong Lxt { get { return (regs[0x200 / 4] & 2) != 0 ? 32768UL : 0; } }
+        public ulong Lxt { get { return hasLxt && (regs[0x200 / 4] & 2) != 0 ? 32768UL : 0; } }
         public ulong Hirc { get { return (regs[0x200 / 4] & 4) != 0 ? 48000000UL : 0; } }
         public ulong Lirc { get { return (regs[0x200 / 4] & 8) != 0 ? 38400UL : 0; } }
 
@@ -315,7 +316,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly NVIC nvic;
         private readonly ulong hxt, maxHz;
-        private readonly bool hasPll;
+        private readonly bool hasPll, hasLxt;
         private readonly uint[] regs = new uint[0x100];
         private readonly Dictionary<string, Tuple<int, int, uint>[]> signals = new Dictionary<string, Tuple<int, int, uint>[]>();
         private readonly Dictionary<int, List<Action>> units = new Dictionary<int, List<Action>>();
@@ -1960,19 +1961,26 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class SimoraNumicroMissing : IDoubleWordPeripheral, IKnownSize
     {
-        public SimoraNumicroMissing(IMachine machine, long size) { this.machine = machine; Size = size; }
+        // part: a chip of the series without this unit (chipdata/numicro/parts.json); else the unit is there, only not modelled
+        public SimoraNumicroMissing(IMachine machine, long size, string part = "") { this.machine = machine; this.part = part; Size = size; }
 
         public long Size { get; private set; }
         public void Reset() { regs.Clear(); }
         public uint ReadDoubleWord(long offset) { uint v; Say(); return regs.TryGetValue(offset, out v) ? v : 0; }
-        public void WriteDoubleWord(long offset, uint value) { Say(); regs[offset] = value; }
+        public void WriteDoubleWord(long offset, uint value) { Say(); if(part == "") { regs[offset] = value; } }
 
         private void Say()
         {
+            if(part != "")
+            {
+                if(!said) { said = true; this.Log(LogLevel.Error, "chip setup: {0} lacks a place on the {1}", machine.GetLocalName(this), part); }
+                return;
+            }
             if(!said) { said = true; this.Log(LogLevel.Error, "Simora: {0} of this chip is not modelled yet: it only keeps what is written", machine.GetLocalName(this).ToUpper()); }
         }
 
         private readonly IMachine machine;
+        private readonly string part;
         private readonly Dictionary<long, uint> regs = new Dictionary<long, uint>();
         private bool said;
     }

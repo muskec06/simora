@@ -1,5 +1,5 @@
 # FAILS on purpose: no dead time, both switches of a half bridge would meet.
-board: {name: pwm-pair, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+board: {name: pwm-pair, engine: renode, platform: "numicro:M032KIAAE", uart: uart0}
 firmware: ../out/analog-dead/firmware.elf
 timeout: 20s
 steps:

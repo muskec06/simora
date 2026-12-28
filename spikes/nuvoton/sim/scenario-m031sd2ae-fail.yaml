@@ -1,0 +1,14 @@
+# Must FAIL at step 7: a bounce of 5 ms is no press (de-bounce 13.3 ms).
+board: {name: m031sd2ae, engine: renode, platform: "numicro:M031SD2AE", uart: uart0}
+firmware: ../.pio/build/m031sd2ae/firmware.elf
+timeout: 10s
+steps:
+  - drive: {PB5: 1}
+  - expect: {uart: "own: ready", within: 200ms}
+  - expect: {pin: {name: PB14, level: 1}, within: 510ms}
+  - expect: {pin: {name: PB14, level: 0}, within: 510ms}
+  - at: 1200ms
+    drive: {PB5: 0}
+  - at: 1205ms
+    drive: {PB5: 1}
+  - expect: {uart: "button 1", new: false, within: 200ms}

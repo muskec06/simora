@@ -1,5 +1,5 @@
 # PWM0 channels 2 and 3 as a pair, 10 kHz: half each, less 1 us of dead time before each one's rise: 49 of 100 us.
-board: {name: pwm-pair, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+board: {name: pwm-pair, engine: renode, platform: "numicro:M032KIAAE", uart: uart0}
 firmware: ../out/analog/firmware.elf
 timeout: 20s
 steps:

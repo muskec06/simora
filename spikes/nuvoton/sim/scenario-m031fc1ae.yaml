@@ -1,0 +1,14 @@
+# spikes/nuvoton/src/main.c, built by PlatformIO: the LED turns every 500 ms, a press of 20 ms counts once (de-bounce 13.3 ms).
+board: {name: m031fc1ae, engine: renode, platform: "numicro:M031FC1AE", uart: uart0}
+firmware: ../.pio/build/m031fc1ae/firmware.elf
+timeout: 10s
+steps:
+  - drive: {PB5: 1}
+  - expect: {uart: "own: ready", within: 200ms}
+  - expect: {pin: {name: PB14, level: 1}, within: 510ms}
+  - expect: {pin: {name: PB14, level: 0}, within: 510ms}
+  - at: 1200ms
+    drive: {PB5: 0}
+  - at: 1220ms
+    drive: {PB5: 1}
+  - expect: {uart: "button 1", new: false, within: 200ms}

@@ -25,7 +25,7 @@ PlatformIO has no Arm chip of Nuvoton. Simora brings a platform for the M031 and
 ```
 [env:m032se]
 platform = symlink:///path/to/simora/simora/pio/numicro
-board = numaker_m032se            ; or numaker_m031se, numaker_m031ki, numaker_m032ki
+board = numaker_m032se            ; or numaker_m031se, numaker_m031ki, numaker_m032ki; generic_m031sd2ae, generic_m031fc1ae, generic_m031eb0ae, generic_m031fb0ae
 framework = stddriver
 ```
 

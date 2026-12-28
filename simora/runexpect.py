@@ -236,7 +236,7 @@ class Expectations:
     def setup_notes(self) -> list:
         """What the last transfers of a bus found wrong in the chip's setup: "i2c0: no pin carries SCL"."""
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
-        return [f"{bus}: " + ("the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)" if lacks.startswith("unlock ") else f"{lacks[7:]} is an input (GPIO direction)" if lacks.startswith("output ") else f"no pin carries {lacks.replace(' ', ', ')}")
+        return [f"{bus}: " + (f"the {lacks.split()[-1]} has no such unit" if lacks.startswith("a place on") else "the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)" if lacks.startswith("unlock ") else f"{lacks[7:]} is an input (GPIO direction)" if lacks.startswith("output ") else f"no pin carries {lacks.replace(' ', ', ')}")
                 for bus, lacks in faults if lacks != "MISO"]   # a write-only part needs no MISO
 
     def _hint(self, e: dict) -> str:

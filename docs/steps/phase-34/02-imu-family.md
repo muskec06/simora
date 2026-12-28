@@ -1,4 +1,4 @@
-# Phase 34 / 01 — The MPU-6500 and MPU-9250
+# Phase 34 / 02 — The MPU-6500 and MPU-9250
 
 **Goal:** Espressif's i2c_basic example, as it comes, reads the identity that its source expects.
 

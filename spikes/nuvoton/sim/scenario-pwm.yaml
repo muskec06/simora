@@ -1,5 +1,5 @@
 # The duty of PWM0 channel 0 follows PB2 (0.825 V of 3.3 V: a quarter), 48 MHz / 9600 clocks; BPWM0 channel 1 gives 300 of 1000 us.
-board: {name: pwm, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+board: {name: pwm, engine: renode, platform: "numicro:M032KIAAE", uart: uart0}
 firmware: ../out/analog/firmware.elf
 timeout: 20s
 steps:

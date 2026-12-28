@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/01](steps/phase-34/01-imu-family.md), if the owner does not put Nuvoton M480 first
+**Next step:** [phase-34/01](steps/phase-34/01-m031-parts.md)
 **Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-32-phase-end.md
 
@@ -41,17 +41,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 31 | Bring your own project | done |
 | 33 | Nuvoton NuMicro, PlatformIO | done |
 | 32 | Installation in one command | done |
-| 34 | What the newcomers missed | planned; the owner may put Nuvoton M480 first |
+| 34 | What the newcomers missed | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 34 (planned)
+## Now: phase 34
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [34/01-imu-family](steps/phase-34/01-imu-family.md) | pending | |
-| [34/02-init-says-more](steps/phase-34/02-init-says-more.md) | pending | |
-| [34/03-software-i2c](steps/phase-34/03-software-i2c.md) | pending | |
-| [34/04-gate](steps/phase-34/04-gate.md) | pending | |
+| [34/01-m031-parts](steps/phase-34/01-m031-parts.md) | active | |
+| [34/02-imu-family](steps/phase-34/02-imu-family.md) | pending | |
+| [34/03-init-says-more](steps/phase-34/03-init-says-more.md) | pending | |
+| [34/04-software-i2c](steps/phase-34/04-software-i2c.md) | pending | |
+| [34/05-gate](steps/phase-34/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 

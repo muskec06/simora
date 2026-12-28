@@ -108,13 +108,20 @@ def service_uart(board: dict, n: int) -> str:
 def _numicro(board: dict, steps: list, base: Path) -> list:
     """What the M031/M032 model has no unit for yet is an error here, not a firmware that seems to fail."""
     from .engines.renode import adc_channel
-    from .numicro import part
+    from .numicro import lacks, part
     out = []
-    if not part(board["platform"][8:]):
+    chip = part(board["platform"][8:])
+    if not chip:
         out.append(f"board.platform: {board['platform'][8:]!r} is not a part number of Nuvoton's M031/M032 series (for example numicro:M032SE3AE)")
     buses = ("i2c0", "i2c1", "spi0", "qspi0")
     out += [f"board.parts {p['name']}: {p['bus']} is not a bus of the M031/M032 (use {', '.join(buses)})"
             for p in board.get("parts", []) if p["bus"] not in ("pin", "spi", *buses)]
+    if chip and chip["pins"]:   # what this part has not, though the series does
+        out += [f"board.parts {p['name']}: the {chip['name']} has no {p['bus']}" for p in board.get("parts", []) if p["bus"] in buses and lacks(chip, p["bus"])]
+        if lacks(chip, str(board.get("uart") or "uart0")):
+            out.append(f"board.uart: the {chip['name']} has no {board['uart']}")
+        used = {pin for pin in re.findall(r"\bP[A-H]\d{1,2}\b", json.dumps([board, steps]))}
+        out += [f"{pin}: the {chip['name']} has no such pin" for pin in sorted(used - chip["pins"])]
     for i, st in enumerate(steps):
         for pin, v in (st.get("analog") or {}).items():
             if adc_channel(pin, "m031") is None:

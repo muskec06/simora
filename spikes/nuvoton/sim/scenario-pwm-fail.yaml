@@ -1,5 +1,5 @@
 # FAILS on purpose: PB2 at 1.65 V makes half, a quarter is expected.
-board: {name: pwm, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+board: {name: pwm, engine: renode, platform: "numicro:M032KIAAE", uart: uart0}
 firmware: ../out/analog/firmware.elf
 timeout: 20s
 steps:

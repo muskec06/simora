@@ -1,0 +1,17 @@
+{
+  "build": {
+    "cpu": "cortex-m0",
+    "mcu": "m031fb0ae",
+    "f_cpu": "48000000L"
+  },
+  "frameworks": [
+    "stddriver"
+  ],
+  "name": "Generic M031FB0AE",
+  "upload": {
+    "maximum_ram_size": 2048,
+    "maximum_size": 16384
+  },
+  "url": "https://www.nuvoton.com",
+  "vendor": "Nuvoton"
+}
