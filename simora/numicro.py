@@ -16,6 +16,8 @@ DATA = Path(__file__).resolve().parent / "chipdata" / "numicro"
 FLASH = {"B": 16, "C": 32, "D": 64, "E": 128, "G": 256, "I": 512}
 SRAM = {"0": 2, "1": 4, "2": 8, "3": 16, "6": 32, "8": 64, "A": 96}
 PART = re.compile(r"^M03([12])([A-Z])([BCDEGI])([012368A])A[EN]$")
+# Nuvoton's boards for the two series, by their name without "NuMaker": the chip on them
+BOARDS = {"M031SE": "M031SE3AE", "M032SE": "M032SE3AE", "M031KI": "M031KIAAE", "M032KI": "M032KIAAE"}
 MIPS = 0.9 * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
 HXT = 32_000_000   # the crystal that the package's system_M031Series.h assumes
 NOT_YET = {"pdma": (0x40008000, 0x1000), "fmc": (0x4000C000, 0x1000), "ebi": (0x40010000, 0x1000), "hdiv": (0x40014000, 0x1000), "crc": (0x40031000, 0x1000),
@@ -36,6 +38,12 @@ def part(name: str) -> dict | None:
         return None
     flash = FLASH[m.group(3)]
     return {"name": m.group(0), "flash": flash * 1024, "ram": SRAM[m.group(4)] * 1024, "pll": flash >= 64, "max_hz": 72_000_000 if flash >= 256 else 48_000_000}
+
+
+def chip_of(name: str) -> str:
+    """The part number for a name as a user writes it (m032se3ae, NuMaker-M032SE); "" when it is not an M031 or M032 that this file knows."""
+    name = re.sub(r"[^A-Z0-9]", "", name.upper()).removeprefix("NUMAKER")
+    return BOARDS.get(name) or (name if part(name) else "")
 
 
 def signals() -> dict:

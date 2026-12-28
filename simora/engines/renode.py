@@ -432,6 +432,7 @@ class Renode:
                     self.cmd(f"sysbus.{unit} Strict false")
         if getattr(self, "family", "") == "m031":
             self.cmd("sysbus.sys Attach")
+            self.crystal_told = bool(board.get("hse_hz"))
             if board.get("lenient"):   # units work without their clock and pins (Numicro.cs)
                 self.cmd("sysbus.sys Strict false")
         follow = bool(chip) and not (board.get("systick_hz") or board.get("timer_hz"))   # the clocks the firmware sets (ClockTree.cs)
@@ -1076,6 +1077,11 @@ class Renode:
 
     def stm32_clock(self) -> dict | None:
         """The clocks an STM32's firmware set, those held longest (ClockTree.cs), and what the scenario says otherwise."""
+        if getattr(self, "family", "") == "m031":
+            m = re.search(r"(?m)^(\d+) (\d+) (\d+) ([01]) (\d+)\s*$", self.cmd("sysbus.sys Report"))
+            hclk, pclk0, pclk1, crystal, hz = map(int, m.groups())
+            note = f"the crystal is taken as {hz / 1e6:g} MHz; another on your board: board.hse_hz" if crystal and not self.crystal_told else ""
+            return {"core_hz": hclk, "pclk0_hz": pclk0, "pclk1_hz": pclk1, **({"crystal_hz": hz} if crystal else {}), **({"note": note} if note else {})}
         m = re.search(r"(?m)^(\d+) (\d+) (\d+) ([01]) (\d+)\s*$", self.cmd("sysbus.clockTree Report")) if getattr(self, "_clock", None) else None
         return clock_report(*map(int, m.groups()), self._clock) if m else None
 

@@ -738,8 +738,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private uint Mode { get { return ctl >> 27 & 3; } }
 
-        // Bringing Renode's clock up to date at every read, or asking its timer, made TIMER_Delay(), which reads the counter in a loop, run at a
-        // fortieth of real time: that is done once per time slice, and in between the count goes on with the instructions that ran.
+        // Bringing Renode's clock up to date at every read cost TIMER_Delay(), which reads the counter in a loop, 14 s of real time for a second:
+        // that is done once per time slice, and in between the count goes on with the instructions that ran (6.5 s).
         private uint Count()
         {
             var core = CPU();

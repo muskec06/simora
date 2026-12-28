@@ -35,7 +35,7 @@ class Stop(Exception):
 
 
 def known() -> list:
-    return sorted([*generated(), *HAND_CHIPS.values()]) + ["nRF52840", "MIMXRT1064"] + [c.upper().replace("ESP32", "ESP32-", 1).rstrip("-") for c in QEMU + ESP_EMU]
+    return sorted([*generated(), *HAND_CHIPS.values()]) + ["nRF52840", "MIMXRT1064", "M032SE3AE (and every other M031, M032)"] + [c.upper().replace("ESP32", "ESP32-", 1).rstrip("-") for c in QEMU + ESP_EMU]
 
 
 def nearest(mcu: str) -> str:
@@ -47,6 +47,8 @@ def nearest(mcu: str) -> str:
         return "nRF52840"
     if m.startswith("mimxrt10"):
         return "MIMXRT1064"
+    if m.removeprefix("numaker").startswith(("m031", "m032")):
+        return "M032SE3AE"
     same = lambda c: len(os.path.commonprefix([c.lower(), m]))   # noqa: E731
     best = max(sorted([*generated(), *HAND_CHIPS.values()]), key=lambda c: (same(c), c[-1].lower() == m[10:11]))
     return best if same(best) >= 7 else ""   # STM32F4: the family
@@ -63,6 +65,8 @@ def board_of(mcu: str) -> dict:
         return {"engine": "renode", "platform": "platforms/cpus/nrf52840.repl"}
     if m.startswith("mimxrt1064"):
         return {"engine": "renode", "platform": "platforms/boards/mimxrt1064_evk.repl"}
+    if chip := numicro.chip_of(mcu):
+        return {"engine": "renode", "platform": f"numicro:{chip}"}
     chip = m[:11].upper()
     if chip in generated():
         return {"engine": "renode", "platform": f"stm32:{chip}"}
@@ -77,6 +81,8 @@ def consoles(board: dict) -> list:
         return ["uart0", "uart1"]
     if "imxrt" in p:
         return ["lpuart1", *(f"lpuart{n}" for n in range(2, 9))]
+    if numicro.is_numicro(p):
+        return [f"uart{n}" for n in range(8)]
     chip = p[6:] if p.startswith("stm32:") else HAND_CHIPS[p[7:]]
     units = [u["name"].lower() for u in load(chip)["peripherals"] if u.get("kind") == "usart"]
     first = "usart3" if chip in HAND_CHIPS.values() else "usart2" if chip[9] == "R" else "usart1"   # a Nucleo-144's, a Nucleo-64's, else

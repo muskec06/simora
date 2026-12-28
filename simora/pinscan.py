@@ -5,11 +5,13 @@
     STM32          MODER, AFR and PUPDR, on the F1 CRL, CRH and the remap bits, with the pin table of the chip (simora/chipdata)
     nRF52840       the PSEL registers of the enabled units and PIN_CNF
     i.MX RT        the pads of the I2C units only
+    M031, M032     the function of each pin (GPx_MFP) and the GPIO modes
 
 Numbers: the reference manuals; ESP32 family: ESP-IDF's gpio_sig_map.h, gpio_reg.h and io_mux_reg.h (soc component). A pin that is left as the reset leaves it is
 not told: on an STM32F1, F4 or F7 that is also a plain input without a pull, and on the F1 an analog one (Renode's
 ports come up as analog there).
 """
+from .numicro import signals
 from .stm32gen import FAMILIES, HAND_CHIPS, load
 
 # chip -> GPIO base, first FUNC_OUT_SEL, ENABLE, ENABLE1, first pad's IO_MUX register, signal of a plain GPIO, MCU_SEL of a GPIO, pads of the flash and PSRAM
@@ -68,6 +70,8 @@ class Scan:
             pins = esp(engine, b["machine"], self.was or {})
         elif p.endswith("nrf52840.repl"):
             pins = nrf(engine)
+        elif p.startswith("numicro:"):
+            pins = numicro(engine)
         elif "imxrt" in p:
             pins = imxrt(engine)
         else:
@@ -152,6 +156,31 @@ def nrf(engine) -> dict:
             for i in range(4):
                 take(at + 0x560 + 4 * i, "PWM output")
     return found
+
+
+def numicro(engine) -> dict:
+    by_number = {(pin, n): s for s, where in signals().items() for pin, n in where.items()}
+    mfp, found = engine.registers(0x40000030, 16), {}
+    for i, port in enumerate("ABCDEFGH"):
+        modes = engine.registers(0x40004000 + 0x40 * i, 1)[0]
+        for n in range(16):
+            pin, mode = f"P{port}{n}", modes >> 2 * n & 3
+            function = mfp[2 * i + n // 8] >> 4 * (n % 8) & 15
+            if function == 0 and mode:
+                found[pin] = ("output", "output, open drain", "input and output, pull-up")[mode - 1]
+            elif function and not (use := by_number.get((pin, function), "")).startswith("ICE_") and use:
+                found[pin] = _numicro_name(use)
+    return found
+
+
+def _numicro_name(signal: str) -> str:
+    unit, _, line = signal.partition("_")
+    if unit == "ADC":
+        return "analog"
+    if unit.startswith("INT") and not line:
+        return f"input, external interrupt {unit[3:]}"
+    line = {"TXD": "TX", "RXD": "RX", "CLK": "SCK" if "SPI" in unit else "CLK", "SS": "CS", "MOSI0": "MOSI", "MISO0": "MISO"}.get(line, line)
+    return f"{unit} {line}".strip()
 
 
 SPI_NRF = ("SCK", "MOSI", "MISO")
