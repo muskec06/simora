@@ -4,15 +4,26 @@ Per environment that is built (or with --build): init must write both files, the
 not told to it. Afterwards `simora init` again must leave both files as they are."""
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SPIKES = ("own", "own-stm32", "own-idf", "own-arduino", "own-zephyr")
+
+
+INSTALL = threading.Lock()   # two PlatformIO builds must not install the same toolchain at the same time
+
+
+def why(text: str) -> str:
+    """The line that names the error, else the last one that is more than a ruler."""
+    lines = [line for line in text.strip().splitlines() if re.search(r"[A-Za-z0-9]", line)]
+    return next((line for line in lines if re.search(r"error", line, re.I)), lines[-1] if lines else "no output")[:200]
 
 
 def one(spike: Path, env: str) -> tuple:
@@ -26,9 +37,12 @@ def one(spike: Path, env: str) -> tuple:
         if (spike / ".pio" / "build" / env).exists():
             shutil.copytree(spike / ".pio" / "build" / env, copy / ".pio" / "build" / env, ignore=shutil.ignore_patterns("*.o", "*.a", "lib*", "esp-idf"))
             (copy / ".pio" / "build" / env / "firmware.elf").touch()
+        if not (copy / ".pio").exists():
+            with INSTALL:
+                subprocess.run(["pio", "pkg", "install", "-s", "-d", str(copy), "-e", env], capture_output=True)
         cmd = [sys.executable, "-m", "simora", "init", str(copy), "-e", env]
         r = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
-        said = [line for line in r.stdout.splitlines() if line.startswith("at ")] or (r.stderr or r.stdout).strip().splitlines()[-1:]
+        said = [line for line in r.stdout.splitlines() if line.startswith("at ")] or [why(r.stderr or r.stdout)]
         files = [copy / "sim" / f"scenario-{env}{twin}.yaml" for twin in ("", "-fail")]
         if r.returncode or not all(f.exists() for f in files):
             return spike.name, env, False, said[0] if said else f"exit {r.returncode}"

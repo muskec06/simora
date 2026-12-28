@@ -97,7 +97,7 @@ States: pending · partial · done · skipped · deferred
 - `simora app --project <folder | file.elf> [-e ENV] [--board CHIP]` (simora/ownproject.py `OwnProject`: `look`, `spec`, `console`, `chip_pins`; bench.py `run_own`; page
   js/bench.js `benchOwn`): the project's own build, a copy of its firmware, parts on any pin (`resolve_parts(..., own=True)`, no solver); docs/init.md.
 - Mended: Renode wrote zeros into RAM segments without bytes, so STM32duino's `.noinit` was lost at a reset and its stack looked full (renode.py `without_ram_zeros`); the local
-  server refuses pages of other sites (app.py `_page`); ESP-IDF refuses a folder with a space (the 31/03 check).
+  server refuses pages of other sites (app.py `_page`); ESP-IDF refuses a folder with a space (the 31/03 check, which now installs toolchains one at a time and shows the error line of a build).
 - Next step will use: `OwnProject.spec(p, spec, work)`, `chip_pins(board)`, the filters `own` in bench.js. Run: `python3 checks/own_page.py bluepill`
 - Open: a chip without a board on the page is refused; a live nRF52840 Arduino project runs far slower than real time (its `delay()`); the battery panel is not in the page check.
 
