@@ -11,21 +11,22 @@ The same kind of target in an ordinary ESP32-S3 project ran both scenario files 
 Learned: StdDriver is built as sources, not as a library (retarget.c overrides a weak `_write`); the target hangs on `buildprog`, since an ESP32 needs its .bin files; an exit code 2 is not a
 twin that failed; `pio pkg uninstall` of a platform takes the shared compiler with it.
 
+Revised 2026-12-28 at the owner's request, smaller: four steps bring a useful M031, then the owner looks and decides. A step whose unit turns out harder than expected is cut, not stretched.
+
 | Step | What | Done when |
 | --- | --- | --- |
-| 01 | The chip: clock tree (HIRC, HXT, PLL), SYS and its write lock, pin functions, UART0 to 7, GPIO with interrupts, TIMER0 to 3, WDT; `simora init app.elf --board M032...` | the package's UART, GPIO and TIMER samples as they come, each with a twin that fails |
-| 02 | Buses: I2C0/1 and SPI0, QSPI0 as SPI, with parts, stuck bus, clock mode and rate; what a part gets without its pins or clock | I2C and SPI samples and three parts, with twins |
-| 03 | ADC, PWM and BPWM, PDMA for UART, SPI and ADC, flash (FMC) writes, reset reasons, power-down | the same, and `drive`, `analog`, `pwm`, `flash_years` in scenarios |
-| 04 | M480: what is shared, what differs (EMAC, CAN, FPU); a Zephyr build for the NuMaker-PFM-M487 beside the package's samples | its samples of 01 to 03 with twins, or a list of what is missing |
-| 05 | Simora inside PlatformIO: `simora init` offers the target (`extra_scripts`), so `pio run -t simulate` and the IDE's task run every scenario with its twin | an own project of each family, unchanged but for that line; a wrong build says so |
-| 06 | A PlatformIO platform for the NuMicro: boards, the vendor's package fetched by commit, `vendor` drivers and FreeRTOS, `debug` build, upload (which programmer is open and may be used is looked up first: Nu-Link) | `pio run` on Linux for M031 and M480 samples, each simulated with its twin |
-| 07 | Nuvoton's own project files: `simora init` reads a CMSIS `.csolution.yml` and an ELF file beside a Keil or NuEclipse project; pins and clocks from what the firmware set up, compared with NuTool's saved configuration where a file of it can be had | the package's Template folder as it comes |
-| 08 | The page (a board, pins, own project) and the gate | full run green, report |
+| 01 | The chip: clock tree, SYS and its write lock, pin functions, UART, GPIO with interrupts, TIMER, WDT; `simora init app.elf --board M032SE` | the package's UART, GPIO and TIMER samples as they come, each with a twin that fails |
+| 02 | PlatformIO: `pio run -t simulate` for every project and board (`simora init` offers the line); a NuMicro platform used from a folder, so that `pio run` builds M031 firmware | one own project per chip family runs from PlatformIO with its twin; a wrong build says so |
+| 03 | I2C and SPI with the parts that Simora has: stuck bus, clock mode and rate, a bus without its pins or clock | the package's I2C and SPI samples and three parts, with twins |
+| 04 | ADC and PWM; the page (a board, its pins, own project); the gate | `analog` and `pwm` in scenarios, with twins; full run green, report |
+
+**After 04, only what the owner picks:** M480 (Cortex-M4F) with a Zephyr build; PDMA, flash writes, power-down and reset reasons; upload to a board and publishing the platform; CMSIS `.csolution.yml`,
+Keil and NuEclipse projects in `simora init`; a Verino backend. USCI, USB, I2S, EBI and ACMP wait for somebody who needs them.
 
 **Not in it:** a Verino backend for the NuMicro (a phase of its own in Verino; the page's assistant and examples need it), USB, the 8051 chips (N76E003 and its like: another core that no engine here runs).
 Nuvoton's code is not copied into this repository; checks fetch it by commit. Each step gets its own file when the phase begins.
 
-**The owner decides:** where 06 is published. A platform needs its own repository to be installed by name or address, and people expect an open licence (T-015 forbids one in this repository).
+**The owner decides:** where the platform of 02 is published. A platform needs its own repository to be installed by name or address, and people expect an open licence (T-015 forbids one in this repository).
 Until then it is used from a folder.
 
 ## CubeMX: what is worth doing (assessment, not in this phase)
