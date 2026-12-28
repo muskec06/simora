@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/04c](steps/phase-31/04c-own-project-the-rest.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-31-interim.md
+**Next step:** [phase-31/05](steps/phase-31/05-first-user.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-31-interim-2.md
 
 ## Phases
 
@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
 | [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
 | [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
-| [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | pending |  |
+| [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | done | HASH |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 
@@ -94,6 +94,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/04c — done (HASH)
+- On the page for an own project: SPI modules and parts with several connections, a pin for each (`appparts.connections`, `_own_pins`; page `p.pins[role]`, server `wiring.connections`);
+  Wi-Fi name, password and served port (`OwnProject._network`); `resolve_parts(..., own=own.now["buses"])`: {bus: {line: pin}}, `None` for the workbench's own boards.
+- `OwnProject.ask(p, work)` before `spec(p, spec, net)`; pinscan names MISO of the ESP32 family (`IN_SEL`).
+- Mended: checks that build in parallel do the first PlatformIO build alone; Actions input `first` runs chosen first-use jobs only.
+- Run: `python3 checks/own_page.py wifi_esp32c6 bluepill`. Next step will use: `simora app --project`, `simora init`, docs/init.md.
+- Open: STM32duino's `pulseIn()` answers 0 on pins 8 to 15 (its own mask, docs/lessons.md); the page checks one part with two pins and one SPI memory, the others only by unit test.
+
 ### phase-31/04b — done (ccb0d7e)
 - simora/pinscan.py (`Scan(board)`: `before`, `finish`, `found`): the pins and buses that an unchanged firmware set up, from the chip's registers (`engine.registers(at, words)` on
   QEMU, Renode and, by its debugger port, esp-emulator). `init.listen(p, board, work, scan)`; `OwnProject.ask`, `i2c`, `found`; `resolve_parts(..., own={bus: (SDA, SCL)})`.
@@ -109,10 +117,3 @@ States: pending · partial · done · skipped · deferred
   server refuses pages of other sites (app.py `_page`); ESP-IDF refuses a folder with a space (the 31/03 check, which now installs toolchains one at a time and shows the error line of a build).
 - Next step will use: `OwnProject.spec(p, spec, work)`, `chip_pins(board)`, the filters `own` in bench.js. Run: `python3 checks/own_page.py bluepill`
 - Open: a chip without a board on the page is refused; a live nRF52840 Arduino project runs far slower than real time (its `delay()`); the battery panel is not in the page check.
-
-### phase-31/03 — done (98453d8)
-- `simora init [folder | file.elf]` (simora/init.py: `find`, `listen`, `own_lines`, `board_of`, `nearest`; docs/init.md): PlatformIO, ESP-IDF, CubeMX folders or an ELF file with `--board`;
-  the console UART and the first line come from a short run, both files are run before it ends, none is overwritten, a missing chip is named with the nearest.
-- Mended: Renode with a space in a folder's name (renode.py `link_folder`), QEMU and esp-emulator from `idf.py build`'s own folder (qemu.py `idf_files`).
-- Next step will use: `find(path, env, board, say)` and `listen(p, board, work)`. Run: `python3 checks/init_projects.py --spikes own-idf`
-- Open: CubeMX was tried with a hand-written .ioc and ST's HAL built by PlatformIO, not with a project that CubeMX itself wrote.

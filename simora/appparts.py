@@ -20,19 +20,49 @@ def pin_id(pin: str) -> int:
     raise ValueError(f"pin {pin!r}: GPIO<n>, P<port><n>, P<port>.<n> or GPIO<port>_IO<nn>")
 
 
+def connections(p: dict) -> list:
+    """The pins of a part that has more than one, or that hangs on an SPI bus: the names under which `pins` has them on the page of the user's own project."""
+    from . import gpioparts, hwcatalog
+    if p.get("type"):
+        return list(gpioparts.roles(p)[1]) if p["type"] in gpioparts.MULTI else []
+    bus, spec = next(iter(hwcatalog.model_buses().get(p.get("model"), {"i2c": None}).items()))
+    if bus == "pin":
+        return (spec or {}).get("pins") or ["data"]
+    return ["cs", *(["dc"] if "dc" in (spec or {}) else []), *(spec or {}).get("lines", [])] if bus == "spi" else []
+
+
+def _own_pins(p: dict) -> dict:
+    """`pins` of a chip model as the rest of this module has them: pin, pins, cs, dc, lines."""
+    names, pins = connections(p), {k: v for k, v in (p.get("pins") or {}).items() if v}
+    if p.get("type") or not names:
+        return p
+    q = {k: v for k, v in p.items() if k != "pins"}
+    if names == ["data"]:
+        q["pin"] = pins.get("data")
+    elif names[0] != "cs":
+        q["pins"] = pins
+    else:
+        q.update({k: pins.get(k) for k in ("cs", "dc") if k in names}, lines={k: pins.get(k) for k in names[1:] if k != "dc"})
+    return q
+
+
 def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
     """The page's or the assistant's parts -> bus parts, gpio parts with pins, notes and include/pins.h.
     A part is {name, model, address} (a chip), {name, module[, address]} (a breakout from the catalog) or
     {name, type[, pin]} (a simple part; Verino's pin solver picks a missing pin, ESP and STM32 boards).
     The board's own LEDs and buttons are added as gpio parts.
-    own: the firmware is the user's (simora/ownproject.py), with its I2C buses {name: (SDA, SCL)}, and its pins are fixed: no solver, any
+    own: the firmware is the user's (simora/ownproject.py), with its buses {name: {line: pin}} (simora/pinscan.py), and its pins are fixed: no solver, any
     pin of the chip; a part without one is left out, and key `open` says so."""
     from . import expanders, gpioparts, hwcatalog
     from .hwcatalog import morpho_place
     b = BOARDS[board_id]
     mods = {m["id"]: m for m in hwcatalog.modules()}
-    bus, gpio, names = [], [], set()
+    bus, gpio, names, notes, open_ = [], [], set(), [], []
+    i2c_own = {k: (v["sda"], v["scl"]) for k, v in (own or {}).items() if "sda" in v}
+    spi_own = {k: v for k, v in (own or {}).items() if "sck" in v}
     for p in parts:
+        if own is not None and p.get("model"):
+            p = _own_pins(p)
         name = p.get("name")
         if not name or not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in names:
             raise ValueError(f"part name {name!r}: lower case, unique")
@@ -75,8 +105,8 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
                 q["set"] = p["set"]
             if p.get("mux"):
                 q["mux"] = p["mux"]
-            if own and p.get("bus") in own:
-                q["bus"] = p["bus"]
+            if own is not None:
+                q.update({k: p[k] for k in ("bus", "pin", "pins", "cs", "dc", "lines") if p.get(k)})
             bus.append(q)
         else:
             bus.append({k: v for k, v in p.items() if k != "int"})   # a copy: bus and chip select are written into it below
@@ -101,7 +131,15 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
                          **extra})
     spi_parts = [q for q in bus if next(iter(mbus.get(q["model"], {})), None) == "spi"]
     if spi_parts:   # one SPI bus for all of them, a chip select each (the solver picks what is not given)
-        for role in ("clk", "mosi", "miso"):
+        if own is not None:
+            for q in spi_parts:
+                q["bus"] = q["bus"] if q.get("bus") in spi_own else next(iter(spi_own), None)
+            if not spi_own:
+                open_ += [f"{q['name']}: your firmware has set up no SPI bus that Simora can see (docs/limits.md)" for q in spi_parts]
+            for k in dict.fromkeys(q["bus"] for q in spi_parts if q["bus"]):
+                gpio += [{"name": f"{k}_{role}", "type": f"_spi_{role}", "pin": spi_own[k][line], "port": int(re.sub(r"\D", "", k))}
+                         for role, line in (("clk", "sck"), ("mosi", "mosi"), ("miso", "miso")) if line in spi_own[k]]
+        for role in ("clk", "mosi", "miso") if own is None else ():
             gpio.append({"name": f"spi_{role}", "type": f"_spi_{role}"})
         for q in spi_parts:
             gpio.append({"name": f"{q['name']}_cs", "type": "_cs", "of": q["name"], "model": q["model"], "role": "cs",
@@ -143,12 +181,11 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
     for o in hwcatalog.onboard_parts(b["verino"]):
         if o["name"] not in names and all(g.get("pin") != o["pin"] for g in gpio):
             gpio.append(o)
-    notes, open_ = [], []
     sda, scl = b["i2c_pins"]
     i2c_kept = True
     if own is not None:
         from .pins import fits
-        open_ = [f"{g['name']}: choose the pin that your firmware uses" for g in gpio if not g.get("pin")]
+        open_ += [f"{g['name']}: choose the pin that your firmware uses" for g in gpio if not g.get("pin")]
         gpio = [g for g in gpio if g.get("pin")]
         if bad := next((g for g in gpio if not fits(g["pin"], b["board"])), None):
             raise ValueError(f"part {bad['name']}: {b['label']} has no pin {bad['pin']}")
@@ -280,7 +317,9 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
             next(x for x in bus if x["name"] == g["of"]).setdefault("lines", {})[g["role"]] = g["pin"]
         elif g["type"] == "_cs":   # an SPI part: its bus and chip select
             q = next(x for x in bus if x["name"] == g["of"])
-            q["bus"], q["cs"] = f"{b.get('spi', 'spi')}{spi_port}", g["pin"]
+            q["cs"] = g["pin"]
+            if own is None:
+                q["bus"] = f"{b.get('spi', 'spi')}{spi_port}"
         elif g["type"] == "_dc":
             next(x for x in bus if x["name"] == g["of"])["dc"] = g["pin"]
         elif g.get("of") and g["type"] not in ("_mout", "_mpwm", "_madc", "_min", "_mpin"):   # an HC-SR04 or HX711 pin (motors: above)
@@ -330,11 +369,15 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
     if why := refused_parts(board_id, {"bus": bus, "gpio": gpio}):
         notes.insert(0, f"not simulated: {why}")
     drawn, rest = [q for q in bus if q.get("bus") != "pin"], [g for g in gpio + via if g["type"] not in gpioparts.MULTI]
-    if own:   # each part's wires go to the pins of its bus
-        first = next(iter(own))
-        wires = [w for k, pins in own.items() for w in hwcatalog.wires(b["verino"], pins, [q for q in drawn if q.get("bus", first) == k], [])]
+    if i2c_own:   # each part's wires go to the pins of its bus
+        first = next(iter(i2c_own))
+        for q in drawn:
+            if q["model"] not in {x["model"] for x in spi_parts} and q.get("bus") not in i2c_own:
+                q["bus"] = first
+        wires = [w for k, pins in i2c_own.items() for w in hwcatalog.wires(b["verino"], pins, [q for q in drawn if q["bus"] == k], [])]
         wires += hwcatalog.wires(b["verino"], b["i2c_pins"], [], rest)
     else:
         wires = hwcatalog.wires(b["verino"], b["i2c_pins"], drawn, rest)
-    return {"bus": bus, "gpio": gpio + via, "notes": notes, **({"open": open_} if open_ else {}), "pins_h": "\n".join(lines),
+    return {"bus": bus, "gpio": gpio + via, "notes": notes, **({"open": open_} if open_ else {}),
+            **({"connections": {p["name"]: connections(p) for p in parts if connections(p)}} if own is not None else {}), "pins_h": "\n".join(lines),
             "wires": wires}

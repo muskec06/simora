@@ -10,7 +10,7 @@ from pathlib import Path
 from .appboards import BOARDS
 from .build import FIRMWARE
 from .elfsym import RADIO, symbols
-from .engines.espemu import GPIOS
+from .engines.espemu import GPIOS, WIFI
 from .engines.renode import EngineError
 from .init import ROM, SYSTEM, Stop, _arch, board_keys, board_of, find, listen
 from .pinscan import LATE, Scan
@@ -46,10 +46,10 @@ def chip_pins(board: dict) -> list:
 class OwnProject:
     def __init__(self, path: Path, env: str | None = None, chip: str | None = None, say=print):
         self.path, self.env, self.chip = Path(path), env, chip
-        self.heard = {}   # (ELF file, its time, size) -> {"uart": its console, "pins", "buses": pinscan.Scan.found}
+        self.heard = {}   # (its time, size) of an ELF file -> {"uart": its console, "pins", "buses": pinscan.Scan.found}
         self.p = self.look(say)
         self.board = workbench_board(self.p)
-        self.now = {"pins": {}, "buses": {}}   # of the newest firmware that ran
+        self.now, self.radio = {"pins": {}, "buses": {}}, bool(board_keys(self.p)[0].get("network"))   # of the newest firmware that ran
 
     def look(self, say=lambda s: None) -> dict:
         """The project as it is now; built when its files are newer than the firmware (PlatformIO). Stop with the reason."""
@@ -63,25 +63,23 @@ class OwnProject:
         return {"name": p["root"].name, "kind": p["kind"], "what": p["what"], "path": str(p["root"]), "elf": str(p["elf"]), "board": self.board, "builds": p["kind"] == "PlatformIO", "build": p["build"], "boot": BOOT, "pins": chip_pins(BOARDS[self.board]["board"]), **self.found()}
 
     def found(self) -> dict:
-        """What the page offers first: the pins that the firmware has set up, and its I2C buses."""
-        return {"used": self.now["pins"], "units": self.now["buses"]}
-
-    def i2c(self) -> dict:
-        """{bus: (SDA, SCL)} of the firmware, for appparts.resolve_parts."""
-        return {k: (v["sda"], v["scl"]) for k, v in self.now["buses"].items() if "sda" in v}
+        """What the page offers first: the pins that the firmware has set up, and its buses; whether it has a radio."""
+        return {"used": self.now["pins"], "units": self.now["buses"], "radio": self.radio}
 
     def first_look(self) -> None:
         """Before the page opens: the firmware runs for a moment, so that its pins can be offered."""
         with tempfile.TemporaryDirectory(prefix="simora-look-") as t:
             try:
-                self.ask(self.p, board_keys(self.p)[0], Path(t))
+                self.ask(self.p, Path(t))
             except EngineError:   # said when it is run (esp-emulator is not there)
                 pass
 
-    def ask(self, p: dict, board: dict, work: Path) -> dict:
+    def ask(self, p: dict, work: Path) -> dict:
         """The UART that the firmware prints on (Renode boards), its pins and buses, from a short run of each new build."""
+        board, _ = board_keys(p)
+        self.radio = bool(board.get("network"))
         st = p["elf"].stat()
-        key = str(p["elf"]), st.st_mtime_ns, st.st_size
+        key = st.st_mtime_ns, st.st_size   # a copy (take_firmware) keeps both
         if key not in self.heard:
             scan = Scan(board)
             try:
@@ -92,26 +90,22 @@ class OwnProject:
         self.now = self.heard[key]
         return self.now
 
-    def spec(self, p: dict, spec: dict, work: Path) -> tuple:
-        """(the workbench's session for its own board and parts with the firmware's needs put in, notes)."""
+    def spec(self, p: dict, spec: dict, net: dict) -> tuple:
+        """(the workbench's session for its own board and parts with the firmware's needs put in, notes); after `ask`. net: the network that the firmware
+        looks for and the port that it serves, as the user gives them."""
         b, notes = board_keys(p)
-        seen = self.ask(p, b, work)
         if b["engine"] == "renode":
-            b["uart"] = seen["uart"]
-        parts = {k: v for k, v in spec["board"].items() if k in ("parts", "gpio_parts", "buses")}
-        i2c = {k: v for k, v in seen["buses"].items() if "sda" in v}
-        for q in parts.get("parts", ()):
-            if q["bus"] != "pin" and q["bus"] not in i2c:   # what the page asked for, or the workbench's own bus
-                if i2c:
-                    q["bus"] = next(iter(i2c))
-                else:
-                    notes = [*notes, f"{q['name']}: the firmware set up no I2C bus in its first {LATE:g} s, so nothing talks to it"]
-        if b["engine"] != "esp-emu":
-            parts.pop("buses", None)
-        elif i2c:
-            parts["buses"] = {k: {line: v[line] for line in ("sda", "scl")} for k, v in i2c.items()}
+            b["uart"] = self.now["uart"]
+        parts = {k: v for k, v in spec["board"].items() if k in ("parts", "gpio_parts")}
+        buses = self.now["buses"]
+        if not any("sda" in v for v in buses.values()):
+            notes += [f"{q['name']}: the firmware set up no I2C bus in its first {LATE:g} s, so nothing talks to it" for q in parts.get("parts", ())
+                      if q["bus"].startswith(("i2c", "lpi2c"))]
+        if b["engine"] == "esp-emu" and buses:
+            parts["buses"] = {k: {line: pin for line, pin in v.items() if line != "cs"} for k, v in buses.items()}
         out = {**spec, "board": {**b, "name": spec["board"]["name"], **parts}}   # none of the workbench's fixed clocks: the firmware sets its own
         if b.get("network"):
+            notes = [n for n in notes if "access point" not in n] + [self._network(out["board"], net)]
             services = out.setdefault("services", {})
             services.update({"mqtt": {}, "http": {"routes": []}})
             if "esp_bt_controller_enable" in symbols(p["elf"], RADIO):
@@ -119,6 +113,20 @@ class OwnProject:
         if b["engine"] == "esp-emu":
             notes = [*notes, "Stacks, heap and the functions that ran are not read: esp-emulator, which runs this firmware, does not show the chip's memory"]
         return out, notes
+
+    @staticmethod
+    def _network(board: dict, net: dict) -> str:
+        """Puts the access point and the served port into the board; what to tell."""
+        ssid, password, port = str(net.get("ssid") or ""), str(net.get("password") or ""), net.get("port") or 80
+        if not isinstance(port, int) or not 0 < port < 65536:
+            raise Stop("the port of the device's web server: a number from 1 to 65535")
+        board["serve"] = [port]
+        if not ssid:
+            return f"The radio finds one network, {WIFI['ssid']} with the password {WIFI['password']}; give the one that your firmware looks for under Wi-Fi"
+        if len(ssid.encode()) > 32 or password and not 8 <= len(password) <= 63:
+            raise Stop("Wi-Fi: a network's name has at most 32 bytes, its password 8 to 63 characters, or none for an open network")
+        board["wifi"] = {"ssid": ssid, "password": password}
+        return f"The radio finds one network, {ssid}"
 
 
 def take_firmware(elf: Path, dest: Path) -> Path:

@@ -39,7 +39,12 @@ is built as it is, any other is taken as you built it, and a copy of the firmwar
 
 - **Pins.** Before the page opens the firmware runs for a moment, and the pins that it set up are offered first, with what for ("GPIO5 · output"); every other pin
   of the chip can be chosen too. Simora does not check the choice against your source: a part on a pin the firmware does not use stays silent.
-- **Parts.** Parts with one pin, and I2C modules on the bus that your firmware uses, found the same way (with two buses you choose). Parts with several pins and SPI modules are not offered yet.
+- **Parts.** Parts with one pin, and I2C modules on the bus that your firmware uses, found the same way (with two buses you choose).
+  A part with several connections (an HC-SR04, a motor driver, a keypad) asks for the pin of each. An SPI module asks for its chip select and lines like a display's DC;
+  clock and data are those of the bus that your firmware set up.
+- **Wi-Fi.** Firmware with a radio finds one network: type the name and password that your firmware looks for, and the port that its web server uses. They stay in the
+  browser's tab. Nothing leaves your computer: the access point is simulated, and the device's page opens beside the board.
+- **Battery.** The Battery tab estimates the average current from data sheets, as in the workbench; on esp-emulator it says that it cannot.
 - **Readings.** "Try failures", the stacks, the heap and the functions that never ran work as in the workbench; on the C5, C6 and firmware with a radio, esp-emulator
   shows no memory, so there are no stacks, heap or functions, and the page says so.
 - **Boards.** The page needs a board to draw: a chip that no board on the page has is refused with a word on `simora init`, which needs none.

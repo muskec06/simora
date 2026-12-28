@@ -4,6 +4,9 @@ The project is spikes/own in a folder of its own: a button that turns an LED ove
 A person adds a button and an LED on the page, runs, presses: the firmware prints PRESSED 1 and the LED lights. Twin: the LED hangs on another pin, so it stays dark.
 A sensor project (SENSORS: spikes/own-arduino, whose I2C pins or unit are not the workbench's): the person adds a BME280 and types no pin; Adafruit's library reads what the card says.
 Twin: the module has the other address, so the library does not find it.
+Parts with more than one connection: the W25Q32 of the sensor projects by its chip select, an HC-SR04 at the Blue Pill by trigger and echo; twins: one of the pins is another.
+A project with a radio (WIFI): the person types the network that the firmware looks for and the port that its server uses, and opens the device's page. Twin: nothing typed, so it finds no such network.
+The Battery tab: the average of a sketch that waits lies between the data sheet's idle and run current, or the page says why there is none.
 Then "Try failures" ends with a result, the memory line and, where the engine tells it, the coverage line show; a reload keeps the parts; no source file has changed."""
 import argparse
 import asyncio
@@ -17,21 +20,46 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "checks"))
+sys.path[:0] = [str(ROOT / "checks"), str(ROOT)]
 from web_page import ALONE, free_port   # noqa: E402
+from simora.battery import currents   # noqa: E402
 
 PINS = {"bluepill": ("PB12", "PB13", "PA1")}   # button, LED, the twin's LED
+SONAR = {"bluepill": ("PA4", "PA5", "PA6")}   # HC-SR04: trigger, echo, the twin's echo; STM32duino's pulseIn() cannot do pins 8 to 15 (docs/lessons.md)
+FLASH = {"esp32c6": ("GPIO10", "GPIO3"), "esp32s3": ("GPIO10", "GPIO14"), "nucleo_l476rg": ("PA4", "PB0"), "nrf52840_dk": ("P0.22", "P0.28")}   # its chip select, the twin's
 SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "esp32s3": "GPIO8"}   # its SDA
-ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg")
+ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6")
+CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103"}   # of simora/battery.py
 INI = "[env:bluepill]\nplatform = ststm32\nboard = bluepill_f103c8\nframework = arduino\n"
 SKETCH = """#include <Arduino.h>
 unsigned long last; int n, presses, was = HIGH;
-void setup() { Serial.begin(115200); pinMode(PB12, INPUT_PULLUP); pinMode(PB13, OUTPUT); Serial.println("START 1"); last = millis(); }
+void setup() { Serial.begin(115200); pinMode(PB12, INPUT_PULLUP); pinMode(PB13, OUTPUT); pinMode(PA4, OUTPUT); pinMode(PA5, INPUT); Serial.println("START 1"); last = millis(); }
 void loop() {
-  if (millis() - last >= 500) { last += 500; Serial.print("TICK "); Serial.println(++n); }
+  if (millis() - last >= 500) { last += 500; Serial.print("TICK "); Serial.println(++n);
+    digitalWrite(PA4, HIGH); delayMicroseconds(10); digitalWrite(PA4, LOW); Serial.print("CM "); Serial.println(pulseIn(PA5, HIGH, 30000) / 58); }
   int now = digitalRead(PB12);
   if (was == HIGH && now == LOW) { digitalWrite(PB13, ++presses & 1); Serial.print("PRESSED "); Serial.println(presses); }
   was = now; delay(10);
+}
+"""
+
+WIFI_INI = "[env:wifi_esp32c6]\nplatform = espressif32@9.0.0\nboard = esp32-c6-devkitc-1\nframework = arduino\n"
+WIFI = """#include <Arduino.h>
+#include <WebServer.h>
+#include <WiFi.h>
+WebServer server(8080);
+void setup() {
+  Serial.begin(115200); Serial.println("START 1");
+  WiFi.begin("workshop", "bench-no-7");
+  server.on("/", [] { server.send(200, "text/plain", "hello from the workshop"); });
+}
+void loop() {
+  static bool up;
+  if (!up && WiFi.status() == WL_CONNECTED) { up = true; server.begin(); Serial.print("JOINED "); Serial.println(WiFi.SSID()); }
+  static int n;
+  if (up) server.handleClient();
+  if (++n % 100 == 0) { Serial.print("TICK "); Serial.println(n / 100); }
+  delay(10);
 }
 """
 
@@ -62,6 +90,13 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
             await pg.keyboard.press("Tab")
             await pg.select_option(f'[data-i="{i}"][data-k="kind"]', kind)
             await pg.select_option(f'[data-i="{i}"][data-k="pin"]', pin)
+        if env in SONAR:
+            await pg.click("#addPart")
+            await pg.fill('[data-i="2"][data-k="name"]', "sonar")
+            await pg.keyboard.press("Tab")
+            await pg.select_option('[data-i="2"][data-k="kind"]', "m:generic_hcsr04")
+            for role, pin in (("trig", SONAR[env][0]), ("echo", SONAR[env][2 if twin else 1])):
+                await pg.select_option(f'[data-i="2"][data-role="{role}"]', pin)
         await pg.click("#buildRun")
         await pg.wait_for_function("(S.hello && /TICK \\d/.test(document.querySelector('#console').innerText)) || document.querySelector('#buildlog .bad')", timeout=240000)
         if bad := await pg.evaluate("document.querySelector('#buildlog .bad') ? document.querySelector('#buildlog').innerText.slice(0, 600) : ''"):
@@ -76,6 +111,20 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
         lamp = await pg.evaluate("[...document.querySelectorAll('.gp')].map(e => e.innerText.replace(/\\s+/g, ' ')).find(t => /lamp/.test(t)) || ''")
         want(bool(re.search(r"PRESSED 1\b", serial)), f"serial: {serial[-160:]!r}")
         want(bool(re.search(r"\bon\b", lamp)) != twin, f"the LED's card: {lamp!r}")
+        if env in SONAR:
+            told = await pg.evaluate("Object.fromEntries([...document.querySelectorAll('[data-part=\"sonar\"][data-input], [data-dev=\"sonar\"][data-input]')].map(e => [e.dataset.input, e.value]))")
+            cm = int(re.findall(r"CM (\d+)", serial)[-1])
+            print(f"     {env} {what}: {cm} cm, card {told}", flush=True)
+            want((cm > 0 and abs(cm - float(next(iter(told.values()), -9))) <= 1) != twin, f"sonar: {cm} cm, card {told}")
+        await pg.click('[data-dock="battery"]')
+        if chip := CHIPS.get(env):
+            await pg.wait_for_function("S.battery && S.battery.average_ma", timeout=60000)
+            ma, limits = await pg.evaluate("S.battery.shares.filter(s => s.what.startsWith('chip')).reduce((a, s) => a + s.ma, 0)"), currents(chip)
+            print(f"     {env} {what}: the chip takes {ma:.1f} mA, data sheet {limits['idle']} idle, {limits['run']} run", flush=True)
+            want(0.98 * limits["idle"] <= ma <= 1.02 * limits["run"], f"battery: {ma} mA of {limits}")
+        else:
+            await pg.wait_for_function("S.battery && document.querySelector('#batNone').offsetParent", timeout=60000)
+            want("No estimate" in await pg.inner_text("#batNone"), "the Battery tab does not say why it has no estimate")
         log = await pg.inner_text("#buildlog")
         want("Ready in" in log and (re.search(r"\d+ bytes", log) or "does not show the chip's memory" in log), f"no memory line: {log!r}")
         want(bool(re.search(r"functions? ran", log)) == ("esp32c6" not in env), f"coverage line: {log!r}")
@@ -88,7 +137,7 @@ async def visit(pw, chrome: str, port: int, env: str, twin: bool) -> list:
             print(f"     {env}: {log.splitlines()[-1][:150]} | {(await pg.inner_text('#stressBox'))[:120]!r}", flush=True)
         await pg.reload()
         await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
-        want(await pg.evaluate("bench.parts.map(p => p.name).join()") == "key,lamp", "a reload loses the parts")
+        want(await pg.evaluate("bench.parts.map(p => p.name).join()") == ("key,lamp,sonar" if env in SONAR else "key,lamp"), "a reload loses the parts")
     finally:
         await b.close()
     return problems
@@ -111,15 +160,23 @@ async def sensor(pw, chrome: str, port: int, env: str, twin: bool) -> list:
         await pg.select_option('[data-i="0"][data-k="kind"]', "m:generic_bme280")
         if twin:
             await pg.select_option('[data-i="0"][data-k="address"]', "119")
+        await pg.click("#addPart")
+        await pg.fill('[data-i="1"][data-k="name"]', "flash")
+        await pg.keyboard.press("Tab")
+        await pg.select_option('[data-i="1"][data-k="kind"]', "m:generic_w25q32")
+        await pg.select_option('[data-i="1"][data-role="cs"]', FLASH[env][twin])
         await pg.click("#buildRun")
-        await pg.wait_for_function("S.hello && /BME280 LIB/.test(document.querySelector('#console').innerText) || document.querySelector('#buildlog .bad')", timeout=240000)
+        await pg.wait_for_function("S.hello && ['BME280 LIB', 'SPI CORE'].every(t => document.querySelector('#console').innerText.includes(t)) || document.querySelector('#buildlog .bad')", timeout=240000)
         if bad := await pg.evaluate("document.querySelector('#buildlog .bad') ? document.querySelector('#buildlog').innerText.slice(0, 600) : ''"):
             return [*problems, f"{what}: no run: {bad}"]
         line = await pg.evaluate("document.querySelector('#console').innerText.match(/BME280 LIB.*/)[0]")
         part = await pg.evaluate("S.hello.parts.find(p => p.name === 'air')")
         told = await pg.evaluate("Object.fromEntries([...document.querySelectorAll('[data-part=\"air\"][data-input], [data-dev=\"air\"][data-input]')].map(e => [e.dataset.input, e.value]))")
+        spi = await pg.evaluate("document.querySelector('#console').innerText.match(/SPI CORE.*/)[0]")
+        if ("ok" in spi) == twin:
+            problems.append(f"{what}: {spi!r}")
         read = [float(v) for v in re.findall(r"-?[0-9.]+", line.partition("LIB")[2])]
-        print(f"     {env} {what}: {line!r}, bus {part.get('bus')}, card {told}", flush=True)
+        print(f"     {env} {what}: {line!r}, {spi!r}, bus {part.get('bus')}, card {told}", flush=True)
         want = [float(told[k]) / scale for k, scale in (("temperature_c", 1), ("humidity_pct", 1), ("pressure_pa", 100))]
         if (len(read) == 3 and all(abs(r - w) <= 1 for r, w in zip(read, want, strict=True))) == twin:   # the sketch prints no decimals of the last two
             problems.append(f"{what}: {line!r}")
@@ -131,13 +188,42 @@ async def sensor(pw, chrome: str, port: int, env: str, twin: bool) -> list:
     return problems
 
 
+async def wifi(pw, chrome: str, port: int, env: str, twin: bool) -> list:
+    problems, what = [], "twin" if twin else "app"
+    b = await pw.chromium.launch(executable_path=chrome or None, args=ALONE)
+    try:
+        pg = await b.new_page(viewport={"width": 1440, "height": 900})
+        pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
+        for key, value in {} if twin else {"ssid": "workshop", "password": "bench-no-7", "port": "8080"}.items():
+            await pg.fill(f'[data-net="{key}"]', value)
+            await pg.keyboard.press("Tab")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("(S.hello && /TICK (1\\d|8)/.test(document.querySelector('#console').innerText)) || document.querySelector('#buildlog .bad')", timeout=240000)
+        joined = "JOINED workshop" in await pg.inner_text("#console")
+        answer = ""
+        if joined:
+            at = await pg.evaluate("Object.values(S.hello.served_on)[0]")
+            r = await asyncio.create_subprocess_exec("curl", "-s", "--noproxy", "*", "--max-time", "20", f"http://127.0.0.1:{at}/", stdout=subprocess.PIPE)
+            answer = (await r.communicate())[0].decode()
+        print(f"     {env} {what}: joined {joined}, its page {answer!r}", flush=True)
+        if joined == twin or (answer == "hello from the workshop") == twin:
+            problems.append(f"{what}: joined {joined}, its page {answer!r}: {(await pg.inner_text('#console'))[-300:]!r} {(await pg.inner_text('#buildlog'))[-300:]!r}")
+        if os.environ.get("SHOTS"):
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/own-{env}-{what}.png")
+    finally:
+        await b.close()
+    return problems
+
+
 async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
     with tempfile.TemporaryDirectory(prefix="simora-own-") as t:
         project = Path(t) / "customer"
-        if env == "bluepill":
+        if env in ("bluepill", "wifi_esp32c6"):
             (project / "src").mkdir(parents=True)
-            (project / "platformio.ini").write_text(INI)
-            (project / "src" / "main.cpp").write_text(SKETCH)
+            (project / "platformio.ini").write_text(INI if env == "bluepill" else WIFI_INI)
+            (project / "src" / "main.cpp").write_text(SKETCH if env == "bluepill" else WIFI)
         else:
             spike = ROOT / "spikes" / ("own-arduino" if env in SENSORS else "own")
             shutil.copytree(spike, project, ignore=shutil.ignore_patterns(".pio", "sim", "gen.py", "sdkconfig.idf*", ".simora"))
@@ -158,7 +244,7 @@ async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
                 first.release()
             if not line:
                 return [f"no server: {(await app.stderr.read()).decode()[-600:]}"]
-            problems = [p for r in [await (sensor if env in SENSORS else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
+            problems = [p for r in [await (sensor if env in SENSORS else wifi if env.startswith("wifi") else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
         finally:
             if app.returncode is None:
                 app.terminate()

@@ -35,7 +35,8 @@ def test_the_firmwares_own_clock_and_console(tmp_path, monkeypatch):
     monkeypatch.setattr(ownproject, "listen", lambda p, b, w, s: runs.append(1) or {"uart": "usart6"})
     wiring = resolve_parts(own.board, [{"name": "key", "type": "button", "pin": "PB2"}], own={})
     for _ in range(2):
-        spec, _ = own.spec(own.p, session_spec(own.board, wiring["bus"], "x.elf", wiring["gpio"], files={}), tmp_path)
+        own.ask(own.p, tmp_path)
+        spec, _ = own.spec(own.p, session_spec(own.board, wiring["bus"], "x.elf", wiring["gpio"], files={}), {})
     b = spec["board"]
     assert b["uart"] == "usart6" and len(runs) == 1   # one short run for each build
     assert not {"systick_hz", "timer_hz", "timer_hz_apb2", "uart_hz"} & set(b)
@@ -47,7 +48,7 @@ def test_a_silent_firmware_keeps_the_boards_usual_console(tmp_path, monkeypatch)
         raise Stop("no line")
     monkeypatch.setattr(ownproject, "listen", silent)
     own = project(tmp_path)
-    assert own.ask(own.p, {}, tmp_path)["uart"] == ownproject.BOARDS[own.board]["board"]["uart"]
+    assert own.ask(own.p, tmp_path)["uart"] == ownproject.BOARDS[own.board]["board"]["uart"]
 
 
 @pytest.mark.skipif(verino_dir() is None, reason="needs Verino's pin solver")
@@ -107,13 +108,41 @@ def test_a_sensor_goes_to_the_bus_of_the_firmware(tmp_path, monkeypatch):
     def session(buses):
         monkeypatch.setattr(ownproject, "listen", lambda p, b, w, scan: setattr(scan, "found", {"pins": {}, "buses": buses}) or {"uart": ""})
         own.heard.clear()
-        wiring = resolve_parts(own.board, parts, own=own.i2c())
-        return own.spec(own.p, session_spec(own.board, wiring["bus"], "x.elf", wiring["gpio"], files={}), tmp_path)
+        wiring = resolve_parts(own.board, parts, own=own.ask(own.p, tmp_path)["buses"])
+        return own.spec(own.p, session_spec(own.board, wiring["bus"], "x.elf", wiring["gpio"], files={}), {})
     spec, notes = session({"i2c0": {"sda": "GPIO2", "scl": "GPIO3"}, "spi2": {"sck": "GPIO6"}})   # not the workbench's GPIO6, GPIO7
-    assert spec["board"]["buses"] == {"i2c0": {"sda": "GPIO2", "scl": "GPIO3"}} and [q["bus"] for q in spec["board"]["parts"]] == ["i2c0", "i2c0"]
+    assert spec["board"]["buses"] == {"i2c0": {"sda": "GPIO2", "scl": "GPIO3"}, "spi2": {"sck": "GPIO6"}} and [q["bus"] for q in spec["board"]["parts"]] == ["i2c0", "i2c0"]
     assert not any("no I2C bus" in n for n in notes)
     assert own.about()["units"]["i2c0"]["sda"] == "GPIO2"
-    wires = resolve_parts(own.board, parts[:1], own=own.i2c())["wires"]
+    wires = resolve_parts(own.board, parts[:1], own=own.now["buses"])["wires"]
     assert {w["board"] for w in wires if w["net"] in ("SDA", "SCL")} == {"GPIO2", "GPIO3"}
     spec, notes = session({})
     assert sum("no I2C bus" in n for n in notes) == 2   # twin: a firmware without a bus is told so
+
+
+BUSES = {"spi2": {"sck": "GPIO6", "mosi": "GPIO7", "miso": "GPIO2", "cs": "GPIO10"}}
+
+
+def test_each_connection_of_a_part_has_a_pin_of_its_own():
+    lcd = {"name": "lcd", "model": "ili9341", "module": "generic_ili9341"}
+    w = resolve_parts("esp32c3", [lcd, {"name": "far", "type": "keypad"}], own=BUSES)
+    assert w["connections"]["lcd"] == ["cs", "dc"] and len(w["connections"]["far"]) > 4 and "lcd_dc: choose the pin that your firmware uses" in w["open"]
+    w = resolve_parts("esp32c3", [dict(lcd, pins={"cs": "GPIO10", "dc": "GPIO3"}), {"name": "far", "model": "hcsr04", "pins": {"trig": "GPIO0", "echo": "GPIO1"}},
+                                  {"name": "damp", "model": "dht22", "pins": {"data": "GPIO18"}}, {"name": "fan", "type": "fan4", "pins": {"pwm": "GPIO19", "tach": "GPIO8"}}], own=BUSES)
+    parts = {q["name"]: q for q in w["bus"]}
+    assert "open" not in w and (parts["lcd"]["bus"], parts["lcd"]["cs"], parts["lcd"]["dc"]) == ("spi2", "GPIO10", "GPIO3")
+    assert parts["far"]["pins"] == {"trig": "GPIO0", "echo": "GPIO1"} and parts["damp"]["pin"] == "GPIO18"
+    assert next(g for g in w["gpio"] if g["name"] == "fan")["pins"] == {"pwm": "GPIO19", "tach": "GPIO8"}
+    assert {x["pin"] for x in w["gpio"] if x["type"].startswith("_spi")} == {"GPIO6", "GPIO7", "GPIO2"}
+    assert "SPI bus" in resolve_parts("esp32c3", [dict(lcd, pins={"cs": "GPIO10", "dc": "GPIO3"})], own={})["open"][0]   # twin: a firmware without one
+
+
+def test_the_network_that_the_firmware_looks_for():
+    board = {}
+    assert "home" in ownproject.OwnProject._network(board, {"ssid": "home", "password": "secret-12", "port": 8080})
+    assert board == {"wifi": {"ssid": "home", "password": "secret-12"}, "serve": [8080]}
+    board = {}
+    assert "simora-pass" in ownproject.OwnProject._network(board, {}) and board == {"serve": [80]}
+    for bad in ({"ssid": "x" * 33}, {"ssid": "home", "password": "short"}, {"port": 70000}, {"port": "80; rm"}):
+        with pytest.raises(Stop):
+            ownproject.OwnProject._network({}, bad)

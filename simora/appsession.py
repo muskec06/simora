@@ -339,7 +339,7 @@ def session_spec(board_id: str, parts: list, firmware: Path | str, gpio: list | 
         board["network"] = "user"
         if board["engine"] == "esp-emu" and (wifi := access_point(files)):
             board["wifi"] = wifi
-    board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module"} for p in parts]
+    board["parts"] = [{k: v for k, v in dict(p, bus=p.get("bus") or b["i2c"]).items() if k != "module" and (k, v) != ("address", None)} for p in parts]
     if board["engine"] == "esp-emu" and (pads := session_pads(board_id, board["parts"], gpio, files)):
         board["buses"] = pads
     if gpio:

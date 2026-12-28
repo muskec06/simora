@@ -32,6 +32,8 @@ DIRECT = {"esp32": {**_PADS(2, 1, 14, 12, 13, 15), **_PADS(3, 1, 18, 19, 23, 5),
           "esp32c3": {**_PADS(2, 2, 6, 2, 7, 10), (21, 0): ("uart0", "TX"), (20, 0): ("uart0", "RX")},
           "esp32c5": {**_PADS(2, 2, 6, 2, 7, 10), (11, 0): ("uart0", "TX"), (12, 0): ("uart0", "RX")},
           "esp32c6": {**_PADS(2, 2, 6, 2, 7, 16), (16, 0): ("uart0", "TX"), (17, 0): ("uart0", "RX")}}
+IN_SEL = {"esp32": (0x130, 0x3F, 1 << 7), "esp32s3": (0x154, 0x3F, 1 << 7), "esp32c3": (0x154, 0x1F, 1 << 6), "esp32c5": (0x2D4, 0x7F, 1 << 8),
+          "esp32c6": (0x154, 0x3F, 1 << 7)}   # first FUNC_IN_SEL, its pad number, "through the matrix"; MISO has the same signal number in and out
 PULL_DOWN, PULL_UP, INPUT = 1 << 7, 1 << 8, 1 << 9   # IO_MUX of every chip of the family
 ANALOG_AT_RESET = ("l4", "g0", "g4", "c0")   # MODER; the others start as inputs
 
@@ -114,6 +116,12 @@ def esp(engine, chip: str, was: dict) -> dict:
                 found[f"GPIO{n}"] = "input" + (", pull-up" if mux & PULL_UP else ", pull-down" if mux & PULL_DOWN else "")
             elif not mux & (PULL_UP | PULL_DOWN):
                 found[f"GPIO{n}"] = "analog"
+    at, pad_mask, matrix = IN_SEL[chip]
+    for signal, (unit, line) in SIGNALS[chip].items():
+        if line == "MISO" and _name(unit, "SCK") in found.values() and _name(unit, line) not in found.values():
+            v = engine.registers(base + at + 4 * signal, 1)[0]
+            if v & matrix and (v & pad_mask) in pads:
+                found[f"GPIO{v & pad_mask}"] = _name(unit, line)
     return found
 
 

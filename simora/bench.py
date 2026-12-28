@@ -56,31 +56,32 @@ class Bench:
             await asyncio.to_thread(self.thread.join, 30)
             self.sess = self.thread = None
 
-    async def run_own(self, parts: list | None, watch=None, inputs: list | None = None) -> dict:
-        """The user's own project (`simora app --project`): built by itself, a copy of its firmware run with the page's parts."""
+    async def run_own(self, parts: list | None, watch=None, inputs: list | None = None, net: dict | None = None) -> dict:
+        """The user's own project (`simora app --project`): built by itself, a copy of its firmware run with the page's parts. net: ssid, password and port, as
+        the firmware has them."""
         from .init import Stop
         from .ownproject import build_errors, take_firmware
         async with self.busy:
             await self.stop_session()
             board_id, parts = self.own.board, parts or []
-            wiring = resolve_parts(board_id, parts, own=self.own.i2c())
-            if wiring.get("open"):
-                raise ValueError("; ".join(wiring["open"]))
-            self.put(dict(wiring, t="wiring", board=board_id))
             self.put({"t": "build", "state": "running", "board": board_id})
             t0, done = time.monotonic(), {"t": "build", "state": "done", "size": [], "compiled": 0, "own": True, "log_tail": [], "errors": []}
             try:
                 p = await asyncio.to_thread(self.own.look)
                 firmware = take_firmware(p["elf"], self.out / "firmware")
-                spec = session_spec(board_id, wiring["bus"], firmware, wiring["gpio"], files={})
-                spec, notes = await asyncio.to_thread(self.own.spec, dict(p, elf=firmware), spec, self.out / "listen")
+                copy = dict(p, elf=firmware)
+                await asyncio.to_thread(self.own.ask, copy, self.out / "listen")
+                wiring = resolve_parts(board_id, parts, own=self.own.now["buses"])
+                self.put(dict(wiring, t="wiring", board=board_id))
+                if wiring.get("open"):
+                    raise Stop("\n".join(wiring["open"]))
+                spec, notes = self.own.spec(copy, session_spec(board_id, wiring["bus"], firmware, wiring["gpio"], files={}), net or {})
                 if spec["board"]["engine"] == "esp-emu":   # installed by the user
                     espemu.default_exe()
-            except (Stop, EngineError) as ex:
-                self.put({**done, "ok": False, "seconds": round(time.monotonic() - t0, 1), "errors": build_errors(str(ex)) or str(ex).splitlines()[-12:]})
+            except (Stop, ValueError, EngineError) as ex:
+                self.put({**done, "ok": False, "seconds": round(time.monotonic() - t0, 1), **self.own.found(), "errors": build_errors(str(ex)) or str(ex).splitlines()[-12:]})
                 return {"ok": False}   # told with the build
             self.put({**done, "ok": True, "seconds": round(time.monotonic() - t0, 1), "elf": str(p["elf"]), "notes": notes, **self.own.found()})
-            self.put(dict(resolve_parts(board_id, parts, own=self.own.i2c()), t="wiring", board=board_id))
             path = self.out / "session.yaml"
             path.write_text(yaml.safe_dump(spec, sort_keys=False))
             self._begin(LiveSession(path, self.out / "run", watch=watch or BOARDS[board_id]["watch"]), inputs, p["root"])

@@ -57,7 +57,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
 
     async def build_run(m):
         try:
-            res = await bench.run_own(m.get("parts"), m.get("watch"), m.get("inputs")) if own else await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"), m.get("inputs"), bool(m.get("exact")))
+            res = await bench.run_own(m.get("parts"), m.get("watch"), m.get("inputs"), m.get("net")) if own else await bench.build_run(m.get("board"), m.get("files") or {}, m.get("parts"), m.get("watch"), m.get("inputs"), bool(m.get("exact")))
             if not res.get("ok") and res.get("error"):
                 put({"t": "error", "error": res["error"]})
         except Exception as ex:   # files refused, parts that fail the scenario checks
@@ -99,13 +99,13 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
                 if warmer and m.get("board") in BOARDS:
                     warmer.want(m["board"])
                 try:
-                    put(dict(resolve_parts(m.get("board"), m.get("parts") or [], own=own.i2c() if own else None), t="wiring", board=m.get("board")))
+                    put(dict(resolve_parts(m.get("board"), m.get("parts") or [], own=own.now["buses"] if own else None), t="wiring", board=m.get("board")))
                 except (ValueError, KeyError) as ex:
                     put({"t": "error", "error": f"wiring: {ex}"})
             elif m.get("t") == "bom":   # parts and wiring list (S3-09b) for the page's Save buttons
                 try:
                     from . import bom
-                    b = bom.bill(m.get("board"), m.get("parts") or [])
+                    b = bom.bill(m.get("board"), m.get("parts") or [], own.now["buses"] if own else None)
                     put({"t": "bom", "board": m.get("board"), "markdown": bom.markdown(b), "bom_csv": bom.items_csv(b),
                          "wiring_csv": bom.wires_csv(b), "items": len(b["items"]), "wires": len(b["wires"])})
                 except (ValueError, KeyError) as ex:

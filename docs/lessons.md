@@ -1092,3 +1092,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `lenient: true` also makes the parts lenient: an EEPROM is then written at once. To get past one rule of the chip's setup, set the pin in the sketch.
 - Two first PlatformIO calls at once on a new computer: one ends with FileExistsError (its core folder), and of two first ESP-IDF builds the second removes the Python
   environment of the first (espidf.py, ensure_python_venv_available). A check that builds in parallel does the first build alone.
+- STM32duino 2.x `pulseIn()` answers 0 on pins 8 to 15 of a port: it keeps the pin's mask in a uint8_t (cores/arduino/wiring_pulse.cpp). The same sketch read an HC-SR04
+  on PA4 and PA5, and a loop of digitalRead() on PB15; look there before the sensor's model.

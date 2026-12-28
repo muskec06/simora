@@ -134,13 +134,13 @@ PIN_MODELS = {   # single-wire sensors (bus "pin"): the part and the resistor it
 }
 
 
-def bill(board_id: str, parts: list) -> dict:
+def bill(board_id: str, parts: list, own: dict | None = None) -> dict:
     """{"board", "items": [{item, qty, parts, note}], "wires": [{part, pin, board, net, via}], "notes"}."""
     from . import app, hwcatalog
     if board_id not in app.BOARDS:
         raise ValueError(f"unknown board {board_id!r}; one of: {', '.join(app.BOARDS)}")
     b = app.BOARDS[board_id]
-    w = app.resolve_parts(board_id, parts)
+    w = app.resolve_parts(board_id, parts, own=own)
     mods = {m["id"]: m for m in hwcatalog.modules()}
     rows = [(b["label"] + " board", 1, "", "")]
     for q in w["bus"]:
