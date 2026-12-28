@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-32/03b](steps/phase-32/03b-macos.md) and the gate
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-33-phase-end.md
+**Next step:** [phase-34/01](steps/phase-34/01-imu-family.md), if the owner does not put Nuvoton M480 first
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-32-phase-end.md
 
 ## Phases
 
@@ -40,19 +40,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 30 | Code that never ran | done |
 | 31 | Bring your own project | done |
 | 33 | Nuvoton NuMicro, PlatformIO | done |
-| 32 | Installation in one command | active |
-| 34 | What the newcomers missed | [planned](steps/phase-34/01-imu-family.md); the owner may put Nuvoton M480 first |
+| 32 | Installation in one command | done but for the last job of run 52336536084 |
+| 34 | What the newcomers missed | planned; the owner may put Nuvoton M480 first |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 32
+## Now: phase 34 (planned)
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [32/01-engines-without-a-compiler](steps/phase-32/01-engines-without-a-compiler.md) | done | 2c2502d, 9360302 |
-| [32/02-one-command](steps/phase-32/02-one-command.md) | done | f234ae9, 156aa48 |
-| [32/03a-arm64-and-windows](steps/phase-32/03a-arm64-and-windows.md) | done | c95dc74 |
-| [32/03b-macos](steps/phase-32/03b-macos.md) | partial | |
-| [32/04-gate](steps/phase-32/04-gate.md) | partial | 2648500 |
+| [34/01-imu-family](steps/phase-34/01-imu-family.md) | pending | |
+| [34/02-init-says-more](steps/phase-34/02-init-says-more.md) | pending | |
+| [34/03-software-i2c](steps/phase-34/03-software-i2c.md) | pending | |
+| [34/04-gate](steps/phase-34/04-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -62,7 +61,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 31, 33).
+Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 33).
 
 States: pending · partial · done · skipped · deferred
 
@@ -99,15 +98,15 @@ States: pending · partial · done · skipped · deferred
 - Found there: Python 3.10.12 refuses links that Renode's archive has; Fedora reaches the package by a link (lib64) and shared C# text was left out.
 - Open: where the wheel and the archive are served (owner); arm64 not packed yet.
 
-### phase-32/04 — partial (e462a05, 2648500)
+### phase-32/04 — done (e462a05, 2648500)
 - Three newcomers (agents, not people) with nothing but docs/start.md, the wheel and the QEMU archive in an empty home: MAX31855 on an S3 (green after 40 s, red twin after 42),
   BME280 on a BlackPill (75, 81), ESP-IDF i2c_basic on a C3 (94, 96): 3 of 3. PlatformIO's compilers were there already.
 - Mended: `simora docs <page>` (the wheel had no pages), PlatformIO in the first block, a library's default address, a part without a model (check.py, model.py `no_model`), `next: simora run`.
 - Open: no MPU-6500/9250 (mpu6050 answers with its own WHO_AM_I); `simora init` does not say that a firmware aborts after its first line.
-- Left: full Actions run, phase report, history, the next phase.
+- Full Actions run 52336536084: 30 of 31 jobs green, the last one still going; 990 scenario pairs, none failed. Report: docs/reports/2026-12-28-phase-32-phase-end.md
 
-### phase-32/03a — done (c95dc74), 03b — partial (9a6da4b)
+### phase-32/03a — done (c95dc74), 03b — done (2b223e0)
 - arm64 Linux: pack, containers and the three commands are green (qemu-pack.yml, matrix). WSL2 on Actions' Windows: the three commands, and the page opens from Windows (run 52333670998); at first it did not, because
   `<environment>/bin/simora` did not find the PlatformIO beside it (install.py `platformio()`).
-- Mac: Renode's own .dmg runs a BlackPill project and its twin unchanged; install.py `unpack_dmg`, scripts/qemu-pack.sh packs with Homebrew's libraries inside. Run: other-computers.yml
-- Left: QEMU on the Mac (the job often waits long for a free one).
+- Mac (macOS 15, Apple chip): the three commands with both projects, Homebrew moved away; install.py `unpack_dmg`, scripts/qemu-pack.sh packs with its libraries inside. Run: other-computers.yml
+- Open: no simulated Wi-Fi on a Mac (netns.py says so); gdbwait.py's netstat was not tried on one. A Mac job often waits long for a free computer.
