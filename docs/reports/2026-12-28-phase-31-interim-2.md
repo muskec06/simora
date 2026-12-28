@@ -10,7 +10,7 @@ registers which pins and buses the firmware set up, so the user does not type th
 | 31/03 start from a folder | 98453d8 | PlatformIO, ESP-IDF, CubeMX folders or an ELF file become a scenario with a twin |
 | 31/04a own project in the workbench | c622077 | its own build, a copy of its firmware live, parts on any pin |
 | 31/04b own buses and pins | ccb0d7e | the firmware's pins are offered first, an I2C module goes to its own bus |
-| 31/04c the rest | HASH | SPI modules, parts with several pins, the firmware's own Wi-Fi network, the battery tab |
+| 31/04c the rest | 198f79f | SPI modules, parts with several pins, the firmware's own Wi-Fi network, the battery tab |
 
 ## Measurements
 | Metric | Value | Previous |
