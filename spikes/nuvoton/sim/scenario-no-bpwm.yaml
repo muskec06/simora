@@ -1,0 +1,9 @@
+# The firmware of scenario-pwm on a chip without BPWM units: PWM0 works, what is written to BPWM0 is lost and PA1 stays low.
+board: {name: no-bpwm, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/analog/firmware.elf
+timeout: 20s
+steps:
+  - analog: {PB2: 0.825}
+  - expect: {uart: 'raw 102', within: 500ms}
+  - expect: {pwm: {pin: PB5, duty: [24.8, 25.2], hz: [4990, 5010]}, within: 300ms}
+  - expect: {pin: {name: PA1, level: 0}, within: 1ms}

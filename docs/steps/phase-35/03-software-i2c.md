@@ -1,4 +1,4 @@
-# Phase 34 / 04 — I2C by hand
+# Phase 35 / 03 — I2C by hand
 
 **Goal:** a firmware that drives SDA and SCL as ordinary pins (SoftWire, U8g2 software I2C) reaches a part, as software SPI does since 31/05b.
 

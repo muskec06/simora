@@ -1,4 +1,4 @@
-# The firmware of scenario-pwm on a chip without BPWM units: PWM0 works, PA1 stays still.
+# Must FAIL at step 4: this chip has no BPWM unit, PA1 gives no 1 kHz (scenario-pwm passes on the M032KIAAE).
 board: {name: no-bpwm, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
 firmware: ../out/analog/firmware.elf
 timeout: 20s

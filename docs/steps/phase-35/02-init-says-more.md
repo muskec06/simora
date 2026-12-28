@@ -1,4 +1,4 @@
-# Phase 34 / 03 — `simora init` says what stopped the firmware
+# Phase 35 / 02 — `simora init` says what stopped the firmware
 
 **Goal:** the first run already points at the missing part.
 
