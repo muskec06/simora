@@ -349,18 +349,22 @@ def describe(name: str, models_dir: Path = MODELS) -> str:
         near = [n for n in names if name.lower() in n] or difflib.get_close_matches(name.lower(), names, 3, 0.5)
         raise KeyError(f"no model {name!r}" + (f"; near: {', '.join(near)}" if near else "; `simora models` lists them"))
     dev = load(name.lower(), models_dir)
+    spi = False
     spec, fid, lines = dev.spec, dev.spec.get("fidelity") or {}, []
     for bus, b in spec["bus"].items():
         b = b or {}
         if bus == "i2c":
             how = f"bus: i2c0, address: 0x{b['addresses'][0]:02X}"
         elif bus == "spi":
+            spi = True
             how = "bus: spi2, cs: GPIO10" + (", dc: GPIO3" if "dc" in b else "") + (", lines: {" + ", ".join(f"{k}: GPIO{4 + i}" for i, k in enumerate(b["lines"])) + "}" if "lines" in b else "")
         else:
             how = f"bus: {bus}, " + ("pins: {" + ", ".join(f"{k}: GPIO{4 + i}" for i, k in enumerate(b["pins"])) + "}" if "pins" in b else "pin: GPIO4")
         lines.append(f"- {{name: my_{spec['name'].split('_')[-1]}, model: {spec['name']}, {how}}}" +
                      (f"   # addresses: {', '.join(f'0x{a:02X}' for a in b['addresses'])}" if len(b.get("addresses", [])) > 1 else ""))
     out = [f"{spec['name']} on {' or '.join(spec['bus'])}. Under board: parts: (your own names, bus and pins)", *("  " + x for x in lines)]
+    if spi:
+        out.append("spi2 is the chip's SPI unit, on the pins that the firmware gives it. Software SPI, on pins that the firmware drives by hand, is not simulated.")
     if spec.get("inputs"):
         out.append("Inputs, for `set`:")
         at = {**dev.DEFAULTS, **(dev.current_inputs() if hasattr(dev, "current_inputs") else {})}

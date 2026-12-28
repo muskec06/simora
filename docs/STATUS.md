@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-31/05](steps/phase-31/05-first-user.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-31/05b](steps/phase-31/05b-buses-by-hand.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-31-interim-2.md
 
 ## Phases
@@ -55,7 +55,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [04a-own-project-in-the-workbench](steps/phase-31/04a-own-project-in-the-workbench.md) | done | c622077 |
 | [04b-own-buses-and-pins](steps/phase-31/04b-own-buses-and-pins.md) | done | ccb0d7e |
 | [04c-own-project-the-rest](steps/phase-31/04c-own-project-the-rest.md) | done | 198f79f |
-| [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
+| [05-first-user](steps/phase-31/05-first-user.md) | done | HASH |
+| [05b-buses-by-hand](steps/phase-31/05b-buses-by-hand.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
 
 ## Phase 5 — Hardware parity
@@ -94,6 +95,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-31/05 — done (HASH)
+- docs/start.md, tried by agents that saw only it and a project of somebody else's: BME280 on a BlackPill (green after 82 s, red twin after 91), ESP-IDF i2c_basic with an MPU6050 on a C3
+  (178, 184), DHT22 on a C6 (108, 121): 3 of 3. A fourth, on the mended page: a MAX31855 on an S3 by software SPI: not possible → 05b. Agents, not people: a person is slower.
+- Mended: steps in a row find lines of one burst (runner.py `_uart_at`); hints on a part nobody asked, a line that came too early, a firmware that stopped itself (runexpect.py `silent_parts`,
+  `restarts`); BME280 read before its first result (`model.early`, report `early_reads`); `simora models NAME` (`model.describe`); an unknown key is answered with the known ones.
+- Next step will use: PinParts.cs `HxEdge`, `Sr165`; QEMU patches 0003, 0005; esp-part/pins.c. Run: `python -m simora models max31855`
+- Open: Adafruit's bme280test reads 100 ms after it starts a measurement that can take 112.8 ms; the C3's cycle counter runs through a software reset on QEMU (docs/limits.md).
+
 ### phase-31/04c — done (198f79f)
 - On the page for an own project: SPI modules and parts with several connections, a pin for each (`appparts.connections`, `_own_pins`; page `p.pins[role]`, server `wiring.connections`);
   Wi-Fi name, password and served port (`OwnProject._network`); `resolve_parts(..., own=own.now["buses"])`: {bus: {line: pin}}, `None` for the workbench's own boards.
@@ -109,11 +118,3 @@ States: pending · partial · done · skipped · deferred
 - Checked: 14 boards against the cores' own pins; Adafruit's BME280 library on the page, with twins, on the ESP32-S3, C6, STM32L476 and nRF52840.
 - Next step will use: `found["buses"]["spi2"]` (sck, mosi, miso, cs), `ownUnit` and `pinOptions` in bench.js. Run: `python3 checks/pin_scan.py`
 - Open: checks/pin_scan.py is not on Actions; i.MX RT: I2C pads only; a pin like after a reset is not told (docs/limits.md).
-
-### phase-31/04a — done (c622077)
-- `simora app --project <folder | file.elf> [-e ENV] [--board CHIP]` (simora/ownproject.py `OwnProject`: `look`, `spec`, `console`, `chip_pins`; bench.py `run_own`; page
-  js/bench.js `benchOwn`): the project's own build, a copy of its firmware, parts on any pin (`resolve_parts(..., own=True)`, no solver); docs/init.md.
-- Mended: Renode wrote zeros into RAM segments without bytes, so STM32duino's `.noinit` was lost at a reset and its stack looked full (renode.py `without_ram_zeros`); the local
-  server refuses pages of other sites (app.py `_page`); ESP-IDF refuses a folder with a space (the 31/03 check, which now installs toolchains one at a time and shows the error line of a build).
-- Next step will use: `OwnProject.spec(p, spec, work)`, `chip_pins(board)`, the filters `own` in bench.js. Run: `python3 checks/own_page.py bluepill`
-- Open: a chip without a board on the page is refused; a live nRF52840 Arduino project runs far slower than real time (its `delay()`); the battery panel is not in the page check.

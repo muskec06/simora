@@ -460,7 +460,9 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         if "address" in part or "cs" in part:
             out.append(f"{where}: a pin part has neither address nor cs")
         return out
-    out, kind = [], ("spi" if part["bus"].startswith("lpspi") else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
+    out = [f"{where}.{k}: a part on {part['bus']} uses that unit's own pins, which the firmware sets up; a bus that the firmware drives by hand is not simulated (docs/limits.md)"
+           for k in ("pin", "pins") if k in part]
+    kind = ("spi" if part["bus"].startswith("lpspi") else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "

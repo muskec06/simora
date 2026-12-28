@@ -59,3 +59,14 @@ def test_an_unknown_key_is_answered_with_the_known_ones():
     board = {"name": "b", "engine": "qemu", "machine": "esp32c3"}
     said = " ".join(schema_problems({"board": board, "firmware": "a", "steps": [{"expect": {"uart": "x", "bogus": 1}}]}, "scenario"))
     assert "known: " in said and "within" in said
+
+
+def test_software_spi_is_refused_by_name(tmp_path):
+    from simora.check import check
+    f = tmp_path / "s.yaml"
+    (tmp_path / "a.elf").write_bytes(b"")
+    text = "board: {name: b, engine: qemu, machine: esp32s3, parts: [{name: tc, model: max31855, bus: spi2, cs: GPIO4%s}]}\nfirmware: a.elf\nsteps: [{expect: {uart: x}}]\n"
+    f.write_text(text % ", pin: GPIO3")
+    assert "drives by hand" in " ".join(check(f)[2])
+    f.write_text(text % "")
+    assert "by hand" not in " ".join(check(f)[2])
