@@ -48,7 +48,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
-| [33/01a-the-chip](steps/phase-33/01a-the-chip.md) | done | HASH |
+| [33/01a-the-chip](steps/phase-33/01a-the-chip.md) | done | b19d736 |
 | [33/01b-start-from-an-elf](steps/phase-33/01b-start-from-an-elf.md) | pending |  |
 | [33/02-platformio](steps/phase-33/02-platformio.md) | pending |  |
 | [33/03-i2c-and-spi](steps/phase-33/03-i2c-and-spi.md) | pending |  |
@@ -90,7 +90,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-33/01a — done (HASH), while phase 31's last full run went on
+### phase-33/01a — done (b19d736), while phase 31's last full run went on
 - `platform: "numicro:M032SE3AE"`: Numicro.cs (`SimoraNumicroSys` holds clocks, locks, pin functions; every unit asks it with `Clocked`, `HasPin`), numicro.py (`part`, `signals`, `generate`).
 - Seven of Nuvoton's samples run as they come (UART, GPIO twice, TIMER twice, WDT, PLL), and setup.c with three ways to forget something: ten pairs. Reset values from the manual, Rev 2.02.
 - Next step will use: `sysbus.sys Report`, `numicro.signals()`, check.py `_numicro`. Run: `bash scripts/scenarios.sh nuvoton`
