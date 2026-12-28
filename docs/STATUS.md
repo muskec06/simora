@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-32/03](steps/phase-32/03-other-computers.md)
+**Next step:** [phase-32/03a](steps/phase-32/03a-arm64-and-windows.md)
 **Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-33-phase-end.md
 
@@ -49,7 +49,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [32/01-engines-without-a-compiler](steps/phase-32/01-engines-without-a-compiler.md) | done | 2c2502d, 9360302 |
 | [32/02-one-command](steps/phase-32/02-one-command.md) | done | f234ae9, 156aa48 |
-| [32/03-other-computers](steps/phase-32/03-other-computers.md) | pending | |
+| [32/03a-arm64-and-windows](steps/phase-32/03a-arm64-and-windows.md) | partial | |
+| [32/03b-macos](steps/phase-32/03b-macos.md) | pending | |
 | [32/04-gate](steps/phase-32/04-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
