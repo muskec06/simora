@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02a-stm32-hal](steps/phase-31/02a-stm32-hal.md) | done | cb70090 |
 | [02b-esp-idf-drivers](steps/phase-31/02b-esp-idf-drivers.md) | done | 3ea9154 |
 | [02c-arduino-libraries](steps/phase-31/02c-arduino-libraries.md) | done | a02e90c |
-| [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | HASH |
+| [03-start-from-a-folder](steps/phase-31/03-start-from-a-folder.md) | done | 98453d8 |
 | [04-own-project-in-the-workbench](steps/phase-31/04-own-project-in-the-workbench.md) | pending |  |
 | [05-first-user](steps/phase-31/05-first-user.md) | pending |  |
 | [06-gate](steps/phase-31/06-gate.md) | pending |  |
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-31/03 — done (HASH)
+### phase-31/03 — done (98453d8)
 - `simora init [folder | file.elf]` (simora/init.py: `find`, `listen`, `own_lines`, `board_of`, `nearest`; docs/init.md): PlatformIO, ESP-IDF, CubeMX folders or an ELF file with `--board`;
   the console UART and the first line come from a short run, both files are run before it ends, none is overwritten, a missing chip is named with the nearest.
 - Mended: Renode with a space in a folder's name (renode.py `link_folder`), QEMU and esp-emulator from `idf.py build`'s own folder (qemu.py `idf_files`).
