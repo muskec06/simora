@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [34/01-m031-parts](steps/phase-34/01-m031-parts.md) | done | d2c8ffd |
 | [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | 6911024 |
-| [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | done | HASH |
+| [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | done | e9be021 |
 | [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | active | |
 | [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | pending | |
 | [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | pending | |
@@ -94,7 +94,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-34/03 — done (HASH)
+### phase-34/03 — done (e9be021)
 - What exists: `SimoraNumicroSys` power-down (`Down`, `Waiting`, `Wake()`, `Holds(unit, flag)`, `PinChanged`, PWRWU_INT); wake flags of timers, watchdog, UART (nCTS, data with DWKCOMP, threshold, pause), GPIO
   with LIRC de-bounce; `power_time` and `battery` for m031/m032 (currents.yaml); runexpect.py `SETUP_NOTES`, `setup_note()`.
 - A failure says why a chip does not sleep or wake: clock that stops, WKEN, a flag not cleared, PDEN or SLEEPDEEP missing, a byte lost.
