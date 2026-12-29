@@ -52,7 +52,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [35/01-imu-family](steps/phase-35/01-imu-family.md) | pending | |
 | [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | pending | |
 | [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | pending | |
-| [35/04-gate](steps/phase-35/04-gate.md) | pending | |
+| [35/04-verino-imxrt](steps/phase-35/04-verino-imxrt.md) | pending | |
+| [35/05-gate](steps/phase-35/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -81,6 +82,7 @@ States: pending · partial · done · skipped · deferred
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
 | QEMU bug reports in docs/upstream/ | owner files them |
+| A Verino backend for the NuMicro M031/M032 (today only the user's own firmware runs there, T-050) | owner: product decision, and the licence of the PlatformIO platform |
 | S2-04 prices, S3-06 accounts, S3-07 launch, T-007 name check | owner: publishing decision |
 
 ## Tried and rejected (at most 5 lines)
@@ -94,6 +96,7 @@ States: pending · partial · done · skipped · deferred
 - What exists: version 0.2.0 with its CHANGELOG entry; docs/reports/2026-12-29-phase-34-phase-end.md; phase 35's step files (written with the plan).
 - Full run 52481088647: 1068 pairs, none failed. Its one red job was a stale check: checks/own_page.py `CHIPS` now knows the M032's battery estimate (run 52483905011 green).
 - Lesson: a chip that gets currents in battery.py needs its line in `CHIPS` in the same step.
+- verino-drivers' CI had been red since 2026-12-25 (pins of the sx1262 example), unseen: after a push there, look at its CI too. Corrected in 0072a82.
 - Next step will use: the MPU-6050 model and its scenarios (`python3 scripts/map.py`), docs/steps/phase-35/01-imu-family.md.
 - Run: `bash scripts/check.sh`
 
