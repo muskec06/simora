@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/02](steps/phase-36/02-numicro-buses.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-36/03](steps/phase-36/03-numicro-signals.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-35-phase-end.md
 
 ## Phases
@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | 55e5d64 |
-| [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | pending | |
+| [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | HASH |
 | [36/03-numicro-signals](steps/phase-36/03-numicro-signals.md) | pending | |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
 | [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
@@ -93,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-36/02 — done (HASH)
+- What exists: verino 3a93eb1: `I2c` (I2C0/1), `Spi` (SPI0), `detail::device_id` and vr::net on a W5500 in src/backends/numicro.cpp; pairs on the M032SE for weather, buses, net_http, spikes/faults (unplugged, noisy, stuck) and spikes/spi-mode (four modes, too fast).
+- Measured (report.json): I2C 400 kHz as asked, SPI 8 MHz as asked, 9.6 MHz where the W5500 asks for 10; flash weather 14.1, buses 10.0, net_http 15.9 KB.
+- Next step will use: `ROUTES` in verino tools/update_nuvoton_pins.py for PWM, ADC and timer pins; `timer_of()`, `Timer` takes TIMER0..3 in order.
+- Run: `python3 -m simora run spikes/faults/sim/scenario-m032se-stuck.yaml` (after `pio run -e numaker_m032se` there)
+- Decision: the USCI units and QSPI0 stay unused: nothing needs them yet.
+- Open: with equal halves SCL is low for 1.25 us at 400 kHz, the data sheet asks for 1.3; the manual is silent, a board has to show it.
+
 ### phase-36/01 — done (55e5d64)
 - What exists: verino 605ab65: src/backends/numicro.cpp (`Pin`, `Uart`, `Timer`, time, log), numicro_pins.h from tools/update_nuvoton_pins.py (`ROUTES`), families.json "nuvoton", chipdata/nuvoton/m031, chipdata/boards/numaker_m032se.yaml, tools/platformio/numicro; change note 0037.
 - Next step will use: `ROUTES` + `pin_route(table, unit, role, unit << 4 | role, pin)` for I2C, SPI and USCI; the `mcuxpresso.cpp` bus locks as pattern; i2c0/1, spi0 and USCI models of 34/06 and 34/07.
@@ -107,12 +115,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh gpio-sonar`; `python3 checks/driver_evidence.py matrix`
 - Next step will use: simora/pio/numicro, simora/numicro.py, spikes of the M031/M032; in Verino change notes 0010 and 0022, src/backends/, families.json, tools/verino_pre.py.
 - Open: a new time base in Verino needs its first call at 0 ms tested (`micros()` in `begin()`).
-
-### phase-35/04 — done (f578e05)
-- What exists: `scenario-mimxrt1064.yaml` with its twin in 15 spikes (i2c-bmp280 ... cellular), `mimxrt1064_evk` in the run.json of i2c-mux, shift165, keypad and tm1637; 46 of the 47 drivers
-  have evidence on the RT1064, `gaps()` in checks/driver_evidence.py now asks for it (ws2812: a reason).
-- Found: Verino's `micros()` on the i.MX RT fell back when interrupts were off for more than 1 ms, so a DHT never answered. Corrected in verino 310b38b, as on STM32.
-- Run: `bash scripts/scenarios.sh gpio-dht expanders cellular`; `python3 checks/driver_evidence.py matrix`
-- Next step will use: a full run on Actions (`names` empty), docs/reports/TEMPLATE.md, CHANGELOG.md; the version becomes 0.3.0.
-- Open: `vr::sleep` on the i.MX RT (T-029).
-

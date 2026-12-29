@@ -23,6 +23,14 @@
 - Next step will use: verino-drivers' evidence tool and the RT1064 scenarios.
 - Open: the workbench's page does not offer such a bus; clock stretching, a held bus and the clock's rate are not modelled (docs/limits.md).
 
+### phase-35/04 — done (f578e05)
+- What exists: `scenario-mimxrt1064.yaml` with its twin in 15 spikes (i2c-bmp280 ... cellular), `mimxrt1064_evk` in the run.json of i2c-mux, shift165, keypad and tm1637; 46 of the 47 drivers
+  have evidence on the RT1064, `gaps()` in checks/driver_evidence.py now asks for it (ws2812: a reason).
+- Found: Verino's `micros()` on the i.MX RT fell back when interrupts were off for more than 1 ms, so a DHT never answered. Corrected in verino 310b38b, as on STM32.
+- Run: `bash scripts/scenarios.sh gpio-dht expanders cellular`; `python3 checks/driver_evidence.py matrix`
+- Next step will use: a full run on Actions (`names` empty), docs/reports/TEMPLATE.md, CHANGELOG.md; the version becomes 0.3.0.
+- Open: `vr::sleep` on the i.MX RT (T-029).
+
 ## Steps
 
 | Step | State | Commit |
