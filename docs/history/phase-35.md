@@ -31,6 +31,14 @@
 - Next step will use: a full run on Actions (`names` empty), docs/reports/TEMPLATE.md, CHANGELOG.md; the version becomes 0.3.0.
 - Open: `vr::sleep` on the i.MX RT (T-029).
 
+### phase-35/05 — done (af86c7b)
+- What exists: version 0.3.0, the phase report; `stale()` in checks/driver_evidence.py: evidence is refused when Verino's, the driver's or the app's source is newer than the firmware.
+- Found by the full run: verino 310b38b let the first `micros()` on the i.MX RT count 1 ms too many, an HC-SR04 read in `begin()` was "missing". Corrected in verino dd6766f, all 19 RT1064
+  evidence runs of 35/04 taken again (verino-drivers 4b10fb0).
+- Run: `bash scripts/scenarios.sh gpio-sonar`; `python3 checks/driver_evidence.py matrix`
+- Next step will use: simora/pio/numicro, simora/numicro.py, spikes of the M031/M032; in Verino change notes 0010 and 0022, src/backends/, families.json, tools/verino_pre.py.
+- Open: a new time base in Verino needs its first call at 0 ms tested (`micros()` in `begin()`).
+
 ## Steps
 
 | Step | State | Commit |

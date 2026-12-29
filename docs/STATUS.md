@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/03](steps/phase-36/03-numicro-signals.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-36/03b](steps/phase-36/03b-numicro-settings-sleep.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-35-phase-end.md
 
 ## Phases
@@ -52,7 +52,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | 55e5d64 |
 | [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | 9e67b61 |
-| [36/03-numicro-signals](steps/phase-36/03-numicro-signals.md) | pending | |
+| [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | HASH |
+| [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | pending | |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
 | [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
 | [36/06-gate](steps/phase-36/06-gate.md) | pending | |
@@ -93,6 +94,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-36/03a — done (HASH)
+- What exists: verino 4bb925d: `AnalogIn`, `AnalogStream` (timer, ADC, PDMA channel 0), `Pwm` (PWM0/1), `Counter`/`Encoder` (soft_counter.h) in src/backends/numicro.cpp; pairs on the M032SE for analog, stream, knob, spikes/pwm-hz.
+- Measured: 20 000 samples/s; two PWM pins of one counter move together with `set_hz`; flash analog 10.0, stream 9.3, knob 10.3 KB.
+- Next step will use: `device_id()` in numicro.cpp as pattern for the flash controller (ISP); the settings, watchdog and sleep parts of nrf52.cpp; third_party/freertos needs a port for the M0.
+- Run: `python3 -m simora run ../verino/examples/analog/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se` there)
+- Decision: 36/03 split into 03a and 03b; BPWM stays unused; counters by interrupt, because the timers count on their own pins only.
+- Open: millivolts assume an AVDD of 3.3 V (the band-gap channel is not modelled).
+
 ### phase-36/02 — done (9e67b61)
 - What exists: verino 3a93eb1: `I2c` (I2C0/1), `Spi` (SPI0), `detail::device_id` and vr::net on a W5500 in src/backends/numicro.cpp; pairs on the M032SE for weather, buses, net_http, spikes/faults (unplugged, noisy, stuck) and spikes/spi-mode (four modes, too fast).
 - Measured (report.json): I2C 400 kHz as asked, SPI 8 MHz as asked, 9.6 MHz where the W5500 asks for 10; flash weather 14.1, buses 10.0, net_http 15.9 KB.
@@ -107,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 -m simora run ../verino/examples/timer/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se`)
 - Decision: Simora keeps its copy of the platform (projects without Verino, the wheel); a test keeps both the same.
 - Open: 8.8 KB of flash for timer, button and gps: about 3 KB of it is the software floating point of the log formatter's `%f`, there even when no line uses it.
-
-### phase-35/05 — done (af86c7b)
-- What exists: version 0.3.0, the phase report; `stale()` in checks/driver_evidence.py: evidence is refused when Verino's, the driver's or the app's source is newer than the firmware.
-- Found by the full run: verino 310b38b let the first `micros()` on the i.MX RT count 1 ms too many, an HC-SR04 read in `begin()` was "missing". Corrected in verino dd6766f, all 19 RT1064
-  evidence runs of 35/04 taken again (verino-drivers 4b10fb0).
-- Run: `bash scripts/scenarios.sh gpio-sonar`; `python3 checks/driver_evidence.py matrix`
-- Next step will use: simora/pio/numicro, simora/numicro.py, spikes of the M031/M032; in Verino change notes 0010 and 0022, src/backends/, families.json, tools/verino_pre.py.
-- Open: a new time base in Verino needs its first call at 0 ms tested (`micros()` in `begin()`).

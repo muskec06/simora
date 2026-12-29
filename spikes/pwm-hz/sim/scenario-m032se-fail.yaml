@@ -1,0 +1,21 @@
+# Negative twin: expects PB15 to stay at 1 kHz; must fail at step 6.
+# Verino vr::Pwm::set_hz on a NuMaker-M032SE (Renode): two channels of one counter. Build first: pio run -e numaker_m032se
+board:
+  name: numaker-m032se-pwm-hz
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'PWM 1000 Hz', within: 1s}
+  - at: 0.5s
+    expect: {pwm: {pin: PB14, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {pwm: {pin: PB15, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM 440 Hz', within: 1s}
+  - at: 1.5s
+    expect: {pwm: {pin: PB14, duty: [24, 26], hz: [435, 445]}}
+  - expect: {pwm: {pin: PB15, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {uart: 'PWM tone 2000 Hz', within: 1s}
+  - at: 2.5s
+    expect: {pwm: {pin: PB14, duty: [49, 51], hz: [1980, 2020]}}

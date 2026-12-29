@@ -7,6 +7,8 @@
 vr::Pwm a{5, 1000}, b{6, 1000};
 #elif defined(VR_BACKEND_NRF52)
 vr::Pwm a{32 + 1, 1000}, b{32 + 2, 1000};   // P1.01, P1.02
+#elif defined(VR_BACKEND_NUMICRO)
+vr::Pwm a{30, 1000}, b{31, 1000};   // PB14, PB15: PWM1 channels 1 and 0, one counter
 #else
 vr::Pwm a{1 * 16 + 10, 1000}, b{0 * 16 + 1, 1000};
 #endif
