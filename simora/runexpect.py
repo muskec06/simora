@@ -307,7 +307,8 @@ class Expectations:
     def unanswered(self) -> list:
         """The I2C addresses that the firmware asked and no part has: "i2c0: nobody answers at 0x76 ..."."""
         out = []
-        for bus, asked in getattr(getattr(self, "engine", None), "i2c_nobody", dict)().items():
+        by_hand = {w.name: w.nobody for w in getattr(self, "i2c_wires", []) if w.nobody}
+        for bus, asked in {**getattr(getattr(self, "engine", None), "i2c_nobody", dict)(), **by_hand}.items():
             if len(asked) > SCANNED:
                 out.append(f"the firmware asked {len(asked)} addresses on {bus} without an answer, as a bus scan does")
             else:
@@ -326,7 +327,8 @@ class Expectations:
                 continue
             other = [f"0x{a:02X}" for a in getattr(p.model, "addresses", []) if a != p.address]
             out.append(f"nothing was sent to {n} at 0x{p.address:02X}: does the firmware use another address" +
-                       (f" (the part can also have {', '.join(other[:7])})" if other else "") + " or another bus?")
+                       (f" (the part can also have {', '.join(other[:7])})" if other else "") + (" or other pins?" if getattr(p, "wires", None) else
+                                                                                                  " or another bus, or drive the wires itself (software I2C: bus: i2c with pins: {sda, scl})?"))
         return out + [f"{k} {m.early}" for k, m in getattr(self, "models", {}).items() if getattr(m, "early", "")]
 
     def restarts(self) -> list:

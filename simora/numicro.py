@@ -26,6 +26,13 @@ NOT_YET = {"ebi": (0x40010000, 0x1000),
 UART_IRQ = {0: 12, 2: 12, 1: 13, 3: 13, 4: 27, 6: 27, 5: 17, 7: 17}
 
 
+def hand_bus(part: dict) -> str:
+    """The bus of a part as one name; buses that the firmware drives by hand have one per set of pins."""
+    if part.get("bus") not in ("i2c", "spi"):
+        return str(part.get("bus"))
+    return "-".join([part["bus"], *(str((part.get("pins") or {}).get(k, "")) for k in (("sda", "scl") if part["bus"] == "i2c" else ("sck", "mosi", "miso")))])
+
+
 def on_i2c(part: dict) -> bool:
     """Whether a part of a board sits on an I2C bus (the i.MX RT calls it lpi2c). A USCI is one for a part with an address, and an SPI bus for one with a chip select."""
     bus = str(part.get("bus", ""))

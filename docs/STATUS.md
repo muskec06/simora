@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-35/03](steps/phase-35/03-software-i2c.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-35/04](steps/phase-35/04-verino-imxrt.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-34-phase-end.md
 
 ## Phases
@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [35/01-imu-family](steps/phase-35/01-imu-family.md) | done | 40c9595 |
 | [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | done | 2e7b9fe |
-| [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | pending | |
+| [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | done | HASH |
 | [35/04-verino-imxrt](steps/phase-35/04-verino-imxrt.md) | pending | |
 | [35/05-gate](steps/phase-35/05-gate.md) | pending | |
 
@@ -92,6 +92,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-35/03 — done (HASH)
+- What exists: `bus: i2c` with `pins: {sda, scl}`: `I2cWires` and `ModelServer.command()` in simora/bridge.py, `hand_bus()` in simora/numicro.py, QEMU patch 0035 (`i2cw_update`), PinParts.cs
+  `ArmI2c`, `I2cEdge`; tests/test_i2c_wires.py. spikes/i2c-hand: U8g2 and XantoI2C as they are, on seven boards.
+- Fixed on the way: Renode's F1 port dropped a BSRR or BRR write for a pin that is an input ("write 0, then output" left a 1).
+- Run: `bash scripts/scenarios.sh i2c-hand`
+- Next step will use: verino-drivers' evidence tool and the RT1064 scenarios.
+- Open: the workbench's page does not offer such a bus; clock stretching, a held bus and the clock's rate are not modelled (docs/limits.md).
+
 ### phase-35/02 — done (2e7b9fe)
 - What exists: `engine.i2c_nobody()` on all three engines ({"i2c1": [0x76]}; QEMU: patch 0034, esp-emulator: every address of a named bus is claimed), `Renode.standstill()`,
   init.py `stopped()` and `missing()`, runexpect.py `unanswered()` (the hint); an address probe alone no longer counts as "nothing was sent".
@@ -106,11 +114,3 @@ States: pending · partial · done · skipped · deferred
   spikes/i2c-mpu6050 `scenario-blackpill-mpu6500`, `scenario-esp32c3-mpu9250`. Run: `bash scripts/scenarios.sh imu i2c-mpu6050`
 - Next step will use: `describe()` in simora/model.py, simora/init.py (first run), the engines' I2C bridges for addresses that nobody answered.
 - Open: the MPU-9250's magnetometer; the MPU-6500's own register map was not at hand (InvenSense's site is down), its value of PWR_MGMT_1 after reset is the MPU-9250's.
-
-### phase-34/08 — done (1c525e0, ac307f4)
-- What exists: version 0.2.0 with its CHANGELOG entry; docs/reports/2026-12-29-phase-34-phase-end.md; phase 35's step files (written with the plan).
-- Full run 52481088647: 1068 pairs, none failed. Its one red job was a stale check: checks/own_page.py `CHIPS` now knows the M032's battery estimate (run 52483905011 green).
-- Lesson: a chip that gets currents in battery.py needs its line in `CHIPS` in the same step.
-- verino-drivers' CI had been red since 2026-12-25 (pins of the sx1262 example), unseen: after a push there, look at its CI too. Corrected in 0072a82.
-- Next step will use: the MPU-6050 model and its scenarios (`python3 scripts/map.py`), docs/steps/phase-35/01-imu-family.md.
-- Run: `bash scripts/check.sh`

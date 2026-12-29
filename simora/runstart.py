@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 
 from . import model
-from .bridge import ModelServer, SpiBusServer
+from .bridge import I2cWires, ModelServer, SpiBusServer
 from .coverage import Coverage
 from .runutil import clock_ms, free_port
 from .signals import Signal
@@ -22,7 +22,7 @@ from .services.espnow import EspNowService
 from .services.mqtt import MqttBroker
 from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
 from .engines.renode import EngineError
-from .numicro import on_i2c
+from .numicro import hand_bus, on_i2c
 
 
 class PinPart:
@@ -54,7 +54,7 @@ class BoardSetup:
             elif p["bus"].startswith(("spi", "qspi", "lpspi", "usci")) and not on_i2c(p):   # one server per SPI bus, devices told apart by chip select
                 bus = p["bus"]
                 if bus == "spi":   # wires that the firmware drives by hand: parts with the same clock and data pins share a bus
-                    bus = "spi-" + "-".join(p["pins"].get(k, "") for k in ("sck", "mosi", "miso"))
+                    bus = hand_bus(p)
                     wires[bus] = p["pins"]
                 spi.setdefault(bus, []).append((p["name"], p["cs"], m))
                 if p.get("dc"):   # data/command pin of a display controller: its level goes to the model
@@ -66,6 +66,15 @@ class BoardSetup:
         if muxed:
             from .i2cmux import serve
             self.parts.update(serve(muxed, self.models, clock, ModelServer))
+        hand = {}   # I2C on two pins that the firmware drives by hand: one I2cWires for each pair, its parts by address
+        for p in self.board.get("parts", []):
+            if p["bus"] == "i2c":
+                srv = self.parts[p["name"]].server if p.get("mux") else self.parts[p["name"]]
+                if hand_bus(p) not in hand:
+                    hand[hand_bus(p)] = I2cWires(p["pins"])
+                srv.wires = hand[hand_bus(p)]
+                srv.wires.parts[p["address"]] = srv
+        self.i2c_wires = list(hand.values())
         for bus, devs in spi.items():
             self.spi_buses[bus] = srv = SpiBusServer(devs, clock)
             srv.wires = wires.get(bus)
@@ -225,5 +234,5 @@ class BoardSetup:
             for part, line, pin in self.wired:   # bridge's answer and reaches the pin on the same bus cycle
                 srv = self.parts.get(part)
                 self.models[part].lines_late = getattr(self.engine, "lines_late", False)
-                if hasattr(srv, "line_pins") and not getattr(srv, "on_wires", False):   # (on wires the runner's loop drives it)
+                if hasattr(srv, "line_pins") and not getattr(srv, "on_wires", False) and not getattr(srv, "wires", None):   # (on wires the runner's loop drives it)
                     srv.line_pins[line] = self.engine.line_id(pin)

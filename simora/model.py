@@ -376,6 +376,8 @@ def describe(name: str, models_dir: Path = MODELS) -> str:
         lines.append(f"- {{name: my_{spec['name'].split('_')[-1]}, model: {spec['name']}, {how}}}" +
                      (f"   # addresses: {', '.join(f'0x{a:02X}' for a in b['addresses'])}" if len(b.get("addresses", [])) > 1 else ""))
     out = [f"{spec['name']} on {' or '.join(spec['bus'])}. Under board: parts: (your own names, bus and pins)", *("  " + x for x in lines)]
+    if "i2c" in spec["bus"]:
+        out.append("i2c0 is the chip's I2C unit. A firmware that drives the wires by hand (software I2C): bus: i2c, with pins: {sda: .., scl: ..}.")
     if spi:
         out.append("spi2 is the chip's SPI unit, on the pins that the firmware gives it. A firmware that drives the wires by hand (software SPI): bus: spi, with pins: {sck: .., mosi: .., miso: ..}.")
     if ids := [r for r in spec.get("registers") or [] if re.search(r"who_am_i|model_id|^id$", r["name"]) and r.get("reset")]:

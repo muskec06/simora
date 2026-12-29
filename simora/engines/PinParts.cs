@@ -57,6 +57,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             lock(sync)
             {
+                foreach(var w in i2cs)
+                {
+                    w.Talk("RESET", Now());
+                    w.Active = w.Sends = false;
+                    w.SdaWas = w.SclWas = 1;
+                    I2cSda(w, true, Now());
+                }
                 foreach(var w in wires)   // the chip restarted: its selects float up, the parts go on
                 {
                     w.Ask("RESET", Now());
@@ -88,6 +95,83 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     pins[i].OnWires = true;
                 }
+            }
+        }
+
+        // I2C on two pins that the firmware drives by hand, as in Simora's esp32_gpio.c (i2cw_update). The model process hears each whole byte
+        // and is asked for each byte that a part sends (simora/bridge.py, I2cWires). A part changes SDA at the falling edge of SCL.
+        public void ArmI2c(int port, int sda, int scl)
+        {
+            lock(sync)
+            {
+                i2cs.Add(new HandI2c { Port = port, Sda = sda, Scl = scl });
+                pins[sda].OnI2c = pins[scl].OnI2c = true;
+            }
+        }
+
+        private void I2cEdge(HandI2c w, long now)
+        {
+            int sda = pins[w.Sda].Out == 0 ? 0 : 1, scl = pins[w.Scl].Out == 0 ? 0 : 1, sdaWas = w.SdaWas, sclWas = w.SclWas;
+            w.SdaWas = sda;
+            w.SclWas = scl;
+            if(scl == 1 && sclWas == 1 && sda != sdaWas)       // START, STOP
+            {
+                w.Active = w.First = sda == 0;
+                w.Bits = w.In = 0;
+                w.Sends = false;
+                if(sda == 1)
+                {
+                    w.Talk("P", now);
+                }
+                I2cSda(w, true, now);
+            }
+            else if(!w.Active || scl == sclWas)
+            {
+            }
+            else if(scl == 1)
+            {
+                w.Bits++;
+                if(w.Bits <= 8 ? !w.Sends : w.Sends)           // a bit of the firmware, or its acknowledge
+                {
+                    w.In = w.In << 1 | sda;
+                }
+            }
+            else if(w.Bits == 8)
+            {
+                if(w.Sends)
+                {
+                    w.In = 0;
+                    I2cSda(w, true, now);                      // the firmware acknowledges
+                }
+                else
+                {
+                    w.Acked = w.Talk(string.Format(CultureInfo.InvariantCulture, "W {0:X2} {1}", w.In & 0xFF, w.First ? 1 : 0), now) == "1";
+                    I2cSda(w, !w.Acked, now);
+                }
+            }
+            else
+            {
+                if(w.Bits == 9)
+                {
+                    var more = w.Sends ? w.In == 0 : w.Acked && w.First && (w.In & 1) != 0;
+                    w.Active = w.Sends ? more : w.Acked;       // nobody there, or the last byte: wait for START or STOP
+                    w.Sends = more;
+                    w.First = false;
+                    w.Bits = w.In = 0;
+                    if(more)
+                    {
+                        w.Answer = int.Parse(w.Talk("R", now), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                    }
+                }
+                I2cSda(w, !w.Sends || ((w.Answer >> (7 - w.Bits)) & 1) != 0, now);
+            }
+        }
+
+        private void I2cSda(HandI2c w, bool level, long now)
+        {
+            if(pins[w.Sda].Line != (level ? 1 : 0))
+            {
+                HxSched(w.Sda, level, now, false, -1);
             }
         }
 
@@ -476,6 +560,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         }
                     });
                 }
+                else
+                {
+                    // Renode's F1 port drops a BSRR or BRR write for a pin that is an input; the chip's ODR takes it, and the pin leaves
+                    // that level once it becomes an output ("write 0, then output", as many software I2C drivers do)
+                    foreach(var reg in new[] { 0x10UL, 0x14UL })
+                    {
+                        machine.SystemBus.AddWatchpointHook(b + reg, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+                        {
+                            var set = reg == 0x10UL ? (uint)value & 0xFFFF : 0;
+                            var clear = (reg == 0x10UL ? (uint)(value >> 16) : (uint)value) & 0xFFFF & ~set;
+                            var odr = machine.SystemBus.ReadDoubleWord(b + 0xC);
+                            if(((odr | set) & ~clear) != odr)
+                            {
+                                machine.SystemBus.WriteDoubleWord(b + 0xC, (odr | set) & ~clear);
+                            }
+                        });
+                    }
+                }
                 machine.SystemBus.SetHookAfterPeripheralRead<uint>(bus, (value, offset) =>
                     offset == (f1 ? 0x8 : 0x10) ? Idr(port_, value) : offset == 4 && !f1 ? port_.Otyper : value);
             }
@@ -634,6 +736,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 foreach(var w in wires)
                 {
                     WireEdge(w, Now());
+                }
+            }
+            if(p.OnI2c)    // I2C by hand
+            {
+                foreach(var w in i2cs)
+                {
+                    if(w.Sda == number || w.Scl == number)
+                    {
+                        I2cEdge(w, Now());
+                    }
                 }
             }
             var tm = p.TmArmed ? number : p.TmClk;   // a TM1637's clk or dio: every level, the first one too
@@ -1059,6 +1171,29 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly List<Wires> wires = new List<Wires>();
+        private readonly List<HandI2c> i2cs = new List<HandI2c>();
+
+        private class HandI2c
+        {
+            public int Port, Sda, Scl, SdaWas = 1, SclWas = 1, Bits, In, Answer;
+            public bool Active, First, Sends, Acked;
+            // Not part of a snapshot: after Load it connects again
+            [Transient] private TcpClient client;
+            [Transient] private StreamReader reader;
+            [Transient] private StreamWriter writer;
+
+            public string Talk(string text, long now)
+            {
+                if(client == null)
+                {
+                    client = new TcpClient("127.0.0.1", Port) { NoDelay = true };
+                    reader = new StreamReader(client.GetStream());
+                    writer = new StreamWriter(client.GetStream()) { AutoFlush = true, NewLine = "\n" };
+                }
+                writer.WriteLine(text + " @" + now.ToString(CultureInfo.InvariantCulture));
+                return reader.ReadLine() ?? "";
+            }
+        }
 
         private class Select
         {
@@ -1149,7 +1284,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public int Out = -1, Odr = -1, Output = -1, Line = 1, PortPin;
             public bool WaveArmed, EchoArmed, OwArmed, Strict, HxArmed, TmArmed, TmFrame;
             public int TmDio = -1, TmClk = -1, TmClocks, TmClkWas = 1, TmDioWas = 1;
-            public bool SrArmed, OnWires, WasHigh;
+            public bool SrArmed, OnWires, OnI2c, WasHigh;
             public int KpSlot = -1;
             public int AmSlot = -1;
             public int SrClk = -1, SrQh = -1, SrShld = -1, SrData, SrReg, SrShldWas = -1, SrClkWas = -1;

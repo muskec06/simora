@@ -85,4 +85,6 @@ def test_the_comment_that_init_writes():
     assert all(line.startswith("#") for line in text.splitlines()) and "bus: i2c1" in text
     assert set_up({}, {}, {}) == ""
     oven = {"GPIO3": "input", "GPIO4": "output", "GPIO5": "output"}   # software SPI: no unit
+    wires = {"PB4": "output, open drain", "PB5": "output, open drain", "PC13": "output"}   # software I2C
+    assert "bus: i2c, address: 0x76, pins: {sda: PB4, scl: PB5}" in set_up(wires, {}, {}) and "bus: i2c," not in set_up(wires, {}, {"i2c1": {}})
     assert "bus: spi, cs: GPIO4, pins: {sck: GPIO5, miso: GPIO3}" in set_up(oven, {}, {}) and "bus: spi" not in set_up(oven, {}, {"spi2": {}})

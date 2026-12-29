@@ -23,7 +23,7 @@ def can_fail(part: dict) -> bool:
 
 def can_hold(part: dict) -> bool:
     """An I2C part; and only Renode's boards can show it (docs/limits.md)."""
-    return on_i2c(part)
+    return on_i2c(part) and part["bus"] != "i2c"
 
 
 def fail(run, part: str, mode: str) -> None:

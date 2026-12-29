@@ -1103,6 +1103,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   firmware reads before it.
 - A select counts once the firmware has driven it high: a pin that becomes an output with a 0 in its latch would select its part before the first `digitalWrite`.
 
+## I2C by hand (2026-12-29, phase-35/03)
+- Libraries release a line in three ways: an open-drain output, "output 0, else input with pull-up", and "write 0 while it is an input, then make it an output". The third found that Renode's
+  STM32F1 port drops BSRR and BRR writes for input pins (the chip's ODR takes them); PinParts.cs puts them into ODR.
+- `ModelServer.wires` is an object with the pins, `SpiBusServer.wires` a dict: in renode.py `hand_wired()` asks a part for it before its `server` attribute, which is the TCP server.
+- The nRF5 Arduino core numbers the nRF52840-DK's pins as the nRF52-DK's: A0 is 14, and "pin 3" is P0.14.
+- `OUTPUT_OPEN_DRAIN` is no macro in the STM32 core: `#ifdef` does not see it.
+
 ## Nuvoton M031 on Renode (2026-12-28, 33/01a)
 - Renode's timers cost real time at every read: `TIMER_Delay()` reads CNT and CTL in a loop and took 14 s of real time for a second with `SyncTime()` in each read. Now once per time slice, and
   the instructions that ran since then count on (Numicro.cs `Count`): 6.5 s, and one second still ends after one second. Timers used through their interrupt cost next to nothing.

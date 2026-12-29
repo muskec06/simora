@@ -70,3 +70,11 @@
 | [34/07a-m031-usci](../steps/phase-34/07-m031-usci.md) UART and SPI master | done | 041b052 |
 | [34/07b-m031-usci-i2c](../steps/phase-34/07-m031-usci.md) I2C master | done | 30441f0 |
 | [34/08-gate](../steps/phase-34/08-gate.md) | done | 1c525e0, ac307f4 |
+
+### phase-34/08 — done (1c525e0, ac307f4)
+- What exists: version 0.2.0 with its CHANGELOG entry; docs/reports/2026-12-29-phase-34-phase-end.md; phase 35's step files (written with the plan).
+- Full run 52481088647: 1068 pairs, none failed. Its one red job was a stale check: checks/own_page.py `CHIPS` now knows the M032's battery estimate (run 52483905011 green).
+- Lesson: a chip that gets currents in battery.py needs its line in `CHIPS` in the same step.
+- verino-drivers' CI had been red since 2026-12-25 (pins of the sx1262 example), unseen: after a push there, look at its CI too. Corrected in 0072a82.
+- Next step will use: the MPU-6050 model and its scenarios (`python3 scripts/map.py`), docs/steps/phase-35/01-imu-family.md.
+- Run: `bash scripts/check.sh`

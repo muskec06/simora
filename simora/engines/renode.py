@@ -319,6 +319,11 @@ def renode_config() -> Path:
     return cfg
 
 
+def hand_wired(parts: dict) -> list:
+    """The I2cWires (simora/bridge.py) of the parts whose I2C bus the firmware drives by hand."""
+    return list({id(w): w for p in parts.values() if (w := getattr(p, "wires", None) or getattr(getattr(p, "server", None), "wires", None))}.values())
+
+
 def by_bus(asked) -> dict:
     """[(bus, "0x76"), ...] as {bus: [address, ...]}, in order and once each; what the I2C standard reserves is no part."""
     out = {}
@@ -361,6 +366,9 @@ class Renode:
                     self.pin_index.setdefault(name, len(self.pin_index))
         for srv in [s for s in (spi or {}).values() if s.wires]:   # SPI that the firmware drives by hand
             for name in [*srv.wires.values(), *srv.by_cs, *srv.by_dc]:
+                self.pin_index.setdefault(name, len(self.pin_index))
+        for w in hand_wired(parts):   # and I2C
+            for name in w.pins.values():
                 self.pin_index.setdefault(name, len(self.pin_index))
         for g in board.get("gpio_parts", []):   # a TM1637's lines: PinParts.cs answers its ACK
             if g.get("type") in ("tm1637", "shift165", "keypad"):   # a 74HC165's and a keypad's too
@@ -569,6 +577,8 @@ class Renode:
             cs = " ".join([*(f"{self.pin_index[c]}:{wire_edges(p.model)}:{c}" for c, p in srv.by_cs.items()),
                            *(f"{self.pin_index[d]}:--:{d}" for d in srv.by_dc)])
             self.cmd(f'sysbus.tzpins ArmWires {srv.port} {w} "{cs}"')
+        for w in hand_wired(parts):
+            self.cmd(f"sysbus.tzpins ArmI2c {w.port} {self.pin_index[w.pins['sda']]} {self.pin_index[w.pins['scl']]}")
         lines_of_tm = {p for g in board.get("gpio_parts", []) if g.get("type") == "tm1637" for p in g["pins"].values()}
         if self.watch:   # watcher and wiring in one description: an @ none peripheral has no name later
             repl = f'tzgpio: Miscellaneous.SimoraGpioWatch @ none\n    path: "{self._gpio_path}"\n'
@@ -625,7 +635,7 @@ class Renode:
         read_ahead = 32 if not pfile.exists() or "I2C.STM32F1_I2C" in pfile.read_text() else 1
         seen = set()
         for p in board.get("parts", []):
-            if not on_i2c(p) or (p["bus"], p["address"]) in seen:   # one bridge per
+            if not on_i2c(p) or p["bus"] == "i2c" or (p["bus"], p["address"]) in seen:   # one bridge per
                 continue                                                         # address (parts behind a TCA9548A)
             seen.add((p["bus"], p["address"]))
             # "tzp_" keeps a part's name off the platform's own peripherals (a part called "rtc" next to the STM32 RTC)

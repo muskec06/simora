@@ -27,6 +27,8 @@ class ModelServer:
         self.line_pins = {}   # model line -> the engine's pin id (runner): changes ride on the answers
         self.trace = []   # (virtual seconds, line)
         self.lock = threading.Lock()
+        self.pending = None      # a write whose end the engine has not told
+        self.wires = None        # an I2cWires when the firmware drives the bus by hand
         self.addressed = False   # the firmware asked its address, if only to see whether it is there
         self.top_hz = 0          # the fastest clock it was addressed with, and one above what it takes
         self.too_fast = None
@@ -38,56 +40,10 @@ class ModelServer:
                 super().setup()
 
             def handle(self):
-                pending = None
-
-                def flush_write():
-                    nonlocal pending
-                    if pending is not None and len(pending) > 1:
-                        outer.log("W %02X " % outer.address + " ".join(f"{b:02X}" for b in pending))
-                    pending = None
-
+                outer.pending = None
                 for raw in self.rfile:
-                    text = raw.decode().strip()
-                    if " @" in text:   # engine's virtual time of this bus event, in ns (strict models)
-                        text, _, ns = text.rpartition(" @")
-                        with outer.lock:
-                            outer.model.now = max(outer.model.now, outer.start_s + int(ns) / 1e9)
-                    cmd, _, rest = text.partition(" ")
-                    answer = "OK"
-                    with outer.lock:
-                        outer.addressed |= cmd in ("S", "A", "R", "W")
-                        if cmd in ("R", "W") and outer.model.signals:
-                            outer.model.follow()
-                        if cmd not in ("R", "A"):
-                            flush_write()   # no stop condition from Renode 1.15.3: a write ends at the next command
-                        if cmd == "W":
-                            pending = bytes(int(h, 16) for h in rest.split())
-                            outer.model.i2c_write(pending)
-                        elif cmd == "R":
-                            data = outer.model.i2c_read(int(rest))
-                            answer = " ".join(f"{b:02X}" for b in data)
-                            reg = f"{pending[0]:02X} " if pending is not None and len(pending) == 1 else ""
-                            outer.log(f"R {outer.address:02X} {reg}> {answer}")
-                            pending = None
-                        elif cmd in ("S", "A") and outer.fast(rest):   # "S <Hz>": addressed faster than its data sheet allows
-                            answer = "NACK"
-                            outer.log(f"N {outer.address:02X} (clocked at {outer.too_fast} Hz)")
-                        elif cmd == "A":   # a read is addressed: the model may NACK it (QEMU bridge)
-                            if outer.model.i2c_read_nack():
-                                answer = "NACK"
-                                outer.log(f"N {outer.address:02X} (read refused)")
-                        elif cmd == "S":   # a write is addressed: nothing may answer (a closed mux channel)
-                            if outer.model.i2c_write_nack():
-                                answer = "NACK"
-                                outer.log(f"N {outer.address:02X} (write refused)")
-                        elif cmd == "F":
-                            outer.model.i2c_stop()
-                        elif cmd == "RESET":
-                            pending = None   # the chip restarted: the part has its own power and goes on
-                        else:
-                            answer = "ERR unknown command"
-                        answer += lines_suffix([outer])
-                    self.wfile.write((answer + "\n").encode())
+                    text, _, ns = raw.decode().strip().partition(" @")   # the engine's virtual time of this bus event, in ns (strict models)
+                    self.wfile.write((outer.command(text, int(ns or 0)) + "\n").encode())
                     self.wfile.flush()
 
         socketserver.ThreadingTCPServer.allow_reuse_address = True
@@ -95,6 +51,48 @@ class ModelServer:
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def command(self, text: str, ns: int = 0) -> str:
+        """The answer to one line of an engine (engines/SocketI2C.cs)."""
+        cmd, _, rest = text.partition(" ")
+        answer = "OK"
+        with self.lock:
+            if ns:
+                self.model.now = max(self.model.now, self.start_s + ns / 1e9)
+            self.addressed |= cmd in ("S", "A", "R", "W")
+            if cmd in ("R", "W") and self.model.signals:
+                self.model.follow()
+            if cmd not in ("R", "A") and self.pending is not None:   # no stop condition from Renode 1.15.3: a write ends at the next command
+                if len(self.pending) > 1:
+                    self.log("W %02X " % self.address + " ".join(f"{b:02X}" for b in self.pending))
+                self.pending = None
+            if cmd == "W":
+                self.pending = bytes(int(h, 16) for h in rest.split())
+                self.model.i2c_write(self.pending)
+            elif cmd == "R":
+                data = self.model.i2c_read(int(rest))
+                answer = " ".join(f"{b:02X}" for b in data)
+                reg = f"{self.pending[0]:02X} " if self.pending is not None and len(self.pending) == 1 else ""
+                self.log(f"R {self.address:02X} {reg}> {answer}")
+                self.pending = None
+            elif cmd in ("S", "A") and self.fast(rest):   # "S <Hz>": addressed faster than its data sheet allows
+                answer = "NACK"
+                self.log(f"N {self.address:02X} (clocked at {self.too_fast} Hz)")
+            elif cmd == "A":   # a read is addressed: the model may NACK it (QEMU bridge)
+                if self.model.i2c_read_nack():
+                    answer = "NACK"
+                    self.log(f"N {self.address:02X} (read refused)")
+            elif cmd == "S":   # a write is addressed: nothing may answer (a closed mux channel)
+                if self.model.i2c_write_nack():
+                    answer = "NACK"
+                    self.log(f"N {self.address:02X} (write refused)")
+            elif cmd == "F":
+                self.model.i2c_stop()
+            elif cmd == "RESET":
+                self.pending = None   # the chip restarted: the part has its own power and goes on
+            else:
+                answer = "ERR unknown command"
+            return answer + lines_suffix([self])
 
     def fast(self, hz: str) -> bool:
         """A transfer at this clock rate (empty or 0: not known) reaches a part that does not take it. The engines compute the rate from the
@@ -117,8 +115,81 @@ class ModelServer:
             self.model.set_input(name, value)
 
     def close(self):
+        if self.wires:
+            self.wires.close()
         self.server.shutdown()
         self.server.server_close()
+
+
+class I2cWires:
+    """An I2C bus on two pins that the firmware drives by hand (`bus: i2c` with `pins: {sda, scl}`). The engine follows the edges (QEMU patch 0035
+    i2cw_update, PinParts.cs I2cEdge) and asks here, each line with " @<virtual ns>":
+      "WIRES"        -> "<sda> <scl>"   the engine's pin numbers (QEMU)
+      "W <hex> <s>"  -> "1" | "0"       a byte from the firmware, s = 1: the first after START (address and direction); 1: acknowledged
+      "R"            -> "<hex>"         the byte that a part sends next
+      "P"            -> "OK"            STOP
+      "RESET"        -> "OK"            the chip restarted
+    The parts are the bus's ModelServers, addressed by the same lines as an I2C unit's (SocketI2C.cs)."""
+
+    def __init__(self, pins: dict):
+        self.pins, self.wiring = pins, ""   # wiring: set by the engine
+        self.parts, self.nobody = {}, []    # address -> ModelServer; addresses that nobody has
+        self.part, self.data, self.closed = None, [], False
+        outer = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def setup(self):
+                self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                super().setup()
+
+            def handle(self):
+                outer.part, outer.data = None, []
+                for raw in self.rfile:
+                    text, _, ns = raw.decode().strip().partition(" @")
+                    self.wfile.write((outer.command(text, int(ns or 0)) + "\n").encode())
+                    self.wfile.flush()
+
+        socketserver.ThreadingTCPServer.allow_reuse_address = True
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @property
+    def name(self) -> str:
+        return f"{self.pins['sda']}/{self.pins['scl']}"
+
+    def command(self, text: str, ns: int = 0) -> str:
+        cmd, *rest = text.split()
+        if cmd == "WIRES":
+            return self.wiring
+        if cmd == "R":
+            return self.part.command("R 1", ns)[:2] if self.part else "FF"
+        if cmd == "W" and rest[1] == "0":
+            if self.part:
+                self.data.append(rest[0])
+            return "1" if self.part else "0"
+        if self.part and self.data:       # START again, STOP: the write before it is whole
+            self.part.command("W " + " ".join(self.data), ns)
+        self.data = []
+        if cmd != "W":
+            if self.part:
+                self.part.command("F" if cmd == "P" else "RESET", ns)
+            self.part = None
+            return "OK"
+        byte = int(rest[0], 16)
+        self.part = self.parts.get(byte >> 1)
+        if not self.part and 0x08 <= byte >> 1 <= 0x77 and byte >> 1 not in self.nobody:
+            self.nobody.append(byte >> 1)
+        if self.part and self.part.command("A" if byte & 1 else "S", ns).startswith("NACK"):
+            self.part = None
+        return "1" if self.part else "0"
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            self.server.shutdown()
+            self.server.server_close()
 
 
 class SpiPart:

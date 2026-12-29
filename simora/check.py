@@ -16,7 +16,7 @@ from referencing import Registry, Resource
 from . import data
 from .faults import can_fail, can_hold
 from .model import input_value
-from .numicro import on_i2c
+from .numicro import hand_bus, on_i2c
 from .signals import Signal
 from .stm32gen import family_of
 
@@ -478,7 +478,7 @@ def _esp_emu(board: dict, services: dict) -> list:
     for bus, lines in board.get("buses", {}).items():
         out += [f"board.buses.{bus}.{k}: {pin!r} is not a pin of an esp-emu board ({example('esp-emu')})"
                 for k, pin in lines.items() if parse(pin, "esp-emu") not in GPIOS[board["machine"]]]
-    used = {p["bus"] for p in board.get("parts", []) if p["bus"] not in ("pin", "spi")}
+    used = {p["bus"] for p in board.get("parts", []) if p["bus"] not in ("pin", "i2c", "spi")}
     return out + [f"board.buses: {b} has parts but no pads (e.g. {b}: "
                   + ("{sda: GPIO6, scl: GPIO7})" if b.startswith("i2c") else "{sck: GPIO21, mosi: GPIO19, miso: GPIO20})")
                   for b in sorted(used - set(board.get("buses", {}))) if b in ("i2c0", "spi2", "spi3")]
@@ -511,20 +511,23 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         if "address" in part or "cs" in part:
             out.append(f"{where}: a pin part has neither address nor cs")
         return out
-    by_hand = part["bus"] == "spi"
+    by_hand, lines = part["bus"] in ("i2c", "spi"), {"i2c": ("sda", "scl"), "spi": ("sck", "mosi", "miso")}.get(part["bus"], ())
     out = [f"{where}.{k}: a part on {part['bus']} uses that unit's own pins, which the firmware sets up"
-           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith(("spi", "qspi", "usci")) else "")
+           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith(("spi", "qspi", "usci")) else
+              "; I2C on pins that the firmware drives by hand: bus: i2c" if k == "pins" and on_i2c(part) else "")
            for k in ("pin", "pins") if k in part and not (by_hand and k == "pins")]
     if by_hand:
         pins = part.get("pins") or {}
-        if "sck" not in pins:
+        if part["bus"] == "i2c" and set(pins) != set(lines):
+            out.append(f"{where}: bus: i2c is I2C on pins that the firmware drives by hand; it needs pins: {{sda: .., scl: ..}}. For the chip's own I2C unit give its number (i2c0, i2c1)")
+        elif part["bus"] == "spi" and not {"sck"} <= set(pins) <= set(lines):
             out.append(f"{where}: bus: spi is SPI on pins that the firmware drives by hand; it needs pins: {{sck: .., mosi: .., miso: ..}} (leave out what is not "
                        "wired). For the chip's own SPI unit give its number (spi1, spi2)")
         used = [*pins.values(), part.get("cs"), part.get("dc")]
         out += [f"{where}.pins.{k}: {x!r} is not a pin of a {engine} board ({example(engine)})" for k, x in pins.items() if parse(x, engine) is None]
         out += [f"{where}: {x} is given twice" for x in sorted({x for x in used if x and used.count(x) > 1})]
         if engine == "esp-emu":
-            out.append(f"{where}: SPI on pins that the firmware drives by hand is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)")
+            out.append(f"{where}: {part['bus'].upper()} on pins that the firmware drives by hand is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)")
     model_buses = list(spec.get("bus", {}))
     kind = ("i2c" if on_i2c(part) or part["bus"].startswith("usci") and "cs" not in part and "spi" not in model_buses
             else "spi" if part["bus"].startswith(("lpspi", "qspi", "usci")) else part["bus"][:3])
@@ -623,9 +626,9 @@ def _muxes(parts: list) -> list:
             if mux is None or mux.get("model") != "tca9548a":
                 out.append(f"board.parts[{i}].mux.part: {m['part']!r} is not a tca9548a part")
                 continue
-            if mux.get("bus") != p.get("bus"):
+            if hand_bus(mux) != hand_bus(p):
                 out.append(f"board.parts[{i}].mux: {m['part']} is on {mux.get('bus')}, this part on {p.get('bus')}")
-        key = (p.get("bus"), p["address"])
+        key = (hand_bus(p), p["address"])
         where = (m["part"], m["channel"]) if m else None
         for j, other in seen.get(key, []):
             if where is None or other is None or where == other:

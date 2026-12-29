@@ -1,0 +1,20 @@
+# Twin that must FAIL at step 2: SDA and SCL of the parts are swapped.
+board:
+  name: nrf52840-dk-i2c-hand
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: oled, model: ssd1306, bus: i2c, pins: {sda: P0.04, scl: P0.03}, address: 0x3C}
+    - {name: imu, model: mpu6050, bus: i2c, pins: {sda: P0.04, scl: P0.03}, address: 0x68, set: {ax_mg: 500}}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'drawn', within: 5s}
+  - expect: {uart: 'who 68', within: 1s, new: false}         # XantoI2C
+  - expect: {uart: 'awake', within: 1s, new: false}
+  - expect: {display: {device: oled, powered: true, lit: {min: 128, max: 128}, region: [0, 0, 128, 1]}}   # U8g2: the frame's top edge
+  - expect: {display: {device: oled, lit: {min: 240, max: 240}, region: [10, 20, 30, 8]}}                 # the box
+  - expect: {uart: 'x 500 z 1000 mg', within: 1s, new: false}   # 14 bytes with the firmware's acknowledge
+  - set: {imu: {ax_mg: -1500, az_mg: -250}}
+  - expect: {uart: 'x -1500 z -250 mg', within: 1s}

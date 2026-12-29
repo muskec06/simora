@@ -1,0 +1,153 @@
+Simora: I2C on pins that the firmware drives by hand (GPL-2.0-or-later).
+
+The GPIO model follows SDA and SCL on the pins that the runner names (chardev simora-i2cw<n>, simora/bridge.py I2cWires), hands over each whole byte,
+acknowledges for the part and shifts its bytes out. What "software I2C" libraries do was not heard.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -841,6 +841,116 @@
+     }
+ }
+ 
++/*
++ * Simora: I2C on two pins that the firmware drives by hand. The runner names them over the chardev simora-i2cw<n> ("WIRES"), hears each whole
++ * byte ("W") and is asked for each byte that a part sends ("R"); simora/bridge.py, I2cWires. A part changes SDA at the falling edge of SCL.
++ */
++static struct {
++    CharBackend fe;
++    bool on, active, first, sends, acked;
++    int sda, scl, sda_was, scl_was, bits, answer, want;   /* want: what the part leaves SDA at */
++    unsigned in;
++} tz_i2cw[NWIRES];
++
++static void i2cw_talk(int k, const char *text, char *got, int size)
++{
++    char line[64];
++    int len = 0;
++    int n = snprintf(line, sizeof(line), "%s @%" PRId64 "\n", text, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    qemu_chr_fe_write_all(&tz_i2cw[k].fe, (const uint8_t *)line, n);
++    while (len < size - 1 && qemu_chr_fe_read_all(&tz_i2cw[k].fe, (uint8_t *)got + len, 1) == 1 && got[len] != '\n') {
++        len++;
++    }
++    got[len] = 0;
++}
++
++static void i2cw_update(Esp32GpioState *s, int k)
++{
++    __typeof__(tz_i2cw[0]) *w = &tz_i2cw[k];
++    char got[16], line[16];
++    /* the firmware's own level: a released line is high */
++    int sda = !((s->enable >> w->sda) & 1) || ((s->out >> w->sda) & 1);
++    int scl = !((s->enable >> w->scl) & 1) || ((s->out >> w->scl) & 1);
++    int sda_was = w->sda_was, scl_was = w->scl_was;
++    w->sda_was = sda;
++    w->scl_was = scl;
++    if (scl && scl_was && sda != sda_was) {           /* START, STOP */
++        w->active = w->first = !sda;
++        w->bits = w->in = 0;
++        w->sends = false;
++        w->want = 1;
++        if (sda) {
++            i2cw_talk(k, "P", got, sizeof(got));
++        }
++    } else if (!w->active || scl == scl_was) {
++        return;
++    } else if (scl) {
++        w->bits++;
++        if (w->bits <= 8 ? !w->sends : w->sends) {    /* a bit of the firmware, or its acknowledge */
++            w->in = w->in << 1 | sda;
++        }
++    } else if (w->bits == 8) {
++        if (w->sends) {
++            w->in = 0;
++            w->want = 1;                              /* the firmware acknowledges */
++        } else {
++            snprintf(line, sizeof(line), "W %02X %d", w->in & 0xff, w->first);
++            i2cw_talk(k, line, got, sizeof(got));
++            w->acked = got[0] == '1';
++            w->want = !w->acked;
++        }
++    } else {
++        if (w->bits == 9) {
++            bool more = w->sends ? w->in == 0 : w->acked && w->first && (w->in & 1);
++            w->active = w->sends ? more : w->acked;   /* nobody there, or the last byte: wait for START or STOP */
++            w->sends = more;
++            w->first = false;
++            w->bits = w->in = 0;
++            if (more) {
++                i2cw_talk(k, "R", got, sizeof(got));
++                w->answer = strtol(got, NULL, 16);
++            }
++        }
++        w->want = !w->sends || ((w->answer >> (7 - w->bits)) & 1);
++    }
++}
++
++static void i2cw_connect(Esp32GpioState *s)
++{
++    for (int k = 0; k < NWIRES; k++) {
++        __typeof__(tz_i2cw[0]) *w = &tz_i2cw[k];
++        g_autofree char *id = g_strdup_printf("simora-i2cw%d", k);
++        Chardev *chr = qemu_chr_find(id);
++        char got[32];
++        if (!chr) {
++            return;
++        }
++        qemu_chr_fe_init(&w->fe, chr, &error_fatal);
++        i2cw_talk(k, "WIRES", got, sizeof(got));
++        if (sscanf(got, "%d %d", &w->sda, &w->scl) != 2 || w->sda < 0 || w->sda >= NPINS || w->scl < 0 || w->scl >= NPINS) {
++            error_report("simora-i2cw%d: no pins", k);
++            continue;
++        }
++        w->on = true;
++        w->sda_was = w->scl_was = w->want = 1;
++        s->ext |= 1ULL << w->sda | 1ULL << w->scl;    /* the pull-ups of the bus */
++    }
++}
++
++/* The chip restarted: both lines are released, the parts go on. */
++static void i2cw_reset(Esp32GpioState *s)
++{
++    for (int k = 0; k < NWIRES; k++) {
++        if (tz_i2cw[k].on) {
++            char got[16];
++            i2cw_talk(k, "RESET", got, sizeof(got));
++            tz_i2cw[k].active = tz_i2cw[k].sends = false;
++            tz_i2cw[k].sda_was = tz_i2cw[k].scl_was = tz_i2cw[k].want = 1;
++            s->ext |= 1ULL << tz_i2cw[k].sda;
++        }
++    }
++}
++
+ /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
+ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
+ {
+@@ -882,6 +992,12 @@
+     if (out != old_out || enable != old_en) {
+         kp_update(s, false);
+         amux_update(s);
++        for (int k = 0; k < NWIRES && tz_i2cw[k].on; k++) {    /* I2C by hand */
++            i2cw_update(s, k);
++            if (((s->ext >> tz_i2cw[k].sda) & 1) != tz_i2cw[k].want) {
++                set_state(s, s->out, s->enable, s->ext ^ (1ULL << tz_i2cw[k].sda));
++            }
++        }
+         for (int k = 0; k < NWIRES && tz_wires[k].on; k++) {   /* SPI by hand: MISO changes at the edge itself */
+             wires_update(s, k);
+             int miso = tz_wires[k].miso, lv = tz_wires[k].want;
+@@ -1433,6 +1549,7 @@
+     qemu_chr_fe_set_handlers(&s->chr, tz_can_read, tz_read, NULL, NULL, s, NULL, true);
+     s->sched_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sched_fire, s);
+     wires_connect(s);
++    i2cw_connect(s);
+ }
+ 
+ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+@@ -1440,6 +1557,7 @@
+     Esp32GpioState *s = ESP32_GPIO(obj);
+     s->out = s->enable = s->status = 0;
+     wires_reset();
++    i2cw_reset(s);
+     memset(s->pin, 0, sizeof(s->pin));
+     for (int i = 0; i < NPINS; i++) {
+         s->func_out[i] = 0x100;   /* reset: simple GPIO output (signal 256) */

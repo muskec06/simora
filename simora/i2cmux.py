@@ -7,6 +7,7 @@ acknowledges (the bridge's "A" and "S" answer NACK). Two connected at the same a
 the wire: writes reach both, a read is the AND of their bytes (open-drain SDA). A part keeps its own model
 (inputs, lines, displays) and gets a ChildPart in the runner's parts, with its own bus trace.
 """
+from .numicro import hand_bus
 
 
 class Router:
@@ -79,7 +80,7 @@ def serve(parts: list, models: dict, clock, server_cls) -> dict:
     """parts: the board's I2C parts that name a mux; returns name -> ChildPart (one server per bus address)."""
     groups = {}
     for p in parts:
-        groups.setdefault((p["bus"], p["address"]), []).append(p)
+        groups.setdefault((hand_bus(p), p["address"]), []).append(p)
     out = {}
     for (bus, address), ps in groups.items():
         router = Router(address, [(p["name"], models[p["name"]], models[p["mux"]["part"]], p["mux"]["channel"])

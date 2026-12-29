@@ -29,7 +29,7 @@ from pathlib import Path
 
 from ..bridge import wire_edges
 from ..services import GUEST_IP
-from .renode import EngineError, by_bus, find
+from .renode import EngineError, by_bus, find, hand_wired
 
 FWD = Path(__file__).resolve().parents[1] / "fwd.py"
 
@@ -227,9 +227,12 @@ class Qemu:
         for bus, srv in [(b, s) for b, s in (spi or {}).items() if not s.wires]:   # SPI host spi2/spi3; chip selects follow the GPIO model
             pins = "-".join(str(parse(cs, "qemu")) for cs in list(srv.by_cs) + list(srv.by_dc))   # D/C pins too
             args += ["-chardev", f"socket,id=simora-{bus}-{pins},host=127.0.0.1,port={srv.port},nodelay=on"]
+        for i, w in enumerate(hand_wired(parts)):   # I2C that the firmware drives by hand (patch 0035)
+            w.wiring = f"{parse(w.pins['sda'], 'qemu')} {parse(w.pins['scl'], 'qemu')}"
+            args += ["-chardev", f"socket,id=simora-i2cw{i},host=127.0.0.1,port={w.port},nodelay=on"]
         seen = set()
         for p in board.get("parts", []):
-            if not p["bus"].startswith("i2c") or (p["bus"], p["address"]) in seen:   # parts behind a TCA9548A
+            if not p["bus"].startswith("i2c") or p["bus"] == "i2c" or (p["bus"], p["address"]) in seen:   # parts behind a TCA9548A
                 continue                                                           # share their address's bridge
             seen.add((p["bus"], p["address"]))
             bus = p["bus"].replace("i2c", "")

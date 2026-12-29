@@ -43,6 +43,7 @@ board:
 | Part | How it is written |
 | --- | --- |
 | on I2C | `{name: air, model: bme280, bus: i2c0, address: 0x76}` |
+| on I2C pins that the firmware drives by hand ("software I2C") | `{name: air, model: bme280, bus: i2c, address: 0x76, pins: {sda: GPIO6, scl: GPIO7}}` |
 | on SPI | `{name: mem, model: w25q32, bus: spi2, cs: GPIO10}`; a display also `dc: GPIO3` |
 | on SPI pins that the firmware drives by hand ("software SPI") | `{name: oven, model: max31855, bus: spi, cs: GPIO4, pins: {sck: GPIO5, miso: GPIO3}, set: {thermocouple_c: 180}}` |
 | on one pin | `{name: room, model: dht22, bus: pin, pin: GPIO4}` |
