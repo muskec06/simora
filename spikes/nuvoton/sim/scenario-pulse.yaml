@@ -1,0 +1,10 @@
+# measure.c: a remote control's pulse, 7.5 % and 10 % of 20 ms, captured at both edges.
+board: {name: pulse, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/measure/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    drive: {PB5: {hz: 60}, PB14: {hz: 50, duty: 0.075}, PB3: {hz: 1000, duty: 0.3}}
+  - expect: {uart: 'pulse 1(499|500|501) us', within: 1200ms}
+  - drive: {PB14: {hz: 50, duty: 0.1}}
+  - expect: {uart: 'pulse (1999|2000|2001) us', within: 1200ms}

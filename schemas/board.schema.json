@@ -158,6 +158,11 @@
       "minimum": 1,
       "description": "STM32: the clock of the UARTs, from which the baud rate is computed (default: systick_hz)"
     },
+    "pin_wires": {
+      "type": "array",
+      "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string", "pattern": "^P[A-H][0-9]{1,2}$"}},
+      "description": "Nuvoton M031/M032: wires between two pins of the chip: the level of the first goes to the second"
+    },
     "uart_wires": {
       "type": "array",
       "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 7}},

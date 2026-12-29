@@ -1,0 +1,10 @@
+# measure.c: the duty of a 1 kHz PWM, captured by the PWM unit with the counter reloaded at each edge.
+board: {name: fan, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/measure/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    drive: {PB5: {hz: 60}, PB14: {hz: 50, duty: 0.075}, PB3: {hz: 1000, duty: 0.3}}
+  - expect: {uart: 'fan 30 %', within: 1200ms}
+  - drive: {PB3: {hz: 1000, duty: 0.8}}
+  - expect: {uart: 'fan 80 %', within: 1200ms}

@@ -111,13 +111,23 @@ def test_line_wires_and_transceiver_are_for_the_m031(tmp_path):
         return " ".join(check(tmp_path / "s.yaml")[2])
     assert "only on" not in (ok := problems("numicro:M031SE3AE", ", uart_wires: [[1, 2]]", ", de: PA0")) and "uart_wires" not in ok
     assert "has no uart7" in problems("numicro:M031SE3AE", ", uart_wires: [[1, 7]]")
-    other = problems("stm32:STM32F411CE", ", uart_wires: [[1, 2]]", ", de: PA0", "usart1")
-    assert all(f"{what}: only on Nuvoton" in other for what in ("services.modbus.de", "board.uart_wires", "send line"))
+    other = problems("stm32:STM32F411CE", ", uart_wires: [[1, 2]], pin_wires: [[PA0, PA1]]", ", de: PA0", "usart1")
+    assert all(f"{what}: only on Nuvoton" in other for what in ("services.modbus.de", "board.uart_wires", "board.pin_wires", "send line"))
 
 
 def test_a_line_step_reads_well():
     from simora.runtext import _describe
+    assert _describe({"drive": {"PA0": {"hz": 440, "duty": 0.3, "pulses": 5}, "PA1": 1}}) == "drive PA0=440 Hz, 30% high, 5 pulses, PA1=1"
     assert _describe({"send": {"line": {"uart": 1, "bytes": [1, 0xC0], "baud": 57600}}}) == "on UART1 at 57600 baud: 01 c0"
+
+
+def test_a_wave_needs_renode(tmp_path):
+    (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
+    def problems(board, pin):
+        (tmp_path / "s.yaml").write_text(f"board: {{name: b, {board}}}\nfirmware: fw.elf\nsteps:\n  - drive: {{{pin}: {{hz: 50, duty: 0.1}}}}\n")
+        return " ".join(check(tmp_path / "s.yaml")[2])
+    assert "square wave" not in problems("engine: renode, platform: 'numicro:M031SE3AE', uart: uart0", "PB5")
+    assert "square wave needs a Renode board" in problems("engine: qemu, machine: esp32", "GPIO4")
 
 
 def test_names_as_users_write_them():

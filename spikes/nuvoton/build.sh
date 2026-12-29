@@ -3,7 +3,7 @@
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
 # or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
-# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets.
+# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, or measure, measure-lirc, measure-no-source, measure-no-pin, measure-one-edge, measure-no-input: measure.c, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets; capture, capture-bpwm: PWM_Capture and BPWM_Capture with that level.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -38,6 +38,16 @@ case "$1" in
   bus-2mhz) main=(-DI2C_HZ=2000000 bus.c) ;;
   bus-stuck) main=(-DNO_RECOVERY bus.c) ;;
   analog) main=(analog.c) ;;
+  measure) main=(measure.c); small=1 ;;
+  measure-lirc) main=(-DLIRC measure.c); small=1 ;;
+  measure-no-source) main=(-DLIRC -DNO_SOURCE measure.c); small=1 ;;
+  measure-no-pin) main=(-DNO_TM0 measure.c); small=1 ;;
+  measure-one-edge) main=(-DONE_EDGE measure.c); small=1 ;;
+  measure-no-input) main=(-DNO_CAPINEN measure.c); small=1 ;;
+  capture) mkdir -p out/capture; sed 's/^ *PWM_EnableOutput(PWM0, PWM_CH_0_MASK);/PWM_SET_OUTPUT_LEVEL(PWM0, PWM_CH_0_MASK, PWM_OUTPUT_NOTHING, PWM_OUTPUT_NOTHING, PWM_OUTPUT_LOW, PWM_OUTPUT_HIGH);\n&/' \
+          "$bsp/SampleCode/StdDriver/PWM_Capture/main.c" > out/capture/main.c; main=(out/capture/main.c) ;;
+  capture-bpwm) mkdir -p out/capture-bpwm; sed 's/^ *BPWM_EnableOutput(BPWM1, BPWM_CH_0_MASK);/BPWM_SET_OUTPUT_LEVEL(BPWM1, BPWM_CH_0_MASK, BPWM_OUTPUT_NOTHING, BPWM_OUTPUT_NOTHING, BPWM_OUTPUT_LOW, BPWM_OUTPUT_HIGH);\n&/' \
+          "$bsp/SampleCode/StdDriver/BPWM_Capture/main.c" > out/capture-bpwm/main.c; main=(out/capture-bpwm/main.c) ;;
   multidrop) main=(multidrop.c); small=1 ;;
   multidrop-no-wake) main=(-DNO_WAKE multidrop.c); small=1 ;;
   modbus) main=(modbus.c); small=1 ;;
@@ -69,6 +79,6 @@ if [ -n "$own" ]; then script=$own/$1.ld startup=$own/startup_M031Series.S; fi  
 if [ -n "$small" ]; then   # the memory of the smallest part, M031FB0AE: 16 KB and 2 KB
   sed -E 's/(FLASH.*LENGTH = )[^ ]+/\10x4000/; s/(RAM.*LENGTH = )[^ ]+/\10x800/' "$script" > "out/$1/memory.ld"; script=out/$1/memory.ld
 fi
-"$gcc" -mcpu=cortex-m0 -mthumb -Os -g -ffunction-sections -fdata-sections -I"$device/Include" -I"$bsp/Library/StdDriver/inc" -I"$packages/framework-cmsis/CMSIS/Core/Include" \
+"$gcc" -Werror=implicit-function-declaration -mcpu=cortex-m0 -mthumb -Os -g -ffunction-sections -fdata-sections -I"$device/Include" -I"$bsp/Library/StdDriver/inc" -I"$packages/framework-cmsis/CMSIS/Core/Include" \
   -Wl,--gc-sections -Wl,--no-warnings --specs=nano.specs --specs=nosys.specs -T"$script" "$device/Source/system_M031Series.c" \
   "$startup" "$device/Source/GCC/_syscalls.c" "$bsp"/Library/StdDriver/src/*.c "${main[@]}" -o "out/$1/firmware.elf"

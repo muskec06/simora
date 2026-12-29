@@ -1139,3 +1139,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The CPU's instructions of the running block are not in the machine's time yet: a unit that measures where in a byte a pin moved calls `cpu.SyncTime()` first (`sys.Sync`).
 - After auto-baud UART_BAUD holds the measured clocks, and the divider adds 2: Nuvoton's sample prints 57485 for 57600. The manual says "loaded to BRD" and nothing of the 2; looked for and not found elsewhere either (docs/limits.md has the numbers and how a board settles it).
 - newlib keeps a line until its end: what UART_RS485 prints without a new line shows only with the next address.
+
+## Capture on the M031 (2026-12-29, 34/05)
+- Our build with Nuvoton's package linked a function that the package does not have (CLK_SysTickLongDelay) to address 0 without a word: `--no-warnings` hides it. build.sh now has -Werror=implicit-function-declaration.
+- PWM_Capture and BPWM_Capture as they come make no wave to measure: the package's PWM_ConfigOutputChannel again (see 33). With the level given they read 19200 and 64000 as their text says.
+- The addresses from 0xDFFE0000 on are the nRF52840's SPI units: something new for all Renode boards goes below 0xDFF30000 (Waves.cs is at 0xDFEF0000).
+- The first level that a scenario gives a pin is an edge like any other: UART_Wakeup's nCTS did not see the second one because the first had been left out.

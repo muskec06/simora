@@ -1,0 +1,13 @@
+# 100 Hz, 30 % high: 50 rises in half a second (one more or less), 3000 us; then 5 pulses and rest. Build first: pio run -e nrf52840_dk
+board: {name: wave-nrf52840-dk, engine: renode, platform: platforms/cpus/nrf52840.repl, uart: uart0}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 20s
+steps:
+  - at: 0
+    drive: {P0.26: {hz: 100, duty: 0.3}}
+  - expect: {uart: 'rises (49|50|51) width (299\d|300\d|301\d)\b', within: 1500ms}
+  - at: 1700ms
+    drive: {P0.26: 0}
+  - expect: {uart: 'rises 0 ', within: 1500ms}
+  - drive: {P0.26: {hz: 100, pulses: 5}}
+  - expect: {uart: 'rises 5 width (499\d|500\d|501\d)\b', within: 1100ms}

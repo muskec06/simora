@@ -1,0 +1,8 @@
+# FAILS, and not by our wish: the sample as it comes makes no wave, see scenario-pwm-wave-fail.yaml.
+board: {name: bpwm-capture, engine: renode, platform: "numicro:M032SG6AE", uart: uart0, pin_wires: [[PB11, PA0]]}
+firmware: ../out/BPWM_Capture/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'Capture Test Pass', within: 500ms}

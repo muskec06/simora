@@ -127,6 +127,8 @@ class BoardSetup:
         if self.uart_path.exists():
             self.uart_path.unlink()
         extra = {"watch": self.watch, "spi": self.spi_buses}
+        if waves := sorted({pin for st in self.sc.get("steps") or [] for pin, v in st.get("drive", {}).items() if isinstance(v, dict)}):
+            extra["waves"] = waves
         serials = {}   # device UART number -> a link with .port (QEMU connects) / .connect (Renode serves)
         if "modbus" in self.services:
             serials[self.services["modbus"].uart] = self.services["modbus"]

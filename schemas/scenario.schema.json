@@ -924,12 +924,21 @@
           "type": "object",
           "minProperties": 1,
           "additionalProperties": {
-            "enum": [
-              0,
-              1
+            "oneOf": [
+              {"enum": [0, 1]},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["hz"],
+                "properties": {
+                  "hz": {"type": "number", "minimum": 0.01, "maximum": 5000000},
+                  "duty": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "high part of the period, default 0.5"},
+                  "pulses": {"type": "integer", "minimum": 1, "description": "so many pulses, then low (default: without end)"}
+                }
+              }
             ]
           },
-          "description": "set input pin levels, e.g. {PA0: 0} (STM32 on Renode) or {GPIO0: 0} (ESP32 on QEMU)"
+          "description": "set input pin levels, e.g. {PA0: 0} (STM32 on Renode) or {GPIO0: 0} (ESP32 on QEMU); on Renode boards also a square wave, {PA0: {hz: 440, duty: 0.3}}"
         },
         "analog": {
           "type": "object",

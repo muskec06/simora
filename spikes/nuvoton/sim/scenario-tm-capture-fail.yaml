@@ -1,0 +1,6 @@
+# Must FAIL: the wire to the capture pin is missing.
+board: {name: tm-capture, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PB5, PB4]]}
+firmware: ../out/TIMER_CaptureCounter/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'Diff: 500\.', within: 3s}

@@ -71,7 +71,9 @@ def _describe(st: dict) -> str:
     if "analog" in st:
         return "analog " + ", ".join(f"{p}={label(v)}{'' if isinstance(v, dict) else ' V'}" for p, v in st["analog"].items())
     if "drive" in st:
-        return "drive " + ", ".join(f"{p}={v}" for p, v in st["drive"].items())
+        def wave(v):
+            return f"{v['hz']:g} Hz" + (f", {v['duty']:.0%} high" if "duty" in v else "") + (f", {v['pulses']} pulses" if "pulses" in v else "")
+        return "drive " + ", ".join(f"{p}={wave(v) if isinstance(v, dict) else v}" for p, v in st["drive"].items())
     if "link" in st:
         return f"link {st['link']}"
     if st.get("hibernate"):

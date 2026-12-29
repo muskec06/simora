@@ -1,0 +1,6 @@
+# Nuvoton's TIMER_CaptureCounter: TIMER1 counts TIMER0's 500 Hz and TIMER3's 1 Hz captures the count: 500 between two.
+board: {name: tm-capture, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PB5, PB4], [PB2, PB14]]}
+firmware: ../out/TIMER_CaptureCounter/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'Diff: 500\.', within: 3s}

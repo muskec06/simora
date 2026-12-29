@@ -17,7 +17,7 @@ It never writes over a file.
 | Only an ELF file | nothing else | `simora init app.elf --board STM32F411CE`; Nuvoton: `--board NuMaker-M032SE`, or the part number |
 
 - **Chip.** A chip that Simora lacks is refused with the nearest that it has. `--board <that one>` tries the firmware on it: pins, memory and units can differ.
-- **Nuvoton.** Every M031 and M032 by its part number (`M032SE3AE`); it says flash, RAM, units and pins: a unit that the part lacks loses what is written, and a failure names it. UART (with RS-485, flow control, auto-baud and one wire), GPIO, timers, the watchdog, I2C, SPI, ADC, PWM, flash (FMC), CRC, divider and power-down are modelled, the other units not yet (docs/limits.md).
+- **Nuvoton.** Every M031 and M032 by its part number (`M032SE3AE`); it says flash, RAM, units and pins: a unit that the part lacks loses what is written, and a failure names it. UART (with RS-485, flow control, auto-baud and one wire), GPIO, timers (with capture and event counting), the watchdog, I2C, SPI, ADC, PWM, flash (FMC), CRC, divider and power-down are modelled, the other units not yet (docs/limits.md).
 - **Console.** On STM32, nRF52840, M031 and i.MX RT every UART is listened to, and the one with the first line goes into the file. A console over USB, RTT or semihosting is not heard. For a firmware without any console, write a
   scenario that expects a pin: `- expect: {pin: {name: PC13, level: 1}, within: 1s}`.
 - **First line.** The ROM's, the bootloader's and the system's own lines are passed over, and the time stamp of ESP-IDF's and Zephyr's logs is left out of the expected text.

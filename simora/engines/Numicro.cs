@@ -6,8 +6,8 @@
 // Strict, as the chip: a write to a protected register while SYS_REGLCTL is locked is ignored; a unit whose clock is off (APBCLK) reads 0
 // and ignores writes; a UART reaches the outside only through pins whose function (GPx_MFP) is its TXD or RXD. What is missing is said
 // once, as "chip setup: <unit> lacks <what>" (renode.py setup_faults). `Strict false` (lenient board): clock and pins are not asked.
-// Oscillators and the PLL are stable at once. Not modelled: brown-out, NMI, HIRC trim, clock fail detection, timer capture,
-// event counting, IrDA and LIN, waking by an I2C address. Those that are asked for say so in the log.
+// Oscillators and the PLL are stable at once. Not modelled: brown-out, NMI, HIRC trim, clock fail detection,
+// IrDA and LIN, waking by an I2C address. Those that are asked for say so in the log.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -80,6 +80,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool Down { get { return down; } }
         public bool Waiting { get { return waiting; } }       // the CPU is in WFI
         public GPIO IRQ { get; private set; }                 // PWRWU_INT
+        public readonly SimoraNumicroTimer[] Timers = new SimoraNumicroTimer[4];
         public event Action<int, int> PinChanged;             // port, pin: a level from outside
         public void Outside(int port, int pin) { if(PinChanged != null) { PinChanged(port, pin); } }
         public void Holds(IPeripheral unit, Func<bool> flag) { wakeFlags.Add(Tuple.Create(unit, flag)); }     // a wake flag that has to be cleared before the next power-down
@@ -217,6 +218,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return !Strict || Where(signal) != null;
         }
 
+        public void WirePins(int fromPort, int fromPin, int toPort, int toPin) { ports[fromPort].Connections[fromPin].Connect(ports[toPort], toPin); }     // a wire between two pins (board key pin_wires)
+
         public bool Heard(string signal)            // whether anything is connected to a pin that carries it
         {
             return On(signal).Any(p => ports[p.Item1] != null && ports[p.Item1].Connections[p.Item2].IsConnected);
@@ -234,6 +237,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         public bool Carries(string signal, int port, int pin) { return On(signal).Any(p => p.Item1 == port && p.Item2 == pin); }
+
+        public bool Unset(string signal, int port, int pin)      // a pin that could carry it, but none has been told to
+        {
+            Tuple<int, int, uint>[] all;
+            return !On(signal).Any() && signals.TryGetValue(signal, out all) && all.Any(p => p.Item1 == port && p.Item2 == pin);
+        }
 
         public bool IsI2c(int port, int pin)
         {
@@ -1070,7 +1079,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private bool sending, gap, timeout, silent, talkedOver, listening, conflict, ctsHigh, ctsChanged, rtsTold, rtsWas, pausing;
     }
 
-    // TIMER0 to TIMER3: one-shot, periodic, toggle output and continuous counting from the selected clock.
+    // TIMER0 to TIMER3: one-shot, periodic, toggle output and continuous counting from the selected clock or of the events on TMx; capture and reset at the edges of
+    // TMx_EXT or of the LIRC; inter-timer trigger (TIMER0 counts, TIMER1 measures how long that took). De-bounce of the pins is not modelled.
     public class SimoraNumicroTimer : IDoubleWordPeripheral, IKnownSize
     {
         public SimoraNumicroTimer(IMachine machine, SimoraNumicroSys sys, int number)
@@ -1081,6 +1091,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             IRQ = new GPIO();
             timer = new LimitTimer(machine.ClockSource, 1, this, "simora-numicro-timer", Top, Direction.Ascending, false, WorkMode.Periodic, true, true, 1);
             timer.LimitReached += Reached;
+            lirc = new LimitTimer(machine.ClockSource, 38400, this, "simora-numicro-lirc-edge", 1, Direction.Ascending, false, WorkMode.Periodic, true, true, 1);
+            lirc.LimitReached += () => Captured(true);
+            sys.Timers[number] = this;
+            sys.PinChanged += PinEdge;
             sys.Holds(this, () => woke);
             sys.Add(2 + number, Reset);
             sys.ClocksChanged += Follow;
@@ -1095,9 +1109,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             timer.EventEnabled = true;
             timer.AutoUpdate = true;
             ctl = 5;
-            cmp = extctl = 0;
+            cmp = extctl = capdat = 0;
             timer.Divider = 6;
-            flag = woke = output = past = running = fresh = false;
+            lirc.Enabled = false;
+            capif = gated = flag = woke = output = past = running = fresh = false;
             Follow();
             IRQ.Set(false);
         }
@@ -1107,11 +1122,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(!sys.Clocked(this, 2 + number)) { return 0; }
             switch(offset)
             {
-            case 0x00: return ctl | (running ? 1u << 25 : 0);
+            case 0x00: return ctl | (running || Counts ? 1u << 25 : 0);
             case 0x04: return cmp;
             case 0x08: return (flag ? 1u : 0) | (woke ? 2u : 0);
             case 0x0C: return Count();
+            case 0x10: return capdat;
             case 0x14: return extctl;
+            case 0x18: return capif ? 1u : 0;
             default: return 0;
             }
         }
@@ -1122,13 +1139,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
             case 0x00:
-                if((value & 0x1000400) != 0) { this.Log(LogLevel.Error, "Simora: counting events on a pin (TIMER_CTL EXTCNTEN, INTRGEN) is not modelled"); }
+                if((value & 0x400) != 0 && number % 2 == 0) { value |= 0x1000000; }          // INTRGEN counts events
                 if((value & 1u << 26) != 0) { Restart(); value &= ~(1u << 30); }
                 if(((value ^ ctl) & 0xFF) != 0) { Restart(); }
                 ctl = value & ~(1u << 26 | 1u << 25);
                 timer.Divider = (value & 0xFF) + 1;
                 Aim();
-                running = timer.Enabled = (value & 1u << 30) != 0 && timer.Frequency > 1 && (value & 0x1000000) == 0;
+                running = timer.Enabled = ((value & 1u << 30) != 0 && (value & 0x1000000) == 0 || gated) && timer.Frequency > 1;
+                Lirc();
                 if((value & 1u << 30) != 0 && cmp < 2) { this.Log(LogLevel.Error, "Simora: TIMER_CMP {0} is not allowed (2 or more)", cmp); }
                 break;
             case 0x04:
@@ -1142,13 +1160,92 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 break;
             case 0x14:
                 extctl = value;
-                if((value & 8) != 0) { this.Log(LogLevel.Error, "Simora: timer capture (TIMER_EXTCTL CAPEN) is not modelled"); }
+                if((value & 1u << 16) != 0) { this.Log(LogLevel.Error, "Simora: counting USB frames (TIMER_EXTCTL ECNTSSEL) is not modelled"); }
+                Lirc();
+                break;
+            case 0x18:
+                if((value & 1) != 0) { capif = false; }
                 break;
             }
             Update();
         }
 
         private uint Mode { get { return ctl >> 27 & 3; } }
+
+        // --- events on TMx, edges on TMx_EXT ---
+
+        private bool Counts { get { return (ctl & 0x41000000) == 0x41000000; } }       // CNTEN, EXTCNTEN
+
+        private void PinEdge(int port, int pin)
+        {
+            var catches = (extctl & 8) != 0 && (ctl & 1u << 16) == 0;
+            if(!Counts && !catches) { return; }
+            var high = sys.Level(port, pin);
+            if(Counts && high == ((extctl & 1) != 0) && sys.Carries("TM" + number, port, pin)) { Event(); }
+            if(catches && sys.Carries("TM" + number + "_EXT", port, pin)) { Captured(high); }
+            foreach(var signal in new[] { Counts ? "TM" + number : "", catches ? "TM" + number + "_EXT" : "" }) { if(sys.Unset(signal, port, pin)) { sys.Lacks(this, signal); } }
+        }
+
+        private void Event()
+        {
+            sys.Sync();
+            var next = timer.Value + 1;
+            var trigger = (ctl & 0x400) != 0 && number % 2 == 0 ? sys.Timers[number + 1] : null;
+            if(next < timer.Limit) { timer.Value = next; }
+            else { timer.Value = 0; Reached(); }
+            if(trigger == null) { return; }
+            if(next == 1) { trigger.Gate(true); }
+            if(next >= cmp)                        // the other timer has measured cmp - 1 periods
+            {
+                ctl &= ~(0x400u | 0x1000000 | 1u << 30);
+                trigger.Gate(false);
+            }
+        }
+
+        private void Gate(bool open)               // INTR_TMR_TRG of TIMER0 for TIMER1, of TIMER2 for TIMER3
+        {
+            gated = open;
+            if(open)
+            {
+                Restart();
+                timer.Limit = Top;
+                running = timer.Enabled = timer.Frequency > 1;
+                fresh = false;
+                return;
+            }
+            running = timer.Enabled = false;
+            Catch();
+        }
+
+        private void Captured(bool high)
+        {
+            var edge = extctl >> 1 & 3;
+            if(edge == 0 && high && !lirc.Enabled || edge == 1 && !high) { return; }
+            sys.Sync();
+            Catch();
+            if((extctl & 0x10) != 0) { Restart(); fresh = false; }
+        }
+
+        private void Catch()                       // a capture that nobody has cleared keeps its value: the new one is dropped
+        {
+            if(!capif) { capdat = (uint)timer.Value; }
+            capif = true;
+            if((extctl & 0x20) != 0)
+            {
+                if((ctl & 1u << 18) != 0 && (ctl & 1u << 21) != 0) { sys.StartAdc(1); }        // TRGSSEL, TRGADC
+                if(sys.Waiting && (ctl & 1u << 23) != 0) { woke = true; sys.Wake(); }
+            }
+            Update();
+        }
+
+        private void Lirc()                        // INTERCAPSEL 5: edges of the 38.4 kHz oscillator, to measure it; 0 and 1 are the comparators
+        {
+            var internals = (extctl & 8) != 0 && (ctl & 1u << 16) != 0;
+            if(internals && (extctl >> 8 & 7) != 5) { this.Log(LogLevel.Error, "Simora: capture from a comparator (ACMP) is not modelled"); }
+            var on = internals && (extctl >> 8 & 7) == 5 && sys.Lirc > 0;
+            if(on && !lirc.Enabled) { lirc.Value = 0; }
+            lirc.Enabled = on;
+        }
 
         // Bringing Renode's clock up to date at every read cost TIMER_Delay(), which reads the counter in a loop, 14 s of real time for a second:
         // that is done once per time slice, and in between the count goes on with the instructions that ran (6.5 s).
@@ -1205,7 +1302,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(!past) { return; }      // the counter went round
             }
             flag = true;
-            if((ctl & 1u << 21) != 0) { sys.StartAdc(1); }
+            if((ctl & 1u << 21) != 0 && (ctl & 1u << 18) == 0) { sys.StartAdc(1); }
             if(Mode == 0)
             {
                 running = timer.Enabled = false;
@@ -1236,14 +1333,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(hz == 0) { running = timer.Enabled = false; hz = 1; }
             if(sys.Down && hz == 1 && (ctl >> 29 & 3) == 3 && (ctl & 1u << 23) != 0) { sys.Lacks(this, "a running source"); }
             if(timer.Frequency != hz) { timer.Frequency = hz; }
-            if((ctl & 1u << 30) != 0 && hz > 1 && (ctl & 0x1000000) == 0) { running = timer.Enabled = true; }
+            if(((ctl & 1u << 30) != 0 && (ctl & 0x1000000) == 0 || gated) && hz > 1) { running = timer.Enabled = true; }
             Update();
         }
 
         private void Update()
         {
             fresh = false;
-            IRQ.Set(flag && (ctl & 1u << 29) != 0 && !sys.Down);
+            IRQ.Set((flag && (ctl & 1u << 29) != 0 || capif && (extctl & 0x20) != 0) && !sys.Down);
         }
 
         private const uint Continuous = 3;
@@ -1252,14 +1349,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly SimoraNumicroSys sys;
         private readonly int number;
-        private readonly LimitTimer timer;
-        private uint ctl = 5, cmp, extctl;
+        private readonly LimitTimer timer, lirc;
+        private uint ctl = 5, cmp, extctl, capdat;
         private Antmicro.Renode.Peripherals.CPU.TranslationCPU cpu;
         private TimeInterval slice;
         private double perInstruction;
         private ulong seen, ran, last;
         private bool fresh;           // what Count() knows still holds; every write to the timer and every match ends it
-        private bool flag, woke, output, past, running;
+        private bool flag, woke, output, past, running, capif, gated;
     }
 
     // WDT: the time-out interval 2^(4 + 2 TOUTSEL) clocks sets IF; RSTDSEL's delay later the chip restarts, if RSTEN. WDT_RSTCNT 0x5AA5 starts anew.
@@ -2019,7 +2116,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // PWM0, PWM1 (three counters, a pair of channels each) and BPWM0, BPWM1 (one counter for six channels). Events and their priority as in the manual,
     // 6.12.5.12; both buffers with period, center and immediate loading; complementary pairs with dead time; mask, polarity, output enable; interrupts, ADC
     // triggers, synchronous start. A counter wakes only for points that something needs: a pin that anything listens to, an interrupt, a trigger, a buffer to
-    // load. Not modelled: brake, capture, counting timer events.
+    // load. Capture of the counter at a pin's edges, with reload. Not modelled: brake, counting timer events, capture with PDMA.
     public class SimoraNumicroPwm : IDoubleWordPeripheral, IKnownSize
     {
         public SimoraNumicroPwm(IMachine machine, SimoraNumicroSys sys, int number, bool basic = false)
@@ -2042,6 +2139,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             sys.Add(Bit, Clear);
             sys.ClocksChanged += () => { foreach(var c in counters) { Plan(c); } };
             sys.PinsChanged += () => { foreach(var c in counters) { Show(c); Plan(c); } };
+            sys.PinChanged += PinEdge;
             sys.SyncStart += source =>
             {
                 if((regs[0x110 / 4] >> 8 & 3) == source) { WriteDoubleWord(0x20, regs[0x20 / 4] | (regs[0x110 / 4] & 0x3F)); }
@@ -2079,13 +2177,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Sync();
             if(offset == 0xE8) { Flags(); regs[i] &= ~value; Update(); return; }
             if(offset == 0x120) { regs[i] &= ~value; return; }
+            if(offset == 0x254) { regs[i] &= ~value; regs[0x208 / 4] &= ~value; Update(); return; }        // CAPIF, with it the overrun in CAPSTS
+            if(offset >= 0x208 && offset < 0x23C) { return; }
             if(offset == 0x114) { if((value & 1) != 0) { sys.Together((uint)(number + (basic ? 2 : 0))); } return; }
             if(offset == 0x24)
             {
                 foreach(var c in counters.Where(c => (value >> c.First & 1) != 0)) { c.At = 0; c.Stands = 0; c.Timer.Value = 0; Plan(c); }
                 return;
             }
-            if((offset == 0x200 || offset == 0x250) && value != 0) { this.Log(LogLevel.Error, "Simora: capture ({0}) is not modelled", unit); }
+            if(offset == 0x23C && value != 0) { this.Log(LogLevel.Error, "Simora: capture with PDMA ({0}) is not modelled", unit); }
             if(offset == 0x10 && value != 0) { this.Log(LogLevel.Error, "Simora: counting timer events ({0}_CLKSRC) is not modelled", unit); }
             if((offset >= 0xC8 && offset < 0xD4 || offset == 0xDC) && value != 0 && !basic) { this.Log(LogLevel.Error, "Simora: the brake function ({0}) is not modelled", unit); }
             regs[i] = value;
@@ -2195,6 +2295,29 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(zero) { regs[0xE8 / 4] |= 1u << c.First; }
             if(period) { regs[0xE8 / 4] |= 1u << 8 + c.First; }
             Show(c);
+        }
+
+        private void PinEdge(int port, int pin)       // capture: the counter at an edge of the channel's pin
+        {
+            var on = regs[0x204 / 4] & 0x3F;
+            if(on == 0) { return; }
+            for(var n = 0; n < 6; n++)
+            {
+                if((on >> n & 1) == 0) { continue; }
+                if(sys.Unset(unit + "_CH" + n, port, pin)) { sys.Lacks(this, unit + "_CH" + n); }
+                if(!sys.Carries(unit + "_CH" + n, port, pin)) { continue; }
+                if((regs[0x200 / 4] >> n & 1) == 0) { sys.Lacks(this, "CAPINEN"); continue; }
+                sys.Sync();
+                var c = Of(n);
+                var rising = sys.Level(port, pin) != ((regs[0x204 / 4] >> 8 + n & 1) != 0);
+                var bit = 1u << n + (rising ? 0 : 8);
+                var t = c.On ? Now(c) : c.Stands;
+                regs[(rising ? 0x20C : 0x210) / 4 + 2 * n] = (uint)(!c.On ? t : c.Type == 1 ? c.Period - t : c.Type == 2 && t > c.Period ? 2 * c.Period - t : t);
+                if((regs[0x254 / 4] & bit) != 0) { regs[0x208 / 4] |= bit; }
+                regs[0x254 / 4] |= bit;
+                if(c.On && (regs[0x204 / 4] >> n + (rising ? 16 : 24) & 1) != 0) { c.At = 0; c.Timer.Value = 0; Load(c, true); Plan(c); }
+                Update();
+            }
         }
 
         private uint Trigger(int n) { return n < 4 ? regs[0xF8 / 4] >> 8 * n & 0xFF : regs[0xFC / 4] >> 8 * (n - 4) & 0xFF; }
@@ -2311,7 +2434,7 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
             return (sys.Reg(0x218) >> (basic ? 8 : 0) + number & 1) == 0 ? sys.Pll() : sys.Pclk(number);
         }
 
-        private void Update() { IRQ.Set((regs[0xE8 / 4] & regs[0xE0 / 4]) != 0); }
+        private void Update() { IRQ.Set((regs[0xE8 / 4] & regs[0xE0 / 4]) != 0 || (regs[0x254 / 4] & regs[0x250 / 4]) != 0); }
 
         private void Clear()
         {

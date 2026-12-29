@@ -301,7 +301,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
     if not str(board.get("platform", "")).startswith("numicro:"):
         problems += [f"{where}: only on Nuvoton's M031/M032" for where, used in (
-            ("services.modbus.de", mbus and "de" in mbus), ("board.uart_wires", "uart_wires" in board),
+            ("services.modbus.de", mbus and "de" in mbus), ("board.uart_wires", "uart_wires" in board), ("board.pin_wires", "pin_wires" in board),
             ("send line", any("line" in st.get("send", {}) for st in sc.get("steps") or []))) if used]
     gps = services.get("gps")
     if gps and board.get("engine") == "renode" and board.get("uart") == service_uart(board, gps["uart"]):
@@ -324,6 +324,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("services: need an ESP32 board with network: user (the device reaches them over the emulator's NAT) "
                         "or an Ethernet part (model w5500)")
     for i, st in enumerate(sc.get("steps") or []):
+        if board.get("engine") != "renode" and any(isinstance(v, dict) for v in st.get("drive", {}).values()):
+            problems.append(f"steps[{i}].drive: a square wave needs a Renode board (STM32, i.MX RT, nRF52840, Nuvoton)")
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
             + [st["expect"][k]["pin"] for k in ("pwm", "ws2812", "dac") if k in st.get("expect", {})]
         for n in names:

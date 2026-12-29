@@ -1,0 +1,10 @@
+# Nuvoton's TIMER_InterTimerTriggerMode: TIMER1 measures how long TIMER0 needs for its events. By the manual (figure 6.7-7) it runs from count 1 to 100, 99 periods; the sample reckons 100, so 10000 Hz read 10100.
+board: {name: tm-frequency, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/TIMER_InterTimerTriggerMode/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    drive: {PB5: {hz: 10000}}
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'Event frequency is 10100 Hz', within: 500ms}

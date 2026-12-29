@@ -1,0 +1,10 @@
+# measure.c: 60 Hz of a YF-S201 are 60 / 7.5 = 8 l/min (one pulse in half a second more or less is 0.3), 30 Hz are 4.
+board: {name: flow, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/measure/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    drive: {PB5: {hz: 60}, PB14: {hz: 50, duty: 0.075}, PB3: {hz: 1000, duty: 0.3}}
+  - expect: {uart: 'flow (7\.[6-9]|8\.[0-4]) l/min', within: 1200ms}
+  - drive: {PB5: {hz: 30}}
+  - expect: {uart: 'flow (3\.[7-9]|4\.[0-3]) l/min', within: 1200ms}

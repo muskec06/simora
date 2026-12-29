@@ -1,0 +1,6 @@
+# measure.c: TIMER1 captures its own count at the edges of the LIRC (INTERCAPSEL 5): 48 MHz / 38.4 kHz = 1250.
+board: {name: lirc, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/measure-lirc/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'LIRC 38400 Hz', within: 500ms}

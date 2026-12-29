@@ -1,0 +1,10 @@
+# Must FAIL at step 2: PB5 was not given to TM0; the failure says so.
+board: {name: flow, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/measure-no-pin/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    drive: {PB5: {hz: 60}, PB14: {hz: 50, duty: 0.075}, PB3: {hz: 1000, duty: 0.3}}
+  - expect: {uart: 'flow (7\.[6-9]|8\.[0-4]) l/min', within: 1200ms}
+  - drive: {PB5: {hz: 30}}
+  - expect: {uart: 'flow (3\.[7-9]|4\.[0-3]) l/min', within: 1200ms}

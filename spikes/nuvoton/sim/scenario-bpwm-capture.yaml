@@ -1,0 +1,8 @@
+# Nuvoton's BPWM_Capture with the level that the package forgets (build.sh): BPWM0 measures BPWM1.
+board: {name: bpwm-capture, engine: renode, platform: "numicro:M032SG6AE", uart: uart0, pin_wires: [[PB11, PA0]]}
+firmware: ../out/capture-bpwm/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'Capture Test Pass', within: 500ms}

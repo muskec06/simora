@@ -91,6 +91,7 @@ SPI_MODE_BITS = {**{f"imxrt:lpspi{n}": (0x40394060 + 0x4000 * (n - 1), 1 << 31, 
                  **{f"nrf:spi{n}": (a + 0x554, 4, 2) for n, a in enumerate((0x40003000, 0x40004000, 0x40023000, 0x4002F000))}}
 SOCKET_SPI = HERE / "SocketSPI.cs"
 PIN_PARTS = HERE / "PinParts.cs"
+WAVES = HERE / "Waves.cs"
 POWER_TIME = HERE / "PowerTime.cs"
 FUNCTIONS = HERE / "Functions.cs"
 RAM_FILL = HERE / "RamFill.cs"
@@ -326,7 +327,7 @@ class Renode:
     numicro = False   # a Nuvoton M031 or M032 (Numicro.cs)
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
-                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=None):   # no network on Renode boards yet
+                 forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=None, waves=()):   # no network on Renode boards yet
         from ..pins import parse
         for f in (out, firmware, uart_path.parent, HERE, *([kept] if kept else [])):
             link_folder(f)
@@ -364,6 +365,11 @@ class Renode:
         self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
         if self.pin_index:
             self._include(PIN_PARTS)
+        self._wave_pins = list(waves)
+        if waves:
+            if taken := [p for p in waves if p in self.pin_index]:
+                raise EngineError(f"drive {taken[0]}: a part of the board sits on that pin, so no wave can be put on it")
+            self._include(WAVES)
         platform = board["platform"]
         if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
             platform = str(HERE / platform[7:])
@@ -440,6 +446,8 @@ class Renode:
         if self.numicro:
             self.cmd("sysbus.sys Attach")
             self.crystal_told = bool(board.get("hse_hz"))
+            for a, b in board.get("pin_wires", ()):
+                self.cmd(f"sysbus.sys WirePins {ord(a[1]) - 65} {a[2:]} {ord(b[1]) - 65} {b[2:]}")
             for a, b in board.get("uart_wires", ()):
                 self.cmd(f"sysbus.uart{a} Join sysbus.uart{b}")
             if board.get("lenient"):   # units work without their clock and pins (Numicro.cs)
@@ -522,6 +530,13 @@ class Renode:
             if name == "stm32f4.repl":   # PA0 is also the WKUP pin of STANDBY
                 (out / "pwr.repl").write_text("gpioPortA:\n    0 -> pwr@0\n")
                 self.cmd(f"machine LoadPlatformDescription @{out / 'pwr.repl'}")
+        if waves:
+            repl = f"tzwaves: Miscellaneous.SimoraWaves @ sysbus 0xDFEF0000\n    outputs: {len(waves)}\n"
+            for i, name in enumerate(waves):
+                port, n = parse(name, "renode")
+                repl += f"    {i} -> {gpio_ref(port)}@{n}\n"
+            (out / "waves.repl").write_text(repl)
+            self.cmd(f"machine LoadPlatformDescription @{out / 'waves.repl'}")
         if self.pin_index:   # sensor and wiring in one description, both directions per pin
             self.pin_inputs = max(8, len(self.pin_index))
             repl = (f'tzpins: Miscellaneous.SimoraPinParts @ sysbus 0xDFFF0000\n    path: "{self._pins_path}"\n'
@@ -992,8 +1007,14 @@ class Renode:
         """A square wave with half_s between its edges on a pin part's input until the next call; 0 stops it (high). PinParts.cs Square."""
         self.cmd(f"sysbus.tzpins Square {self.pin_index[name]} {int(round(half_s * 1e9))}")
 
-    def drive(self, name: str, level: int):
+    def drive(self, name: str, level):
+        """0 or 1, or a square wave {hz, duty, pulses} (Waves.cs)."""
         from ..pins import parse
+        if name in self._wave_pins:
+            i = self._wave_pins.index(name)
+            self.cmd(f"sysbus.tzwaves Begin {i} {level['hz']:.6f} {level.get('duty', 0.5):.6f} {level.get('pulses', 0)}" if isinstance(level, dict)
+                     else f"sysbus.tzwaves Level {i} {'true' if level else 'false'}")
+            return
         if name in self.pin_index:   # a pin sensor's pin: its level comes from PinParts.cs
             self.cmd(f"sysbus.tzpins Drive {self.pin_index[name]} {'true' if level else 'false'}")
             return

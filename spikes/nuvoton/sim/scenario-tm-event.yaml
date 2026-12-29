@@ -1,0 +1,8 @@
+# Nuvoton's TIMER_EventCounter: a thousand edges that the firmware makes itself on PB4.
+board: {name: tm-event, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PB4, PB5]]}
+firmware: ../out/TIMER_EventCounter/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'Test complete', within: 500ms}

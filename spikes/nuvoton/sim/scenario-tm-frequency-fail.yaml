@@ -1,0 +1,10 @@
+# Must FAIL at the last step: the signal has 9 kHz.
+board: {name: tm-frequency, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/TIMER_InterTimerTriggerMode/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    drive: {PB5: {hz: 9000}}
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'Event frequency is 10100 Hz', within: 500ms}

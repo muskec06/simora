@@ -1,0 +1,6 @@
+# Must FAIL: the capture stays on the pin (CAPSRC 0), where nothing comes.
+board: {name: lirc, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/measure-no-source/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'LIRC 38400 Hz', within: 500ms}
