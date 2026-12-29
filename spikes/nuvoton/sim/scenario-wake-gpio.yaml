@@ -1,0 +1,12 @@
+# Nuvoton's GPIO_PowerDown: a rising edge on PB3 wakes the chip; the de-bounce of 2 x 1024 LIRC clocks (53 ms) goes on in power-down.
+board: {name: wake-gpio, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/GPIO_PowerDown/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    drive: {PB3: 0}
+  - expect: {uart: 'Enter to Power-Down', within: 300ms}
+  - at: 200ms
+    drive: {PB3: 1}
+  - expect: {uart: 'PB.3 INT occurred', within: 300ms}
+  - expect: {uart: 'System wake-up complete', within: 300ms}

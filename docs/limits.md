@@ -159,12 +159,14 @@ result looks wrong; not at session start.
   answered on both engines: QEMU patch 0004, PinParts.cs).
 - i.MX RT: conversions take no time and only software triggers are modelled (ImxrtAdc.cs); ws2812 not on the RT. Verino
   routes its pads since its change note 0026; no EVK has run it. No CAN on the workbench for this board.
-- Nuvoton M031/M032 (Numicro.cs, Renode): each part has the units and pins that the manual gives it (an M031FB0AE has two timers and no BPWM). Modelled are SYS, CLK, GPIO, UART, TIMER, WDT, I2C0/1, SPI0, QSPI0 (masters), ADC, PWM0/1, BPWM0/1, FMC, CRC, HDIV. Oscillators and the PLL are ready at once; power-down (`CLK_PowerDown`) only idles, so its current and wake-up
-  times say nothing; `CPURST` restarts the whole chip (RAM is kept). Not there, and said in the log when used: timer capture and event counting, UART flow control, IrDA, RS-485, single wire, PDMA;
+- Nuvoton M031/M032 (Numicro.cs, Renode): each part has the units and pins that the manual gives it (an M031FB0AE has two timers and no BPWM). Modelled are SYS, CLK, GPIO, UART, TIMER, WDT, I2C0/1, SPI0, QSPI0 (masters), ADC, PWM0/1, BPWM0/1, FMC, CRC, HDIV. Oscillators and the PLL are ready at once; `CPURST` restarts the whole chip (RAM is kept). Not there, and said in the log when used: timer capture and event counting, UART flow control, IrDA, RS-485, single wire, PDMA;
   USCI, RTC and all other units only keep what is written. SYS_PDID has only the digit of the flash size that Nuvoton's header names, the unique IDs are made up. CONFIG0 is taken as erased. WDT_CTL's reset value: the
   manual gives two (0x800 and 0x700), 0x800 is used. The GPIO units' clock (none on this chip) and the pins' drive strength are not looked at.
   I2C as a slave, general call, SMBus, 10-bit and clock stretching; SPI as a slave, half duplex, receive only, I2S, word sizes that are no whole bytes; QSPI with two or four data lines
   (one line works; the package's two flash samples use more). A line of I2C rests high without a pull-up in the scenario; SDA held low is seen by the unit as a busy bus.
+- Its power-down (SLEEPDEEP, PDEN, WFI) stops HXT, HIRC, PLL and the bus clocks. GPIO, the timers and the watchdog on LIRC or LXT, and the UART (nCTS, data, FIFO threshold and pause) wake it; an address on
+  I2C, brown-out, RTC, ACMP, USB and USCI do not yet. Waking takes no time (12 us on the chip, data sheet table 8.3-8). A transfer of SPI, I2C or the ADC that is under way when the chip falls asleep ends as if it
+  were awake. The manual does not say what WFI does while a wake flag is still set, only that the chip cannot enter power-down again: here it idles. Currents are the data sheet's typical ones for parts with up to 128 KB.
 - Its flash controller takes the data sheet's typical times (20 ms a page, 60 us a word), during which the CPU stands still unless it runs from RAM; an interrupt that would fetch from the flash
   meanwhile is not stopped then. Not there: a start from LDROM, the vector page remap, the two banks' address model, the SPROM's secured mode and the FMC interrupt. A bank erase takes a page's time.
   A power cut falls between two operations: an erase cut in half leaves a clean page here, on the chip anything.

@@ -1,0 +1,11 @@
+# Must FAIL: PDEN was written while the registers are locked; the readings come, and the chip idles at 3.85 mA.
+board: {name: sleep-battery, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/sleep-locked/firmware.elf
+timeout: 30s
+battery: {mah: 1000, average_ma: {max: 1.0}}
+steps:
+  - expect: {uart: 'node ready', within: 300ms}
+  - expect: {uart: 'reading 1', within: 300ms}
+  - expect: {uart: 'reading 2', within: 300ms}
+  - expect: {uart: 'reading 3', within: 300ms}
+  - expect: {uart: 'reading 4', within: 300ms}

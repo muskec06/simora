@@ -1,0 +1,12 @@
+# Must FAIL at the last step: without WKTOUTEN a single byte stays in the FIFO until the timer wakes the chip.
+board: {name: sleep-lirc-uart, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/sleep-no-pause/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'node ready', within: 300ms}
+  - at: 100ms
+    send: {serial: 'abcd'}
+  - expect: {uart: 'heard d', within: 100ms}
+  - at: 300ms                     # the timer's turns are at 0.26 and 0.51 s
+    send: {serial: 'z'}
+  - expect: {uart: 'heard z', within: 100ms}

@@ -3,7 +3,7 @@
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
 # or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
-# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets.
+# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -38,6 +38,13 @@ case "$1" in
   bus-2mhz) main=(-DI2C_HZ=2000000 bus.c) ;;
   bus-stuck) main=(-DNO_RECOVERY bus.c) ;;
   analog) main=(analog.c) ;;
+  sleep) main=(sleep.c); small=1 ;;
+  sleep-hirc-timer) main=(-DHIRC_TIMER sleep.c); small=1 ;;
+  sleep-keep-flag) main=(-DKEEP_FLAG sleep.c); small=1 ;;
+  sleep-locked) main=(-DLOCKED sleep.c); small=1 ;;
+  sleep-lirc-uart) main=(-DLIRC_UART sleep.c); small=1 ;;
+  sleep-no-pause) main=(-DLIRC_UART -DNO_PAUSE sleep.c); small=1 ;;
+  sleep-no-comp) main=(-DNO_COMP sleep.c); small=1 ;;
   store) main=(store.c); small=1 ;;
   store-one-page) main=(-DONE_PAGE store.c); small=1 ;;
   store-no-enable) main=(-DNO_ENABLE store.c); small=1 ;;

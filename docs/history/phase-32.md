@@ -33,3 +33,10 @@
   `<environment>/bin/simora` did not find the PlatformIO beside it (install.py `platformio()`).
 - Mac (macOS 15, Apple chip): the three commands with both projects, Homebrew moved away; install.py `unpack_dmg`, scripts/qemu-pack.sh packs with its libraries inside. Run: other-computers.yml
 - Open: no simulated Wi-Fi on a Mac (netns.py says so); gdbwait.py's netstat was not tried on one. A Mac job often waits long for a free computer.
+
+### phase-32/04 — done (e462a05, 2648500)
+- Three newcomers (agents, not people) with nothing but docs/start.md, the wheel and the QEMU archive in an empty home: MAX31855 on an S3 (green after 40 s, red twin after 42),
+  BME280 on a BlackPill (75, 81), ESP-IDF i2c_basic on a C3 (94, 96): 3 of 3. PlatformIO's compilers were there already.
+- Mended: `simora docs <page>` (the wheel had no pages), PlatformIO in the first block, a library's default address, a part without a model (check.py, model.py `no_model`), `next: simora run`.
+- Open: no MPU-6500/9250 (mpu6050 answers with its own WHO_AM_I); `simora init` does not say that a firmware aborts after its first line.
+- Full Actions run 52336536084: 31 of 31 jobs green, 990 scenario pairs, none failed. Report: docs/reports/2026-12-28-phase-32-phase-end.md

@@ -112,6 +112,7 @@ def generate(name: str, hxt: int = HXT) -> str:
         irqs[irq].append((name, "IRQ"))
         out.append(f"{name}: Miscellaneous.SimoraNumicroPwm @ sysbus {at:#x}\n    sys: sys\n    number: {name[-1]}\n    basic: {str(name[0] == 'b').lower()}")
     irqs[1].append(("wdt", "IRQ"))
+    irqs[28].append(("sys", "IRQ"))
     out.append("wdt: Miscellaneous.SimoraNumicroWdt @ sysbus 0x40040000\n    sys: sys")
     out += [f"{unit}: Miscellaneous.SimoraNumicroMissing @ sysbus {at[0]:#x}\n    size: {at[1]:#x}" for unit, at in NOT_YET.items()]
     for i, block in enumerate(out):   # what only the bigger parts have

@@ -31,7 +31,10 @@ def test_every_number_says_where_it_stands():
         assert c["source"] and "Table" in c["run_idle_where"] or "ICPU" in c["run_idle_where"], chip
         assert [x[0] for x in c["run_idle"]] == sorted(x[0] for x in c["run_idle"]), chip
         assert all(run > (idle or 0) for _, run, idle in c["run_idle"]), chip
-        assert c["run_idle"][0][1] > c["light"][0] > c["deep"][0] and "p. " in c["light"][1] and "p. " in c["deep"][1], chip
+        states = [c[k] for k in ("light", "deep") if k in c]       # the M031 has one kind of sleep here
+        assert states and all("p. " in x[1] for x in states), chip
+        ma = [c["run_idle"][0][1], *(x[0] for x in states)]
+        assert ma == sorted(ma, reverse=True) and len(set(ma)) == len(ma), chip
         assert any(x[0] == c["mhz"] for x in c["run_idle"]), chip
     for f in MODELS.glob("*.yaml"):
         cur = dict(yaml.safe_load(f.read_text()).get("current", {}))

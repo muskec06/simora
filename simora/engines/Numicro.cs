@@ -6,8 +6,8 @@
 // Strict, as the chip: a write to a protected register while SYS_REGLCTL is locked is ignored; a unit whose clock is off (APBCLK) reads 0
 // and ignores writes; a UART reaches the outside only through pins whose function (GPx_MFP) is its TXD or RXD. What is missing is said
 // once, as "chip setup: <unit> lacks <what>" (renode.py setup_faults). `Strict false` (lenient board): clock and pins are not asked.
-// Oscillators and the PLL are stable at once. Not modelled: power-down, brown-out, NMI, HIRC trim, clock fail detection, timer capture,
-// event counting, UART flow control, IrDA, RS-485, single wire, auto baud, wake-up. Those that are asked for say so in the log.
+// Oscillators and the PLL are stable at once. Not modelled: brown-out, NMI, HIRC trim, clock fail detection, timer capture,
+// event counting, UART flow control, IrDA, RS-485, single wire, auto baud, waking by an I2C address. Those that are asked for say so in the log.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,6 +34,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.machine = machine;
             this.nvic = nvic;
+            IRQ = new GPIO();
             this.hxt = hxt;
             this.hasPll = pll;
             this.hasLxt = hasLxt;
@@ -60,14 +61,59 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             machine.SystemBus.SetHookBeforePeripheralWrite<uint>(nvic, (v, off) =>
             {
                 if(off == 0xD0C && v >> 16 == 0x05FA && (v & 4) != 0) { resets |= SystemReset; }
+                if(off == 0xD10)                                    // SCB SCR: Renode's SysTick would stop at SLEEPDEEP alone, so the bit stays here
+                {
+                    deepSleep = (v & 4) != 0;
+                    return v & ~4u;
+                }
                 if(off == 0x10 && ((v & 4) != 0) != coreSysTick) { coreSysTick = (v & 4) != 0; SysTick(); }
                 return v;
             });
+            machine.SystemBus.SetHookAfterPeripheralRead<uint>(nvic, (v, off) => off == 0xD10 && deepSleep ? v | 4u : v);
+            var cpu = machine.SystemBus.GetCPUs().OfType<Antmicro.Renode.Peripherals.CPU.TranslationCPU>().FirstOrDefault();
+            if(cpu != null) { cpu.AddHookAtWfiStateChange(OnWfi); }
+            Tell();
+        }
+
+        // Power-down (6.3.4): SLEEPDEEP, PDEN and WFI. HXT, HIRC, PLL, HCLK and the PCLKs stop, LXT and LIRC go on; a unit without a clock stands still.
+        // A unit that wakes the chip calls Wake() before it raises its interrupt. Waking takes no time here (12 us on the chip, data sheet 8.3.4).
+        public bool Down { get { return down; } }
+        public bool Waiting { get { return waiting; } }       // the CPU is in WFI
+        public GPIO IRQ { get; private set; }                 // PWRWU_INT
+        public event Action<int, int> PinChanged;             // port, pin: a level from outside
+        public void Outside(int port, int pin) { if(PinChanged != null) { PinChanged(port, pin); } }
+        public void Holds(IPeripheral unit, Func<bool> flag) { wakeFlags.Add(Tuple.Create(unit, flag)); }     // a wake flag that has to be cleared before the next power-down
+
+        public void Wake()
+        {
+            if(!down) { return; }
+            down = false;
+            regs[0x200 / 4] = (regs[0x200 / 4] & ~0x80u) | ((regs[0x200 / 4] & 0x20) != 0 ? 0x40u : 0);
+            Tell();
+            IRQ.Set((regs[0x200 / 4] & 0x60) == 0x60);
+        }
+
+        private void OnWfi(bool inWfi)
+        {
+            waiting = inWfi;
+            if(!inWfi) { Wake(); return; }
+            var pden = (regs[0x200 / 4] & 0x80) != 0;
+            if(!pden && !deepSleep) { return; }
+            if(pden != deepSleep)
+            {
+                if(!said.Contains(machine.GetLocalName(this) + "unlock CLK_PWRCTL")) { Lacks(this, pden ? "SLEEPDEEP" : "PDEN"); }   // else the reason has been told
+                return;
+            }
+            var held = wakeFlags.Where(f => f.Item2()).ToArray();
+            foreach(var f in held) { Lacks(f.Item1, "a cleared wake flag"); }
+            if(held.Length > 0) { return; }
+            down = true;
             Tell();
         }
 
         public void Reset()
         {
+            waiting = false;
             Clear();
             Tell();
         }
@@ -80,6 +126,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x004: return resets;
             case 0x100: return open ? 1u : 0u;
             case 0x250: return Status();
+            case 0x3FC: return down ? 1u : 0u;                      // not on the chip: for PowerTime.cs
             default: return regs[offset / 4];
             }
         }
@@ -102,7 +149,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             switch(offset)
             {
-            case 0x000: case 0x250: return;                         // PDID, STATUS
+            case 0x000: case 0x250: case 0x3FC: return;             // PDID, STATUS
             case 0x004: resets &= ~value; return;
             case 0x008:
                 if((value & 1) != 0) { Restart(PowerOnFlag); }      // CHIPRST
@@ -116,7 +163,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             var was = regs[i];
             regs[i] = value;
-            if(offset == 0x200 && (value & 0x80) != 0) { this.Log(LogLevel.Warning, "Simora: power-down (CLK_PWRCTL PDEN) is not modelled: the chip only idles"); }
+            if(offset == 0x200)                                     // PDWKIF is written 1 to clear
+            {
+                regs[i] = value = (value & ~0x40u) | (was & ~value & 0x40);
+                IRQ.Set((value & 0x60) == 0x60);
+            }
             if(offset >= 0x30 && offset < 0x70 && was != value)
             {
                 var port = ports[(offset - 0x30) / 8];
@@ -171,6 +222,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return On(signal).Any(p => ports[p.Item1] != null && ports[p.Item1].Connections[p.Item2].IsConnected);
         }
 
+        public bool Carries(string signal, int port, int pin) { return On(signal).Any(p => p.Item1 == port && p.Item2 == pin); }
+
         public bool IsI2c(int port, int pin)
         {
             var function = Function(port, pin);
@@ -205,9 +258,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public bool Open { get { return open; } }
         public uint Reg(long offset) { return regs[offset / 4]; }
-        public ulong Hxt { get { return (regs[0x200 / 4] & 1) != 0 ? hxt : 0; } }
+        public ulong Hxt { get { return !down && (regs[0x200 / 4] & 1) != 0 ? hxt : 0; } }
         public ulong Lxt { get { return hasLxt && (regs[0x200 / 4] & 2) != 0 ? 32768UL : 0; } }
-        public ulong Hirc { get { return (regs[0x200 / 4] & 4) != 0 ? 48000000UL : 0; } }
+        public ulong Hirc { get { return !down && (regs[0x200 / 4] & 4) != 0 ? 48000000UL : 0; } }
         public ulong Lirc { get { return (regs[0x200 / 4] & 8) != 0 ? 38400UL : 0; } }
 
         public ulong Pll()
@@ -222,6 +275,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public ulong Hclk()
         {
             ulong hz;
+            if(down) { return 0; }
             switch(regs[0x210 / 4] & 7)
             {
             case 0: hz = Hxt; break;
@@ -236,7 +290,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public ulong Pclk(int n) { return Hclk() >> (int)Math.Min(4, regs[0x234 / 4] >> 4 * n & 7); }
 
-        public string Report() { return string.Format("{0} {1} {2} {3} {4}", Hclk(), Pclk(0), Pclk(1), Crystal() ? 1 : 0, hxt); }
+        public string Report()                      // the clocks of a chip that is awake
+        {
+            var was = down;
+            down = false;
+            var text = string.Format("{0} {1} {2} {3} {4}", Hclk(), Pclk(0), Pclk(1), Crystal() ? 1 : 0, hxt);
+            down = was;
+            return text;
+        }
 
         private static string Name(long offset)
         {
@@ -294,6 +355,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 default: hclk = Hirc / 2; break;
                 }
             }
+            if(down) { hclk = 1; }                       // as good as stopped
             if(hclk != 0) { nvic.Frequency = hclk; }
         }
 
@@ -312,7 +374,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             regs[0x21C / 4] = 0x44444400;      // CLKSEL3
             regs[0x240 / 4] = 0x5C25E;         // PLLCTL: powered down
             regs[0x58 / 4] = 0xEE;             // GPF_MFPL: PF0 and PF1 are the debugger's
-            open = switchFailed = false;
+            open = switchFailed = down = deepSleep = false;
+            IRQ.Set(false);
             coreSysTick = true;
             key = 0;
         }
@@ -338,7 +401,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly HashSet<string> said = new HashSet<string>();
         private uint resets;
         private int key;
-        private bool open, switchFailed, coreSysTick, first = true;
+        private readonly List<Tuple<IPeripheral, Func<bool>>> wakeFlags = new List<Tuple<IPeripheral, Func<bool>>>();
+        private bool open, switchFailed, coreSysTick, down, waiting, deepSleep, first = true;
     }
 
     // A port. Modes: input, push-pull, open drain, quasi-bidirectional. The connections carry what the pin puts on the line (DOUT, or the unit
@@ -404,9 +468,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void OnGPIO(int number, bool value)
         {
             if(number < 0 || number > 15) { return; }
+            var other = (known >> number & 1) != 0 && ((outside >> number & 1) != 0) != value;
             known |= 1u << number;
             outside = value ? outside | 1u << number : outside & ~(1u << number);
             Refresh(1u << number, true);
+            if(other) { sys.Outside(port, number); }
         }
 
         public bool Line(int n)       // as the firmware reads it
@@ -457,7 +523,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Changed(int n, bool level)
         {
-            if((dben >> n & 1) == 0) { Edge(n, level); return; }
+            if((dben >> n & 1) == 0 || (sys.Down && (Debounce & 0x10) == 0)) { Edge(n, level); return; }     // Table 6.5-1: no de-bounce by HCLK in power-down
             var hz = (Debounce & 0x10) != 0 ? sys.Lirc : sys.Hclk();
             if(hz == 0) { this.Log(LogLevel.Error, "Simora: the de-bounce clock (GPIO_DBCTL DBCLKSRC) is off: no interrupt from pin {0}", n); return; }
             var turn = ++turns[n];
@@ -481,6 +547,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 var e = sys.Eint(port, n);
                 if(e < 0) { plain = true; } else if(e % 2 == 0) { even = true; } else { odd = true; }
             }
+            if(plain || even || odd) { sys.Wake(); }
             IRQ.Set(plain);
             EINT024.Set(even);
             EINT135.Set(odd);
@@ -538,8 +605,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             IRQ = new GPIO();
             tx = Clock(machine, "simora-numicro-tx", Sent);
             rx = Clock(machine, "simora-numicro-rx", Arrived);
-            quiet = Clock(machine, "simora-numicro-rxto", () => { quiet.Enabled = false; if(fifo.Count > 0) { timeout = true; Update(); } });
+            quiet = Clock(machine, "simora-numicro-rxto", () => { quiet.Enabled = false; if(fifo.Count > 0) { timeout = true; if(sys.Down && (Waker & 0x14) == 0x14) { Wakes(0x10); } Update(); } });
             sys.Add(16 + number, Clear);
+            sys.Holds(this, () => woke != 0);
+            sys.ClocksChanged += () => { Next(); Update(); };
+            sys.PinChanged += (port, pin) => { if(sys.Down && (Waker & 1) != 0 && sys.Carries("UART" + number + "_nCTS", port, pin)) { Wakes(1); } };
             Clear();
         }
 
@@ -572,10 +642,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return errors | (uint)(fifo.Count & 15) << 8 | (fifo.Count == 0 ? 1u << 14 : 0) | (fifo.Count == 16 ? 1u << 15 : 0) | (uint)(send.Count & 15) << 16
                      | (send.Count == 0 ? 1u << 22 : 0) | (send.Count == 16 ? 1u << 23 : 0) | (send.Count == 0 && !sending ? 1u << 28 : 0) | (rx.Enabled ? 0 : 1u << 29)
                      | ((select & 8) != 0 && !sending && !rx.Enabled ? 0 : 1u << 31);
-            case 0x1C: var f = Flags(); return f | (f & inten & 0x3F) << 8 | (f & inten & 1u << 22) << 8;
+            case 0x1C: var f = Flags(); return f | (f & inten & 0x7F) << 8 | (f & inten & 1u << 22) << 8;
             case 0x20: return toic;
             case 0x24: return baud;
             case 0x30: return select;
+            case 0x44: return woke;
             default: return other[(offset & 0x7F) / 4];
             }
         }
@@ -608,6 +679,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if((value & 7) != 0) { this.Log(LogLevel.Warning, "Simora: UART_FUNCSEL {0} (IrDA, RS-485, single wire) is not modelled: plain UART", value & 7); }
                 Next();
                 break;
+            case 0x44: woke &= ~value; break;
             default: other[(offset & 0x7F) / 4] = value; break;
             }
             Update();
@@ -615,7 +687,39 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override void CharWritten()      // a byte from outside is in the base class's queue: put it on the wire
         {
-            if(!rx.Enabled) { Run(rx, FrameBits()); }
+            if(!rx.Enabled) { Hear(); }
+        }
+
+        private void Hear()                        // the next byte's start bit
+        {
+            byte lost;
+            if(sys.Down && Rate() < 1)             // no clock: the start bit can wake the chip, and the byte is caught when DWKCOMP says how late the clock was
+            {
+                if(!sys.HasPin("UART" + number + "_RXD") || (Waker & 2) == 0)
+                {
+                    sys.Lacks(this, "ears while the chip sleeps");
+                    while(TryGetCharacter(out lost)) { }
+                    return;
+                }
+                Wakes(2);
+                var comp = other[0x48 / 4] & 0xFFFF;
+                if(comp == 0 || comp >= (baud & 0xFFFF))
+                {
+                    sys.Lacks(this, "DWKCOMP");
+                    TryGetCharacter(out lost);
+                    if(Count == 0) { return; }
+                }
+            }
+            Run(rx, FrameBits());
+        }
+
+        private uint Waker { get { return other[0x40 / 4] & (number % 4 < 2 ? 0x1Fu : 3u); } }      // UART_WKCTL; UART2, 3, 6 and 7 have two sources
+
+        private void Wakes(uint flag)
+        {
+            woke |= flag;
+            sys.Wake();
+            Update();
         }
 
         protected override void QueueEmptied()
@@ -624,12 +728,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private uint Flags()
         {
-            var level = new[] { 1, 4, 8, 14 }[Math.Min(3, control >> 4 & 0xF)];
-            return (fifo.Count >= level ? 1u : 0) | (send.Count == 0 ? 2u : 0) | ((errors & 0x70) != 0 ? 4u : 0) | (timeout ? 0x10u : 0) | ((errors & 0x1000001) != 0 ? 0x20u : 0)
+            return (fifo.Count >= Level ? 1u : 0) | (send.Count == 0 ? 2u : 0) | ((errors & 0x70) != 0 ? 4u : 0) | (timeout ? 0x10u : 0) | ((errors & 0x1000001) != 0 ? 0x20u : 0) | (woke != 0 ? 0x40u : 0)
                  | (send.Count == 0 && !sending ? 1u << 22 : 0);
         }
 
-        private void Update() { IRQ.Set((Flags() & inten & 0x40003F) != 0); }
+        private int Level { get { return new[] { 1, 4, 8, 14 }[Math.Min(3, control >> 4 & 0xF)]; } }
+
+        private void Update() { IRQ.Set((Flags() & inten & 0x40007F) != 0 && !sys.Down); }
 
         private double Rate()
         {
@@ -637,7 +742,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var c3 = sys.Reg(0x21C);
             var sel = new[] { c1 >> 24, c1 >> 28, c3 >> 24, c3 >> 28, c3 >> 16, c3 >> 20, c3 >> 8, c3 >> 12 }[number] & 7;
             var div = number < 2 ? sys.Reg(0x220) >> 8 + 4 * number : sys.Reg(0x230) >> 4 * (number - 2);
-            var hz = sel == 0 ? sys.Hxt : sel == 1 ? sys.Pll() : sel == 2 ? sys.Lxt : sel == 3 ? sys.Hirc : sys.Pclk(number % 2);
+            var hz = sel == 0 ? sys.Hxt : sel == 1 ? sys.Pll() : sel == 2 ? sys.Lxt : sel == 3 ? sys.Hirc : sel == 5 ? sys.Lirc : sys.Pclk(number % 2);
             var clock = (double)hz / ((div & 0xF) + 1);
             var brd = (baud & 0xFFFF) + 2.0;
             return (baud >> 28 & 3) == 3 ? clock / brd : (baud >> 28 & 3) == 2 ? clock / brd / ((baud >> 24 & 0xF) + 1) : clock / brd / 16;
@@ -647,7 +752,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Next()                        // the first byte of the FIFO into the shift register
         {
-            if(sending || send.Count == 0 || (select & 8) != 0) { return; }
+            if(sending || send.Count == 0 || (select & 8) != 0 || (sys.Down && Rate() < 1)) { return; }
             shift = send.Dequeue();
             sending = true;
             Run(tx, FrameBits());
@@ -658,6 +763,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             tx.Enabled = false;
             if(!sending) { return; }
             sending = false;
+            if(sys.Down && Rate() < 1) { sys.Lacks(this, "time to send its last byte"); return; }
             if(sys.HasPin("UART" + number + "_TXD")) { TransmitCharacter(shift); }
             else { sys.Lacks(this, "TXD"); }
             Next();
@@ -669,13 +775,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             rx.Enabled = false;
             byte value;
             if(!TryGetCharacter(out value)) { return; }
-            if(Count > 0) { Run(rx, FrameBits()); }
+            var deaf = sys.Down && Rate() < 1;     // the clock stopped in the middle of it
+            if(Count > 0) { Hear(); }
+            if(deaf) { sys.Lacks(this, "ears while the chip sleeps"); return; }
             if((select & 8) != 0 || !sys.Clocked(this, 16 + number)) { return; }
             if(!sys.HasPin("UART" + number + "_RXD")) { sys.Lacks(this, "RXD"); return; }
             if(fifo.Count >= 16) { this.Log(LogLevel.Warning, "Simora: receive FIFO overflow, byte 0x{0:X2} lost", value); errors |= 1; }
             else { fifo.Enqueue(value); }
             timeout = false;
             if((inten & 0x800) != 0 && (toic & 0xFF) != 0) { Run(quiet, toic & 0xFF); }
+            if(sys.Down && (Waker & 4) != 0 && fifo.Count >= Level) { Wakes(4); }
             Update();
         }
 
@@ -701,7 +810,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             rx.Reset();
             quiet.Reset();
             tx.EventEnabled = rx.EventEnabled = quiet.EventEnabled = true;
-            inten = line = errors = toic = select = 0;
+            inten = line = errors = toic = select = woke = 0;
             control = 0x101;
             shift = 0;
             baud = 0x0F000000;
@@ -717,7 +826,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly LimitTimer tx, rx, quiet;
         private readonly Queue<byte> fifo = new Queue<byte>(), send = new Queue<byte>();
         private readonly uint[] other = new uint[32];
-        private uint inten, control, line, errors, toic, baud, select;
+        private uint inten, control, line, errors, toic, baud, select, woke;
         private byte shift;
         private bool sending, timeout;
     }
@@ -733,6 +842,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             IRQ = new GPIO();
             timer = new LimitTimer(machine.ClockSource, 1, this, "simora-numicro-timer", Top, Direction.Ascending, false, WorkMode.Periodic, true, true, 1);
             timer.LimitReached += Reached;
+            sys.Holds(this, () => woke);
             sys.Add(2 + number, Reset);
             sys.ClocksChanged += Follow;
         }
@@ -748,7 +858,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             ctl = 5;
             cmp = extctl = 0;
             timer.Divider = 6;
-            flag = output = past = running = fresh = false;
+            flag = woke = output = past = running = fresh = false;
             Follow();
             IRQ.Set(false);
         }
@@ -760,7 +870,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
             case 0x00: return ctl | (running ? 1u << 25 : 0);
             case 0x04: return cmp;
-            case 0x08: return flag ? 1u : 0u;
+            case 0x08: return (flag ? 1u : 0) | (woke ? 2u : 0);
             case 0x0C: return Count();
             case 0x14: return extctl;
             default: return 0;
@@ -787,7 +897,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(Mode != Continuous) { Restart(); }
                 Aim();
                 break;
-            case 0x08: if((value & 1) != 0) { flag = false; } break;
+            case 0x08:
+                if((value & 1) != 0) { flag = false; }
+                if((value & 2) != 0) { woke = false; }
+                break;
             case 0x14:
                 extctl = value;
                 if((value & 8) != 0) { this.Log(LogLevel.Error, "Simora: timer capture (TIMER_EXTCTL CAPEN) is not modelled"); }
@@ -865,6 +978,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 output = !output;
                 sys.Drive("TM" + number + ((ctl & 1u << 22) != 0 ? "_EXT" : ""), output);
             }
+            if(sys.Waiting && (ctl & 1u << 29) != 0)
+            {
+                if((ctl & 1u << 23) != 0)
+                {
+                    woke = true;
+                    sys.Wake();
+                }
+                else if(sys.Down) { sys.Lacks(this, "WKEN"); }
+            }
             Update();
         }
 
@@ -873,15 +995,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var sel = sys.Reg(0x214) >> 8 + 4 * number & 7;
             var hz = sel == 0 ? sys.Hxt : sel == 1 ? sys.Lxt : sel == 2 ? sys.Pclk(number / 2) : sel == 5 ? sys.Lirc : sel == 7 ? sys.Hirc : 0;
             if(hz == 0) { running = timer.Enabled = false; hz = 1; }
+            if(sys.Down && hz == 1 && (ctl >> 29 & 3) == 3 && (ctl & 1u << 23) != 0) { sys.Lacks(this, "a running source"); }
             if(timer.Frequency != hz) { timer.Frequency = hz; }
             if((ctl & 1u << 30) != 0 && hz > 1 && (ctl & 0x1000000) == 0) { running = timer.Enabled = true; }
-            fresh = false;
+            Update();
         }
 
         private void Update()
         {
             fresh = false;
-            IRQ.Set(flag && (ctl & 1u << 29) != 0);
+            IRQ.Set(flag && (ctl & 1u << 29) != 0 && !sys.Down);
         }
 
         private const uint Continuous = 3;
@@ -897,7 +1020,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private double perInstruction;
         private ulong seen, ran, last;
         private bool fresh;           // what Count() knows still holds; every write to the timer and every match ends it
-        private bool flag, output, past, running;
+        private bool flag, woke, output, past, running;
     }
 
     // WDT: the time-out interval 2^(4 + 2 TOUTSEL) clocks sets IF; RSTDSEL's delay later the chip restarts, if RSTEN. WDT_RSTCNT 0x5AA5 starts anew.
@@ -910,6 +1033,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             timer = new LimitTimer(machine.ClockSource, 38400, this, "simora-numicro-wdt", 16, Direction.Ascending, false, WorkMode.OneShot, true, true, 1);
             timer.LimitReached += Reached;
             sys.ClocksChanged += Follow;
+            sys.Holds(this, () => (ctl & 0x20) != 0);
         }
 
         public long Size { get { return 0x100; } }
@@ -953,8 +1077,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var interval = ((next ^ ctl) & 0xF00) != 0;
             ctl = next;
             if(restart || (interval && !waiting)) { Start(); }
-            IRQ.Set((ctl & 0x48) == 0x48);
+            Update();
         }
+
+        private void Update() { IRQ.Set((ctl & 0x48) == 0x48 && !sys.Down); }
 
         private void Start()
         {
@@ -974,8 +1100,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 sys.Restart(SimoraNumicroSys.WatchdogReset);
                 return;
             }
-            ctl |= (ctl & 0x50) == 0x50 ? 0x28u : 8u;        // WKF with WKEN and INTEN
-            IRQ.Set((ctl & 0x40) != 0);
+            ctl |= (ctl & 0x50) == 0x50 && sys.Waiting ? 0x28u : 8u;        // WKF with WKEN and INTEN
+            if((ctl & 0x50) == 0x50) { sys.Wake(); }
+            else if(sys.Down && (ctl & 0x40) != 0) { sys.Lacks(this, "WKEN"); }
+            Update();
             if((ctl & 2) == 0) { Start(); return; }
             waiting = true;
             timer.Limit = new ulong[] { 1026, 130, 18, 3 }[alt];
@@ -987,7 +1115,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var sel = sys.Reg(0x214) & 3;
             var hz = sel == 1 ? sys.Lxt : sel == 2 ? sys.Hclk() / 2048 : sel == 3 ? sys.Lirc : 0;
-            if(hz == 0) { timer.Enabled = false; return; }
+            if(hz == 0)
+            {
+                timer.Enabled = false;
+                if(sys.Down && (ctl & 0xD0) == 0xD0) { sys.Lacks(this, "a running source"); }
+                return;
+            }
+            Update();
             if(timer.Frequency != hz) { timer.Frequency = hz; }
             if((ctl & 0x80) != 0) { timer.Enabled = true; }
         }

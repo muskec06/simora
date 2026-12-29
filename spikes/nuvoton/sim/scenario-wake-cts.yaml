@@ -1,0 +1,13 @@
+# Nuvoton's UART_Wakeup, choice 1: UART1's nCTS pin wakes the chip.
+board: {name: wake-cts, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/UART_Wakeup/firmware.elf
+timeout: 30s
+steps:
+  - at: 300ms
+    drive: {PA1: 1}
+  - at: 400ms
+    send: {serial: '1'}
+  - expect: {uart: 'System enter to Power-down', within: 300ms}
+  - at: 700ms
+    drive: {PA1: 0}
+  - expect: {uart: 'UART wake-up', within: 300ms}

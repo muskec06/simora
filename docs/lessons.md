@@ -1126,3 +1126,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - CONFIG2 reads 0xFFFFFF5A after an erase, and the data flash (from DFBA on) needs no APUEN: both are only in Nuvoton's driver and FMC_RW sample, not in the manual's text.
 - The FMC's CRC-32 has its bits turned round but is not inverted at the end: `zlib.crc32(b) ^ 0xffffffff`.
 - FMC_RW says "Completed" also after "test failed!": a scenario has to look for each test's own line.
+
+## Power-down of the M031 (2026-12-29, 34/03)
+- Renode's NVIC stops SysTick as soon as SCR.SLEEPDEEP is set and the core waits; on the M031 that needs PDEN too. SimoraNumicroSys keeps the bit to itself and slows SysTick to 1 Hz in power-down.
+- A byte that wakes the chip is there only a character time later: a firmware that goes back to sleep after the wake-up interrupt loses it. Our own sleep.c did.
+- `CLK_PowerDown` with the registers locked sets SLEEPDEEP but not PDEN: everything works, at 3.85 mA instead of 12.5 uA. Only `power_time` or `battery` in a scenario sees it.
+- The runner looks at the UART once per slice of 100 ms: a `within` below that does not separate two causes in the same slice.

@@ -19,6 +19,31 @@ def nearest(pattern: str, lines: list) -> str:
     return ""
 
 
+SETUP_NOTES = {   # what a model says is missing ("chip setup: timer0 lacks WKEN") in the words of the failure
+    **{bit: f"{bit} is not set, so the flash refused (ISPFF)" for bit in ("ISPEN", "APUEN", "LDUEN", "CFGUEN", "SPUEN")},
+    "WKEN": "its interrupt came in power-down, but its wake-up (WKEN) is not enabled",
+    "a running source": "it should wake the chip, but its clock stops in power-down (LIRC and LXT go on)",
+    "a cleared wake flag": "its wake-up flag is still set, so the chip did not go to power-down again",
+    "PDEN": "WFI with SLEEPDEEP but without CLK_PWRCTL PDEN: the chip only idled",
+    "SLEEPDEEP": "WFI with CLK_PWRCTL PDEN but without SLEEPDEEP (SCB SCR): the chip only idled",
+    "ears while the chip sleeps": "what came in power-down was lost: the UART had no clock (LXT or LIRC) and WKDATEN did not wake the chip",
+    "DWKCOMP": "the byte that woke the chip was lost: UART_DWKCOMP is 0 or not below the baud divider",
+    "time to send its last byte": "the chip went to power-down while a byte was still being sent",
+}
+
+
+def setup_note(lacks: str) -> str:
+    if lacks in SETUP_NOTES:
+        return SETUP_NOTES[lacks]
+    last = lacks.split()[-1]
+    for start, text in (("a place on", f"the {last} has no such unit"), ("an erased word", f"programmed over a word that was not erased ({last})"),
+                        ("analog ", f"{lacks[7:]} is not in analog mode"), ("output ", f"{lacks[7:]} is an input (GPIO direction)"),
+                        ("unlock ", f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)")):
+        if lacks.startswith(start):
+            return text
+    return "the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"no pin carries {lacks.replace(' ', ', ')}"
+
+
 class Expectations:
     def _dac(self, name: str):
         """(last, min, max) mV of a DAC pin over the step window (the value held when it began counts), or None."""
@@ -236,8 +261,7 @@ class Expectations:
     def setup_notes(self) -> list:
         """What the last transfers of a bus found wrong in the chip's setup: "i2c0: no pin carries SCL"."""
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()
-        return [f"{bus}: " + (f"the {lacks.split()[-1]} has no such unit" if lacks.startswith("a place on") else "the unit's clock is off" if "clock" in lacks else f"{lacks} is not set, so the flash refused (ISPFF)" if lacks in ("ISPEN", "APUEN", "LDUEN", "CFGUEN", "SPUEN") else f"programmed over a word that was not erased ({lacks.split()[-1]})" if lacks.startswith("an erased word") else "the unit is not enabled" if "ENABLE" in lacks else f"{lacks[7:]} is not in analog mode" if lacks.startswith("analog ") else f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)" if lacks.startswith("unlock ") else f"{lacks[7:]} is an input (GPIO direction)" if lacks.startswith("output ") else f"no pin carries {lacks.replace(' ', ', ')}")
-                for bus, lacks in faults if lacks != "MISO"]   # a write-only part needs no MISO
+        return [f"{bus}: {setup_note(lacks)}" for bus, lacks in faults if lacks != "MISO"]   # a write-only part needs no MISO
 
     def _hint(self, e: dict) -> str:
         setup = "; ".join(self.setup_notes())

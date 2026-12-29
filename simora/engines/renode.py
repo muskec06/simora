@@ -659,7 +659,7 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF756A {round(VREFINT_V / 3.0 * 4095)}")
         self._include(POWER_TIME)
         self.cmd('machine LoadPlatformDescriptionFromString "powerTime: Miscellaneous.SimoraPowerTime @ sysbus 0xDFF40000"')
-        self.cmd(f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
+        self.cmd("sysbus.powerTime Attach false 0x400003FC" if self.numicro else f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
         if functions:
             self._include(FUNCTIONS)
             self.cmd('machine LoadPlatformDescriptionFromString "functions: Miscellaneous.SimoraFunctions @ sysbus 0xDFF30000"')

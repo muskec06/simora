@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/03](steps/phase-34/03-m031-sleep.md)
+**Next step:** [phase-34/04](steps/phase-34/04-m031-uart-modes.md)
 **Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-32-phase-end.md
 
@@ -51,8 +51,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [34/01-m031-parts](steps/phase-34/01-m031-parts.md) | done | d2c8ffd |
 | [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | 6911024 |
-| [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | active | |
-| [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | pending | |
+| [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | done | HASH |
+| [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | active | |
 | [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | pending | |
 | [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | pending | |
 | [34/07-m031-usci](steps/phase-34/07-m031-usci.md) | pending | |
@@ -94,6 +94,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/03 — done (HASH)
+- What exists: `SimoraNumicroSys` power-down (`Down`, `Waiting`, `Wake()`, `Holds(unit, flag)`, `PinChanged`, PWRWU_INT); wake flags of timers, watchdog, UART (nCTS, data with DWKCOMP, threshold, pause), GPIO
+  with LIRC de-bounce; `power_time` and `battery` for m031/m032 (currents.yaml); runexpect.py `SETUP_NOTES`, `setup_note()`.
+- A failure says why a chip does not sleep or wake: clock that stops, WKEN, a flag not cleared, PDEN or SLEEPDEEP missing, a byte lost.
+- spikes/nuvoton/sleep.c: five pairs; Nuvoton's GPIO_PowerDown and UART_Wakeup (nCTS): two pairs. Run: `bash scripts/scenarios.sh nuvoton`
+- Next step will use: `SimoraNumicroUart` (`Waker`, `Hear()`), RS-485 address wake is still to come there; UART on LIRC (CLKSEL 5) works.
+- Open: waking by I2C address, brown-out, RTC, ACMP (docs/limits.md).
+
 ### phase-34/02 — done (6911024)
 - What exists: Numicro.cs `SimoraNumicroFmc` (read, erase, program, multi-word, checksum, all-one, DFBA; 20 ms a page and 60 us a word with the CPU still), `SimoraNumicroCrc`, `SimoraNumicroHdiv`,
   `sys.AhbClocked(unit, bit)`, `AhbReset`; numicro.py `part()` has page, ldrom, sprom, pdid; flash wear by 20,000 cycles.
@@ -107,10 +115,3 @@ States: pending · partial · done · skipped · deferred
   what is written is lost, the failure says "bpwm0: the M032SE3AE has no such unit"; check.py `_numicro` asks for pins and buses.
 - PlatformIO boards generic_m031sd2ae, -fc1ae, -eb0ae, -fb0ae: the four that a Turkish distributor has most of (by a search engine's copies of its pages, undated).
 - Run: `bash scripts/scenarios.sh nuvoton`. Our own QSPI and BPWM scenarios had been green on a chip without these units.
-
-### phase-32/04 — done (e462a05, 2648500)
-- Three newcomers (agents, not people) with nothing but docs/start.md, the wheel and the QEMU archive in an empty home: MAX31855 on an S3 (green after 40 s, red twin after 42),
-  BME280 on a BlackPill (75, 81), ESP-IDF i2c_basic on a C3 (94, 96): 3 of 3. PlatformIO's compilers were there already.
-- Mended: `simora docs <page>` (the wheel had no pages), PlatformIO in the first block, a library's default address, a part without a model (check.py, model.py `no_model`), `next: simora run`.
-- Open: no MPU-6500/9250 (mpu6050 answers with its own WHO_AM_I); `simora init` does not say that a firmware aborts after its first line.
-- Full Actions run 52336536084: 31 of 31 jobs green, 990 scenario pairs, none failed. Report: docs/reports/2026-12-28-phase-32-phase-end.md

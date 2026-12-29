@@ -1,0 +1,11 @@
+# The chip spends at least 90 % of a second in power-down.
+board: {name: sleep-share, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/sleep/firmware.elf
+timeout: 30s
+power_time: {light: {min: 90}}
+steps:
+  - expect: {uart: 'node ready', within: 300ms}
+  - expect: {uart: 'reading 1', within: 300ms}
+  - expect: {uart: 'reading 2', within: 300ms}
+  - expect: {uart: 'reading 3', within: 300ms}
+  - expect: {uart: 'reading 4', within: 300ms}

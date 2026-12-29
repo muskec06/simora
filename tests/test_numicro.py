@@ -165,3 +165,17 @@ def test_flash_units_have_the_parts_sizes():
 def test_flash_wear_counts_the_data_sheets_cycles():
     from simora.flashwear import endurance
     assert endurance({"platform": "numicro:M031FB0AE", "engine": "renode"}) == 20_000
+
+
+def test_setup_notes_say_why_the_chip_does_not_sleep_or_wake():
+    from simora.runexpect import setup_note
+    assert "clock stops in power-down" in setup_note("a running source") and "wake-up (WKEN)" in setup_note("WKEN")
+    assert setup_note("clock") == "the unit's clock is off" and setup_note("SDA SCL") == "no pin carries SDA, SCL"
+    assert setup_note("a place on the M032SE3AE") == "the M032SE3AE has no such unit"
+    assert "sys: Miscellaneous.SimoraNumicroSys" in (text := numicro.generate("M031FB0AE")) and "IRQ -> nvic@28" in text
+
+
+def test_battery_knows_the_m031():
+    from simora.battery import chip_of, currents
+    assert chip_of({"platform": "numicro:M031FB0AE"}) == "m031" and chip_of({"platform": "numicro:M032SE3AE"}) == "m032"
+    assert currents("m032")["light"] == 0.0125 and currents("m031", 48)["idle"] == 3.85

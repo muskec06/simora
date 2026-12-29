@@ -106,3 +106,10 @@ nrf52840:
   run_idle_where: "ICPU1, p. 58, CoreMark from flash, HFXO, LDO; no value for waiting with the crystal on"
   light: [0.00316, "ION_RAMON_RTC, p. 56, System ON, 256 kB RAM kept, RTC"]
   deep: [0.00040, "IOFF_RAMOFF_RESET, p. 56, System OFF"]
+m031: &m031
+  source: Nuvoton M031/M032 Series Datasheet Rev 2.01
+  mhz: 48
+  run_idle: [[4, 2.4, 1.51], [12, 3.6, 1.83], [24, 5.0, 2.35], [32, 5.6, 2.42], [48, 8.5, 3.85]]
+  run_idle_where: "Table 8.3-1, p. 235 and Table 8.3-2, p. 236, parts with up to 128 KB (B to E), all peripherals off"
+  light: [0.0125, "Table 8.3-3, p. 237, power-down, watchdog, timer and UART on LIRC"]
+m032: *m031

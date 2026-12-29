@@ -1,0 +1,10 @@
+# Must FAIL at step 3: without UART_DWKCOMP the byte wakes the chip and is lost; the failure says so.
+board: {name: sleep-uart, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/sleep-no-comp/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'node ready', within: 300ms}
+  - at: 100ms
+    send: {serial: 'k'}
+  - expect: {uart: 'heard k', within: 300ms}
+  - expect: {uart: 'reading 1', within: 300ms}

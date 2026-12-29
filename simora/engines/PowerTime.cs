@@ -34,8 +34,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void OnGPIO(int number, bool value) => Change(value ? Deep : Awake);
 
         // nrf: the sleep of an nRF52 is WFI with the crystal oscillator off (CLOCK HFCLKSTAT, SRC), SLEEPDEEP means nothing there
-        public void Attach(bool nrf = false)
+        // tells: a register whose bit 0 says that the chip sleeps (the M031: SLEEPDEEP is only half of it, Numicro.cs)
+        public void Attach(bool nrf = false, ulong tells = 0)
         {
+            this.tells = tells;
             this.nrf = nrf;
             foreach(var c in machine.SystemBus.GetCPUs())
             {
@@ -64,7 +66,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Change(!inWfi ? Awake : Sleeps() ? Light : Awake);
         }
 
-        private bool Sleeps() => nrf ? (machine.SystemBus.ReadDoubleWord(HfclkStat) & 1) == 0 : (machine.SystemBus.ReadDoubleWord(ScbScr) & ScrSleepDeep) != 0;
+        private bool Sleeps() => tells != 0 ? (machine.SystemBus.ReadDoubleWord(tells) & 1) != 0 : nrf ? (machine.SystemBus.ReadDoubleWord(HfclkStat) & 1) == 0 : (machine.SystemBus.ReadDoubleWord(ScbScr) & ScrSleepDeep) != 0;
 
         private void Change(int to)
         {
@@ -87,6 +89,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private long since;
         private int state;
         private bool nrf;
+        private ulong tells;
 
         private const int Awake = 0, Light = 1, Deep = 2;
         private const ulong ScbScr = 0xE000ED10, HfclkStat = 0x4000040C;
