@@ -164,13 +164,28 @@ def record_all(names: list, board: str | None = None) -> int:
         sys.exit(f"nothing to run for board {board}")
     failed = 0
     with ThreadPoolExecutor(3) as pool:
-        for (d, sc), r in zip(jobs, pool.map(lambda j: pair(j[1]), jobs)):
+        for (d, sc), r in zip(jobs, pool.map(lambda j: pair(j[1], j[0]), jobs)):
             failed += keep_pair(d, sc, *r)
     print(f"driver evidence: {len(jobs)} pairs, {failed} failed")
     return 1 if failed else 0
 
 
-def pair(sc: Path) -> tuple:
+def stale(sc: Path, names: list, verino: Path = VERINO, drivers: Path = DRIVERS) -> str | None:
+    """The source file that is newer than the scenario's firmware: evidence names Verino's commit, so the firmware must come from it."""
+    fw = (sc.parent / yaml.safe_load(sc.read_text())["firmware"]).resolve()
+    if not fw.exists():
+        return "no firmware"
+    trees = [verino / "src", sc.parent.parent / "src", *(drivers / "drivers" / n / "src" for n in names)]
+    files = [f for t in trees for f in t.rglob("*") if f.is_file()]
+    last = max(files, key=lambda f: f.stat().st_mtime, default=fw)
+    return f"{last.name} is newer" if last.stat().st_mtime > fw.stat().st_mtime else None
+
+
+def pair(sc: Path, names: list) -> tuple:
+    old = stale(sc, names)
+    if old:
+        sys.exit(f"{sc.parent.parent.name}/{sc.stem}: {old} than the firmware; build it again (delete the firmware if the build leaves it as it is)"
+                 if old != "no firmware" else f"{sc.parent.parent.name}/{sc.stem}: no firmware, build it first")
     return run(sc), run(sc.with_name(sc.stem + "-fail.yaml"))
 
 
@@ -185,7 +200,7 @@ def keep_pair(names: list, sc: Path, good: dict, twin: dict) -> bool:
 
 
 def record_scenarios(names: list, scenarios: list) -> int:
-    return 1 if sum(keep_pair(names, sc, *pair(sc)) for sc in (Path(x).resolve() for x in scenarios)) else 0
+    return 1 if sum(keep_pair(names, sc, *pair(sc, names)) for sc in (Path(x).resolve() for x in scenarios)) else 0
 
 
 def main() -> int:

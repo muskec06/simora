@@ -334,6 +334,32 @@ def test_dac_expectation(tmp_path):
     assert problems_for(tmp_path, empty)
 
 
+def test_driver_evidence_refuses_a_firmware_older_than_its_sources(tmp_path):
+    import importlib.util
+    import os
+    spec = importlib.util.spec_from_file_location("driver_evidence", Path(__file__).resolve().parents[1] / "checks" / "driver_evidence.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    files = {n: tmp_path / n for n in ("verino/src/a.cpp", "drivers/drivers/x/src/x.cpp", "drivers/drivers/other/src/o.cpp", "spike/src/app.cpp", "spike/fw.elf", "spike/sim/s.yaml")}
+    for f in files.values():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("firmware: ../fw.elf\n")
+        os.utime(f, (100, 100))
+    sc, fw = files["spike/sim/s.yaml"], files["spike/fw.elf"]
+
+    def old():
+        return mod.stale(sc, ["x"], tmp_path / "verino", tmp_path / "drivers")
+    assert old() is None
+    os.utime(files["drivers/drivers/other/src/o.cpp"], (300, 300))   # not a part of this firmware
+    assert old() is None
+    for name in ("verino/src/a.cpp", "drivers/drivers/x/src/x.cpp", "spike/src/app.cpp"):
+        os.utime(files[name], (200, 200))
+        assert old() == f"{files[name].name} is newer"
+        os.utime(files[name], (100, 100))
+    fw.unlink()
+    assert old() == "no firmware"
+
+
 def test_driver_evidence_flags_a_missing_scenario(tmp_path):
     import importlib.util
     import json
