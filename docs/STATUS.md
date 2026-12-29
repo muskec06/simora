@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [35/01-imu-family](steps/phase-35/01-imu-family.md) | done | 40c9595 |
 | [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | done | 2e7b9fe |
-| [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | done | HASH |
+| [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | done | cf3e90d |
 | [35/04-verino-imxrt](steps/phase-35/04-verino-imxrt.md) | pending | |
 | [35/05-gate](steps/phase-35/05-gate.md) | pending | |
 
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-35/03 — done (HASH)
+### phase-35/03 — done (cf3e90d)
 - What exists: `bus: i2c` with `pins: {sda, scl}`: `I2cWires` and `ModelServer.command()` in simora/bridge.py, `hand_bus()` in simora/numicro.py, QEMU patch 0035 (`i2cw_update`), PinParts.cs
   `ArmI2c`, `I2cEdge`; tests/test_i2c_wires.py. spikes/i2c-hand: U8g2 and XantoI2C as they are, on seven boards.
 - Fixed on the way: Renode's F1 port dropped a BSRR or BRR write for a pin that is an input ("write 0, then output" left a 1).
