@@ -88,6 +88,8 @@ result looks wrong; not at session start.
   stand-in (an even rise); the data sheet only says that it is not valid. Wall time at the full rate (measured, spikes/vibration): 0.9 s per virtual second on the ESP32-S3 (QEMU,
   `icount: 2`), 11 s on the STM32F411 (Renode).
 - Flash size (ESP32 family): what the bootloader's image header asks for, at least the usual board's (4 or 8 MB), at most 16 MB. That the board really has it is not checked.
+- M031/M032 UARTs: `send: {line: {uart: 1, bytes: [1], baud: 57600, ninth: 1}}` puts bytes on RXD with their own bit time and a ninth bit; the UART samples every bit in its middle, so a wrong rate gives wrong bytes, parity and framing errors. What the console and the services send always has the receiver's rate and good parity. `uart_wires: [[1, 2]]` (board) joins two UARTs of the chip, nRTS and nCTS too.
+- `services.modbus.de: PA0` (M031/M032 only) puts an RS-485 transceiver between UART and meter: a byte sent with DE low is lost, one cut off by DE arrives broken, an answer while DE is high is lost, and the meter waits 3.5 characters. Without `de` the bus has no direction. Reflections, bias and two talkers at once are not modelled.
 - Typing on the console (`send: {serial: "text\n"}`): UART0 of the ESP chips, the board's `uart` on Renode. Tried on ESP32-S3, C6 and STM32G0. The bytes arrive at once, not at the baud
   rate; a firmware whose console is the USB serial unit does not hear them.
 - Flash life from the bytes written (`flash_fill`, with `flash_years`; simora/flashfill.py): for a run without three erases of a sector, and the only way on esp-emulator, where only
@@ -159,7 +161,7 @@ result looks wrong; not at session start.
   answered on both engines: QEMU patch 0004, PinParts.cs).
 - i.MX RT: conversions take no time and only software triggers are modelled (ImxrtAdc.cs); ws2812 not on the RT. Verino
   routes its pads since its change note 0026; no EVK has run it. No CAN on the workbench for this board.
-- Nuvoton M031/M032 (Numicro.cs, Renode): each part has the units and pins that the manual gives it (an M031FB0AE has two timers and no BPWM). Modelled are SYS, CLK, GPIO, UART, TIMER, WDT, I2C0/1, SPI0, QSPI0 (masters), ADC, PWM0/1, BPWM0/1, FMC, CRC, HDIV. Oscillators and the PLL are ready at once; `CPURST` restarts the whole chip (RAM is kept). Not there, and said in the log when used: timer capture and event counting, UART flow control, IrDA, RS-485, single wire, PDMA;
+- Nuvoton M031/M032 (Numicro.cs, Renode): each part has the units and pins that the manual gives it (an M031FB0AE has two timers and no BPWM). Modelled are SYS, CLK, GPIO, UART, TIMER, WDT, I2C0/1, SPI0, QSPI0 (masters), ADC, PWM0/1, BPWM0/1, FMC, CRC, HDIV. Oscillators and the PLL are ready at once; `CPURST` restarts the whole chip (RAM is kept). Not there, and said in the log when used: timer capture and event counting, IrDA, LIN, PDMA;
   USCI, RTC and all other units only keep what is written. SYS_PDID has only the digit of the flash size that Nuvoton's header names, the unique IDs are made up. CONFIG0 is taken as erased. WDT_CTL's reset value: the
   manual gives two (0x800 and 0x700), 0x800 is used. The GPIO units' clock (none on this chip) and the pins' drive strength are not looked at.
   I2C as a slave, general call, SMBus, 10-bit and clock stretching; SPI as a slave, half duplex, receive only, I2S, word sizes that are no whole bytes; QSPI with two or four data lines

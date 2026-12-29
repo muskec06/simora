@@ -1132,3 +1132,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A byte that wakes the chip is there only a character time later: a firmware that goes back to sleep after the wake-up interrupt loses it. Our own sleep.c did.
 - `CLK_PowerDown` with the registers locked sets SLEEPDEEP but not PDEN: everything works, at 3.85 mA instead of 12.5 uA. Only `power_time` or `battery` in a scenario sees it.
 - The runner looks at the UART once per slice of 100 ms: a `within` below that does not separate two causes in the same slice.
+
+## UART modes of the M031 (2026-12-29, 34/04)
+- The receive time-out needs a byte in the FIFO: a handler that empties the FIFO at every byte (level 1) never sees RXTOIF. Our own Modbus master waited for ever; a level of 14 leaves the bytes in.
+- TXEMPTY is set when the last byte *begins*, TXEMPTYF when its stop bit is out: a direction pin that follows TXEMPTY cuts the last byte off.
+- The CPU's instructions of the running block are not in the machine's time yet: a unit that measures where in a byte a pin moved calls `cpu.SyncTime()` first (`sys.Sync`).
+- After auto-baud UART_BAUD holds the measured clocks, and the divider adds 2: Nuvoton's sample prints 57485 for 57600. The manual says "loaded to BRD" and nothing of the 2; not compared with a chip.
+- newlib keeps a line until its end: what UART_RS485 prints without a new line shows only with the next address.

@@ -1,0 +1,14 @@
+# multidrop.c: the chip sleeps through what is sent to 0x12 and wakes for its own address, 0x11 (RS-485 auto address detection, WKRS485EN).
+board: {name: multidrop, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/multidrop/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'listens', within: 300ms}
+  - at: 300ms
+    send: {line: {uart: 1, bytes: [0x12], baud: 9600, ninth: 1}}
+  - send: {line: {uart: 1, bytes: [1, 2, 3], baud: 9600, ninth: 0}}
+  - expect: {uart: 'wake', within: 300ms, absent: true}
+  - at: 700ms
+    send: {line: {uart: 1, bytes: [0x11], baud: 9600, ninth: 1}}
+  - send: {line: {uart: 1, bytes: [4, 5, 6], baud: 9600, ninth: 0}}
+  - expect: {uart: 'wake 1: 11 04 05 06', within: 300ms}

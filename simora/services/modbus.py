@@ -61,6 +61,7 @@ class ModbusBus(SerialLink):
         super().__init__()
         self.clock = clock
         self.uart = spec["uart"]
+        self.de = spec.get("de")   # the transceiver's direction pin, for the engine
         self.devices = {name: Device(name, d) for name, d in spec.get("devices", {}).items()}
         self.events = []        # at_s, device, kind (read / write / exception / crc), table, addr, count, values
         self.rx = b""

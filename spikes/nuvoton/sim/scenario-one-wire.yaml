@@ -1,0 +1,11 @@
+# Nuvoton's UART_SingleWire: UART1 and UART2 send to each other over one wire (PA2 to PB0).
+board: {name: one-wire, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, uart_wires: [[1, 2]]}
+firmware: ../out/UART_SingleWire/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'SW2.UART2.Test : Pass', within: 500ms}
+  - at: 700ms
+    send: {serial: '2'}
+  - expect: {uart: 'SW1.UART1.Test : Pass', within: 500ms}

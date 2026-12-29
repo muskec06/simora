@@ -3,7 +3,7 @@
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
 # or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
-# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets.
+# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -38,6 +38,11 @@ case "$1" in
   bus-2mhz) main=(-DI2C_HZ=2000000 bus.c) ;;
   bus-stuck) main=(-DNO_RECOVERY bus.c) ;;
   analog) main=(analog.c) ;;
+  multidrop) main=(multidrop.c); small=1 ;;
+  multidrop-no-wake) main=(-DNO_WAKE multidrop.c); small=1 ;;
+  modbus) main=(modbus.c); small=1 ;;
+  modbus-soft-de) main=(-DSOFT_DE modbus.c); small=1 ;;
+  modbus-early-de) main=(-DEARLY_DE modbus.c); small=1 ;;
   sleep) main=(sleep.c); small=1 ;;
   sleep-hirc-timer) main=(-DHIRC_TIMER sleep.c); small=1 ;;
   sleep-keep-flag) main=(-DKEEP_FLAG sleep.c); small=1 ;;

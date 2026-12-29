@@ -1,0 +1,8 @@
+# Must FAIL at step 2: without the wire nothing arrives.
+board: {name: one-wire, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/UART_SingleWire/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'SW2.UART2.Test : Pass', within: 500ms}

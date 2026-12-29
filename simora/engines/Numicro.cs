@@ -7,7 +7,7 @@
 // and ignores writes; a UART reaches the outside only through pins whose function (GPx_MFP) is its TXD or RXD. What is missing is said
 // once, as "chip setup: <unit> lacks <what>" (renode.py setup_faults). `Strict false` (lenient board): clock and pins are not asked.
 // Oscillators and the PLL are stable at once. Not modelled: brown-out, NMI, HIRC trim, clock fail detection, timer capture,
-// event counting, UART flow control, IrDA, RS-485, single wire, auto baud, waking by an I2C address. Those that are asked for say so in the log.
+// event counting, IrDA and LIN, waking by an I2C address. Those that are asked for say so in the log.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -220,6 +220,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool Heard(string signal)            // whether anything is connected to a pin that carries it
         {
             return On(signal).Any(p => ports[p.Item1] != null && ports[p.Item1].Connections[p.Item2].IsConnected);
+        }
+
+        public bool Level(int port, int pin) { return ports[port] != null && ports[port].Line(pin); }
+        public bool InputHigh(string signal) { return On(signal).Any(p => Level(p.Item1, p.Item2)); }
+        public bool OutputHigh(int port, int pin) { return ports[port] != null && ports[port].Connections[pin].IsSet; }
+        public void WatchOutput(int port, int pin, Action<bool> changed) { ((GPIO)ports[port].Connections[pin]).AddStateChangedHook(changed); }
+
+        public void Sync()                          // the CPU's instructions into the machine's time
+        {
+            var cpu = machine.SystemBus.GetCPUs().OfType<Antmicro.Renode.Peripherals.CPU.TranslationCPU>().FirstOrDefault();
+            if(cpu != null && cpu.OnPossessedThread) { cpu.SyncTime(); }
         }
 
         public bool Carries(string signal, int port, int pin) { return On(signal).Any(p => p.Item1 == port && p.Item2 == pin); }
@@ -468,7 +479,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void OnGPIO(int number, bool value)
         {
             if(number < 0 || number > 15) { return; }
-            var other = (known >> number & 1) != 0 && ((outside >> number & 1) != 0) != value;
+            var other = ((outside >> number & 1) != 0) != value;
             known |= 1u << number;
             outside = value ? outside | 1u << number : outside & ~(1u << number);
             Refresh(1u << number, true);
@@ -595,11 +606,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly SimoraNumicroGpio[] ports;
     }
 
-    // UART0 to UART7: 16 bytes of FIFO each way, every byte takes its time on the wire at the rate that BAUD and the unit's clock give.
+    // UART0 to UART7: 16 bytes of FIFO each way, every byte takes its time on the wire at the rate that BAUD and the unit's clock give. RS-485 (AUD, NMM, AAD), flow control by
+    // nRTS and nCTS, auto-baud and one wire. What comes over Put() or from a joined UART has its own bit time and parity bit and is sampled bit by bit; what the console or a
+    // service sends has the receiver's rate and no parity error.
     public class SimoraNumicroUart : UARTBase, IDoubleWordPeripheral, IKnownSize
     {
         public SimoraNumicroUart(IMachine machine, SimoraNumicroSys sys, int number) : base(machine)
         {
+            this.machine = machine;
             this.sys = sys;
             this.number = number;
             IRQ = new GPIO();
@@ -609,7 +623,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             sys.Add(16 + number, Clear);
             sys.Holds(this, () => woke != 0);
             sys.ClocksChanged += () => { Next(); Update(); };
-            sys.PinChanged += (port, pin) => { if(sys.Down && (Waker & 1) != 0 && sys.Carries("UART" + number + "_nCTS", port, pin)) { Wakes(1); } };
+            sys.PinsChanged += () => { if(peer == null) { ctsHigh = sys.InputHigh(Name + "_nCTS"); } rtsTold = false; Rts(); };
+            sys.PinChanged += (port, pin) => { if(sys.Carries(Name + "_nCTS", port, pin)) { Cts(sys.Level(port, pin)); } };
             Clear();
         }
 
@@ -622,8 +637,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public override void Reset()
         {
             base.Reset();
+            wire.Clear();
             Clear();
         }
+
+        // --- what is around the unit (renode.py) ---
+
+        public void Put(uint value, double rate, int ninth) { Take(new Frame { Value = (byte)value, Rate = rate, Ninth = ninth }); }     // ninth: the bit after the data, -1 none
+
+        public void Join(SimoraNumicroUart other)       // TXD to RXD and nRTS to nCTS, both ways; one wire when both are in that mode
+        {
+            peer = other;
+            other.peer = this;
+        }
+
+        public void Transceiver(int port, int pin)       // an RS-485 transceiver: its DE and /RE are on this pin
+        {
+            de = Tuple.Create(port, pin);
+            sys.WatchOutput(port, pin, high =>
+            {
+                sys.Sync();
+                if(!high && sending && !gap && !silent && cut < 0) { cut = (tx.Limit - tx.Value) / (double)tx.Limit * bits; }
+                if(high && rx.Enabled) { talkedOver = true; }
+            });
+        }
+
+        // --- registers ---
 
         public uint ReadDoubleWord(long offset)
         {
@@ -632,19 +671,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
             case 0x00:
                 timeout = false;
-                var value = fifo.Count > 0 ? fifo.Dequeue() : (byte)0;
+                var value = fifo.Count > 0 ? fifo.Dequeue() : 0u;
                 Update();
                 return value;
             case 0x04: return inten;
             case 0x08: return control;
             case 0x0C: return line;
+            case 0x10: return modem | (RtsHigh() ? 1u << 13 : 0);
+            case 0x14: return ctsActive | (ctsHigh ? 0x10u : 0) | (ctsChanged ? 1u : 0);
             case 0x18:
                 return errors | (uint)(fifo.Count & 15) << 8 | (fifo.Count == 0 ? 1u << 14 : 0) | (fifo.Count == 16 ? 1u << 15 : 0) | (uint)(send.Count & 15) << 16
-                     | (send.Count == 0 ? 1u << 22 : 0) | (send.Count == 16 ? 1u << 23 : 0) | (send.Count == 0 && !sending ? 1u << 28 : 0) | (rx.Enabled ? 0 : 1u << 29)
-                     | ((select & 8) != 0 && !sending && !rx.Enabled ? 0 : 1u << 31);
-            case 0x1C: var f = Flags(); return f | (f & inten & 0x7F) << 8 | (f & inten & 1u << 22) << 8;
+                     | (send.Count == 0 ? 1u << 22 : 0) | (send.Count == 16 ? 1u << 23 : 0) | (send.Count == 0 && !Busy ? 1u << 28 : 0) | (rx.Enabled ? 0 : 1u << 29)
+                     | ((select & 8) != 0 && !Busy && !rx.Enabled ? 0 : 1u << 31);
+            case 0x1C: var f = Flags(); return f | (f & inten & 0x7F) << 8 | (f & inten & 0x410000) << 8 | ((errors & 6) != 0 && (inten & 1u << 18) != 0 ? 1u << 31 : 0);
             case 0x20: return toic;
             case 0x24: return baud;
+            case 0x2C: return altctl | ((errors & 6) != 0 ? 1u << 17 : 0);
             case 0x30: return select;
             case 0x44: return woke;
             default: return other[(offset & 0x7F) / 4];
@@ -658,25 +700,39 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
             case 0x00:
                 if(send.Count >= 16) { errors |= 1u << 24; Update(); return; }
-                send.Enqueue((byte)value);
+                send.Enqueue(value & 0x1FF);
                 Next();
                 break;
             case 0x04:
                 inten = value;
-                if((value & 0xF000) != 0) { this.Log(LogLevel.Warning, "Simora: UART flow control and PDMA (UART_INTEN 0x{0:X}) are not modelled", value); }
+                if((value & 0xC000) != 0) { this.Log(LogLevel.Warning, "Simora: UART with PDMA (UART_INTEN 0x{0:X}) is not modelled", value); }
+                Next();
                 break;
             case 0x08:
                 control = value & 0xF01F1;
                 if((value & 2) != 0) { fifo.Clear(); timeout = false; quiet.Enabled = false; }
-                if((value & 4) != 0) { send.Clear(); tx.Enabled = sending = false; }
+                if((value & 4) != 0) { send.Clear(); tx.Enabled = sending = gap = false; }
                 break;
             case 0x0C: line = value & 0x3FF; break;
+            case 0x10: modem = value & 0x202; break;
+            case 0x14:
+                ctsActive = value & 0x100;
+                if((value & 1) != 0) { ctsChanged = false; }
+                Next();
+                break;
             case 0x18: errors &= ~value; break;
+            case 0x1C: conflict = conflict && (value & 0x10000) == 0; break;
             case 0x20: toic = value & 0xFFFF; break;
             case 0x24: baud = value; break;
+            case 0x2C:
+                altctl = value & 0xFF1C87CF;
+                if((value & 0xC0) != 0) { this.Log(LogLevel.Warning, "Simora: LIN breaks (UART_ALTCTL 0x{0:X}) are not modelled", value); }
+                if((value & 0x300) == 0x300) { this.Log(LogLevel.Error, "Simora: RS485NMM and RS485AAD together are not allowed"); }
+                listening = false;
+                break;
             case 0x30:
                 select = value & 0xF;
-                if((value & 7) != 0) { this.Log(LogLevel.Warning, "Simora: UART_FUNCSEL {0} (IrDA, RS-485, single wire) is not modelled: plain UART", value & 7); }
+                if((value & 7) != 0 && (value & 7) != Rs485 && (value & 7) != OneWire) { this.Log(LogLevel.Warning, "Simora: UART_FUNCSEL {0} (LIN, IrDA) is not modelled: plain UART", value & 7); }
                 Next();
                 break;
             case 0x44: woke &= ~value; break;
@@ -685,20 +741,43 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Update();
         }
 
-        protected override void CharWritten()      // a byte from outside is in the base class's queue: put it on the wire
+        // --- receiving ---
+
+        protected override void CharWritten()      // a byte of the console or a service: at the receiver's own rate
         {
+            byte value;
+            while(TryGetCharacter(out value)) { wire.Enqueue(new Frame { Value = value, Ninth = -1, Answer = de != null }); }
+            if(!rx.Enabled) { Hear(); }
+        }
+
+        protected override void QueueEmptied()
+        {
+        }
+
+        private void Take(Frame frame)
+        {
+            wire.Enqueue(frame);
             if(!rx.Enabled) { Hear(); }
         }
 
         private void Hear()                        // the next byte's start bit
         {
-            byte lost;
+            var now = machine.ElapsedVirtualTime.TimeElapsed;
+            if(wire.Peek().Answer && now < answerFrom)     // who answers on RS-485 leaves 3.5 characters of silence (Modbus over Serial Line V1.02, 2.5.1.1)
+            {
+                if(!pausing)
+                {
+                    pausing = true;
+                    machine.ScheduleAction(answerFrom - now, _ => { pausing = false; if(!rx.Enabled && wire.Count > 0) { Hear(); } });
+                }
+                return;
+            }
             if(sys.Down && Rate() < 1)             // no clock: the start bit can wake the chip, and the byte is caught when DWKCOMP says how late the clock was
             {
-                if(!sys.HasPin("UART" + number + "_RXD") || (Waker & 2) == 0)
+                if(!sys.HasPin(Name + "_RXD") || (Waker & 2) == 0)
                 {
                     sys.Lacks(this, "ears while the chip sleeps");
-                    while(TryGetCharacter(out lost)) { }
+                    wire.Clear();
                     return;
                 }
                 Wakes(2);
@@ -706,11 +785,79 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(comp == 0 || comp >= (baud & 0xFFFF))
                 {
                     sys.Lacks(this, "DWKCOMP");
-                    TryGetCharacter(out lost);
-                    if(Count == 0) { return; }
+                    wire.Dequeue();
+                    if(wire.Count == 0) { return; }
                 }
             }
-            Run(rx, FrameBits());
+            talkedOver = de != null && sys.OutputHigh(de.Item1, de.Item2);
+            if((select & 7) == OneWire && sending && !gap) { conflict = true; Update(); }
+            var frame = wire.Peek();
+            Run(rx, frame.Rate > 0 ? FrameBits(frame.Ninth >= 0) : FrameBits(), frame.Rate);
+        }
+
+        private void Arrived()
+        {
+            rx.Enabled = false;
+            if(wire.Count == 0) { return; }
+            var frame = wire.Dequeue();
+            var over = talkedOver;
+            var deaf = sys.Down && Rate() < 1;     // the clock stopped in the middle of it
+            if(wire.Count > 0) { Hear(); }
+            if(deaf) { sys.Lacks(this, "ears while the chip sleeps"); return; }
+            if((select & 8) != 0 || !sys.Clocked(this, 16 + number)) { return; }
+            if(!sys.HasPin(Name + "_RXD")) { sys.Lacks(this, "RXD"); return; }
+            if(over) { sys.Lacks(this, "a transceiver that listens"); return; }
+            if((altctl & 1u << 18) != 0) { Measure(frame); return; }
+
+            uint value = frame.Value, ninth = (uint)Math.Max(0, frame.Ninth);
+            if(frame.Rate > 0)                     // each bit is looked at in its middle, by this side's rate
+            {
+                var data = 5 + (line & 3);
+                value = 0;
+                for(var i = 0; i < data; i++) { value |= At(frame, i + 1) << i; }
+                ninth = (line & 8) != 0 ? At(frame, (int)data + 1) : 0;
+                if(At(frame, (int)(data + 1 + (line >> 3 & 1))) == 0) { errors |= 0x20; }      // no stop bit
+            }
+            var known = frame.Rate > 0 && (line & 8) != 0;
+            var bus = (select & 7) == Rs485 && (altctl & 0x300) != 0;
+            if(bus)                                // the bit after the data tells an address from data
+            {
+                var address = known && ninth == 1;
+                if(address && (altctl & 0x200) != 0) { listening = value == altctl >> 24; }
+                if(address && (altctl & 0x100) != 0) { control &= ~0x100u; }                   // RXOFF
+                if((altctl & 0x200) != 0 ? !listening : (control & 0x100) != 0) { Update(); return; }
+                if(address && (altctl & 1u << 15) != 0) { errors |= 8; }
+                if(address && sys.Down && (Waker & 8) != 0 && (altctl & 0x200) != 0) { Wakes(8); }
+            }
+            else if(known && (line & 0x80) == 0 && ninth != ParityOf(value)) { errors |= 0x10; }
+            if(fifo.Count >= 16) { this.Log(LogLevel.Warning, "Simora: receive FIFO overflow, byte 0x{0:X2} lost", value); errors |= 1; }
+            else { fifo.Enqueue(value | ((line & 0x88) == 0x88 ? ninth << 8 : 0)); }
+            timeout = false;
+            if((inten & 0x800) != 0 && (toic & 0xFF) != 0) { Run(quiet, toic & 0xFF); }
+            if(sys.Down && (Waker & 4) != 0 && fifo.Count >= Level) { Wakes(4); }
+            Update();
+        }
+
+        private uint At(Frame frame, int bit)      // the level in the middle of this side's bit, counted from the start bit
+        {
+            var n = (int)Math.Floor((bit + 0.5) / Rate() * frame.Rate);
+            return n == 0 ? 0u : n <= 8 ? (uint)frame.Value >> n - 1 & 1 : n == 9 && frame.Ninth >= 0 ? (uint)frame.Ninth : 1u;
+        }
+
+        private void Measure(Frame frame)          // auto-baud: from the start bit's edge to the first rising edge, divided by 2^ABRDBITS; this byte is not kept
+        {
+            var low = 1;
+            while(low <= 8 && (frame.Value >> low - 1 & 1) == 0) { low++; }
+            if(low == 9 && frame.Ninth == 0) { low++; }
+            var count = low / (frame.Rate > 0 ? frame.Rate : Rate()) * Source() / (1 << (int)(altctl >> 19 & 3));
+            altctl &= ~(1u << 18);
+            if(count > 0xFFFF) { errors |= 4; }
+            else
+            {
+                errors |= 2;
+                baud = (baud & 0x0F000000) | 0x30000000 | (uint)count;
+            }
+            Update();
         }
 
         private uint Waker { get { return other[0x40 / 4] & (number % 4 < 2 ? 0x1Fu : 3u); } }      // UART_WKCTL; UART2, 3, 6 and 7 have two sources
@@ -722,77 +869,150 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Update();
         }
 
-        protected override void QueueEmptied()
+        // --- sending ---
+
+        private void Next()                        // the first byte of the FIFO into the shift register
         {
+            if(Busy || send.Count == 0 || (select & 8) != 0 || (sys.Down && Rate() < 1)) { return; }
+            if((inten & 0x2000) != 0 && ctsHigh == (ctsActive != 0)) { sys.Lacks(this, "an active nCTS"); return; }
+            sys.Sync();
+            shift = send.Dequeue();
+            sending = true;
+            cut = -1;
+            bits = FrameBits();
+            Rts();
+            silent = de != null && !sys.OutputHigh(de.Item1, de.Item2);
+            Run(tx, bits);
+            var one = (select & 7) == OneWire;
+            if(one && rx.Enabled) { conflict = true; }
+            if(peer != null && sending && sys.HasPin(Name + (one ? "_RXD" : "_TXD")))
+            {
+                peer.Take(new Frame { Value = (byte)shift, Rate = Rate(), Ninth = (line & 8) == 0 ? -1 : (int)((line & 0x80) != 0 ? shift >> 8 & 1 : ParityOf(shift & 0xFF)) });
+            }
         }
+
+        private void Sent()
+        {
+            tx.Enabled = false;
+            if(gap) { gap = false; Next(); Rts(); Update(); return; }
+            if(!sending) { return; }
+            sending = false;
+            if(sys.Down && Rate() < 1) { sys.Lacks(this, "time to send its last byte"); Rts(); return; }
+            Leave();
+            if((toic >> 8) != 0)                   // DLY: bit times between the stop bit and the next start bit, or the end of nRTS
+            {
+                gap = true;
+                Run(tx, toic >> 8);
+            }
+            Next();
+            Rts();
+            Update();
+        }
+
+        private void Leave()                       // the byte is out: to the console or a service
+        {
+            var value = shift & 0xFF;
+            if(!sys.HasPin(Name + ((select & 7) == OneWire ? "_RXD" : "_TXD"))) { sys.Lacks(this, (select & 7) == OneWire ? "RXD" : "TXD"); return; }
+            if(de != null)
+            {
+                answerFrom = machine.ElapsedVirtualTime.TimeElapsed + TimeInterval.FromMicroseconds((ulong)(3.5e6 * bits / Rate()));
+                if(silent) { sys.Lacks(this, "a transceiver that drives"); return; }
+                if(cut >= 0 && cut < 5.5 + (line & 3))
+                {
+                    sys.Lacks(this, "a transceiver that drives to the end");
+                    if(cut < 0.5) { return; }          // not even a start bit
+                    value |= 0xFFu << (int)Math.Max(0, Math.Ceiling(cut - 1.5)) & 0xFF;        // the line floats high for the rest
+                }
+            }
+            TransmitCharacter((byte)value);
+        }
+
+        // --- nRTS, nCTS ---
+
+        private bool RtsActive()
+        {
+            if((select & 7) == Rs485 && (altctl & 0x400) != 0) { return Busy; }                // AUD: the driver is on while a byte goes out
+            if((select & 7) == OneWire && Busy) { return false; }
+            if((select & 7) != Rs485 && (inten & 0x1000) != 0) { return fifo.Count < new[] { 1, 4, 8, 14 }[Math.Min(3, control >> 16 & 0xF)]; }
+            return (modem & 2) == 0;
+        }
+
+        private bool RtsHigh() { return RtsActive() != ((modem & 0x200) != 0); }
+
+        private void Rts()
+        {
+            var high = RtsHigh();
+            if(rtsTold && high == rtsWas) { return; }
+            rtsTold = true;
+            rtsWas = high;
+            sys.Drive(Name + "_nRTS", high);
+            if(peer != null && sys.HasPin(Name + "_nRTS") && sys.HasPin(peer.Name + "_nCTS")) { peer.Cts(high); }
+        }
+
+        private void Cts(bool high)
+        {
+            if(high == ctsHigh) { return; }
+            ctsHigh = high;
+            ctsChanged = true;
+            if(sys.Down && (Waker & 1) != 0) { Wakes(1); }
+            Next();
+            Update();
+        }
+
+        // --- the rest ---
 
         private uint Flags()
         {
-            return (fifo.Count >= Level ? 1u : 0) | (send.Count == 0 ? 2u : 0) | ((errors & 0x70) != 0 ? 4u : 0) | (timeout ? 0x10u : 0) | ((errors & 0x1000001) != 0 ? 0x20u : 0) | (woke != 0 ? 0x40u : 0)
-                 | (send.Count == 0 && !sending ? 1u << 22 : 0);
+            return (fifo.Count >= Level ? 1u : 0) | (send.Count == 0 ? 2u : 0) | ((errors & 0x78) != 0 ? 4u : 0) | (ctsChanged ? 8u : 0) | (timeout ? 0x10u : 0) | ((errors & 0x1000001) != 0 ? 0x20u : 0)
+                 | (woke != 0 ? 0x40u : 0) | (conflict ? 0x10000u : 0) | (send.Count == 0 && !Busy ? 1u << 22 : 0);
         }
 
         private int Level { get { return new[] { 1, 4, 8, 14 }[Math.Min(3, control >> 4 & 0xF)]; } }
 
-        private void Update() { IRQ.Set((Flags() & inten & 0x40007F) != 0 && !sys.Down); }
+        private bool Busy { get { return sending || gap; } }
 
-        private double Rate()
+        private string Name { get { return "UART" + number; } }
+
+        private void Update()
+        {
+            Rts();
+            IRQ.Set(((Flags() & inten & 0x41007F) != 0 || ((errors & 6) != 0 && (inten & 1u << 18) != 0)) && !sys.Down);
+        }
+
+        private double Source()
         {
             var c1 = sys.Reg(0x214);
             var c3 = sys.Reg(0x21C);
             var sel = new[] { c1 >> 24, c1 >> 28, c3 >> 24, c3 >> 28, c3 >> 16, c3 >> 20, c3 >> 8, c3 >> 12 }[number] & 7;
             var div = number < 2 ? sys.Reg(0x220) >> 8 + 4 * number : sys.Reg(0x230) >> 4 * (number - 2);
             var hz = sel == 0 ? sys.Hxt : sel == 1 ? sys.Pll() : sel == 2 ? sys.Lxt : sel == 3 ? sys.Hirc : sel == 5 ? sys.Lirc : sys.Pclk(number % 2);
-            var clock = (double)hz / ((div & 0xF) + 1);
+            return (double)hz / ((div & 0xF) + 1);
+        }
+
+        private double Rate()
+        {
+            var clock = Source();
             var brd = (baud & 0xFFFF) + 2.0;
             return (baud >> 28 & 3) == 3 ? clock / brd : (baud >> 28 & 3) == 2 ? clock / brd / ((baud >> 24 & 0xF) + 1) : clock / brd / 16;
         }
 
         private uint FrameBits() { return 1 + 5 + (line & 3) + (line >> 3 & 1) + ((line & 4) != 0 ? 2u : 1u); }
+        private static uint FrameBits(bool ninth) { return ninth ? 11u : 10u; }
 
-        private void Next()                        // the first byte of the FIFO into the shift register
+        private uint ParityOf(uint value)          // UART_LINE: EPE even, SPE a fixed bit
         {
-            if(sending || send.Count == 0 || (select & 8) != 0 || (sys.Down && Rate() < 1)) { return; }
-            shift = send.Dequeue();
-            sending = true;
-            Run(tx, FrameBits());
+            var even = (line & 0x10) != 0;
+            if((line & 0x20) != 0) { return even ? 0u : 1u; }
+            var ones = 0u;
+            for(var i = 0; i < 5 + (line & 3); i++) { ones ^= value >> i & 1; }
+            return even ? ones : ones ^ 1;
         }
 
-        private void Sent()
+        private void Run(LimitTimer timer, uint length, double rate = 0)
         {
-            tx.Enabled = false;
-            if(!sending) { return; }
-            sending = false;
-            if(sys.Down && Rate() < 1) { sys.Lacks(this, "time to send its last byte"); return; }
-            if(sys.HasPin("UART" + number + "_TXD")) { TransmitCharacter(shift); }
-            else { sys.Lacks(this, "TXD"); }
-            Next();
-            Update();
-        }
-
-        private void Arrived()
-        {
-            rx.Enabled = false;
-            byte value;
-            if(!TryGetCharacter(out value)) { return; }
-            var deaf = sys.Down && Rate() < 1;     // the clock stopped in the middle of it
-            if(Count > 0) { Hear(); }
-            if(deaf) { sys.Lacks(this, "ears while the chip sleeps"); return; }
-            if((select & 8) != 0 || !sys.Clocked(this, 16 + number)) { return; }
-            if(!sys.HasPin("UART" + number + "_RXD")) { sys.Lacks(this, "RXD"); return; }
-            if(fifo.Count >= 16) { this.Log(LogLevel.Warning, "Simora: receive FIFO overflow, byte 0x{0:X2} lost", value); errors |= 1; }
-            else { fifo.Enqueue(value); }
-            timeout = false;
-            if((inten & 0x800) != 0 && (toic & 0xFF) != 0) { Run(quiet, toic & 0xFF); }
-            if(sys.Down && (Waker & 4) != 0 && fifo.Count >= Level) { Wakes(4); }
-            Update();
-        }
-
-        private void Run(LimitTimer timer, uint bits)
-        {
-            var rate = Rate();
-            if(rate < 1) { this.Log(LogLevel.Error, "Simora: the UART's clock source is off: nothing is sent or received"); sending = sending && timer != tx; return; }
-            timer.Limit = (ulong)Math.Max(1, Math.Round(bits * 48e6 / rate));
+            if(rate <= 0) { rate = Rate(); }
+            if(rate < 1) { this.Log(LogLevel.Error, "Simora: the UART's clock source is off: nothing is sent or received"); sending = sending && timer != tx; gap = gap && timer != tx; return; }
+            timer.Limit = (ulong)Math.Max(1, Math.Round(length * 48e6 / rate));
             timer.ResetValue();
             timer.Enabled = true;
         }
@@ -812,23 +1032,41 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             tx.EventEnabled = rx.EventEnabled = quiet.EventEnabled = true;
             inten = line = errors = toic = select = woke = 0;
             control = 0x101;
+            modem = 0x200;
+            ctsActive = 0x100;
+            altctl = 0xC;
             shift = 0;
             baud = 0x0F000000;
-            sending = timeout = false;
+            sending = timeout = gap = silent = listening = conflict = ctsChanged = rtsTold = false;
+            cut = -1;
             fifo.Clear();
             send.Clear();
             Array.Clear(other, 0, other.Length);
             IRQ.Set(false);
         }
 
+        private struct Frame
+        {
+            public byte Value;
+            public double Rate;        // of the sender; 0: the receiver's
+            public int Ninth;          // the bit after eight of data, -1: none
+            public bool Answer;        // from a service on an RS-485 line
+        }
+
+        private const uint Rs485 = 3, OneWire = 4;
+        private readonly IMachine machine;
         private readonly SimoraNumicroSys sys;
         private readonly int number;
         private readonly LimitTimer tx, rx, quiet;
-        private readonly Queue<byte> fifo = new Queue<byte>(), send = new Queue<byte>();
+        private readonly Queue<uint> fifo = new Queue<uint>(), send = new Queue<uint>();       // bit 8: the parity bit
+        private readonly Queue<Frame> wire = new Queue<Frame>();
         private readonly uint[] other = new uint[32];
-        private uint inten, control, line, errors, toic, baud, select, woke;
-        private byte shift;
-        private bool sending, timeout;
+        private SimoraNumicroUart peer;
+        private Tuple<int, int> de;
+        private TimeInterval answerFrom;
+        private double cut;                        // bit times of the byte until DE went low, -1: it did not
+        private uint inten, control, line, errors, toic, baud, select, woke, modem, ctsActive, altctl, shift, bits;
+        private bool sending, gap, timeout, silent, talkedOver, listening, conflict, ctsHigh, ctsChanged, rtsTold, rtsWas, pausing;
     }
 
     // TIMER0 to TIMER3: one-shot, periodic, toggle output and continuous counting from the selected clock.

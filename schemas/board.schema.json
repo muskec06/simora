@@ -158,6 +158,11 @@
       "minimum": 1,
       "description": "STM32: the clock of the UARTs, from which the baud rate is computed (default: systick_hz)"
     },
+    "uart_wires": {
+      "type": "array",
+      "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 7}},
+      "description": "Nuvoton M031/M032: pairs of UARTs of the chip wired to each other: TXD to RXD and nRTS to nCTS, both ways; one wire when both are in that mode"
+    },
     "hse_hz": {
       "type": "integer",
       "minimum": 1000000,

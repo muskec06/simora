@@ -440,6 +440,8 @@ class Renode:
         if self.numicro:
             self.cmd("sysbus.sys Attach")
             self.crystal_told = bool(board.get("hse_hz"))
+            for a, b in board.get("uart_wires", ()):
+                self.cmd(f"sysbus.uart{a} Join sysbus.uart{b}")
             if board.get("lenient"):   # units work without their clock and pins (Numicro.cs)
                 self.cmd("sysbus.sys Strict false")
         follow = bool(chip) and not (board.get("systick_hz") or board.get("timer_hz"))   # the clocks the firmware sets (ClockTree.cs)
@@ -687,6 +689,8 @@ class Renode:
             if (unit := service_uart(board, n)) == board["uart"]:
                 raise EngineError(f"{unit} is the console (board.uart): put the service on another UART")
             self._serials.append((unit, link))
+            if self.numicro and (de := getattr(link, "de", None)):   # an RS-485 transceiver between the UART and the service
+                self.cmd(f"sysbus.{unit} Transceiver {ord(de[1]) - 65} {de[2:]}")
             self._serial_terminal(unit, link)
         self.now = 0.0
 
@@ -1246,6 +1250,11 @@ class Renode:
                 raise EngineError(f"fault stuck: no pin is set up as {line.upper()} of {bus} yet")
             out.append(pin)
         return " ".join(out)
+
+    def line(self, uart: int, bytes: list, baud: float, ninth: int = -1):
+        """Bytes on an M031's RXD line with their own bit time (Numicro.cs)."""
+        for b in bytes:
+            self.cmd(f"sysbus.uart{uart} Put {b} {baud} {ninth}")
 
     def type(self, data: bytes):
         """To the console UART, as from a serial monitor."""

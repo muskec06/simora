@@ -120,6 +120,7 @@ def _numicro(board: dict, steps: list, base: Path) -> list:
         out += [f"board.parts {p['name']}: the {chip['name']} has no {p['bus']}" for p in board.get("parts", []) if p["bus"] in buses and lacks(chip, p["bus"])]
         if lacks(chip, str(board.get("uart") or "uart0")):
             out.append(f"board.uart: the {chip['name']} has no {board['uart']}")
+        out += [f"board.uart_wires: the {chip['name']} has no uart{n}" for pair in board.get("uart_wires", []) for n in pair if lacks(chip, f"uart{n}")]
         used = {pin for pin in re.findall(r"\bP[A-H]\d{1,2}\b", json.dumps([board, steps]))}
         out += [f"{pin}: the {chip['name']} has no such pin" for pin in sorted(used - chip["pins"])]
     for i, st in enumerate(steps):
@@ -298,6 +299,10 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append(f"services.modbus.uart: {board['uart']} is the console (board.uart); use another UART")
     if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
         problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
+    if not str(board.get("platform", "")).startswith("numicro:"):
+        problems += [f"{where}: only on Nuvoton's M031/M032" for where, used in (
+            ("services.modbus.de", mbus and "de" in mbus), ("board.uart_wires", "uart_wires" in board),
+            ("send line", any("line" in st.get("send", {}) for st in sc.get("steps") or []))) if used]
     gps = services.get("gps")
     if gps and board.get("engine") == "renode" and board.get("uart") == service_uart(board, gps["uart"]):
         problems.append(f"services.gps.uart: {board['uart']} is the console (board.uart); use another UART")

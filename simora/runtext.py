@@ -93,6 +93,9 @@ def _describe(st: dict) -> str:
             return f"send can {c['id']:x} " + " ".join(f"{b:02x}" for b in c.get("data", []))
         if "serial" in st["send"]:
             return f"typed {st['send']['serial'].strip()!r}"
+        if "line" in st["send"]:
+            m = st["send"]["line"]
+            return f"on UART{m['uart']} at {m['baud']:g} baud: " + " ".join(f"{b:02x}" for b in m["bytes"][:16]) + (" ..." if len(m["bytes"]) > 16 else "")
         if "ble" in st["send"]:
             return f"send ble {st['send']['ble']['data']!r}"
         if "lora" in st["send"]:

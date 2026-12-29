@@ -1,0 +1,24 @@
+# Nuvoton's UART_RS485 as a slave (NMM): bytes whose ninth bit is 1 are addresses; the sample takes the data after 0xC0 and 0xA2 and turns the receiver off after others.
+# The C library holds a line back until its end: a group shows when the next address begins a new line.
+board: {name: rs485, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/UART_RS485/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - at: 400ms
+    send: {line: {uart: 1, bytes: [0xc0], baud: 115200, ninth: 1}}
+  - send: {line: {uart: 1, bytes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], baud: 115200, ninth: 0}}
+  - at: 600ms
+    send: {line: {uart: 1, bytes: [0xb1], baud: 115200, ninth: 1}}
+  - send: {line: {uart: 1, bytes: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19], baud: 115200, ninth: 0}}
+  - expect: {uart: 'Addr=0xc0,Get: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,', within: 300ms}
+  - expect: {uart: 'Addr=0xb1,Get:', within: 300ms}
+  - expect: {uart: '10,11', within: 100ms, absent: true}
+  - at: 900ms
+    send: {line: {uart: 1, bytes: [0xa2], baud: 115200, ninth: 1}}
+  - send: {line: {uart: 1, bytes: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29], baud: 115200, ninth: 0}}
+  - at: 1100ms
+    send: {line: {uart: 1, bytes: [0xb1], baud: 115200, ninth: 1}}
+  - send: {line: {uart: 1, bytes: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19], baud: 115200, ninth: 0}}
+  - expect: {uart: 'Addr=0xa2,Get:20,21,22,23,24,25,26,27,28,29,', within: 300ms}

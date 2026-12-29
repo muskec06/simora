@@ -1,0 +1,10 @@
+# Must FAIL at the last step: 0x02 keeps the line low for two bits, so the UART measures half the rate.
+board: {name: auto-baud, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/UART_AutoBaudRate/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - at: 400ms
+    send: {line: {uart: 1, bytes: [2], baud: 57600}}
+  - expect: {uart: 'Baud rate is 57485bps', within: 500ms}

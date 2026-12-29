@@ -1,0 +1,10 @@
+# Must FAIL at the last step: nCTS stays high and holds the sender; the failure says so.
+board: {name: auto-flow, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/UART_AutoFlow/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    drive: {PA1: 1}               # UART1_nCTS, low is active
+  - at: 200ms
+    send: {serial: '0'}
+  - expect: {uart: 'Transmit Done', within: 2s}

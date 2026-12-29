@@ -101,6 +101,25 @@ def test_services_use_the_uart_by_its_number():
     assert service_uart({"platform": "numicro:M032SE3AE", "uart": "uart4"}, 1) == "uart1"
 
 
+def test_line_wires_and_transceiver_are_for_the_m031(tmp_path):
+    (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
+    def problems(platform, extra="", modbus="", uart="uart0"):
+        (tmp_path / "s.yaml").write_text(
+            f"board: {{name: b, engine: renode, platform: '{platform}', uart: {uart}{extra}}}\nfirmware: fw.elf\n"
+            f"services: {{modbus: {{uart: 2{modbus}, devices: {{m: {{unit: 1, input: {{start: 0, values: [1]}}}}}}}}}}\n"
+            "steps:\n  - send: {line: {uart: 1, bytes: [1], baud: 9600}}\n")
+        return " ".join(check(tmp_path / "s.yaml")[2])
+    assert "only on" not in (ok := problems("numicro:M031SE3AE", ", uart_wires: [[1, 2]]", ", de: PA0")) and "uart_wires" not in ok
+    assert "has no uart7" in problems("numicro:M031SE3AE", ", uart_wires: [[1, 7]]")
+    other = problems("stm32:STM32F411CE", ", uart_wires: [[1, 2]]", ", de: PA0", "usart1")
+    assert all(f"{what}: only on Nuvoton" in other for what in ("services.modbus.de", "board.uart_wires", "send line"))
+
+
+def test_a_line_step_reads_well():
+    from simora.runtext import _describe
+    assert _describe({"send": {"line": {"uart": 1, "bytes": [1, 0xC0], "baud": 57600}}}) == "on UART1 at 57600 baud: 01 c0"
+
+
 def test_names_as_users_write_them():
     from simora.init import board_of, consoles, nearest
     assert numicro.chip_of("NuMaker-M032SE") == numicro.chip_of("m032se3ae") == "M032SE3AE"

@@ -403,6 +403,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             elif "send" in st and "can" not in st["send"]:
                 if "serial" in st["send"]:
                     self.engine.type(st["send"]["serial"].encode())
+                elif "line" in st["send"]:
+                    self.engine.line(**st["send"]["line"])
                 elif "lora" in st["send"]:
                     self.services["lora"].send(st["send"]["lora"])
                 elif "mqtt" in st["send"]:

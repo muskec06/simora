@@ -305,6 +305,11 @@
               "maximum": 6,
               "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode)"
             },
+            "de": {
+              "type": "string",
+              "pattern": "^P[A-H][0-9]{1,2}$",
+              "description": "Nuvoton M031/M032: the pin on DE and /RE of the RS-485 transceiver; a byte that the driver does not carry to its end is lost or broken, and so is an answer while it drives"
+            },
             "devices": {
               "type": "object",
               "minProperties": 1,
@@ -658,6 +663,18 @@
               "minLength": 1,
               "maxLength": 1024,
               "description": "typed on the console UART as in a serial monitor; most programs wait for the \\n at the end"
+            },
+            "line": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["uart", "bytes", "baud"],
+              "description": "Nuvoton M031/M032: bytes on a UART's RXD line with their own bit time, 8 data bits",
+              "properties": {
+                "uart": {"type": "integer", "minimum": 0, "maximum": 7},
+                "bytes": {"type": "array", "minItems": 1, "maxItems": 512, "items": {"type": "integer", "minimum": 0, "maximum": 255}},
+                "baud": {"type": "number", "minimum": 50, "maximum": 10000000},
+                "ninth": {"type": "integer", "enum": [0, 1], "description": "a bit after the data: on RS-485 1 marks an address (default: none)"}
+              }
             },
             "mqtt": {
               "type": "object",

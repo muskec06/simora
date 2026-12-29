@@ -1,0 +1,14 @@
+# modbus.c: the UART drives the transceiver itself (RS485AUD, nRTS on DE and /RE); a meter answers after 3.5 characters of silence.
+board: {name: modbus, engine: renode, platform: "numicro:M031FB0AE", uart: uart0}
+firmware: ../out/modbus/firmware.elf
+timeout: 30s
+services:
+  modbus:
+    uart: 1
+    de: PA0                       # DE and /RE of the RS-485 transceiver
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301]}}
+steps:
+  - expect: {uart: '230\.1 V', within: 1s}
+  - modbus: {device: meter, input: {start: 0, values: [2284]}}
+  - expect: {uart: '228\.4 V', within: 1s}

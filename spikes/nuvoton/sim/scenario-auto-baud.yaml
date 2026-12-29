@@ -1,0 +1,10 @@
+# Nuvoton's UART_AutoBaudRate: the first byte, 0x01, tells the rate: a bit of 57600 baud is 833 clocks of 48 MHz, UART_BAUD divides by 833 + 2.
+board: {name: auto-baud, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/UART_AutoBaudRate/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - at: 400ms
+    send: {line: {uart: 1, bytes: [1], baud: 57600}}
+  - expect: {uart: 'Baud rate is 57485bps', within: 500ms}
