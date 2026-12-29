@@ -3,7 +3,7 @@
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
 # or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
-# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, or measure, measure-lirc, measure-no-source, measure-no-pin, measure-one-edge, measure-no-input: measure.c, for 16 KB of flash. wave: the sample PWM_OutputWaveform with the level that the package forgets; capture, capture-bpwm: PWM_Capture and BPWM_Capture with that level.
+# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, or measure, measure-lirc, measure-no-source, measure-no-pin, measure-one-edge, measure-no-input: measure.c, for 16 KB of flash, or dma, dma-no-clock, dma-no-request, dma-burst, dma-crooked, dma-no-pten: dma.c. wave: the sample PWM_OutputWaveform with the level that the package forgets; capture, capture-bpwm, capture-pdma: PWM_Capture, BPWM_Capture and PWM_PDMA_Capture with that level; spi-pdma: SPI_PDMA_LoopTest with 100 rounds; crc-pdma: CRC_CRC32_PDMA with a line end; crc-pdma-bytes: the same with bytes in place of words; pdma-small: PDMA_BasicMode for 16 KB of flash.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -71,6 +71,18 @@ case "$1" in
   analog-clock) main=(-DNO_CLOCK analog.c) ;;
   FMC_ReadAllOne) main=(-DPAGE_SIZE_2048 "$bsp/SampleCode/StdDriver/$1/main.c") ;;   # for the parts with 256 KB and more
   FMC_MultiWordProgram) main=(-DPAGE_SIZE_2048 "$bsp/SampleCode/StdDriver/$1/main.c" "$bsp/SampleCode/StdDriver/$1/multi_word_prog.c"); own=$bsp/SampleCode/StdDriver/$1/GCC ;;
+  crc-pdma) mkdir -p out/crc-pdma; sed 's/PASS]"/PASS]\\n"/' "$bsp/SampleCode/StdDriver/CRC_CRC32_PDMA/main.c" > out/crc-pdma/main.c; main=(out/crc-pdma/main.c) ;;
+  crc-pdma-bytes) mkdir -p out/crc-pdma-bytes; sed 's/PASS]"/PASS]\\n"/; s/PDMA_WIDTH_32, u32Size/PDMA_WIDTH_8, u32Size/' "$bsp/SampleCode/StdDriver/CRC_CRC32_PDMA/main.c" > out/crc-pdma-bytes/main.c; main=(out/crc-pdma-bytes/main.c) ;;
+  pdma-small) small=1 main=("$bsp/SampleCode/StdDriver/PDMA_BasicMode/main.c") ;;
+  dma) main=(dma.c) ;;
+  dma-no-clock) main=(-DNO_CLOCK dma.c) ;;
+  dma-no-request) main=(-DNO_REQUEST dma.c) ;;
+  dma-burst) main=(-DBURST dma.c) ;;
+  dma-crooked) main=(-DCROOKED dma.c) ;;
+  dma-no-pten) main=(-DNO_PTEN dma.c) ;;
+  capture-pdma) mkdir -p out/capture-pdma; sed 's/^ *PWM_EnableOutput(PWM0, PWM_CH_0_MASK);/PWM_SET_OUTPUT_LEVEL(PWM0, PWM_CH_0_MASK, PWM_OUTPUT_NOTHING, PWM_OUTPUT_NOTHING, PWM_OUTPUT_LOW, PWM_OUTPUT_HIGH);\n&/' \
+          "$bsp/SampleCode/StdDriver/PWM_PDMA_Capture/main.c" > out/capture-pdma/main.c; main=(out/capture-pdma/main.c) ;;
+  spi-pdma) mkdir -p out/spi-pdma; sed 's/TEST_CYCLE *10000/TEST_CYCLE 100/' "$bsp/SampleCode/StdDriver/SPI_PDMA_LoopTest/main.c" > out/spi-pdma/main.c; main=(out/spi-pdma/main.c) ;;
   *) main=("$bsp/SampleCode/StdDriver/$1/main.c") ;;
 esac
 mkdir -p "out/$1"

@@ -1,0 +1,6 @@
+# Two tables that point to each other (PDMA_ScatterGather_PingPongBuffer): one request keeps them going until the firmware ends it.
+board: {name: pdma-pingpong, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/PDMA_ScatterGather_PingPongBuffer/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'test done', within: 500ms}

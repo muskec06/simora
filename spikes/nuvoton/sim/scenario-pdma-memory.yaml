@@ -1,0 +1,6 @@
+# PDMA from memory to memory, 64 words in bursts of 4 (PDMA_BasicMode as it comes).
+board: {name: pdma-memory, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/PDMA_BasicMode/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'test done', within: 500ms}

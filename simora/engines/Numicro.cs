@@ -54,6 +54,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public event Action ClocksChanged, PinsChanged;
         public event Action<uint> AdcTrigger, SyncStart;      // 1 a timer, 3 a PWM unit; PWM0, PWM1, BPWM0, BPWM1
         public void StartAdc(uint source) { if(AdcTrigger != null) { AdcTrigger(source); } }
+        // The PDMA's requests, by their number in PDMA_REQSELn: a line that a unit holds, or a pulse. ByDma: the access that is going on is the PDMA's.
+        public readonly Dictionary<int, Tuple<IPeripheral, Func<bool>>> Requests = new Dictionary<int, Tuple<IPeripheral, Func<bool>>>();
+        public event Action<int> Asked;
+        public bool ByDma;
+        public Func<int, bool> Listens = source => false;          // whether a channel with work to do is waiting for this request
+        public void Ask(int pulse = -1) { if(Asked != null) { Asked(pulse); } }
         public void Together(uint source) { if(SyncStart != null) { SyncStart(source); } }
 
         public void Attach()     // the platform is complete: a software reset (AIRCR) and the SysTick clock are seen at the NVIC
@@ -218,7 +224,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return !Strict || Where(signal) != null;
         }
 
-        public void WirePins(int fromPort, int fromPin, int toPort, int toPin) { ports[fromPort].Connections[fromPin].Connect(ports[toPort], toPin); }     // a wire between two pins (board key pin_wires)
+        private readonly List<int[]> pinWires = new List<int[]>();
+        public bool Wired(string from, string to) { return pinWires.Any(w => Carries(from, w[0], w[1]) && Carries(to, w[2], w[3])); }
+        public void WirePins(int fromPort, int fromPin, int toPort, int toPin) { pinWires.Add(new[] { fromPort, fromPin, toPort, toPin }); ports[fromPort].Connections[fromPin].Connect(ports[toPort], toPin); }     // a wire between two pins (board key pin_wires)
 
         public bool Heard(string signal)            // whether anything is connected to a pin that carries it
         {
@@ -634,6 +642,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             sys.ClocksChanged += () => { Next(); Update(); };
             sys.PinsChanged += () => { if(peer == null) { ctsHigh = sys.InputHigh(Name + "_nCTS"); } rtsTold = false; Rts(); };
             sys.PinChanged += (port, pin) => { if(sys.Carries(Name + "_nCTS", port, pin)) { Cts(sys.Level(port, pin)); } };
+            request = new[] { 4, 6, 8, 36, 38, 40, 42, 44 }[number];
+            sys.Requests[request] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (inten & 0x4000) != 0 && send.Count < 16 && !Held);
+            sys.Requests[request + 1] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (inten & 0x8000) != 0 && fifo.Count > 0 && !Held);
             Clear();
         }
 
@@ -692,7 +703,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return errors | (uint)(fifo.Count & 15) << 8 | (fifo.Count == 0 ? 1u << 14 : 0) | (fifo.Count == 16 ? 1u << 15 : 0) | (uint)(send.Count & 15) << 16
                      | (send.Count == 0 ? 1u << 22 : 0) | (send.Count == 16 ? 1u << 23 : 0) | (send.Count == 0 && !Busy ? 1u << 28 : 0) | (rx.Enabled ? 0 : 1u << 29)
                      | ((select & 8) != 0 && !Busy && !rx.Enabled ? 0 : 1u << 31);
-            case 0x1C: var f = Flags(); return f | (f & inten & 0x7F) << 8 | (f & inten & 0x410000) << 8 | ((errors & 6) != 0 && (inten & 1u << 18) != 0 ? 1u << 31 : 0);
+            case 0x1C: var f = Flags(); return f | (f & inten & 0x7F) << 8 | (f & inten & 0x410000) << 8 | ((inten & 0xC000) != 0 ? (f & 0x3C) << 16 | (f & inten & 0x3C) << 24 : 0) | ((errors & 6) != 0 && (inten & 1u << 18) != 0 ? 1u << 31 : 0);
             case 0x20: return toic;
             case 0x24: return baud;
             case 0x2C: return altctl | ((errors & 6) != 0 ? 1u << 17 : 0);
@@ -714,7 +725,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 break;
             case 0x04:
                 inten = value;
-                if((value & 0xC000) != 0) { this.Log(LogLevel.Warning, "Simora: UART with PDMA (UART_INTEN 0x{0:X}) is not modelled", value); }
                 Next();
                 break;
             case 0x08:
@@ -841,6 +851,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             else if(known && (line & 0x80) == 0 && ninth != ParityOf(value)) { errors |= 0x10; }
             if(fifo.Count >= 16) { this.Log(LogLevel.Warning, "Simora: receive FIFO overflow, byte 0x{0:X2} lost", value); errors |= 1; }
             else { fifo.Enqueue(value | ((line & 0x88) == 0x88 ? ninth << 8 : 0)); }
+            if((inten & 0x8000) == 0 && sys.Listens(request + 1)) { sys.Lacks(this, "PDMA enable UART_INTEN_RXPDMAEN"); }
             timeout = false;
             if((inten & 0x800) != 0 && (toic & 0xFF) != 0) { Run(quiet, toic & 0xFF); }
             if(sys.Down && (Waker & 4) != 0 && fifo.Count >= Level) { Wakes(4); }
@@ -981,11 +992,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private bool Busy { get { return sending || gap; } }
 
+        private bool Held { get { return (inten & 4) != 0 && (errors & 0x70) != 0; } }        // the line status interrupt stops the requests until its flag is cleared
+
         private string Name { get { return "UART" + number; } }
 
         private void Update()
         {
             Rts();
+            if((inten & 0xC000) != 0) { sys.Ask(); }
             IRQ.Set(((Flags() & inten & 0x41007F) != 0 || ((errors & 6) != 0 && (inten & 1u << 18) != 0)) && !sys.Down);
         }
 
@@ -1066,7 +1080,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint Rs485 = 3, OneWire = 4;
         private readonly IMachine machine;
         private readonly SimoraNumicroSys sys;
-        private readonly int number;
+        private readonly int number, request;
         private readonly LimitTimer tx, rx, quiet;
         private readonly Queue<uint> fifo = new Queue<uint>(), send = new Queue<uint>();       // bit 8: the parity bit
         private readonly Queue<Frame> wire = new Queue<Frame>();
@@ -1230,12 +1244,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             if(!capif) { capdat = (uint)timer.Value; }
             capif = true;
+            if((ctl & 1u << 18) != 0) { Triggers(); }
             if((extctl & 0x20) != 0)
             {
-                if((ctl & 1u << 18) != 0 && (ctl & 1u << 21) != 0) { sys.StartAdc(1); }        // TRGSSEL, TRGADC
                 if(sys.Waiting && (ctl & 1u << 23) != 0) { woke = true; sys.Wake(); }
             }
             Update();
+        }
+
+        private void Triggers()                    // of the time-out, or of a capture (TRGSSEL); Nuvoton's samples use both without the interrupt enabled
+        {
+            if((ctl & 1u << 21) != 0) { sys.StartAdc(1); }
+            if((ctl & 1u << 8) != 0) { sys.Ask(32 + number); }
         }
 
         private void Lirc()                        // INTERCAPSEL 5: edges of the 38.4 kHz oscillator, to measure it; 0 and 1 are the comparators
@@ -1302,7 +1322,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(!past) { return; }      // the counter went round
             }
             flag = true;
-            if((ctl & 1u << 21) != 0 && (ctl & 1u << 18) == 0) { sys.StartAdc(1); }
+            if((ctl & 1u << 18) == 0) { Triggers(); }
             if(Mode == 0)
             {
                 running = timer.Enabled = false;
@@ -1691,7 +1711,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private bool sta, sto, si, owner;
     }
 
-    // SPI0 and QSPI0 (one data line) as a master: FIFOs, 8 to 32 bits a word, its own slave select (by hand and automatic) or a GPIO. Not modelled: slave, I2S, PDMA, half duplex, RXONLY.
+    // SPI0 and QSPI0 (one data line) as a master: FIFOs, 8 to 32 bits a word, its own slave select (by hand and automatic) or a GPIO. A wire from MOSI to MISO (pin_wires) gives back what is sent. Not modelled: slave, I2S, half duplex, RXONLY.
     public class SimoraNumicroSpi : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IKnownSize
     {
         public SimoraNumicroSpi(IMachine machine, SimoraNumicroSys sys, bool quad = false) : base(machine)
@@ -1706,6 +1726,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             late.LimitReached += () => { late.Enabled = false; if(rx.Count > 0) { flags |= 1u << 12; Update(); } };
             sys.Add(Bit, Clear);
             sys.PinsChanged += Select;
+            sys.Requests[quad ? 16 : 18] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (other[3] & 1) != 0 && tx.Count < Depth);
+            sys.Requests[quad ? 17 : 19] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (other[3] & 2) != 0 && rx.Count > 0);
             Clear();
         }
 
@@ -1760,8 +1782,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x04: clkdiv = value & 0x1FF; break;
             case 0x08: ssctl = value; Select(); break;
             case 0x0C:
-                if((value & 3) != 0) { this.Log(LogLevel.Error, "Simora: SPI with PDMA (SPI_PDMACTL) is not modelled"); }
-                other[3] = value;
+                other[3] = value & 3;
                 break;
             case 0x10:
                 if((value & 0x101) != 0) { rx.Clear(); flags &= ~(1u << 12 | 1u << 11); late.Enabled = false; }
@@ -1828,7 +1849,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 var at = (ctl & 1u << 19) != 0 ? 8 * n : width - 8 - 8 * n;          // REORDER: the low byte first
                 var sent = lacks.Contains("MOSI") ? (byte)0xFF : (byte)(word >> at);
-                var back = RegisteredPeripheral == null || lacks.Contains("SCK") ? (byte)0xFF : RegisteredPeripheral.Transmit(sent);
+                var back = RegisteredPeripheral == null && sys.Wired(unit + "_MOSI" + (quad ? "0" : ""), unit + "_MISO" + (quad ? "0" : "")) ? sent : RegisteredPeripheral == null || lacks.Contains("SCK") ? (byte)0xFF : RegisteredPeripheral.Transmit(sent);
                 got |= (uint)(lacks.Contains("MISO") ? (byte)0xFF : back) << at;
             }
             if((ctl & 1u << 13) != 0) { got = Reverse(got, width); }
@@ -1836,6 +1857,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             flags |= 2;
             if(rx.Count >= Depth) { flags |= 1u << 11; }
             else { rx.Enqueue(got); }
+            if((other[3] & 2) == 0 && sys.Listens(quad ? 17 : 19)) { sys.Lacks(this, "PDMA enable SPI_PDMACTL_RXPDMAEN"); }
             if((ctl >> 4 & 0xF) >= 3 || tx.Count == 0) { Select(); }         // automatic select: low through a burst when the pause is shorter than 3.5 clocks
             Pump();
             Idle();
@@ -1868,6 +1890,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Update()
         {
+            if(other[3] != 0) { sys.Ask(); }
             var s = flags | Levels();
             IRQ.Set(((ctl & 1u << 17) != 0 && (s & 2) != 0) || ((fifoctl & 4) != 0 && (s & 1u << 10) != 0) || ((fifoctl & 8) != 0 && (s & 1u << 18) != 0)
                     || ((fifoctl & 0x10) != 0 && (s & 1u << 12) != 0) || ((fifoctl & 0x20) != 0 && (s & 1u << 11) != 0));
@@ -1900,7 +1923,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
     // The 12-bit ADC: PB0 to PB15 against AVDD (3.3 V), 17 clocks a conversion and EXTSMPT more; single, burst, single-cycle and continuous scan, single
     // ended and differential, both comparators, calibration, triggers from TIMER and PWM. A scan's results come together at its end, each taken at its time.
-    // Not modelled: the band-gap channel, the STADC pin, PDMA, noise and errors.
+    // With PTEN the results go to ADPDMA one after the other. Not modelled: the band-gap channel, the STADC pin, noise and errors.
     public class SimoraNumicroAdc : IDoubleWordPeripheral, IKnownSize
     {
         public SimoraNumicroAdc(IMachine machine, SimoraNumicroSys sys, double vref = 3.3)
@@ -1912,6 +1935,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             work = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-adc", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
             work.LimitReached += Done;
             sys.Add(28, Clear);
+            sys.Requests[20] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (adcr & 0x200) != 0 && (Mode == Burst ? fifo.Count > 0 : waiting.Count > 0));
             sys.AdcTrigger += source =>
             {
                 if((adcr & 0x100) != 0 && (adcr >> 4 & 3) == source && (adcr & 0x800) == 0) { adcr |= 0x800; Start(); }
@@ -1959,6 +1983,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x94: return full;
             case 0x98: return overrun;
             case 0xA0: return extend;
+            case 0x100:
+                if(sys.ByDma) { Hand(); }
+                return current;
             case 0x180: return calibrate;
             case 0x184: return calibrated ? 1u : 0;
             default: return 0;
@@ -1971,7 +1998,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
             case 0x80:
-                if((value & 0x200) != 0) { this.Log(LogLevel.Error, "Simora: ADC with PDMA (ADC_ADCR PTEN) is not modelled"); }
                 if((value & 0x130) == 0x100) { this.Log(LogLevel.Error, "Simora: starting the ADC from the STADC pin is not modelled"); }
                 value &= ~0x1000u;          // RESET, protected: ADC_Open writes it with the lock on in half of the samples; the calibration goes on without it
                 var was = adcr;
@@ -1990,6 +2016,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private uint Mode { get { return adcr >> 2 & 3; } }
+
+        private void Hand()                        // the next result for the PDMA
+        {
+            if(Mode == Burst) { current = fifo.Count > 0 ? fifo.Dequeue() | 1u << 17 : 0; if(fifo.Count == 0) { overrun = 0; } return; }
+            if(waiting.Count == 0) { return; }
+            var n = waiting.Dequeue();
+            current = data[n] | (valid >> n & 1) << 17 | (overrun >> n & 1) << 16;
+            valid &= ~(1u << n);
+            overrun &= ~(1u << n);
+        }
 
         private IEnumerable<int> Channels()
         {
@@ -2036,6 +2072,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Take(channels[i], Convert(channels[i]));
             }
             input.When = -1;
+            if((adcr & 0x200) == 0 && sys.Listens(20)) { sys.Lacks(this, "PDMA enable ADC_ADCR_PTEN"); }
             if(Mode == Burst) { if(fifo.Count >= 4) { flags |= 1; } }
             else { flags |= 1; }
             if(Mode == 0 || Mode == 2) { adcr &= ~0x800u; }
@@ -2073,6 +2110,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if((valid >> n & 1) != 0) { overrun |= 1u << n; }
                 data[n] = code;
                 valid |= 1u << n;
+                if((adcr & 0x200) != 0 && !waiting.Contains(n)) { waiting.Enqueue(n); }
             }
             for(var i = 0; i < 2; i++)
             {
@@ -2084,6 +2122,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Update()
         {
+            if((adcr & 0x200) != 0) { sys.Ask(); }
+            else { waiting.Clear(); }
             IRQ.Set(((adcr & 2) != 0 && (flags & 1) != 0) || ((cmpr[0] & 2) != 0 && (flags & 2) != 0) || ((cmpr[1] & 2) != 0 && (flags & 4) != 0)
                     || ((calibrate & 2) != 0 && calibrated));
         }
@@ -2092,7 +2132,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             work.Reset();
             work.EventEnabled = true;
-            adcr = cher = flags = extend = valid = overrun = 0;
+            adcr = cher = flags = extend = valid = overrun = current = 0;
+            waiting.Clear();
             calibrate = 0x5C;
             calibrated = calibrating = false;
             Array.Clear(cmpr, 0, 2);
@@ -2109,14 +2150,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly LimitTimer work;
         private readonly uint[] data = new uint[30], cmpr = new uint[2], matches = new uint[2];
         private readonly Queue<uint> fifo = new Queue<uint>();
-        private uint adcr, cher, flags, extend, calibrate, valid, overrun, step;
+        private readonly Queue<int> waiting = new Queue<int>();         // channels whose result the PDMA has not fetched
+        private uint adcr, cher, flags, extend, calibrate, valid, overrun, step, current;
         private bool calibrated, calibrating;
     }
 
     // PWM0, PWM1 (three counters, a pair of channels each) and BPWM0, BPWM1 (one counter for six channels). Events and their priority as in the manual,
     // 6.12.5.12; both buffers with period, center and immediate loading; complementary pairs with dead time; mask, polarity, output enable; interrupts, ADC
     // triggers, synchronous start. A counter wakes only for points that something needs: a pin that anything listens to, an interrupt, a trigger, a buffer to
-    // load. Capture of the counter at a pin's edges, with reload. Not modelled: brake, counting timer events, capture with PDMA.
+    // load. Capture of the counter at a pin's edges, with reload. The PDMA fetches captures of one channel of a pair. Not modelled: brake, counting timer events.
     public class SimoraNumicroPwm : IDoubleWordPeripheral, IKnownSize
     {
         public SimoraNumicroPwm(IMachine machine, SimoraNumicroSys sys, int number, bool basic = false)
@@ -2144,6 +2186,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 if((regs[0x110 / 4] >> 8 & 3) == source) { WriteDoubleWord(0x20, regs[0x20 / 4] | (regs[0x110 / 4] & 0x3F)); }
             };
+            for(var k = 0; k < 3 && !basic; k++) { var pair = k; sys.Requests[21 + 3 * number + k] = Tuple.Create<IPeripheral, Func<bool>>(this, () => edges[pair] != 0); }
             Clear();
         }
 
@@ -2164,6 +2207,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return c.Type == 1 ? (uint)(c.Period - t) : c.Type == 2 && t > c.Period ? (uint)(2 * c.Period - t) : (uint)t | (c.Type == 2 ? 1u << 16 : 0);
             }
             if(offset == 0xE8) { Flags(); }
+            if(offset >= 0x240 && offset < 0x24C && !basic && sys.ByDma) { Hand((int)(offset - 0x240) / 4); }
             if(offset >= 0x304 && offset < 0x31C) { return (uint)Of((int)(offset - 0x304) / 4).Period; }
             if(offset >= 0x31C && offset < 0x334) { return (uint)compare[(offset - 0x31C) / 4]; }
             return offset < 0x400 ? regs[offset / 4] : 0;
@@ -2185,7 +2229,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 foreach(var c in counters.Where(c => (value >> c.First & 1) != 0)) { c.At = 0; c.Stands = 0; c.Timer.Value = 0; Plan(c); }
                 return;
             }
-            if(offset == 0x23C && value != 0) { this.Log(LogLevel.Error, "Simora: capture with PDMA ({0}) is not modelled", unit); }
+            if(offset >= 0x240 && offset < 0x24C && !basic) { return; }
+            if(offset == 0x23C && !basic) { for(var k = 0; k < 3; k++) { if((value >> 8 * k & 1) == 0) { edges[k] = 0; begun[k] = false; } } }
             if(offset == 0x10 && value != 0) { this.Log(LogLevel.Error, "Simora: counting timer events ({0}_CLKSRC) is not modelled", unit); }
             if((offset >= 0xC8 && offset < 0xD4 || offset == 0xDC) && value != 0 && !basic) { this.Log(LogLevel.Error, "Simora: the brake function ({0}) is not modelled", unit); }
             regs[i] = value;
@@ -2315,11 +2360,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 regs[(rising ? 0x20C : 0x210) / 4 + 2 * n] = (uint)(!c.On ? t : c.Type == 1 ? c.Period - t : c.Type == 2 && t > c.Period ? 2 * c.Period - t : t);
                 if((regs[0x254 / 4] & bit) != 0) { regs[0x208 / 4] |= bit; }
                 regs[0x254 / 4] |= bit;
+                var pdma = regs[0x23C / 4] >> 8 * (n / 2) & 0x1F;
+                if(!basic && (pdma & 1) != 0 && (pdma >> 4 & 1) == n % 2 && (pdma & (rising ? 2u : 4u)) != 0 && (begun[n / 2] || (pdma & 6) != 6 || rising == ((pdma & 8) != 0)))
+                {
+                    begun[n / 2] = true;           // of both edges the one that CAPORD names comes first: Nuvoton's PWM_PDMA_Capture counts on that
+                    edges[n / 2] |= rising ? 2u : 4u;
+                    sys.Ask();
+                }
                 if(c.On && (regs[0x204 / 4] >> n + (rising ? 16 : 24) & 1) != 0) { c.At = 0; c.Timer.Value = 0; Load(c, true); Plan(c); }
                 Update();
             }
         }
 
+        private void Hand(int pair)                   // PDMACAPn_m: the capture that waits; of two the one that CAPORD names; its flag goes
+        {
+            if(edges[pair] == 0) { return; }
+            var ctl = regs[0x23C / 4] >> 8 * pair;
+            var rising = edges[pair] == 6 ? (ctl & 8) != 0 : edges[pair] == 2;
+            var n = 2 * pair + (int)(ctl >> 4 & 1);
+            regs[0x240 / 4 + pair] = regs[(rising ? 0x20C : 0x210) / 4 + 2 * n];
+            edges[pair] &= rising ? 4u : 2u;
+            regs[0x254 / 4] &= ~(1u << n + (rising ? 0 : 8));
+            Update();
+        }
+
+        private readonly bool[] begun = new bool[3];
+        private readonly uint[] edges = new uint[3];       // for each pair what the PDMA has yet to fetch: 2 a rising edge, 4 a falling one
         private uint Trigger(int n) { return n < 4 ? regs[0xF8 / 4] >> 8 * n & 0xFF : regs[0xFC / 4] >> 8 * (n - 4) & 0xFF; }
 
         // ADCTS0 and 1: a channel's selector names a point of its pair, 8 and 9 the odd channel's comparator.
@@ -2438,6 +2504,8 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
 
         private void Clear()
         {
+            Array.Clear(edges, 0, 3);
+            Array.Clear(begun, 0, 3);
             Array.Clear(regs, 0, regs.Length);
             Array.Clear(compare, 0, compare.Length);
             Array.Clear(output, 0, output.Length);
@@ -2493,6 +2561,278 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
         private readonly string part;
         private readonly Dictionary<long, uint> regs = new Dictionary<long, uint>();
         private bool said;
+    }
+
+    // The PDMA (manual 6.6): basic and scatter-gather mode, single and burst, requests of software and of UART, SPI, QSPI, ADC, PWM capture and timers, fixed priority,
+    // time-out of channels 0 and 1, abort and alignment flags. The manual gives no time for a transfer: two clocks of HCLK here, a read and a write.
+    // Not there: the USCI's and the I2C's requests.
+    public class SimoraNumicroPdma : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroPdma(IMachine machine, SimoraNumicroSys sys, int channels = 9)
+        {
+            this.machine = machine;
+            this.sys = sys;
+            count = channels;
+            IRQ = new GPIO();
+            work = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-pdma", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            work.LimitReached += Serve;
+            for(var i = 0; i < 2; i++)
+            {
+                var n = i;
+                late[n] = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-pdma-late" + n, 1, Direction.Ascending, false, WorkMode.Periodic, true, true, 1);
+                late[n].LimitReached += () => { lates |= 1u << n; Update(); };
+            }
+            sys.AhbReset += bits => { if((bits & 4) != 0) { Reset(); } };
+            sys.ClocksChanged += () => { Pace(); Kick(); };
+            sys.Listens = source => Range().Any(n => On(n) && Source(n) == source && Mode(n) != 0);
+            sys.Asked += pulse => { if(pulse >= 0) { Pulse(pulse); } Kick(); };
+            Reset();
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+
+        public void Reset()
+        {
+            work.Reset();
+            work.EventEnabled = true;
+            for(var i = 0; i < 2; i++) { late[i].Reset(); late[i].EventEnabled = true; late[i].AutoUpdate = true; late[i].Enabled = false; }
+            Array.Clear(regs, 0, regs.Length);
+            Array.Clear(at, 0, at.Length);
+            Array.Clear(listed, 0, listed.Length);
+            regs[0x43C / 4] = 0x20000000;
+            regs[0x440 / 4] = 0xFFFFFFFF;
+            wanted = pulses = done = aborted = crooked = lates = 0;
+            told.Clear();
+            IRQ.Set(false);
+        }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.AhbClocked(this, 1)) { return 0; }
+            switch(offset)
+            {
+            case 0x404: case 0x408: case 0x414: return 0;
+            case 0x40C: return Range().Where(Asks).Aggregate(0u, (m, n) => m | 1u << n);
+            case 0x41C: return (aborted != 0 ? 1u : 0) | (done != 0 ? 2u : 0) | (crooked != 0 ? 4u : 0) | lates << 8;
+            case 0x420: return aborted;
+            case 0x424: return done;
+            case 0x428: return crooked;
+            case 0x42C: return Range().Where(n => at[n] > 0 || (Mode(n) != 0 && Asks(n))).Aggregate(0u, (m, n) => m | 1u << n);
+            default: return offset < 0x500 ? regs[offset / 4] : 0;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.AhbClocked(this, 1)) { return; }
+            if(offset >= 0x500 || (offset >= 0x90 && offset < 0x400)) { return; }
+            if(offset < 0x90)
+            {
+                var n = (int)offset / 16;
+                if(offset % 16 == 12) { value &= 0xFFFF; }
+                if(offset % 16 == 0)
+                {
+                    at[n] = 0;
+                    listed[n] = false;
+                    if((value & 3) != 0 && n >= count) { sys.Lacks(this, "channel " + n); }
+                }
+                regs[offset / 4] = value;
+                Kick();
+                return;
+            }
+            switch(offset)
+            {
+            case 0x404: Stop(value); break;                                       // PAUSE takes the channel's enable bit
+            case 0x408: wanted |= value & regs[0x400 / 4] & Mask; break;          // a request to a channel that is off is ignored
+            case 0x410: regs[offset / 4] |= value & Mask; break;
+            case 0x414: regs[0x410 / 4] &= ~value; break;
+            case 0x41C: lates &= ~(value >> 8); break;
+            case 0x420: aborted &= ~value; break;
+            case 0x424: done &= ~value; break;
+            case 0x428: crooked &= ~value; break;
+            case 0x434:
+                for(var n = 0; n < 2; n++) { if((value >> n & 1) == 0) { late[n].Enabled = false; } }
+                regs[offset / 4] = value & 3;
+                break;
+            case 0x460: Stop(value); break;
+            default: regs[offset / 4] = value; break;
+            }
+            if(offset == 0x400) { regs[0x400 / 4] &= Mask; wanted &= value; pulses &= value; }
+            Update();
+            Kick();
+        }
+
+        private uint Mask { get { return (1u << count) - 1; } }
+        private IEnumerable<int> Range() { return Enumerable.Range(0, count); }
+        private uint Ctl(int n) { return regs[4 * n]; }
+        private uint Mode(int n) { return Ctl(n) & 3; }
+        private int Source(int n) { return (int)(regs[0x480 / 4 + n / 4] >> 8 * (n % 4) & 0x3F); }
+        private bool On(int n) { return (regs[0x400 / 4] >> n & 1) != 0; }
+
+        private bool Line(int source)
+        {
+            Tuple<IPeripheral, Func<bool>> request;
+            return sys.Requests.TryGetValue(source, out request) && request.Item2();
+        }
+
+        private bool Asks(int n) { return On(n) && (((wanted | pulses) >> n & 1) != 0 || (Source(n) != 0 && Line(Source(n)))); }
+
+        private void Pulse(int source)
+        {
+            var heard = false;
+            foreach(var n in Range().Where(n => On(n) && Source(n) == source)) { heard = true; if(Mode(n) != 0) { pulses |= 1u << n; } }
+            if(!heard && told.Add(source)) { sys.Lacks(this, "a channel for request " + source); }
+        }
+
+        private void Stop(uint channels)
+        {
+            regs[0x400 / 4] &= ~channels;
+            wanted &= ~channels;
+            pulses &= ~channels;
+            foreach(var n in Range().Where(n => (channels >> n & 1) != 0)) { at[n] = 0; listed[n] = false; }
+        }
+
+        private int Next()                        // fixed priority before the others, the higher channel first (table 6.6-1)
+        {
+            return Range().Where(n => Mode(n) != 0 && Asks(n)).OrderByDescending(n => (int)(regs[0x410 / 4] >> n & 1) * 16 + n).DefaultIfEmpty(-1).First();
+        }
+
+        private void Kick()
+        {
+            foreach(var n in Range().Where(n => (wanted >> n & 1) != 0 && Mode(n) == 0)) { wanted &= ~(1u << n); sys.Lacks(this, "OPMODE of channel " + n); }
+            foreach(var r in sys.Requests) { if(!told.Contains(r.Key) && !Range().Any(n => Source(n) == r.Key) && r.Value.Item2()) { Unheard(r.Key); } }
+            if(work.Enabled || sys.Down) { return; }
+            var next = Next();
+            if(next < 0) { return; }
+            var hz = sys.Hclk();
+            if(hz == 0) { return; }
+            work.Frequency = hz;
+            work.Limit = 2 * Math.Min(Burst(next), (Ctl(next) >> 16) + 1);
+            work.ResetValue();
+            work.Enabled = true;
+        }
+
+        private void Unheard(int source)          // a unit asks and no channel is told to listen; the firmware may be about to do so
+        {
+            told.Add(source);
+            machine.ScheduleAction(TimeInterval.FromMilliseconds(1), _ => { if(Line(source) && sys.AhbClocked(this, 1) && !Range().Any(n => Source(n) == source)) { sys.Lacks(this, "a channel for request " + source); } });
+        }
+
+        private uint Burst(int n) { return (Ctl(n) & 4) != 0 ? 1 : 128u >> (int)(Ctl(n) >> 4 & 7); }
+
+        private void Serve()                      // one transfer, or one burst
+        {
+            work.Enabled = false;
+            var n = Next();
+            if(n < 0 || sys.Down) { return; }
+            var bit = 1u << n;
+            var hardware = (wanted & bit) == 0;
+            if(n < 2 && hardware) { Heard(n); }
+            pulses &= ~bit;
+            if(Mode(n) == 2 && !listed[n]) { Fetch(n); }           // the first entry only points to the next one
+            if(Mode(n) != 0)
+            {
+                if(at[n] == 0 && !Allowed(n)) { Stop(bit); Update(); Kick(); return; }
+                if((Ctl(n) & 4) == 0 && hardware) { sys.Lacks(this, "TXTYPE single of channel " + n); }
+                for(var k = Burst(n); k > 0 && Mode(n) != 0; k--)
+                {
+                    Move(n);
+                    if(Ctl(n) >> 16 != 0) { regs[4 * n] -= 0x10000; at[n]++; continue; }
+                    at[n] = 0;
+                    if((Ctl(n) & 0x80) == 0 || !listed[n]) { done |= bit; }          // TBINTDIS counts in a list only
+                    if(Mode(n) == 2) { Fetch(n); break; }
+                    regs[4 * n] &= ~3u;
+                    listed[n] = false;
+                }
+            }
+            if((Ctl(n) & 4) != 0 || Mode(n) == 0) { wanted &= ~bit; }                // one request a transfer; a burst channel needs one for all
+            Update();
+            Kick();
+        }
+
+        private void Fetch(int n)
+        {
+            var from = (regs[0x43C / 4] & 0xFFFF0000) + (regs[4 * n + 3] & 0xFFFC);
+            for(var i = 0; i < 4; i++) { regs[4 * n + i] = machine.SystemBus.ReadDoubleWord(from + (ulong)(4 * i)); }
+            regs[4 * n + 3] = regs[4 * n + 3] & 0xFFFF | from << 16;
+            regs[0x100 / 4 + n] = from;
+            listed[n] = true;
+            at[n] = 0;
+        }
+
+        private bool Allowed(int n)
+        {
+            var width = 1u << (int)(Ctl(n) >> 12 & 3);
+            var last = (Ctl(n) >> 16) * width;
+            uint from = regs[4 * n + 1], to = regs[4 * n + 2];
+            if(from % width != 0 || to % width != 0)
+            {
+                crooked |= 1u << n;
+                sys.Lacks(this, "an aligned address for channel " + n);
+                return false;
+            }
+            var ends = new[] { from, from + ((Ctl(n) >> 8 & 3) == 3 ? 0 : last), to, to + ((Ctl(n) >> 10 & 3) == 3 ? 0 : last) };
+            if(ends.All(a => machine.SystemBus.WhatIsAt(a) != null) && to >= 0x20000000) { return true; }
+            aborted |= 1u << n;
+            this.Log(LogLevel.Error, "Simora: PDMA channel {0} aborts: nothing to read at 0x{1:X} to 0x{2:X} or to write at 0x{3:X} to 0x{4:X}", n, ends[0], ends[1], ends[2], ends[3]);
+            return false;
+        }
+
+        private void Move(int n)
+        {
+            var width = 1u << (int)(Ctl(n) >> 12 & 3);
+            var from = regs[4 * n + 1] + ((Ctl(n) >> 8 & 3) == 3 ? 0 : at[n] * width);
+            var to = regs[4 * n + 2] + ((Ctl(n) >> 10 & 3) == 3 ? 0 : at[n] * width);
+            var bus = machine.SystemBus;
+            sys.ByDma = true;
+            uint value = from >= 0x40000000 ? bus.ReadDoubleWord(from & ~3u) >> 8 * (int)(from & 3) : width == 1 ? bus.ReadByte(from) : width == 2 ? bus.ReadWord(from) : bus.ReadDoubleWord(from);
+            if(to < 0x40000000)
+            {
+                if(width == 1) { bus.WriteByte(to, (byte)value); }
+                else if(width == 2) { bus.WriteWord(to, (ushort)value); }
+                else { bus.WriteDoubleWord(to, value); }
+            }
+            else
+            {
+                var mask = width == 4 ? 0xFFFFFFFF : (1u << 8 * (int)width) - 1;
+                var shift = 8 * (int)(to & 3);
+                var rest = to >> 12 == 0x40004 && width < 4 ? bus.ReadDoubleWord(to & ~3u) & ~(mask << shift) : 0;       // a port keeps its other pins
+                bus.WriteDoubleWord(to & ~3u, rest | (value & mask) << shift);
+            }
+            sys.ByDma = false;
+        }
+
+        private void Heard(int n)                 // a request of a unit starts the time-out's counter again
+        {
+            if((regs[0x434 / 4] >> n & 1) == 0) { return; }
+            Pace();
+            late[n].Limit = Math.Max(1, regs[0x440 / 4] >> 16 * n & 0xFFFF);
+            late[n].Value = 0;
+            late[n].Enabled = !sys.Down;
+        }
+
+        private void Pace()
+        {
+            for(var n = 0; n < 2; n++)
+            {
+                var hz = sys.Hclk() >> (int)(8 + (regs[0x430 / 4] >> 4 * n & 7));
+                if(sys.Down) { late[n].Enabled = false; late[n].Value = 0; }
+                if(hz != 0 && late[n].Frequency != hz) { late[n].Frequency = hz; }
+            }
+        }
+
+        private void Update() { IRQ.Set((((done | aborted | crooked) & regs[0x418 / 4]) != 0 || (lates & regs[0x438 / 4]) != 0) && !sys.Down); }
+
+        private readonly IMachine machine;
+        private readonly SimoraNumicroSys sys;
+        private readonly int count;
+        private readonly LimitTimer work;
+        private readonly LimitTimer[] late = new LimitTimer[2];
+        private readonly uint[] regs = new uint[0x500 / 4], at = new uint[9];       // at: transfers of the table that are done
+        private readonly bool[] listed = new bool[9];                              // the table came from memory
+        private readonly HashSet<int> told = new HashSet<int>();
+        private uint wanted, pulses, done, aborted, crooked, lates;
     }
 
     // Simora: the flash controller (FMC), the CRC unit and the divider of Nuvoton's M031/M032 by the Technical Reference Manual Rev 2.02,
@@ -2677,7 +3017,7 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
                 checksum = allOne = 0;
                 if(area == null || data[0] == 0 || addr % 512 != 0 || data[0] % 512 != 0) { Refuse("address or size is not whole blocks of 512 bytes in the flash"); return; }
                 var bytes = area.Memory.ReadBytes(addr - area.Base, (int)data[0]);
-                if(cmd == 0x2D) { checksum = Reverse(bytes.Aggregate(0xFFFFFFFFu, (c, b) => SimoraNumicroCrc.Step(c, (byte)(Reverse(b) >> 24), 0x04C11DB7, 32))); break; }
+                if(cmd == 0x2D) { checksum = ~Reverse(bytes.Aggregate(0xFFFFFFFFu, (c, b) => SimoraNumicroCrc.Step(c, (byte)(Reverse(b) >> 24), 0x04C11DB7, 32))); break; }
                 var blank = bytes.All(b => b == 0xFF);
                 allOne = blank ? 0xA11FFFFFu : 0xA1100000u;
                 status = blank ? status | AllOnes : status & ~AllOnes;

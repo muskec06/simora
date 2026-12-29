@@ -20,7 +20,7 @@ PART = re.compile(r"^M03([12])([A-Z])([BCDEGI])([012368A])A[EN]$")
 BOARDS = {"M031SE": "M031SE3AE", "M032SE": "M032SE3AE", "M031KI": "M031KIAAE", "M032KI": "M032KIAAE"}
 MIPS = 0.9 * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
 HXT = 32_000_000   # the crystal that the package's system_M031Series.h assumes
-NOT_YET = {"pdma": (0x40008000, 0x1000), "ebi": (0x40010000, 0x1000),
+NOT_YET = {"ebi": (0x40010000, 0x1000),
            "wwdt": (0x40040100, 0x100), "rtc": (0x40041000, 0x1000), "acmp": (0x40045000, 0x1000),
            "usbd": (0x400C0000, 0x1000), "usci0": (0x400D0000, 0x1000), "usci1": (0x400D1000, 0x1000)}
 UART_IRQ = {0: 12, 2: 12, 1: 13, 3: 13, 4: 27, 6: 27, 5: 17, 7: 17}
@@ -111,12 +111,15 @@ def generate(name: str, hxt: int = HXT) -> str:
     for name, at, irq in (("pwm0", 0x40058000, 6), ("pwm1", 0x40059000, 7), ("bpwm0", 0x4005A000, 20), ("bpwm1", 0x4005B000, 21)):
         irqs[irq].append((name, "IRQ"))
         out.append(f"{name}: Miscellaneous.SimoraNumicroPwm @ sysbus {at:#x}\n    sys: sys\n    number: {name[-1]}\n    basic: {str(name[0] == 'b').lower()}")
+    channels = 9 if chip["units"] is None else chip["units"].get("pdma", 0)
+    irqs[26].append(("pdma", "IRQ"))
+    out.append(f"pdma: Miscellaneous.SimoraNumicroPdma @ sysbus 0x40008000\n    sys: sys\n    channels: {channels}")
     irqs[1].append(("wdt", "IRQ"))
     irqs[28].append(("sys", "IRQ"))
     out.append("wdt: Miscellaneous.SimoraNumicroWdt @ sysbus 0x40040000\n    sys: sys")
     out += [f"{unit}: Miscellaneous.SimoraNumicroMissing @ sysbus {at[0]:#x}\n    size: {at[1]:#x}" for unit, at in NOT_YET.items()]
     for i, block in enumerate(out):   # what only the bigger parts have
-        unit = re.match(r"(\w+): Miscellaneous\.SimoraNumicro(?:Uart|Timer|I2c|Spi|Pwm|Missing) @ sysbus (0x\w+)", block)
+        unit = re.match(r"(\w+): Miscellaneous\.SimoraNumicro(?:Uart|Timer|I2c|Spi|Pwm|Pdma|Missing) @ sysbus (0x\w+)", block)
         if unit and lacks(chip, unit[1]):
             size = NOT_YET.get(unit[1], (0, 0x20 if "timer" in unit[1] else 0x1000))[1]
             out[i] = f'{unit[1]}: Miscellaneous.SimoraNumicroMissing @ sysbus {unit[2]}\n    size: {size:#x}\n    part: "{chip["name"]}"'

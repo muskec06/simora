@@ -38,12 +38,27 @@ SETUP_NOTES = {   # what a model says is missing ("chip setup: timer0 lacks WKEN
 }
 
 
+def request_name(n: int) -> str:
+    """A number in the M031's PDMA_REQSELn (manual 6.6.7) as the unit's name: 5 -> UART0_RX"""
+    if n in (20, 32, 33, 34, 35):
+        return "the ADC" if n == 20 else f"TIMER{n - 32}"
+    if 21 <= n <= 26:
+        return f"PWM{(n - 21) // 3}'s capture {(n - 21) % 3 * 2}/{(n - 21) % 3 * 2 + 1}"
+    unit = {16: "QSPI0", 18: "SPI0"}.get(n & ~1) or f"UART{(n - 4) // 2 if n < 10 else (n - 30) // 2}"
+    return f"{unit}_{'RX' if n & 1 else 'TX'}"
+
+
 def setup_note(lacks: str) -> str:
     if lacks in SETUP_NOTES:
         return SETUP_NOTES[lacks]
     last = lacks.split()[-1]
+    if m := re.match(r"a channel for request (\d+)", lacks):
+        return f"{request_name(int(m[1]))} asks for a transfer, but no channel that is on has it as its source (PDMA_REQSELn, CHCTL)"
     for start, text in (("a place on", f"the {last} has no such unit"), ("an erased word", f"programmed over a word that was not erased ({last})"),
-                        ("analog ", f"{lacks[7:]} is not in analog mode"), ("output ", f"{lacks[7:]} is an input (GPIO direction)"),
+                        ("OPMODE of", f"channel {last} got a request, but has no table to work on (OPMODE)"),
+                        ("TXTYPE", f"channel {last} is of burst type: one request of the unit moves a whole burst (TXTYPE single is for units)"),
+                        ("an aligned", f"channel {last}'s address does not fit its width (TXWIDTH): it stops"), ("channel ", f"this chip has no channel {last}"),
+                        ("PDMA enable", f"a PDMA channel waits for it, but {last} is off"), ("analog ", f"{lacks[7:]} is not in analog mode"), ("output ", f"{lacks[7:]} is an input (GPIO direction)"),
                         ("unlock ", f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)")):
         if lacks.startswith(start):
             return text

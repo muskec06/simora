@@ -1124,7 +1124,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A one-shot LimitTimer refused a new `Limit` and `Value` ("Value cannot be larger than limit") in either order; `machine.ScheduleAction` with a turn number does the same and is simpler.
 - A unit without `AllowedTranslations` answers 0 to a half-word read, silently: HDIV_Mod reads its remainder that way.
 - CONFIG2 reads 0xFFFFFF5A after an erase, and the data flash (from DFBA on) needs no APUEN: both are only in Nuvoton's driver and FMC_RW sample, not in the manual's text.
-- The FMC's CRC-32 has its bits turned round but is not inverted at the end: `zlib.crc32(b) ^ 0xffffffff`.
+- The FMC's CRC-32 is `zlib.crc32(b)`. Until 34/06 the model left out the inversion at the end: figure 6.4-23 shows it only as two small inverters, and Nuvoton's CRC_CRC32_PDMA compares the value with its CRC unit's.
 - FMC_RW says "Completed" also after "test failed!": a scenario has to look for each test's own line.
 
 ## Power-down of the M031 (2026-12-29, 34/03)
@@ -1145,3 +1145,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - PWM_Capture and BPWM_Capture as they come make no wave to measure: the package's PWM_ConfigOutputChannel again (see 33). With the level given they read 19200 and 64000 as their text says.
 - The addresses from 0xDFFE0000 on are the nRF52840's SPI units: something new for all Renode boards goes below 0xDFF30000 (Waves.cs is at 0xDFEF0000).
 - The first level that a scenario gives a pin is an edge like any other: UART_Wakeup's nCTS did not see the second one because the first had been left out.
+
+## PDMA of the M031 (2026-12-29, 34/06)
+- In a list of tables the registers' own table (OPMODE 2) moves nothing, it only points to the first; an entry with OPMODE 2 goes on to its NEXT, one with OPMODE 1 is the last. One software request carries a burst channel through all of them; TBINTDIS is looked at in a list only (SPI_PDMA_LoopTest sets it in basic mode and waits for the flag).
+- Timers ask the PDMA and the ADC without their interrupt being enabled, though the manual says "interrupt signal": Nuvoton's samples do without TIMER_EnableInt and TIMER_EnableCaptureInt.
+- PWM_PDMA_Capture gets its three values in the right order only when the first edge fetched is the one that CAPORD names; the manual's text speaks of the order alone.
+- A sample that ends without a line end keeps its verdict in newlib's buffer (CRC_CRC32_PDMA): build.sh adds one.
+- PDMA requests are levels that a unit holds (`sys.Requests`) and pulses (`sys.Ask(number)`, timers); a unit calls `sys.Ask()` when its level may have changed. `sys.ByDma` tells the PDMA's read of ADPDMA or PDMACAP from the CPU's.

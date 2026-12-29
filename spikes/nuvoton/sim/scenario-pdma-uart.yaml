@@ -1,0 +1,10 @@
+# UART1 to itself, both ways by PDMA, ten times (UART_PDMA as it comes).
+board: {name: pdma-uart, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, uart_wires: [[1, 1]]}
+firmware: ../out/UART_PDMA/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: '1'}
+  - at: 200ms
+    send: {serial: 'x'}
+  - expect: {uart: 'Transfer Done 10!', within: 500ms}

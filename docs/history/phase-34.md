@@ -1,5 +1,13 @@
 # Phase 34 — Nuvoton M031 in depth
 
+### phase-34/03 — done (e9be021)
+- What exists: `SimoraNumicroSys` power-down (`Down`, `Waiting`, `Wake()`, `Holds(unit, flag)`, `PinChanged`, PWRWU_INT); wake flags of timers, watchdog, UART (nCTS, data with DWKCOMP, threshold, pause), GPIO
+  with LIRC de-bounce; `power_time` and `battery` for m031/m032 (currents.yaml); runexpect.py `SETUP_NOTES`, `setup_note()`.
+- A failure says why a chip does not sleep or wake: clock that stops, WKEN, a flag not cleared, PDEN or SLEEPDEEP missing, a byte lost.
+- spikes/nuvoton/sleep.c: five pairs; Nuvoton's GPIO_PowerDown and UART_Wakeup (nCTS): two pairs. Run: `bash scripts/scenarios.sh nuvoton`
+- Next step will use: `SimoraNumicroUart` (`Waker`, `Hear()`), RS-485 address wake is still to come there; UART on LIRC (CLKSEL 5) works.
+- Open: waking by I2C address, brown-out, RTC, ACMP (docs/limits.md).
+
 ### phase-34/02 — done (6911024)
 - What exists: Numicro.cs `SimoraNumicroFmc` (read, erase, program, multi-word, checksum, all-one, DFBA; 20 ms a page and 60 us a word with the CPU still), `SimoraNumicroCrc`, `SimoraNumicroHdiv`,
   `sys.AhbClocked(unit, bit)`, `AhbReset`; numicro.py `part()` has page, ldrom, sprom, pdid; flash wear by 20,000 cycles.

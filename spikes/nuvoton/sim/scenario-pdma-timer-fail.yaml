@@ -1,0 +1,6 @@
+# Must FAIL: the pattern runs at 500 Hz, not at 1 kHz.
+board: {name: pdma-timer, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/PDMA_TimerTrigger_SRAM2GPIO/firmware.elf
+timeout: 30s
+steps:
+  - expect: {pwm: {pin: PA0, duty: [49.5, 50.5], hz: [999, 1001]}, within: 200ms}

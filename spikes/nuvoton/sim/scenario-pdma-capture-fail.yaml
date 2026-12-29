@@ -1,0 +1,6 @@
+# Must FAIL: the wire is not there.
+board: {name: pdma-capture, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/PDMA_TimerCapture_CalculatePlusePeriod/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '\[19\]: +\d+\. Diff: 48000\. Freq: 1000 Hz', within: 500ms}

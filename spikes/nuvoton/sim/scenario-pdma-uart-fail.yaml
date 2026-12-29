@@ -1,0 +1,10 @@
+# Must FAIL: the line from TXD to RXD is not there.
+board: {name: pdma-uart, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/UART_PDMA/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: '1'}
+  - at: 200ms
+    send: {serial: 'x'}
+  - expect: {uart: 'Transfer Done 10!', within: 500ms}

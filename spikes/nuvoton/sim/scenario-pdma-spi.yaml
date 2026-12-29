@@ -1,0 +1,8 @@
+# SPI0 with MOSI on MISO: 100 rounds of 32 words, compared by the sample (SPI_PDMA_LoopTest with 100 rounds in place of 10000).
+board: {name: pdma-spi, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PA0, PA1]]}
+firmware: ../out/spi-pdma/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: '1'}
+  - expect: {uart: 'PASS', within: 200ms}

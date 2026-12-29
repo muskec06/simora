@@ -1,0 +1,8 @@
+# Must FAIL: without the wire the words come back as 0xFFFFFFFF.
+board: {name: pdma-spi, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/spi-pdma/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: '1'}
+  - expect: {uart: 'PASS', within: 200ms}

@@ -1,0 +1,8 @@
+# Must FAIL: the sample as it comes: no wave leaves channel 0.
+board: {name: pdma-pwm-capture, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PB5, PB3]]}
+firmware: ../out/PWM_PDMA_Capture/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'Capture Test Pass', within: 500ms}

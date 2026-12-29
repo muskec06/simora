@@ -1,0 +1,8 @@
+# PWM0 channel 2 measures channel 0, the PDMA fetches (PWM_PDMA_Capture with the level that the package forgets).
+board: {name: pdma-pwm-capture, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PB5, PB3]]}
+firmware: ../out/capture-pdma/firmware.elf
+timeout: 30s
+steps:
+  - at: 200ms
+    send: {serial: '1'}
+  - expect: {uart: 'Capture Test Pass', within: 500ms}

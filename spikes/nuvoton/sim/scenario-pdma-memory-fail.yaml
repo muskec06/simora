@@ -1,0 +1,6 @@
+# Must FAIL: the M032TC1AE has no PDMA (chapter 3.2 of the manual).
+board: {name: pdma-memory, engine: renode, platform: "numicro:M032TC1AE", uart: uart0}
+firmware: ../out/pdma-small/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'test done', within: 500ms}

@@ -1,0 +1,14 @@
+# Must FAIL at the second step: the ADC does not ask (PTEN).
+board: {name: dma, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/dma-no-pten/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    analog: {PB0: 0.5, PB1: 1.0, PB2: 2.0, PB3: 3.0}
+  - expect: {uart: 'dma', within: 200ms}
+  - at: 100ms
+    send: {serial: 'hello'}
+  - expect: {uart: 'got 5: hello 620 1241 2482 3723', within: 200ms}
+  - at: 400ms
+    send: {serial: 'a longer telegram'}
+  - expect: {uart: 'got 17: a longer telegram 620 1241 2482 3723', within: 200ms}

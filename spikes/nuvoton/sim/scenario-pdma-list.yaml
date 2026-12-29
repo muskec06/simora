@@ -1,0 +1,7 @@
+# A list of two tables in RAM (PDMA_ScatterGather as it comes): the sample compares both copies itself.
+board: {name: pdma-list, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/PDMA_ScatterGather/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'test done', within: 500ms}
+  - expect: {uart: 'not match', absent: true, within: 10ms, new: false}

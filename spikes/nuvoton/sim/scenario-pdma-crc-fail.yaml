@@ -1,0 +1,6 @@
+# Must FAIL: the PDMA moves a quarter of the bytes (TXWIDTH 8 in place of 32), so its CRC is another.
+board: {name: pdma-crc, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/crc-pdma-bytes/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'Compare checksum ... PASS', within: 500ms}

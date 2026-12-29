@@ -121,6 +121,15 @@ def test_a_line_step_reads_well():
     assert _describe({"send": {"line": {"uart": 1, "bytes": [1, 0xC0], "baud": 57600}}}) == "on UART1 at 57600 baud: 01 c0"
 
 
+def test_pdma():
+    from simora.runexpect import request_name, setup_note
+    assert [request_name(n) for n in (4, 9, 16, 19, 20, 22, 33, 36, 45)] == ["UART0_TX", "UART2_RX", "QSPI0_TX", "SPI0_RX", "the ADC", "PWM0's capture 2/3", "TIMER1", "UART3_TX", "UART7_RX"]
+    assert setup_note("a channel for request 5").startswith("UART0_RX asks for a transfer")
+    assert "channel 2 is of burst type" in setup_note("TXTYPE single of channel 2")
+    assert re.search(r"^pdma: Miscellaneous\.SimoraNumicroPdma @ sysbus 0x40008000\n    sys: sys\n    channels: 2\n    IRQ -> nvic@26$", numicro.generate("M031TC1AE"), re.M)
+    assert re.search(r"^pdma: Miscellaneous\.SimoraNumicroMissing", numicro.generate("M031FB0AE"), re.M)
+
+
 def test_a_wave_needs_renode(tmp_path):
     (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
     def problems(board, pin):

@@ -1,6 +1,6 @@
-# Must FAIL at step 1: the usual CRC-32, which a PC tool gives, is the inverse.
+# Must FAIL at step 1: the value without the inversion at the end.
 board: {name: fmc-crc, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
 firmware: ../out/FMC_CRC32/firmware.elf
 timeout: 30s
 steps:
-  - expect: {uart: 'LDROM .* 0xbaa15e0e', within: 1s}
+  - expect: {uart: 'LDROM .* 0x455ea1f1', within: 1s}

@@ -1,0 +1,6 @@
+# 2 KB of the flash through the CRC unit (CRC_CRC32_PDMA with a line end after its verdict): the flash controller, the CPU and the PDMA get the same value.
+board: {name: pdma-crc, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/crc-pdma/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'Compare checksum ... PASS', within: 500ms}

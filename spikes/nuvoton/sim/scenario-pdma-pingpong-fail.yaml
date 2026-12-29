@@ -1,0 +1,6 @@
+# Must FAIL: the sample ends the ring after its count.
+board: {name: pdma-pingpong, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/PDMA_ScatterGather_PingPongBuffer/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'target abort', within: 500ms}
