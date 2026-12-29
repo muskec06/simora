@@ -1,0 +1,20 @@
+# The part holds SDA low: USCI0 sends no START and says so with its time-out; nine clocks by hand free the bus.
+board:
+  name: bus-usci
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts:
+    - {name: air, model: sht3x, bus: usci0, address: 0x44}
+    - {name: memory, model: eeprom_24lc256, bus: usci1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/bus-usci/firmware.elf
+timeout: 20s
+steps:
+  - set: {air: {temperature_c: 23.5}}
+  - expect: {uart: 'bus ok', within: 500ms}
+  - fault: {air: stuck}
+  - expect: {uart: 'SDA is low', within: 1s}
+  - expect: {uart: 'start 0, time-out 1 after 6[89][0-9] us', within: 100ms}        # 1024 x 32 clocks of 48 MHz are 682.7 us
+  - expect: {uart: 't 23(49|50)', within: 500ms}
+  - expect: {uart: 'bus ok', within: 200ms}

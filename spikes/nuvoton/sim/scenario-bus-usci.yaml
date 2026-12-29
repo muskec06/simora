@@ -1,0 +1,19 @@
+# Both USCI units as I2C masters through Nuvoton's polling functions (bus.c with -DUSCI); each -fail twin forgets or mistakes one thing.
+board:
+  name: bus-usci
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts:
+    - {name: air, model: sht3x, bus: usci0, address: 0x44}
+    - {name: memory, model: eeprom_24lc256, bus: usci1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/bus-usci/firmware.elf
+timeout: 20s
+steps:
+  - set: {air: {temperature_c: 23.5}}
+  - expect: {uart: 'i2c 400000 Hz', within: 200ms}
+  - expect: {uart: 't 23(49|50)', within: 500ms}
+  - expect: {uart: 'bus ok', within: 100ms}
+  - set: {air: {temperature_c: -12}}
+  - expect: {uart: 't -120[01]', within: 1s}        # 0.0027 K a step, cut off by the firmware

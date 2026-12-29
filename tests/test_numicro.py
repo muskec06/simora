@@ -156,6 +156,21 @@ def test_usci(tmp_path):
     assert "usci0 is a unit of Nuvoton's M031/M032" in problems("stm32:STM32F411RE", gps)
 
 
+def test_usci_is_an_i2c_bus_for_a_part_with_an_address(tmp_path):
+    from simora.check import _numicro
+    from simora.faults import can_hold
+    from simora.runexpect import setup_note
+    air, flash = {"name": "air", "model": "sht3x", "bus": "usci0", "address": 0x44}, {"name": "flash", "model": "w25q32", "bus": "usci0", "cs": "PB5"}
+    assert numicro.on_i2c(air) and can_hold(air) and not numicro.on_i2c(flash) and not can_hold(flash)
+    assert _numicro({"platform": "numicro:M032KIAAE", "parts": [air]}, [], tmp_path) == []
+    assert _numicro({"platform": "numicro:M032KIAAE", "parts": [air, flash]}, [], tmp_path) == ["board.parts: usci0 carries I2C or SPI, not both"]
+    clean = scenario(tmp_path, chip="M032KIAAE")
+    assert scenario(tmp_path, board=parts("usci0"), chip="M032KIAAE") == clean
+    assert any("needs address" in m for m in scenario(tmp_path, board=", parts: [{name: air, model: sht3x, bus: usci0}]", chip="M032KIAAE"))
+    assert any("needs cs" in m for m in scenario(tmp_path, board=", parts: [{name: flash, model: w25q32, bus: usci0}]", chip="M032KIAAE"))
+    assert "not 8 bits" in setup_note("LINECTL 0x800")
+
+
 def test_a_wave_needs_renode(tmp_path):
     (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
     def problems(board, pin):

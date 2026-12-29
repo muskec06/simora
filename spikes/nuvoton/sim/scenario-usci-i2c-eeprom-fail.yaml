@@ -1,0 +1,13 @@
+# FAILS on purpose: the memory is write protected.
+board:
+  name: usci-i2c-eeprom
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts:
+    - {name: memory, model: eeprom_24lc256, bus: usci0, address: 0x50, set: {wp: 1}}
+firmware: ../out/USCI_I2C_EEPROM/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'USCI I2C clock 100000 Hz', within: 1s}
+  - expect: {uart: 'Access EEPROM Test OK', within: 1s}

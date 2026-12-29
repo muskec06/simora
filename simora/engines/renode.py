@@ -26,6 +26,7 @@ from pathlib import Path
 from ..bridge import wire_edges
 from ..check import service_uart
 from ..elfsym import symbols
+from ..numicro import on_i2c
 from ..runutil import free_port
 
 ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
@@ -614,7 +615,7 @@ class Renode:
         read_ahead = 32 if not pfile.exists() or "I2C.STM32F1_I2C" in pfile.read_text() else 1
         seen = set()
         for p in board.get("parts", []):
-            if not p["bus"].startswith(("i2c", "lpi2c")) or (p["bus"], p["address"]) in seen:   # one bridge per
+            if not on_i2c(p) or (p["bus"], p["address"]) in seen:   # one bridge per
                 continue                                                         # address (parts behind a TCA9548A)
             seen.add((p["bus"], p["address"]))
             # "tzp_" keeps a part's name off the platform's own peripherals (a part called "rtc" next to the STM32 RTC)
@@ -1255,7 +1256,8 @@ class Renode:
         for line, psel in (("sda", 0x50C), ("scl", 0x508)):
             if self.numicro:
                 from ..numicro import signals
-                pin = next((f'"gpioPort{p[1]}" {p[2:]}' for p, n in signals()[f"{bus}_{line}".upper()].items()
+                at = line if bus.startswith("i2c") else {"sda": "dat0", "scl": "clk"}[line]   # a USCI's names
+                pin = next((f'"gpioPort{p[1]}" {p[2:]}' for p, n in signals()[f"{bus}_{at}".upper()].items()
                             if word(f" ReadDoubleWord {0x40000030 + 8 * (ord(p[1]) - 65) + int(p[2:]) // 8 * 4:#x}") >> 4 * (int(p[2:]) % 8) & 15 == n), None)
                 if pin is None:
                     raise EngineError(f"fault stuck: no pin is set up as {line.upper()} of {bus} yet")

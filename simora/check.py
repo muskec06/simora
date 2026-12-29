@@ -16,6 +16,7 @@ from referencing import Registry, Resource
 from . import data
 from .faults import can_fail, can_hold
 from .model import input_value
+from .numicro import on_i2c
 from .signals import Signal
 from .stm32gen import family_of
 
@@ -118,6 +119,7 @@ def _numicro(board: dict, steps: list, base: Path) -> list:
     buses = ("i2c0", "i2c1", "spi0", "qspi0", "usci0", "usci1")
     out += [f"board.parts {p['name']}: {p['bus']} is not a bus of the M031/M032 (use {', '.join(buses)})"
             for p in board.get("parts", []) if p["bus"] not in ("pin", "spi", *buses)]
+    out += [f"board.parts: {u} carries I2C or SPI, not both" for u in ("usci0", "usci1") if len({on_i2c(p) for p in board.get("parts", []) if p["bus"] == u}) > 1]
     if chip and chip["pins"]:   # what this part has not, though the series does
         out += [f"board.parts {p['name']}: the {chip['name']} has no {p['bus']}" for p in board.get("parts", []) if p["bus"] in buses and lacks(chip, p["bus"])]
         if lacks(chip, str(board.get("uart") or "uart0")):
@@ -250,7 +252,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if kind not in e:
                 continue
             dev = e[kind]["device"]
-            on_bus = [p["name"] for p in board.get("parts", []) if kind in p["bus"].replace("usci", "spi")]
+            on_bus = [p["name"] for p in board.get("parts", []) if ("i2c" if on_i2c(p) else p["bus"].replace("usci", "spi")).count(kind)]
             if dev not in names:
                 problems.append(f"{where}.expect.{kind}.device: no part {dev!r} on the board "
                                 f"(parts: {', '.join(names) or 'none'})")
@@ -523,8 +525,9 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         out += [f"{where}: {x} is given twice" for x in sorted({x for x in used if x and used.count(x) > 1})]
         if engine == "esp-emu":
             out.append(f"{where}: SPI on pins that the firmware drives by hand is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)")
-    kind = ("spi" if part["bus"].startswith(("lpspi", "qspi", "usci")) else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
+    kind = ("i2c" if on_i2c(part) or part["bus"].startswith("usci") and "cs" not in part and "spi" not in model_buses
+            else "spi" if part["bus"].startswith(("lpspi", "qspi", "usci")) else part["bus"][:3])
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
                    f"(it has: {', '.join(model_buses) or 'none'})")
@@ -612,7 +615,7 @@ def _muxes(parts: list) -> list:
     out, by = [], {p["name"]: p for p in parts}
     seen = {}
     for i, p in enumerate(parts):
-        if p.get("bus", "").startswith(("spi", "qspi", "lpspi", "usci")) or p.get("bus") == "pin" or "address" not in p:
+        if not on_i2c(p) or "address" not in p:
             continue
         m = p.get("mux")
         if m:

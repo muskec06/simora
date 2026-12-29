@@ -1159,3 +1159,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Auto-baud is exact here, unlike UART0's (figure 6.18-5): the counter runs from 0 to N, half of N goes into CLKDIV and the divider adds 1. It fits only when CLKDIV and DSCNT were the same before.
 - UART1's nRTS goes up after its first byte (RTSTRGLV 1): our own test that sent eight bytes before reading any stood still. The failure's note named the right side.
 - One Renode peripheral can be a UART (UARTBase) and carry an SPI part: it implements IPeripheralContainer<ISPIPeripheral, NullRegistrationPoint> itself.
+
+## I2C on the USCI (2026-12-29, 34/07b)
+- USCI_PROTCTL has another reset value in each protocol's chapter (0x300 as SPI, 0 as UART and I2C). With SPI's value left in, I2C began with the monitor on and a UART with waking by data on.
+- `TIMER_Open(TIMER0, TIMER_CONTINUOUS_MODE, 1000000)` does not count microseconds: it sets the rate of the compare match and leaves the prescaler at 0. For a stop watch set TIMER_SET_PRESCALE_VALUE too.
+- A timer that a register write starts needs `sys.Sync()` before it, or it begins at the start of the CPU's block.

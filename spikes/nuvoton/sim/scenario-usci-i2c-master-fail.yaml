@@ -1,0 +1,13 @@
+# FAILS on purpose: nobody is at the second address.
+board:
+  name: usci-i2c-master
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts:
+    - {name: memory, model: mb85rc256v, bus: usci0, address: 0x15}
+firmware: ../out/USCI_I2C_Master/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'SLAVE Address test OK', within: 5s}
+  - expect: {uart: 'Master Access Slave \(0x14\) Test OK', within: 1s}

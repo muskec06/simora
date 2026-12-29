@@ -1,0 +1,14 @@
+# Nuvoton's sample StdDriver/USCI_I2C_Master as it comes, by interrupts, with two memories in place of its second board.
+board:
+  name: usci-i2c-master
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts:
+    - {name: memory, model: mb85rc256v, bus: usci0, address: 0x15}
+    - {name: masked, model: mb85rc256v, bus: usci0, address: 0x14}
+firmware: ../out/USCI_I2C_Master/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'SLAVE Address test OK', within: 5s}
+  - expect: {uart: 'Master Access Slave \(0x14\) Test OK', within: 1s}

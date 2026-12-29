@@ -26,6 +26,12 @@ NOT_YET = {"ebi": (0x40010000, 0x1000),
 UART_IRQ = {0: 12, 2: 12, 1: 13, 3: 13, 4: 27, 6: 27, 5: 17, 7: 17}
 
 
+def on_i2c(part: dict) -> bool:
+    """Whether a part of a board sits on an I2C bus (the i.MX RT calls it lpi2c). A USCI is one for a part with an address, and an SPI bus for one with a chip select."""
+    bus = str(part.get("bus", ""))
+    return bus.startswith(("i2c", "lpi2c")) or bus.startswith("usci") and "address" in part
+
+
 def is_numicro(platform: str) -> bool:
     return str(platform).startswith("numicro:")
 

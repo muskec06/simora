@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
-# or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
+# or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck, bus-usci, bus-usci-pin, bus-usci-width, bus-usci-fast, bus-usci-stuck: bus.c here, or analog, analog-pin,
 # analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, or measure, measure-lirc, measure-no-source, measure-no-pin, measure-one-edge, measure-no-input: measure.c, for 16 KB of flash, or dma, dma-no-clock, dma-no-request, dma-burst, dma-crooked, dma-no-pten: dma.c, or usci, usci-no-clock, usci-no-miso, usci-mode1, usci-no-rxpdma, usci-odd, usci-msb, usci-no-flow: usci.c. usci-wake-no-count: USCI_UART_Wakeup with WAKECNT 0. wave: the sample PWM_OutputWaveform with the level that the package forgets; capture, capture-bpwm, capture-pdma: PWM_Capture, BPWM_Capture and PWM_PDMA_Capture with that level; spi-pdma: SPI_PDMA_LoopTest with 100 rounds; crc-pdma: CRC_CRC32_PDMA with a line end; crc-pdma-bytes: the same with bytes in place of words; pdma-small: PDMA_BasicMode for 16 KB of flash.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
@@ -37,6 +37,11 @@ case "$1" in
   bus-fast) main=(-DI2C_HZ=1000000 bus.c) ;;
   bus-2mhz) main=(-DI2C_HZ=2000000 bus.c) ;;
   bus-stuck) main=(-DNO_RECOVERY bus.c) ;;
+  bus-usci) main=(-DUSCI bus.c) ;;
+  bus-usci-pin) main=(-DUSCI -DNO_SDA bus.c) ;;
+  bus-usci-width) main=(-DUSCI -DWIDTH16 bus.c) ;;
+  bus-usci-fast) main=(-DUSCI -DI2C_HZ=2000000 bus.c) ;;
+  bus-usci-stuck) main=(-DUSCI -DNO_RECOVERY bus.c) ;;
   analog) main=(analog.c) ;;
   measure) main=(measure.c); small=1 ;;
   measure-lirc) main=(-DLIRC measure.c); small=1 ;;

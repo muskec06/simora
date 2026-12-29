@@ -11,6 +11,7 @@ stuck      An I2C part holds SDA low: its master was reset in the middle of a re
            sending. Nobody gets the bus until SCL has seen nine pulses, or the power goes. Boards that Renode runs only (engines/I2cHold.cs).
 noisy      One bit of every I2C read and of the second byte of every SPI frame arrives inverted, the next bit each time.
 """
+from .numicro import on_i2c
 
 MODES = ("none", "unplugged", "noisy", "stuck")
 
@@ -22,7 +23,7 @@ def can_fail(part: dict) -> bool:
 
 def can_hold(part: dict) -> bool:
     """An I2C part; and only Renode's boards can show it (docs/limits.md)."""
-    return str(part.get("bus", "")).startswith(("i2c", "lpi2c"))
+    return on_i2c(part)
 
 
 def fail(run, part: str, mode: str) -> None:

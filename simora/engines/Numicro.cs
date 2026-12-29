@@ -258,9 +258,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool IsI2c(int port, int pin)
         {
             var function = Function(port, pin);
-            return function != 0 && signals.Any(s => s.Key.StartsWith("I2C", StringComparison.Ordinal) && (s.Key.EndsWith("SDA", StringComparison.Ordinal) || s.Key.EndsWith("SCL", StringComparison.Ordinal))
+            return function != 0 && signals.Any(s => ((s.Key.StartsWith("I2C", StringComparison.Ordinal) && (s.Key.EndsWith("SDA", StringComparison.Ordinal) || s.Key.EndsWith("SCL", StringComparison.Ordinal)))
+                                                      || onI2c.Any(u => s.Key == u + "_DAT0" || s.Key == u + "_CLK"))
                                                      && s.Value.Any(p => p.Item1 == port && p.Item2 == pin && p.Item3 == function));
         }
+
+        public void OnI2c(string usci, bool yes) { if(yes) { onI2c.Add(usci); } else { onI2c.Remove(usci); } }       // a USCI whose pins are SDA and SCL now
 
         public void Lacks(IPeripheral unit, string what)
         {
@@ -430,6 +433,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly Dictionary<int, List<Action>> units = new Dictionary<int, List<Action>>();
         private readonly SimoraNumicroGpio[] ports = new SimoraNumicroGpio[8];
         private readonly HashSet<string> said = new HashSet<string>();
+        private readonly HashSet<string> onI2c = new HashSet<string>();
         private uint resets;
         private int key;
         private readonly List<Tuple<IPeripheral, Func<bool>>> wakeFlags = new List<Tuple<IPeripheral, Func<bool>>>();
@@ -1109,10 +1113,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         void Cts(bool high);
     }
 
-    // USCI0 and USCI1 (manual 6.17 to 6.19) as a UART or as an SPI master, by FUNMODE: one word waiting beside the one in the shift register, two received ones.
+    // USCI0 and USCI1 (manual 6.17 to 6.20) as a UART, as an SPI master or as an I2C master, by FUNMODE: one word waiting beside the one in the shift register, two received ones.
     // UART: 4 to 16 bits of data, parity, sticky parity, breaks, nRTS and nCTS, RS-485 direction, auto-baud, waking by data and nCTS. SPI: 4 to 16 bits a word, its own slave
-    // select (by hand and automatic). Not modelled: I2C (FUNMODE 4), SPI as a slave and in half duplex.
-    public class SimoraNumicroUsci : UARTBase, IPeripheralContainer<ISPIPeripheral, NullRegistrationPoint>, IDoubleWordPeripheral, IKnownSize, ISimoraNumicroLine
+    // select (by hand and automatic). I2C: every step begins with PTRG and ends with its flag in PROTSTS (figures 6.20-13 and 6.20-14). Not modelled: SPI as a slave and in half
+    // duplex, I2C as a slave, the monitor.
+    public class SimoraNumicroUsci : UARTBase, IPeripheralContainer<ISPIPeripheral, NullRegistrationPoint>, IPeripheralContainer<II2CPeripheral, NumberRegistrationPoint<int>>, IDoubleWordPeripheral, IKnownSize, ISimoraNumicroLine
     {
         public SimoraNumicroUsci(IMachine machine, SimoraNumicroSys sys, int number) : base(machine)
         {
@@ -1124,6 +1129,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             tx = Clock("simora-numicro-usci-tx", Sent);
             rx = Clock("simora-numicro-usci-rx", Arrived);
             bus = Clock("simora-numicro-usci-spi", Shifted);
+            line = Clock("simora-numicro-usci-i2c", () => { line.Enabled = false; var d = then; then = null; if(d != null) { d(); } Update(); });
+            late = Clock("simora-numicro-usci-i2cto", () => { late.Enabled = false; flags |= 0x20; Update(); });
             sys.Add(Gate, Clear);
             sys.Holds(this, () => woke);
             sys.Blocks.Add(() => (regs[Wkctl] & 4) != 0 && (sending || rx.Enabled || busy));
@@ -1131,7 +1138,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             sys.PinsChanged += () => { if(peer == null) { ctsHigh = sys.InputHigh(CtsSignal); } rtsTold = false; Select(); Next(); Update(); };
             sys.PinChanged += (port, pin) => { if(mode == Uart && sys.Carries(CtsSignal, port, pin)) { Cts(sys.Level(port, pin)); } };
             request = 10 + 2 * number;
-            sys.Requests[request] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (regs[Pdmactl] & 0xA) == 0xA && On && !waiting);
+            sys.Requests[request] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (regs[Pdmactl] & 0xA) == 0xA && On && mode != I2c && !waiting);
             sys.Requests[request + 1] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (regs[Pdmactl] & 0xC) == 0xC && fifo.Count > 0 && !held);
             Clear();
         }
@@ -1147,6 +1154,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             base.Reset();
             wire.Clear();
             if(part != null) { part.Reset(); }
+            foreach(var slave in slaves.Values) { slave.Reset(); }
             Clear();
         }
 
@@ -1176,6 +1184,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             get { return part == null ? new IRegistered<ISPIPeripheral, NullRegistrationPoint>[0] : new[] { Registered.Create(part, NullRegistrationPoint.Instance) }; }
         }
 
+        public void Register(II2CPeripheral peripheral, NumberRegistrationPoint<int> registrationPoint)
+        {
+            if(slaves.ContainsKey(registrationPoint.Address)) { throw new Antmicro.Renode.Exceptions.RegistrationException("there is a part at this I2C address already"); }
+            slaves[registrationPoint.Address] = peripheral;
+            machine.RegisterAsAChildOf(this, peripheral, registrationPoint);
+        }
+
+        public void Unregister(II2CPeripheral peripheral)
+        {
+            foreach(var at in slaves.Where(s => s.Value == peripheral).Select(s => s.Key).ToArray()) { slaves.Remove(at); }
+            machine.UnregisterAsAChildOf(this, peripheral);
+        }
+
+        public IEnumerable<NumberRegistrationPoint<int>> GetRegistrationPoints(II2CPeripheral peripheral) { return slaves.Where(s => s.Value == peripheral).Select(s => new NumberRegistrationPoint<int>(s.Key)).ToArray(); }
+        IEnumerable<IRegistered<II2CPeripheral, NumberRegistrationPoint<int>>> IPeripheralContainer<II2CPeripheral, NumberRegistrationPoint<int>>.Children
+        {
+            get { return slaves.Select(s => Registered.Create(s.Value, new NumberRegistrationPoint<int>(s.Key))).ToArray(); }
+        }
+
         // --- registers ---
 
         public uint ReadDoubleWord(long offset)
@@ -1186,13 +1213,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x00: return mode;
             case 0x30: return 0;
             case 0x34:
+                if(mode == I2c) { return shift; }
                 var value = fifo.Count > 0 ? fifo.Dequeue() : 0u;
                 if(!sys.ByDma) { held = false; }
                 Update();
                 return value;
             case 0x3C: return (fifo.Count == 0 ? 1u : 0) | (fifo.Count == 2 ? 2u : 0) | (lost ? 8u : 0) | (waiting ? 1u << 9 : 1u << 8);
             case 0x58: return woke ? 1u : 0;
-            case 0x64: return flags | (mode == Uart ? (rx.Enabled ? 1u << 10 : 0) | (ctsHigh ? 3u << 16 : 0) : mode == Spi && On && (waiting || busy) ? 1u << 17 : 0);
+            case 0x64: return flags | (mode == Uart ? (rx.Enabled ? 1u << 10 : 0) | (ctsHigh ? 3u << 16 : 0) : mode == Spi && On && (waiting || busy) ? 1u << 17 : mode != I2c ? 0 : owner ? 0x40u : Held() ? 0x40040u : 0);
             default: return regs[(offset & 0x7F) / 4];
             }
         }
@@ -1206,17 +1234,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 value &= 7;
                 if(value == mode) { return; }
                 if(value != 0 && mode != 0) { sys.Lacks(this, "FUNMODE 0"); }
-                if(value == 4) { this.Log(LogLevel.Error, "Simora: I2C on the {0} (FUNMODE 4) is not modelled: use I2C0 or I2C1", unit); }
                 Stop();
                 mode = value;
+                if(mode > 1 && regs[Protctl] == 0x300) { regs[Protctl] = 0; }      // the reset value is another one in each protocol's chapter
+                sys.OnI2c(unit, mode == I2c);
                 break;
             case 0x30:
                 if(!On) { sys.Lacks(this, "PROTEN"); }
+                if(mode == I2c) { next = value & 0xFF; return; }
                 if(waiting) { this.Log(LogLevel.Warning, "Simora: a word written to {0}_TXDAT while TXFULL replaces the one that waits", unit); }
                 next = value & 0x1FFFF;
                 waiting = true;
                 break;
             case 0x34: return;
+            case 0x54:
+                if(mode == I2c && (value & 1) != 0) { this.Log(LogLevel.Error, "Simora: waking by an I2C address on the {0} is not modelled", unit); }
+                regs[Wkctl] = value;
+                break;
             case 0x38:
                 regs[14] = value & 0x4040;
                 if((value & 0x10080) != 0) { waiting = false; }
@@ -1232,6 +1266,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(mode == Uart && (value & 0xE0) != 0) { value |= 0xE0; }          // one of the three clears them all
                 if(mode == Uart && (value & 0x200) != 0) { value |= 0x800; }
                 flags &= ~value;
+                Begin();
                 break;
             default: regs[(offset & 0x7F) / 4] = value; break;
             }
@@ -1245,6 +1280,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var was = regs[Protctl];
             regs[Protctl] = value;
+            if(mode == I2c) { Trigger(value); return; }
             if(mode == Uart)
             {
                 if((value & ~was & 0x40) != 0) { edges = 0; }
@@ -1296,7 +1332,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             if(mode != Uart || !On || Rate() < 1)
             {
-                if(mode != 0 || sys.HasPin(unit + "_DAT0")) { sys.Lacks(this, mode == Spi ? "FUNMODE 2" : "PROTEN"); }
+                if(mode != 0 || sys.HasPin(unit + "_DAT0")) { sys.Lacks(this, mode == Spi || mode == I2c ? "FUNMODE 2" : "PROTEN"); }
                 wire.Clear();
                 return;
             }
@@ -1506,9 +1542,118 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             sys.Drive(unit + "_CTL0", active != ((regs[Linectl] & 0x80) != 0));
         }
 
+        // --- I2C master: DAT0 is SDA, CLK is SCL ---
+
+        public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
+        public void StopSeen() { Begin(); }               // I2cHold.cs: the part lets go
+
+        private void Trigger(uint value)           // PROTCTL: PTRG (write only) lets the bus go on; STA, STO and AA say with what
+        {
+            regs[Protctl] = value & ~0x20u;
+            if(!On) { Leave(); return; }
+            if((value & 0x200) != 0) { this.Log(LogLevel.Error, "Simora: the {0}'s I2C monitor (UI2C_PROTCTL MONEN) is not modelled", unit); }
+            var go = (value & 0x20) != 0;
+            if(go && (value & 0xE) == 2 && !owner && then == null) { this.Log(LogLevel.Error, "Simora: the {0} as an I2C slave is not modelled", unit); }
+            if(then != null) { return; }
+            if(!owner) { Begin(); }
+            else if(!go) { }
+            else if((value & 4) != 0) { Step(1, Stopped); }
+            else if((value & 8) != 0) { Step(1, Started); }
+            else { Step(9, fresh ? (Action)Addressed : reading ? (Action)Read : Written); }
+        }
+
+        private void Begin()                       // from an idle bus; after a stop once its flag has been cleared
+        {
+            if(mode != I2c || !On || owner || then != null || Held()) { return; }
+            if((regs[Protctl] & 4) != 0) { Step(1, Stopped); }
+            else if((regs[Protctl] & 8) != 0 && (flags & 0x200) == 0) { Step(1, Started); }
+        }
+
+        private void Started()
+        {
+            if(Width != 8 || LsbFirst) { sys.Lacks(this, "LINECTL 0x800"); }
+            Flush();
+            owner = fresh = true;
+            flags |= 0x100;
+        }
+
+        private void Stopped()
+        {
+            Finish();
+            regs[Protctl] &= ~4u;
+            flags |= 0x200;
+        }
+
+        private void Addressed()
+        {
+            II2CPeripheral slave = null;
+            fresh = false;
+            var asked = (shift & 1) != 0;
+            var lacks = string.Join(" ", new[] { "SCL CLK", "SDA DAT0" }.Select(l => l.Split(' ')).Where(l => !sys.HasPin(unit + "_" + l[1])).Select(l => l[0]));
+            if(lacks != "") { sys.Lacks(this, lacks); }
+            else if(Width == 8 && !LsbFirst && slaves.TryGetValue((int)(shift >> 1), out slave) && !SimoraNumicroI2c.Accepts(slave, asked)) { slave = null; }
+            target = slave;
+            reading = asked && slave != null;
+            flags |= slave != null ? 0x2000u : 0x400u;
+        }
+
+        private void Written()
+        {
+            if(target != null) { pending.Add((byte)shift); }
+            flags |= target != null ? 0x2000u : 0x400u;
+        }
+
+        private void Read()
+        {
+            var got = target.Read(1);
+            shift = got.Length > 0 ? got[0] : 0xFFu;
+            flags |= (regs[Protctl] & 2) != 0 ? 0x2000u : 0x400u;
+        }
+
+        private void Flush()
+        {
+            if(target != null && pending.Count > 0) { target.Write(pending.ToArray()); }
+            pending.Clear();
+        }
+
+        private void Finish()
+        {
+            Flush();
+            if(target != null) { target.FinishTransmission(); }
+            target = null;
+            owner = fresh = reading = false;
+        }
+
+        private void Leave()                       // the protocol is off: the lines are let go
+        {
+            line.Enabled = late.Enabled = false;
+            then = null;
+            Finish();
+        }
+
+        private void Step(int bits, Action done)
+        {
+            var hz = BusHz();
+            if(hz == 0) { return; }
+            sys.Sync();
+            if(fresh || !reading) { shift = next; }
+            then = done;
+            Run(line, bits, hz);
+        }
+
+        private bool Held() { return BusHeld != null && BusHeld(); }
+
+        // The time-out counter runs while no flag is set: (TOCNT + 1) x 32 clocks of PCLK (figure 6.20-22).
+        private void Wait()
+        {
+            var counts = mode == I2c && On && (regs[Protctl] >> 16 & 0x3FF) != 0 && (regs[Protien] & 1) != 0 && (flags & 0x3F20) == 0;
+            if(counts && !late.Enabled && sys.Pclk(number) > 0) { Run(late, ((regs[Protctl] >> 16 & 0x3FF) + 1) * 32, sys.Pclk(number)); }
+            if(!counts) { late.Enabled = false; }
+        }
+
         // --- the rest ---
 
-        private bool On { get { return (mode == Uart || mode == Spi) && regs[Protctl] >> 31 != 0; } }
+        private bool On { get { return (mode == Uart || mode == Spi || mode == I2c) && regs[Protctl] >> 31 != 0; } }
         private int Gate { get { return 40 + number; } }                                          // APBCLK1 and IPRST2 bits 8 and 9
         private int Width { get { var w = (int)(regs[Linectl] >> 8 & 0xF); return w == 0 ? 16 : Math.Max(4, w); } }
         private uint Mask { get { return (1u << Width) - 1; } }
@@ -1554,9 +1699,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Update()
         {
             Rts();
+            Wait();
             if((regs[Pdmactl] & 8) != 0) { sys.Ask(); }
             var asks = (flags & regs[Inten] & 0x1E) != 0 || (lost && (regs[14] & 0x4000) != 0) || (woke && (regs[Wkctl] & 1) != 0)
-                       || (mode == Uart && (((flags & 0x200) != 0 && (regs[Protien] & 2) != 0) || ((flags & 0xE0) != 0 && (regs[Protien] & 4) != 0)));
+                       || (mode == Uart && (((flags & 0x200) != 0 && (regs[Protien] & 2) != 0) || ((flags & 0xE0) != 0 && (regs[Protien] & 4) != 0)))
+                       || (mode == I2c && ((flags >> 7 & regs[Protien] & 0x7E) != 0 || (flags >> 5 & regs[Protien] & 1) != 0));
             IRQ.Set(asks && !sys.Down);
         }
 
@@ -1576,8 +1723,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Stop()                        // another protocol, or none
         {
-            foreach(var timer in new[] { tx, rx, bus }) { timer.Reset(); timer.EventEnabled = true; }
+            foreach(var timer in new[] { tx, rx, bus, line, late }) { timer.Reset(); timer.EventEnabled = true; }
             waiting = sending = busy = lost = held = tail = rtsTold = false;
+            then = null;
+            Finish();
             flags = 0;
             edges = 0;
             wire.Clear();
@@ -1588,27 +1737,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             Stop();
             mode = shift = next = 0;
+            sys.OnI2c(unit, false);
             woke = false;
             Array.Clear(regs, 0, regs.Length);
             regs[Protctl] = 0x300;                 // SUSPITV 3 as an SPI (6.19.6)
             IRQ.Set(false);
         }
 
-        private const uint Spi = 1, Uart = 2;
+        private const uint Spi = 1, Uart = 2, I2c = 4;
         private const int Inten = 1, Brgen = 2, Datin = 4, Ctlin = 8, Linectl = 11, Pdmactl = 16, Wkctl = 21, Protctl = 23, Protien = 24;       // offset / 4
         private readonly IMachine machine;
         private readonly SimoraNumicroSys sys;
         private readonly int number, request;
         private readonly string unit;
-        private readonly LimitTimer tx, rx, bus;
+        private readonly LimitTimer tx, rx, bus, line, late;
+        private readonly Dictionary<int, II2CPeripheral> slaves = new Dictionary<int, II2CPeripheral>();
+        private readonly List<byte> pending = new List<byte>();
         private readonly Queue<uint> fifo = new Queue<uint>();
         private readonly Queue<SimoraNumicroFrame> wire = new Queue<SimoraNumicroFrame>();
         private readonly uint[] regs = new uint[32];
         private ISimoraNumicroLine peer;
         private ISPIPeripheral part;
+        private II2CPeripheral target;
+        private Action then;
         private uint mode, shift, next, flags;
         private int edges;
-        private bool waiting, sending, busy, lost, held, tail, woke, ctsHigh, rtsTold, rtsWas;
+        private bool waiting, sending, busy, lost, held, tail, woke, ctsHigh, rtsTold, rtsWas, owner, fresh, reading;
     }
 
     // TIMER0 to TIMER3: one-shot, periodic, toggle output and continuous counting from the selected clock or of the events on TMx; capture and reset at the edges of
@@ -2154,7 +2308,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             si = true;
         }
 
-        private static bool Accepts(II2CPeripheral part, bool reading)
+        internal static bool Accepts(II2CPeripheral part, bool reading)
         {
             var ask = part.GetType().GetMethod(reading ? "AcceptsRead" : "AcceptsWrite");
             return ask == null || (bool)ask.Invoke(part, null);
