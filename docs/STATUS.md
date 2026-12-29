@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/07a](steps/phase-34/07-m031-usci.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-34/08](steps/phase-34/08-gate.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-34-interim.md
 
 ## Phases
@@ -55,9 +55,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | done | 5669e89 |
 | [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | done | 0e072b8 |
 | [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | done | af6b45d |
-| [34/07a-m031-usci](steps/phase-34/07-m031-usci.md) UART and SPI master | active | |
+| [34/07a-m031-usci](steps/phase-34/07-m031-usci.md) UART and SPI master | done | 041b052 |
 | [34/07b-m031-usci-i2c](steps/phase-34/07-m031-usci.md) I2C master, only when asked for | pending | |
-| [34/08-gate](steps/phase-34/08-gate.md) | pending | |
+| [34/08-gate](steps/phase-34/08-gate.md) | active | |
 
 ## Phase 5 — Hardware parity
 
@@ -95,6 +95,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/07a — done (041b052)
+- What exists: Numicro.cs `SimoraNumicroUsci`: FUNMODE chooses UART (4 to 16 bits, parity, flow, RS-485 direction, auto-baud, waking, breaks) or SPI master (4 to 16 bits, own select); PDMA requests 10 to 13; `SimoraNumicroFrame` and `ISimoraNumicroLine` join it with the UARTs.
+- Scenario: `usci0`, `usci1` as `board.uart`, as an SPI part's bus, in `uart_wires`, `send: {line}` and as a service's `uart` (GPS tried; no `de`).
+- spikes/nuvoton/usci.c with seven twins; nine pairs with Nuvoton's samples. Run: `bash scripts/scenarios.sh nuvoton`
+- Next step will use: 34/07b only when asked for (FUNMODE 4 says "not modelled: use I2C0 or I2C1"); 34/08 closes the phase (0.2.0, CHANGELOG, report, phase 35's step files).
+- Open: SPI slave and half duplex on the USCI; what nRTS does without its automatic bits is not in the manual (docs/limits.md).
+
 ### phase-34/06 — done (af6b45d)
 - What exists: `SimoraNumicroPdma` (basic, lists, single, burst, priority, time-out, abort, alignment); requests of UART, SPI, QSPI, ADC (ADPDMA), PWM capture (PDMACAP), timers; notes that name the unit without a channel, a channel without its unit's enable bit, a burst channel on a unit.
 - spikes/nuvoton/dma.c: telegrams by time-out and four ADC channels in a ring, five twins; nine samples of the package. Run: `bash scripts/scenarios.sh nuvoton`
@@ -109,10 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Auto-baud (34/04): the manual's figure 6.13-3 says BRD = m / 2^n, so 57485 for 57600 is right by the manual; from 490 kbaud on a failure says how to correct it (docs/limits.md).
 - Next step will use: PDMA requests of the timers (CTL bit 8), of PWM capture (0x23C), UART (INTEN 14, 15), SPI, ADC in Numicro.cs; these places say "not modelled" today.
 - Open: de-bounce of the timer pins, ACMP capture, brake.
-
-### phase-34/04 — done (5669e89)
-- What exists: `SimoraNumicroUart`: RS-485 (AUD with DLY, NMM, AAD, address wake), flow control, auto-baud, one wire with bit error, parity and framing by sampling (`Put`, `Join`, `Transceiver`).
-- Scenario: `send: {line: {uart, bytes, baud, ninth}}`, board `uart_wires: [[1, 2]]`, `services.modbus.de: PA0` (check.py: M031/M032 only). A failure says "DE went low before the last byte was out".
-- spikes/nuvoton/modbus.c, multidrop.c: three pairs; Nuvoton's UART_RS485, UART_AutoBaudRate, UART_AutoFlow, UART_SingleWire: four pairs. Run: `bash scripts/scenarios.sh nuvoton`
-- Next step will use: `sys.PinChanged` (now also for a pin's first level), `sys.Level(port, pin)`, `sys.Sync()` (the machine's time inside a block), TIMER and PWM units in Numicro.cs.
-- Open: LIN, IrDA, UART with PDMA (34/06); `de` on the STM32 and ESP32 boards.
