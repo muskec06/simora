@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/08](steps/phase-34/08-gate.md)
-**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-29-phase-34-interim.md
+**Next step:** [phase-35/01](steps/phase-35/01-imu-family.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-29-phase-34-phase-end.md
 
 ## Phases
 
@@ -41,23 +41,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 31 | Bring your own project | done |
 | 33 | Nuvoton NuMicro, PlatformIO | done |
 | 32 | Installation in one command | done |
-| 34 | Nuvoton M031 in depth | active |
-| 35 | What the newcomers missed | [planned](steps/phase-35/01-imu-family.md) |
+| 34 | Nuvoton M031 in depth | done |
+| 35 | What the newcomers missed | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 34
+## Now: phase 35
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [34/01-m031-parts](steps/phase-34/01-m031-parts.md) | done | d2c8ffd |
-| [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | 6911024 |
-| [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | done | e9be021 |
-| [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | done | 5669e89 |
-| [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | done | 0e072b8 |
-| [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | done | af6b45d |
-| [34/07a-m031-usci](steps/phase-34/07-m031-usci.md) UART and SPI master | done | 041b052 |
-| [34/07b-m031-usci-i2c](steps/phase-34/07-m031-usci.md) I2C master | done | 30441f0 |
-| [34/08-gate](steps/phase-34/08-gate.md) | active | |
+| [35/01-imu-family](steps/phase-35/01-imu-family.md) | pending | |
+| [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | pending | |
+| [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | pending | |
+| [35/04-gate](steps/phase-35/04-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -67,7 +62,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8, 9, 10, 11, 12, 13, 14, 15, 16 to 33).
+Older steps: docs/history/phase-<N>.md (6, 8 to 34).
 
 States: pending · partial · done · skipped · deferred
 
@@ -95,6 +90,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/08 — done (1c525e0, ac307f4)
+- What exists: version 0.2.0 with its CHANGELOG entry; docs/reports/2026-12-29-phase-34-phase-end.md; phase 35's step files (written with the plan).
+- Full run 52481088647: 1068 pairs, none failed. Its one red job was a stale check: checks/own_page.py `CHIPS` now knows the M032's battery estimate (run 52483905011 green).
+- Lesson: a chip that gets currents in battery.py needs its line in `CHIPS` in the same step.
+- Next step will use: the MPU-6050 model and its scenarios (`python3 scripts/map.py`), docs/steps/phase-35/01-imu-family.md.
+- Run: `bash scripts/check.sh`
+
 ### phase-34/07b — done (30441f0)
 - What exists: `SimoraNumicroUsci` as an I2C master (FUNMODE 4: PTRG, STA, STO, AA; flags, interrupts, time-out TOCNT, held bus); numicro.py `on_i2c(part)`: on a USCI a part with `address` is on I2C, one with `cs` on SPI.
 - spikes/nuvoton/bus.c with -DUSCI: both units as I2C, four twins, a held bus freed by hand; Nuvoton's USCI_I2C_EEPROM, _Master, _SingleByte_Master, _MultiBytes_Master: four pairs. Run: `bash scripts/scenarios.sh nuvoton`
@@ -107,10 +109,3 @@ States: pending · partial · done · skipped · deferred
 - Scenario: `usci0`, `usci1` as `board.uart`, as an SPI part's bus, in `uart_wires`, `send: {line}` and as a service's `uart` (GPS tried; no `de`).
 - spikes/nuvoton/usci.c with seven twins; nine pairs with Nuvoton's samples. Run: `bash scripts/scenarios.sh nuvoton`
 - Open: SPI slave and half duplex on the USCI; what nRTS does without its automatic bits is not in the manual (docs/limits.md).
-
-### phase-34/06 — done (af6b45d)
-- What exists: `SimoraNumicroPdma` (basic, lists, single, burst, priority, time-out, abort, alignment); requests of UART, SPI, QSPI, ADC (ADPDMA), PWM capture (PDMACAP), timers; notes that name the unit without a channel, a channel without its unit's enable bit, a burst channel on a unit.
-- spikes/nuvoton/dma.c: telegrams by time-out and four ADC channels in a ring, five twins; nine samples of the package. Run: `bash scripts/scenarios.sh nuvoton`
-- Corrected: FMC checksum is zlib's CRC-32 (inverted at the end); the auto-baud question is settled by figure 6.13-3 (docs/limits.md).
-- Next step will use: `sys.Requests[10..13]` for USCI0/1; `sys.Add(bit, reset)`, `sys.Clocked`, `SimoraNumicroUart` and `SimoraNumicroSpi` as patterns.
-- Open: PDMA with I2C (I2C_CTL1).

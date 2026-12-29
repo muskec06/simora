@@ -1,5 +1,12 @@
 # Phase 34 — Nuvoton M031 in depth
 
+### phase-34/06 — done (af6b45d)
+- What exists: `SimoraNumicroPdma` (basic, lists, single, burst, priority, time-out, abort, alignment); requests of UART, SPI, QSPI, ADC (ADPDMA), PWM capture (PDMACAP), timers; notes that name the unit without a channel, a channel without its unit's enable bit, a burst channel on a unit.
+- spikes/nuvoton/dma.c: telegrams by time-out and four ADC channels in a ring, five twins; nine samples of the package. Run: `bash scripts/scenarios.sh nuvoton`
+- Corrected: FMC checksum is zlib's CRC-32 (inverted at the end); the auto-baud question is settled by figure 6.13-3 (docs/limits.md).
+- Next step will use: `sys.Requests[10..13]` for USCI0/1; `sys.Add(bit, reset)`, `sys.Clocked`, `SimoraNumicroUart` and `SimoraNumicroSpi` as patterns.
+- Open: PDMA with I2C (I2C_CTL1).
+
 ### phase-34/05 — done (0e072b8)
 - What exists: `SimoraNumicroTimer` counts events (TMx), captures and resets at edges (TMx_EXT, LIRC), inter-timer trigger; `SimoraNumicroPwm` captures (CAPINEN, CAPCTL with reload, CAPIF, overrun).
 - Waves.cs and `drive: {PB5: {hz, duty, pulses}}` on every Renode board (tried on M031, STM32F411, nRF52840: spikes/wave); board `pin_wires: [[PB5, PB4]]` (M031/M032).
@@ -36,3 +43,17 @@
   what is written is lost, the failure says "bpwm0: the M032SE3AE has no such unit"; check.py `_numicro` asks for pins and buses.
 - PlatformIO boards generic_m031sd2ae, -fc1ae, -eb0ae, -fb0ae: the four that a Turkish distributor has most of (by a search engine's copies of its pages, undated).
 - Run: `bash scripts/scenarios.sh nuvoton`. Our own QSPI and BPWM scenarios had been green on a chip without these units.
+
+## Steps
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [34/01-m031-parts](../steps/phase-34/01-m031-parts.md) | done | d2c8ffd |
+| [34/02-m031-flash](../steps/phase-34/02-m031-flash.md) | done | 6911024 |
+| [34/03-m031-sleep](../steps/phase-34/03-m031-sleep.md) | done | e9be021 |
+| [34/04-m031-uart-modes](../steps/phase-34/04-m031-uart-modes.md) | done | 5669e89 |
+| [34/05-m031-capture](../steps/phase-34/05-m031-capture.md) | done | 0e072b8 |
+| [34/06-m031-pdma](../steps/phase-34/06-m031-pdma.md) | done | af6b45d |
+| [34/07a-m031-usci](../steps/phase-34/07-m031-usci.md) UART and SPI master | done | 041b052 |
+| [34/07b-m031-usci-i2c](../steps/phase-34/07-m031-usci.md) I2C master | done | 30441f0 |
+| [34/08-gate](../steps/phase-34/08-gate.md) | done | 1c525e0, ac307f4 |
