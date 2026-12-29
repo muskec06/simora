@@ -1,4 +1,4 @@
-# Must FAIL at step 2: 999 pulses from outside are one too few.
+# Must FAIL at step 3: 999 pulses from outside are one too few.
 board: {name: tm-event, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
 firmware: ../out/TIMER_EventCounter/firmware.elf
 timeout: 30s
