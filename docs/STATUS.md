@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | 55e5d64 |
-| [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | HASH |
+| [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | 9e67b61 |
 | [36/03-numicro-signals](steps/phase-36/03-numicro-signals.md) | pending | |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
 | [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
@@ -93,7 +93,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-36/02 — done (HASH)
+### phase-36/02 — done (9e67b61)
 - What exists: verino 3a93eb1: `I2c` (I2C0/1), `Spi` (SPI0), `detail::device_id` and vr::net on a W5500 in src/backends/numicro.cpp; pairs on the M032SE for weather, buses, net_http, spikes/faults (unplugged, noisy, stuck) and spikes/spi-mode (four modes, too fast).
 - Measured (report.json): I2C 400 kHz as asked, SPI 8 MHz as asked, 9.6 MHz where the W5500 asks for 10; flash weather 14.1, buses 10.0, net_http 15.9 KB.
 - Next step will use: `ROUTES` in verino tools/update_nuvoton_pins.py for PWM, ADC and timer pins; `timer_of()`, `Timer` takes TIMER0..3 in order.
