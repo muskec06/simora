@@ -24,7 +24,7 @@ fails with the cause in one sentence, for example "DE went low before the last b
 - none
 
 ## Risks and open points
-- The manual is silent in places: auto-baud gives 57485 for 57600 because the divider adds 2, which only a chip can confirm. Nothing has been compared with hardware → 5/03.
+- Auto-baud gives 57485 for 57600, as the manual's figure has it (the divider adds 2 to the count); a chip can confirm it. Nothing has been compared with hardware → 5/03.
 - The direction pin of an RS-485 transceiver (`services.modbus.de`) exists for the M031/M032 only; on STM32 and ESP32 the bus still has no direction.
 - USCI (34/07) is the largest unit left and only one of the parts in stock has it; it stays last and may be split.
 

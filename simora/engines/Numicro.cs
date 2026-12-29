@@ -864,8 +864,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             else
             {
                 errors |= 2;
-                baud = (baud & 0x0F000000) | 0x30000000 | (uint)count;     // as the manual has it: the count itself, though the divider adds 2
-                if(count < 98) { sys.Lacks(this, "a sure baud rate"); }    // 2 of 100 clocks and more: here the manual's silence matters
+                baud = (baud & 0x0F000000) | 0x30000000 | (uint)count;     // figure 6.13-3: BRD = m / 2^n, the count itself, though the divider adds 2
+                if(count < 98) { sys.Lacks(this, "an exact baud rate"); }    // 2 of 100 clocks and more
             }
             Update();
         }

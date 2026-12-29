@@ -98,7 +98,7 @@ States: pending · partial · done · skipped · deferred
 - What exists: `SimoraNumicroTimer` counts events (TMx), captures and resets at edges (TMx_EXT, LIRC), inter-timer trigger; `SimoraNumicroPwm` captures (CAPINEN, CAPCTL with reload, CAPIF, overrun).
 - Waves.cs and `drive: {PB5: {hz, duty, pulses}}` on every Renode board (tried on M031, STM32F411, nRF52840: spikes/wave); board `pin_wires: [[PB5, PB4]]` (M031/M032).
 - spikes/nuvoton/measure.c on the M031FB0AE: flow, pulse, fan, lirc; Nuvoton's TIMER_CaptureCounter, _EventCounter, _InterTimerTriggerMode, PWM_Capture, BPWM_Capture: nine pairs. Run: `bash scripts/scenarios.sh nuvoton wave`
-- Auto-baud looked into (34/04): manual, sample and web do not say whether the chip takes 2 off the count; from 500 kbaud on a failure says so (docs/limits.md).
+- Auto-baud (34/04): the manual's figure 6.13-3 says BRD = m / 2^n, so 57485 for 57600 is right by the manual; from 490 kbaud on a failure says how to correct it (docs/limits.md).
 - Next step will use: PDMA requests of the timers (CTL bit 8), of PWM capture (0x23C), UART (INTEN 14, 15), SPI, ADC in Numicro.cs; these places say "not modelled" today.
 - Open: de-bounce of the timer pins, ACMP capture, brake.
 
