@@ -31,6 +31,7 @@ SETUP_NOTES = {   # what a model says is missing ("chip setup: timer0 lacks WKEN
     "a transceiver that drives": "a byte was sent while the RS-485 driver was off (DE low): nobody heard it",
     "a transceiver that drives to the end": "DE went low before the last byte was out: wait for TXEMPTYF (UART_WAIT_TX_EMPTY), or let the UART drive nRTS (AUD)",
     "a transceiver that listens": "a byte came while DE was still high: the RS-485 receiver was off",
+    "a sure baud rate": "auto-baud at this speed is uncertain: the manual loads the measured clocks into BRD, the divider adds 2, so the rate comes out 2 % or more too low; a chip may do it better",
     "an active nCTS": "flow control holds the sender: nCTS is not active",
     "time to send its last byte": "the chip went to power-down while a byte was still being sent",
 }

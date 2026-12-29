@@ -2,7 +2,7 @@
 
 ## Summary
 Half of phase 34 is done: each M031 and M032 has the units and pins of its own data sheet, writes its flash, sleeps and wakes, and talks RS-485. A firmware that does one of these wrong
-fails with the cause in one sentence, for example "DE went low before the last byte was out". The main finding: three of our own example programs had such a mistake, and the model found it.
+fails with the cause in one sentence, for example "DE went low before the last byte was out". The main finding: three of our own example programs had such a mistake, and Simora showed it.
 
 ## Finished steps (since the last report)
 | Step | Commit | One sentence |
