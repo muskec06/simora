@@ -9,5 +9,5 @@ _default VERINO_DRIVERS_DIR "$_simora/../verino-drivers"
 for _v in "RENODE renode/renode" "QEMU_XTENSA qemu/build/qemu-system-xtensa" "QEMU_XTENSA qemu-pack/bin/qemu-system-xtensa" \
           "QEMU_RISCV32 qemu/build-riscv/qemu-system-riscv32" "QEMU_RISCV32 qemu-pack/bin/qemu-system-riscv32" "ESP_EMU esp-emu/esp-emu"; do   # as simora/install.py finds them
   _default "${_v%% *}" "$_cache/${_v#* }"; done
-export PATH PYTHONPATH="$_simora"
+export PATH PYTHONPATH="$_simora" PLATFORMIO_SETTING_ENABLE_TELEMETRY="${PLATFORMIO_SETTING_ENABLE_TELEMETRY:-no}"
 unset _simora _cache _v; unset -f _default

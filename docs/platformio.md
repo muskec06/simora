@@ -18,6 +18,9 @@ extra_scripts = post:sim/simora_pio.py
 - **Where Simora is.** `simora init` notes it for this computer (pio.json in Simora's cache folder), with the engines it used. On another computer run `simora init` once in any
   project, or set `SIMORA_ROOT` (and `SIMORA_PYTHON`, when PlatformIO's Python lacks Simora's packages). sim/simora_pio.py itself has no path in it and can be committed.
 
+- **What PlatformIO sends.** Its telemetry is on by default (board, platform, a hash of the project's path; no source). Builds that Simora starts (the page,
+  `simora init`) go without it, unless `PLATFORMIO_SETTING_ENABLE_TELEMETRY=yes` is set. For your own runs: `pio settings set enable_telemetry No`.
+
 ## Nuvoton boards
 
 PlatformIO has no Arm chip of Nuvoton. Simora brings a platform for the M031 and M032, used from its folder:

@@ -10,7 +10,7 @@ MCU = {"bluepill_f103c8": ("stm32:STM32F103C8", "usart1", 8, True), "blackpill_f
 KINDS = {"cube": "CubeMX's usual clock set-up", "reset": "the clock of the reset, no set-up", "arduino": "the Arduino core's own set-up"}
 
 ini = ["; Simora phase 31/01b, written by gen.py: an app without Verino on every STM32 family of the workbench, with nothing about its clock in the scenario.",
-       "[env]", "platform = ststm32", "platform_packages = platformio/toolchain-gccarmnoneeabi@~1.120301.0", "",
+       "[env]", "platform = ststm32@20.1.0", "platform_packages = platformio/toolchain-gccarmnoneeabi@~1.120301.0", "",
        "[cube]", "framework = stm32cube", "build_src_filter = +<cube.c>", "",
        "[hal]", "framework = stm32cube", "build_src_filter = +<hal.c>", "",
        "[arduino]", "framework = arduino", "build_src_filter = +<arduino.cpp>"]

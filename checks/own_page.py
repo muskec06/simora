@@ -33,7 +33,7 @@ SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "
 ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se")
 POT = {"numaker_m032se": ("PB7", "PB6")}   # A0; the twin's A1: another ADC channel
 CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103", "numaker_m032se": "m032"}   # of simora/battery.py
-INI = "[env:bluepill]\nplatform = ststm32\nboard = bluepill_f103c8\nframework = arduino\n"
+INI = "[env:bluepill]\nplatform = ststm32@20.1.0\nboard = bluepill_f103c8\nframework = arduino\n"
 SKETCH = """#include <Arduino.h>
 unsigned long last; int n, presses, was = HIGH;
 void setup() { Serial.begin(115200); pinMode(PB12, INPUT_PULLUP); pinMode(PB13, OUTPUT); pinMode(PA4, OUTPUT); pinMode(PA5, INPUT); Serial.println("START 1"); last = millis(); }

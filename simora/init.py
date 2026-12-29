@@ -160,7 +160,8 @@ def platformio(root: Path, env: str | None, override: str | None, say, writes: b
     elf = _newest(folder)
     if not elf or _changed(root, elf):
         say(f"building {chosen}: pio run -e {chosen}")
-        r = subprocess.run([pio, "run", "-d", str(root), "-e", chosen], capture_output=True, text=True)
+        from .install import pio_env
+        r = subprocess.run([pio, "run", "-d", str(root), "-e", chosen], capture_output=True, text=True, env=pio_env())
         if r.returncode:
             raise Stop(f"the build failed; the end of its output:\n{(r.stdout + r.stderr).strip()[-1500:]}")
         elf = _newest(folder)

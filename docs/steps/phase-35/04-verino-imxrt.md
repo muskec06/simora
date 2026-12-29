@@ -8,6 +8,6 @@
 - What does not work is corrected in Verino, in the driver or in the model; what the chip cannot do gets a reason in checks/driver_gaps.yaml. ws2812 stays with the ESP32.
 - driver_evidence.py: `rt` joins the families that `gaps()` asks for; verino-drivers: `nxpimxrt` in `platforms` of each driver that ran.
 
-**Out of scope:** `vr::sleep` on the i.MX RT, a Verino backend for the NuMicro (the owner decides).
+**Out of scope:** `vr::sleep` on the i.MX RT, a Verino backend for the NuMicro (phase 36).
 
 **Done when:** the matrix has no open gap with `rt` in it, and the CI of verino and verino-drivers is green.

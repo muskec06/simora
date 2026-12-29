@@ -43,6 +43,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 32 | Installation in one command | done |
 | 34 | Nuvoton M031 in depth | done |
 | 35 | What the newcomers missed | active |
+| 36 | Verino on the NuMicro M031/M032 (T-055) | [planned](steps/phase-36/01-numicro-first-app.md) |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Now: phase 35
@@ -82,7 +83,6 @@ States: pending · partial · done · skipped · deferred
 | S3-04c: the spikes' `hwcheck.yaml` lists on real boards; EC200U modem run (QIACT after pdpdeact) | owner: boards (Verino A-12) |
 | S3-12b: SSL and GNSS of the EG91xN modem family | owner: Quectel's notes (keep them out of the repository) |
 | QEMU bug reports in docs/upstream/ | owner files them |
-| A Verino backend for the NuMicro M031/M032 (today only the user's own firmware runs there, T-050) | owner: product decision, and the licence of the PlatformIO platform |
 | S2-04 prices, S3-06 accounts, S3-07 launch, T-007 name check | owner: publishing decision |
 
 ## Tried and rejected (at most 5 lines)

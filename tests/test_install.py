@@ -2,7 +2,9 @@
 """`simora setup` and `simora doctor` (simora/install.py), without a network: archives of a few bytes in a folder."""
 import hashlib
 import io
+import re
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -163,3 +165,22 @@ def test_the_version_has_an_entry_among_the_changes(capsys):
     with pytest.raises(SystemExit) as e:
         main(["--version"])
     assert e.value.code == 0 and capsys.readouterr().out.strip() == f"simora {__version__}"
+
+
+def test_a_build_that_simora_starts_sends_no_telemetry(monkeypatch):
+    monkeypatch.delenv("PLATFORMIO_SETTING_ENABLE_TELEMETRY", raising=False)
+    assert install.pio_env()["PLATFORMIO_SETTING_ENABLE_TELEMETRY"] == "no"
+    from simora.build import run_logged
+    code, log = run_logged([sys.executable, "-c", "import os; print(os.environ['PLATFORMIO_SETTING_ENABLE_TELEMETRY'])"], Path.cwd(), 20)
+    assert (code, log.strip()) == (0, "no")
+    monkeypatch.setenv("PLATFORMIO_SETTING_ENABLE_TELEMETRY", "yes")   # the user's word counts
+    assert install.pio_env()["PLATFORMIO_SETTING_ENABLE_TELEMETRY"] == "yes"
+
+
+def test_every_platformio_platform_has_one_version():
+    root, seen = ROOT, {}
+    for f in [*root.glob("spikes/*/platformio.ini"), root / "simora/buildbase/platformio.ini"]:
+        for name, version in re.findall(r"^platform\s*=\s*([\w-]+)(?:@([\d.]+))?(?!\S)", f.read_text(), re.M):
+            seen.setdefault(name, {}).setdefault(version, f.parent.name)
+    assert set(seen) >= {"espressif32", "ststm32", "nordicnrf52", "nxpimxrt"}
+    assert {n: v for n, v in seen.items() if len(v) != 1 or "" in v} == {}

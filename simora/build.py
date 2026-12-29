@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from .install import platformio
+from .install import pio_env, platformio
 
 SKIP = {".pio", ".git", ".simora", "__pycache__", ".vscode", "managed_components"}   # ESP-IDF fetches the last once
 SIZE = re.compile(r"^(RAM|Flash):.*$", re.M)
@@ -136,7 +136,7 @@ def run_logged(cmd: list, cwd: Path, timeout: float, progress=None) -> tuple:
     """Runs cmd; returns (exit code, stdout + stderr). progress(step, files compiled) is called while it runs, at
     most twice a second and at every new step: "prepare" (configuration), "compile", "link"."""
     p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
-                         env=dict(os.environ, PYTHONUNBUFFERED="1"),   # else the lines arrive in blocks
+                         env=dict(pio_env(), PYTHONUNBUFFERED="1"),   # else the lines arrive in blocks
                          start_new_session=True)   # its compilers end with it: they hold the pipes open
 
     late = threading.Event()   # set by the timer, not worked out from the clock: the two start at different instants

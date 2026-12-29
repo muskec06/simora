@@ -25,7 +25,7 @@ NO_DISPLAY = ("nucleo_h743zi",)   # Adafruit GFX does not compile there with thi
 ini = ["; Simora phase 31/02c, written by gen.py: one Arduino sketch without Verino, two libraries of PlatformIO's registry as they are.", "[env]", "framework = arduino",
        "lib_deps =", "  adafruit/Adafruit BME280 Library@2.3.0", "  adafruit/Adafruit SSD1306@2.5.18", "  adafruit/Adafruit GFX Library@2.0.1",
        "  adafruit/Adafruit BusIO@1.17.4", "  adafruit/Adafruit Unified Sensor@1.2.0", "",
-       "[stm32]", "platform = ststm32", "platform_packages = platformio/toolchain-gccarmnoneeabi@~1.120301.0"]
+       "[stm32]", "platform = ststm32@20.1.0", "platform_packages = platformio/toolchain-gccarmnoneeabi@~1.120301.0"]
 
 
 def adc(chip: str) -> str:
@@ -72,6 +72,6 @@ for chip, (board, engine, pins, fault) in ESP.items():
     ini += ["", f"[env:{chip}]", "platform = espressif32@9.0.0", f"board = {board}"]
     buses = ("  buses: {i2c0: {sda: GPIO4, scl: GPIO5}, spi2: {sck: GPIO6, mosi: GPIO7, miso: GPIO2}, uart1: {tx: GPIO9, rx: GPIO8}}\n" if engine == "esp-emu" else "")
     scenario(chip, f"  engine: {engine}\n  machine: {chip}\n{buses}", pins, 1, fault)
-ini += ["", "; the core has one UART on this board, the console", "[env:nrf52840_dk]", "platform = nordicnrf52", "board = nrf52840_dk", "build_flags = -DNO_PEER"]
+ini += ["", "; the core has one UART on this board, the console", "[env:nrf52840_dk]", "platform = nordicnrf52@11.1.0", "board = nrf52840_dk", "build_flags = -DNO_PEER"]
 scenario("nrf52840_dk", "  engine: renode\n  platform: platforms/cpus/nrf52840.repl\n  uart: uart0\n", NRF, 0, "adc")
 (HERE / "platformio.ini").write_text("\n".join(ini) + "\n")

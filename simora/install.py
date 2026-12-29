@@ -50,6 +50,12 @@ def engine(var: str) -> str | None:
     return os.environ.get(var) or next((str(cache() / p) for p in ENGINES[var][1] if (cache() / p).is_file()), None) or (shutil.which("esp-emu") if var == "ESP_EMU" else None)
 
 
+def pio_env() -> dict:
+    """The environment of a PlatformIO that Simora starts: without its telemetry (on by default: board, platform, a hash of the project's path), unless the
+    variable is set. PlatformIO's own setting and the runs that the user starts stay as they are."""
+    return {"PLATFORMIO_SETTING_ENABLE_TELEMETRY": "no", **os.environ}
+
+
 def platformio() -> str | None:
     """The `pio` program: on the path, beside this Python (an environment that was not activated), or where the IDE extension keeps it."""
     beside = [Path(sys.executable).parent / "pio", Path.home() / ".platformio" / "penv" / "bin" / "pio"]
