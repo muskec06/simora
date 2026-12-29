@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-34/08](steps/phase-34/08-gate.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-34-interim.md
 
 ## Phases
@@ -56,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | done | 0e072b8 |
 | [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | done | af6b45d |
 | [34/07a-m031-usci](steps/phase-34/07-m031-usci.md) UART and SPI master | done | 041b052 |
-| [34/07b-m031-usci-i2c](steps/phase-34/07-m031-usci.md) I2C master, only when asked for | pending | |
+| [34/07b-m031-usci-i2c](steps/phase-34/07-m031-usci.md) I2C master | done | 30441f0 |
 | [34/08-gate](steps/phase-34/08-gate.md) | active | |
 
 ## Phase 5 — Hardware parity
@@ -95,11 +95,17 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/07b — done (30441f0)
+- What exists: `SimoraNumicroUsci` as an I2C master (FUNMODE 4: PTRG, STA, STO, AA; flags, interrupts, time-out TOCNT, held bus); numicro.py `on_i2c(part)`: on a USCI a part with `address` is on I2C, one with `cs` on SPI.
+- spikes/nuvoton/bus.c with -DUSCI: both units as I2C, four twins, a held bus freed by hand; Nuvoton's USCI_I2C_EEPROM, _Master, _SingleByte_Master, _MultiBytes_Master: four pairs. Run: `bash scripts/scenarios.sh nuvoton`
+- Corrected: USCI_PROTCTL's reset value is SPI's only in SPI (0 as UART and I2C); before, a UART had waking by data on.
+- Next step will use: 34/08 closes the phase (0.2.0, CHANGELOG, report, phase 35's step files).
+- Open: I2C slave, monitor, waking by address; SPI slave and half duplex on the USCI.
+
 ### phase-34/07a — done (041b052)
 - What exists: Numicro.cs `SimoraNumicroUsci`: FUNMODE chooses UART (4 to 16 bits, parity, flow, RS-485 direction, auto-baud, waking, breaks) or SPI master (4 to 16 bits, own select); PDMA requests 10 to 13; `SimoraNumicroFrame` and `ISimoraNumicroLine` join it with the UARTs.
 - Scenario: `usci0`, `usci1` as `board.uart`, as an SPI part's bus, in `uart_wires`, `send: {line}` and as a service's `uart` (GPS tried; no `de`).
 - spikes/nuvoton/usci.c with seven twins; nine pairs with Nuvoton's samples. Run: `bash scripts/scenarios.sh nuvoton`
-- Next step will use: 34/07b only when asked for (FUNMODE 4 says "not modelled: use I2C0 or I2C1"); 34/08 closes the phase (0.2.0, CHANGELOG, report, phase 35's step files).
 - Open: SPI slave and half duplex on the USCI; what nRTS does without its automatic bits is not in the manual (docs/limits.md).
 
 ### phase-34/06 — done (af6b45d)
@@ -108,11 +114,3 @@ States: pending · partial · done · skipped · deferred
 - Corrected: FMC checksum is zlib's CRC-32 (inverted at the end); the auto-baud question is settled by figure 6.13-3 (docs/limits.md).
 - Next step will use: `sys.Requests[10..13]` for USCI0/1; `sys.Add(bit, reset)`, `sys.Clocked`, `SimoraNumicroUart` and `SimoraNumicroSpi` as patterns.
 - Open: PDMA with I2C (I2C_CTL1).
-
-### phase-34/05 — done (0e072b8)
-- What exists: `SimoraNumicroTimer` counts events (TMx), captures and resets at edges (TMx_EXT, LIRC), inter-timer trigger; `SimoraNumicroPwm` captures (CAPINEN, CAPCTL with reload, CAPIF, overrun).
-- Waves.cs and `drive: {PB5: {hz, duty, pulses}}` on every Renode board (tried on M031, STM32F411, nRF52840: spikes/wave); board `pin_wires: [[PB5, PB4]]` (M031/M032).
-- spikes/nuvoton/measure.c on the M031FB0AE: flow, pulse, fan, lirc; Nuvoton's TIMER_CaptureCounter, _EventCounter, _InterTimerTriggerMode, PWM_Capture, BPWM_Capture: nine pairs. Run: `bash scripts/scenarios.sh nuvoton wave`
-- Auto-baud (34/04): the manual's figure 6.13-3 says BRD = m / 2^n, so 57485 for 57600 is right by the manual; from 490 kbaud on a failure says how to correct it (docs/limits.md).
-- Next step will use: PDMA requests of the timers (CTL bit 8), of PWM capture (0x23C), UART (INTEN 14, 15), SPI, ADC in Numicro.cs; these places say "not modelled" today.
-- Open: de-bounce of the timer pins, ACMP capture, brake.
