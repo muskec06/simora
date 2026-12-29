@@ -1,4 +1,4 @@
-# Phase 35: what the newcomers missed (older notes)
+# Phase 35: what the newcomers missed
 
 ### phase-35/01 — done (40c9595)
 - What exists: models mpu6500 (70h) and mpu9250 (71h), class `Mpu6500` in models/mpu6050.py; `simora models NAME` prints "Its identity: 0x71 at register 0x75".
@@ -6,3 +6,21 @@
   spikes/i2c-mpu6050 `scenario-blackpill-mpu6500`, `scenario-esp32c3-mpu9250`. Run: `bash scripts/scenarios.sh imu i2c-mpu6050`
 - Next step will use: `describe()` in simora/model.py, simora/init.py (first run), the engines' I2C bridges for addresses that nobody answered.
 - Open: the MPU-9250's magnetometer; the MPU-6500's own register map was not at hand (InvenSense's site is down), its value of PWR_MGMT_1 after reset is the MPU-9250's.
+
+### phase-35/02 — done (2e7b9fe)
+- What exists: `engine.i2c_nobody()` on all three engines ({"i2c1": [0x76]}; QEMU: patch 0034, esp-emulator: every address of a named bus is claimed), `Renode.standstill()`,
+  init.py `stopped()` and `missing()`, runexpect.py `unanswered()` (the hint); an address probe alone no longer counts as "nothing was sent".
+- Fixed on the way: the MPU models gave 0 to a firmware that reads one axis without a burst from ACCEL_XOUT_H.
+- Run: `python3 checks/init_missing.py` (8 firmwares: QEMU, esp-emulator, STM32 I2C v1 and v2, NuMicro, nRF52840, RT1064, a CubeMX-style Error_Handler); on Actions `first=["missing"]`.
+- Next step will use: QEMU's and Renode's pin edges as in 31/05b (patch 0033, PinParts.cs), ModelServer in simora/bridge.py.
+- Open: an endless loop is told on Cortex-M only; an SPI part that is missing cannot be told.
+
+## Steps
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [35/01-imu-family](../steps/phase-35/01-imu-family.md) | done | 40c9595 |
+| [35/02-init-says-more](../steps/phase-35/02-init-says-more.md) | done | 2e7b9fe |
+| [35/03-software-i2c](../steps/phase-35/03-software-i2c.md) | done | cf3e90d |
+| [35/04-verino-imxrt](../steps/phase-35/04-verino-imxrt.md) | done | f578e05 |
+| [35/05-gate](../steps/phase-35/05-gate.md) | done | af86c7b |

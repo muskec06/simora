@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-35/05](steps/phase-35/05-gate.md)
-**Report counter:** 4/4 (35/05 writes the phase report) finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-29-phase-34-phase-end.md
+**Next step:** [phase-36/01](steps/phase-36/01-numicro-first-app.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-29-phase-35-phase-end.md
 
 ## Phases
 
@@ -42,19 +42,20 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 33 | Nuvoton NuMicro, PlatformIO | done |
 | 32 | Installation in one command | done |
 | 34 | Nuvoton M031 in depth | done |
-| 35 | What the newcomers missed | active |
-| 36 | Verino on the NuMicro M031/M032 (T-055) | [planned](steps/phase-36/01-numicro-first-app.md) |
+| 35 | What the newcomers missed | done |
+| 36 | Verino on the NuMicro M031/M032 (T-055) | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 35
+## Now: phase 36
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [35/01-imu-family](steps/phase-35/01-imu-family.md) | done | 40c9595 |
-| [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | done | 2e7b9fe |
-| [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | done | cf3e90d |
-| [35/04-verino-imxrt](steps/phase-35/04-verino-imxrt.md) | done | f578e05 |
-| [35/05-gate](steps/phase-35/05-gate.md) | pending | |
+| [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | pending | |
+| [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | pending | |
+| [36/03-numicro-signals](steps/phase-36/03-numicro-signals.md) | pending | |
+| [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
+| [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
+| [36/06-gate](steps/phase-36/06-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -64,14 +65,14 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 34).
+Older steps: docs/history/phase-<N>.md (6, 8 to 35).
 
 States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
 - Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840, Nuvoton M031/M032) with exact virtual time.
-- `simora init|run|check|live|serve|app|eval|tool|mcp|bom|models|setup|doctor`; 51 device models, 50 twin-checked, none against hardware.
+- `simora init|run|check|live|serve|app|eval|tool|mcp|bom|models|setup|doctor`; 52 device models, 51 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 69 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
 - Known limits: docs/limits.md. Lessons per engine: docs/lessons.md (grep the headings).
@@ -92,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-35/05 — done (af86c7b)
+- What exists: version 0.3.0, the phase report; `stale()` in checks/driver_evidence.py: evidence is refused when Verino's, the driver's or the app's source is newer than the firmware.
+- Found by the full run: verino 310b38b let the first `micros()` on the i.MX RT count 1 ms too many, an HC-SR04 read in `begin()` was "missing". Corrected in verino dd6766f, all 19 RT1064
+  evidence runs of 35/04 taken again (verino-drivers 4b10fb0).
+- Run: `bash scripts/scenarios.sh gpio-sonar`; `python3 checks/driver_evidence.py matrix`
+- Next step will use: simora/pio/numicro, simora/numicro.py, spikes of the M031/M032; in Verino change notes 0010 and 0022, src/backends/, families.json, tools/verino_pre.py.
+- Open: a new time base in Verino needs its first call at 0 ms tested (`micros()` in `begin()`).
+
 ### phase-35/04 — done (f578e05)
 - What exists: `scenario-mimxrt1064.yaml` with its twin in 15 spikes (i2c-bmp280 ... cellular), `mimxrt1064_evk` in the run.json of i2c-mux, shift165, keypad and tm1637; 46 of the 47 drivers
   have evidence on the RT1064, `gaps()` in checks/driver_evidence.py now asks for it (ws2812: a reason).
@@ -107,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh i2c-hand`
 - Next step will use: verino-drivers' evidence tool and the RT1064 scenarios.
 - Open: the workbench's page does not offer such a bus; clock stretching, a held bus and the clock's rate are not modelled (docs/limits.md).
-
-### phase-35/02 — done (2e7b9fe)
-- What exists: `engine.i2c_nobody()` on all three engines ({"i2c1": [0x76]}; QEMU: patch 0034, esp-emulator: every address of a named bus is claimed), `Renode.standstill()`,
-  init.py `stopped()` and `missing()`, runexpect.py `unanswered()` (the hint); an address probe alone no longer counts as "nothing was sent".
-- Fixed on the way: the MPU models gave 0 to a firmware that reads one axis without a burst from ACCEL_XOUT_H.
-- Run: `python3 checks/init_missing.py` (8 firmwares: QEMU, esp-emulator, STM32 I2C v1 and v2, NuMicro, nRF52840, RT1064, a CubeMX-style Error_Handler); on Actions `first=["missing"]`.
-- Next step will use: QEMU's and Renode's pin edges as in 31/05b (patch 0033, PinParts.cs), ModelServer in simora/bridge.py.
-- Open: an endless loop is told on Cortex-M only; an SPI part that is missing cannot be told.
