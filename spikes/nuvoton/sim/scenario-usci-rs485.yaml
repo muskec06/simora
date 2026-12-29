@@ -1,0 +1,21 @@
+# Nuvoton's USCI_UART_RS485_Slave: words of nine bits, the ninth marks an address.
+board: {name: usci-rs485, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/USCI_UART_RS485_Slave/firmware.elf
+timeout: 30s
+steps:
+  - at: 300ms
+    send: {line: {uart: usci0, bytes: [192], baud: 115200, ninth: 1}}
+  - send: {line: {uart: usci0, bytes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], baud: 115200, ninth: 0}}
+  - at: 310ms
+    send: {line: {uart: usci0, bytes: [162], baud: 115200, ninth: 1}}
+  - send: {line: {uart: usci0, bytes: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19], baud: 115200, ninth: 0}}
+  - at: 320ms
+    send: {line: {uart: usci0, bytes: [177], baud: 115200, ninth: 1}}
+  - send: {line: {uart: usci0, bytes: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29], baud: 115200, ninth: 0}}
+  - at: 330ms
+    send: {line: {uart: usci0, bytes: [211], baud: 115200, ninth: 1}}
+  - send: {line: {uart: usci0, bytes: [30, 31, 32, 33, 34, 35, 36, 37, 38, 39], baud: 115200, ninth: 0}}
+  - expect: {uart: 'Addr=0xc0,Get:0,1,2,3,4,5,6,7,8,9,', within: 500ms}
+  - expect: {uart: 'Addr=0xa2,Get:10,11,12,13,14,15,16,17,18,19,', within: 500ms}
+  - expect: {uart: 'Addr=0xb1,Get:20,21,22,23,24,25,26,27,28,29,', within: 500ms}
+  - expect: {uart: 'Addr=0xd3,Get:30,31,32,33,34,35,36,37,38,39,', within: 500ms}

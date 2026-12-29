@@ -50,7 +50,7 @@ class BoardSetup:
             self.models[p["name"]] = m
             if p["bus"] == "pin":   # single-wire sensor: the engine plays its frame (arm_wave), no bus server
                 self.parts[p["name"]] = PinPart(m)
-            elif p["bus"].startswith(("spi", "qspi", "lpspi")):   # one server per SPI bus, devices told apart by chip select
+            elif p["bus"].startswith(("spi", "qspi", "lpspi", "usci")):   # one server per SPI bus, devices told apart by chip select
                 bus = p["bus"]
                 if bus == "spi":   # wires that the firmware drives by hand: parts with the same clock and data pins share a bus
                     bus = "spi-" + "-".join(p["pins"].get(k, "") for k in ("sck", "mosi", "miso"))

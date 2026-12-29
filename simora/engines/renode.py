@@ -449,7 +449,7 @@ class Renode:
             for a, b in board.get("pin_wires", ()):
                 self.cmd(f"sysbus.sys WirePins {ord(a[1]) - 65} {a[2:]} {ord(b[1]) - 65} {b[2:]}")
             for a, b in board.get("uart_wires", ()):
-                self.cmd(f"sysbus.uart{a} Join sysbus.uart{b}")
+                self.cmd(f"sysbus.{service_uart(board, a)} Join sysbus.{service_uart(board, b)}")
             if board.get("lenient"):   # units work without their clock and pins (Numicro.cs)
                 self.cmd("sysbus.sys Strict false")
         follow = bool(chip) and not (board.get("systick_hz") or board.get("timer_hz"))   # the clocks the firmware sets (ClockTree.cs)
@@ -1272,10 +1272,10 @@ class Renode:
             out.append(pin)
         return " ".join(out)
 
-    def line(self, uart: int, bytes: list, baud: float, ninth: int = -1):
+    def line(self, uart, bytes: list, baud: float, ninth: int = -1):
         """Bytes on an M031's RXD line with their own bit time (Numicro.cs)."""
         for b in bytes:
-            self.cmd(f"sysbus.uart{uart} Put {b} {baud} {ninth}")
+            self.cmd(f"sysbus.{uart if isinstance(uart, str) else f'uart{uart}'} Put {b} {baud} {ninth}")
 
     def type(self, data: bytes):
         """To the console UART, as from a serial monitor."""

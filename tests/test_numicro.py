@@ -84,10 +84,10 @@ def parts(bus, more="address: 0x50", model="eeprom_24lc256"):
 
 def test_check_takes_the_buses_there_are(tmp_path):
     clean = scenario(tmp_path, chip="M032KIAAE")
-    for board in (parts("i2c0"), parts("i2c1"), parts("spi0", "cs: PA3", "w25q32"), parts("qspi0", "cs: PA3", "w25q32")):
+    for board in (parts("i2c0"), parts("i2c1"), parts("spi0", "cs: PA3", "w25q32"), parts("qspi0", "cs: PA3", "w25q32"), parts("usci1", "cs: PB5", "w25q32")):
         assert scenario(tmp_path, board=board, chip="M032KIAAE") == clean
     for board in (parts("i2c2"), parts("spi1", "cs: PA3", "w25q32")):
-        assert any("is not a bus of the M031/M032 (use i2c0, i2c1, spi0, qspi0)" in m for m in scenario(tmp_path, board=board))
+        assert any("is not a bus of the M031/M032 (use i2c0, i2c1, spi0, qspi0, usci0, usci1)" in m for m in scenario(tmp_path, board=board))
 
 
 def test_platform_has_the_bus_units_on_their_interrupts():
@@ -128,6 +128,32 @@ def test_pdma():
     assert "channel 2 is of burst type" in setup_note("TXTYPE single of channel 2")
     assert re.search(r"^pdma: Miscellaneous\.SimoraNumicroPdma @ sysbus 0x40008000\n    sys: sys\n    channels: 2\n    IRQ -> nvic@26$", numicro.generate("M031TC1AE"), re.M)
     assert re.search(r"^pdma: Miscellaneous\.SimoraNumicroMissing", numicro.generate("M031FB0AE"), re.M)
+
+
+def test_usci(tmp_path):
+    from simora.check import _numicro
+    from simora.init import board_of, consoles
+    from simora.runexpect import request_name, setup_note
+    from simora.runtext import _describe
+    text = numicro.generate("M032KIAAE")
+    assert re.search(r"^usci1: Miscellaneous\.SimoraNumicroUsci @ sysbus 0x400d1000\n    sys: sys\n    number: 1\n    IRQ -> nvicInput22@1$", text, re.M)
+    small = numicro.generate("M031FB0AE")
+    assert re.search(r"^usci0: Miscellaneous\.SimoraNumicroMissing", small, re.M) and "USCI0_" not in small
+    assert [request_name(n) for n in range(10, 14)] == ["USCI0_TX", "USCI0_RX", "USCI1_TX", "USCI1_RX"]
+    assert "holds two" in setup_note("room for a third word") and "USCI_PDMACTL is off" in setup_note("PDMA enable USCI_PDMACTL")
+    assert _describe({"send": {"line": {"uart": "usci0", "bytes": [0x55], "baud": 9600}}}) == "on USCI0 at 9600 baud: 55"
+    assert "usci1" in consoles(board_of("M032KIAAE")) and "usci0" not in consoles(board_of("M031FB0AE"))
+    flash = {"name": "f", "model": "w25q32", "bus": "usci1", "cs": "PB5"}
+    assert _numicro({"platform": "numicro:M032KIAAE", "uart": "usci0", "parts": [flash], "uart_wires": [[1, "usci0"]]}, [], tmp_path) == []
+    assert _numicro({"platform": "numicro:M031FB0AE", "uart_wires": [[1, "usci0"]]}, [], tmp_path) == ["board.uart_wires: the M031FB0AE has no usci0"]
+    (tmp_path / "fw.elf").write_bytes(b"\x7fELF")
+    def problems(platform, more):
+        (tmp_path / "s.yaml").write_text(f"board: {{name: b, engine: renode, platform: '{platform}', uart: {'usart2' if 'stm32' in platform else 'uart0'}}}\nfirmware: fw.elf\n{more}\nsteps:\n  - expect: {{uart: x}}\n")
+        return " ".join(check(tmp_path / "s.yaml")[2])
+    gps = "services: {gps: {uart: usci0, fix: {lat: 39.9, lon: 32.8}}}"
+    assert "usci0" not in problems("numicro:M031SE3AE", gps)
+    assert "the M031FB0AE has no usci0" in problems("numicro:M031FB0AE", gps)
+    assert "usci0 is a unit of Nuvoton's M031/M032" in problems("stm32:STM32F411RE", gps)
 
 
 def test_a_wave_needs_renode(tmp_path):

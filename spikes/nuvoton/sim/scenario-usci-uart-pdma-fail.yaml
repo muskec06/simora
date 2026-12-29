@@ -1,0 +1,6 @@
+# MUST FAIL: PA9 and PA10 are not connected: nothing comes back.
+board: {name: usci-uart-pdma-fail, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/USCI_UART_PDMA/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'UART PDMA test Pass', within: 1s}

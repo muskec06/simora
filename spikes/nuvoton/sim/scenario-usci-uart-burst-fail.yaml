@@ -1,0 +1,8 @@
+# MUST FAIL: the sample prints on UART0 inside its interrupt, so bytes without a pause overrun the buffer of two.
+board: {name: usci-uart-burst-fail, engine: renode, platform: "numicro:M031SE3AE", uart: usci0}
+firmware: ../out/USCI_UART_TxRxFunction/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {line: {uart: usci0, bytes: [72, 101, 108, 108, 111, 10], baud: 115200}}
+  - expect: {uart: '^Hello$', within: 200ms}

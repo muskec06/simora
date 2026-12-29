@@ -3,7 +3,7 @@
 # Builds one firmware for the M031/M032: bash build.sh <name>  ->  out/<name>/firmware.elf
 # <name> is a sample of Nuvoton's M031BSP as it comes (SampleCode/StdDriver/<name>/main.c), or setup, setup-locked, setup-clock, setup-pin: setup.c here,
 # or bus, bus-qspi, bus-pin, bus-clock, bus-mode, bus-mode1, bus-fast, bus-2mhz, bus-stuck: bus.c here, or analog, analog-pin,
-# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, or measure, measure-lirc, measure-no-source, measure-no-pin, measure-one-edge, measure-no-input: measure.c, for 16 KB of flash, or dma, dma-no-clock, dma-no-request, dma-burst, dma-crooked, dma-no-pten: dma.c. wave: the sample PWM_OutputWaveform with the level that the package forgets; capture, capture-bpwm, capture-pdma: PWM_Capture, BPWM_Capture and PWM_PDMA_Capture with that level; spi-pdma: SPI_PDMA_LoopTest with 100 rounds; crc-pdma: CRC_CRC32_PDMA with a line end; crc-pdma-bytes: the same with bytes in place of words; pdma-small: PDMA_BasicMode for 16 KB of flash.
+# analog-clock, analog-dead: analog.c here, or store, store-one-page, store-no-enable, store-no-erase: store.c here, or sleep, sleep-hirc-timer, sleep-keep-flag, sleep-locked, sleep-no-comp, sleep-lirc-uart, sleep-no-pause: sleep.c, modbus, modbus-soft-de, modbus-early-de: modbus.c, or multidrop, multidrop-no-wake: multidrop.c, or measure, measure-lirc, measure-no-source, measure-no-pin, measure-one-edge, measure-no-input: measure.c, for 16 KB of flash, or dma, dma-no-clock, dma-no-request, dma-burst, dma-crooked, dma-no-pten: dma.c, or usci, usci-no-clock, usci-no-miso, usci-mode1, usci-no-rxpdma, usci-odd, usci-msb, usci-no-flow: usci.c. usci-wake-no-count: USCI_UART_Wakeup with WAKECNT 0. wave: the sample PWM_OutputWaveform with the level that the package forgets; capture, capture-bpwm, capture-pdma: PWM_Capture, BPWM_Capture and PWM_PDMA_Capture with that level; spi-pdma: SPI_PDMA_LoopTest with 100 rounds; crc-pdma: CRC_CRC32_PDMA with a line end; crc-pdma-bytes: the same with bytes in place of words; pdma-small: PDMA_BasicMode for 16 KB of flash.
 # The package (Apache-2.0) is fetched by commit into ~/.cache/simora/m031bsp, nothing of it is in this repository. The compiler and the CMSIS core
 # headers are PlatformIO's (toolchain-gccarmnoneeabi, framework-cmsis).
 set -e
@@ -74,6 +74,15 @@ case "$1" in
   crc-pdma) mkdir -p out/crc-pdma; sed 's/PASS]"/PASS]\\n"/' "$bsp/SampleCode/StdDriver/CRC_CRC32_PDMA/main.c" > out/crc-pdma/main.c; main=(out/crc-pdma/main.c) ;;
   crc-pdma-bytes) mkdir -p out/crc-pdma-bytes; sed 's/PASS]"/PASS]\\n"/; s/PDMA_WIDTH_32, u32Size/PDMA_WIDTH_8, u32Size/' "$bsp/SampleCode/StdDriver/CRC_CRC32_PDMA/main.c" > out/crc-pdma-bytes/main.c; main=(out/crc-pdma-bytes/main.c) ;;
   pdma-small) small=1 main=("$bsp/SampleCode/StdDriver/PDMA_BasicMode/main.c") ;;
+  usci) main=(usci.c) ;;
+  usci-no-clock) main=(-DNO_CLOCK usci.c) ;;
+  usci-no-miso) main=(-DNO_MISO usci.c) ;;
+  usci-mode1) main=(-DFLASH_MODE=USPI_MODE_1 usci.c) ;;
+  usci-no-rxpdma) main=(-DNO_RXPDMA usci.c) ;;
+  usci-odd) main=(-DODD usci.c) ;;
+  usci-msb) main=(-DMSB_FIRST usci.c) ;;
+  usci-no-flow) main=(-DNO_FLOW usci.c) ;;
+  usci-wake-no-count) mkdir -p out/usci-wake-no-count; sed 's/(4 << UUART_PROTCTL_WAKECNT_Pos)/(0 << UUART_PROTCTL_WAKECNT_Pos)/' "$bsp/SampleCode/StdDriver/USCI_UART_Wakeup/main.c" > out/usci-wake-no-count/main.c; main=(out/usci-wake-no-count/main.c) ;;
   dma) main=(dma.c) ;;
   dma-no-clock) main=(-DNO_CLOCK dma.c) ;;
   dma-no-request) main=(-DNO_REQUEST dma.c) ;;

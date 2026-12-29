@@ -32,6 +32,19 @@ SETUP_NOTES = {   # what a model says is missing ("chip setup: timer0 lacks WKEN
     "a transceiver that drives to the end": "DE went low before the last byte was out: wait for TXEMPTYF (UART_WAIT_TX_EMPTY), or let the UART drive nRTS (AUD)",
     "a transceiver that listens": "a byte came while DE was still high: the RS-485 receiver was off",
     "an exact baud rate": "auto-baud loads the measured clocks into BRD and the divider adds 2, so at this speed the rate is 2 % or more too low: take 2 off UART_BAUD after the measurement",
+    "PROTEN": "a word came or was written while no protocol was on (USCI_CTL FUNMODE, then USCI_PROTCTL PROTEN)",
+    "FUNMODE 0": "USCI_CTL went from one protocol to another without FUNMODE 0 between them: close the first one (UUART_Close, USPI_Close)",
+    "FUNMODE 2": "a byte came for a UART, but the USCI is set up as an SPI",
+    "room for a third word": "received bytes were lost: the USCI's buffer holds two, and they were not read in time",
+    "EDGEDET": "bytes came, but the start bit's falling edge triggers nothing (USCI_DATIN0 EDGEDET, 2)",
+    "WAKECNT": "the byte that woke the chip was lost: UUART_PROTCTL WAKECNT is 0",
+    "LSB first": "the UART sent its words with the highest bit first (USCI_LINECTL LSB is 0): the other side reads them mirrored",
+    "DATOINV 0": "the line idles low (USCI_LINECTL DATOINV): the other side sees no byte",
+    "ININV 0": "the received line is turned over (USCI_DATIN0 ININV): nothing is understood",
+    "ININV like the sender": "the sender turns its line over (DATOINV), the receiver does not (ININV), or the other way round",
+    "TMCNTEN": "auto-baud measured nothing: the timing counter is off (UUART_BRGEN TMCNTEN)",
+    "four falling edges": "auto-baud needs four falling edges two bits apart after the start bit: the byte 0x55",
+    "CLKDIV like DSCNT": "auto-baud puts the measured time into CLKDIV, which fits only when CLKDIV and DSCNT were the same before (and PDSCNT 0)",
     "CAPINEN": "an edge came, but the pin's capture input is off (CAPINEN)",
     "an active nCTS": "flow control holds the sender: nCTS is not active",
     "time to send its last byte": "the chip went to power-down while a byte was still being sent",
@@ -44,7 +57,7 @@ def request_name(n: int) -> str:
         return "the ADC" if n == 20 else f"TIMER{n - 32}"
     if 21 <= n <= 26:
         return f"PWM{(n - 21) // 3}'s capture {(n - 21) % 3 * 2}/{(n - 21) % 3 * 2 + 1}"
-    unit = {16: "QSPI0", 18: "SPI0"}.get(n & ~1) or f"UART{(n - 4) // 2 if n < 10 else (n - 30) // 2}"
+    unit = {10: "USCI0", 12: "USCI1", 16: "QSPI0", 18: "SPI0"}.get(n & ~1) or f"UART{(n - 4) // 2 if n < 10 else (n - 30) // 2}"
     return f"{unit}_{'RX' if n & 1 else 'TX'}"
 
 

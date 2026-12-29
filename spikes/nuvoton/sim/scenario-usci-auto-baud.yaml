@@ -1,0 +1,10 @@
+# Nuvoton's USCI_UART_AutoBaudRate: 0x55 at 57600: two bits are 277 counts of 48 MHz / 6 (0 to 276), CLKDIV becomes 138, so 48e6 / 6 / 139.
+board: {name: usci-auto-baud, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/USCI_UART_AutoBaudRate/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: '1'}
+  - at: 200ms
+    send: {line: {uart: usci0, bytes: [85], baud: 57600}}
+  - expect: {uart: 'Baud rate is 57553bps', within: 300ms}

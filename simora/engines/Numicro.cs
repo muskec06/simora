@@ -91,6 +91,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Outside(int port, int pin) { if(PinChanged != null) { PinChanged(port, pin); } }
         public void Holds(IPeripheral unit, Func<bool> flag) { wakeFlags.Add(Tuple.Create(unit, flag)); }     // a wake flag that has to be cleared before the next power-down
 
+        public readonly List<Func<bool>> Blocks = new List<Func<bool>>();      // units that go on with a transfer: the CPU only waits
+
         public void Wake()
         {
             if(!down) { return; }
@@ -111,6 +113,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(!said.Contains(machine.GetLocalName(this) + "unlock CLK_PWRCTL")) { Lacks(this, pden ? "SLEEPDEEP" : "PDEN"); }   // else the reason has been told
                 return;
             }
+            if(Blocks.Any(b => b())) { return; }                    // PDBOPT of a USCI: idle until its word is through
             var held = wakeFlags.Where(f => f.Item2()).ToArray();
             foreach(var f in held) { Lacks(f.Item1, "a cleared wake flag"); }
             if(held.Length > 0) { return; }
@@ -626,7 +629,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // UART0 to UART7: 16 bytes of FIFO each way, every byte takes its time on the wire at the rate that BAUD and the unit's clock give. RS-485 (AUD, NMM, AAD), flow control by
     // nRTS and nCTS, auto-baud and one wire. What comes over Put() or from a joined UART has its own bit time and parity bit and is sampled bit by bit; what the console or a
     // service sends has the receiver's rate and no parity error.
-    public class SimoraNumicroUart : UARTBase, IDoubleWordPeripheral, IKnownSize
+    public class SimoraNumicroUart : UARTBase, IDoubleWordPeripheral, IKnownSize, ISimoraNumicroLine
     {
         public SimoraNumicroUart(IMachine machine, SimoraNumicroSys sys, int number) : base(machine)
         {
@@ -663,13 +666,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // --- what is around the unit (renode.py) ---
 
-        public void Put(uint value, double rate, int ninth) { Take(new Frame { Value = (byte)value, Rate = rate, Ninth = ninth }); }     // ninth: the bit after the data, -1 none
+        public void Put(uint value, double rate, int ninth) { Take(new SimoraNumicroFrame { Value = value & 0xFF, Rate = rate, Ninth = ninth }); }     // ninth: the bit after the data, -1 none
 
-        public void Join(SimoraNumicroUart other)       // TXD to RXD and nRTS to nCTS, both ways; one wire when both are in that mode
-        {
-            peer = other;
-            other.peer = this;
-        }
+        public ISimoraNumicroLine Peer { set { peer = value; } }
+        public void Join(ISimoraNumicroLine other) { peer = other; other.Peer = this; }     // TXD to RXD and nRTS to nCTS, both ways; one wire when both are in that mode
+        public string CtsSignal { get { return Name + "_nCTS"; } }
 
         public void Transceiver(int port, int pin)       // an RS-485 transceiver: its DE and /RE are on this pin
         {
@@ -765,7 +766,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected override void CharWritten()      // a byte of the console or a service: at the receiver's own rate
         {
             byte value;
-            while(TryGetCharacter(out value)) { wire.Enqueue(new Frame { Value = value, Ninth = -1, Answer = de != null }); }
+            while(TryGetCharacter(out value)) { wire.Enqueue(new SimoraNumicroFrame { Value = value, Ninth = -1, Answer = de != null }); }
             if(!rx.Enabled) { Hear(); }
         }
 
@@ -773,7 +774,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
         }
 
-        private void Take(Frame frame)
+        public void Take(SimoraNumicroFrame frame)
         {
             wire.Enqueue(frame);
             if(!rx.Enabled) { Hear(); }
@@ -811,7 +812,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             talkedOver = de != null && sys.OutputHigh(de.Item1, de.Item2);
             if((select & 7) == OneWire && sending && !gap) { conflict = true; Update(); }
             var frame = wire.Peek();
-            Run(rx, frame.Rate > 0 ? FrameBits(frame.Ninth >= 0) : FrameBits(), frame.Rate);
+            Run(rx, frame.Rate > 0 ? frame.Length : FrameBits(), frame.Rate);
         }
 
         private void Arrived()
@@ -833,9 +834,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 var data = 5 + (line & 3);
                 value = 0;
-                for(var i = 0; i < data; i++) { value |= At(frame, i + 1) << i; }
-                ninth = (line & 8) != 0 ? At(frame, (int)data + 1) : 0;
-                if(At(frame, (int)(data + 1 + (line >> 3 & 1))) == 0) { errors |= 0x20; }      // no stop bit
+                for(var i = 0; i < data; i++) { value |= frame.At(i + 1, Rate()) << i; }
+                ninth = (line & 8) != 0 ? frame.At((int)data + 1, Rate()) : 0;
+                if(frame.At((int)(data + 1 + (line >> 3 & 1)), Rate()) == 0) { errors |= 0x20; }      // no stop bit
             }
             var known = frame.Rate > 0 && (line & 8) != 0;
             var bus = (select & 7) == Rs485 && (altctl & 0x300) != 0;
@@ -858,17 +859,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Update();
         }
 
-        private uint At(Frame frame, int bit)      // the level in the middle of this side's bit, counted from the start bit
-        {
-            var n = (int)Math.Floor((bit + 0.5) / Rate() * frame.Rate);
-            return n == 0 ? 0u : n <= 8 ? (uint)frame.Value >> n - 1 & 1 : n == 9 && frame.Ninth >= 0 ? (uint)frame.Ninth : 1u;
-        }
-
-        private void Measure(Frame frame)          // auto-baud: from the start bit's edge to the first rising edge, divided by 2^ABRDBITS; this byte is not kept
+        private void Measure(SimoraNumicroFrame frame)          // auto-baud: from the start bit's edge to the first rising edge, divided by 2^ABRDBITS; this byte is not kept
         {
             var low = 1;
-            while(low <= 8 && (frame.Value >> low - 1 & 1) == 0) { low++; }
-            if(low == 9 && frame.Ninth == 0) { low++; }
+            while(low <= frame.Data && (frame.Value >> low - 1 & 1) == 0) { low++; }
+            if(low == frame.Data + 1 && frame.Ninth == 0) { low++; }
             var count = low / (frame.Rate > 0 ? frame.Rate : Rate()) * Source() / (1 << (int)(altctl >> 19 & 3));
             altctl &= ~(1u << 18);
             if(count > 0xFFFF) { errors |= 4; }
@@ -908,7 +903,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(one && rx.Enabled) { conflict = true; }
             if(peer != null && sending && sys.HasPin(Name + (one ? "_RXD" : "_TXD")))
             {
-                peer.Take(new Frame { Value = (byte)shift, Rate = Rate(), Ninth = (line & 8) == 0 ? -1 : (int)((line & 0x80) != 0 ? shift >> 8 & 1 : ParityOf(shift & 0xFF)) });
+                peer.Take(new SimoraNumicroFrame { Value = shift & (32u << (int)(line & 3)) - 1, Bits = 5 + (int)(line & 3), Rate = Rate(), Ninth = (line & 8) == 0 ? -1 : (int)((line & 0x80) != 0 ? shift >> 8 & 1 : ParityOf(shift & 0xFF)) });
             }
         }
 
@@ -967,10 +962,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             rtsTold = true;
             rtsWas = high;
             sys.Drive(Name + "_nRTS", high);
-            if(peer != null && sys.HasPin(Name + "_nRTS") && sys.HasPin(peer.Name + "_nCTS")) { peer.Cts(high); }
+            if(peer != null && sys.HasPin(Name + "_nRTS") && sys.HasPin(peer.CtsSignal)) { peer.Cts(high); }
         }
 
-        private void Cts(bool high)
+        public void Cts(bool high)
         {
             if(high == ctsHigh) { return; }
             ctsHigh = high;
@@ -1021,7 +1016,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private uint FrameBits() { return 1 + 5 + (line & 3) + (line >> 3 & 1) + ((line & 4) != 0 ? 2u : 1u); }
-        private static uint FrameBits(bool ninth) { return ninth ? 11u : 10u; }
 
         private uint ParityOf(uint value)          // UART_LINE: EPE even, SPE a fixed bit
         {
@@ -1069,28 +1063,552 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             IRQ.Set(false);
         }
 
-        private struct Frame
-        {
-            public byte Value;
-            public double Rate;        // of the sender; 0: the receiver's
-            public int Ninth;          // the bit after eight of data, -1: none
-            public bool Answer;        // from a service on an RS-485 line
-        }
-
         private const uint Rs485 = 3, OneWire = 4;
         private readonly IMachine machine;
         private readonly SimoraNumicroSys sys;
         private readonly int number, request;
         private readonly LimitTimer tx, rx, quiet;
         private readonly Queue<uint> fifo = new Queue<uint>(), send = new Queue<uint>();       // bit 8: the parity bit
-        private readonly Queue<Frame> wire = new Queue<Frame>();
+        private readonly Queue<SimoraNumicroFrame> wire = new Queue<SimoraNumicroFrame>();
         private readonly uint[] other = new uint[32];
-        private SimoraNumicroUart peer;
+        private ISimoraNumicroLine peer;
         private Tuple<int, int> de;
         private TimeInterval answerFrom;
         private double cut;                        // bit times of the byte until DE went low, -1: it did not
         private uint inten, control, line, errors, toic, baud, select, woke, modem, ctsActive, altctl, shift, bits;
         private bool sending, gap, timeout, silent, talkedOver, listening, conflict, ctsHigh, ctsChanged, rtsTold, rtsWas, pausing;
+    }
+
+    // What a UART and a USCI put on each other's RXD line.
+    public struct SimoraNumicroFrame
+    {
+        public uint Value;
+        public int Bits;           // of data; 0: eight
+        public double Rate;        // of the sender; 0: the receiver's
+        public int Ninth;          // the bit after the data, -1: none
+        public bool Answer;        // from a service on an RS-485 line
+        public bool Inverted;      // the line idles low
+        public bool Break;         // low all the time
+
+        public int Data { get { return Bits == 0 ? 8 : Bits; } }
+        public uint Length { get { return (uint)(Data + (Ninth >= 0 ? 3 : 2)); } }
+
+        public uint At(int bit, double rate)       // the level in the middle of a bit of the receiver, counted from the start bit
+        {
+            var n = (int)Math.Floor((bit + 0.5) / rate * Rate);
+            var level = Break || n == 0 ? 0u : n <= Data ? Value >> n - 1 & 1 : n == Data + 1 && Ninth >= 0 ? (uint)Ninth : 1u;
+            return Inverted ? level ^ 1 : level;
+        }
+    }
+
+    public interface ISimoraNumicroLine : IPeripheral
+    {
+        ISimoraNumicroLine Peer { set; }
+        string CtsSignal { get; }
+        void Take(SimoraNumicroFrame frame);
+        void Cts(bool high);
+    }
+
+    // USCI0 and USCI1 (manual 6.17 to 6.19) as a UART or as an SPI master, by FUNMODE: one word waiting beside the one in the shift register, two received ones.
+    // UART: 4 to 16 bits of data, parity, sticky parity, breaks, nRTS and nCTS, RS-485 direction, auto-baud, waking by data and nCTS. SPI: 4 to 16 bits a word, its own slave
+    // select (by hand and automatic). Not modelled: I2C (FUNMODE 4), SPI as a slave and in half duplex.
+    public class SimoraNumicroUsci : UARTBase, IPeripheralContainer<ISPIPeripheral, NullRegistrationPoint>, IDoubleWordPeripheral, IKnownSize, ISimoraNumicroLine
+    {
+        public SimoraNumicroUsci(IMachine machine, SimoraNumicroSys sys, int number) : base(machine)
+        {
+            this.machine = machine;
+            this.sys = sys;
+            this.number = number;
+            unit = "USCI" + number;
+            IRQ = new GPIO();
+            tx = Clock("simora-numicro-usci-tx", Sent);
+            rx = Clock("simora-numicro-usci-rx", Arrived);
+            bus = Clock("simora-numicro-usci-spi", Shifted);
+            sys.Add(Gate, Clear);
+            sys.Holds(this, () => woke);
+            sys.Blocks.Add(() => (regs[Wkctl] & 4) != 0 && (sending || rx.Enabled || busy));
+            sys.ClocksChanged += () => { Next(); Pump(); Update(); };
+            sys.PinsChanged += () => { if(peer == null) { ctsHigh = sys.InputHigh(CtsSignal); } rtsTold = false; Select(); Next(); Update(); };
+            sys.PinChanged += (port, pin) => { if(mode == Uart && sys.Carries(CtsSignal, port, pin)) { Cts(sys.Level(port, pin)); } };
+            request = 10 + 2 * number;
+            sys.Requests[request] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (regs[Pdmactl] & 0xA) == 0xA && On && !waiting);
+            sys.Requests[request + 1] = Tuple.Create<IPeripheral, Func<bool>>(this, () => (regs[Pdmactl] & 0xC) == 0xC && fifo.Count > 0 && !held);
+            Clear();
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+        public override Bits StopBits { get { return (regs[Protctl] & 1) != 0 ? Bits.Two : Bits.One; } }
+        public override Parity ParityBit { get { return !HasParity ? Parity.None : (regs[Protctl] & 4) != 0 ? Parity.Even : Parity.Odd; } }
+        public override uint BaudRate { get { return (uint)Math.Round(Rate()); } }
+
+        public override void Reset()
+        {
+            base.Reset();
+            wire.Clear();
+            if(part != null) { part.Reset(); }
+            Clear();
+        }
+
+        // --- what is around the unit (renode.py) ---
+
+        public void Put(uint value, double rate, int ninth) { Take(new SimoraNumicroFrame { Value = value & 0xFF, Rate = rate, Ninth = ninth }); }
+        public ISimoraNumicroLine Peer { set { peer = value; } }
+        public void Join(ISimoraNumicroLine other) { peer = other; other.Peer = this; }
+        public string CtsSignal { get { return unit + "_CTL0"; } }
+
+        public void Register(ISPIPeripheral peripheral, NullRegistrationPoint registrationPoint)
+        {
+            if(part != null) { throw new Antmicro.Renode.Exceptions.RegistrationException("there is a part on this SPI already"); }
+            part = peripheral;
+            machine.RegisterAsAChildOf(this, peripheral, registrationPoint);
+        }
+
+        public void Unregister(ISPIPeripheral peripheral)
+        {
+            part = null;
+            machine.UnregisterAsAChildOf(this, peripheral);
+        }
+
+        public IEnumerable<NullRegistrationPoint> GetRegistrationPoints(ISPIPeripheral peripheral) { return part == null ? new NullRegistrationPoint[0] : new[] { NullRegistrationPoint.Instance }; }
+        IEnumerable<IRegistered<ISPIPeripheral, NullRegistrationPoint>> IPeripheralContainer<ISPIPeripheral, NullRegistrationPoint>.Children
+        {
+            get { return part == null ? new IRegistered<ISPIPeripheral, NullRegistrationPoint>[0] : new[] { Registered.Create(part, NullRegistrationPoint.Instance) }; }
+        }
+
+        // --- registers ---
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.Clocked(this, Gate)) { return 0; }
+            switch(offset)
+            {
+            case 0x00: return mode;
+            case 0x30: return 0;
+            case 0x34:
+                var value = fifo.Count > 0 ? fifo.Dequeue() : 0u;
+                if(!sys.ByDma) { held = false; }
+                Update();
+                return value;
+            case 0x3C: return (fifo.Count == 0 ? 1u : 0) | (fifo.Count == 2 ? 2u : 0) | (lost ? 8u : 0) | (waiting ? 1u << 9 : 1u << 8);
+            case 0x58: return woke ? 1u : 0;
+            case 0x64: return flags | (mode == Uart ? (rx.Enabled ? 1u << 10 : 0) | (ctsHigh ? 3u << 16 : 0) : mode == Spi && On && (waiting || busy) ? 1u << 17 : 0);
+            default: return regs[(offset & 0x7F) / 4];
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.Clocked(this, Gate)) { return; }
+            switch(offset)
+            {
+            case 0x00:
+                value &= 7;
+                if(value == mode) { return; }
+                if(value != 0 && mode != 0) { sys.Lacks(this, "FUNMODE 0"); }
+                if(value == 4) { this.Log(LogLevel.Error, "Simora: I2C on the {0} (FUNMODE 4) is not modelled: use I2C0 or I2C1", unit); }
+                Stop();
+                mode = value;
+                break;
+            case 0x30:
+                if(!On) { sys.Lacks(this, "PROTEN"); }
+                if(waiting) { this.Log(LogLevel.Warning, "Simora: a word written to {0}_TXDAT while TXFULL replaces the one that waits", unit); }
+                next = value & 0x1FFFF;
+                waiting = true;
+                break;
+            case 0x34: return;
+            case 0x38:
+                regs[14] = value & 0x4040;
+                if((value & 0x10080) != 0) { waiting = false; }
+                if((value & 0x10000) != 0) { tx.Enabled = bus.Enabled = sending = busy = false; }
+                if((value & 0x28000) != 0) { fifo.Clear(); held = false; }
+                if((value & 0x20000) != 0 && rx.Enabled) { rx.Enabled = false; if(!tail) { wire.Dequeue(); } if(wire.Count > 0) { Hear(); } }
+                break;
+            case 0x3C: if((value & 8) != 0) { lost = false; } break;
+            case 0x40: regs[Pdmactl] = value & 0xE; break;
+            case 0x58: if((value & 1) != 0) { woke = false; } break;
+            case 0x5C: Protocol(value); break;
+            case 0x64:
+                if(mode == Uart && (value & 0xE0) != 0) { value |= 0xE0; }          // one of the three clears them all
+                if(mode == Uart && (value & 0x200) != 0) { value |= 0x800; }
+                flags &= ~value;
+                break;
+            default: regs[(offset & 0x7F) / 4] = value; break;
+            }
+            Select();
+            Next();
+            Pump();
+            Update();
+        }
+
+        private void Protocol(uint value)
+        {
+            var was = regs[Protctl];
+            regs[Protctl] = value;
+            if(mode == Uart)
+            {
+                if((value & ~was & 0x40) != 0) { edges = 0; }
+                if((value & ~was & 1u << 29) != 0 && peer != null && sys.HasPin(unit + "_DAT1")) { peer.Take(new SimoraNumicroFrame { Break = true, Rate = Rate(), Ninth = -1 }); }
+            }
+            else if(mode == Spi)
+            {
+                if(((value ^ was) & 0x7000) != 0) { waiting = false; fifo.Clear(); }
+                if((value & 1) != 0 || (value & 0x7000) != 0) { this.Log(LogLevel.Error, "Simora: SPI on the {0} as a slave or in half duplex (USPI_PROTCTL 0x{1:X}) is not modelled", unit, value); }
+            }
+        }
+
+        // --- UART: receiving ---
+
+        protected override void CharWritten()      // a byte of the console or a service: at the receiver's own rate
+        {
+            byte value;
+            while(TryGetCharacter(out value)) { wire.Enqueue(new SimoraNumicroFrame { Value = value, Ninth = -1 }); }
+            if(!rx.Enabled && wire.Count > 0) { Hear(); }
+        }
+
+        protected override void QueueEmptied()
+        {
+        }
+
+        public void Take(SimoraNumicroFrame frame)
+        {
+            wire.Enqueue(frame);
+            if(!rx.Enabled) { Hear(); }
+        }
+
+        private void Hear()                        // the next byte's start bit
+        {
+            if(sys.Down && mode == Uart)           // no clock: the start bit can wake the chip, and WAKECNT says how late the clock was
+            {
+                if((regs[Wkctl] & 1) == 0 || (regs[Protctl] & 0x200) == 0 || !sys.HasPin(unit + "_DAT0"))
+                {
+                    sys.Lacks(this, "ears while the chip sleeps");
+                    wire.Clear();
+                    return;
+                }
+                Wakes();
+                if((regs[Protctl] >> 11 & 0xF) == 0)
+                {
+                    sys.Lacks(this, "WAKECNT");
+                    wire.Dequeue();
+                    if(wire.Count == 0) { return; }
+                }
+            }
+            if(mode != Uart || !On || Rate() < 1)
+            {
+                if(mode != 0 || sys.HasPin(unit + "_DAT0")) { sys.Lacks(this, mode == Spi ? "FUNMODE 2" : "PROTEN"); }
+                wire.Clear();
+                return;
+            }
+            var frame = wire.Peek();
+            flags |= 8;
+            tail = false;
+            Run(rx, (frame.Rate > 0 ? frame.Length : FrameBits()) - 0.5, frame.Rate);          // the stop bit is looked at in its middle
+            Update();
+        }
+
+        private void Arrived()
+        {
+            rx.Enabled = false;
+            if(tail || wire.Count == 0)            // the other half of the stop bit
+            {
+                tail = false;
+                if(wire.Count > 0) { Hear(); }
+                return;
+            }
+            var frame = wire.Dequeue();
+            var deaf = sys.Down;                   // the clock stopped in the middle of it
+            tail = true;
+            Run(rx, 0.5, frame.Rate > 0 ? frame.Rate : Math.Max(1, Rate()));
+            if(deaf) { sys.Lacks(this, "ears while the chip sleeps"); return; }
+            if(mode != Uart || !On || !sys.Clocked(this, Gate)) { return; }
+            if(!sys.HasPin(unit + "_DAT0")) { sys.Lacks(this, "RXD"); return; }
+            if((regs[Datin] & 0x10) == 0) { sys.Lacks(this, "EDGEDET"); return; }
+            var upside = (regs[Datin] & 4) != 0;
+            if(frame.Rate <= 0 && upside) { sys.Lacks(this, "ININV 0"); return; }
+            frame.Inverted ^= upside;
+            if(frame.Inverted) { sys.Lacks(this, "ININV like the sender"); }
+            if((regs[Protctl] & 0x40) != 0) { Measure(frame); return; }
+
+            uint value = frame.Value, state = 0;
+            if(frame.Rate > 0)                     // each bit is looked at in its middle, by this side's rate
+            {
+                value = 0;
+                for(var i = 0; i < Width; i++) { value |= frame.At(i + 1, Rate()) << i; }
+                var ninth = HasParity ? frame.At(Width + 1, Rate()) : 0;
+                if(HasParity && ninth != (Sticky ? (regs[Protctl] & 4) != 0 ? 0u : 1u : ParityOf(value))) { state |= 1; }
+                if(frame.At(Width + (HasParity ? 2 : 1), Rate()) == 0) { state |= value == 0 && ninth == 0 ? 6u : 2u; }     // no stop bit; all low: a break
+            }
+            if(!LsbFirst) { value = Reverse(value, Width); }
+            flags |= 0x10 | state << 5;
+            if(state != 0) { held = true; }        // PDMA waits until the CPU has read this word (6.17.4.9)
+            Keep((value & Mask) | state << 13);
+            Update();
+        }
+
+        private void Keep(uint word)
+        {
+            if(fifo.Count >= 2) { lost = true; if(mode == Uart) { sys.Lacks(this, "room for a third word"); } }      // an SPI that only writes leaves its buffer full
+            else { fifo.Enqueue(word); }
+            if((regs[Pdmactl] & 0xC) != 0xC && sys.Listens(request + 1)) { sys.Lacks(this, "PDMA enable USCI_PDMACTL"); }
+        }
+
+        // Auto-baud, figure 6.18-5: the timing counter counts from 0 to N between two falling edges, half of N is BRDETITV and after the fourth time CLKDIV. For 0x55 that is
+        // two bits. The frame is not kept.
+        private void Measure(SimoraNumicroFrame frame)
+        {
+            var falls = new List<int> { 0 };
+            var rate = frame.Rate > 0 ? frame.Rate : Rate();
+            var clock = (regs[Brgen] & 0x20) != 0 ? Prot() / (Divider + 1) : Prot();
+            for(var bit = 1; bit <= frame.Data; bit++)
+            {
+                if((frame.Value >> bit - 1 & 1) == 0 && (bit == 1 ? 0 : frame.Value >> bit - 2 & 1) != 0) { falls.Add(bit); }
+            }
+            if((regs[Brgen] & 0x10) == 0) { sys.Lacks(this, "TMCNTEN"); return; }
+            if(falls.Count < 5) { sys.Lacks(this, "four falling edges"); }
+            for(var i = 1; i < falls.Count && edges < 4; i++)
+            {
+                var count = (int)Math.Floor((falls[i] - falls[i - 1]) / rate * clock + 1e-6) - 1;
+                if(count > 0x3FF) { flags |= 0x800; count = 0x3FF; }
+                count = Math.Max(0, count) / 2;
+                regs[Protctl] = (regs[Protctl] & ~0x1FF0000u) | (uint)count << 16;
+                flags |= 0x200;
+                if(++edges < 4) { continue; }
+                regs[Protctl] &= ~0x40u;
+                regs[Brgen] = (regs[Brgen] & ~0x3FF0000u) | (uint)count << 16;
+                if(Math.Abs(Rate() / rate - 1) > 0.02) { sys.Lacks(this, "CLKDIV like DSCNT"); }
+            }
+            Update();
+        }
+
+        private void Wakes()
+        {
+            woke = true;
+            sys.Wake();
+            Update();
+        }
+
+        // --- UART: sending ---
+
+        private void Next()
+        {
+            if(sending || !waiting || mode != Uart || !On || Rate() < 1) { return; }
+            if((regs[Protctl] & 0x10) != 0 && ctsHigh != ((regs[Ctlin] & 4) != 0)) { sys.Lacks(this, "an active nCTS"); return; }
+            sys.Sync();
+            shift = next;
+            waiting = false;
+            sending = true;
+            flags |= 2;
+            Rts();
+            Run(tx, FrameBits());
+            if(peer != null && sys.HasPin(unit + "_DAT1"))
+            {
+                peer.Take(new SimoraNumicroFrame { Value = LsbFirst ? shift & Mask : Reverse(shift, Width), Bits = Width, Rate = Rate(), Ninth = !HasParity ? -1 : (int)(Sticky ? shift >> 15 & 1 : ParityOf(shift)),
+                                                   Inverted = (regs[Linectl] & 0x20) != 0, Break = (regs[Protctl] & 1u << 29) != 0 });
+            }
+        }
+
+        private void Sent()
+        {
+            tx.Enabled = false;
+            if(!sending) { return; }
+            sending = false;
+            if(sys.Down) { sys.Lacks(this, "time to send its last byte"); Rts(); return; }
+            flags |= 4;
+            if(!sys.HasPin(unit + "_DAT1")) { sys.Lacks(this, "TXD"); }
+            else if((regs[Protctl] & 1u << 29) == 0)
+            {
+                if(!LsbFirst) { sys.Lacks(this, "LSB first"); }
+                if(peer == null && (regs[Linectl] & 0x20) != 0) { sys.Lacks(this, "DATOINV 0"); }
+                else { TransmitCharacter((byte)(LsbFirst ? shift & Mask : Reverse(shift, Width))); }
+            }
+            Next();
+            Rts();
+            Update();
+        }
+
+        private void Rts()                         // CTL1. The samples for RS-485 invert it for a transceiver's DE: active while a word goes out
+        {
+            if(mode != Uart) { return; }
+            var how = regs[Protctl] & 0x28;
+            var active = how == 8 ? fifo.Count < 2 : how == 0x20 && sending;
+            var high = active == ((regs[Linectl] & 0x80) != 0);
+            if(rtsTold && high == rtsWas) { return; }
+            rtsTold = true;
+            rtsWas = high;
+            sys.Drive(unit + "_CTL1", high);
+            if(peer != null && sys.HasPin(unit + "_CTL1") && sys.HasPin(peer.CtsSignal)) { peer.Cts(high); }
+        }
+
+        public void Cts(bool high)
+        {
+            if(high == ctsHigh) { return; }
+            ctsHigh = high;
+            if(sys.Down && mode == Uart && (regs[Wkctl] & 1) != 0 && (regs[Protctl] & 0x400) != 0) { Wakes(); }
+            Next();
+            Update();
+        }
+
+        // --- SPI master: DAT0 is MOSI, DAT1 is MISO, CTL0 the slave select ---
+
+        public ulong BusHz() { return (ulong)(Sample() / 2); }
+        public int SpiMode() { return (int)(regs[Protctl] >> 6 & 3); }         // MODE0 to MODE3 are the usual four (table 6.19-1)
+
+        private void Pump()
+        {
+            if(busy || !waiting || mode != Spi || !On || (regs[Protctl] & 0x7001) != 0) { return; }
+            var hz = BusHz();
+            if(hz == 0) { return; }
+            sys.Sync();
+            shift = next;
+            waiting = false;
+            busy = true;
+            flags |= 0xA;
+            Select();
+            bus.Frequency = 2 * hz;
+            bus.Limit = (ulong)(2 * Width) + 2 * Pause + 1;            // and (SUSPITV + 0.5) clocks before the next
+            bus.ResetValue();
+            bus.Enabled = true;
+        }
+
+        private void Shifted()
+        {
+            bus.Enabled = false;
+            if(!busy) { return; }
+            var lacks = string.Join(" ", new[] { "SCK CLK", "MOSI DAT0", "MISO DAT1" }.Select(l => l.Split(' ')).Where(l => !sys.HasPin(unit + "_" + l[1])).Select(l => l[0]));
+            if(lacks != "") { sys.Lacks(this, lacks); }
+            var word = LsbFirst ? Reverse(shift, Width) : shift & Mask;           // the first bit on the wire is the highest
+            if((regs[Linectl] & 0x20) != 0) { word ^= Mask; }
+            if(lacks.Contains("MOSI")) { word = Mask; }
+            var got = Mask;
+            if(part == null) { got = sys.Wired(unit + "_DAT0", unit + "_DAT1") ? word : Mask; }
+            else if(Width % 8 != 0) { this.Log(LogLevel.Error, "Simora: words of {0} bits to a part on the {1}'s SPI are not modelled (8 and 16 are)", Width, unit); }
+            else if(!lacks.Contains("SCK"))
+            {
+                got = 0;
+                for(var at = Width - 8; at >= 0; at -= 8) { got |= (uint)part.Transmit((byte)(word >> at)) << at; }
+            }
+            if(lacks.Contains("MISO")) { got = Mask; }
+            if((regs[Datin] & 4) != 0) { got ^= Mask; }
+            busy = false;
+            flags |= 0x14;
+            Keep(LsbFirst ? Reverse(got, Width) : got);
+            if(Pause >= 3 || !waiting) { Select(); }         // automatic select: low through a burst when the pause is shorter than 3.5 clocks
+            Update();                                        // the PDMA brings the next word
+            Pump();
+            Update();
+        }
+
+        private void Select()
+        {
+            if(mode != Spi || (regs[Protctl] & 1) != 0) { return; }
+            var active = (regs[Protctl] & 8) != 0 ? busy : (regs[Protctl] & 4) != 0;
+            sys.Drive(unit + "_CTL0", active != ((regs[Linectl] & 0x80) != 0));
+        }
+
+        // --- the rest ---
+
+        private bool On { get { return (mode == Uart || mode == Spi) && regs[Protctl] >> 31 != 0; } }
+        private int Gate { get { return 40 + number; } }                                          // APBCLK1 and IPRST2 bits 8 and 9
+        private int Width { get { var w = (int)(regs[Linectl] >> 8 & 0xF); return w == 0 ? 16 : Math.Max(4, w); } }
+        private uint Mask { get { return (1u << Width) - 1; } }
+        private bool LsbFirst { get { return (regs[Linectl] & 1) != 0; } }
+        private bool HasParity { get { return (regs[Protctl] & 2) != 0; } }
+        private uint Pause { get { return regs[Protctl] >> 8 & 0xF; } }
+        private uint Divider { get { return regs[Brgen] >> 16 & 0x3FF; } }
+
+        private double Prot() { return (double)sys.Pclk(number) / ((regs[Brgen] & 2) != 0 ? 2 : 1); }
+
+        private double Sample()                    // figure 6.17-9
+        {
+            var div = Prot() / (Divider + 1);
+            switch(regs[Brgen] >> 2 & 3)
+            {
+            case 0: return div;
+            case 1: return Prot();
+            case 2: return div / 2;
+            default: return sys.Pclk(number);
+            }
+        }
+
+        private double Rate() { return Sample() / ((regs[Brgen] >> 8 & 3) + 1) / ((regs[Brgen] >> 10 & 0x1F) + 1); }
+
+        private uint FrameBits() { return (uint)(1 + Width + (HasParity ? 1 : 0) + ((regs[Protctl] & 1) != 0 ? 2 : 1)); }
+
+        private bool Sticky { get { return (regs[Protctl] & 1u << 26) != 0; } }      // bit 15 of the word is the parity bit; the receiver's check then finds the addresses (6.18.5.9)
+
+        private uint ParityOf(uint value)
+        {
+            var ones = 0u;
+            for(var i = 0; i < Width; i++) { ones ^= value >> i & 1; }
+            return (regs[Protctl] & 4) != 0 ? ones : ones ^ 1;
+        }
+
+        private static uint Reverse(uint value, int width)
+        {
+            uint r = 0;
+            for(var i = 0; i < width; i++) { r = r << 1 | (value >> i & 1); }
+            return r;
+        }
+
+        private void Update()
+        {
+            Rts();
+            if((regs[Pdmactl] & 8) != 0) { sys.Ask(); }
+            var asks = (flags & regs[Inten] & 0x1E) != 0 || (lost && (regs[14] & 0x4000) != 0) || (woke && (regs[Wkctl] & 1) != 0)
+                       || (mode == Uart && (((flags & 0x200) != 0 && (regs[Protien] & 2) != 0) || ((flags & 0xE0) != 0 && (regs[Protien] & 4) != 0)));
+            IRQ.Set(asks && !sys.Down);
+        }
+
+        private void Run(LimitTimer timer, double length, double rate = 0)
+        {
+            timer.Limit = (ulong)Math.Max(1, Math.Round(length * 48e6 / (rate > 0 ? rate : Rate())));
+            timer.ResetValue();
+            timer.Enabled = true;
+        }
+
+        private LimitTimer Clock(string name, Action done)
+        {
+            var timer = new LimitTimer(machine.ClockSource, 48000000, this, name, 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
+            timer.LimitReached += done;
+            return timer;
+        }
+
+        private void Stop()                        // another protocol, or none
+        {
+            foreach(var timer in new[] { tx, rx, bus }) { timer.Reset(); timer.EventEnabled = true; }
+            waiting = sending = busy = lost = held = tail = rtsTold = false;
+            flags = 0;
+            edges = 0;
+            wire.Clear();
+            fifo.Clear();
+        }
+
+        private void Clear()
+        {
+            Stop();
+            mode = shift = next = 0;
+            woke = false;
+            Array.Clear(regs, 0, regs.Length);
+            regs[Protctl] = 0x300;                 // SUSPITV 3 as an SPI (6.19.6)
+            IRQ.Set(false);
+        }
+
+        private const uint Spi = 1, Uart = 2;
+        private const int Inten = 1, Brgen = 2, Datin = 4, Ctlin = 8, Linectl = 11, Pdmactl = 16, Wkctl = 21, Protctl = 23, Protien = 24;       // offset / 4
+        private readonly IMachine machine;
+        private readonly SimoraNumicroSys sys;
+        private readonly int number, request;
+        private readonly string unit;
+        private readonly LimitTimer tx, rx, bus;
+        private readonly Queue<uint> fifo = new Queue<uint>();
+        private readonly Queue<SimoraNumicroFrame> wire = new Queue<SimoraNumicroFrame>();
+        private readonly uint[] regs = new uint[32];
+        private ISimoraNumicroLine peer;
+        private ISPIPeripheral part;
+        private uint mode, shift, next, flags;
+        private int edges;
+        private bool waiting, sending, busy, lost, held, tail, woke, ctsHigh, rtsTold, rtsWas;
     }
 
     // TIMER0 to TIMER3: one-shot, periodic, toggle output and continuous counting from the selected clock or of the events on TMx; capture and reset at the edges of
@@ -2563,9 +3081,9 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
         private bool said;
     }
 
-    // The PDMA (manual 6.6): basic and scatter-gather mode, single and burst, requests of software and of UART, SPI, QSPI, ADC, PWM capture and timers, fixed priority,
+    // The PDMA (manual 6.6): basic and scatter-gather mode, single and burst, requests of software and of UART, USCI, SPI, QSPI, ADC, PWM capture and timers, fixed priority,
     // time-out of channels 0 and 1, abort and alignment flags. The manual gives no time for a transfer: two clocks of HCLK here, a read and a write.
-    // Not there: the USCI's and the I2C's requests.
+    // Not there: the I2C's requests.
     public class SimoraNumicroPdma : IDoubleWordPeripheral, IKnownSize
     {
         public SimoraNumicroPdma(IMachine machine, SimoraNumicroSys sys, int channels = 9)

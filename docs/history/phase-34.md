@@ -1,5 +1,12 @@
 # Phase 34 — Nuvoton M031 in depth
 
+### phase-34/04 — done (5669e89)
+- What exists: `SimoraNumicroUart`: RS-485 (AUD with DLY, NMM, AAD, address wake), flow control, auto-baud, one wire with bit error, parity and framing by sampling (`Put`, `Join`, `Transceiver`).
+- Scenario: `send: {line: {uart, bytes, baud, ninth}}`, board `uart_wires: [[1, 2]]`, `services.modbus.de: PA0` (check.py: M031/M032 only). A failure says "DE went low before the last byte was out".
+- spikes/nuvoton/modbus.c, multidrop.c: three pairs; Nuvoton's UART_RS485, UART_AutoBaudRate, UART_AutoFlow, UART_SingleWire: four pairs. Run: `bash scripts/scenarios.sh nuvoton`
+- Next step will use: `sys.PinChanged` (now also for a pin's first level), `sys.Level(port, pin)`, `sys.Sync()` (the machine's time inside a block), TIMER and PWM units in Numicro.cs.
+- Open: LIN, IrDA, UART with PDMA (34/06); `de` on the STM32 and ESP32 boards.
+
 ### phase-34/03 — done (e9be021)
 - What exists: `SimoraNumicroSys` power-down (`Down`, `Waiting`, `Wake()`, `Holds(unit, flag)`, `PinChanged`, PWRWU_INT); wake flags of timers, watchdog, UART (nCTS, data with DWKCOMP, threshold, pause), GPIO
   with LIRC de-bounce; `power_time` and `battery` for m031/m032 (currents.yaml); runexpect.py `SETUP_NOTES`, `setup_note()`.

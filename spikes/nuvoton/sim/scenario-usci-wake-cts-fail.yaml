@@ -1,0 +1,13 @@
+# MUST FAIL: nCTS does not move: the chip sleeps on.
+board: {name: usci-wake-cts-fail, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/USCI_UART_Wakeup/firmware.elf
+timeout: 30s
+steps:
+  - at: 300ms
+    drive: {PC14: 1}
+  - at: 400ms
+    send: {serial: '1'}
+  - expect: {uart: 'System enter to Power-down', within: 300ms}
+  - at: 700ms
+    drive: {PC14: 1}
+  - expect: {uart: 'USCI UART wake-up', within: 300ms}

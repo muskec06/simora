@@ -1,0 +1,15 @@
+# MUST FAIL: the clock of USCI1 stays off.
+board:
+  name: usci-fail
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts:
+    - {name: flash, model: w25q32, bus: usci1, cs: PB5}
+  uart_wires: [[1, usci0]]
+firmware: ../out/usci-no-clock/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'flash ef4016 ef4016 ef4016', within: 500ms}
+  - expect: {uart: 'there abcdefgh back abcdefgh errors 0 uart1 0', within: 200ms}
+  - expect: {uart: 'usci ok', within: 100ms}

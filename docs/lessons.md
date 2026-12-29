@@ -1152,3 +1152,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - PWM_PDMA_Capture gets its three values in the right order only when the first edge fetched is the one that CAPORD names; the manual's text speaks of the order alone.
 - A sample that ends without a line end keeps its verdict in newlib's buffer (CRC_CRC32_PDMA): build.sh adds one.
 - PDMA requests are levels that a unit holds (`sys.Requests`) and pulses (`sys.Ask(number)`, timers); a unit calls `sys.Ask()` when its level may have changed. `sys.ByDma` tells the PDMA's read of ADPDMA or PDMACAP from the CPU's.
+
+## USCI of the M031 (2026-12-29, 34/07a)
+- The buffer holds two received words and there is no FIFO: Nuvoton's USCI_UART_TxRxFunction prints inside its interrupt and loses bytes that come without a pause. A firmware that moves from a UART to the USCI needs flow control, PDMA or a short interrupt.
+- With a receiver that finished at the end of the stop bit, nRTS came at the very moment the sender took its next word: one word too many. It finishes in the middle of the stop bit, as on the chip, and the other half passes before the next start bit.
+- Auto-baud is exact here, unlike UART0's (figure 6.18-5): the counter runs from 0 to N, half of N goes into CLKDIV and the divider adds 1. It fits only when CLKDIV and DSCNT were the same before.
+- UART1's nRTS goes up after its first byte (RTSTRGLV 1): our own test that sent eight bytes before reading any stood still. The failure's note named the right side.
+- One Renode peripheral can be a UART (UARTBase) and carry an SPI part: it implements IPeripheralContainer<ISPIPeripheral, NullRegistrationPoint> itself.

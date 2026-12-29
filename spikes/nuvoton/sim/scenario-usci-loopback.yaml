@@ -1,0 +1,6 @@
+# Nuvoton's USCI_SPI_Loopback: words of 16 bits against themselves.
+board: {name: usci-loopback, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PA10, PA9]]}
+firmware: ../out/USCI_SPI_Loopback/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'PASS', within: 10s}

@@ -1,0 +1,6 @@
+# Nuvoton's USCI_UART_PDMA: USCI0 to itself, both ways by PDMA.
+board: {name: usci-uart-pdma, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, uart_wires: [[usci0, usci0]]}
+firmware: ../out/USCI_UART_PDMA/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'UART PDMA test Pass', within: 1s}

@@ -95,9 +95,11 @@ def load_board(sc: dict, base: Path):
 ESP32_ADC_GPIOS = {32, 33, 34, 35, 36, 37, 38, 39, 0, 2, 4, 12, 13, 14, 15, 25, 26, 27}
 
 
-def service_uart(board: dict, n: int) -> str:
+def service_uart(board: dict, n) -> str:
     """The Renode unit that a service's `uart: n` means: i.MX RT LPUARTn, nRF52 uart0 and uart1, STM32 USARTn (also beside a console on its LPUART1)."""
     console = board.get("uart") or ""
+    if isinstance(n, str):   # usci0, usci1 of an M031/M032
+        return n
     if "stm32" in str(board.get("platform", "")):
         return f"usart{n}"
     if str(board.get("platform", "")).startswith("numicro:"):
@@ -113,14 +115,14 @@ def _numicro(board: dict, steps: list, base: Path) -> list:
     chip = part(board["platform"][8:])
     if not chip:
         out.append(f"board.platform: {board['platform'][8:]!r} is not a part number of Nuvoton's M031/M032 series (for example numicro:M032SE3AE)")
-    buses = ("i2c0", "i2c1", "spi0", "qspi0")
+    buses = ("i2c0", "i2c1", "spi0", "qspi0", "usci0", "usci1")
     out += [f"board.parts {p['name']}: {p['bus']} is not a bus of the M031/M032 (use {', '.join(buses)})"
             for p in board.get("parts", []) if p["bus"] not in ("pin", "spi", *buses)]
     if chip and chip["pins"]:   # what this part has not, though the series does
         out += [f"board.parts {p['name']}: the {chip['name']} has no {p['bus']}" for p in board.get("parts", []) if p["bus"] in buses and lacks(chip, p["bus"])]
         if lacks(chip, str(board.get("uart") or "uart0")):
             out.append(f"board.uart: the {chip['name']} has no {board['uart']}")
-        out += [f"board.uart_wires: the {chip['name']} has no uart{n}" for pair in board.get("uart_wires", []) for n in pair if lacks(chip, f"uart{n}")]
+        out += [f"board.uart_wires: the {chip['name']} has no {service_uart(board, n)}" for pair in board.get("uart_wires", []) for n in pair if lacks(chip, service_uart(board, n))]
         used = {pin for pin in re.findall(r"\bP[A-H]\d{1,2}\b", json.dumps([board, steps]))}
         out += [f"{pin}: the {chip['name']} has no such pin" for pin in sorted(used - chip["pins"])]
     for i, st in enumerate(steps):
@@ -248,7 +250,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if kind not in e:
                 continue
             dev = e[kind]["device"]
-            on_bus = [p["name"] for p in board.get("parts", []) if kind in p["bus"]]
+            on_bus = [p["name"] for p in board.get("parts", []) if kind in p["bus"].replace("usci", "spi")]
             if dev not in names:
                 problems.append(f"{where}.expect.{kind}.device: no part {dev!r} on the board "
                                 f"(parts: {', '.join(names) or 'none'})")
@@ -299,7 +301,16 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append(f"services.modbus.uart: {board['uart']} is the console (board.uart); use another UART")
     if mbus and board.get("engine") == "qemu" and mbus["uart"] == 1 and "ble" in services:
         problems.append("services.modbus.uart: UART1 carries the BLE controller; use UART2")
-    if not str(board.get("platform", "")).startswith("numicro:"):
+    from .numicro import lacks, part
+    numicro = str(board.get("platform", "")).startswith("numicro:")
+    if numicro and mbus and "de" in mbus and isinstance(mbus["uart"], str):
+        problems.append("services.modbus.de: a transceiver is modelled on UART0 to UART7 only, not on the USCI")
+    if numicro and (chip := part(board["platform"][8:])):
+        used = [(f"services.{k}.uart", services[k]["uart"]) for k in ("modbus", "gps", "modem") if "uart" in (services.get(k) or {})]
+        used += [("send line", st["send"]["line"]["uart"]) for st in sc.get("steps") or [] if "line" in st.get("send", {})]
+        problems += [f"{where}: the {chip['name']} has no {service_uart(board, n)}" for where, n in dict.fromkeys(used) if lacks(chip, service_uart(board, n))]
+    if not numicro:
+        problems += [f"services.{k}.uart: {services[k]['uart']} is a unit of Nuvoton's M031/M032" for k in ("modbus", "gps", "modem") if isinstance((services.get(k) or {}).get("uart"), str)]
         problems += [f"{where}: only on Nuvoton's M031/M032" for where, used in (
             ("services.modbus.de", mbus and "de" in mbus), ("board.uart_wires", "uart_wires" in board), ("board.pin_wires", "pin_wires" in board),
             ("send line", any("line" in st.get("send", {}) for st in sc.get("steps") or []))) if used]
@@ -500,7 +511,7 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         return out
     by_hand = part["bus"] == "spi"
     out = [f"{where}.{k}: a part on {part['bus']} uses that unit's own pins, which the firmware sets up"
-           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith(("spi", "qspi")) else "")
+           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith(("spi", "qspi", "usci")) else "")
            for k in ("pin", "pins") if k in part and not (by_hand and k == "pins")]
     if by_hand:
         pins = part.get("pins") or {}
@@ -512,7 +523,7 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         out += [f"{where}: {x} is given twice" for x in sorted({x for x in used if x and used.count(x) > 1})]
         if engine == "esp-emu":
             out.append(f"{where}: SPI on pins that the firmware drives by hand is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)")
-    kind = ("spi" if part["bus"].startswith(("lpspi", "qspi")) else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
+    kind = ("spi" if part["bus"].startswith(("lpspi", "qspi", "usci")) else "i2c" if part["bus"].startswith("lpi2c") else part["bus"][:3])
     model_buses = list(spec.get("bus", {}))
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
@@ -601,7 +612,7 @@ def _muxes(parts: list) -> list:
     out, by = [], {p["name"]: p for p in parts}
     seen = {}
     for i, p in enumerate(parts):
-        if p.get("bus", "").startswith(("spi", "qspi", "lpspi")) or p.get("bus") == "pin" or "address" not in p:
+        if p.get("bus", "").startswith(("spi", "qspi", "lpspi", "usci")) or p.get("bus") == "pin" or "address" not in p:
             continue
         m = p.get("mux")
         if m:

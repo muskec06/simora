@@ -1,0 +1,10 @@
+# MUST FAIL: nCTS stays high and holds the sender; the failure says so.
+board: {name: usci-auto-flow-fail, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/USCI_UART_Autoflow_Master/firmware.elf
+timeout: 30s
+steps:
+  - at: 0
+    drive: {PC14: 1}               # USCI0_CTL0 is nCTS, low is active
+  - at: 200ms
+    send: {serial: '0'}
+  - expect: {uart: 'Transmit Done', within: 1s}

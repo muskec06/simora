@@ -165,7 +165,7 @@
     },
     "uart_wires": {
       "type": "array",
-      "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 7}},
+      "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 7}, {"enum": ["usci0", "usci1"]}]}},
       "description": "Nuvoton M031/M032: pairs of UARTs of the chip wired to each other: TXD to RXD and nRTS to nCTS, both ways; one wire when both are in that mode"
     },
     "hse_hz": {
@@ -221,7 +221,7 @@
           },
           "bus": {
             "type": "string",
-            "pattern": "^((i2c|spi|qspi|lpspi|lpi2c)[0-9]|spi|pin)$",
+            "pattern": "^((i2c|spi|qspi|lpspi|lpi2c|usci)[0-9]|spi|pin)$",
             "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI); spi: SPI on pins that the firmware drives by hand, with `pins`; pin: a single-wire sensor on one GPIO (DHT22), with `pin`"
           },
           "address": {

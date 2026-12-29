@@ -17,7 +17,7 @@ MODES = ("none", "unplugged", "noisy", "stuck")
 
 def can_fail(part: dict) -> bool:
     """Whether a part of a board or session file sits on an I2C or SPI bus (the i.MX RT calls them lpi2c and lpspi)."""
-    return str(part.get("bus", "")).startswith(("i2c", "lpi2c", "spi", "qspi", "lpspi"))
+    return str(part.get("bus", "")).startswith(("i2c", "lpi2c", "spi", "qspi", "lpspi", "usci"))
 
 
 def can_hold(part: dict) -> bool:

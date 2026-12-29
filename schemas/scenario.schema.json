@@ -300,10 +300,8 @@
           ],
           "properties": {
             "uart": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 6,
-              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode)"
+              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
             },
             "de": {
               "type": "string",
@@ -360,10 +358,8 @@
           ],
           "properties": {
             "uart": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 6,
-              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode)"
+              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
             },
             "fix": {
               "type": "object",
@@ -402,10 +398,8 @@
           "description": "a Quectel LTE modem on a UART (S3-11): AT commands, SIM, registration, PDP, TCP sockets to the scenario's services (docs/modem.md)",
           "properties": {
             "uart": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 6,
-              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode)"
+              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
             },
             "family": {
               "enum": [
@@ -670,7 +664,7 @@
               "required": ["uart", "bytes", "baud"],
               "description": "Nuvoton M031/M032: bytes on a UART's RXD line with their own bit time, 8 data bits",
               "properties": {
-                "uart": {"type": "integer", "minimum": 0, "maximum": 7},
+                "uart": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 7}, {"enum": ["usci0", "usci1"]}]},
                 "bytes": {"type": "array", "minItems": 1, "maxItems": 512, "items": {"type": "integer", "minimum": 0, "maximum": 255}},
                 "baud": {"type": "number", "minimum": 50, "maximum": 10000000},
                 "ninth": {"type": "integer", "enum": [0, 1], "description": "a bit after the data: on RS-485 1 marks an address (default: none)"}

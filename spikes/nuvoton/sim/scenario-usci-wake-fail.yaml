@@ -1,0 +1,11 @@
+# MUST FAIL: WAKECNT is 0: the byte that wakes the chip is lost.
+board: {name: usci-wake-fail, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/usci-wake-no-count/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: '2'}
+  - at: 300ms
+    send: {line: {uart: usci0, bytes: [65], baud: 1200}}
+  - expect: {uart: 'USCI UART wake-up', within: 300ms}
+  - expect: {uart: 'Data: 0x41', within: 300ms}

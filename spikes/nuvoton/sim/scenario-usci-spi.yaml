@@ -1,0 +1,9 @@
+# Nuvoton's USCI_SPI_MasterMode with a wire from MOSI to MISO: 16 words of 16 bits, each sent by the interrupt of the one before.
+board: {name: usci-spi, engine: renode, platform: "numicro:M031SE3AE", uart: uart0, pin_wires: [[PA10, PA9]]}
+firmware: ../out/USCI_SPI_MasterMode/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: 'x'}
+  - expect: {uart: '^0:\s0x5500', within: 200ms}
+  - expect: {uart: '^15:\s0x550F', within: 100ms}

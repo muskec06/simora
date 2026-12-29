@@ -97,7 +97,8 @@ def _describe(st: dict) -> str:
             return f"typed {st['send']['serial'].strip()!r}"
         if "line" in st["send"]:
             m = st["send"]["line"]
-            return f"on UART{m['uart']} at {m['baud']:g} baud: " + " ".join(f"{b:02x}" for b in m["bytes"][:16]) + (" ..." if len(m["bytes"]) > 16 else "")
+            unit = m["uart"].upper() if isinstance(m["uart"], str) else f"UART{m['uart']}"
+            return f"on {unit} at {m['baud']:g} baud: " + " ".join(f"{b:02x}" for b in m["bytes"][:16]) + (" ..." if len(m["bytes"]) > 16 else "")
         if "ble" in st["send"]:
             return f"send ble {st['send']['ble']['data']!r}"
         if "lora" in st["send"]:

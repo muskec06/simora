@@ -1,0 +1,10 @@
+# MUST FAIL: 0x01 has one falling edge only: the measurement does not end.
+board: {name: usci-auto-baud-fail, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
+firmware: ../out/USCI_UART_AutoBaudRate/firmware.elf
+timeout: 30s
+steps:
+  - at: 100ms
+    send: {serial: '1'}
+  - at: 200ms
+    send: {line: {uart: usci0, bytes: [1], baud: 57600}}
+  - expect: {uart: 'Baud rate is 57553bps', within: 300ms}

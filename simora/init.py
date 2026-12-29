@@ -83,7 +83,8 @@ def consoles(board: dict) -> list:
     if "imxrt" in p:
         return ["lpuart1", *(f"lpuart{n}" for n in range(2, 9))]
     if numicro.is_numicro(p):
-        return [f"uart{n}" for n in range(8)]
+        chip = numicro.part(p[8:])
+        return [u for u in (*(f"uart{n}" for n in range(8)), "usci0", "usci1") if not numicro.lacks(chip, u)]
     chip = p[6:] if p.startswith("stm32:") else HAND_CHIPS[p[7:]]
     units = [u["name"].lower() for u in load(chip)["peripherals"] if u.get("kind") == "usart"]
     first = "usart3" if chip in HAND_CHIPS.values() else "usart2" if chip[9] == "R" else "usart1"   # a Nucleo-144's, a Nucleo-64's, else
