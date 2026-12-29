@@ -3,6 +3,17 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.2.0 — 2026-12-29
+
+Nuvoton's M031 and M032 in depth (phase 34).
+
+- Each of the 38 part numbers has the units, pins and memory of its own; a firmware that uses a unit that its part lacks fails and the report names it. Four more PlatformIO boards.
+- New units: flash (with wear), CRC, divider, power-down and waking, RS-485 with a direction pin, flow control, auto-baud, one-wire UART, capture and event counting, PDMA, USCI as a UART, SPI
+  master or I2C master. What is left out: `simora docs limits`.
+- Scenarios: `drive: {PB5: {hz, duty, pulses}}` puts a square wave on an input of any Renode board; for the M031/M032 also `send: {line: ...}`, `uart_wires`, `pin_wires`, `services.modbus.de`
+  and the buses `usci0`, `usci1`.
+- Not compared with real hardware.
+
 ## 0.1.0 — 2026-12-28
 
 The first number that means something; everything up to phase 33 had 0.0.1.
