@@ -202,6 +202,7 @@ def test_mpu6500_and_mpu9250_differ_where_their_register_map_does():
         d = _burst(m, 0x3B, 14)                                   # awake after power-on
         assert int.from_bytes(d[4:6], "big", signed=True) == 16384
         assert int.from_bytes(d[6:8], "big", signed=True) == round((45 - 21) * 333.87)
+        assert int.from_bytes(_burst(model.load(name), 0x3F, 2), "big", signed=True) == 16384   # one axis alone, as the first read
         m.i2c_write(bytes([0x1C, 0x08, 0x03]))                    # 4 g, filter 3 in ACCEL_CONFIG_2
         assert m.regs[0x1D] == 3 and int.from_bytes(_burst(m, 0x3F, 2), "big", signed=True) == 8192
         for stopped in (0x41, 0x07):                              # asleep, or without a clock

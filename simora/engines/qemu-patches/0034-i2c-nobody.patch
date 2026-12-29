@@ -1,0 +1,44 @@
+Simora: an I2C address that the firmware asks and no part of the board has is told once per unit, on stderr (GPL-2.0-or-later).
+
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -247,6 +247,26 @@
+     return !lacks;
+ }
+ 
++/* Simora: an address that no part of the board has, told once per unit (simora/engines/qemu.py, i2c_nobody) */
++static void tz_nobody(Esp32I2CState *s, uint8_t addr)
++{
++    static uint32_t told[2][4];
++    int unit = tz_unit(s);
++    I2CNodeList found;
++    QLIST_INIT(&found);
++    bool there = i2c_scan_bus(s->bus, addr, false, &found);
++    I2CNode *node, *next;
++    QLIST_FOREACH_SAFE(node, &found, next, next) {
++        QLIST_REMOVE(node, next);
++        g_free(node);
++    }
++    if (!there && !(told[unit][addr >> 5] >> (addr & 31) & 1)) {
++        told[unit][addr >> 5] |= 1u << (addr & 31);
++        fprintf(stderr, "simora: i2c%d: nobody at I2C address 0x%02X\n", unit, addr);
++        fflush(stderr);
++    }
++}
++
+ static void esp32_i2c_do_transaction(Esp32I2CState * s)
+ {
+     s->at_end = false;
+@@ -267,7 +287,11 @@
+                     uint8_t addr = data >> 1;
+                     uint8_t is_read = data & 0x1;
+                     tz_rate(s, tz_unit(s));
+-                    if (!tz_bus_ready(s) || i2c_start_transfer(s->bus, addr, is_read) != 0) {
++                    bool ready = tz_bus_ready(s);
++                    if (ready) {
++                        tz_nobody(s, addr);
++                    }
++                    if (!ready || i2c_start_transfer(s->bus, addr, is_read) != 0) {
+                         /* NACK */
+                         if (FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN)
+                             && FIELD_EX32(cmd, I2C_CMD, ACK_EXP) == 0) {

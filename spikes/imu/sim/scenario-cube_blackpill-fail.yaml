@@ -1,0 +1,15 @@
+# Twin that must FAIL at step 2: the MPU-6500 has the same registers, the app wants an MPU-9250 and stops in Error_Handler().
+board:
+  name: blackpill-imu
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  parts:
+    - {name: imu, model: mpu6500, bus: i2c1, address: 0x68}
+firmware: ../.pio/build/cube_blackpill/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'imu demo', within: 1s}
+  - expect: {uart: 'az 1000 mg', within: 1s}
+  - set: {imu: {az_mg: -500}}
+  - expect: {uart: 'az -500 mg', within: 1s}

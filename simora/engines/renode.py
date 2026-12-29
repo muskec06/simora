@@ -319,6 +319,16 @@ def renode_config() -> Path:
     return cfg
 
 
+def by_bus(asked) -> dict:
+    """[(bus, "0x76"), ...] as {bus: [address, ...]}, in order and once each; what the I2C standard reserves is no part."""
+    out = {}
+    for bus, address in asked:
+        a = int(address, 16)
+        if 0x08 <= a <= 0x77 and a not in out.setdefault(bus, []):
+            out[bus].append(a)
+    return {k: v for k, v in out.items() if v}
+
+
 class EngineError(RuntimeError):
     pass
 
@@ -1162,6 +1172,29 @@ class Renode:
         found.update({u: f"output {pin}"   # NrfAnalog.cs
                       for u, pin in re.findall(r"(\w+): Simora: PWM on (P\d\.\d+), which is not an output", text)})
         return list(found.items())
+
+    def i2c_nobody(self) -> dict:
+        """The I2C addresses that the firmware asked and no part of the board has: {"i2c1": [0x76]} (Nobody() of the I2C units)."""
+        try:
+            text = Path(self._log_path).read_text(errors="replace")
+        except (OSError, TypeError, AttributeError):
+            return {}
+        return by_bus(re.findall(r"(\w+): nobody at I2C address (0x[0-9A-F]{2})", text))
+
+    def standstill(self) -> str:
+        """The function whose endless loop the CPU has not left for 0.5 s, with interrupts off or in a fault's handler: what an error handler does. "" else."""
+        at, cpu = set(), "sysbus.cpu"
+        try:
+            for _ in range(5):
+                self.run_for(0.1)
+                at.add(int(self.cmd(f"{cpu} PC").split()[-1], 16))
+            if max(at) - min(at) > 8:
+                return ""
+            masked, exception = int(self.cmd(f"{cpu} PRIMASK").split()[-1], 16) & 1, int(self.cmd("sysbus ReadDoubleWord 0xE000ED04").split()[-1], 16) & 0x1FF   # ICSR.VECTACTIVE
+            name = self.cmd(f"sysbus FindSymbolAt {min(at):#x}").strip().splitlines()[-1].split("+")[0].strip()
+        except (EngineError, ValueError, IndexError):
+            return ""
+        return name if masked or exception else ""
 
     def resets(self) -> int:
         """How often the chip has restarted by itself (watchdog, software reset) since this engine started."""

@@ -27,6 +27,9 @@ It never writes over a file.
 - **PSRAM.** The project says whether it uses it, not how much: the size in the file is a guess and marked as one.
 - **Wi-Fi, BLE.** An ESP32, S3 or C3 firmware with a radio goes to esp-emulator (docs/network.md); set `board.wifi` to the network that your firmware looks for.
 - **Pins and buses** that the firmware set up are written into scenario.yaml as a comment, read from the chip's registers after a second of run (docs/limits.md).
+- **What stopped it.** `simora init` looks on for two seconds after that line. An abort, a restart or an endless loop with interrupts off (`Error_Handler`; the loop on Cortex-M chips only) is
+  told with the firmware's own words, and so is every I2C address that the firmware asked and nobody answered: the file then holds a line to uncomment under `board:` with the bus, the
+  address and the parts that can have it. A scenario that fails says the same in its hint. More than eight such addresses on a bus count as a scan. An SPI part has no address: nothing tells that it is missing.
 - **The parts on your board are not guessed.** Add them under `board: parts:`; docs/models.md lists what there is.
 
 A PlatformIO project can run its scenarios with `pio run -t simulate`: docs/platformio.md.
@@ -53,4 +56,4 @@ is built as it is, any other is taken as you built it, and a copy of the firmwar
 - **Boards.** The page needs a board to draw: a chip that no board on the page has is refused with a word on `simora init`, which needs none.
 - `simora serve` has no such option: it would run your project's build scripts for whoever opens the page.
 
-The page is checked by `python3 checks/own_page.py`, `simora init` by `python3 checks/init_projects.py`: the projects of spikes/own, own-stm32, own-idf, own-arduino and own-zephyr, each copied to an empty folder.
+A missing part is checked by `python3 checks/init_missing.py`, the page by `python3 checks/own_page.py`, `simora init` by `python3 checks/init_projects.py`: the projects of spikes/own, own-stm32, own-idf, own-arduino and own-zephyr, each copied to an empty folder.

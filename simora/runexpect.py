@@ -78,6 +78,8 @@ def setup_note(lacks: str) -> str:
             return text
     return "the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"no pin carries {lacks.replace(' ', ', ')}"
 
+SCANNED = 8   # more addresses than this on one bus without an answer: the firmware looks for whatever is there
+
 
 class Expectations:
     def _dac(self, name: str):
@@ -300,13 +302,23 @@ class Expectations:
 
     def _hint(self, e: dict) -> str:
         setup = "; ".join(self.setup_notes())
-        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *([f"before the power cut: {'; '.join(notes)}"] if (notes := getattr(self, "cut_notes", [])) else []), *self.clock_notes(), *self.silent_parts(), *self.restarts(), *([self.radio] if getattr(self, "radio", "") else [])])
+        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *([f"before the power cut: {'; '.join(notes)}"] if (notes := getattr(self, "cut_notes", [])) else []), *self.clock_notes(), *self.unanswered(), *self.silent_parts(), *self.restarts(), *([self.radio] if getattr(self, "radio", "") else [])])
+
+    def unanswered(self) -> list:
+        """The I2C addresses that the firmware asked and no part has: "i2c0: nobody answers at 0x76 ..."."""
+        out = []
+        for bus, asked in getattr(getattr(self, "engine", None), "i2c_nobody", dict)().items():
+            if len(asked) > SCANNED:
+                out.append(f"the firmware asked {len(asked)} addresses on {bus} without an answer, as a bus scan does")
+            else:
+                out.append(f"nobody answers on {bus} at {', '.join(f'0x{a:02X}' for a in asked)}, which the firmware asks: is a part missing under board: parts, or on another bus or address?")
+        return out
 
     def silent_parts(self) -> list:
         """Parts on a bus that the firmware never talked to: another address, bus or chip select, or it did not get that far."""
         out = []
         for n, p in getattr(self, "parts", {}).items():
-            if getattr(p, "trace", None) or not (hasattr(p, "address") or hasattr(p, "cs")):
+            if getattr(p, "trace", None) or getattr(p, "addressed", False) or not (hasattr(p, "address") or hasattr(p, "cs")):
                 continue
             if hasattr(p, "cs"):
                 out.append(f"nothing was sent to {n}, whose chip select is on {p.cs}: does the firmware use " + ("other pins, or a chip select on another one (what it reads without an answer means nothing)?"

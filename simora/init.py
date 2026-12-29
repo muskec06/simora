@@ -15,9 +15,12 @@ from pathlib import Path
 from . import numicro
 from .elfsym import RADIO, radio_note, symbols
 from .engines.renode import EngineError
+from .model import at_address
+from .runexpect import SCANNED
 from .stm32gen import HAND_CHIPS, crystal_hz, load
 from .stm32gen import chips as generated
 
+AFTER = 2.0   # and how long it looks on after that line, for an abort, a restart, an endless loop, an I2C address without a part
 LONGEST = 10.0   # virtual seconds that the short run waits for the app's first line
 QEMU, ESP_EMU = ("esp32", "esp32s3", "esp32c3"), ("esp32c5", "esp32c6")
 COUSINS = {"esp32s2": "esp32s3", "esp32s31": "esp32s3", "esp32p4": "esp32s3", "esp32c2": "esp32c3", "esp8684": "esp32c3", "esp32c61": "esp32c6", "esp32h2": "esp32c6"}   # the nearest by core and SDK
@@ -321,6 +324,7 @@ def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
     f.write_text(scenario_text(p, {**board, **({"uart": units[0]} if units else {})}, str(p["elf"]), "  - expect: {uart: never}\n", ""))
     r = Run(f, work / "listen")
     heard = {}   # unit -> (file, lines, time of each)
+    told = {}    # the answer; what comes after the line is added at the end
     try:
         r.start()
         if scan:
@@ -345,26 +349,68 @@ def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
                     found.append((got[app][0], u, got[app][1]))
             if found:
                 at, u, line = min(found, key=lambda x: x[0])
-                return {"line": line, "at_s": at, "uart": u, "system": False}
+                told.update(line=line, at_s=at, uart=u, system=False)
+                return told
         for u in [units[0] if units else "", *heard]:
             got = heard[u] if u in heard else r.uart
             app, system = own_lines([t for _, t in got], last=True)
             if app is not None:
-                return {"line": got[app][1], "at_s": got[app][0], "uart": u, "system": False}
+                told.update(line=got[app][1], at_s=got[app][0], uart=u, system=False)
+                return told
             if system is not None:
-                return {"line": got[system][1], "at_s": got[system][0], "uart": u, "system": True}
+                told.update(line=got[system][1], at_s=got[system][0], uart=u, system=True)
+                return told
         faults = [f"{bus} {what}" for bus, what in r.engine.setup_faults()] if hasattr(r.engine, "setup_faults") else []
         raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB, RTT or semihosting is not heard; "
-                   "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else ""))
+                   "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else "") + "".join(f". {x[0].upper()}{x[1:]}" for x in [*stopped(r, []), *r.unanswered()]))
     finally:
         try:
             if scan and hasattr(r, "engine"):
                 scan.finish(r)
+            if told:
+                while r.vt < told["at_s"] + AFTER:
+                    r.advance(0.05)
+                log = r.out / f"{told['uart']}.log"
+                more = log.read_bytes().decode(errors="replace").splitlines() if told["uart"] in heard and log.exists() else []
+                told.update(stopped=stopped(r, more), asked=r.engine.i2c_nobody() if hasattr(r.engine, "i2c_nobody") else {})
         except EngineError as e:
             scan.why = str(e)
         r.engine.close() if hasattr(r, "engine") else None
         for s in [*r.parts.values(), *r.spi_buses.values(), *r.services.values()]:
             s.close()
+
+
+def stopped(r, more: list) -> list:
+    """What stopped the firmware by itself: a line that says so, restarts, an endless loop with interrupts off. more: lines of another UART than the scenario's."""
+    from .stress import PANIC
+    lines = [ANSI.sub("", t).strip() for t in [*(t for _, t in r.uart), *more]]
+    out = []
+    if why := next((t for t in lines if PANIC.search(t) or "ESP_ERROR_CHECK failed" in t), None):
+        out.append(f"the firmware stopped itself: {why}")
+    times = r.engine.resets() if hasattr(r.engine, "resets") else sum(t.startswith("rst:0x") for t in lines) - 1
+    if times > 0:
+        out.append(f"the chip started again by itself, {times} time{'s' * (times > 1)} in {r.vt:.0f} s")
+    if hasattr(r.engine, "standstill") and (at := r.engine.standstill()):
+        out.append(f"the firmware stands still in {at}, an endless loop that it does not leave")
+    return out
+
+
+def missing(asked: dict, elf: Path) -> tuple:
+    """(what to tell, the comment with a line for the scenario) about the I2C addresses that nobody answered."""
+    say, parts, known = [], [], elf.read_bytes().lower()
+    for bus, addresses in asked.items():
+        if len(addresses) > SCANNED:
+            say.append(f"the firmware asked {len(addresses)} addresses on {bus} and nobody answered, as a bus scan does; add the parts that your board has")
+            continue
+        for a in addresses:
+            names = sorted(at_address(a), key=lambda n: n.encode() not in known)   # a part whose name is in the firmware first
+            if names:
+                name = names[0] + (f"_{a:02x}" if any(x.startswith(f"{{name: {names[0]},") for x in parts) else "")
+                parts.append(f"{{name: {name}, model: {names[0]}, bus: {bus}, address: 0x{a:02X}}}")
+            rest = ", ".join(names[:12]) + (" and others" if len(names) > 12 else "")
+            say.append(f"the firmware asked 0x{a:02X} on {bus} and nobody answered; " + (f"Simora's parts with this address: {rest}" if names else "no part of Simora has this address"))
+    text = "".join(textwrap.fill(x[0].upper() + x[1:] + ".", 130, initial_indent="# ", subsequent_indent="#   ") + "\n" for x in say)
+    return say, text + (f"# Your part{'s' * (len(parts) > 1)}, under board (choose the model that your board has):\n#   parts: [{', '.join(parts)}]\n" if parts else "")
 
 
 def _arch(elf: Path, board: dict):
@@ -395,12 +441,12 @@ def board_keys(p: dict) -> tuple:
     return b, notes
 
 
-def set_up(pins: dict, buses: dict, found: dict) -> str:
-    """The comment on what the firmware has set up (pinscan.py), with a part for its first I2C bus."""
+def set_up(pins: dict, buses: dict, found: dict, part: bool = True) -> str:
+    """The comment on what the firmware has set up (pinscan.py), with a part for its first I2C bus (part: none is named elsewhere)."""
     if not pins:
         return ""
     text = textwrap.fill("Pins that the firmware set up: " + "; ".join(f"{k} {v}" for k, v in pins.items()), 130, initial_indent="# ", subsequent_indent="#   ")
-    return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]   with your part, and the address that your firmware uses\n" for k in list(buses)[:1]) + _hand_hint(pins, found)
+    return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]   with your part, and the address that your firmware uses\n" for k in list(buses)[:1 if part else 0]) + _hand_hint(pins, found)
 
 
 def _hand_hint(pins: dict, found: dict) -> str:
@@ -471,6 +517,9 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     pins, buses = (scan.found or {}).get("pins", {}), {k: v for k, v in (scan.found or {}).get("buses", {}).items() if "sda" in v}
     if got["uart"]:
         b["uart"] = got["uart"]
+    if b["engine"] == "esp-emu" and buses:   # it wires parts by the pads of their bus, and tells unanswered addresses only then
+        b["buses"] = "{" + ", ".join(f"{k}: {{sda: {v['sda']}, scl: {v['scl']}}}" for k, v in buses.items()) + "}"
+        got = listen(p, b, work)
     text = pattern(got["line"])
     shown = STAMP.sub("", ANSI.sub("", got["line"]).strip())
     say(f"at {got['at_s']:g} s" + (f" on {got['uart']}" if got["uart"] else "") + f": {shown}")
@@ -479,9 +528,8 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     within = max(1, int(got["at_s"] * 2 + 0.999))
     elf = os.path.relpath(p["elf"], sim).replace(os.sep, "/")
     elf = quoted(elf) if re.search(r"[^\w./-]", elf) else elf
-    lines = "".join(f"# {n}.\n" for n in notes) + set_up(pins, buses, (scan.found or {}).get("buses", {}))
-    if b["engine"] == "esp-emu" and buses:   # it wires parts by the pads of their bus
-        b["buses"] = "{" + ", ".join(f"{k}: {{sda: {v['sda']}, scl: {v['scl']}}}" for k, v in buses.items()) + "}"
+    alone, part = missing(got["asked"], p["elf"])
+    lines = "".join(f"# {n}.\n" for n in notes) + "".join(f"# {x[0].upper()}{x[1:]}.\n" for x in got["stopped"]) + set_up(pins, buses, (scan.found or {}).get("buses", {}), "parts:" not in part) + part
     if pins:
         say("pins it set up: " + ", ".join(f"{k} {v}" for k, v in pins.items()))
     sim.mkdir(exist_ok=True)
@@ -490,7 +538,7 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     for f, head, step in ((good, good_head, f"  - expect: {{uart: {quoted(text)}, within: {within}s}}\n"), (bad, bad_head, f"  - expect: {{uart: {quoted(text)}, absent: true, within: {within}s}}\n")):
         with open(f, "x", encoding="utf-8") as out:   # x: never over a file that came in the meantime
             out.write(scenario_text(p, b, elf, step, head))
-    for n in notes:
+    for n in [*notes, *got["stopped"], *alone]:
         say(f"note: {n}")
     with ThreadPoolExecutor(2) as pool:
         reports = list(pool.map(lambda f: run(f, sim / ".simora" / f.stem), (good, bad)))

@@ -3,7 +3,7 @@ name: mpu6050
 version: 0.1.0
 fidelity:
   modelled: "WHO_AM_I, sleep after reset, accelerometer and gyroscope full-scale ranges, temperature formula, saturation"
-  timing: "a new sample at every burst that starts at ACCEL_XOUT_H, or every time slice"
+  timing: "a new sample at the start of every read of the measurement registers"
   not_modelled: ["sample rate divider and DLPF", "interrupts", "FIFO", "auxiliary I2C master", "motion detection", "self-test", "offsets and noise"]
 bus:
   i2c: {max_hz: 400000, addresses: [0x68, 0x69], auto_increment: true}

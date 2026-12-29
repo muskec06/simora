@@ -25,7 +25,7 @@ from pathlib import Path
 
 from ..runutil import free_port
 from ..pins import parse
-from .renode import EngineError, find
+from .renode import EngineError, by_bus, find
 
 GPIOS = {"esp32": [*range(20), 21, 22, 23, 25, 26, 27, *range(32, 40)], "esp32s3": [*range(22), *range(26, 49)],   # the pads each chip has
          "esp32c3": [*range(22)], "esp32c5": [*range(29)], "esp32c6": [*range(31)]}
@@ -120,6 +120,10 @@ def claims(board: dict, watch, spi: dict) -> list:
             seen.add((p["bus"], p["address"]))
             b = buses[p["bus"]]
             out.append(sub(2, num(1, p["address"]) + num(2, b["scl"]) + num(3, b["sda"])))
+    taken = {p["address"] for p in board.get("parts", []) if p["bus"].startswith("i2c")}
+    for name, b in buses.items():   # the other addresses too, to hear which ones the firmware asks without an answer
+        if name.startswith("i2c") and {"scl", "sda"} <= set(b):
+            out += [sub(2, num(1, a) + num(2, b["scl"]) + num(3, b["sda"])) for a in range(0x08, 0x78) if a not in taken]
     selects = 0
     for bus, srv in spi.items():
         b = buses[bus]
@@ -284,7 +288,7 @@ class EspEmu:
         self._level, self._cs_fell = {}, {}           # chip selects: the only edge so far (ns), None once it rose
         self._cs_rose, self._cs_again = {}, {}        # its last rise, and a fall after a long high time (ns)
         self._cs_stands, self._cs_owned = {}, set()   # whether it stood low before the first transfer since it fell; pins that once did in this start
-        self.sock, self.links, self.spi = None, {}, {}
+        self.sock, self.links, self.spi, self._nobody, self._board = None, {}, {}, [], board
         self._control, self._seen, self._waves, self._violations = None, {}, [], []
         self._sensors = pin_sensors(board)            # data or trigger pin -> its part's pins
         self._pin_parts = {**self._sensors, **gpio_parts(board)}
@@ -504,10 +508,17 @@ class EspEmu:
             raise EngineError("esp-emu asked for a bus Simora does not serve")
         self._send(sub(8, num(1, req.get(1, 0)) + num(2, int(ack)) + sub(3, data) + num(4, op)))
 
+    def i2c_nobody(self) -> dict:
+        """The I2C addresses that the firmware asked and no part of the board has. The message does not say the bus: with two, "i2c"."""
+        buses = [b for b in self._board.get("buses") or {} if b.startswith("i2c")]
+        return by_bus((buses[0] if len(buses) == 1 else "i2c", hex(a)) for a in self._nobody)
+
     def _i2c(self, t: dict, ns: int) -> tuple:
         addr, write, n = t.get(2, 0), t.get(3, b""), t.get(4, 0)
         link = self.links.get(addr)
-        if link is None:
+        if link is None:   # claims() asks for every address of a bus: nobody is there, which is worth telling
+            if (addr & 0x7F) not in self._nobody:
+                self._nobody.append(addr & 0x7F)
             return False, b""
         if t.get(5):                    # the next piece of the read before it
             return True, self._read(link, n, ns)

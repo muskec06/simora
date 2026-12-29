@@ -5,6 +5,7 @@ import re
 import struct
 
 import pytest
+import yaml
 
 from simora import init
 from simora.check import check
@@ -150,3 +151,35 @@ def test_a_crash_of_platformio_is_told_by_its_own_line():
     crash = "Traceback (most recent call last):\n  File x\nFileExistsError: [Errno 17] File exists: '/x'\n\n" + "=" * 60 + "\nAn unexpected error occurred. Further steps:\n* Verify\n" + "=" * 60 + "\n"
     assert init._pio_error(crash) == "FileExistsError: [Errno 17] File exists: '/x'"
     assert init._pio_error("Error: no such option\n") == "Error: no such option"
+
+
+def test_an_address_that_nobody_answered_becomes_a_line_for_the_scenario(tmp_path):
+    f = elf(tmp_path / "a.elf")
+    f.write_bytes(f.read_bytes() + b"MPU6500 \0")
+    say, text = init.missing({"i2c1": [0x68, 0x50, 0x0B]}, f)
+    assert say[0].startswith("the firmware asked 0x68 on i2c1 and nobody answered; Simora's parts with this address: mpu6500, ")   # its name is in the firmware
+    assert say[2].endswith("no part of Simora has this address")
+    line = next(x[4:] for x in text.splitlines() if x.startswith("#   parts: "))
+    assert [(p["model"], p["bus"], p["address"]) for p in yaml.safe_load(line)["parts"]] == [("mpu6500", "i2c1", 0x68), ("eeprom_24lc256", "i2c1", 0x50)]
+    assert init.missing({}, f) == ([], "")
+
+
+def test_a_bus_scan_is_no_list_of_parts(tmp_path):
+    say, text = init.missing({"i2c0": list(range(8, 120))}, elf(tmp_path / "a.elf"))
+    assert len(say) == 1 and "112 addresses" in say[0] and "parts:" not in text
+
+
+class Seen:
+    vt = 3.0
+
+    def __init__(self, *lines, **engine):
+        self.uart = [(0.1, x) for x in lines]
+        self.engine = type("E", (), {k: lambda self, v=v: v for k, v in engine.items()})()
+
+
+def test_what_stopped_the_firmware():
+    assert init.stopped(Seen("rst:0x1 (POWERON)", "hello"), []) == []
+    why, again = init.stopped(Seen("rst:0x1 (POWERON)", "hello", "\x1b[0mESP_ERROR_CHECK failed: esp_err_t 0x108", "rst:0x3 (SW)", "hello"), [])
+    assert why == "the firmware stopped itself: ESP_ERROR_CHECK failed: esp_err_t 0x108" and "1 time in 3 s" in again
+    assert init.stopped(Seen("hello", resets=0, standstill="Error_Handler"), []) == ["the firmware stands still in Error_Handler, an endless loop that it does not leave"]
+    assert init.stopped(Seen(resets=0, standstill=""), ["HardFault at 0x8000100"]) == ["the firmware stopped itself: HardFault at 0x8000100"]

@@ -1,0 +1,15 @@
+# Twin that must FAIL at step 2: an MPU-6500 is on the bus, it answers 70.
+# ESP-IDF's example i2c_basic, unchanged.
+board:
+  name: esp32c6-imu
+  engine: esp-emu
+  machine: esp32c6
+  buses: {i2c0: {sda: GPIO5, scl: GPIO4}}
+  parts:
+    - {name: imu, model: mpu6500, bus: i2c0, address: 0x68}
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'I2C initialized successfully', within: 3s}
+  - expect: {uart: 'WHO_AM_I = 71', within: 1s}          # what the example's own comment says: "the register should have the value 0x71"
+  - expect: {uart: 'I2C de-initialized successfully', within: 1s}

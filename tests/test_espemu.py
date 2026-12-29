@@ -81,6 +81,7 @@ def rig(tmp_path):
     e._raw_path.write_bytes(b"")
     e.now, e.max_overshoot_s, e.analog_events = 0.0, 0.0, []
     e._base = e._chip = e._granted = e._n = 0
+    e._nobody, e._board = [], {"buses": {"i2c0": {}}}
     e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
     e._cs_fell, e._runs = {}, set()
     e._cs_rose, e._cs_again = {}, {}

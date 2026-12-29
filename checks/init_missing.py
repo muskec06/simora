@@ -1,0 +1,68 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""`simora init` on firmware whose I2C part is not on the board: python checks/init_missing.py [case ...]   (the spikes must be built: scripts/scenarios.sh, or pio run)
+Per case: init names the bus and the address that nobody answered, and so does the hint of a run that fails. The twin: with the line of the scenario's comment
+taken in as it stands, and the board's own part as its model, the same run no longer says so."""
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+# folder of the ELF, --board, the bus and address that the firmware's source asks, the part it is written for, and what else init must say
+CASES = {
+    "idf-c3": ("imu/.pio/build/esp32c3", "esp32c3", "i2c0", 0x68, "mpu9250", "ESP_ERROR_CHECK failed"),      # ESP-IDF's i2c_basic, QEMU
+    "idf-c6": ("imu/.pio/build/esp32c6", "esp32c6", "i2c0", 0x68, "mpu9250", "ESP_ERROR_CHECK failed"),      # the same on esp-emulator
+    "cube-f411": ("imu/.pio/build/cube_blackpill", "STM32F411CE", "i2c1", 0x68, "mpu9250", "the firmware stands still in Error_Handler"),
+    "hal-f411": ("own-stm32/.pio/build/hal_blackpill_f411ce", "STM32F411CE", "i2c1", 0x50, "eeprom_24lc256", ""),  # ST's HAL, Renode, I2C v1
+    "hal-g071": ("own-stm32/.pio/build/hal_nucleo_g071rb", "STM32G071RB", "i2c1", 0x50, "eeprom_24lc256", ""),     # I2C v2
+    "bsp-m032": ("nuvoton/out/I2C_EEPROM", "NuMaker-M032SE", "i2c0", 0x50, "eeprom_24lc256", ""),                  # Nuvoton's BSP
+    "nrf52840": ("i2c-air/.pio/build/nrf52840_dk", "nrf52840", "i2c0", None, "", ""),
+    "imxrt1064": ("i2c-air/.pio/build/mimxrt1064_evk", "mimxrt1064", "lpi2c1", None, "", ""),
+}
+
+
+def hint(sim: Path, name: str, text: str, part: str) -> str:
+    """The hint of the scenario when it waits for a line that never comes; part: a line under board."""
+    s = yaml.safe_load(text)
+    if part:
+        s["board"].update(yaml.safe_load(part))
+    s["timeout"], s["steps"] = "6s", [{"expect": {"uart": "a line that never comes", "within": "2s"}}]
+    (sim / f"{name}.yaml").write_text(yaml.safe_dump(s, sort_keys=False))
+    return subprocess.run([sys.executable, "-m", "simora", "run", str(sim / f"{name}.yaml"), "--out", str(sim / name)], capture_output=True, text=True, cwd=ROOT).stdout
+
+
+def one(case: str) -> tuple:
+    folder, board, bus, address, model, also = CASES[case]
+    with tempfile.TemporaryDirectory(prefix="simora-missing-") as t:
+        for f in (ROOT / "spikes" / folder).iterdir():
+            if f.suffix in (".elf", ".bin"):
+                shutil.copy2(f, t)
+        (Path(t) / "firmware.elf").rename(Path(t) / "app.elf")
+        r = subprocess.run([sys.executable, "-m", "simora", "init", str(Path(t) / "app.elf"), "--board", board], capture_output=True, text=True, cwd=ROOT)
+        if r.returncode:
+            return case, False, (r.stderr or r.stdout).strip()[-300:]
+        named = re.findall(r"asked 0x([0-9A-F]{2}) on (\w+) and nobody answered", r.stdout)
+        text = (Path(t) / "sim" / "scenario.yaml").read_text()
+        line = re.search(r"(?m)^#   (parts: .*)$", text)
+        if not named or not line or also not in r.stdout:
+            return case, False, r.stdout.strip()[-400:]
+        if address is not None and named != [(f"{address:02X}", bus)]:
+            return case, False, f"named {named}"
+        part = line[1] if not model else re.sub(r"model: \w+", f"model: {model}", line[1])
+        without, given = hint(Path(t) / "sim", "without", text, ""), hint(Path(t) / "sim", "given", text, part)
+        unanswered = re.compile(rf"nobody answers on {named[0][1]} at [^,]*0x{named[0][0]}")
+        ok = bool(unanswered.search(without)) and "a line that never comes" in given and not unanswered.search(given) and "nothing was sent" not in given
+        return case, ok, ", ".join(f"0x{a} on {b}" for a, b in named) + ("" if ok else f"\n{without[-500:]}\n{given[-700:]}")
+
+
+if __name__ == "__main__":
+    with ThreadPoolExecutor(3) as pool:
+        got = list(pool.map(one, sys.argv[1:] or CASES))
+    for case, ok, said in got:
+        print(f"{'ok  ' if ok else 'FAIL'} {case:10} {said}")
+    sys.exit(0 if all(ok for _, ok, _ in got) else 1)

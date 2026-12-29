@@ -27,6 +27,7 @@ class ModelServer:
         self.line_pins = {}   # model line -> the engine's pin id (runner): changes ride on the answers
         self.trace = []   # (virtual seconds, line)
         self.lock = threading.Lock()
+        self.addressed = False   # the firmware asked its address, if only to see whether it is there
         self.top_hz = 0          # the fastest clock it was addressed with, and one above what it takes
         self.too_fast = None
         outer = self
@@ -54,6 +55,7 @@ class ModelServer:
                     cmd, _, rest = text.partition(" ")
                     answer = "OK"
                     with outer.lock:
+                        outer.addressed |= cmd in ("S", "A", "R", "W")
                         if cmd in ("R", "W") and outer.model.signals:
                             outer.model.follow()
                         if cmd not in ("R", "A"):

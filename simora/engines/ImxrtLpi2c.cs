@@ -188,7 +188,12 @@ namespace Antmicro.Renode.Peripherals.I2C
                 busy = true;
                 var address = data >> 1;
                 reading = (data & 1) != 0;
-                if(!TryGetByAddress(address, out target) || !Accepts(target, reading ? "AcceptsRead" : "AcceptsWrite"))
+                var there = TryGetByAddress(address, out target);
+                if(!there)
+                {
+                    Nobody(address);
+                }
+                if(!there || !Accepts(target, reading ? "AcceptsRead" : "AcceptsWrite"))
                 {
                     target = null;
                     flags |= 1u << 10;                    // NDF
@@ -200,6 +205,18 @@ namespace Antmicro.Renode.Peripherals.I2C
                 break;
             }
         }
+
+        // An address that no part of the board has, told once: renode.py i2c_nobody()
+        private void Nobody(int address)
+        {
+            if(!nobody[address & 0x7F])
+            {
+                nobody[address & 0x7F] = true;
+                this.Log(LogLevel.Warning, "nobody at I2C address 0x{0:X2}", address & 0x7F);
+            }
+        }
+
+        private readonly bool[] nobody = new bool[128];
 
         private void Flush()
         {

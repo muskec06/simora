@@ -7,7 +7,7 @@ complement, accelerometer 16384 / 8192 / 4096 / 2048 LSB per g for AFS_SEL 0..3,
 LSB per deg/s for FS_SEL 0..3, saturating at the int16 limits; temperature = TEMP_OUT / 340 + 36.53 deg C.
 Defaults while no input is set: lying flat (az = 1 g), at rest, 25 deg C.
 
-Not modelled: the sample rate divider and DLPF (a new sample is taken at each burst read starting at ACCEL_XOUT_H,
+Not modelled: the sample rate divider and DLPF (a new sample is taken at the start of each read of these registers,
 or each time slice), interrupts and INT_STATUS, FIFO, the auxiliary I2C master, motion detection, self-test, offsets
 and noise.
 
@@ -61,7 +61,7 @@ class Mpu6050(RegisterDevice):
         self._sample()
 
     def on_read(self, addr):
-        if addr == ACCEL_XOUT_H and self.read_start == ACCEL_XOUT_H:
+        if addr == self.read_start and ACCEL_XOUT_H <= addr <= 0x48:   # a burst sees one sample, wherever it starts
             self._sample()
         return self.regs[addr]
 

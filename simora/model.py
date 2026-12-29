@@ -345,6 +345,12 @@ def catalog_markdown(cat: list) -> str:
     return "\n".join(rows)
 
 
+def at_address(address: int, models_dir: Path = MODELS) -> list:
+    """The models that can have this I2C address."""
+    specs = ((f.stem, yaml.safe_load(f.read_text())) for f in sorted(models_dir.glob("*.yaml")))
+    return [name for name, spec in specs if address in ((spec.get("bus") or {}).get("i2c") or {}).get("addresses", [])]
+
+
 def no_model(name: str, names: list) -> str:
     near = [n for n in names if name.lower() in n] or difflib.get_close_matches(name.lower(), names, 3, 0.5)
     return f"no model {name!r}" + (f"; names like it: {', '.join(near)} (another part may answer with another ID)" if near else "") + "; `simora models` lists them"

@@ -1164,3 +1164,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - USCI_PROTCTL has another reset value in each protocol's chapter (0x300 as SPI, 0 as UART and I2C). With SPI's value left in, I2C began with the monitor on and a UART with waking by data on.
 - `TIMER_Open(TIMER0, TIMER_CONTINUOUS_MODE, 1000000)` does not count microseconds: it sets the rate of the compare match and leaves the prescaler at 0. For a stop watch set TIMER_SET_PRESCALE_VALUE too.
 - A timer that a register write starts needs `sys.Sync()` before it, or it begins at the start of the CPU's block.
+
+## Addresses that nobody answers (2026-12-29, 35/02)
+- Each I2C unit tells an address without a part once ("nobody at I2C address 0x76": Renode's log, QEMU's stderr). A part that refuses for a moment (SHT4x while it measures, a closed TCA9548A channel) is there and is
+  not told.
+- esp-emulator hands Simora only the addresses that it claimed: all of 0x08 to 0x77 are claimed on a bus whose pads the scenario names, and refused like an empty bus.
+- An ESP32 that aborts restarts every 50 ms: its pins stand only between the set-up and the next start, so pinscan.py looks every 3 ms then.
+- Renode: `cpu PRIMASK` works, `cpu GetRegisterUnsafe 18` is CONTROL; the active exception is read from ICSR (0xE000ED04).
+- PlatformIO empties `.pio/build` of a project when its platformio.ini changes: a new environment rebuilds the others.

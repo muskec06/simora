@@ -61,7 +61,15 @@ class Scan:
                 run.advance(0.05)
             self.found = self.after(run.engine)
             if self.found["buses"]:
-                break
+                return
+        if self.board.get("machine") in ESP and sum(t.startswith("rst:0x") for _, t in run.uart) > 2:   # it starts again and again: its pins stand only until
+            for _ in range(60):                                                                       # the next start, so they are looked for more often
+                run.advance(0.003)
+                seen = self.after(run.engine)
+                if len(seen["pins"]) > len(self.found["pins"]):
+                    self.found = seen
+                if seen["buses"]:
+                    return
 
     def after(self, engine) -> dict:
         b = self.board

@@ -1584,6 +1584,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             flags |= 0x200;
         }
 
+        // An address that no part of the board has, told once: renode.py i2c_nobody()
+        private void Nobody(int address)
+        {
+            if(nobody[address & 0x7F]) { return; }
+            nobody[address & 0x7F] = true;
+            this.Log(LogLevel.Warning, "nobody at I2C address 0x{0:X2}", address & 0x7F);
+        }
+
+        private readonly bool[] nobody = new bool[128];
+
         private void Addressed()
         {
             II2CPeripheral slave = null;
@@ -1591,7 +1601,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var asked = (shift & 1) != 0;
             var lacks = string.Join(" ", new[] { "SCL CLK", "SDA DAT0" }.Select(l => l.Split(' ')).Where(l => !sys.HasPin(unit + "_" + l[1])).Select(l => l[0]));
             if(lacks != "") { sys.Lacks(this, lacks); }
-            else if(Width == 8 && !LsbFirst && slaves.TryGetValue((int)(shift >> 1), out slave) && !SimoraNumicroI2c.Accepts(slave, asked)) { slave = null; }
+            else if(Width == 8 && !LsbFirst)
+            {
+                if(!slaves.TryGetValue((int)(shift >> 1), out slave)) { Nobody((int)(shift >> 1)); }
+                else if(!SimoraNumicroI2c.Accepts(slave, asked)) { slave = null; }
+            }
             target = slave;
             reading = asked && slave != null;
             flags |= slave != null ? 0x2000u : 0x400u;
@@ -2296,13 +2310,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // An address that no part of the board has, told once: renode.py i2c_nobody()
+        private void Nobody(int address)
+        {
+            if(nobody[address & 0x7F]) { return; }
+            nobody[address & 0x7F] = true;
+            this.Log(LogLevel.Warning, "nobody at I2C address 0x{0:X2}", address & 0x7F);
+        }
+
+        private readonly bool[] nobody = new bool[128];
+
         private void Addressed()
         {
             II2CPeripheral part = null;
             var reading = (dat & 1) != 0;
             var lacks = string.Join(" ", new[] { "SCL", "SDA" }.Where(l => !sys.HasPin("I2C" + number + "_" + l)));
             if(lacks != "") { sys.Lacks(this, lacks); }
-            else if(TryGetByAddress((int)(dat >> 1), out part) && !Accepts(part, reading)) { part = null; }
+            else if(!TryGetByAddress((int)(dat >> 1), out part)) { Nobody((int)(dat >> 1)); }
+            else if(!Accepts(part, reading)) { part = null; }
             target = part;
             status = reading ? (part != null ? 0x40u : 0x48u) : (part != null ? 0x18u : 0x20u);
             si = true;

@@ -29,7 +29,7 @@ from pathlib import Path
 
 from ..bridge import wire_edges
 from ..services import GUEST_IP
-from .renode import EngineError, find
+from .renode import EngineError, by_bus, find
 
 FWD = Path(__file__).resolve().parents[1] / "fwd.py"
 
@@ -301,6 +301,14 @@ class Qemu:
         except (AttributeError, OSError):
             return []
         return list(dict(re.findall(r"^simora: chip setup: (\w+) lacks ([\w ]+)", text, re.M)).items())
+
+    def i2c_nobody(self) -> dict:
+        """The I2C addresses that the firmware asked and no part of the board has (patch 0034): {"i2c0": [0x76]}."""
+        try:
+            text = Path(self.log.name).read_text(errors="replace")
+        except (AttributeError, OSError):
+            return {}
+        return by_bus(re.findall(r"^simora: (i2c\d): nobody at I2C address (0x[0-9A-F]{2})", text, re.M))
 
     def _wait_for_gdb(self):
         """Before the first slice: wait until a debugger is connected to the GDB port (the firmware has not

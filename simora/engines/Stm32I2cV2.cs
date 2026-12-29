@@ -154,6 +154,18 @@ namespace Antmicro.Renode.Peripherals.I2C
             return stuck;
         }
 
+        // An address that no part of the board has, told once: renode.py i2c_nobody()
+        private void Nobody(int address)
+        {
+            if(!nobody[address & 0x7F])
+            {
+                nobody[address & 0x7F] = true;
+                this.Log(LogLevel.Warning, "nobody at I2C address 0x{0:X2}", address & 0x7F);
+            }
+        }
+
+        private readonly bool[] nobody = new bool[128];
+
         private void StartTransfer()
         {
             if(Stuck())
@@ -170,7 +182,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             if(!TryGetByAddress(address, out target))
             {
                 target = null;
-                this.Log(LogLevel.Debug, "no device acknowledges address 0x{0:X2}", address);
+                Nobody(address);
             }
             else if(!Accepts(target, reading ? "AcceptsRead" : "AcceptsWrite"))
             {
