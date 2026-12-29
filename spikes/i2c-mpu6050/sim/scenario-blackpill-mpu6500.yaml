@@ -1,0 +1,17 @@
+# An MPU-6500 at 0x69 with the same driver: its own identity and temperature scale, awake after power-up, a loss of power between two samples on i2c1. Build first: pio run -e blackpill
+board:
+  name: blackpill-i2c-mpu6500
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  parts:
+    - {name: imu, model: mpu6500, bus: i2c1, address: 0x69, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 100, gy_dps: 0, gz_dps: -20, temperature_c: 45}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'MPU 0 500 1000 100000 0 -20000 45.0', within: 3s}
+  - fault: {imu: unplugged}
+  - fault: {imu: none}                                    # back before the next sample, awake but at 2 g and 250 dps again
+  - expect: {uart: 'MPU 0 1000', absent: true, within: 1500ms}   # half the counts per g read as twice the acceleration
+  - expect: {uart: 'MPU 0 500 1000 100000 0 -20000 45.0', within: 2s}

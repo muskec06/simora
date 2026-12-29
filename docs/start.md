@@ -55,8 +55,8 @@ board:
 `set` stands on the part (from the start) or in a step (from then on). [models.md](models.md) lists them all.
 A wrong name is answered with names like it.
 
-Your part is not in the list? A relative with the same registers can stand in, as `mpu6050` for an MPU-9250: what your firmware reads as the part's identity (WHO_AM_I) is then the
-relative's, and a firmware that insists on its own will refuse it. Without a relative: leave the part out and check what your firmware does without it.
+Your part is not in the list? A relative with the same registers can stand in. What your firmware reads as the part's identity (WHO_AM_I; `simora models <name>` shows it) is then
+the relative's, and a firmware that insists on its own will refuse it. Without a relative: leave the part out and check what your firmware does without it.
 
 ## 4. Say what should happen
 

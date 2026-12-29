@@ -24,3 +24,10 @@ def test_the_line_shown_is_a_line_for_a_scenario(name, tmp_path):
 def test_a_wrong_name_is_answered_with_the_nearest():
     with pytest.raises(KeyError, match="dht11, dht22"):
         describe("dht")
+
+
+@pytest.mark.parametrize("name, line", [("mpu6050", "0x68 at register 0x75"), ("mpu6500", "0x70 at register 0x75"), ("mpu9250", "0x71 at register 0x75"),
+                                        ("bme280", "0x60 at register 0xD0"), ("vl53l0x", "0xEE at register 0xC0")])
+def test_the_identity_that_a_firmware_reads_is_shown(name, line):
+    assert line in describe(name)
+    assert "identity" not in describe("aht20")

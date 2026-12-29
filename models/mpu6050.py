@@ -10,6 +10,10 @@ Defaults while no input is set: lying flat (az = 1 g), at rest, 25 deg C.
 Not modelled: the sample rate divider and DLPF (a new sample is taken at each burst read starting at ACCEL_XOUT_H,
 or each time slice), interrupts and INT_STATUS, FIFO, the auxiliary I2C master, motion detection, self-test, offsets
 and noise.
+
+Mpu6500 (also the MPU-9250, whose accelerometer and gyroscope are the same part): RM-MPU-9250A-00 rev. 1.6 and PS-MPU-9250A-01. Awake after power-on
+(PWR_MGMT_1 = 01h), CLKSEL 7 stops the clock, a second accelerometer register at 1Dh (filter, stored only), another temperature scale:
+(TEMP_OUT - 0) / 333.87 + 21 deg C.
 """
 import sys
 from pathlib import Path
@@ -29,6 +33,8 @@ def s16(v: float) -> bytes:
 
 
 class Mpu6050(RegisterDevice):
+    TEMPERATURE = (340.0, 36.53)   # LSB per deg C, deg C at TEMP_OUT = 0
+
     def current_inputs(self) -> dict:
         return DEFAULTS | self.inputs
 
@@ -42,7 +48,7 @@ class Mpu6050(RegisterDevice):
         a = ACCEL[self.regs[ACCEL_CONFIG] >> 3 & 3] / 1000.0
         g = GYRO[self.regs[GYRO_CONFIG] >> 3 & 3]
         self.regs[0x3B:0x49] = (b"".join(s16(i[k] * a) for k in ("ax_mg", "ay_mg", "az_mg"))
-                                + s16((i["temperature_c"] - 36.53) * 340)
+                                + s16((i["temperature_c"] - self.TEMPERATURE[1]) * self.TEMPERATURE[0])
                                 + b"".join(s16(i[k] * g) for k in ("gx_dps", "gy_dps", "gz_dps")))
 
     def on_write(self, addr, value):
@@ -61,3 +67,10 @@ class Mpu6050(RegisterDevice):
 
     def tick(self):
         self._sample()
+
+
+class Mpu6500(Mpu6050):
+    TEMPERATURE = (333.87, 21.0)
+
+    def _asleep(self) -> bool:
+        return super()._asleep() or self.regs[PWR_MGMT_1] & 7 == 7   # no clock, no samples

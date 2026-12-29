@@ -1,0 +1,1 @@
+source "$IDF_PATH/examples/peripherals/i2c/i2c_basic/main/Kconfig.projbuild"

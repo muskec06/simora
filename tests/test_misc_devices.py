@@ -194,6 +194,24 @@ def test_mpu6050_sleep_ranges_temperature_and_reset():
     assert m.regs[0x6B] == 0x40 and m.regs[0x1B] == 0
 
 
+def test_mpu6500_and_mpu9250_differ_where_their_register_map_does():
+    for name, who in (("mpu6500", 0x70), ("mpu9250", 0x71)):
+        m = model.load(name)
+        assert _burst(m, 0x75, 1)[0] == who and m.regs[0x6B] == 0x01
+        m.set_input("temperature_c", 45)
+        d = _burst(m, 0x3B, 14)                                   # awake after power-on
+        assert int.from_bytes(d[4:6], "big", signed=True) == 16384
+        assert int.from_bytes(d[6:8], "big", signed=True) == round((45 - 21) * 333.87)
+        m.i2c_write(bytes([0x1C, 0x08, 0x03]))                    # 4 g, filter 3 in ACCEL_CONFIG_2
+        assert m.regs[0x1D] == 3 and int.from_bytes(_burst(m, 0x3F, 2), "big", signed=True) == 8192
+        for stopped in (0x41, 0x07):                              # asleep, or without a clock
+            m.i2c_write(bytes([0x6B, stopped]))
+            m.set_input("az_mg", -500 if stopped == 7 else 500)
+            assert int.from_bytes(_burst(m, 0x3B, 6)[4:6], "big", signed=True) == 8192
+        m.i2c_write(bytes([0x6B, 0x80]))                          # H_RESET
+        assert m.regs[0x6B] == 0x01 and m.regs[0x1C] == m.regs[0x1D] == 0
+
+
 def test_dht_frames_carry_tenths_sign_and_checksum():
     m = model.load("dht22")
     m.set_input("temperature_c", -10.1)

@@ -1,0 +1,15 @@
+# An MPU-9250 at 0x69 with the same driver: its own identity and temperature scale, awake after power-up, a loss of power between two samples on i2c0. Build first: pio run -e esp32c3
+board:
+  name: esp32c3-i2c-mpu9250
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: imu, model: mpu9250, bus: i2c0, address: 0x69, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 100, gy_dps: 0, gz_dps: -20, temperature_c: 45}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'MPU 0 500 1000 100000 0 -20000 45.0', within: 3s}
+  - fault: {imu: unplugged}
+  - fault: {imu: none}                                    # back before the next sample, awake but at 2 g and 250 dps again
+  - expect: {uart: 'MPU 0 1000', absent: true, within: 1500ms}   # half the counts per g read as twice the acceleration
+  - expect: {uart: 'MPU 0 500 1000 100000 0 -20000 45.0', within: 2s}

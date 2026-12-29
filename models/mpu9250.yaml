@@ -1,0 +1,34 @@
+# MPU-9250 9-axis IMU without its magnetometer. Source: InvenSense RM-MPU-9250A-00 rev. 1.6 (registers), PS-MPU-9250A-01 rev. 1.0 (temperature scale).
+name: mpu9250
+version: 0.1.0
+fidelity:
+  modelled: "WHO_AM_I (71h), awake after reset, sleep and stopped clock, accelerometer and gyroscope full-scale ranges, temperature formula, saturation"
+  timing: "a new sample at every burst that starts at ACCEL_XOUT_H, or every time slice"
+  not_modelled: ["the magnetometer (AK8963): nothing answers at 0x0C, also with BYPASS_EN set; I2C_SLV0 to 4 read nothing", "sample rate divider and filters", "interrupts", "FIFO", "I2C master", "wake on motion, low-power cycles", "single axes off", "self-test", "offsets and noise", "SPI"]
+bus:
+  i2c: {max_hz: 400000, addresses: [0x68, 0x69], auto_increment: true}
+registers:
+  - {addr: 0x19, name: smplrt_div, access: rw}
+  - {addr: 0x1A, name: config, access: rw}
+  - {addr: 0x1B, name: gyro_config, access: rw}       # FS_SEL 4:3 (250 / 500 / 1000 / 2000 dps)
+  - {addr: 0x1C, name: accel_config, access: rw}      # AFS_SEL 4:3 (2 / 4 / 8 / 16 g)
+  - {addr: 0x1D, name: accel_config_2, access: rw}    # ACCEL_FCHOICE_B 3, A_DLPF_CFG 2:0
+  - {addr: 0x37, name: int_pin_cfg, access: rw}       # BYPASS_EN 1
+  - {addr: 0x38, name: int_enable, access: rw}
+  - {addr: 0x3A, name: int_status, access: ro}
+  - {addr: 0x3B, name: accel_xout_h, size: 6, access: ro}   # X, Y, Z big-endian int16
+  - {addr: 0x41, name: temp_out_h, size: 2, access: ro}     # C = TEMP_OUT / 333.87 + 21
+  - {addr: 0x43, name: gyro_xout_h, size: 6, access: ro}
+  - {addr: 0x6A, name: user_ctrl, access: rw}
+  - {addr: 0x6B, name: pwr_mgmt_1, reset: 0x01, access: rw}  # H_RESET 7, SLEEP 6, CLKSEL 2:0
+  - {addr: 0x6C, name: pwr_mgmt_2, access: rw}
+  - {addr: 0x75, name: who_am_i, reset: 0x71, access: ro}
+inputs:
+  ax_mg: {unit: mg, range: [-16000, 16000]}
+  ay_mg: {unit: mg, range: [-16000, 16000]}
+  az_mg: {unit: mg, range: [-16000, 16000]}
+  gx_dps: {unit: dps, range: [-2000, 2000]}
+  gy_dps: {unit: dps, range: [-2000, 2000]}
+  gz_dps: {unit: dps, range: [-2000, 2000]}
+  temperature_c: {unit: C, range: [-40, 85]}
+behaviour: mpu6050.py:Mpu6500

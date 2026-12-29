@@ -8,6 +8,7 @@ instance. Unlisted addresses read 0 and ignore writes, like reserved registers o
 """
 import difflib
 import importlib.util
+import re
 from pathlib import Path
 
 import yaml
@@ -371,6 +372,8 @@ def describe(name: str, models_dir: Path = MODELS) -> str:
     out = [f"{spec['name']} on {' or '.join(spec['bus'])}. Under board: parts: (your own names, bus and pins)", *("  " + x for x in lines)]
     if spi:
         out.append("spi2 is the chip's SPI unit, on the pins that the firmware gives it. A firmware that drives the wires by hand (software SPI): bus: spi, with pins: {sck: .., mosi: .., miso: ..}.")
+    if ids := [r for r in spec.get("registers") or [] if re.search(r"who_am_i|model_id|^id$", r["name"]) and r.get("reset")]:
+        out.append("Its identity: " + ", ".join(f"0x{r['reset']:02X} at register 0x{r['addr']:02X}" for r in ids) + ". A firmware that expects another one means another part.")
     if spec.get("inputs"):
         out.append("Inputs, for `set`:")
         at = {**dev.DEFAULTS, **(dev.current_inputs() if hasattr(dev, "current_inputs") else {})}
