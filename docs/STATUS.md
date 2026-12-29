@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/01](steps/phase-36/01-numicro-first-app.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-36/02](steps/phase-36/02-numicro-buses.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-35-phase-end.md
 
 ## Phases
@@ -50,7 +50,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | pending | |
+| [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | HASH |
 | [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | pending | |
 | [36/03-numicro-signals](steps/phase-36/03-numicro-signals.md) | pending | |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
@@ -93,6 +93,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-36/01 — done (HASH)
+- What exists: verino 605ab65: src/backends/numicro.cpp (`Pin`, `Uart`, `Timer`, time, log), numicro_pins.h from tools/update_nuvoton_pins.py (`ROUTES`), families.json "nuvoton", chipdata/nuvoton/m031, chipdata/boards/numaker_m032se.yaml, tools/platformio/numicro; change note 0037.
+- Next step will use: `ROUTES` + `pin_route(table, unit, role, unit << 4 | role, pin)` for I2C, SPI and USCI; the `mcuxpresso.cpp` bus locks as pattern; i2c0/1, spi0 and USCI models of 34/06 and 34/07.
+- Run: `python3 -m simora run ../verino/examples/timer/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se`)
+- Decision: Simora keeps its copy of the platform (projects without Verino, the wheel); a test keeps both the same.
+- Open: 8.8 KB of flash for timer, button and gps: about 3 KB of it is the software floating point of the log formatter's `%f`, there even when no line uses it.
+
 ### phase-35/05 — done (af86c7b)
 - What exists: version 0.3.0, the phase report; `stale()` in checks/driver_evidence.py: evidence is refused when Verino's, the driver's or the app's source is newer than the firmware.
 - Found by the full run: verino 310b38b let the first `micros()` on the i.MX RT count 1 ms too many, an HC-SR04 read in `begin()` was "missing". Corrected in verino dd6766f, all 19 RT1064
@@ -109,10 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: a full run on Actions (`names` empty), docs/reports/TEMPLATE.md, CHANGELOG.md; the version becomes 0.3.0.
 - Open: `vr::sleep` on the i.MX RT (T-029).
 
-### phase-35/03 — done (cf3e90d)
-- What exists: `bus: i2c` with `pins: {sda, scl}`: `I2cWires` and `ModelServer.command()` in simora/bridge.py, `hand_bus()` in simora/numicro.py, QEMU patch 0035 (`i2cw_update`), PinParts.cs
-  `ArmI2c`, `I2cEdge`; tests/test_i2c_wires.py. spikes/i2c-hand: U8g2 and XantoI2C as they are, on seven boards.
-- Fixed on the way: Renode's F1 port dropped a BSRR or BRR write for a pin that is an input ("write 0, then output" left a 1).
-- Run: `bash scripts/scenarios.sh i2c-hand`
-- Next step will use: verino-drivers' evidence tool and the RT1064 scenarios.
-- Open: the workbench's page does not offer such a bus; clock stretching, a held bus and the clock's rate are not modelled (docs/limits.md).

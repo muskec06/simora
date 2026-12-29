@@ -15,6 +15,14 @@
 - Next step will use: QEMU's and Renode's pin edges as in 31/05b (patch 0033, PinParts.cs), ModelServer in simora/bridge.py.
 - Open: an endless loop is told on Cortex-M only; an SPI part that is missing cannot be told.
 
+### phase-35/03 — done (cf3e90d)
+- What exists: `bus: i2c` with `pins: {sda, scl}`: `I2cWires` and `ModelServer.command()` in simora/bridge.py, `hand_bus()` in simora/numicro.py, QEMU patch 0035 (`i2cw_update`), PinParts.cs
+  `ArmI2c`, `I2cEdge`; tests/test_i2c_wires.py. spikes/i2c-hand: U8g2 and XantoI2C as they are, on seven boards.
+- Fixed on the way: Renode's F1 port dropped a BSRR or BRR write for a pin that is an input ("write 0, then output" left a 1).
+- Run: `bash scripts/scenarios.sh i2c-hand`
+- Next step will use: verino-drivers' evidence tool and the RT1064 scenarios.
+- Open: the workbench's page does not offer such a bus; clock stretching, a held bus and the clock's rate are not modelled (docs/limits.md).
+
 ## Steps
 
 | Step | State | Commit |

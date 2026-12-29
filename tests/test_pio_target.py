@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """PlatformIO's target `simulate`: which files it runs, what it takes for right, and what `simora init` leaves for it."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -62,3 +63,27 @@ def test_a_platform_used_by_a_link_has_its_board_files(tmp_path, monkeypatch):
     folder = Path(init.__file__).parent / "pio/numicro"
     (tmp_path / "platforms/numicro.pio-link").write_text(json.dumps({"cwd": "/", "spec": {"uri": f"symlink://{folder}"}}))
     assert init._board_file(tmp_path, "numaker_m032se")["build"]["mcu"] == "m032se3ae"
+
+
+@pytest.mark.verino
+def test_verino_has_the_same_nuvoton_platform():
+    """T-055: Verino carries it under Apache-2.0. Only the first line, the licence and the description differ."""
+    ours = Path(init.__file__).parent / "pio/numicro"
+    theirs = Path(os.environ.get("VERINO_DIR") or Path(__file__).parents[2] / "verino") / "tools/platformio/numicro"
+
+    def files(folder):
+        return {str(f.relative_to(folder)): f for f in folder.rglob("*") if f.is_file() and "__pycache__" not in f.parts}
+
+    a, b = files(ours), files(theirs)
+    assert a.keys() == b.keys()
+    for name, f in a.items():
+        x, y = f.read_text(), b[name].read_text()
+        if name == "platform.json":
+            x, y = json.loads(x), json.loads(y)
+            assert y["license"] == "Apache-2.0"
+            for d in (x, y):
+                del d["license"], d["description"]
+        elif name.endswith(".py"):
+            assert "Apache-2.0" in y.split("\n", 1)[0]
+            x, y = x.split("\n", 1)[1], y.split("\n", 1)[1]
+        assert x == y, name

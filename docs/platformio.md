@@ -34,6 +34,7 @@ framework = stddriver
 
 - `stddriver` is Nuvoton's own StdDriver library and start-up code, fetched once from github.com/OpenNuvoton/m031bsp (Apache-2.0) by commit; `M031BSP=<folder>` names a copy of your own.
 - The linker script takes the memory of the board file; another chip of the series: a file of your own in `boards/` with its `mcu` and the two sizes.
+- Verino brings the same platform (`tools/platformio/numicro`, Apache-2.0); there a project has no `framework` line.
 - `simora app --project <folder>` shows the project on the page, on the board NuMaker-M032SE (M032SE only).
 - `pio run` leaves firmware.elf and firmware.bin. Upload and debugging from PlatformIO are not there: write the .bin with Nuvoton's NuLink tool.
 

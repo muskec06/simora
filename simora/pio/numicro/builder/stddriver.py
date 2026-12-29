@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """Nuvoton's StdDriver and start-up code. The package (github.com/OpenNuvoton/m031bsp, Apache-2.0) is fetched once by commit into PlatformIO's folder; nothing of it is
-in Simora. $M031BSP names a copy of your own."""
+here. $M031BSP names a copy of your own."""
 import os
 import re
 import shutil
