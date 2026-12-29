@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | 55e5d64 |
 | [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | 9e67b61 |
-| [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | HASH |
+| [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | 46b3cf7 |
 | [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | pending | |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
 | [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
@@ -94,7 +94,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-36/03a — done (HASH)
+### phase-36/03a — done (46b3cf7)
 - What exists: verino 4bb925d: `AnalogIn`, `AnalogStream` (timer, ADC, PDMA channel 0), `Pwm` (PWM0/1), `Counter`/`Encoder` (soft_counter.h) in src/backends/numicro.cpp; pairs on the M032SE for analog, stream, knob, spikes/pwm-hz.
 - Measured: 20 000 samples/s; two PWM pins of one counter move together with `set_hz`; flash analog 10.0, stream 9.3, knob 10.3 KB.
 - Next step will use: `device_id()` in numicro.cpp as pattern for the flash controller (ISP); the settings, watchdog and sleep parts of nrf52.cpp; third_party/freertos needs a port for the M0.
