@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-35/02](steps/phase-35/02-init-says-more.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-35/03](steps/phase-35/03-software-i2c.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-34-phase-end.md
 
 ## Phases
@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [35/01-imu-family](steps/phase-35/01-imu-family.md) | done | 40c9595 |
-| [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | pending | |
+| [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | done | 2e7b9fe |
 | [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | pending | |
 | [35/04-verino-imxrt](steps/phase-35/04-verino-imxrt.md) | pending | |
 | [35/05-gate](steps/phase-35/05-gate.md) | pending | |
@@ -92,6 +92,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-35/02 — done (2e7b9fe)
+- What exists: `engine.i2c_nobody()` on all three engines ({"i2c1": [0x76]}; QEMU: patch 0034, esp-emulator: every address of a named bus is claimed), `Renode.standstill()`,
+  init.py `stopped()` and `missing()`, runexpect.py `unanswered()` (the hint); an address probe alone no longer counts as "nothing was sent".
+- Fixed on the way: the MPU models gave 0 to a firmware that reads one axis without a burst from ACCEL_XOUT_H.
+- Run: `python3 checks/init_missing.py` (8 firmwares: QEMU, esp-emulator, STM32 I2C v1 and v2, NuMicro, nRF52840, RT1064, a CubeMX-style Error_Handler); on Actions `first=["missing"]`.
+- Next step will use: QEMU's and Renode's pin edges as in 31/05b (patch 0033, PinParts.cs), ModelServer in simora/bridge.py.
+- Open: an endless loop is told on Cortex-M only; an SPI part that is missing cannot be told.
+
 ### phase-35/01 — done (40c9595)
 - What exists: models mpu6500 (70h) and mpu9250 (71h), class `Mpu6500` in models/mpu6050.py; `simora models NAME` prints "Its identity: 0x71 at register 0x75".
 - spikes/imu: ESP-IDF's i2c_basic compiled from PlatformIO's copy, nothing of it here. verino-drivers `mpu6050` 0.2.0 takes all three chips and sees a short loss of power on the newer two:
@@ -106,10 +114,3 @@ States: pending · partial · done · skipped · deferred
 - verino-drivers' CI had been red since 2026-12-25 (pins of the sx1262 example), unseen: after a push there, look at its CI too. Corrected in 0072a82.
 - Next step will use: the MPU-6050 model and its scenarios (`python3 scripts/map.py`), docs/steps/phase-35/01-imu-family.md.
 - Run: `bash scripts/check.sh`
-
-### phase-34/07b — done (30441f0)
-- What exists: `SimoraNumicroUsci` as an I2C master (FUNMODE 4: PTRG, STA, STO, AA; flags, interrupts, time-out TOCNT, held bus); numicro.py `on_i2c(part)`: on a USCI a part with `address` is on I2C, one with `cs` on SPI.
-- spikes/nuvoton/bus.c with -DUSCI: both units as I2C, four twins, a held bus freed by hand; Nuvoton's USCI_I2C_EEPROM, _Master, _SingleByte_Master, _MultiBytes_Master: four pairs. Run: `bash scripts/scenarios.sh nuvoton`
-- Corrected: USCI_PROTCTL's reset value is SPI's only in SPI (0 as UART and I2C); before, a UART had waking by data on.
-- Next step will use: 34/08 closes the phase (0.2.0, CHANGELOG, report, phase 35's step files).
-- Open: I2C slave, monitor, waking by address; SPI slave and half duplex on the USCI.
