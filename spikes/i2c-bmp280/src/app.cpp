@@ -10,6 +10,8 @@ namespace {
 constexpr vr::I2cBus kI2c{0, 4, 5};
 #elif defined(ESP_PLATFORM)
 constexpr vr::I2cBus kI2c{0, 21, 22};
+#elif defined(VR_BACKEND_MCUX)
+constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1: SDA GPIO1_IO17, SCL GPIO1_IO16
 #elif defined(VR_BACKEND_NRF52)
 constexpr vr::I2cBus kI2c{0, 26, 27};   // TWIM0: SDA P0.26, SCL P0.27
 #elif defined(STM32G4xx)

@@ -113,7 +113,7 @@ def gaps(cover: dict, reasons: dict) -> list:
     """What the matrix lacks without a written reason, and reasons that are no longer needed."""
     out = []
     for name, have in cover.items():
-        lack = {f for f in ("xtensa", "riscv", "c6", "f4", "l4", "f7", "h7", "nrf") if f not in have}
+        lack = {f for f in ("xtensa", "riscv", "c6", "f4", "l4", "f7", "h7", "nrf", "rt") if f not in have}
         if len(have & set(MORE_STM32)) < 2:
             lack.add("more-stm32")
         given = set(reasons.get(name) or {})

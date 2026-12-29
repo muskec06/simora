@@ -1,0 +1,16 @@
+# VL53L0X at 0x29 on lpi2c1 (behavioural model: tests the driver flow and the range path). Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-i2c-vl53l0x
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: tof, model: vl53l0x, bus: lpi2c1, address: 0x29, set: {distance_mm: 412}}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TOF 412', within: 4s}
+  - at: 5s
+    set: {tof: {distance_mm: 1234}}
+  - expect: {uart: 'TOF 1234', within: 2s}
+  - expect: {uart: 'TOF 1234', within: 1s, new: false}

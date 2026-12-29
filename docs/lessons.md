@@ -779,6 +779,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `__HAL_PWR_VOLTAGESCALING_CONFIG` also writes SYSCFG_PWRCR: lost while SYSCFG has no clock (the clock gate showed it).
 - Two connections of one GPIO pin in a description: the second replaces the first, so WKUP1 goes into the line that is there (`pwr@0`).
 
+## A SysTick time base with interrupts off (2026-12-29, phase-35/04)
+- ICSR's pending bit counts one missed tick, no more. Code that keeps interrupts off longer (a DHT frame: 5 ms) sees `micros()` fall back by 1 ms at the second wrap, and a timeout in unsigned
+  arithmetic fires at once. Verino counts the wraps between two looks at SysTick->VAL (stm32_common.cpp; mcuxpresso.cpp since 310b38b); a free-running timer (nRF52840) has no such trap.
+
 ## FreeRTOS on Renode (2026-12-24, 14/01 and 14/02)
 - The kernel writes 0xFF to the first interrupt priority and counts the bits that stay: a platform without `priorityMask` stops it (nrf52840.repl).
 - `vPortSetupTimerInterrupt` is weak: an empty one keeps the backend's tick, so `micros()` does not jump when the scheduler starts.

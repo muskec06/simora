@@ -1,0 +1,15 @@
+# ST7789 240 x 240 on lpspi1, CS GPIO1_IO04, D/C GPIO1_IO05. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-spi-tft
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: tft, model: st7789, bus: lpspi1, cs: GPIO1_IO04, dc: GPIO1_IO05}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 3200, max: 3200}}, within: 0.5s}
