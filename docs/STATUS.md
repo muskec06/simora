@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [35/01-imu-family](steps/phase-35/01-imu-family.md) | done | 40c9595 |
 | [35/02-init-says-more](steps/phase-35/02-init-says-more.md) | done | 2e7b9fe |
 | [35/03-software-i2c](steps/phase-35/03-software-i2c.md) | done | cf3e90d |
-| [35/04-verino-imxrt](steps/phase-35/04-verino-imxrt.md) | done | HASH |
+| [35/04-verino-imxrt](steps/phase-35/04-verino-imxrt.md) | done | f578e05 |
 | [35/05-gate](steps/phase-35/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -92,7 +92,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-35/04 — done (HASH)
+### phase-35/04 — done (f578e05)
 - What exists: `scenario-mimxrt1064.yaml` with its twin in 15 spikes (i2c-bmp280 ... cellular), `mimxrt1064_evk` in the run.json of i2c-mux, shift165, keypad and tm1637; 46 of the 47 drivers
   have evidence on the RT1064, `gaps()` in checks/driver_evidence.py now asks for it (ws2812: a reason).
 - Found: Verino's `micros()` on the i.MX RT fell back when interrupts were off for more than 1 ms, so a DHT never answered. Corrected in verino 310b38b, as on STM32.
