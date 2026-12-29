@@ -3,6 +3,18 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.3.0 — 2026-12-29
+
+What the newcomers missed (phase 35).
+
+- Models MPU-6500 (identity 70h) and MPU-9250 (71h, without its magnetometer); `simora models NAME` prints a part's identity register.
+- `simora init` and the hints of a failed run say more: which I2C address the firmware asked for without an answer, and, on Cortex-M, in which endless loop it stands.
+- I2C on two pins that the firmware drives by hand ("software I2C"): `bus: i2c` with `pins: {sda: .., scl: ..}`, on QEMU and Renode. Not on the ESP32-C5 and C6.
+- Corrected: an STM32F1 pin keeps what is written while it is an input; an MPU-6050 whose axes are read one by one gave 0.
+- The PlatformIO platforms of what Simora writes have a version.
+- The QEMU archives are new (two patches): run `simora setup` again.
+- Not compared with real hardware.
+
 ## 0.2.0 — 2026-12-29
 
 Nuvoton's M031 and M032 in depth (phase 34).
