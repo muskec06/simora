@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/06](steps/phase-34/06-m031-pdma.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-34/07a](steps/phase-34/07-m031-usci.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-34-interim.md
 
 ## Phases
@@ -54,8 +54,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | done | e9be021 |
 | [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | done | 5669e89 |
 | [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | done | 0e072b8 |
-| [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | active | |
-| [34/07-m031-usci](steps/phase-34/07-m031-usci.md) | pending | |
+| [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | done | af6b45d |
+| [34/07a-m031-usci](steps/phase-34/07-m031-usci.md) UART and SPI master | active | |
+| [34/07b-m031-usci-i2c](steps/phase-34/07-m031-usci.md) I2C master, only when asked for | pending | |
 | [34/08-gate](steps/phase-34/08-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -94,6 +95,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/06 — done (af6b45d)
+- What exists: `SimoraNumicroPdma` (basic, lists, single, burst, priority, time-out, abort, alignment); requests of UART, SPI, QSPI, ADC (ADPDMA), PWM capture (PDMACAP), timers; notes that name the unit without a channel, a channel without its unit's enable bit, a burst channel on a unit.
+- spikes/nuvoton/dma.c: telegrams by time-out and four ADC channels in a ring, five twins; nine samples of the package. Run: `bash scripts/scenarios.sh nuvoton`
+- Corrected: FMC checksum is zlib's CRC-32 (inverted at the end); the auto-baud question is settled by figure 6.13-3 (docs/limits.md).
+- Next step will use: `sys.Requests[10..13]` for USCI0/1; `sys.Add(bit, reset)`, `sys.Clocked`, `SimoraNumicroUart` and `SimoraNumicroSpi` as patterns.
+- Open: PDMA with I2C (I2C_CTL1).
+
 ### phase-34/05 — done (0e072b8)
 - What exists: `SimoraNumicroTimer` counts events (TMx), captures and resets at edges (TMx_EXT, LIRC), inter-timer trigger; `SimoraNumicroPwm` captures (CAPINEN, CAPCTL with reload, CAPIF, overrun).
 - Waves.cs and `drive: {PB5: {hz, duty, pulses}}` on every Renode board (tried on M031, STM32F411, nRF52840: spikes/wave); board `pin_wires: [[PB5, PB4]]` (M031/M032).
@@ -108,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - spikes/nuvoton/modbus.c, multidrop.c: three pairs; Nuvoton's UART_RS485, UART_AutoBaudRate, UART_AutoFlow, UART_SingleWire: four pairs. Run: `bash scripts/scenarios.sh nuvoton`
 - Next step will use: `sys.PinChanged` (now also for a pin's first level), `sys.Level(port, pin)`, `sys.Sync()` (the machine's time inside a block), TIMER and PWM units in Numicro.cs.
 - Open: LIN, IrDA, UART with PDMA (34/06); `de` on the STM32 and ESP32 boards.
-
-### phase-34/03 — done (e9be021)
-- What exists: `SimoraNumicroSys` power-down (`Down`, `Waiting`, `Wake()`, `Holds(unit, flag)`, `PinChanged`, PWRWU_INT); wake flags of timers, watchdog, UART (nCTS, data with DWKCOMP, threshold, pause), GPIO
-  with LIRC de-bounce; `power_time` and `battery` for m031/m032 (currents.yaml); runexpect.py `SETUP_NOTES`, `setup_note()`.
-- A failure says why a chip does not sleep or wake: clock that stops, WKEN, a flag not cleared, PDEN or SLEEPDEEP missing, a byte lost.
-- spikes/nuvoton/sleep.c: five pairs; Nuvoton's GPIO_PowerDown and UART_Wakeup (nCTS): two pairs. Run: `bash scripts/scenarios.sh nuvoton`
-- Next step will use: `SimoraNumicroUart` (`Waker`, `Hear()`), RS-485 address wake is still to come there; UART on LIRC (CLKSEL 5) works.
-- Open: waking by I2C address, brown-out, RTC, ACMP (docs/limits.md).
