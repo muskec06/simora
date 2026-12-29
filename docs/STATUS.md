@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/05](steps/phase-34/05-m031-capture.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-34/06](steps/phase-34/06-m031-pdma.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-34-interim.md
 
 ## Phases
@@ -53,8 +53,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | 6911024 |
 | [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | done | e9be021 |
 | [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | done | 5669e89 |
-| [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | active | |
-| [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | pending | |
+| [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | done | 0e072b8 |
+| [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | active | |
 | [34/07-m031-usci](steps/phase-34/07-m031-usci.md) | pending | |
 | [34/08-gate](steps/phase-34/08-gate.md) | pending | |
 
@@ -94,6 +94,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/05 — done (0e072b8)
+- What exists: `SimoraNumicroTimer` counts events (TMx), captures and resets at edges (TMx_EXT, LIRC), inter-timer trigger; `SimoraNumicroPwm` captures (CAPINEN, CAPCTL with reload, CAPIF, overrun).
+- Waves.cs and `drive: {PB5: {hz, duty, pulses}}` on every Renode board (tried on M031, STM32F411, nRF52840: spikes/wave); board `pin_wires: [[PB5, PB4]]` (M031/M032).
+- spikes/nuvoton/measure.c on the M031FB0AE: flow, pulse, fan, lirc; Nuvoton's TIMER_CaptureCounter, _EventCounter, _InterTimerTriggerMode, PWM_Capture, BPWM_Capture: nine pairs. Run: `bash scripts/scenarios.sh nuvoton wave`
+- Auto-baud looked into (34/04): manual, sample and web do not say whether the chip takes 2 off the count; from 500 kbaud on a failure says so (docs/limits.md).
+- Next step will use: PDMA requests of the timers (CTL bit 8), of PWM capture (0x23C), UART (INTEN 14, 15), SPI, ADC in Numicro.cs; these places say "not modelled" today.
+- Open: de-bounce of the timer pins, ACMP capture, brake.
+
 ### phase-34/04 — done (5669e89)
 - What exists: `SimoraNumicroUart`: RS-485 (AUD with DLY, NMM, AAD, address wake), flow control, auto-baud, one wire with bit error, parity and framing by sampling (`Put`, `Join`, `Transceiver`).
 - Scenario: `send: {line: {uart, bytes, baud, ninth}}`, board `uart_wires: [[1, 2]]`, `services.modbus.de: PA0` (check.py: M031/M032 only). A failure says "DE went low before the last byte was out".
@@ -108,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - spikes/nuvoton/sleep.c: five pairs; Nuvoton's GPIO_PowerDown and UART_Wakeup (nCTS): two pairs. Run: `bash scripts/scenarios.sh nuvoton`
 - Next step will use: `SimoraNumicroUart` (`Waker`, `Hear()`), RS-485 address wake is still to come there; UART on LIRC (CLKSEL 5) works.
 - Open: waking by I2C address, brown-out, RTC, ACMP (docs/limits.md).
-
-### phase-34/02 — done (6911024)
-- What exists: Numicro.cs `SimoraNumicroFmc` (read, erase, program, multi-word, checksum, all-one, DFBA; 20 ms a page and 60 us a word with the CPU still), `SimoraNumicroCrc`, `SimoraNumicroHdiv`,
-  `sys.AhbClocked(unit, bit)`, `AhbReset`; numicro.py `part()` has page, ldrom, sprom, pdid; flash wear by 20,000 cycles.
-- A failure says "APUEN is not set, so the flash refused (ISPFF)" or "programmed over a word that was not erased (0x3C08)", also when it was before a power cut (runner.py `cut_notes`).
-- spikes/nuvoton/store.c on the 2 KB part: four pairs; Nuvoton's FMC_RW, FMC_CRC32, FMC_MultiWordProgram, CRC_CCITT, HDIV: five pairs. `simora stress` found the stack running into newlib's stdout buffer.
-- Next step will use: `SimoraNumicroSys` (CLK_PWRCTL is still "not modelled"), the CPU stall of `SimoraNumicroFmc.Busy`. Run: `bash scripts/scenarios.sh nuvoton`
-- Open: start from LDROM, vector remap, bank model, SPROM security (docs/limits.md).
