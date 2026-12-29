@@ -1,0 +1,12 @@
+# Negative twin: expects eleven samples in 1.05 s at 10 Hz; must fail at step 3.
+board:
+  name: numaker-m032se-stream-start
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 3s
+steps:
+  - analog: {PB7: 1.65}
+  - expect: {uart: 'before: 0$', within: 1s}
+  - expect: {uart: 'after: 11$', within: 1.5s}

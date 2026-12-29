@@ -1,0 +1,12 @@
+# Verino vr::AnalogStream on a NuMaker-M032SE (Renode): 10 Hz for 1.05 s gives ten samples, and none before the first. Build first: pio run -e numaker_m032se
+board:
+  name: numaker-m032se-stream-start
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 3s
+steps:
+  - analog: {PB7: 1.65}
+  - expect: {uart: 'before: 0$', within: 1s}
+  - expect: {uart: 'after: 10$', within: 1.5s}
