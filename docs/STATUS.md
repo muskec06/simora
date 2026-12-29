@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-34/04](steps/phase-34/04-m031-uart-modes.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-32-phase-end.md
+**Next step:** [phase-34/05](steps/phase-34/05-m031-capture.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-29-phase-34-interim.md
 
 ## Phases
 
@@ -52,8 +52,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [34/01-m031-parts](steps/phase-34/01-m031-parts.md) | done | d2c8ffd |
 | [34/02-m031-flash](steps/phase-34/02-m031-flash.md) | done | 6911024 |
 | [34/03-m031-sleep](steps/phase-34/03-m031-sleep.md) | done | e9be021 |
-| [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | active | |
-| [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | pending | |
+| [34/04-m031-uart-modes](steps/phase-34/04-m031-uart-modes.md) | done | 5669e89 |
+| [34/05-m031-capture](steps/phase-34/05-m031-capture.md) | active | |
 | [34/06-m031-pdma](steps/phase-34/06-m031-pdma.md) | pending | |
 | [34/07-m031-usci](steps/phase-34/07-m031-usci.md) | pending | |
 | [34/08-gate](steps/phase-34/08-gate.md) | pending | |
@@ -94,6 +94,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-34/04 — done (5669e89)
+- What exists: `SimoraNumicroUart`: RS-485 (AUD with DLY, NMM, AAD, address wake), flow control, auto-baud, one wire with bit error, parity and framing by sampling (`Put`, `Join`, `Transceiver`).
+- Scenario: `send: {line: {uart, bytes, baud, ninth}}`, board `uart_wires: [[1, 2]]`, `services.modbus.de: PA0` (check.py: M031/M032 only). A failure says "DE went low before the last byte was out".
+- spikes/nuvoton/modbus.c, multidrop.c: three pairs; Nuvoton's UART_RS485, UART_AutoBaudRate, UART_AutoFlow, UART_SingleWire: four pairs. Run: `bash scripts/scenarios.sh nuvoton`
+- Next step will use: `sys.PinChanged` (now also for a pin's first level), `sys.Level(port, pin)`, `sys.Sync()` (the machine's time inside a block), TIMER and PWM units in Numicro.cs.
+- Open: LIN, IrDA, UART with PDMA (34/06); `de` on the STM32 and ESP32 boards.
+
 ### phase-34/03 — done (e9be021)
 - What exists: `SimoraNumicroSys` power-down (`Down`, `Waiting`, `Wake()`, `Holds(unit, flag)`, `PinChanged`, PWRWU_INT); wake flags of timers, watchdog, UART (nCTS, data with DWKCOMP, threshold, pause), GPIO
   with LIRC de-bounce; `power_time` and `battery` for m031/m032 (currents.yaml); runexpect.py `SETUP_NOTES`, `setup_note()`.
@@ -109,9 +116,3 @@ States: pending · partial · done · skipped · deferred
 - spikes/nuvoton/store.c on the 2 KB part: four pairs; Nuvoton's FMC_RW, FMC_CRC32, FMC_MultiWordProgram, CRC_CCITT, HDIV: five pairs. `simora stress` found the stack running into newlib's stdout buffer.
 - Next step will use: `SimoraNumicroSys` (CLK_PWRCTL is still "not modelled"), the CPU stall of `SimoraNumicroFmc.Busy`. Run: `bash scripts/scenarios.sh nuvoton`
 - Open: start from LDROM, vector remap, bank model, SPROM security (docs/limits.md).
-
-### phase-34/01 — done (d2c8ffd)
-- What exists: chipdata/numicro/parts.json (38 parts, units and pins), simora/numicro.py (`part`, `parts`, `lacks`, `--import-parts`), Numicro.cs `SimoraNumicroMissing(part)`:
-  what is written is lost, the failure says "bpwm0: the M032SE3AE has no such unit"; check.py `_numicro` asks for pins and buses.
-- PlatformIO boards generic_m031sd2ae, -fc1ae, -eb0ae, -fb0ae: the four that a Turkish distributor has most of (by a search engine's copies of its pages, undated).
-- Run: `bash scripts/scenarios.sh nuvoton`. Our own QSPI and BPWM scenarios had been green on a chip without these units.
