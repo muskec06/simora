@@ -1,5 +1,11 @@
 # Phase 34 — Nuvoton M031 in depth
 
+### phase-34/07a — done (041b052)
+- What exists: Numicro.cs `SimoraNumicroUsci`: FUNMODE chooses UART (4 to 16 bits, parity, flow, RS-485 direction, auto-baud, waking, breaks) or SPI master (4 to 16 bits, own select); PDMA requests 10 to 13; `SimoraNumicroFrame` and `ISimoraNumicroLine` join it with the UARTs.
+- Scenario: `usci0`, `usci1` as `board.uart`, as an SPI part's bus, in `uart_wires`, `send: {line}` and as a service's `uart` (GPS tried; no `de`).
+- spikes/nuvoton/usci.c with seven twins; nine pairs with Nuvoton's samples. Run: `bash scripts/scenarios.sh nuvoton`
+- Open: SPI slave and half duplex on the USCI; what nRTS does without its automatic bits is not in the manual (docs/limits.md).
+
 ### phase-34/06 — done (af6b45d)
 - What exists: `SimoraNumicroPdma` (basic, lists, single, burst, priority, time-out, abort, alignment); requests of UART, SPI, QSPI, ADC (ADPDMA), PWM capture (PDMACAP), timers; notes that name the unit without a channel, a channel without its unit's enable bit, a burst channel on a unit.
 - spikes/nuvoton/dma.c: telegrams by time-out and four ADC channels in a ring, five twins; nine samples of the package. Run: `bash scripts/scenarios.sh nuvoton`
