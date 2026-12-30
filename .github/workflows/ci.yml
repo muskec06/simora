@@ -218,6 +218,8 @@ jobs:
             grep -E '^(ok|FAIL|init:)' /tmp/first.log | cut -c1-160
           elif [ "$RUN" = "own page" ]; then
             grep -E '^(ok|FAIL|own page:)|^     ' /tmp/first.log | cut -c1-300
+          elif [ "$RUN" = missing ]; then   # examples of Espressif, ST and Nuvoton: their output may be read
+            grep -E '^(ok|FAIL) ' /tmp/first.log | cut -c1-2500
           elif [ "$RUN" = saved ]; then
             grep -E '^(ok|FAIL|projects:)' /tmp/first.log | cut -c1-80
           elif [ "$RUN" = pins ]; then

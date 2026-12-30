@@ -36,6 +36,12 @@ def hint(sim: Path, name: str, text: str, part: str) -> str:
     return subprocess.run([sys.executable, "-m", "simora", "run", str(sim / f"{name}.yaml"), "--out", str(sim / name)], capture_output=True, text=True, cwd=ROOT).stdout
 
 
+def log(out: Path) -> str:
+    """The engine's own log of a run, on one line."""
+    f = out / "qemu.log"
+    return " / ".join(f.read_text(errors="replace")[:600].splitlines()) if f.exists() else "none"
+
+
 def one(case: str) -> tuple:
     folder, board, bus, address, model, also = CASES[case]
     with tempfile.TemporaryDirectory(prefix="simora-missing-") as t:
@@ -56,12 +62,12 @@ def one(case: str) -> tuple:
         part = line[1] if not model else re.sub(r"model: \w+", f"model: {model}", line[1])
         without, given = hint(Path(t) / "sim", "without", text, ""), hint(Path(t) / "sim", "given", text, part)
         unanswered = re.compile(rf"nobody answers on {named[0][1]} at [^,]*0x{named[0][0]}")
-        wrong = [why for why, bad in (("the hint without the part does not name it", not unanswered.search(without)),   # these words reach a CI log, the output does not
+        wrong = [why for why, bad in (("the hint without the part does not name it", not unanswered.search(without)),
                                       ("the run with the part gave no hint", "a line that never comes" not in given),
                                       ("still unanswered with the part", unanswered.search(given)),
                                       ("nothing was sent to the part", "nothing was sent" in given)) if bad]
         said = ", ".join(f"0x{a} on {b}" for a, b in named)
-        return case, not wrong, said + (f" - {'; '.join(wrong)}\n{without[-500:]}\n{given[-700:]}" if wrong else "")
+        return case, not wrong, said + (f" - {'; '.join(wrong)} | {part} | {' / '.join(given[-900:].splitlines())} | engine: {log(Path(t) / 'sim' / 'given')}" if wrong else "")
 
 
 if __name__ == "__main__":
