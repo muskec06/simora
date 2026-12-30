@@ -14,6 +14,8 @@ constexpr Pins kPins{{2, 6, 7, 2}, 10, 3, 1, 0};
 constexpr Pins kPins{{2, 12, 11, 13}, 10, 4, 5, 6};
 #elif defined(ESP_PLATFORM)
 constexpr Pins kPins{{3, 18, 23, 19}, 5, 25, 26, 27};
+#elif defined(VR_BACKEND_NUMICRO)
+constexpr Pins kPins{{0, 2, 0, 1}, 3, 4, 5, 6};   // SPI0: SCK PA2, MOSI PA0, MISO PA1; PA3, PA4, PA5, PA6
 #elif defined(VR_BACKEND_MCUX)   // LPSPI1 on GPIO_SD_B0; GPIO1_IO04 to GPIO1_IO07
 constexpr Pins kPins{{1, 2 * 32 + 12, 2 * 32 + 14, 2 * 32 + 15}, 4, 5, 6, 7};
 #elif defined(VR_BACKEND_NRF52)   // P1.15, P1.13, P1.14; P1.12, P1.11, P1.10, P1.08

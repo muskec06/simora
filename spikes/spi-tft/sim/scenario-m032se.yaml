@@ -1,0 +1,15 @@
+# ST7789 240 x 240 on spi0, CS PA3, D/C PA4. Build first: pio run -e numaker_m032se
+board:
+  name: numaker-m032se-spi-tft
+  engine: renode
+  platform: numicro:M032SE3AE
+  uart: uart0
+  parts:
+    - {name: tft, model: st7789, bus: spi0, cs: PA3, dc: PA4}
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'TFT 0', within: 4s}
+  - expect: {display: {device: tft, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 0.5s}
+  - expect: {uart: 'TFT 2', within: 3s}
+  - expect: {display: {device: tft, lit: {min: 3200, max: 3200}}, within: 0.5s}

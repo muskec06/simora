@@ -53,6 +53,8 @@ constexpr Pins kPins{{0, 22, 23}, {2, 6, 7, 2}, 3, {10, 11, 18, 19, 20, 21, 0, 1
 constexpr Pins kPins{{0, 8, 9}, {2, 12, 11, 13}, 4, {10, 14, 15, 16, 17, 18, 5, 6, 7}};
 #elif defined(ESP_PLATFORM)
 constexpr Pins kPins{{0, 21, 22}, {3, 18, 23, 19}, 4, {5, 25, 26, 27, 32, 33, 13, 14, 16}};
+#elif defined(VR_BACKEND_NUMICRO)   // I2C0 PC0, PC1; SPI0 PA2, PA0, PA1; PB2; PA3 to PA7, PB3 to PB6
+constexpr Pins kPins{{0, 32, 33}, {0, 2, 0, 1}, 18, {3, 4, 5, 6, 7, 19, 20, 21, 22}};
 #else   // BlackPill: PB7, PB6; PA5, PA7, PA6; PA0; PA4, PB0, PB1, PB10, PB12, PB13, PB14, PB15, PA8
 constexpr Pins kPins{{1, 16 + 7, 16 + 6}, {1, 5, 7, 6}, 0, {4, 16 + 0, 16 + 1, 16 + 10, 16 + 12, 16 + 13, 16 + 14, 16 + 15, 8}};
 #endif

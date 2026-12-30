@@ -13,6 +13,8 @@ struct Pins { vr::I2cBus i2c; vr::SpiBus spi; vr::PinId rtd, adc, flash; };
 constexpr Pins kPins{{0, 4, 5}, {2, 6, 7, 2}, 10, 3, 1};
 #elif defined(ESP_PLATFORM)
 constexpr Pins kPins{{0, 21, 22}, {3, 18, 23, 19}, 5, 25, 26};
+#elif defined(VR_BACKEND_NUMICRO)
+constexpr Pins kPins{{0, 32, 33}, {0, 2, 0, 1}, 3, 4, 5};   // I2C0: SDA PC0, SCL PC1; SPI0: SCK PA2, MOSI PA0, MISO PA1; PA3, PA4, PA5
 #elif defined(VR_BACKEND_MCUX)   // LPI2C1; LPSPI1 on GPIO_SD_B0; GPIO1_IO04, GPIO1_IO05, GPIO1_IO06
 constexpr Pins kPins{{1, 17, 16}, {1, 2 * 32 + 12, 2 * 32 + 14, 2 * 32 + 15}, 4, 5, 6};
 #elif defined(VR_BACKEND_NRF52)   // P0.26, P0.27; P1.15, P1.13, P1.14; P1.12, P1.11, P1.10
