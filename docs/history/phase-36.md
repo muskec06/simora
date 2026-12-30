@@ -7,4 +7,12 @@
 - Decision: Simora keeps its copy of the platform (projects without Verino, the wheel); a test keeps both the same.
 - Open: 8.8 KB of flash for timer, button and gps: about 3 KB of it is the software floating point of the log formatter's `%f`, there even when no line uses it.
 
+### phase-36/02 — done (9e67b61)
+- What exists: verino 3a93eb1: `I2c` (I2C0/1), `Spi` (SPI0), `detail::device_id` and vr::net on a W5500 in src/backends/numicro.cpp; pairs on the M032SE for weather, buses, net_http, spikes/faults (unplugged, noisy, stuck) and spikes/spi-mode (four modes, too fast).
+- Measured (report.json): I2C 400 kHz as asked, SPI 8 MHz as asked, 9.6 MHz where the W5500 asks for 10; flash weather 14.1, buses 10.0, net_http 15.9 KB.
+- Next step will use: `ROUTES` in verino tools/update_nuvoton_pins.py for PWM, ADC and timer pins; `timer_of()`, `Timer` takes TIMER0..3 in order.
+- Run: `python3 -m simora run spikes/faults/sim/scenario-m032se-stuck.yaml` (after `pio run -e numaker_m032se` there)
+- Decision: the USCI units and QSPI0 stay unused: nothing needs them yet.
+- Open: with equal halves SCL is low for 1.25 us at 400 kHz, the data sheet asks for 1.3; the manual is silent, a board has to show it.
+
 ## Steps

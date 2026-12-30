@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/04](steps/phase-36/04-numicro-workbench.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-36/05](steps/phase-36/05-numicro-drivers.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-36-interim.md
 
 ## Phases
@@ -55,7 +55,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | 9e67b61 |
 | [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | 46b3cf7 |
 | [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | done | 2f875d0 |
-| [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
+| [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | done | 7db45a2 |
 | [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
 | [36/06-gate](steps/phase-36/06-gate.md) | pending | |
 
@@ -95,6 +95,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-36/04 — done (7db45a2)
+- What exists: verino 3fc9032: `tools/pins_numicro.py` (`solve`); simora: `numaker_m032se` in `BOARDS` and `BOARD_PINS`, web/templates/numaker_m032se.cpp, `WatchNumicro` in PinParts.cs; `OWN_BOARDS` is gone.
+- Measured: 11 examples with twins, the W5500 dashboard in the page only, 13 features (CAN and BLE refused in words), 26 tasks, 68 pin checks; rows in docs/features.md, parts.md, pins.md.
+- Next step will use: gpio-dht, gpio-ds18b20, gpio-scale and gpio-sonar already have their pairs on the M032SE (`[env:numaker_m032se]` in each platformio.ini as pattern).
+- Run: `python3 checks/task_matrix.py --boards numaker_m032se --tasks responsive-probe`
+- Decision: a project's zip says that the board is programmed with Nuvoton's own tool: the PlatformIO platform has no upload.
+- Open: a 1-Wire part did not see an open-drain pin of the M032 (fixed, docs/lessons.md); `platforms` of those four drivers is for 36/05.
+
 ### phase-36/03b — done (2f875d0)
 - What exists: verino 2320b18: `vr::Settings` (`numicro_flash()`, a wait loop in RAM), `vr::watchdog`, `vr::sleep` (`idle()`, `lirc_hz()`), FreeRTOS (M0 port) in src/backends/numicro.cpp; pairs on the M032SE for settings, watchdog, sleep, rtos, spikes/power-cut, settings-stress and the new time-kept.
 - Measured: after 96 erased pages and seven sleeps `millis()` is off by less than 1 ms, also with the 38.4 kHz oscillator 12 % too fast; flash settings 11.5, watchdog 8.8, sleep 10.7, rtos 17.1 KB (9.4 of 16 KB RAM).
@@ -110,11 +118,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 -m simora run ../verino/examples/analog/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se` there)
 - Decision: 36/03 split into 03a and 03b; BPWM stays unused; counters by interrupt, because the timers count on their own pins only.
 - Open: millivolts assume an AVDD of 3.3 V (the band-gap channel is not modelled).
-
-### phase-36/02 — done (9e67b61)
-- What exists: verino 3a93eb1: `I2c` (I2C0/1), `Spi` (SPI0), `detail::device_id` and vr::net on a W5500 in src/backends/numicro.cpp; pairs on the M032SE for weather, buses, net_http, spikes/faults (unplugged, noisy, stuck) and spikes/spi-mode (four modes, too fast).
-- Measured (report.json): I2C 400 kHz as asked, SPI 8 MHz as asked, 9.6 MHz where the W5500 asks for 10; flash weather 14.1, buses 10.0, net_http 15.9 KB.
-- Next step will use: `ROUTES` in verino tools/update_nuvoton_pins.py for PWM, ADC and timer pins; `timer_of()`, `Timer` takes TIMER0..3 in order.
-- Run: `python3 -m simora run spikes/faults/sim/scenario-m032se-stuck.yaml` (after `pio run -e numaker_m032se` there)
-- Decision: the USCI units and QSPI0 stay unused: nothing needs them yet.
-- Open: with equal halves SCL is low for 1.25 us at 400 kHz, the data sheet asks for 1.3; the manual is silent, a board has to show it.
