@@ -3,6 +3,15 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.5.0 — 2026-12-30
+
+Drivers say what they need (phase 37; most of it is in Verino and verino-drivers).
+
+- Verino: a driver's manifest names the parts of the Core and the pins it uses; with `devices:` in verino.yaml the pin solver needs no pin list. button, sleep and settings are one source for every chip.
+- A test holds the wires that the workbench draws for a part against the pins that its driver takes.
+- `scripts/scenarios.sh` says how long it built and how long it ran, per engine.
+- Not compared with real hardware.
+
 ## 0.4.0 — 2026-12-30
 
 Verino on Nuvoton's M031 and M032 (phase 36).
