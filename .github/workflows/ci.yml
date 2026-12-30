@@ -98,6 +98,7 @@ jobs:
           bash scripts/scenarios.sh $NAMES > /tmp/summary.log 2>&1; rc=$?
           grep -E '^(ok|FAIL|skip|error|note|time) ' /tmp/simora-scenarios.log | tee /tmp/results.log
           grep -E '^(scenarios|time):' /tmp/summary.log
+          grep '^diag' /tmp/simora-verino-check/one-folder/diag
           exit $rc
       - uses: actions/upload-artifact@v4
         if: always()

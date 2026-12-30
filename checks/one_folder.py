@@ -7,9 +7,11 @@ as it does from Verino's own examples. The cache goes by the content of the sour
 """
 import configparser
 import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 LIMIT = 6_000_000_000   # bytes of cache; one chip and configuration takes about 180 MB
@@ -72,7 +74,20 @@ def main(ex: Path, env: str, home: Path, verino: Path) -> int:
     slot, cache = place(ex, home, verino), home / "cache"
     trim(cache)
     shutil.rmtree(ex / ".pio" / "build" / env, ignore_errors=True)   # a build that fails must not leave an older image
-    rc = subprocess.run(["pio", "run", "-s", "-e", env], cwd=slot, env={**os.environ, "PLATFORMIO_BUILD_CACHE_DIR": str(cache)}).returncode
+    done = subprocess.run(["pio", "run", "-v", "-e", env], cwd=slot, env={**os.environ, "PLATFORMIO_BUILD_CACHE_DIR": str(cache)}, stdout=subprocess.PIPE, text=True)
+    rc, log = done.returncode, done.stdout or ""
+    import hashlib
+    h = lambda s: hashlib.md5(s if isinstance(s, bytes) else s.encode()).hexdigest()[:6]
+    cmd = next((x for x in log.splitlines() if re.match(r"\S+gcc .*freertos/\S*tasks\.c\.o", x)), "")
+    sd = slot / f"sdkconfig.{env}"
+    hdr = next(iter((slot / ".pio/build" / env).rglob("sdkconfig.h")), None)
+    pk = Path.home() / ".platformio/packages"
+    with open(home / "diag", "a") as f:
+        print("diag", time.strftime("%H:%M:%S"), ex.name, env, "kept", log.count("Retrieved "), "gcc", len(re.findall(r"^\S+(?:gcc|g\+\+) ", log, re.M)), "cmd", h(cmd), len(cmd),
+              "sdk", h(sd.read_bytes()) if sd.exists() else "-", "hdr", h(hdr.read_bytes()) if hdr else "-", "tools", " ".join(sorted(p.name for p in pk.iterdir() if "tool" in p.name)), "defs", h(" ".join(sorted(re.findall(r"-D\S+", cmd)))), file=f)
+    if rc and "spikes" in ex.parts:
+        with open(home / "diag", "a") as f:
+            print(*("diag! " + x[:300] for x in log.splitlines()[-25:]), sep="\n", file=f)
     if rc == 0:
         take_back(slot, ex, env)
     return rc
