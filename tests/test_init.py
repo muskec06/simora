@@ -164,6 +164,17 @@ def test_an_address_that_nobody_answered_becomes_a_line_for_the_scenario(tmp_pat
     assert init.missing({}, f) == ([], "")
 
 
+def test_a_unit_that_asked_is_no_software_bus(tmp_path):
+    """ESP-IDF's i2c_basic without its sensor restarts about every 0.13 s; the look at its pins can miss the unit that is set up for a moment."""
+    elf = tmp_path / "app.elf"
+    elf.write_bytes(b"MPU9250")
+    seen = {"pins": {"GPIO4": "input, pull-up", "GPIO5": "input, pull-up"}, "buses": {}}
+    _, text = init.wired(seen, {}, {"i2c0": [0x68]}, elf)
+    assert text.count("parts:") == 1 and "model: mpu9250, bus: i2c0, address: 0x68" in text and "by hand" not in text
+    _, text = init.wired(seen, {}, {}, elf)   # nothing was asked: it may be a software bus
+    assert "bus: i2c, address: 0x76, pins: {sda: GPIO4, scl: GPIO5}" in text
+
+
 def test_a_bus_scan_is_no_list_of_parts(tmp_path):
     say, text = init.missing({"i2c0": list(range(8, 120))}, elf(tmp_path / "a.elf"))
     assert len(say) == 1 and "112 addresses" in say[0] and "parts:" not in text

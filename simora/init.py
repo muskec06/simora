@@ -449,6 +449,13 @@ def set_up(pins: dict, buses: dict, found: dict, part: bool = True) -> str:
     return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]   with your part, and the address that your firmware uses\n" for k in list(buses)[:1 if part else 0]) + _hand_hint(pins, found)
 
 
+def wired(seen: dict, buses: dict, asked: dict, elf: Path) -> tuple:
+    """(what to tell, the comment) about pins and parts. seen: Scan.found; asked: a unit that asked for an address is set up, even if the
+    look at the pins missed it, as it can in a chip that starts again and again."""
+    say, part = missing(asked, elf)
+    return say, set_up(seen.get("pins", {}), buses, {**seen.get("buses", {}), **asked}, "parts:" not in part) + part
+
+
 def _hand_hint(pins: dict, found: dict) -> str:
     """No unit of a bus is set up, but pins as software SPI needs them: at least a clock and a select out, one in; or as software I2C does."""
     out, back = [k for k, v in pins.items() if v.startswith("output")], [k for k, v in pins.items() if v.startswith("input")]
@@ -533,8 +540,8 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     within = max(1, int(got["at_s"] * 2 + 0.999))
     elf = os.path.relpath(p["elf"], sim).replace(os.sep, "/")
     elf = quoted(elf) if re.search(r"[^\w./-]", elf) else elf
-    alone, part = missing(got["asked"], p["elf"])
-    lines = "".join(f"# {n}.\n" for n in notes) + "".join(f"# {x[0].upper()}{x[1:]}.\n" for x in got["stopped"]) + set_up(pins, buses, (scan.found or {}).get("buses", {}), "parts:" not in part) + part
+    alone, wiring = wired(scan.found or {}, buses, got["asked"], p["elf"])
+    lines = "".join(f"# {n}.\n" for n in notes) + "".join(f"# {x[0].upper()}{x[1:]}.\n" for x in got["stopped"]) + wiring
     if pins:
         say("pins it set up: " + ", ".join(f"{k} {v}" for k, v in pins.items()))
     sim.mkdir(exist_ok=True)
