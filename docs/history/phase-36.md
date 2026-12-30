@@ -39,6 +39,14 @@
 - Decision: a project's zip says that the board is programmed with Nuvoton's own tool: the PlatformIO platform has no upload.
 - Open: a 1-Wire part did not see an open-drain pin of the M032 (fixed, docs/lessons.md); `platforms` of those four drivers is for 36/05.
 
+### phase-36/05 — done (0732ece)
+- What exists: `scenario-m032se.yaml` with its twin in 24 more spikes (accel ... cellular) and 2 pairs in driver-faults; `numaker_m032se` in the run.json of i2c-mux, keypad, shift165, tm1637; verino-drivers 583ab8e: `numicro` in 47 `platforms`, evidence.
+- Measured: 46 of 47 drivers run on the M032 unchanged (ws2812: the ESP32's RMT); 35 of them in one firmware take 35.4 KB of flash and 3.2 KB of RAM and answer an unplugged part as on the BlackPill.
+- Next step will use: a full run on Actions (`names` empty), docs/reports/TEMPLATE.md, CHANGELOG.md; the version becomes 0.4.0; phase 37's STATUS table.
+- Run: `bash scripts/scenarios.sh driver-faults i2c-env`; `python3 checks/driver_evidence.py matrix`
+- Decision: `gaps()` asks for the M032 (`m0`) of every driver from now on.
+- Open: nothing; no driver had a fault.
+
 ## Steps
 
 | Step | State | Commit |

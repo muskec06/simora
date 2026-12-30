@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/06](steps/phase-36/06-gate.md) (the run), then [phase-37/02](steps/phase-37/02-pins-from-drivers.md)
+**Next step:** [phase-36/06](steps/phase-36/06-gate.md) (the run), then [phase-37/03](steps/phase-37/03-one-app-every-chip.md)
 **Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-36-phase-end.md
 
@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [37/01-driver-needs](steps/phase-37/01-driver-needs.md) | done | c9fafba |
-| [37/02-pins-from-drivers](steps/phase-37/02-pins-from-drivers.md) | pending | |
+| [37/02-pins-from-drivers](steps/phase-37/02-pins-from-drivers.md) | done | d1f4ee1 |
 | [37/03-one-app-every-chip](steps/phase-37/03-one-app-every-chip.md) | pending | |
 | [37/04-run-what-changed](steps/phase-37/04-run-what-changed.md) | pending | |
 | [37/05-gate](steps/phase-37/05-gate.md) | pending | |
@@ -93,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-37/02 — done (verino d1f4ee1)
+- What exists: verino tools/pins_devices.py (`expand`, `set_up`), `with_devices` in tools/pins.py, change note 0039; simora tests/test_driver_pins.py (what the page wires = what the driver takes).
+- Measured: five devices without a pin list solve on ESP32, F411, nRF52840, RT1064 and M032 (Verino 271 tests); the copied set-up lines compile for ESP32, F411, nRF52840 and M032.
+- Next step will use: `devices:` + `drivers:` in verino.yaml; the constants are `<DEVICE>_<PIN>`, `I2C_MAIN`, `SPI_MAIN`, `UART_<DEVICE>`.
+- Run: `VERINO_DRIVERS=../verino-drivers python3 ../verino/tools/pins.py solve <verino.yaml> --out pins.h`
+- Decision: optional pins come only when the device asks (`optional: [reset]`); a UART has its device's name; the driver's object itself is not written, only which constants it takes.
+- Open: a driver is still named twice, in `drivers:` (fetch) and `devices:` (question in 0039); `pio run -t pins` runs on the ESP32 family only, elsewhere pins.py by hand.
+
 ### phase-37/01 — done (verino c9fafba, verino-drivers 2ebe3cd)
 - What exists: verino tools/drivers.py (`needs`, `uses_of`, `constructor_pins`, `check_needs`, `PIN_ROLES`), change note 0038; `uses` in 48 manifests, `pins` in 19, both in index.json.
 - Measured: `check` is green on 48 drivers; every rule has a test that breaks it (Verino 256 tests, 17 new).
@@ -108,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
 - Open: a new full run (52756780223) checks the three mends.
 - Left: those numbers, then main.
-
-### phase-36/05 — done (0732ece)
-- What exists: `scenario-m032se.yaml` with its twin in 24 more spikes (accel ... cellular) and 2 pairs in driver-faults; `numaker_m032se` in the run.json of i2c-mux, keypad, shift165, tm1637; verino-drivers 583ab8e: `numicro` in 47 `platforms`, evidence.
-- Measured: 46 of 47 drivers run on the M032 unchanged (ws2812: the ESP32's RMT); 35 of them in one firmware take 35.4 KB of flash and 3.2 KB of RAM and answer an unplugged part as on the BlackPill.
-- Next step will use: a full run on Actions (`names` empty), docs/reports/TEMPLATE.md, CHANGELOG.md; the version becomes 0.4.0; phase 37's STATUS table.
-- Run: `bash scripts/scenarios.sh driver-faults i2c-env`; `python3 checks/driver_evidence.py matrix`
-- Decision: `gaps()` asks for the M032 (`m0`) of every driver from now on.
-- Open: nothing; no driver had a fault.
