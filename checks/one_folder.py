@@ -84,7 +84,7 @@ def main(ex: Path, env: str, home: Path, verino: Path) -> int:
     pk = Path.home() / ".platformio/packages"
     with open(home / "diag", "a") as f:
         print("diag", time.strftime("%H:%M:%S"), ex.name, env, "kept", log.count("Retrieved "), "gcc", len(re.findall(r"^\S+(?:gcc|g\+\+) ", log, re.M)), "cmd", h(cmd), len(cmd),
-              "sdk", h(sd.read_bytes()) if sd.exists() else "-", "hdr", h(hdr.read_bytes()) if hdr else "-", "tools", " ".join(sorted(p.name for p in pk.iterdir() if "tool" in p.name)), "defs", h(" ".join(sorted(re.findall(r"-D\S+", cmd)))), file=f)
+              "sdk", h(sd.read_bytes()) if sd.exists() else "-", "hdr", h(hdr.read_bytes()) if hdr else "-", "tools", " ".join(sorted(p.name for p in pk.glob("*tool*"))), "defs", h(" ".join(sorted(re.findall(r"-D\S+", cmd)))), file=f)
     if rc and "spikes" in ex.parts:
         with open(home / "diag", "a") as f:
             print(*("diag! " + x[:300] for x in log.splitlines()[-25:]), sep="\n", file=f)
