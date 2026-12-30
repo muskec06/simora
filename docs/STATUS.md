@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/06](steps/phase-36/06-gate.md) (the run), then [phase-37/03](steps/phase-37/03-one-app-every-chip.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-37/04](steps/phase-37/04-run-what-changed.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-36-phase-end.md
 
 ## Phases
@@ -43,7 +43,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 32 | Installation in one command | done |
 | 34 | Nuvoton M031 in depth | done |
 | 35 | What the newcomers missed | done |
-| 36 | Verino on the NuMicro M031/M032 (T-055) | active: gate waits for Actions |
+| 36 | Verino on the NuMicro M031/M032 (T-055) | done |
 | 37 | Drivers say what they need (T-057) | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [37/01-driver-needs](steps/phase-37/01-driver-needs.md) | done | c9fafba |
 | [37/02-pins-from-drivers](steps/phase-37/02-pins-from-drivers.md) | done | d1f4ee1 |
-| [37/03-one-app-every-chip](steps/phase-37/03-one-app-every-chip.md) | pending | |
+| [37/03-one-app-every-chip](steps/phase-37/03-one-app-every-chip.md) | done | f545a75 |
 | [37/04-run-what-changed](steps/phase-37/04-run-what-changed.md) | pending | |
 | [37/05-gate](steps/phase-37/05-gate.md) | pending | |
 
@@ -93,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-37/03 — done (verino f545a75)
+- What exists: verino examples/button, sleep, settings without a chip `#if` (boards/<board>/pins.h, `vr::restart()`); `one_app` (row APP-1) in tools/design_check.py; tests/short_names; change note 0040.
+- Measured: 31 scenario pairs on every board the three have; 7 images of button and sleep are the same bytes as before; `using namespace vr;` builds for F411, ESP32, M032 and the host.
+- Next step will use: scripts/scenarios.sh (names of examples and spikes), checks/verino_examples.py, the `uses` of the drivers' manifests.
+- Run: `python3 ../verino/tools/design_check.py | tail -2`
+- Decision: the rule is code in design_check.py, not in docs/design (the design session's); five network examples are its exception by name.
+- Open: the pin solver keeps a Nucleo's B1 for the board, so those pins.h are written by hand.
+
 ### phase-37/02 — done (verino d1f4ee1)
 - What exists: verino tools/pins_devices.py (`expand`, `set_up`), `with_devices` in tools/pins.py, change note 0039; simora tests/test_driver_pins.py (what the page wires = what the driver takes).
 - Measured: five devices without a pin list solve on ESP32, F411, nRF52840, RT1064 and M032 (Verino 271 tests); the copied set-up lines compile for ESP32, F411, nRF52840 and M032.
@@ -108,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
 - Decision: the names are compared with the constructor's, not only their number; xpt2046's `penirq` (a `vr::Pin*` of the caller) counts as an optional pin.
 - Open: vl53l0x shows `arduino` without `i2c`: its bus goes through `Wire`, `bus` names it.
-
-### phase-36/06 — partial (waits for the full Actions run)
-- What exists: version 0.4.0, docs/reports/2026-12-30-phase-36-phase-end.md, docs/history/decisions-archive.md; checks/init_missing.py says which condition did not hold.
-- Measured: run 52731843981 had 3 of 32 jobs red. Mended: i2c-hand (U8g2 2.36.12 left the registry, now 2.36.18), idf-c3 (`init.wired`), page hints (`renode.model_file`: a class name per file).
-- Next step will use: verino tools/drivers.py (`check`, `index`), tools/pins.py for the roles, the 48 library.json of verino-drivers; change note 0038.
-- Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
-- Open: a new full run (52756780223) checks the three mends.
-- Left: those numbers, then main.

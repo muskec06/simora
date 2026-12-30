@@ -47,6 +47,13 @@
 - Decision: `gaps()` asks for the M032 (`m0`) of every driver from now on.
 - Open: nothing; no driver had a fault.
 
+### phase-36/06 — done (ae8e997)
+- What exists: version 0.4.0, docs/reports/2026-12-30-phase-36-phase-end.md, docs/history/decisions-archive.md; checks/init_missing.py says which condition did not hold.
+- Measured: run 52731843981 had 3 of 32 jobs red: i2c-hand (U8g2 left the registry), idf-c3 (`init.wired`), page hints (`renode.model_file`: a class name per file). Run 52756780223: 1149 pairs ok,
+  31 of 32 jobs green; the page check met its 30 s limit because the server read every scenario for each page (`model.catalog(proof=False)`), green in run 52777095166.
+- Run: `python3 -m pytest -q tests/test_proof.py`
+- Open: after ae8e997 the full set of scenarios was not run again: the change touches the page and the evidence in reports, i2c-bmp280's 16 pairs passed.
+
 ## Steps
 
 | Step | State | Commit |
@@ -57,4 +64,4 @@
 | [36/03b-numicro-settings-sleep](../steps/phase-36/03b-numicro-settings-sleep.md) | done | 2f875d0 |
 | [36/04-numicro-workbench](../steps/phase-36/04-numicro-workbench.md) | done | 7db45a2 |
 | [36/05-numicro-drivers](../steps/phase-36/05-numicro-drivers.md) | done | 0732ece |
-| [36/06-gate](../steps/phase-36/06-gate.md) | partial | |
+| [36/06-gate](../steps/phase-36/06-gate.md) | done | ae8e997 |
