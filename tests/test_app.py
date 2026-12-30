@@ -56,7 +56,8 @@ def test_session_file_puts_parts_on_the_board_bus(tmp_path):
 def test_renode_boards_set_the_core_clock():
     # without systick_hz Renode's SysTick runs at 72 MHz: a 100 MHz F411 then keeps time 1.39x slow
     rt = "mimxrt1064_evk"   # its platform file fixes SysTick at 72 MHz, the default of Verino's VR_MCUX_SYSTICK_HZ
-    assert all(b["board"].get("systick_hz") for n, b in BOARDS.items() if b["board"]["engine"] == "renode" and n != rt)
+    assert all(b["board"].get("systick_hz") for n, b in BOARDS.items() if b["board"]["engine"] == "renode" and n != rt
+               and not b["board"]["platform"].startswith("numicro:"))   # its clock tree sets SysTick from CLKSEL0 and PLLCTL
     ini = (Path(__file__).parents[1] / "simora/buildbase/platformio.ini").read_text()
     assert "VR_MCUX_GPT_HZ=32000u" in ini and "VR_MCUX_SYSTICK_HZ" not in ini
 
@@ -357,6 +358,27 @@ def test_nrf52840_session(tmp_path):
     check_engine("nrf52840_dk", {"src/app.cpp": "vr::Counter c{4}; vr::AnalogStream s{3, 1000};"}, none)
     with pytest.raises(ValueError, match="console"):
         resolve_parts("nrf52840_dk", [{"name": "lamp", "type": "led", "pin": "P0.06"}])
+
+
+@pytest.mark.verino
+def test_numaker_session(tmp_path):
+    from simora.app import resolve_parts
+    from simora.appsession import check_engine
+    from simora.check import check
+    b = "numaker_m032se"
+    w = resolve_parts(b, [{"name": "env", "model": "bme280", "address": 0x76}, {"name": "eth", "model": "w5500"},
+                          {"name": "knob", "type": "pot"}, {"name": "lamp", "type": "led", "pin": "PB3"}])
+    pin = {g["name"]: g["pin"] for g in w["gpio"]}
+    assert pin["lamp"] == "PB3" and re.fullmatch(r"PB\d+", pin["knob"])       # the ADC is on port B
+    assert "constexpr vr::PinId LAMP = 19;" in w["pins_h"] and "I2C_SDA = 32;" in w["pins_h"] and "SPI_PORT = 0;" in w["pins_h"]
+    (tmp_path / "fw.elf").write_bytes(b"")
+    assert not check(session_file(b, w["bus"], tmp_path / "fw.elf", tmp_path, w["gpio"]))[2]
+    check_engine(b, {"src/app.cpp": "vr::net::x"}, w)   # a W5500 carries the network
+    none = resolve_parts(b, [])
+    for text, why in (("vr::net::x", "no Wi-Fi"), ("vr::ble::x", "BLE")):
+        with pytest.raises(ValueError, match=why):
+            check_engine(b, {"src/app.cpp": text}, none)
+    check_engine(b, {"src/app.cpp": "vr::Counter c{4}; vr::AnalogStream s{3, 1000};"}, none)
 
 
 def test_esp32c6_without_the_emulator_says_so_before_a_build(tmp_path, monkeypatch):

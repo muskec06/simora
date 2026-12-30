@@ -99,7 +99,8 @@ def pack(board: str, files: dict, parts: list, inputs: list | None = None) -> by
                         "- Open it again: Open at the top of the Simora workbench, then this zip file.\n"
                         "- Build it: set VERINO_DIR and VERINO_DRIVERS_DIR to your clones of Verino and its drivers, then `pio run`.\n"
                         + ("- Run it in Simora from the command line, with the sensors as you left them: `pio run`, then `python -m simora run sim/scenario.yaml`.\n" if "sim/scenario.yaml" in out else "") +
-                        f"- Put it on the board: `pio run -e {env} -t upload`.\n")
+                        (f"- Put it on the board: `pio run -e {env} -t upload`.\n" if not env.startswith("numaker") else
+                           f"- Put it on the board: `.pio/build/{env}/firmware.bin` with Nuvoton's own programming tool, through the board's Nu-Link2-Me. This PlatformIO platform has no upload yet.\n"))
     if p["net"] and "WIFI" in out["src/app.cpp"]:
         out["README.md"] += "- Wi-Fi: set VR_WIFI_SSID and VR_WIFI_PASSWORD (see the app's first lines); the simulator has its own access point or uses Ethernet in its place.\n"
     if p["ota"]:

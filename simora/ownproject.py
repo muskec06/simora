@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from .appboards import BOARDS, OWN_BOARDS
+from .appboards import BOARDS
 from .build import FIRMWARE
 from .elfsym import RADIO, symbols
 from .engines.espemu import GPIOS, WIFI
@@ -24,7 +24,7 @@ BOOT = f"{ROM.pattern}|^[EWIDV] \\(\\d+\\) (?:{'|'.join(re.escape(t) for t in so
 def workbench_board(p: dict) -> str:
     """The board of the page for a project: the very one that platformio.ini names, else the first with the same chip."""
     keys = board_of(p["mcu"])
-    same = [k for k, b in (*BOARDS.items(), *OWN_BOARDS.items()) if all(b["board"].get(n) == v for n, v in keys.items())]
+    same = [k for k, b in BOARDS.items() if all(b["board"].get(n) == v for n, v in keys.items())]
     if not same:
         raise Stop(f"{p['what']}: the workbench has no board with this chip; `simora init` and `simora run` do run the project")
     return next((k for k in same if BOARDS[k]["verino"] == p.get("pio_board")), same[0])

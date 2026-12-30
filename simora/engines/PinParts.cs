@@ -541,6 +541,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 WatchImxrt(i, bus, pin);
                 return;
             }
+            if(per.GetType().Name == "SimoraNumicroGpio")
+            {
+                WatchNumicro(i, bus, pin);
+                return;
+            }
             var f1 = per.GetType().Name == "STM32F1GPIOPort";
             var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
             pins[i].PortPin = pin;
@@ -647,6 +652,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 port_.Otyper = (value >> 8 & 7) >= 6 ? port_.Otyper | (1u << pin) : port_.Otyper & ~(1u << pin);
                 turn((int)(value & 1));
+            });
+        }
+
+        // M031/M032 (TRM 6.5): MODE (0x00) has two bits a pin, 0 input, 1 push-pull, 2 open drain, 3 quasi-bidirectional: all but the input put
+        // DOUT (0x08) on the line. The port tells DOUT itself and gives the firmware the level of the line (Numicro.cs, Line).
+        private void WatchNumicro(int i, IBusPeripheral bus, int pin)
+        {
+            var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
+            pins[i].PortPin = pin;
+            pins[i].Output = 0;
+            machine.SystemBus.AddWatchpointHook(b, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
+            {
+                lock(sync)
+                {
+                    pins[i].Output = (value >> 2 * pin & 3) != 0 ? 1 : 0;
+                    if(pins[i].Output == 1) { pins[i].Odr = (int)(machine.SystemBus.ReadDoubleWord(b + 0x08) >> pin & 1); }
+                    Update(i);
+                }
             });
         }
 

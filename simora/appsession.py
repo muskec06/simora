@@ -222,16 +222,16 @@ def refused_parts(board_id: str, wiring: dict) -> str:
 
 
 def check_engine(board_id: str, files: dict, wiring: dict):
-    """Raises ValueError for what the board cannot run, before the build: a radio on the nRF52840 and i.MX RT,
+    """Raises ValueError for what the board cannot run, before the build: a radio on the nRF52840, i.MX RT and M032,
     and on the C5 and C6 the parts that are clocked faster than esp-emulator hands a pin
     change to a part (docs/limits.md)."""
     engine = BOARDS[board_id]["board"]["engine"]
-    nrf, imxrt = BOARDS[board_id]["env"].startswith("nrf52"), BOARDS[board_id]["env"].startswith("mimxrt")
+    no_radio = BOARDS[board_id]["env"].startswith(("nrf52", "mimxrt", "numaker"))
     label, app = BOARDS[board_id]["label"], (files or {}).get("src/app.cpp", "")
-    if engine != "esp-emu" and not nrf and not imxrt:
+    if engine != "esp-emu" and not no_radio:
         return
     from .check import ETHERNET_MODELS
-    if nrf or imxrt:
+    if no_radio:
         if "vr::ble::" in app:
             raise ValueError(f"{label}: BLE is not simulated on this board; the ESP32 boards have it")
         if "vr::net::" in app and not any(p.get("model") in ETHERNET_MODELS for p in wiring["bus"]):

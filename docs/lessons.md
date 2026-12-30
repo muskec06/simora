@@ -1189,3 +1189,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - TMRnSEL starts at bit 8 of CLK_CLKSEL1 and WDTSEL at bit 0: a field value shifted by the timer's number alone lands in the protected bits. The model named the register, `chip setup` in the hint says so.
 - The CPU stands still while the flash works and SysTick goes on, so 20 ms a page are missing from millis(). A loop in RAM that counts COUNTFLAG keeps them (spikes/time-kept: 96 pages, off by less than 1 ms).
 - The 38.4 kHz oscillator may be off by 15 %: 128 of its clocks against micros() take 3.3 ms and give its rate. Checked once with 43000 Hz put into Numicro.cs by hand: spikes/time-kept still passed.
+
+## Pin parts on the M032 (2026-12-30, 36/04)
+- A 1-Wire part never saw the reset pulse of an open-drain pin: PinParts.cs took the port for an STM32 one and read bits 1:0 of MODE, where only 1 (push-pull) is an output there; the M032 has
+  2 (open drain) and 3 (quasi-bidirectional) as well. Each new port needs its own `Watch...`; run gpio-dht, gpio-ds18b20, gpio-scale and gpio-sonar on every new family first.

@@ -66,13 +66,13 @@ def test_platform_has_adc_and_pwm():
         assert re.search(rf"{unit}:[^\n]*(\n    [^\n]*)*IRQ -> nvic@{irq}\b", text)
 
 
-def test_the_page_offers_the_board_to_an_own_project_only():
+def test_the_page_offers_the_board():
     from simora.appboards import BOARDS, catalog
     from simora.hwcatalog import board_data
     from simora.ownproject import workbench_board
-    assert workbench_board({"mcu": "m032se3ae", "what": "", "pio_board": "numaker_m032se"}) == "numaker_m032se" not in BOARDS
-    assert "numaker_m032se" not in [b["id"] for b in catalog()["boards"]]
-    assert catalog("numaker_m032se")["boards"][-1]["hw"]["onboard"] == [{"pin": "PB14", "part": "led", "active": "low", "name": "LEDR1"}]
+    assert workbench_board({"mcu": "m032se3ae", "what": "", "pio_board": "numaker_m032se"}) == "numaker_m032se" in BOARDS
+    mine = next(b for b in catalog()["boards"] if b["id"] == "numaker_m032se")
+    assert mine["hw"]["onboard"] == [{"pin": "PB14", "part": "led", "active": "low", "name": "LEDR1"}]
     pins = [str(e).split(":")[1] for row in board_data("numaker_m032se")["header"].values() for e in row if ":" in str(e)]
     s = numicro.signals()
     assert len(pins) == len(set(pins)) == 22 and "PC0" in s["I2C0_SDA"] and "PC1" in s["I2C0_SCL"]

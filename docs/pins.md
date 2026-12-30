@@ -29,4 +29,5 @@ output (1 kHz, frequency and duty). Checked against the formulas, not against re
 | Nucleo-H743ZI (Nucleo-144) | 20 | 20 | 5 | 13 |
 | Nucleo-L432KC (Nucleo-32) | 17 | 17 | 7 | 8 |
 | Nucleo-L476RG | 40 | 40 | 14 | 25 |
+| NuMaker-M032SE | 20 | 20 | 8 | 20 |
 | Seeed XIAO ESP32S3 | 9 | 9 | 7 | 9 |

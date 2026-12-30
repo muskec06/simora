@@ -34,6 +34,8 @@ BOARDS = {
                        "board": {"engine": "renode", "platform": "platforms/boards/mimxrt1064_evk.repl", "uart": "lpuart1"},
                        "i2c": "lpi2c1", "spi": "lpspi", "watch": ["GPIO5_IO00", "GPIO1_IO09"], "verino": "mimxrt1064_evk",
                        "i2c_pins": ("GPIO1_IO17", "GPIO1_IO16")},
+    "numaker_m032se": {"label": "NuMaker-M032SE", "env": "numaker_m032se", "board": {"engine": "renode", "platform": "numicro:M032SE3AE", "uart": "uart0"},
+                       "i2c": "i2c0", "watch": ["PB14"], "verino": "numaker_m032se", "i2c_pins": ("PC0", "PC1")},
     # bare modules on the user's own PCB: the same chip and firmware as the DevKit, only their pads wired
     "esp32c3-mini1": {"label": "ESP32-C3-MINI-1 module", "env": "esp32c3", "board": {"engine": "qemu", "machine": "esp32c3"},
                       "i2c": "i2c0", "watch": [], "verino": "esp32-c3-mini-1", "i2c_pins": ("GPIO4", "GPIO5"),
@@ -91,20 +93,6 @@ BOARDS = {
                             "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
                   "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce", "i2c_pins": ("PB7", "PB6")},
 }
-
-
-class _Boards(dict):
-    """The boards that a project of the workbench can be for; a look-up by name also finds those for a project of the user's own only."""
-    def __missing__(self, key):
-        return OWN_BOARDS[key]
-
-
-# Chips that Verino has no backend for (simora/ownproject.py); i2c_pins: the board's Arduino connector.
-OWN_BOARDS = {
-    "numaker_m032se": {"label": "NuMaker-M032SE", "env": "numaker_m032se", "board": {"engine": "renode", "platform": "numicro:M032SE3AE", "uart": "uart0"},
-                       "i2c": "i2c0", "watch": [], "verino": "numaker_m032se", "i2c_pins": ("PC0", "PC1")},
-}
-BOARDS = _Boards(BOARDS)
 # The timers' clocks in Verino's setups (src/backends/stm32cube.cpp): the system clock, except where an APB prescaler of 4 leaves the timers of
 # that bus twice the bus clock: F446 APB1 25 MHz, F767 APB1 54 MHz, H743 both APBs 100 MHz. Without them the platform's timers run at 10 MHz.
 for _k, _b in BOARDS.items():
@@ -128,15 +116,15 @@ def family(board: str) -> str:
     return "ESP32 boards" if "esp32" in board else "Other"
 
 
-def catalog(own: str = "") -> dict:
-    """What the page needs to start a project: boards, their templates, default parts. own: the board of the user's own project."""
+def catalog() -> dict:
+    """What the page needs to start a project: boards, their templates, default parts."""
     from .model import catalog as model_catalog
     models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog()]
     from .hwcatalog import board_data, modules
     from . import expanders
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "family": family(k), "watch": b["watch"],
-                                        "template": "" if k in OWN_BOARDS else (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
-                                        "try": starter_try(b.get("template", k)), "hw": board_data(b["verino"])} for k, b in (*BOARDS.items(), *((k, OWN_BOARDS[k]) for k in (own,) if k in OWN_BOARDS))],
+                                        "template": (TEMPLATES / f"{b.get('template', k)}.cpp").read_text(),
+                                        "try": starter_try(b.get("template", k)), "hw": board_data(b["verino"])} for k, b in BOARDS.items()],
             "modules": modules(), "parts": DEFAULT_PARTS,
             "expanders": {"pins": expanders.PINS, "types": {"pca9685": list(expanders.PWM)}, "default_types": list(expanders.DIGITAL),
                           "int": list(expanders.INT_LINE)},   # simora/expanders.py: parts on their pins (on: "io.GPA0")
@@ -175,6 +163,13 @@ BOARD_PINS = {
                        "pwm": "D2..D5 and D10..D13; two outputs of one FlexPWM submodule share a frequency",
                        "avoid": "GPIO1_IO12/IO13 console; D5, D2 and D7 also go to the Ethernet PHY, the touch panel and the SD card switch",
                        "not_simulated": "vr::net without a W5500, vr::ble, vr::sleep"},
+    "numaker_m032se": {"i2c": "I2C0 SDA PC0 (Arduino D14), SCL PC1 (D15)", "pin_id": "port * 16 + pin: PA0 = 0, PB14 = 30, PC4 = 36",
+                       "user_led": "LEDR1 PB14, active low", "user_button": "none on the board: add a button part",
+                       "free_pins": "leave a part's pin out: wire() picks one", "adc": "PB7, PB6, PB5, PB4, PB0, PB1 (A0..A5), PB3 (D1), PB2 (D0)",
+                       "pwm": "PWM0 and PWM1: channels 0 and 1, 2 and 3, 4 and 5 of a unit share a frequency",
+                       "avoid": "PB12/PB13 console, PF0/PF1 debugger, PF2..PF5 crystals",
+                       "not_simulated": "vr::ble, vr::net without a W5500, vr::Can (the chip has none)",
+                       "note": "16 KB of RAM and no FPU: small buffers, few tasks; no pull-down on any pin; sleep takes one of the four timers; no WS2812 driver"},
     "esp32c3-mini1": {"i2c": "I2C0 SDA GPIO4, SCL GPIO5", "module": "bare module: no LED, no buttons; only its pads",
                       "free_pins": "leave a part's pin out: wire() picks one", "avoid": "GPIO20/21 UART0, strapping 2/8/9"},
     "esp32c3-wroom02": {"i2c": "I2C0 SDA GPIO4, SCL GPIO5", "module": "bare module: no LED, no buttons; only its pads",

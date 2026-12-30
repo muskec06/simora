@@ -81,7 +81,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
 
     try:
         from .agent import available_models, make_model
-        put(dict(catalog(own.board if own else ""), assistant=agent.model is not None, assistant_models=available_models(),
+        put(dict(catalog(), assistant=agent.model is not None, assistant_models=available_models(),
                  assistant_model=getattr(agent.model, "id", None), **({"own": own.about()} if own else {})))
         async for raw in ws:
             try:
