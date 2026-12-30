@@ -82,11 +82,47 @@ def failing_pio(real):
     return lambda cmd, **k: subprocess.CompletedProcess(cmd, 1) if cmd[0] == "pio" else real(cmd, **k)
 
 
+OBJECT = b"\x7fELF" + bytes(12) + b"\x01\x00" + bytes(82)   # 100 bytes, e_type 1: relocatable
+
+
+def test_only_compiled_objects_stay_in_the_cache(tmp_path):
+    files = {"AA/object": OBJECT, "AB/archive": b"!<arch>\nx", "AC/sections.ld": b"SECTIONS {}", "AD/image": b"\xe9\x03",
+             "AE/linked": OBJECT[:16] + b"\x02\x00", "AF/empty": b""}
+    for name, data in {**files, "config": b"{}"}.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_bytes(data)
+    one_folder.trim(tmp_path)
+    assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == ["archive", "config", "object"]
+
+
 def test_an_overfull_cache_begins_again(tmp_path):
     cache = tmp_path / "cache"
     (cache / "AB").mkdir(parents=True)
-    (cache / "AB/x").write_bytes(bytes(100))
+    (cache / "AB/x").write_bytes(OBJECT)
     one_folder.trim(cache, 100)
     assert (cache / "AB/x").exists()
     one_folder.trim(cache, 99)
     assert not cache.exists()
+
+
+def test_builds_of_one_kind(verino):
+    ex = verino / "examples/a"
+    base = one_folder.kind(ex, "chip")
+    assert one_folder.kind(ex, "chip_sim") == base != one_folder.kind(verino / "examples/b", "chip")   # b has no sdkconfig.defaults
+    (ex / "platformio.ini").write_text(INI.replace("extends = env:chip", "extends = env:chip\nbuild_flags = -Iboards/x -DVR_X=1"))
+    assert one_folder.kind(ex, "chip_sim")[2] == "-DVR_X=1"
+
+
+def test_the_parts_of_a_full_run_hold_every_name_once(verino, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import parts
+    monkeypatch.setattr(parts, "ROOT", verino.parent / "simora")
+    for name, env in (("a", "chip"), ("b", "chip"), ("c", "cube")):
+        ex = verino / "examples" / name
+        (ex / "sim").mkdir(parents=True)
+        (ex / "platformio.ini").write_text(INI)
+        (ex / "sdkconfig.defaults").write_text("CONFIG_A=y")
+        for f in ("scenario", "scenario-fail"):
+            (ex / f"sim/{f}.yaml").write_text(f"firmware: ../.pio/build/{env}/firmware.elf\n")
+    assert sorted(sum(parts.parts(2, verino), [])) == ["a", "b", "c"]
+    assert parts.work(verino / "examples/c") == (1, [])
