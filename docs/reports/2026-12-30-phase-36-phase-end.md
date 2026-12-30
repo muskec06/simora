@@ -16,7 +16,7 @@ Four faults of ours came up on the way: a DS18B20 did not see the open-drain out
 | Metric | Value | Previous |
 | --- | --- | --- |
 | Scenario pairs on Actions (run 52756780223, f8d4ad8) | 1149, none failed | 1095, one failed |
-| Jobs of that run | 31 of 32 green; the page check passed after its mend (run 52777095166, ae8e997) | 29 of 32 green |
+| Jobs of that run | 31 of 32 green; the page check passed after its mend (run 52777095166, ae8e997) | 31 of 32 green |
 | Four workbench pages opened at once, from a checkout | 0.75 s | 30.7 s |
 | Unit tests (Simora / Verino) | 1304 passed, 6 skipped / 273 | 1297 passed / 231 |
 | M032SE in the workbench | 11 examples, 13 features (2 refused), 26 tasks, 68 pin checks | - |
