@@ -44,6 +44,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 34 | Nuvoton M031 in depth | done |
 | 35 | What the newcomers missed | done |
 | 36 | Verino on the NuMicro M031/M032 (T-055) | active |
+| 37 | Drivers say what they need ([steps](steps/phase-37/01-driver-needs.md), T-057) | planned |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Now: phase 36
