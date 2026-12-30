@@ -1,7 +1,7 @@
 # Lasting decisions
 
 Every session reads this. One line: `T-NNN | date | step | decision | reason`.
-A changed decision is not deleted; append "→ changed by T-MMM". `D-NNN` in the code means a Verino decision
+A changed decision is not deleted; append "→ changed by T-MMM" (the older ones are in history/decisions-archive.md). `D-NNN` in the code means a Verino decision
 (`../verino/docs/design/decisions.yaml`).
 
 | No | Date | Step | Decision | Reason |
@@ -10,7 +10,6 @@ A changed decision is not deleted; append "→ changed by T-MMM". `D-NNN` in the
 | T-002 | 2026-11 | design | Engines are reused behind an adapter: Renode, Espressif QEMU, LabWired are candidates; S0 picks | a CPU core plus peripherals is years of work that already exists |
 | T-003 | 2026-11 | design | Engines run as separate processes, spoken to over their own protocol (monitor, socket, gdb) | keeps a GPL engine (QEMU) out of Simora's own code |
 | T-004 | 2026-11 | design | Device models are register files with behaviour hooks, described in YAML and written in C++ or Python; one model serves every engine through the adapter | models are the product's lasting value; they must not be tied to one engine |
-| T-005 | 2026-11 | design | Open core (permissive licence, Apache-2.0 planned) + paid hosted service → changed by T-015 | builds a model community and lets Verino use it; matches how the market pays (PROJECT.md section 8) |
 | T-006 | 2026-11 | design | AI agents first: every command has a JSON output, failures say what to change, an MCP server wraps the CLI | the product is used by agents as much as by people |
 | T-007 | 2026-11 | design | Name chosen: Simora (2026-11-27, was Tezgah); trademarks and domains are checked before publishing | "simulator for AI agents" names are crowded (PROJECT.md section 7) |
 | T-008 | 2026-11 | design | Hardware test rig (HIL) stays in Verino for now; Simora only reads its results for model parity | the rig needs boards and wiring; the sim does not |
@@ -55,7 +54,6 @@ A changed decision is not deleted; append "→ changed by T-MMM". `D-NNN` in the
 | T-047 | 2026-12-27 | session, owner: "decide yourself" | Phase 30: which functions and lines of the unchanged firmware no scenario has run, read from outside; on request, since it slows Renode | a green run says nothing about the code that it never reached; both engines can tell it (tried: QEMU at no cost, Renode 1.75 times the time) |
 | T-048 | 2026-12-27 | owner: yes to "bring your own project" after 30/04 | Phase 31: firmware without Verino, from the customer's own project folder to a first run, on the command line and in the workbench | nobody but Verino's users can start today; a trial showed most small apps run and Arduino's default on the ESP32-C3 and S3 does not |
 | T-049 | 2026-12-28 | session, owner: "decide yourself" | Phase 32: installation in one command: a ready-made QEMU, a wheel, `simora setup` and `simora doctor`; where the files are served stays with the owner | the first step of the first ten minutes is a build of QEMU that needs a compiler and `sudo`; nobody tries a product that begins like that |
-| T-050 | 2026-12-28 | owner asked for a common Nuvoton Arm chip | Phase 33: NuMicro M031/M032 first, then the M480, on Renode, as firmware of the user (ELF); no Verino backend yet → changed by T-055 | the vendor's own sample already runs on a platform of a few lines; the M0 line is where low-cost products use Nuvoton |
 | T-051 | 2026-12-28 | owner: "Nuvoton first" | Phase 33 goes before phase 32, and gets two steps on PlatformIO: a `simulate` target for every project, a platform for the NuMicro; CubeMX files are read for facts, their code is not translated | both PlatformIO parts ran in a trial; a scenario moves between chips, generated driver code does not |
 | T-052 | 2026-12-28 | phase 32 | Users get a wheel; `simora setup` brings Renode from its releases and QEMU as an archive of its own with its source, each checked by hash. Windows only through WSL2, Macs with Apple chips only | QEMU stays a separate GPL program (T-003); nobody needs a compiler; Renode has no release for Intel Macs and Simora uses Unix sockets and locks |
 | T-053 | 2026-12-28 | owner asked for a version | 0.1.0 at the end of phase 32; a minor number per phase, a patch number per wheel handed out in between, 1.0.0 only after the first comparison with hardware | 0.0.1 never moved: two different wheels had one name, and pip does not replace a version by itself |

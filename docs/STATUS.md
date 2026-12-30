@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/06](steps/phase-36/06-gate.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-30-phase-36-interim.md
+**Next step:** [phase-37/01](steps/phase-37/01-driver-needs.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-30-phase-36-phase-end.md
 
 ## Phases
 
@@ -43,21 +43,19 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 32 | Installation in one command | done |
 | 34 | Nuvoton M031 in depth | done |
 | 35 | What the newcomers missed | done |
-| 36 | Verino on the NuMicro M031/M032 (T-055) | active |
-| 37 | Drivers say what they need ([steps](steps/phase-37/01-driver-needs.md), T-057) | planned |
+| 36 | Verino on the NuMicro M031/M032 (T-055) | active: gate waits for Actions |
+| 37 | Drivers say what they need (T-057) | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 36
+## Now: phase 37
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | 55e5d64 |
-| [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | 9e67b61 |
-| [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | 46b3cf7 |
-| [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | done | 2f875d0 |
-| [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | done | 7db45a2 |
-| [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | done | 0732ece |
-| [36/06-gate](steps/phase-36/06-gate.md) | pending | |
+| [37/01-driver-needs](steps/phase-37/01-driver-needs.md) | pending | |
+| [37/02-pins-from-drivers](steps/phase-37/02-pins-from-drivers.md) | pending | |
+| [37/03-one-app-every-chip](steps/phase-37/03-one-app-every-chip.md) | pending | |
+| [37/04-run-what-changed](steps/phase-37/04-run-what-changed.md) | pending | |
+| [37/05-gate](steps/phase-37/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -67,7 +65,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 35).
+Older steps: docs/history/phase-<N>.md (6, 8 to 36).
 
 States: pending · partial · done · skipped · deferred
 
@@ -95,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-36/06 — partial (waits for the full Actions run)
+- What exists: version 0.4.0, docs/reports/2026-12-30-phase-36-phase-end.md, docs/history/decisions-archive.md; checks/init_missing.py says which condition did not hold.
+- Measured: the full run 52731843981 is still going; its numbers come here and into the report.
+- Next step will use: verino tools/drivers.py (`check`, `index`), tools/pins.py for the roles, the 48 library.json of verino-drivers; change note 0038.
+- Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
+- Open: `first-use (missing)` failed once in that run (idf-c3), 22 runs here passed; three repeats on Actions are waiting.
+- Left: those numbers, then main.
+
 ### phase-36/05 — done (0732ece)
 - What exists: `scenario-m032se.yaml` with its twin in 24 more spikes (accel ... cellular) and 2 pairs in driver-faults; `numaker_m032se` in the run.json of i2c-mux, keypad, shift165, tm1637; verino-drivers 583ab8e: `numicro` in 47 `platforms`, evidence.
 - Measured: 46 of 47 drivers run on the M032 unchanged (ws2812: the ESP32's RMT); 35 of them in one firmware take 35.4 KB of flash and 3.2 KB of RAM and answer an unplugged part as on the BlackPill.
@@ -110,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 checks/task_matrix.py --boards numaker_m032se --tasks responsive-probe`
 - Decision: a project's zip says that the board is programmed with Nuvoton's own tool: the PlatformIO platform has no upload.
 - Open: a 1-Wire part did not see an open-drain pin of the M032 (fixed, docs/lessons.md); `platforms` of those four drivers is for 36/05.
-
-### phase-36/03b — done (2f875d0)
-- What exists: verino 2320b18: `vr::Settings` (`numicro_flash()`, a wait loop in RAM), `vr::watchdog`, `vr::sleep` (`idle()`, `lirc_hz()`), FreeRTOS (M0 port) in src/backends/numicro.cpp; pairs on the M032SE for settings, watchdog, sleep, rtos, spikes/power-cut, settings-stress and the new time-kept.
-- Measured: after 96 erased pages and seven sleeps `millis()` is off by less than 1 ms, also with the 38.4 kHz oscillator 12 % too fast; flash settings 11.5, watchdog 8.8, sleep 10.7, rtos 17.1 KB (9.4 of 16 KB RAM).
-- Next step will use: verino chipdata/boards/numaker_m032se.yaml and src/backends/numicro_pins.h for the pin solver; `OWN_BOARDS` and `BOARDS` in simora/appboards.py; 16 KB of RAM is the limit for apps with tasks.
-- Run: `python3 -m simora run spikes/time-kept/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se` there)
-- Decision: the watchdog takes the next longer of its nine intervals (1 s asked gives 1.7 s), never a shorter one; deep sleep is Power-down mode and a restart.
-- Open: rows of docs/features.md come with 36/04; CAN is refused in words, the chip has none.

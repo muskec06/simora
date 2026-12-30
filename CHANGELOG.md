@@ -3,6 +3,16 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.4.0 — 2026-12-30
+
+Verino on Nuvoton's M031 and M032 (phase 36).
+
+- The workbench offers the NuMaker-M032SE: starter, examples, tasks, wiring and parts list, battery estimate and the project as a zip. CAN and BLE are refused in words, the chip has neither.
+- 46 of the 47 drivers of verino-drivers have a scenario with its failing twin on that board; the 47th, ws2812, sends with the ESP32's RMT.
+- Corrected: a DS18B20 did not see the open-drain output of an M031 or M032.
+- The PlatformIO platform for these chips has no upload yet: the binary goes on the board with Nuvoton's own tool.
+- Not compared with real hardware.
+
 ## 0.3.0 — 2026-12-29
 
 What the newcomers missed (phase 35).
