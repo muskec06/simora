@@ -10,7 +10,7 @@ All of it was checked in Simora only. The simulator showed two faults in the new
 | 36/01 first app | 55e5d64 | Backend, PlatformIO platform and pin table; timer, button, gps |
 | 36/02 buses | 9e67b61 | I2C, SPI and Ethernet over a W5500, with broken buses |
 | 36/03a signals | 46b3cf7 | Analog, sampling stream, PWM, encoder and counter |
-| 36/03b settings, sleep | HASH | Settings in flash, watchdog, light and deep sleep, FreeRTOS |
+| 36/03b settings, sleep | 2f875d0 | Settings in flash, watchdog, light and deep sleep, FreeRTOS |
 
 ## Measurements
 | Metric | Value | Previous |

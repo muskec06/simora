@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | 55e5d64 |
 | [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | 9e67b61 |
 | [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | 46b3cf7 |
-| [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | done | HASH |
+| [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | done | 2f875d0 |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
 | [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
 | [36/06-gate](steps/phase-36/06-gate.md) | pending | |
@@ -94,7 +94,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-36/03b — done (HASH)
+### phase-36/03b — done (2f875d0)
 - What exists: verino 2320b18: `vr::Settings` (`numicro_flash()`, a wait loop in RAM), `vr::watchdog`, `vr::sleep` (`idle()`, `lirc_hz()`), FreeRTOS (M0 port) in src/backends/numicro.cpp; pairs on the M032SE for settings, watchdog, sleep, rtos, spikes/power-cut, settings-stress and the new time-kept.
 - Measured: after 96 erased pages and seven sleeps `millis()` is off by less than 1 ms, also with the 38.4 kHz oscillator 12 % too fast; flash settings 11.5, watchdog 8.8, sleep 10.7, rtos 17.1 KB (9.4 of 16 KB RAM).
 - Next step will use: verino chipdata/boards/numaker_m032se.yaml and src/backends/numicro_pins.h for the pin solver; `OWN_BOARDS` and `BOARDS` in simora/appboards.py; 16 KB of RAM is the limit for apps with tasks.
