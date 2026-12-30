@@ -56,8 +56,12 @@ def one(case: str) -> tuple:
         part = line[1] if not model else re.sub(r"model: \w+", f"model: {model}", line[1])
         without, given = hint(Path(t) / "sim", "without", text, ""), hint(Path(t) / "sim", "given", text, part)
         unanswered = re.compile(rf"nobody answers on {named[0][1]} at [^,]*0x{named[0][0]}")
-        ok = bool(unanswered.search(without)) and "a line that never comes" in given and not unanswered.search(given) and "nothing was sent" not in given
-        return case, ok, ", ".join(f"0x{a} on {b}" for a, b in named) + ("" if ok else f"\n{without[-500:]}\n{given[-700:]}")
+        wrong = [why for why, bad in (("the hint without the part does not name it", not unanswered.search(without)),   # these words reach a CI log, the output does not
+                                      ("the run with the part gave no hint", "a line that never comes" not in given),
+                                      ("still unanswered with the part", unanswered.search(given)),
+                                      ("nothing was sent to the part", "nothing was sent" in given)) if bad]
+        said = ", ".join(f"0x{a} on {b}" for a, b in named)
+        return case, not wrong, said + (f" - {'; '.join(wrong)}\n{without[-500:]}\n{given[-700:]}" if wrong else "")
 
 
 if __name__ == "__main__":
