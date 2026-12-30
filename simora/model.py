@@ -321,10 +321,11 @@ def load(name: str, models_dir: Path = MODELS) -> RegisterDevice:
     return getattr(mod, cls)(spec)
 
 
-def catalog(models_dir: Path = MODELS) -> list:
-    """Every model's name, bus, inputs and fidelity (models/<name>.yaml), sorted by name."""
+def catalog(models_dir: Path = MODELS, proof: bool = True) -> list:
+    """Every model's name, bus, inputs and fidelity (models/<name>.yaml), sorted by name. proof=False leaves out how far each is proven: that reads
+    every scenario of the checkout (seconds), and the workbench's page does not show it."""
     from .proof import evidence, tier
-    ev = evidence()
+    ev = evidence() if proof else {}
     out = []
     for f in sorted(models_dir.glob("*.yaml")):
         spec = yaml.safe_load(f.read_text())
@@ -332,7 +333,7 @@ def catalog(models_dir: Path = MODELS) -> list:
         out.append({"name": spec["name"], "version": spec.get("version"), "bus": sorted(spec.get("bus", {})),
                     "inputs": sorted(spec.get("inputs", {})), "modelled": fid.get("modelled"),
                     "timing": fid.get("timing"), "not_modelled": fid.get("not_modelled", []),
-                    "proof": tier(spec["name"], spec, ev)})   # how far it is proven (simora/proof.py)
+                    **({"proof": tier(spec["name"], spec, ev)} if proof else {})})   # how far it is proven (simora/proof.py)
     return out
 
 

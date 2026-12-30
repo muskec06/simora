@@ -11,6 +11,8 @@ Verino on Nuvoton's M031 and M032 (phase 36).
 - 46 of the 47 drivers of verino-drivers have a scenario with its failing twin on that board; the 47th, ws2812, sends with the ESP32's RMT.
 - Corrected: a DS18B20 did not see the open-drain output of an M031 or M032.
 - Corrected: `simora init` could propose a software I2C bus at 0x76 for a firmware that restarts all the time and asks its I2C unit for another address.
+- Corrected: from a checkout, each page that opened waited 6 to 8 s and held up every other page, because the server read all scenarios for a list the page does not show; a run's report
+  read them too. Four pages at once: 30.7 s before, 0.75 s now. An installed wheel did not have this.
 - The PlatformIO platform for these chips has no upload yet: the binary goes on the board with Nuvoton's own tool.
 - Not compared with real hardware.
 

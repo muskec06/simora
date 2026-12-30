@@ -119,7 +119,7 @@ def family(board: str) -> str:
 def catalog() -> dict:
     """What the page needs to start a project: boards, their templates, default parts."""
     from .model import catalog as model_catalog
-    models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog()]
+    models = [{"name": m["name"], "bus": m["bus"], "inputs": m["inputs"]} for m in model_catalog(proof=False)]
     from .hwcatalog import board_data, modules
     from . import expanders
     return {"t": "catalog", "models": models, "boards": [{"id": k, "label": b["label"], "family": family(k), "watch": b["watch"],

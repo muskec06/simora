@@ -190,6 +190,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A setup error (engine not found) first surfaced as exit 1, the code for "test failed". An agent would
   have started fixing firmware.
   → Exit codes: 0 pass, 1 fail, 2 could not run; setup errors never look like test failures.
+- A 30 s wait for the page's catalog ran out on a busy runner (run 52756780223). The server read some 2500 scenario files for every page, on its event loop, and the time grew with
+  each scenario added. → Look at what the server does before giving a check more time; nothing slow on the event loop (tests/test_proof.py).
 - Wrong arguments to a shell glob (`rm sdkconfig.*`) deleted tracked files once; git restored them.
   → Scripts delete exact paths only.
 - Simulators hide hardware facts (DMA, clocks, analogue). Verino's hardware check (A-12) is still needed;

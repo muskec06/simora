@@ -18,6 +18,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)   # thousands of scenarios: the C reader of the same YAML, where PyYAML has it
 
 
 def verino_root() -> Path | None:
@@ -56,7 +57,7 @@ def evidence(root: Path = ROOT, verino: Path | None | bool = True) -> dict:
         scenarios = []
         for f in sorted(sim.glob("scenario-*.yaml")):
             try:
-                s = yaml.safe_load(f.read_text()) or {}
+                s = yaml.load(f.read_text(), Loader=LOADER) or {}
             except yaml.YAMLError:
                 continue
             board = s.get("board") if isinstance(s.get("board"), dict) else {}
@@ -68,7 +69,7 @@ def evidence(root: Path = ROOT, verino: Path | None | bool = True) -> dict:
                 if any("fail" in n and e == engine and m in ms for n, e, ms in scenarios):
                     add(m, engine, label)
     for f in sorted((root / "simora" / "evals").glob("*.yaml")):
-        t = yaml.safe_load(f.read_text()) or {}
+        t = yaml.load(f.read_text(), Loader=LOADER) or {}
         if not t.get("broken"):
             continue
         engine = EVAL_ENGINE.get(t.get("board"), "qemu")

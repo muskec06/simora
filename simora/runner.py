@@ -473,7 +473,7 @@ def run_proof(models: dict) -> dict:
     times, no early-read refusals) and parts whose model no scenario with a failing twin has checked
     (simora/proof.py). The verdict stays pass or fail; proven says whether nothing is missing."""
     from .proof import evidence
-    ev = evidence()
+    ev = evidence() if models else {}   # reads every scenario: not for a run without models
     lenient = sorted(k for k, m in models.items() if not getattr(m, "strict", True))
     unchecked = sorted(k for k, m in models.items() if m.spec.get("name") not in ev
                        and not (m.spec.get("fidelity") or {}).get("hardware"))

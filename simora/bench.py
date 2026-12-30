@@ -202,7 +202,7 @@ class Bench:
             except Exception:   # noqa: BLE001 - a model that cannot start without its bus still lists
                 return {}
         return [{**{k: m[k] for k in ("name", "bus", "inputs", "modelled", "not_modelled")},
-                 **({"defaults": d} if (d := defaults(m["name"])) else {})} for m in model_catalog()]
+                 **({"defaults": d} if (d := defaults(m["name"])) else {})} for m in model_catalog(proof=False)]
 
     async def tool_driver_api(self, name: str):
         from .agent import driver_header

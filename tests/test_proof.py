@@ -53,3 +53,14 @@ def test_a_report_says_what_its_pass_cannot_vouch_for():
     assert run_proof({"env": M("sht3x")}) == {"proven": True}
     p = run_proof({"env": M("sht3x", strict=False), "tft": M("no-twin-yet"), "x": M("nosuch", hw={"board": "b"})})
     assert p == {"proven": False, "lenient": ["env"], "unchecked": {"tft": "no-twin-yet"}}
+
+
+def test_the_page_does_not_wait_for_the_evidence(monkeypatch):
+    """Reading every scenario took 6 to 8 s for each page that opened, and the server answered nobody meanwhile."""
+    from simora import appboards, proof, runner
+
+    def read(*a, **k):
+        raise AssertionError("the evidence was read")
+    monkeypatch.setattr(proof, "evidence", read)
+    assert len(appboards.catalog()["models"]) > 50
+    assert runner.run_proof({}) == {"proven": True}
