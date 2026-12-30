@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-37/04](steps/phase-37/04-run-what-changed.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-30-phase-36-phase-end.md
+**Next step:** [phase-37/05](steps/phase-37/05-gate.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-30-phase-37-interim.md
 
 ## Phases
 
@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [37/01-driver-needs](steps/phase-37/01-driver-needs.md) | done | c9fafba |
 | [37/02-pins-from-drivers](steps/phase-37/02-pins-from-drivers.md) | done | d1f4ee1 |
 | [37/03-one-app-every-chip](steps/phase-37/03-one-app-every-chip.md) | done | f545a75 |
-| [37/04-run-what-changed](steps/phase-37/04-run-what-changed.md) | pending | |
+| [37/04-run-what-changed](steps/phase-37/04-run-what-changed.md) | done | 86081ac |
 | [37/05-gate](steps/phase-37/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -93,6 +93,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-37/04 — done (86081ac)
+- What exists: `time:` lines of scripts/scenarios.sh and of the ci scenarios job (builds and runs per engine); no skipping, the step stopped at its measurement (T-058).
+- Measured: 8 parts on Actions, 1149 pairs ok; a build goes on in 88 % of the time, so skipping every run would save at most 12 %; 307 ESP-IDF builds of about 79 s are the bulk.
+- Next step will use: a dispatch of ci.yml without inputs (all 32 jobs), docs/steps/phase-37/05-gate.md.
+- Run: `bash scripts/scenarios.sh imxrt-pads`
+- Open: keeping compiled ESP-IDF objects between builds, not tried (candidate in 37/05).
+
 ### phase-37/03 — done (verino f545a75)
 - What exists: verino examples/button, sleep, settings without a chip `#if` (boards/<board>/pins.h, `vr::restart()`); `one_app` (row APP-1) in tools/design_check.py; tests/short_names; change note 0040.
 - Measured: 31 scenario pairs on every board the three have; 7 images of button and sleep are the same bytes as before; `using namespace vr;` builds for F411, ESP32, M032 and the host.
@@ -108,11 +115,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `VERINO_DRIVERS=../verino-drivers python3 ../verino/tools/pins.py solve <verino.yaml> --out pins.h`
 - Decision: optional pins come only when the device asks (`optional: [reset]`); a UART has its device's name; the driver's object itself is not written, only which constants it takes.
 - Open: a driver is still named twice, in `drivers:` (fetch) and `devices:` (question in 0039); `pio run -t pins` runs on the ESP32 family only, elsewhere pins.py by hand.
-
-### phase-37/01 — done (verino c9fafba, verino-drivers 2ebe3cd)
-- What exists: verino tools/drivers.py (`needs`, `uses_of`, `constructor_pins`, `check_needs`, `PIN_ROLES`), change note 0038; `uses` in 48 manifests, `pins` in 19, both in index.json.
-- Measured: `check` is green on 48 drivers; every rule has a test that breaks it (Verino 256 tests, 17 new).
-- Next step will use: `pin_of(value)` gives `{"role", "optional"}` of a manifest's pin; index.json carries `pins`, `platforms`, `requires`; `solve` in tools/pins.py.
-- Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
-- Decision: the names are compared with the constructor's, not only their number; xpt2046's `penirq` (a `vr::Pin*` of the caller) counts as an optional pin.
-- Open: vl53l0x shows `arduino` without `i2c`: its bus goes through `Wire`, `bus` names it.

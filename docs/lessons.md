@@ -1198,3 +1198,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 ## Pin parts on the M032 (2026-12-30, 36/04)
 - A 1-Wire part never saw the reset pulse of an open-drain pin: PinParts.cs took the port for an STM32 one and read bits 1:0 of MODE, where only 1 (push-pull) is an output there; the M032 has
   2 (open drain) and 3 (quasi-bidirectional) as well. Each new port needs its own `Watch...`; run gpio-dht, gpio-ds18b20, gpio-scale and gpio-sonar on every new family first.
+
+## Where a full scenario run spends its time (2026-12-30, 37/04)
+
+- A build goes on in 88 % of the time of a part on Actions (JOBS=3, builds one at a time); runs are hidden behind it. A faster engine or skipped runs save at most 12 %.
+- An ESP-IDF build takes about 79 s there and there are 307; `scripts/scenarios.sh` prints builds and runs per engine as `time:` lines.
+- Two ESP-IDF builds of the same source differ in esp_app_desc (time, ELF SHA-256), the bootloader's build time and the closing SHA-256, nowhere else (one ESP32-C3 example).
