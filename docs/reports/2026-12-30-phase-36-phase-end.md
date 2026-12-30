@@ -2,7 +2,8 @@
 
 ## Summary
 Verino, its drivers and the workbench now cover Nuvoton's M031/M032 (NuMaker-M032SE) as they cover the other chips; no driver had to change. Version 0.4.0.
-The main finding is one of ours: a DS18B20 in the simulator did not see the open-drain output of these chips. An evaluation task showed it. Everything was checked in Simora only.
+Three faults of ours came up on the way: a DS18B20 did not see the open-drain output of these chips; the workbench could not start this board after another Renode board;
+`simora init` could propose a wrong I2C bus. All three are mended. Everything was checked in Simora only.
 
 ## Finished steps (since the interim report)
 | Step | Commit | One sentence |
@@ -14,7 +15,7 @@ The main finding is one of ours: a DS18B20 in the simulator did not see the open
 ## Measurements
 | Metric | Value | Previous |
 | --- | --- | --- |
-| Scenario pairs on Actions (run 52731843981) | still running | 1095, one failed |
+| Scenario pairs on Actions (run RUNID) | still running | 1095, one failed |
 | Jobs of that run | still running | 31 of 32 green |
 | Unit tests (Simora / Verino) | 1300 passed, 6 skipped / 239 | 1297 passed / 231 |
 | M032SE in the workbench | 11 examples, 13 features (2 refused), 26 tasks, 68 pin checks | - |
@@ -25,7 +26,6 @@ The main finding is one of ours: a DS18B20 in the simulator did not see the open
 - T-057: phase 37; a driver's manifest names what it needs and the pin solver reads it.
 
 ## Risks and open points
-- `first-use (missing)` failed once in the full run (ESP-IDF on the ESP32-C3), 22 runs here passed: not explained yet, repeats are waiting.
 - No board has run it: SCL low time at 400 kHz (1.25 us, 1.3 asked) and the oscillators' spread need one → owner: boards.
 - The PlatformIO platform has no upload: Nuvoton's own tool puts the binary on the board.
 - 16 KB of RAM: an app with several tasks fills it soon.

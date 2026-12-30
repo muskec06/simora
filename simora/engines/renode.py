@@ -141,7 +141,7 @@ def models_ready(exe: str) -> None:
     another process". The first caller compiles, the others wait. A stamp in Simora's cache remembers it, so later starts cost nothing."""
     digest = hashlib.sha256(f"{Path(exe).resolve()} {Path(exe).stat().st_mtime_ns}".encode())
     for p in sorted(HERE.glob("*.cs")):
-        digest.update(p.read_bytes())
+        digest.update(model_file(p).read_bytes())
     stamp = renode_config().with_name("models.stamp")
     with open(stamp.with_suffix(".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -188,6 +188,8 @@ def model_file(path) -> Path:
     if not shared or path in shared:
         return path
     text += "".join(other.read_text() for other in shared)
+    for word in ("SimoraVolts", "SimoraDmaAsk"):   # a name of its own in each file: at a class that an earlier file has too, Renode leaves out the
+        text = re.sub(rf"\b{word}\b", word + path.stem, text)   # rest of the file (nRF52840, then a NuMicro in one process: "Could not resolve type")
     out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "models" / f"{path.stem}-{zlib.crc32(text.encode()):08x}.cs"
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)

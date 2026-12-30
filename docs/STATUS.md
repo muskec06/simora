@@ -95,10 +95,10 @@ States: pending · partial · done · skipped · deferred
 
 ### phase-36/06 — partial (waits for the full Actions run)
 - What exists: version 0.4.0, docs/reports/2026-12-30-phase-36-phase-end.md, docs/history/decisions-archive.md; checks/init_missing.py says which condition did not hold.
-- Measured: the full run 52731843981 is still going; its numbers come here and into the report.
+- Measured: run 52731843981 had 3 of 32 jobs red. Mended: i2c-hand (U8g2 2.36.12 left the registry, now 2.36.18), idf-c3 (`init.wired`), page hints (`renode.model_file`: a class name per file).
 - Next step will use: verino tools/drivers.py (`check`, `index`), tools/pins.py for the roles, the 48 library.json of verino-drivers; change note 0038.
 - Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
-- Open: `first-use (missing)` failed once in that run (idf-c3), 22 runs here passed; three repeats on Actions are waiting.
+- Open: a new full run (RUNID) checks the three mends.
 - Left: those numbers, then main.
 
 ### phase-36/05 — done (0732ece)

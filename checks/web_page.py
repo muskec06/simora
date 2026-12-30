@@ -386,7 +386,9 @@ async def hints(pw, chrome, port, name, case) -> list:
                     await pg.evaluate(f"loadExample({json.dumps(ex)})")
                 await pg.wait_for_function("bench.wiring?.board === bench.board.id", timeout=20000)
                 await pg.click("#buildRun")
-                await pg.wait_for_function("S.vt > 4 || document.querySelector('#buildlog .bad')", timeout=900000)
+                await pg.wait_for_function("S.vt > 4 || S.end || document.querySelector('#buildlog .bad')", timeout=900000)
+                if why := await pg.evaluate("S.end?.error"):   # the engine's own words
+                    raise RuntimeError(why)
                 n = await pg.evaluate("hintsOf(code()).length")
                 if not n:
                     problems.append(f"{what}: nothing to try")

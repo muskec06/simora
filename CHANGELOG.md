@@ -10,6 +10,7 @@ Verino on Nuvoton's M031 and M032 (phase 36).
 - The workbench offers the NuMaker-M032SE: starter, examples, tasks, wiring and parts list, battery estimate and the project as a zip. CAN and BLE are refused in words, the chip has neither.
 - 46 of the 47 drivers of verino-drivers have a scenario with its failing twin on that board; the 47th, ws2812, sends with the ESP32's RMT.
 - Corrected: a DS18B20 did not see the open-drain output of an M031 or M032.
+- Corrected: `simora init` could propose a software I2C bus at 0x76 for a firmware that restarts all the time and asks its I2C unit for another address.
 - The PlatformIO platform for these chips has no upload yet: the binary goes on the board with Nuvoton's own tool.
 - Not compared with real hardware.
 

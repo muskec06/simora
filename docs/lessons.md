@@ -250,6 +250,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Still missing on STM32F4: SPI TX DMA and UART DMA (Verino's tests/renode built with DMA on: 2/8), F4 ADC
   (1.17's new ADC models are H7 and L5). I2C is now `STM32F1_I2C` on the F4 platform; reads still need the
   read-ahead bridge.
+- Two included C# files with a class of the same full name: `include` says nothing, and Renode leaves out the types of the second file from that
+  class on ("Error E04: Could not resolve type" at the platform). Which types are lost depends on the namespace order. Text that `model_file` puts into
+  several files gets a class name per file (30 Dec 2026: RT1064 or nRF52840, then a NuMicro, in a Renode kept warm by the workbench).
 - Renode 1.17 keeps a temp folder per process (`/tmp/renode-<pid>`: compiled C# peripherals, ~1.6 MB after a
   clean quit, ~100 MB when killed during start-up) and never removes it; the engine deletes its own on close.
 

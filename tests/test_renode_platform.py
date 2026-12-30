@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 
+from simora.engines import renode
 from simora.engines.renode import platform_copy, uart_clock
 
 G0 = """exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40021800
@@ -124,3 +125,18 @@ def test_a_file_name_with_a_space_goes_to_renode_as_a_link(tmp_path):
     link_folder(elf)
     line = by_links(f"sysbus LoadELF @{elf}")
     assert line.count(" ") == 2 and Path(line.rpartition("@")[2]).read_bytes() == b"x"
+
+
+def test_no_class_has_the_same_name_in_two_model_files():
+    """Renode leaves out the rest of a file from a class that an earlier file of the same process has too: a live session after another board's."""
+    seen = {}
+    for f in sorted(renode.HERE.glob("*.cs")):
+        if f in (renode.ANALOG_SIGNAL, renode.STM32_DMA_ASK):   # only ever part of another file
+            continue
+        text = renode.model_file(f).read_text()
+        space = re.search(r"^namespace (\S+)", text, re.M)[1]
+        for name in re.findall(r"^    (?:(?:public|internal|static|sealed|abstract) )*(?:class|interface|struct|enum) (\w+)", text, re.M):
+            assert (space, name) not in seen, f"{name}: {f.name} and {seen[space, name]}"
+            assert not name.startswith(("SimoraVolts", "SimoraDmaAsk")) or name.endswith(f.stem)
+            seen[space, name] = f.name
+    assert sum(name.startswith("SimoraVolts") for _, name in seen) == 5
