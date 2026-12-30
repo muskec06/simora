@@ -1,0 +1,11 @@
+# Fails on purpose (the twin of scenario-m032se.yaml): the stress count is one too high, at step 2.
+board:
+  name: numaker-m032se-settings-stress
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3001', within: 55s, new: false}

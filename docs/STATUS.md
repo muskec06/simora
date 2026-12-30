@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/03b](steps/phase-36/03b-numicro-settings-sleep.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-29-phase-35-phase-end.md
+**Next step:** [phase-36/04](steps/phase-36/04-numicro-workbench.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-30-phase-36-interim.md
 
 ## Phases
 
@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [36/01-numicro-first-app](steps/phase-36/01-numicro-first-app.md) | done | 55e5d64 |
 | [36/02-numicro-buses](steps/phase-36/02-numicro-buses.md) | done | 9e67b61 |
 | [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | 46b3cf7 |
-| [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | pending | |
+| [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | done | HASH |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | pending | |
 | [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
 | [36/06-gate](steps/phase-36/06-gate.md) | pending | |
@@ -94,6 +94,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-36/03b — done (HASH)
+- What exists: verino 2320b18: `vr::Settings` (`numicro_flash()`, a wait loop in RAM), `vr::watchdog`, `vr::sleep` (`idle()`, `lirc_hz()`), FreeRTOS (M0 port) in src/backends/numicro.cpp; pairs on the M032SE for settings, watchdog, sleep, rtos, spikes/power-cut, settings-stress and the new time-kept.
+- Measured: after 96 erased pages and seven sleeps `millis()` is off by less than 1 ms, also with the 38.4 kHz oscillator 12 % too fast; flash settings 11.5, watchdog 8.8, sleep 10.7, rtos 17.1 KB (9.4 of 16 KB RAM).
+- Next step will use: verino chipdata/boards/numaker_m032se.yaml and src/backends/numicro_pins.h for the pin solver; `OWN_BOARDS` and `BOARDS` in simora/appboards.py; 16 KB of RAM is the limit for apps with tasks.
+- Run: `python3 -m simora run spikes/time-kept/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se` there)
+- Decision: the watchdog takes the next longer of its nine intervals (1 s asked gives 1.7 s), never a shorter one; deep sleep is Power-down mode and a restart.
+- Open: rows of docs/features.md come with 36/04; CAN is refused in words, the chip has none.
+
 ### phase-36/03a — done (46b3cf7)
 - What exists: verino 69731b2: `AnalogIn`, `AnalogStream` (timer, ADC, PDMA channel 0), `Pwm` (PWM0/1), `Counter`/`Encoder` (soft_counter.h) in src/backends/numicro.cpp; pairs on the M032SE for analog, stream, knob, spikes/pwm-hz, stream-start.
 - Measured: 20 000 samples/s; two PWM pins of one counter move together with `set_hz`; flash analog 10.0, stream 9.3, knob 10.3 KB.
@@ -109,10 +117,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 -m simora run spikes/faults/sim/scenario-m032se-stuck.yaml` (after `pio run -e numaker_m032se` there)
 - Decision: the USCI units and QSPI0 stay unused: nothing needs them yet.
 - Open: with equal halves SCL is low for 1.25 us at 400 kHz, the data sheet asks for 1.3; the manual is silent, a board has to show it.
-
-### phase-36/01 — done (55e5d64)
-- What exists: verino 605ab65: src/backends/numicro.cpp (`Pin`, `Uart`, `Timer`, time, log), numicro_pins.h from tools/update_nuvoton_pins.py (`ROUTES`), families.json "nuvoton", chipdata/nuvoton/m031, chipdata/boards/numaker_m032se.yaml, tools/platformio/numicro; change note 0037.
-- Next step will use: `ROUTES` + `pin_route(table, unit, role, unit << 4 | role, pin)` for I2C, SPI and USCI; the `mcuxpresso.cpp` bus locks as pattern; i2c0/1, spi0 and USCI models of 34/06 and 34/07.
-- Run: `python3 -m simora run ../verino/examples/timer/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se`)
-- Decision: Simora keeps its copy of the platform (projects without Verino, the wheel); a test keeps both the same.
-- Open: 8.8 KB of flash for timer, button and gps: about 3 KB of it is the software floating point of the log formatter's `%f`, there even when no line uses it.

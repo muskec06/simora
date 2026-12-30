@@ -1183,3 +1183,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - An ESP32 that aborts restarts every 50 ms: its pins stand only between the set-up and the next start, so pinscan.py looks every 3 ms then.
 - Renode: `cpu PRIMASK` works, `cpu GetRegisterUnsafe 18` is CONTROL; the active exception is read from ICSR (0xE000ED04).
 - PlatformIO empties `.pio/build` of a project when its platformio.ini changes: a new environment rebuilds the others.
+
+## Verino on the M032 (2026-12-30, 36/03)
+- A PDMA list table that has not begun has a count of its own: 0 there reads as "255 of 256 samples are in". Load the full count before the first request (spikes/stream-start).
+- TMRnSEL starts at bit 8 of CLK_CLKSEL1 and WDTSEL at bit 0: a field value shifted by the timer's number alone lands in the protected bits. The model named the register, `chip setup` in the hint says so.
+- The CPU stands still while the flash works and SysTick goes on, so 20 ms a page are missing from millis(). A loop in RAM that counts COUNTFLAG keeps them (spikes/time-kept: 96 pages, off by less than 1 ms).
+- The 38.4 kHz oscillator may be off by 15 %: 128 of its clocks against micros() take 3.3 ms and give its rate. Checked once with 43000 Hz put into Numicro.cs by hand: spikes/time-kept still passed.

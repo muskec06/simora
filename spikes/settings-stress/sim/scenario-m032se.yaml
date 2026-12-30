@@ -1,0 +1,11 @@
+# Settings stress on the NuMaker-M032SE (Renode). Build first: pio run -e numaker_m032se
+board:
+  name: numaker-m032se-settings-stress
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3000', within: 55s, new: false}

@@ -1,0 +1,14 @@
+# millis() after 96 erased flash pages and seven sleeps, against the simulator's clock. Build first: pio run -e numaker_m032se_rtos
+board:
+  name: numaker-m032se-time-kept
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se_rtos/firmware.elf
+timeout: 8s
+power_time: {light: {min: 40}}   # 2.33 of 5.1 s in power-down; without PDEN the chip would only idle
+steps:
+  - expect: {uart: 'KEPT ok, erased in 19[12]\d ms, slept 23[34]\d ms', within: 5s}   # 96 x 20 ms; 7 x 333 ms and 3 ms to measure the oscillator
+  - at: 4.98s
+    expect: {pin: {name: PB15, edge: rising}, within: 40ms}
+  - expect: {pin: {name: PB11, edge: rising}, within: 40ms, new: false}   # the other task's wait of 5000 ms

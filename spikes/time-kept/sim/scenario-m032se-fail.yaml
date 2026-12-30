@@ -1,0 +1,12 @@
+# Must fail: millis() would be 100 ms behind the simulator's clock; at step 2. Build first: pio run -e numaker_m032se
+board:
+  name: numaker-m032se-time-kept
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'KEPT ok, erased in 19[12]\d ms, slept 23[34]\d ms', within: 5s}   # 96 x 20 ms; 7 x 333 ms and 3 ms to measure the oscillator
+  - at: 5.08s
+    expect: {pin: {name: PB15, edge: rising}, within: 40ms}
