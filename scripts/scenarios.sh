@@ -15,5 +15,7 @@ printf '%s\n' "$@" | xargs -P "${JOBS:-1}" -I{} sh -c \
 FAIL {}: the check itself stopped"; echo "$o"' >"$log"
 grep -E '^(FAIL|skip|error)|Error' "$log" | sort | uniq | head -40
 ok=$(grep -c '^ok ' "$log"); fail=$(grep -c '^FAIL ' "$log"); skip=$(grep -c '^skip ' "$log")
+awk -v s=$SECONDS '$1 == "time" {b[$3] += $5; r[$3] += $7; B += $5; n[$3]++}
+  END {for (e in b) printf "time: %s: %d pairs, %d s of builds, %d s of runs (up to JOBS at once)\n", e, n[e], b[e], r[e]; if (s) printf "time: %d s in all, a build went on in %d %% of it\n", s, 100 * B / s}' "$log"
 echo "scenarios: $ok pairs ok, $fail failed, $skip skipped ($# names)"
 [ "$ok" -gt 0 ] && [ "$fail" = 0 ]

@@ -17,12 +17,14 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 slim = False
+spent = {"build": 0.0}   # seconds with the build lock held: the time in which no other build could go on
 ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA", "esp-emu": "ESP_EMU"}
 
 
@@ -41,11 +43,14 @@ def build(cmd: list, cwd: Path, lock: Path) -> bool:
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
+        t0 = time.monotonic()
         for link in cwd.glob(".pio/libdeps/*/*.pio-link"):   # to a folder that is gone (another VERINO_DIR before): PlatformIO crashes on it
             uri = json.loads(link.read_text())["spec"]["uri"]
             if uri.startswith("symlink://") and not Path(uri.removeprefix("symlink://")).exists():
                 link.unlink()
-        return subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL).returncode == 0
+        done = subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL).returncode == 0
+        spent["build"] += time.monotonic() - t0
+        return done
 
 
 def main(names) -> int:
@@ -82,7 +87,7 @@ def main(names) -> int:
             both = [sc, yaml.safe_load(twin.read_text())]
             files = [x["firmware"] for x in both] + [r["file"] for x in both for r in x.get("services", {}).get("http", {}).get("routes", [])
                                                      if "/.pio/build/" in "/" + r.get("file", "")]
-            unbuilt = []
+            unbuilt, spent["build"] = [], 0.0
             for f in files:
                 env = Path(f).parts[-2]
                 if (ex, env) not in built:
@@ -108,7 +113,9 @@ def main(names) -> int:
                 continue
             m = re.search(r"at step (\d+)", twin.read_text().splitlines()[0])
             step = int(m.group(1)) if m else None   # a twin without the note only has to fail
+            t0 = time.monotonic()
             good, bad = run(scen, tmp / label), run(twin, tmp / f"{label}-fail")
+            print(f"time {label}: {engine} build {spent['build']:.1f} run {time.monotonic() - t0:.1f}")
             bad_step = next((s["n"] for s in bad.get("steps", []) if s["result"] == "fail"), None)
             ok = good["result"] == "pass" and bad["result"] == "fail" and (step is None or bad_step == step)
             print(f"{'ok  ' if ok else 'FAIL'} {label}: scenario {good['result']}, twin {bad['result']}"
