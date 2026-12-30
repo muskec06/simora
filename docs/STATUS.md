@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-36/05](steps/phase-36/05-numicro-drivers.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-36/06](steps/phase-36/06-gate.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-36-interim.md
 
 ## Phases
@@ -56,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [36/03a-numicro-signals](steps/phase-36/03a-numicro-signals.md) | done | 46b3cf7 |
 | [36/03b-numicro-settings-sleep](steps/phase-36/03b-numicro-settings-sleep.md) | done | 2f875d0 |
 | [36/04-numicro-workbench](steps/phase-36/04-numicro-workbench.md) | done | 7db45a2 |
-| [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | pending | |
+| [36/05-numicro-drivers](steps/phase-36/05-numicro-drivers.md) | done | 0732ece |
 | [36/06-gate](steps/phase-36/06-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -95,6 +95,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-36/05 — done (0732ece)
+- What exists: `scenario-m032se.yaml` with its twin in 24 more spikes (accel ... cellular) and 2 pairs in driver-faults; `numaker_m032se` in the run.json of i2c-mux, keypad, shift165, tm1637; verino-drivers 583ab8e: `numicro` in 47 `platforms`, evidence.
+- Measured: 46 of 47 drivers run on the M032 unchanged (ws2812: the ESP32's RMT); 35 of them in one firmware take 35.4 KB of flash and 3.2 KB of RAM and answer an unplugged part as on the BlackPill.
+- Next step will use: a full run on Actions (`names` empty), docs/reports/TEMPLATE.md, CHANGELOG.md; the version becomes 0.4.0; phase 37's STATUS table.
+- Run: `bash scripts/scenarios.sh driver-faults i2c-env`; `python3 checks/driver_evidence.py matrix`
+- Decision: `gaps()` asks for the M032 (`m0`) of every driver from now on.
+- Open: nothing; no driver had a fault.
+
 ### phase-36/04 — done (7db45a2)
 - What exists: verino 3fc9032: `tools/pins_numicro.py` (`solve`); simora: `numaker_m032se` in `BOARDS` and `BOARD_PINS`, web/templates/numaker_m032se.cpp, `WatchNumicro` in PinParts.cs; `OWN_BOARDS` is gone.
 - Measured: 11 examples with twins, the W5500 dashboard in the page only, 13 features (CAN and BLE refused in words), 26 tasks, 68 pin checks; rows in docs/features.md, parts.md, pins.md.
@@ -110,11 +118,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 -m simora run spikes/time-kept/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se` there)
 - Decision: the watchdog takes the next longer of its nine intervals (1 s asked gives 1.7 s), never a shorter one; deep sleep is Power-down mode and a restart.
 - Open: rows of docs/features.md come with 36/04; CAN is refused in words, the chip has none.
-
-### phase-36/03a — done (46b3cf7)
-- What exists: verino 69731b2: `AnalogIn`, `AnalogStream` (timer, ADC, PDMA channel 0), `Pwm` (PWM0/1), `Counter`/`Encoder` (soft_counter.h) in src/backends/numicro.cpp; pairs on the M032SE for analog, stream, knob, spikes/pwm-hz, stream-start.
-- Measured: 20 000 samples/s; two PWM pins of one counter move together with `set_hz`; flash analog 10.0, stream 9.3, knob 10.3 KB.
-- Next step will use: `device_id()` in numicro.cpp as pattern for the flash controller (ISP); the settings, watchdog and sleep parts of nrf52.cpp; third_party/freertos needs a port for the M0.
-- Run: `python3 -m simora run ../verino/examples/analog/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se` there)
-- Decision: 36/03 split into 03a and 03b; BPWM stays unused; counters by interrupt, because the timers count on their own pins only.
-- Open: millivolts assume an AVDD of 3.3 V (the band-gap channel is not modelled).

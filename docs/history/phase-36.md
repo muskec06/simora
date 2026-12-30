@@ -15,4 +15,12 @@
 - Decision: the USCI units and QSPI0 stay unused: nothing needs them yet.
 - Open: with equal halves SCL is low for 1.25 us at 400 kHz, the data sheet asks for 1.3; the manual is silent, a board has to show it.
 
+### phase-36/03a — done (46b3cf7)
+- What exists: verino 69731b2: `AnalogIn`, `AnalogStream` (timer, ADC, PDMA channel 0), `Pwm` (PWM0/1), `Counter`/`Encoder` (soft_counter.h) in src/backends/numicro.cpp; pairs on the M032SE for analog, stream, knob, spikes/pwm-hz, stream-start.
+- Measured: 20 000 samples/s; two PWM pins of one counter move together with `set_hz`; flash analog 10.0, stream 9.3, knob 10.3 KB.
+- Next step will use: `device_id()` in numicro.cpp as pattern for the flash controller (ISP); the settings, watchdog and sleep parts of nrf52.cpp; third_party/freertos needs a port for the M0.
+- Run: `python3 -m simora run ../verino/examples/analog/sim/scenario-m032se.yaml` (after `pio run -e numaker_m032se` there)
+- Decision: 36/03 split into 03a and 03b; BPWM stays unused; counters by interrupt, because the timers count on their own pins only.
+- Open: millivolts assume an AVDD of 3.3 V (the band-gap channel is not modelled).
+
 ## Steps
