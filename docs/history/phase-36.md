@@ -31,6 +31,14 @@
 - Decision: the watchdog takes the next longer of its nine intervals (1 s asked gives 1.7 s), never a shorter one; deep sleep is Power-down mode and a restart.
 - Open: rows of docs/features.md come with 36/04; CAN is refused in words, the chip has none.
 
+### phase-36/04 — done (7db45a2)
+- What exists: verino 3fc9032: `tools/pins_numicro.py` (`solve`); simora: `numaker_m032se` in `BOARDS` and `BOARD_PINS`, web/templates/numaker_m032se.cpp, `WatchNumicro` in PinParts.cs; `OWN_BOARDS` is gone.
+- Measured: 11 examples with twins, the W5500 dashboard in the page only, 13 features (CAN and BLE refused in words), 26 tasks, 68 pin checks; rows in docs/features.md, parts.md, pins.md.
+- Next step will use: gpio-dht, gpio-ds18b20, gpio-scale and gpio-sonar already have their pairs on the M032SE (`[env:numaker_m032se]` in each platformio.ini as pattern).
+- Run: `python3 checks/task_matrix.py --boards numaker_m032se --tasks responsive-probe`
+- Decision: a project's zip says that the board is programmed with Nuvoton's own tool: the PlatformIO platform has no upload.
+- Open: a 1-Wire part did not see an open-drain pin of the M032 (fixed, docs/lessons.md); `platforms` of those four drivers is for 36/05.
+
 ## Steps
 
 | Step | State | Commit |

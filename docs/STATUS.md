@@ -2,7 +2,7 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-37/01](steps/phase-37/01-driver-needs.md)
+**Next step:** [phase-36/06](steps/phase-36/06-gate.md) (the run), then [phase-37/02](steps/phase-37/02-pins-from-drivers.md)
 **Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-36-phase-end.md
 
@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [37/01-driver-needs](steps/phase-37/01-driver-needs.md) | pending | |
+| [37/01-driver-needs](steps/phase-37/01-driver-needs.md) | done | c9fafba |
 | [37/02-pins-from-drivers](steps/phase-37/02-pins-from-drivers.md) | pending | |
 | [37/03-one-app-every-chip](steps/phase-37/03-one-app-every-chip.md) | pending | |
 | [37/04-run-what-changed](steps/phase-37/04-run-what-changed.md) | pending | |
@@ -93,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-37/01 — done (verino c9fafba, verino-drivers 2ebe3cd)
+- What exists: verino tools/drivers.py (`needs`, `uses_of`, `constructor_pins`, `check_needs`, `PIN_ROLES`), change note 0038; `uses` in 48 manifests, `pins` in 19, both in index.json.
+- Measured: `check` is green on 48 drivers; every rule has a test that breaks it (Verino 256 tests, 17 new).
+- Next step will use: `pin_of(value)` gives `{"role", "optional"}` of a manifest's pin; index.json carries `pins`, `platforms`, `requires`; `solve` in tools/pins.py.
+- Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
+- Decision: the names are compared with the constructor's, not only their number; xpt2046's `penirq` (a `vr::Pin*` of the caller) counts as an optional pin.
+- Open: vl53l0x shows `arduino` without `i2c`: its bus goes through `Wire`, `bus` names it.
+
 ### phase-36/06 — partial (waits for the full Actions run)
 - What exists: version 0.4.0, docs/reports/2026-12-30-phase-36-phase-end.md, docs/history/decisions-archive.md; checks/init_missing.py says which condition did not hold.
 - Measured: run 52731843981 had 3 of 32 jobs red. Mended: i2c-hand (U8g2 2.36.12 left the registry, now 2.36.18), idf-c3 (`init.wired`), page hints (`renode.model_file`: a class name per file).
@@ -108,11 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Run: `bash scripts/scenarios.sh driver-faults i2c-env`; `python3 checks/driver_evidence.py matrix`
 - Decision: `gaps()` asks for the M032 (`m0`) of every driver from now on.
 - Open: nothing; no driver had a fault.
-
-### phase-36/04 — done (7db45a2)
-- What exists: verino 3fc9032: `tools/pins_numicro.py` (`solve`); simora: `numaker_m032se` in `BOARDS` and `BOARD_PINS`, web/templates/numaker_m032se.cpp, `WatchNumicro` in PinParts.cs; `OWN_BOARDS` is gone.
-- Measured: 11 examples with twins, the W5500 dashboard in the page only, 13 features (CAN and BLE refused in words), 26 tasks, 68 pin checks; rows in docs/features.md, parts.md, pins.md.
-- Next step will use: gpio-dht, gpio-ds18b20, gpio-scale and gpio-sonar already have their pairs on the M032SE (`[env:numaker_m032se]` in each platformio.ini as pattern).
-- Run: `python3 checks/task_matrix.py --boards numaker_m032se --tasks responsive-probe`
-- Decision: a project's zip says that the board is programmed with Nuvoton's own tool: the PlatformIO platform has no upload.
-- Open: a 1-Wire part did not see an open-drain pin of the M032 (fixed, docs/lessons.md); `platforms` of those four drivers is for 36/05.
