@@ -98,7 +98,7 @@ States: pending · partial · done · skipped · deferred
 - Measured: run 52731843981 had 3 of 32 jobs red. Mended: i2c-hand (U8g2 2.36.12 left the registry, now 2.36.18), idf-c3 (`init.wired`), page hints (`renode.model_file`: a class name per file).
 - Next step will use: verino tools/drivers.py (`check`, `index`), tools/pins.py for the roles, the 48 library.json of verino-drivers; change note 0038.
 - Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
-- Open: a new full run (RUNID) checks the three mends.
+- Open: a new full run (52756780223) checks the three mends.
 - Left: those numbers, then main.
 
 ### phase-36/05 — done (0732ece)

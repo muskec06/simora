@@ -15,7 +15,7 @@ Three faults of ours came up on the way: a DS18B20 did not see the open-drain ou
 ## Measurements
 | Metric | Value | Previous |
 | --- | --- | --- |
-| Scenario pairs on Actions (run RUNID) | still running | 1095, one failed |
+| Scenario pairs on Actions (run 52756780223) | still running | 1095, one failed |
 | Jobs of that run | still running | 31 of 32 green |
 | Unit tests (Simora / Verino) | 1300 passed, 6 skipped / 239 | 1297 passed / 231 |
 | M032SE in the workbench | 11 examples, 13 features (2 refused), 26 tasks, 68 pin checks | - |
