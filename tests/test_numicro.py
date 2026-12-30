@@ -68,9 +68,15 @@ def test_platform_has_adc_and_pwm():
 
 def test_the_page_offers_the_board():
     from simora.appboards import BOARDS, catalog
-    from simora.hwcatalog import board_data
     from simora.ownproject import workbench_board
     assert workbench_board({"mcu": "m032se3ae", "what": "", "pio_board": "numaker_m032se"}) == "numaker_m032se" in BOARDS
+    assert "numaker_m032se" in [b["id"] for b in catalog()["boards"]]
+
+
+@pytest.mark.verino
+def test_the_board_s_data_come_from_verino():
+    from simora.appboards import catalog
+    from simora.hwcatalog import board_data
     mine = next(b for b in catalog()["boards"] if b["id"] == "numaker_m032se")
     assert mine["hw"]["onboard"] == [{"pin": "PB14", "part": "led", "active": "low", "name": "LEDR1"}]
     pins = [str(e).split(":")[1] for row in board_data("numaker_m032se")["header"].values() for e in row if ":" in str(e)]
