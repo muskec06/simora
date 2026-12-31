@@ -371,8 +371,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             if(Hclk() > maxHz) { this.Log(LogLevel.Error, "Simora: HCLK is {0} Hz, this chip is specified up to {1} Hz", Hclk(), maxHz); }
             SysTick();
+            Speed();
             var handler = ClocksChanged;
             if(handler != null) { handler(); }
+        }
+
+        public void Speed()     // the instruction rate (PowerTime.cs)
+        {
+            IPeripheral speed;
+            if(!down && Hclk() != 0 && machine.TryGetByName("sysbus.powerTime", out speed)) { speed.GetType().GetMethod("Clock").Invoke(speed, new object[] { Hclk() }); }
         }
 
         private void SysTick()

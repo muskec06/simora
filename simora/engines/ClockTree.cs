@@ -7,7 +7,7 @@
 //   sysbus.clockTree Report -> "<core Hz> <timers of APB1> <timers of APB2> <1: the crystal was used> <crystal Hz>" of the clock held longest
 // Sources: RM0008 7.3 (F1), RM0383 and RM0390 6.3 (F4), RM0410 5.3 (F7), RM0351 6.4 (L4), RM0440 7.4 (G4), RM0444 5.4 (G0), RM0490 (C0),
 // RM0433 8.7 (H7). Not modelled: oscillator start times, the switch to the HSI on a wake-up from STOP or by clock security, SysTick from
-// HCLK / 8, the instruction rate (it stays that of the family), UARTs of the H7 on PLL2 or PLL3.
+// HCLK / 8, UARTs of the H7 on PLL2 or PLL3. The core's clock also goes to PowerTime.cs, which sets the instruction rate.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -245,8 +245,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return Select(now.Uarts >> 2 * (n - 1) & 3, pclk, now.Sys, Hsi, 32768);
         }
 
+        public void Speed()     // the instruction rate, also when the scenario's own clocks drive the units
+        {
+            if(machine.TryGetByName("sysbus.powerTime", out IPeripheral speed) && now.Core != 0)
+            {
+                speed.GetType().GetMethod("Clock").Invoke(speed, new object[] { now.Core });
+            }
+        }
+
         private void Apply()
         {
+            Speed();
             if(!drive || now.Hclk == 0)
             {
                 return;

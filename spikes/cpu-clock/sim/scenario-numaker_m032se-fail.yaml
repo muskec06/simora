@@ -1,0 +1,16 @@
+# The whole work at half the clock: it takes twice as long. Build first: pio run -e numaker_m032se_broken
+board:
+  name: numaker_m032se-cpu-clock
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se_broken/firmware.elf
+timeout: 3s
+power_time: {run: {min: 19.5, max: 21}}
+steps:
+  - expect: {pin: {name: PB5, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PB5, edge: falling}, within: 206ms}
+  - expect: {pin: {name: PB5, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PB5, edge: falling}, within: 206ms}   # MIPS and DMIPS: whole numbers, so up to 3 % longer
+  - at: 2s
+    expect: {uart: 'CLOCK done', within: 0s, new: false}

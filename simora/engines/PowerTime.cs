@@ -2,11 +2,13 @@
 // Simora: how long the chip idled and slept, for the battery estimate (simora/powertime.py). renode.py loads this file and
 //   powerTime: Miscellaneous.SimoraPowerTime @ sysbus 0xDFF40000
 // calls `sysbus.powerTime Attach <is it an nRF52>` once the platform is complete, and asks `sysbus.powerTime Read` for what there was so far:
-//   the instructions executed, and the microseconds of light sleep (WFI or WFE with SCB SCR.SLEEPDEEP: STOP on an STM32; on an nRF52 with the
+//   the microseconds of executed instructions, and those of light sleep (WFI or WFE with SCB SCR.SLEEPDEEP: STOP on an STM32; on an nRF52 with the
 //   crystal off) and of deep sleep (STANDBY, System OFF).
-// The engine turns instructions into time; what is left was waiting. Not from the WFI hooks: Renode's clock moves in steps there, and a CPU that
+// `sysbus.powerTime Follow <DMIPS of the core for each MHz> <most MIPS>`: the clock models (ClockTree.cs, Numicro.cs) then tell every new core
+// clock to Clock(), and the CPU executes that many instructions per second from the end of the time slice on. What is left was waiting. Not from the WFI hooks: Renode's clock moves in steps there, and a CPU that
 // SysTick wakes each millisecond for 20 instructions seemed to run 4 to 6 % of the time (measured, STM32F411). The units that switch the core off (Stm32F4Pwr.cs, Stm32LpPwr.cs, Stm32H7Pwr.cs, NrfPower.cs) say so on input 0;
 // the reset that ends such a sleep reaches Reset(). The sums live through resets, as the board's time does.
+using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
@@ -51,10 +53,35 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.Log(LogLevel.Error, "no CPU to watch");
         }
 
+        public void Follow(double perMhz, uint most)
+        {
+            this.perMhz = perMhz;
+            this.most = most;
+        }
+
+        public void Clock(ulong hz)
+        {
+            if(perMhz <= 0 || cpu == null)
+            {
+                return;
+            }
+            // Renode takes whole MIPS, so a core below 1 DMIPS (a 32 kHz clock) is too fast here. Rounded down: never faster than the chip.
+            var mips = (uint)Math.Max(1, Math.Min(most, Math.Floor(perMhz * hz / 1e6 + 1e-6)));
+            wanted = mips;
+            machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
+            {
+                if(cpu.PerformanceInMips != wanted)
+                {
+                    Change(state);   // what ran so far, at the old speed
+                    cpu.PerformanceInMips = wanted;
+                }
+            });
+        }
+
         public string Read()
         {
             Change(state);
-            return $"power {before + last} {sum[Light]} {sum[Deep]}";
+            return $"power {(ulong)run} {sum[Light]} {sum[Deep]}";
         }
 
         private void OnWfi(bool inWfi)
@@ -77,7 +104,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var n = cpu == null ? 0 : (ulong)cpu.ExecutedInstructions;
             if(n < last)   // the CPU starts from 0 at a reset
             {
-                before += last;
+                last = 0;
+            }
+            if(cpu != null)
+            {
+                run += (n - last) / (double)cpu.PerformanceInMips;
             }
             last = n;
         }
@@ -85,7 +116,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly long[] sum = new long[3];
         private TranslationCPU cpu;
-        private ulong before, last;
+        private ulong last;
+        private double run, perMhz;
+        private uint most, wanted;
         private long since;
         private int state;
         private bool nrf;

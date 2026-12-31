@@ -18,7 +18,8 @@ SRAM = {"0": 2, "1": 4, "2": 8, "3": 16, "6": 32, "8": 64, "A": 96}
 PART = re.compile(r"^M03([12])([A-Z])([BCDEGI])([012368A])A[EN]$")
 # Nuvoton's boards for the two series, by their name without "NuMaker": the chip on them
 BOARDS = {"M031SE": "M031SE3AE", "M032SE": "M032SE3AE", "M031KI": "M031KIAAE", "M032KI": "M032KIAAE"}
-MIPS = 0.9 * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
+DMIPS_PER_MHZ = 0.9
+MIPS = DMIPS_PER_MHZ * 48   # Arm: 0.9 DMIPS/MHz of the Cortex-M0
 HXT = 32_000_000   # the crystal that the package's system_M031Series.h assumes
 NOT_YET = {"ebi": (0x40010000, 0x1000),
            "wwdt": (0x40040100, 0x100), "rtc": (0x40041000, 0x1000), "acmp": (0x40045000, 0x1000),

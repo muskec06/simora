@@ -77,9 +77,9 @@ def family_of(platform: str):
     return HAND_FILES.get(Path(platform.removeprefix("simora:")).name)
 
 
-# DMIPS of the family's fastest member: Arm's DMIPS/MHz of the core (M0+ 0.95, M3 and M4 1.25, M7 2.14) times the clock.
-CORE_DMIPS = {"g0": 0.95 * 64, "c0": 0.95 * 48, "f1": 1.25 * 72, "l4": 1.25 * 80, "f4": 1.25 * 100, "g4": 1.25 * 170, "f7": 2.14 * 216,
-              "h7": 2.14 * 480, "nrf52": 1.25 * 64}
+DMIPS_PER_MHZ = {"g0": 0.95, "c0": 0.95, "f1": 1.25, "l4": 1.25, "f4": 1.25, "g4": 1.25, "f7": 2.14, "h7": 2.14, "nrf52": 1.25}   # Arm: M0+ 0.95, M3 and M4 1.25, M7 2.14
+TOP_MHZ = {"g0": 64, "c0": 48, "f1": 72, "l4": 80, "f4": 100, "g4": 170, "f7": 216, "h7": 480, "nrf52": 64}
+CORE_DMIPS = {f: DMIPS_PER_MHZ[f] * mhz for f, mhz in TOP_MHZ.items()}   # of the family's fastest member
 RENODE_MIPS = 100   # what Renode gives every CPU: more would cost host time in each busy loop
 
 

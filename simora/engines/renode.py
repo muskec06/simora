@@ -396,7 +396,7 @@ class Renode:
             platform = str(HERE / platform[7:])
         name = Path(platform).name
         from .. import imxrtgen, numicro
-        from ..stm32gen import HAND_CHIPS, HAND_FILES, bus_needs, clock_tree, cpu_mips, crystal_hz, family_of, generate, spi_mode_bits, i2c_rate, spi_rate
+        from ..stm32gen import DMIPS_PER_MHZ, HAND_CHIPS, HAND_FILES, bus_needs, clock_tree, cpu_mips, crystal_hz, family_of, generate, spi_mode_bits, i2c_rate, spi_rate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
         chip = str(platform)[6:] if generated else HAND_CHIPS.get(name)   # whose setup is checked on strict boards
@@ -455,7 +455,7 @@ class Renode:
             self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
-        self.mips = int(board.get("mips") or numicro.MIPS if self.numicro else cpu_mips("nrf52" if nrf else family))
+        self.mips = int(board.get("mips") or (numicro.MIPS if self.numicro else cpu_mips("nrf52" if nrf else family)))
         self.cmd(f"sysbus.cpu PerformanceInMips {self.mips}")
         text = Path(platform).read_text() if Path(platform).is_absolute() and Path(platform).exists() else ""
         self._flash = re.findall(r"(?m)^(flash\w*): Memory\.MappedMemory @ sysbus (0x[0-9A-Fa-f]+)\n\s+size: (0x[0-9A-Fa-f]+)", text)
@@ -700,6 +700,9 @@ class Renode:
         self._include(POWER_TIME)
         self.cmd('machine LoadPlatformDescriptionFromString "powerTime: Miscellaneous.SimoraPowerTime @ sysbus 0xDFF40000"')
         self.cmd("sysbus.powerTime Attach false 0x400003FC" if self.numicro else f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
+        if (self.numicro or getattr(self, "_clock", None)) and not board.get("mips"):   # the instructions per second follow the clock the firmware sets
+            self.cmd(f"sysbus.powerTime Follow {numicro.DMIPS_PER_MHZ if self.numicro else DMIPS_PER_MHZ[family]} {self.mips}")
+            self.cmd(f"sysbus.{'sys' if self.numicro else 'clockTree'} Speed")
         if functions:
             self._include(FUNCTIONS)
             self.cmd('machine LoadPlatformDescriptionFromString "functions: Miscellaneous.SimoraFunctions @ sysbus 0xDFF30000"')
@@ -1131,7 +1134,7 @@ class Renode:
         m = re.search(r"power (\d+) (\d+) (\d+)", self.cmd("sysbus.powerTime Read"))
         if not m:
             return None
-        run, light, deep = int(m[1]) / (self.mips * 1e6), int(m[2]) / 1e6, int(m[3]) / 1e6
+        run, light, deep = int(m[1]) / 1e6, int(m[2]) / 1e6, int(m[3]) / 1e6
         return {"idle": max(0.0, self.now - run - light - deep), "light": light, "deep": deep}
 
     def stm32_clock(self) -> dict | None:

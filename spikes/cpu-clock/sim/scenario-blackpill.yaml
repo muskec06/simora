@@ -1,0 +1,16 @@
+# Twice 200 ms of work, at the full clock and at half of it, in 2 s: the CPU runs 20 % of the time. Build first: pio run -e blackpill
+board:
+  name: blackpill-cpu-clock
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 3s
+power_time: {run: {min: 19.5, max: 21}}
+steps:
+  - expect: {pin: {name: PB5, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PB5, edge: falling}, within: 206ms}
+  - expect: {pin: {name: PB5, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PB5, edge: falling}, within: 206ms}   # MIPS and DMIPS: whole numbers, so up to 3 % longer
+  - at: 2s
+    expect: {uart: 'CLOCK done', within: 0s, new: false}

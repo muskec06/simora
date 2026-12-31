@@ -1217,3 +1217,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - After that line it takes away a polynomial, up to 188 mV at the top of 12 dB. A straight model would read wrong by that much, so the model gives the inverse (as the C3's): raw codes of
   before are up to 6.5 % higher now, and 12 dB ends at 2912 mV. The error terms of both units differ.
 - QEMU's S3 eFuse file is BLK0 and BLK1 with 6 words and nine blocks of 8, without a header.
+
+## The CPU's speed follows its clock (2026-12-31, phase-39/01)
+- `PerformanceInMips` can change while the firmware runs, but only between two time slices: `LocalTimeSource.ExecuteInNearestSyncedState`. It is a whole number, so 7.6 MIPS are 7.
+- Who turns instructions into time must add them up at the speed they ran at (PowerTime.cs); one division at the end is wrong as soon as the speed changes.
+- `int(a or b if c else d)` is `(a or b) if c else d`: the scenario's `mips` did nothing on any chip but Nuvoton's since phase 33.
+- A run goes in slices of 100 ms (`QUANTUM`): a step's `within` counts from the end of the slice that met the step before, and is looked at after a slice. 323 ms passed a `within: 206ms`.
+  `power_time` measures how long something ran to a per mille.

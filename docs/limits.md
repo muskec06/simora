@@ -5,7 +5,7 @@ result looks wrong; not at session start.
 
 - An STM32's clocks follow the RCC registers the firmware writes when the scenario gives no `systick_hz` and no `timer_hz` (engines/ClockTree.cs: SysTick, timers, USARTs,
   I2C and SPI rates; crystal `hse_hz`). With them the scenario's values count, and the report's `clock.note` says where the firmware set others. Not modelled: the switch
-  to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run does not follow the clock: it is that of the family.
+  to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run follows the core's clock (see "CPU speed").
 - QEMU: no Wi-Fi/BT radio; a firmware that has one gets a note before the run and in the hint of a failed step (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
   ADC2 arbiter not modelled. The calibration of the S3 and the C3 reads the pin's voltage back; the S3's top code is at 947, 1242, 1713 and 2912 mV (0, 2.5, 6 and 12 dB).
   `board.adc_calibrated: false` is an ESP32 or S3 whose eFuse holds none.
@@ -38,9 +38,10 @@ result looks wrong; not at session start.
 - LoRa (SX1262): a packet between ends with the same settings always arrives; no range, noise, collisions, duty cycle limits, LoRaWAN or FSK. NRESET is not wired. On
   esp-emulator (ESP32-C5 and C6) BUSY rises too late after a command, because the chip does not wait for a bus write, so a command sent while the radio
   is busy is refused on the other engines only.
-- CPU speed: every board runs a fixed number of instructions per virtual second, whatever clock the firmware set (measured, 4 million register instructions): about 30 million on
-  the ESP32, S3 and C3 (QEMU; `icount: 3` gives 125), 160 on the C6 (esp-emulator), and on Renode the chip's own speed in DMIPS but at most 100 (`mips:` changes it): STM32C0
-  45, G0 60, F103 90, nRF52840 80. Delays and peripherals keep their time; code and interrupts are up to 8 times slower than the chip on the ESP32. Do not judge from a run how
+- CPU speed: the ESP32 family, the nRF52840 and the i.MX RT run a fixed number of instructions per virtual second, whatever clock the firmware set (measured, 4 million register instructions): about 30 million on
+  the ESP32, S3 and C3 (QEMU; `icount: 3` gives 125), 160 on the C6 (esp-emulator), and 80 on the nRF52840. An STM32 or a Nuvoton chip follows the clock
+  that its firmware sets: Arm's DMIPS for each MHz of the core, whole millions rounded down, at least 1 (so a core on 32 kHz is too fast) and at most the family's speed or 100: STM32C0
+  45, G0 60, F103 90 at the top clock. `mips:` fixes the number. Delays and peripherals keep their time; code and interrupts are up to 8 times slower than the chip on the ESP32. Do not judge from a run how
   fast a computation is on the chip.
 - Time awake and asleep (`power_time` in the report, scenario key `power_time`; simora/powertime.py): QEMU and Renode; esp-emulator does not tell it. `run` is executed instructions at the
   speeds above, so on the ESP32 family it is an upper bound, up to 8 times the chip's. `radio` is the time an ESP32, S3 or C3 had its network switched on (the Ethernet card that stands for
