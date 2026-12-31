@@ -71,7 +71,7 @@ def one(case: str) -> tuple:
             return case, False, r.stdout.strip()[-400:]
         if address is not None and named != [(f"{address:02X}", bus)]:
             return case, False, f"named {named}"
-        part = line[1] if not model else re.sub(r"model: \w+", f"model: {model}", line[1])
+        part = line[1] if not model else re.sub(r"model: \w+(?=[^}]*address:)", f"model: {model}", line[1])   # not the SPI part that may stand next to it
         without, given = hint(Path(t) / "sim", "without", text, ""), hint(Path(t) / "sim", "given", text, part)
         unanswered = re.compile(rf"nobody answers on {named[0][1]} at [^,]*0x{named[0][0]}")
         wrong = [why for why, bad in (("the hint without the part does not name it", not unanswered.search(without)),
