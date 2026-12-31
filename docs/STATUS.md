@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [38/01-shorter-builds](steps/phase-38/01-shorter-builds.md) | done | 60c19de |
 | [38/02-one-name-per-driver](steps/phase-38/02-one-name-per-driver.md) | done | ee4d935 |
-| [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | partial | 132edca |
+| [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | done | 132edca |
 | [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | pending | |
 | [38/05-gate](steps/phase-38/05-gate.md) | pending | |
 
@@ -95,11 +95,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-38/03 — partial (132edca)
+### phase-38/03 — done (132edca)
 - What exists: QEMU patch 0036 (`simora_esp32s3_adc_code()`, the inverse of ESP-IDF's curve fitting, one-shot and DMA), `esp32s3_efuse_image()` in simora/engines/qemu.py
   (calibration and MAC from the board's name), `board.adc_calibrated: false` (ESP32, S3), spikes/adc-cal.
-- Checked: spikes/adc-cal here (both units, four attenuations, the twin has no calibration); the other S3 pairs run on Actions (52903668951, 52903675111, 52903681187, 52903687384).
-- Raw codes of the S3 changed (12 dB: 1.65 V was 2179, is 2220; the top is 2912 mV); Verino's analog scenario follows (verino 1586801).
+- Checked: spikes/adc-cal (both units, four attenuations; the twin has no calibration), 135 pairs on Actions and the last one here after a mend of Verino's scenario,
+  the features of 5 ESP32 boards and the page.
+- Raw codes of the S3 changed (12 dB: 1.65 V was 2179, is 2220; the top is 2912 mV); Verino's analog scenario follows (verino c07f0db).
 - Next step will use: nothing of this; 38/04 measures first (Renode's nRF52840 timer, simora's power-cut test).
 - Run: `bash scripts/scenarios.sh adc-cal`
 
