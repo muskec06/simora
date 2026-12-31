@@ -23,8 +23,9 @@ import threading
 import time
 from pathlib import Path
 
-from ..runutil import free_port
+from ..runutil import board_pins, free_port
 from ..pins import parse
+from ..pinscan import esp as pin_uses
 from .renode import EngineError, by_bus, find
 
 GPIOS = {"esp32": [*range(20), 21, 22, 23, 25, 26, 27, *range(32, 40)], "esp32s3": [*range(22), *range(26, 49)],   # the pads each chip has
@@ -111,8 +112,12 @@ def edge_levels(first: int, widths: list, at_ns: int) -> list:
 
 
 # --- claims ---
-def claims(board: dict, watch, spi: dict) -> list:
-    """The Claim messages of a board: parts by the pads of their bus, all pins, the clock."""
+def spi_claim(select: int, bus: dict) -> bytes:
+    return sub(3, b"".join(num(i, v) for i, v in enumerate([select, *(bus.get(k) for k in LINES["spi"])], 1) if v is not None))
+
+
+def claims(board: dict, watch, spi: dict, also=()) -> list:
+    """The Claim messages of a board: parts by the pads of their bus, all pins, the clock; also: pins that may select a missing part on a bus with parts."""
     pads_of = GPIOS[board["machine"]]
     buses = {b: {k: parse(v, "esp-emu") for k, v in lines.items()} for b, lines in (board.get("buses") or {}).items()}
     out, seen = [], set()
@@ -131,12 +136,13 @@ def claims(board: dict, watch, spi: dict) -> list:
         for cs in srv.by_cs:
             pads = [parse(cs, "esp-emu")] + [b.get(k) for k in LINES["spi"]]
             out.append(sub(3, b"".join(num(i, v) for i, v in enumerate(pads, 1) if v is not None)))
+        out += [spi_claim(pin, b) for pin in also]
         for pin in list(srv.by_cs) + list(srv.by_dc):
             selects |= 1 << parse(pin, "esp-emu")
     used = {v for b in buses.values() for v in b.values()}
     for name, b in buses.items():   # a bus without a part: its transfers are handed over only for a chip select that is claimed, so each free pin is
         if name.startswith("spi") and name not in spi and "sck" in b:
-            out += [sub(3, b"".join(num(i, v) for i, v in enumerate([pin, *(b.get(k) for k in LINES["spi"])], 1) if v is not None)) for pin in pads_of if pin not in used]
+            out += [spi_claim(pin, b) for pin in pads_of if pin not in used]
     every = sum(1 << p for p in pads_of)
     timed = sum(1 << p for p in {parse(w, "esp-emu") for w in watch}) & ~selects
     pwm = every & ~timed & ~selects if board.get("pwm_summary") else 0
@@ -295,11 +301,14 @@ class EspEmu:
         self._runs = set()                # pins whose edges come in runs
         self._level, self._cs_fell = {}, {}           # chip selects: the only edge so far (ns), None once it rose
         self._cs_rose, self._cs_again = {}, {}        # its last rise, and a fall after a long high time (ns)
+        self._by_gpio, self._asked_free = set(), set()   # selects of parts that the firmware drives as GPIOs; free pins that are claimed since (_ask_free)
         self._cs_stands, self._cs_owned = {}, set()   # whether it stood low before the first transfer since it fell; pins that once did in this start
         self.sock, self.links, self.spi, self._nobody, self._board = None, {}, {}, [], board
         self._control, self._seen, self._waves, self._violations = None, {}, [], []
         self._sensors = pin_sensors(board)            # data or trigger pin -> its part's pins
         self._pin_parts = {**self._sensors, **gpio_parts(board)}
+        self._spi_buses = {b for b in board.get("buses") or {} if b.startswith("spi")}
+        self._taken = {parse(v, "esp-emu") for v in (*board_pins(board), *(v for b in (board.get("buses") or {}).values() for v in b.values()))}
         self._uart = (serials or {}).get(1)
         self._uart_in, self._uart_out = bytearray(), UartOut()
         self._can, self._can_out = can, CanOut()
@@ -341,8 +350,8 @@ class EspEmu:
                 for pin in selects:                   # the firmware's first "deselect" is no change and no message
                     self._select(pin, 1, 0)
             self.sock = self._connect(port)
-            self._send(sub(4, num(1, 1) + sub(2, b"simora")
-                           + b"".join(sub(3, c) for c in claims(board, watch, spi or {}))))
+            self._register = lambda also=(): self._send(sub(4, num(1, 1) + sub(2, b"simora") + b"".join(sub(3, c) for c in claims(board, watch, spi or {}, also))))
+            self._register()
             self._gdb = gdb
             with self._connect(gdb) as g:   # the CPU stands at its reset vector: let it go and leave the debugger
                 g.sendall(b"+$D#44")
@@ -453,6 +462,7 @@ class EspEmu:
             self._serve_can()
             if self.fine_s:
                 self._copy_uart()
+        self._ask_free()
         self._end_reads()
         self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target / 1e9)
         self.now = target / 1e9
@@ -570,7 +580,8 @@ class EspEmu:
         """A chip select or data/command pin of an SPI bus changed: the bus server hears it, in order."""
         if self._level.get(pin) == level:
             return
-        self._cs_stands.pop(pin, None)
+        if self._cs_stands.pop(pin, None) is False and level and pin not in self._cs_owned:
+            self._by_gpio.add(pin)
         if level and self._chip < 1_000_000:   # power-up or a chip reset let the pin go: nothing known about it
             self._cs_fell.pop(pin, None)
         elif level:                     # the firmware drives this chip select itself: the controller never shows an edge
@@ -595,6 +606,8 @@ class EspEmu:
         # driver took it) when the only edge so far came long before this transfer; a GPIO falls just before it.
         low = [pin for pin in selects if not levels >> pin & 1]
         slot = t.get(2, 0)
+        if self._asked_free and not low and self._by_gpio.issuperset(selects):   # every part's select is a GPIO and high: this is for somebody else
+            return self._spi_unowned(t)
         first = slot < CS_SLOTS and len(selects) <= CS_SLOTS   # a slot of a device whose chip select the controller drives
         for pin in low:
             if (fell := self._cs_again.pop(pin, None)) is not None and slot != NO_CS_LINE and (
@@ -623,6 +636,15 @@ class EspEmu:
             link.tell(f"C GPIO{own[0]} 1", ns)
         return got[len(head):len(head) + n]
 
+    def _ask_free(self):
+        """On a bus with parts the emulator tells nothing of transfers for other chip selects. Pins that fell and are nobody's are claimed too, but only
+        once the firmware has driven the select of every part as a GPIO: without a known select low a transfer is else taken for one of the unit's own."""
+        if not self.spi or not all(self._by_gpio.issuperset(selects) for _, selects, _ in self.spi.values()):
+            return
+        if free := {p for p, n in self._falls.items() if n > 1} - self._taken - self._asked_free:
+            self._asked_free |= free
+            self._register(sorted(self._asked_free))
+
     def _spi_unowned(self, t: dict) -> bytes:
         """A transfer on a bus without a part: counted with the pins that are low, for spi_nobody()."""
         sent, n = len(t.get(3, b"")), t.get(4, 0)
@@ -636,8 +658,19 @@ class EspEmu:
         return b"\xff" * n
 
     def spi_nobody(self) -> dict:
-        """{bus: (bytes that no part of the board got, {pin: (bytes while it was low, times it fell for them)})}: on a bus without a part only."""
-        return {bus: (n, {f"GPIO{p}": v[:2] for p, v in pins.items()}) for bus, (n, pins) in self._unowned.items()}
+        """{bus: (bytes that no part of the board got, {pin: (bytes while it was low, times it fell for them)})}. A chip select that the unit drives itself
+        (ESP-IDF) does not fall: the pin matrix names it, with all bytes of a bus without a part and with 0 of one with parts, where they are not told."""
+        out = {bus: (n, {f"GPIO{p}": v[:2] for p, v in pins.items()}) for bus, (n, pins) in self._unowned.items()}
+        try:
+            uses = pin_uses(self, self._board["machine"], {}) if self._spi_buses else {}
+        except (EngineError, OSError):   # it has ended, or does not answer now
+            return out
+        for pin, use in uses.items():
+            unit, _, line = use.lower().partition(" ")
+            if unit in self._spi_buses and line == "cs" and int(pin[4:]) not in self._taken:
+                n, pins = out.setdefault(unit, (0, {}))
+                pins.setdefault(pin, (n, 1 if n else 0))
+        return out
 
     def type(self, data: bytes):
         """To the console UART, as from a serial monitor."""

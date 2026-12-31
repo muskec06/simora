@@ -32,8 +32,12 @@ CASES = {
     "spi-c3": ("own-arduino/.pio/build/esp32c3", "esp32c3", "spi2", "GPIO10", "w25q32", ""),
     "spi-c5": ("own-arduino/.pio/build/esp32c5", "esp32c5", "spi2", "GPIO10", "w25q32", ""),
     "spi-c6": ("own-arduino/.pio/build/esp32c6", "esp32c6", "spi2", "GPIO10", "w25q32", ""),
+    "spi-idf-c5": ("own-idf/.pio/build/esp32c5", "esp32c5", "spi2", "GPIO10", "w25q32", ""),   # the unit drives the chip select itself
+    "spi-idf-c6": ("own-idf/.pio/build/esp32c6", "esp32c6", "spi2", "GPIO10", "w25q32", ""),
     "spi-m032": ("spi/.pio/build/numaker_m032se", "NuMaker-M032SE", None, None, "", ""),
 }
+# two SPI parts on one bus of esp-emulator: folder, scenario, the part that is taken away, its chip select
+TWO = {"two-c5": ("spi", "scenario-esp32c5", "adc", "GPIO3"), "two-c6": ("spi", "scenario-esp32c6", "adc", "GPIO3")}
 
 
 def hint(sim: Path, name: str, text: str, part: str) -> str:
@@ -97,9 +101,23 @@ def spi(sim: Path, told: str, bus: str, cs: str, model: str) -> tuple:
     return not wrong, f"{named[2]} on {named[1]}" + (f" - {'; '.join(wrong)} | {line} | {' / '.join(given[-900:].splitlines())}" if wrong else "")
 
 
+def two(case: str) -> tuple:
+    """A bus with two parts of which one is missing: the hint of a failing run names the missing one's chip select, and says nothing with both."""
+    folder, scenario, gone, cs = TWO[case]
+    f = ROOT / "spikes" / folder / "sim" / f"{scenario}.yaml"
+    both = yaml.safe_load(f.read_text())
+    both["firmware"] = str((f.parent / both["firmware"]).resolve())
+    one_of = {**both, "board": {**both["board"], "parts": [p for p in both["board"]["parts"] if p["name"] != gone]}}
+    with tempfile.TemporaryDirectory(prefix="simora-missing-") as t:
+        without, given = (hint(Path(t), name, yaml.safe_dump(s), "") for name, s in (("without", one_of), ("given", both)))
+    said = re.findall(r"(spi\d): the firmware talks with (\S+) low", without)
+    wrong = [why for why, bad in ((f"said {said}", said != [("spi2", cs)]), ("said with both parts", "no part is there" in given), ("no hint", "a line that never comes" not in given)) if bad]
+    return case, not wrong, f"{cs} on spi2" + (f" - {'; '.join(wrong)} | {' / '.join(without[-600:].splitlines())}" if wrong else "")
+
+
 if __name__ == "__main__":
     with ThreadPoolExecutor(3) as pool:
-        got = list(pool.map(one, sys.argv[1:] or CASES))
+        got = list(pool.map(lambda c: two(c) if c in TWO else one(c), sys.argv[1:] or [*CASES, *TWO]))
     for case, ok, said in got:
         print(f"{'ok  ' if ok else 'FAIL'} {case:10} {said}")
     sys.exit(0 if all(ok for _, ok, _ in got) else 1)

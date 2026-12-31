@@ -1,0 +1,20 @@
+board:
+  buses:
+    spi2:
+      miso: GPIO2
+      mosi: GPIO7
+      sck: GPIO6
+  engine: esp-emu
+  machine: esp32c6
+  name: esp32c6-spi
+  parts:
+  - bus: spi2
+    cs: GPIO10
+    model: w25q32
+    name: flash
+firmware: ../.pio/build/esp32c6/firmware.elf
+steps:
+- expect:
+    uart: x
+    within: 1s
+timeout: 4s

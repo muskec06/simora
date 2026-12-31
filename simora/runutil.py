@@ -38,3 +38,11 @@ def seconds(v) -> float:
     if not m:
         raise ValueError(f"not a duration: {v!r}")
     return float(m.group(1)) / (1000.0 if m.group(2) == "ms" else 1.0)
+
+
+def board_pins(board: dict) -> set:
+    """Every pin that a part of the board hangs on: none of them is the chip select of a missing part."""
+    out = set()
+    for p in [*board.get("parts", ()), *board.get("gpio_parts", ())]:
+        out |= {v for v in (*[p.get(k) for k in ("pin", "cs", "dc")], *(p.get("pins") or {}).values(), *(p.get("lines") or {}).values()) if isinstance(v, str)}
+    return out

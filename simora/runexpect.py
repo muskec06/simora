@@ -2,6 +2,7 @@
 """Expectations of a step: found or not, and the hint when it is not (a part of runner.Run)."""
 import re
 
+from .runutil import board_pins
 from .services.mqtt import topic_matches
 
 NEAR = 6   # characters of a pattern that must fit before a line counts as near
@@ -81,14 +82,6 @@ def setup_note(lacks: str) -> str:
 SCANNED = 8   # more addresses than this on one bus without an answer: the firmware looks for whatever is there
 
 
-def board_pins(board: dict) -> set:
-    """Every pin that a part of the board hangs on: none of them is the chip select of a missing part."""
-    out = set()
-    for p in [*board.get("parts", ()), *board.get("gpio_parts", ())]:
-        out |= {v for v in (*[p.get(k) for k in ("pin", "cs", "dc")], *(p.get("pins") or {}).values(), *(p.get("lines") or {}).values()) if isinstance(v, str)}
-    return out
-
-
 def missing_select(pins: dict, known: set) -> str:
     """The chip select of the missing part: of the pins that no part has the one that was low for the most of its bytes, "" when none was."""
     return max((p for p in pins if p not in known), key=lambda p: pins[p], default="")
@@ -100,7 +93,8 @@ def spi_notes(sent: dict, known: set, with_parts: set) -> list:
     out = []
     for bus, (_, pins) in sent.items():
         if cs := missing_select(pins, known):
-            out.append(f"{bus}: the firmware talks with {cs} low and no part is there: is one missing under board: parts (bus: {bus}, cs: {cs}), or on another chip select or bus?")
+            talks = f"the firmware talks with {cs} low" if pins[cs][0] else f"the firmware lets the unit drive {cs} as a chip select"
+            out.append(f"{bus}: {talks} and no part is there: is one missing under board: parts (bus: {bus}, cs: {cs}), or on another chip select or bus?")
         elif bus not in with_parts:
             out.append(f"{bus}: the firmware sends bytes and no part is on this bus: is one missing under board: parts?")
     return out

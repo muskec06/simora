@@ -83,7 +83,7 @@ def test_esp_engines_tell_spi_bytes_without_a_part(tmp_path):
     q.log = SimpleNamespace(name=str(log))
     assert q.spi_nobody() == {"spi2": (32, {"GPIO5": (32, 4), "GPIO2": (20, 9)})}
     e = espemu.EspEmu.__new__(espemu.EspEmu)
-    e._unowned, e._falls = {}, {10: 1}
+    e._unowned, e._falls, e._spi_buses = {}, {10: 1}, set()
     for low, sent, falls in ((10, b"\x9f", 1), (10, b"\0\0", 1), (10, b"\x03", 2), (16, b"\0", 2)):   # the levels of all pins come with each; GPIO16 never was high
         e._falls[10] = falls
         assert e._spi_unowned({1: 2, 3: sent, 4: len(sent), 5: ~(1 << low) & 0x7FFFFFFF}) == b"\xff" * len(sent)

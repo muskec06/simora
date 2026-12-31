@@ -1209,6 +1209,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - QEMU (patch 0037): the ESP32 units drive a chip select of their own (ESP-IDF) without a change of the pin's GPIO level: `hw_cs()` tells it to the same count.
 - esp-emulator hands over a transfer only for a claimed chip select: every free pin is claimed on a bus without a part, and the level of all pins comes with the transfer.
   On a bus with parts such claims would mislead `_spi()`, which takes "no known select is low" for the unit's own chip select.
+  So pins that fell are claimed there only once the firmware has driven every part's select as a GPIO (`_ask_free()`, 40/04): a full registration again, by the same name, in the middle of
+  the run; a second name or the new claims alone hang the emulator. It does not answer its debugger port while it waits for a transfer's answer.
+- The select that the unit drives itself is low in the transfer's levels on the C6 and high on the C5, and never falls: `spi_nobody()` reads it from the pin matrix.
 - LPSPI registers its parts by number, the others by NullRegistrationPoint.
 
 ## Verino on the M032 (2026-12-30, 36/03)

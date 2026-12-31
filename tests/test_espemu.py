@@ -83,6 +83,7 @@ def rig(tmp_path):
     e._base = e._chip = e._granted = e._n = 0
     e._nobody, e._board = [], {"buses": {"i2c0": {}}}
     e._unowned, e._was, e._falls = {}, {}, {}
+    e._by_gpio, e._asked_free, e._taken, e._spi_buses, e.spi = set(), set(), set(), set(), {}
     e._waiting, e._reset_at, e._queue, e._events, e._pwm, e._open_reads, e._level = False, None, [], [], [], {}, {}
     e._cs_fell, e._runs = {}, set()
     e._cs_rose, e._cs_again = {}, {}
@@ -364,3 +365,32 @@ def test_the_c5_has_its_own_pins_and_adc_pads():
     assert [fits(p, {"engine": "esp-emu", "machine": m}) for m in ("esp32c5", "esp32c6") for p in ("GPIO28", "GPIO29", "GPIO30", "GPIO31")] \
         == [True, False, False, False, True, True, True, False]
     assert _esp_emu(dict(BOARD, machine="esp32c5"), {}) == _esp_emu(BOARD, {})
+
+
+def test_free_pins_are_claimed_once_every_parts_select_is_a_gpio():
+    e, said = EspEmu.__new__(EspEmu), []
+    e.spi, e._taken, e._falls = {2: (None, [10, 3], [])}, {10, 3, 6, 7, 2}, {10: 5, 8: 4, 9: 1, 6: 9}
+    e._by_gpio, e._asked_free, e._register = {10}, set(), said.append
+    e._ask_free()
+    assert said == []                  # nothing is known of GPIO3: it may be the unit's own
+    e._by_gpio.add(3)
+    e._ask_free()
+    e._ask_free()
+    assert said == [[8]]               # once; GPIO9 fell a single time, the others are the bus and its parts
+    e._unowned = {}
+    link = type("L", (), {"tell": lambda *a: None})()
+    e.spi, e._level = {2: (link, [10, 3], [])}, {10: 1, 3: 1}
+    assert e._spi({1: 2, 3: b"\x9f", 4: 1, 5: 0x7FFFFFFF & ~(1 << 8)}, 0) == b"\xff"   # GPIO8 is low, no part's select: nobody answers
+    assert e._unowned == {"spi2": [1, {8: (1, 1, 4)}]}
+
+
+def test_a_select_of_the_unit_itself_comes_from_the_pin_matrix(monkeypatch):
+    from simora.engines import espemu
+    from simora.runexpect import spi_notes
+    e = EspEmu.__new__(EspEmu)
+    e._board, e._spi_buses, e._taken, e._unowned = {"machine": "esp32c5"}, {"spi2"}, {6, 7, 2, 11}, {}
+    monkeypatch.setattr(espemu, "pin_uses", lambda *a: {"GPIO6": "SPI2 SCK", "GPIO10": "SPI2 CS", "GPIO11": "SPI2 CS", "GPIO4": "output"})
+    assert e.spi_nobody() == {"spi2": (0, {"GPIO10": (0, 0)})}   # GPIO11 is a part's
+    assert "lets the unit drive GPIO10 as a chip select and no part is there" in spi_notes(e.spi_nobody(), {"GPIO11"}, {"spi2"})[0]
+    e._unowned = {"spi2": [4, {}]}
+    assert e.spi_nobody() == {"spi2": (4, {"GPIO10": (4, 1)})}
