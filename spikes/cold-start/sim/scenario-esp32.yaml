@@ -9,8 +9,8 @@ steps:
   - at: 0
     drive: {GPIO4: 0}
   - expect: {uart: 'BOOT 1,', within: 1s}
-  - expect: {uart: 'BOOT 2,', within: 1s}
-  - expect: {uart: 'BOOT 3, up [1-9]\d{0,2} ms', within: 1s}   # millis() began at 0 again
+  - expect: {uart: 'BOOT 2,', within: 1100ms}
+  - expect: {uart: 'BOOT 3, up [1-9]\d{0,2} ms', within: 1100ms}   # millis() began at 0 again
   - expect: {uart: 'RUN', within: 1s}
   - power: cycle
   - expect: {uart: 'BOOT 1,', within: 1s}

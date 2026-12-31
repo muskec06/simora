@@ -5,7 +5,7 @@ from simora import runner
 EDGES = [(0, 0.0), (1, 0.2300), (0, 0.4360), (1, 0.6420)]   # half periods of 206 ms, all within slices of 100 ms
 
 
-def run(steps, edges=EDGES, lines=()):
+def run(steps, edges=EDGES, lines=(), timed=False):
     r = runner.Run.__new__(runner.Run)
     r.sc, r.timeout, r.vt, r.engine = {"steps": steps}, 3.0, 0.0, None
     r.uart, r.parts, r.models, r.services, r.pin_events, r.pin_level, r._pins_from = [], {}, {}, {}, [], {}, 0
@@ -16,7 +16,8 @@ def run(steps, edges=EDGES, lines=()):
             if (r.vt < at or r.vt == at == 0) and at <= r.vt + dt:
                 r.pin_events.append(("P", level, at, r.pin_level.get("P")))
                 r.pin_level["P"] = level
-        r.uart += [(round(r.vt + dt, 3), text) for text, at in lines if r.vt < at <= r.vt + dt]
+        r.uart += [(at if timed else round(r.vt + dt, 3), text) for text, at in lines if r.vt < at <= r.vt + dt]
+        r._timed = set(range(len(r.uart))) if timed else set()
         r.vt += dt
     r.advance = advance
     return [(x["result"], x.get("at_s")) for x in r.steps()], r
@@ -97,3 +98,14 @@ def test_a_time_that_comes_later_is_not_given_to_the_next_line(tmp_path):
     r.uart_path.write_bytes(b"a\nb\n")
     r._read_uart()
     assert r.uart == [(11.0, "a"), (10.9, "b")] and r._timed == {1}
+
+
+def test_a_signal_is_measured_from_the_line_before_it_to_the_end_of_the_window():
+    """A PWM of 25 % for 90 ms from the line on, then one of 75 %: both within one slice."""
+    edges = [(0, 0.0)] + [e for n in range(9) for e in ((1, 0.011 + n / 100), (0, 0.0135 + n / 100))] + \
+        [e for n in range(9) for e in ((1, 0.101 + n / 100), (0, 0.1085 + n / 100))]
+
+    def steps(duty):
+        r = [{"expect": {"uart": "PWM", "within": "1s"}}, {"expect": {"pwm": {"pin": "P", "duty": duty}, "within": "80ms"}}]
+        return run(r, edges=edges, lines=[("PWM", 0.0101)], timed=True)[0][1][0]
+    assert steps([24, 26]) == "pass" and steps([74, 76]) == "fail"   # the twin: 75 % comes behind the window

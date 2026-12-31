@@ -463,7 +463,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 if kind == "uart" and "uart" in e and e.get("new", True) and after is not None and "at" not in st:
                     mark = after   # lines that came in one burst are found by steps in a row
                 self._uart_mark = mark
-                self._pin_since = 0.0 if not e.get("new", True) else start + 2e-9 if exact and "pin" in e else self.vt   # behind the change that was found
+                self._pin_until = end   # for what is looked at over a stretch of time: pwm, ws2812, dac
+                self._pin_since = 0.0 if not e.get("new", True) else start + 2e-9 if exact and kind == "pin" else self.vt   # behind the change that was found
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
                 starts = restarts(self)

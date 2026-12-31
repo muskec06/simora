@@ -1246,6 +1246,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   `power_time` measures how long something ran to a per mille.
 - A line of the console has its own time (40/02), that of its newline: LineTimes.cs on Renode, patch 0038 on QEMU, one number per newline in `lines.txt`, simora/engines/lines.py; the engines'
   UARTs take no time, so it is when the firmware wrote it. Cost with 1000 lines a second: 5 % on Renode, nothing on QEMU.
+- With exact windows 3 scenarios turned out to live from the end of the slice: 1 s for a restart of the ESP32 that takes 1.001 s, 4 s for the fourth line of one a second, a line that
+  held the words of another. And a PWM after a line is measured from the line to the end of the window, not from the end of the slice (`_pin_since`, `_pin_until`).
 - esp-emulator gives the bytes of UART0 a time only with `--console usb-jtag` and a claim on UART0; then what the ROM and the bootloader print is lost, `rst:0x` too. So it is stopped every ms
   while a step runs (or a 10,000th of the step's window, `Run._fine()`): 0.1 s more for a virtual second, and a line is up to 1 ms late.
 - A boot is as slow as the clock it runs on now (the L476 needs 0.8 ms to its PLL at 4 MHz). With `systick_hz` in the scenario SysTick already runs at the full clock then, so `millis()` gains some ms

@@ -111,13 +111,13 @@ class Expectations:
         """(last, min, max) mV of a DAC pin over the step window (the value held when it began counts), or None."""
         ev = [(mv, at) for p, mv, at in self.dac_events if p == name]
         before = [mv for mv, at in ev if at < self._pin_since - 1e-9]
-        vals = before[-1:] + [mv for mv, at in ev if at >= self._pin_since - 1e-9]
+        vals = before[-1:] + [mv for mv, at in ev if self._pin_since - 1e-9 <= at <= getattr(self, "_pin_until", at) + 1e-9]
         return (vals[-1], min(vals), max(vals)) if vals else None
 
     def _pwm(self, name: str):
         """(duty %, Hz) of the last full period of a pin since the step began, or None."""
         ev = [(lv, at) for pin, lv, at, prev in self.pin_events
-              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+              if pin == name and self._pin_since - 1e-9 <= at <= getattr(self, "_pin_until", at) + 1e-9 and prev is not None and prev != lv]
         rises = [i for i, (lv, _) in enumerate(ev) if lv == 1]
         for a, b in zip(reversed(rises[:-1]), reversed(rises[1:])):
             falls = [at for lv, at in ev[a + 1:b] if lv == 0]
@@ -132,7 +132,7 @@ class Expectations:
         """The last complete WS2812 frame on a pin since the step began: bytes as sent (GRB per LED), or None.
         A bit is a high pulse (1: longer than 0.55 us); a frame ends with the line low for 50 us or more."""
         ev = [(lv, at) for pin, lv, at, prev in self.pin_events
-              if pin == name and at >= self._pin_since - 1e-9 and prev is not None and prev != lv]
+              if pin == name and self._pin_since - 1e-9 <= at <= getattr(self, "_pin_until", at) + 1e-9 and prev is not None and prev != lv]
         frames, bits, rise, last = [], [], None, None
         for lv, at in ev:
             if lv == 1:
