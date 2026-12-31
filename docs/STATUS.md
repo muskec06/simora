@@ -98,7 +98,7 @@ States: pending · partial · done · skipped · deferred
 ### phase-38/03 — done (132edca)
 - What exists: QEMU patch 0036 (`simora_esp32s3_adc_code()`, the inverse of ESP-IDF's curve fitting, one-shot and DMA), `esp32s3_efuse_image()` in simora/engines/qemu.py
   (calibration and MAC from the board's name), `board.adc_calibrated: false` (ESP32, S3), spikes/adc-cal.
-- Checked: spikes/adc-cal (both units, four attenuations; the twin has no calibration), 135 pairs on Actions and the last one here after a mend of Verino's scenario,
+- Checked: spikes/adc-cal (both units, four attenuations; the twin has no calibration), 134 pairs on Actions and the last one here after a mend of Verino's scenario,
   the features of 5 ESP32 boards and the page.
 - Raw codes of the S3 changed (12 dB: 1.65 V was 2179, is 2220; the top is 2912 mV); Verino's analog scenario follows (verino c07f0db).
 - Next step will use: nothing of this; 38/04 measures first (Renode's nRF52840 timer, simora's power-cut test).
