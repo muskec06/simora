@@ -10,9 +10,9 @@ result looks wrong; not at session start.
   ADC2 arbiter not modelled. The calibration of the S3 and the C3 reads the pin's voltage back; the S3's top code is at 947, 1242, 1713 and 2912 mV (0, 2.5, 6 and 12 dB).
   `board.adc_calibrated: false` is an ESP32 or S3 whose eFuse holds none.
   The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
-- Tried without Verino: ESP-IDF on the ESP32, S3, C3, C5 and C6; Arduino on the first three, eight STM32 families and the nRF52840; STM32Cube on eight families; Zephyr
-  on the nRF52840, STM32F411, G071 and i.MX RT1064 (its scenario gives `systick_hz`; clocks are followed on the STM32 alone); Rust (Embassy) once on the F411. Not tried: Arduino
-  on the C5 and C6, NXP's SDK alone, mbed, libopencm3, esp-hal. An Arduino `delay()` on the nRF52840 reads the RTC all the time: a second of it takes about 9 s here.
+- Tried without Verino: ESP-IDF and Arduino on the ESP32, S3, C3, C5 and C6; Arduino on eight STM32 families and the nRF52840; STM32Cube on eight families; Zephyr
+  on the nRF52840, STM32F411, G071 and i.MX RT1064 (its scenario gives `systick_hz`; clocks are followed on the STM32 alone); Rust (Embassy) once on the F411. Not tried:
+  NXP's SDK alone, mbed, libopencm3, esp-hal. An Arduino `delay()` on the nRF52840 reads the RTC all the time: a second of it takes about 9 s here.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
 - ADC pins that follow a signal: QEMU and Renode; esp-emulator takes one voltage at a time and the check refuses it. No filter, noise or settling of the
   converter; the workbench's meter and capture work the signal out from its formula, at most 50 000 points in a window. On the i.MX RT and the nRF52840 a value belongs to the microsecond the engine's clock shows.

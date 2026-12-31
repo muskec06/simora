@@ -3,6 +3,17 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.6.0 — 2026-12-31
+
+Fewer gaps (phase 38).
+
+- ESP32-S3: the ADC is calibrated in the eFuse, as chips leave the factory. `adc_cali` works at all four attenuations and Arduino's `analogReadMilliVolts()` gives the pin's voltage.
+  Raw codes changed: at 12 dB, 1.65 V was 2179 and is 2220, and the top is 2912 mV. `board.adc_calibrated: false` is a chip without calibration.
+- nRF52840: a polling Arduino `delay()` runs almost twice as fast.
+- Robustness check: the later power cuts end when the app's normal work is back; about a quarter less time for a small sketch.
+- Verino: a driver is named once, under `devices:`; `gpio: onboard` takes a board's own button and LED; `pio run -t pins` on every platform.
+- Not compared with real hardware.
+
 ## 0.5.0 — 2026-12-30
 
 Drivers say what they need (phase 37; most of it is in Verino and verino-drivers).
