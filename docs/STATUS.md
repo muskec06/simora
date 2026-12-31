@@ -97,6 +97,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-39/01 — partial (f51009e)
+- What exists: `Follow` and `Clock` in simora/engines/PowerTime.cs, `Speed()` in ClockTree.cs and Numicro.cs, `DMIPS_PER_MHZ` in simora/stm32gen.py and numicro.py, spikes/cpu-clock (five boards).
+- Measured: 200 ms of work at the full clock and 200 ms at half of it, to the millisecond. `board.mips` had no effect on STM32 and nRF52840 since phase 33, it has now.
+- Checked: full Actions run 52939711806: 1148 of 1155 pairs ok, 30 of 32 jobs. The 7 were too tight: timer wanted the first second to the millisecond, vibration a mean without its noise. Mended.
+- Next step will use: nothing of this. 39/05 is new: a `within` is up to 200 ms longer than it reads.
+- Run: `bash scripts/scenarios.sh cpu-clock`
+- Open: Verino's STM32 scenarios still fix `systick_hz`, so SysTick is too fast until the PLL runs; without the key the units follow the firmware.
+
 ### phase-38/05 — done (5366d40)
 - What exists: full Actions run 52923968949 (1150 pairs, 32 of 32 jobs), version 0.6.0, phase report, the steps of phase 39.
 - Next step will use: `cpu_mips()` and `clock_tree()` in simora/stm32gen.py, `MIPS` in simora/numicro.py, `PerformanceInMips` in simora/engines/renode.py.
@@ -109,12 +117,3 @@ States: pending · partial · done · skipped · deferred
 - Checked: 14 pairs and 26 stress runs against broken apps here; on Actions 152 scenario and 75 example pairs, 7 own projects in the page, the nRF52840's features: all ok. In the page's
   own session, side by side: 112.6 s, now 85.7 s (on Actions 139 s after 121 s, on a machine slower for the other boards too). 38/05 writes the phase report; it covers the interim one now due.
 - Run: `python3 checks/stress_kinds.py --flash`
-
-### phase-38/03 — done (132edca)
-- What exists: QEMU patch 0036 (`simora_esp32s3_adc_code()`, the inverse of ESP-IDF's curve fitting, one-shot and DMA), `esp32s3_efuse_image()` in simora/engines/qemu.py
-  (calibration and MAC from the board's name), `board.adc_calibrated: false` (ESP32, S3), spikes/adc-cal.
-- Checked: spikes/adc-cal (both units, four attenuations; the twin has no calibration), 134 pairs on Actions and the last one here after a mend of Verino's scenario,
-  the features of 5 ESP32 boards and the page.
-- Raw codes of the S3 changed (12 dB: 1.65 V was 2179, is 2220; the top is 2912 mV); Verino's analog scenario follows (verino c07f0db).
-- Next step will use: nothing of this; 38/04 measures first (Renode's nRF52840 timer, simora's power-cut test).
-- Run: `bash scripts/scenarios.sh adc-cal`

@@ -18,4 +18,4 @@ firmware: ../.pio/build/blackpill/firmware.elf
 timeout: 4s
 steps:
   - expect: {uart: 'WHO 7b', within: 2s}
-  - expect: {uart: 'second 2 at (\d+) ms: tone (999|1000|1001) mg, y -500, z 1000 mg, missing 0, overruns 0', within: 2500ms}
+  - expect: {uart: 'second 2 at (\d+) ms: tone (999|1000|1001) mg, y -500, z (999|1000|1001) mg, missing 0, overruns 0', within: 2500ms}   # z: the mean of 26667 values with 30 mg of noise, 0.2 mg RMS
