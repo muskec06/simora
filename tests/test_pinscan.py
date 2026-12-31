@@ -88,3 +88,33 @@ def test_the_comment_that_init_writes():
     wires = {"PB4": "output, open drain", "PB5": "output, open drain", "PC13": "output"}   # software I2C
     assert "bus: i2c, address: 0x76, pins: {sda: PB4, scl: PB5}" in set_up(wires, {}, {}) and "bus: i2c," not in set_up(wires, {}, {"i2c1": {}})
     assert "bus: spi, cs: GPIO4, pins: {sck: GPIO5, miso: GPIO3}" in set_up(oven, {}, {}) and "bus: spi" not in set_up(oven, {}, {"spi2": {}})
+
+
+class Again:
+    """A run whose chip starts again every 10 ms: its I2C pins stand from the 9th to the 10th."""
+    ROUND, uart = 0.01, ()
+
+    def __init__(self, sets_up=True):
+        base, mux = 0x60004000, 0x60009004
+        self.idle = {**{base + 0x554 + 4 * n: 128 for n in range(22)}, **{mux + 4 * n: 0x1000 for n in range(22)}}
+        self.busy = {**self.idle, base + 0x554 + 4 * 4: 54, base + 0x554 + 4 * 5: 53, base + 0x20: 1 << 4 | 1 << 5} if sets_up else self.idle
+        self.vt, self.engine = 0.0, self
+
+    def advance(self, dt):
+        self.vt += dt
+
+    def resets(self):
+        return int(self.vt / self.ROUND + 1e-6)
+
+    def registers(self, at, words):
+        return Chip(self.busy if self.vt % self.ROUND >= 0.009 else self.idle).registers(at, words)
+
+
+def test_a_chip_that_starts_again_and_again_is_looked_at_between_two_starts():
+    for sets_up in (True, False):   # the twin sets nothing up
+        run = Again(sets_up)
+        s = pinscan.Scan({"engine": "qemu", "machine": "esp32c3"})
+        s.before(run)
+        s.finish(run)
+        assert s.found["buses"] == ({"i2c0": {"sda": "GPIO4", "scl": "GPIO5"}} if sets_up else {})
+        assert run.vt < 0.2   # not the seconds that a chip which stays up is given

@@ -20,6 +20,7 @@ from .runexpect import SCANNED
 from .stm32gen import HAND_CHIPS, crystal_hz, load
 from .stm32gen import chips as generated
 
+ENOUGH = 20   # restarts of the chip after which it need not look on: each costs Renode 50 ms of computer time
 AFTER = 2.0   # and how long it looks on after that line, for an abort, a restart, an endless loop, an I2C address without a part
 LONGEST = 10.0   # virtual seconds that the short run waits for the app's first line
 QEMU, ESP_EMU = ("esp32", "esp32s3", "esp32c3"), ("esp32c5", "esp32c6")
@@ -316,6 +317,7 @@ def scenario_text(p: dict, board: dict, elf: str, steps: str, head: str) -> str:
 def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
     """Runs the firmware until its app prints a line: {"line", "at_s", "uart" (Renode), "system": the line is the system's own}. scan: a pinscan.Scan, which looks at
     the pins after that."""
+    from .pinscan import restarts
     from .runner import Run
     work.mkdir(parents=True, exist_ok=True)
     units = consoles(board) if board["engine"] == "renode" else []
@@ -368,8 +370,10 @@ def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
             if scan and hasattr(r, "engine"):
                 scan.finish(r)
             if told:
-                while r.vt < told["at_s"] + AFTER:
+                while r.vt < told["at_s"] + AFTER and restarts(r) < ENOUGH:
                     r.advance(0.05)
+                if scan and scan.found and not restarts(r):
+                    scan.add(scan.after(r.engine))   # what the firmware sets up late, such as a PWM pin after its sensors
                 log = r.out / f"{told['uart']}.log"
                 more = log.read_bytes().decode(errors="replace").splitlines() if told["uart"] in heard and log.exists() else []
                 told.update(stopped=stopped(r, more), asked=r.engine.i2c_nobody() if hasattr(r.engine, "i2c_nobody") else {}, sent=r.engine.spi_nobody() if hasattr(r.engine, "spi_nobody") else {})
@@ -389,7 +393,7 @@ def stopped(r, more: list) -> list:
         out.append(f"the firmware stopped itself: {why}")
     times = r.engine.resets() if hasattr(r.engine, "resets") else sum(t.startswith("rst:0x") for t in lines) - 1
     if times > 0:
-        out.append(f"the chip started again by itself, {times} time{'s' * (times > 1)} in {r.vt:.0f} s")
+        out.append(f"the chip started again by itself, {times} time{'s' * (times > 1)} in {r.vt:.2g} s")
     if hasattr(r.engine, "standstill") and (at := r.engine.standstill()):
         out.append(f"the firmware stands still in {at}, an endless loop that it does not leave")
     return out

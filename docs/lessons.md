@@ -1188,7 +1188,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Each I2C unit tells an address without a part once ("nobody at I2C address 0x76": Renode's log, QEMU's stderr). A part that refuses for a moment (SHT4x while it measures, a closed TCA9548A channel) is there and is
   not told.
 - esp-emulator hands Simora only the addresses that it claimed: all of 0x08 to 0x77 are claimed on a bus whose pads the scenario names, and refused like an empty bus.
-- An ESP32 that aborts restarts every 50 ms: its pins stand only between the set-up and the next start, so pinscan.py looks every 3 ms then.
+- Without its display, own-arduino needs 4 s more on the F767 than on every other board: Adafruit's library calls `Wire.setClock()` right after a refused write, and at 216 MHz the core clears
+  PE before the STOP that follows the NACK (3 us in the model). By the manual PE = 0 resets the flags, so STOPF never comes and Wire waits 100 ms for each write. The model is right.
+- An app that starts the chip again for ever (a missing sensor) has its pins set up for 1 ms or less of each round: `Scan._between_starts()` takes the time of a round from the number of
+  restarts and looks 300 times in each. On Renode a round is as short as 0.6 ms, since its UARTs take no time, and costs 50 ms of computer time (the reset loads the ELF again): nothing waits
+  for virtual seconds there. esp-emulator looks at its debugger port every 10 ms: `registers_of()` asks for all
+  registers of a look in one packet.
 - Renode: `cpu PRIMASK` works, `cpu GetRegisterUnsafe 18` is CONTROL; the active exception is read from ICSR (0xE000ED04).
 - PlatformIO empties `.pio/build` of a project when its platformio.ini changes: a new environment rebuilds the others.
 

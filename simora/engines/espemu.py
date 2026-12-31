@@ -363,26 +363,24 @@ class EspEmu:
 
     def registers(self, at: int, words: int) -> list:
         """Peripheral registers through the emulator's debugger port (simora/pinscan.py). Halting the CPU costs the run a little: for a run whose times nobody reads."""
+        return self.registers_of([(at, words)])[0]
+
+    def registers_of(self, spans: list) -> list:
+        """registers() of several places. Asked in one go: the emulator looks at its debugger port every 10 ms only."""
+        asked = [(at + 4 * n, min(64, words - n)) for at, words in spans for n in range(0, words, 64)]
         with self._connect(self._gdb) as g:
             g.settimeout(10)
+            g.sendall(b"+".join(f"${t}#{sum(t.encode()) & 0xFF:02x}".encode() for t in ("?", *(f"m{at:x},{4 * n:x}" for at, n in asked), "D")))
             answer = b""
-
-            def ask(text: str) -> str:
-                nonlocal answer
-                g.sendall(f"${text}#{sum(text.encode()) & 0xFF:02x}".encode())
-                while not (m := re.search(rb"\$([^#]*)#..", answer)):
-                    if not (piece := g.recv(4096)):
-                        raise EngineError("esp-emu closed its debugger port")
-                    answer += piece
-                answer = answer[m.end():]
-                g.sendall(b"+")
-                return m[1].decode()
-            ask("?")
-            got = "".join(ask(f"m{at + 4 * n:x},{4 * min(64, words - n):x}") for n in range(0, words, 64))
-            ask("D")
-        if len(got) != 8 * words:
-            raise EngineError(f"esp-emu: no registers at {at:#x}: {got[:40]}")
-        return list(struct.unpack(f"<{words}I", bytes.fromhex(got)))
+            while len(told := re.findall(rb"\$([^#]*)#..", answer)) < len(asked) + 2:
+                if not (piece := g.recv(4096)):
+                    raise EngineError("esp-emu closed its debugger port")
+                answer += piece
+        for (at, n), t in zip(asked, told[1:], strict=False):
+            if len(t) != 8 * n:
+                raise EngineError(f"esp-emu: no registers at {at:#x}: {t[:40].decode(errors='replace')}")
+        got = iter(struct.unpack(f"<{sum(n for _, n in asked)}I", bytes.fromhex(b"".join(told[1:-1]).decode())))
+        return [[next(got) for _ in range(words)] for _, words in spans]
 
     # --- the socket ---
     def _connect(self, port: int) -> socket.socket:

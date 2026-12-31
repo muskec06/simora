@@ -1,7 +1,8 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """What Simora says a firmware does with its pins (simora/pinscan.py) against what is known of the firmware: python checks/pin_scan.py [--jobs 2] [env ...]
 The sketch of spikes/own-arduino on every board where it is built: chip select, PWM pin and SPI unit from its gen.py, the I2C and console pins from the cores' board
-files (WANT), the analog pins where the chip tells them. A pin that the sketch does not use must not be named."""
+files (WANT), the analog pins where the chip tells them. A pin that the sketch does not use must not be named.
+The sketch of spikes/restart, which starts the chip again for ever because its sensor is missing, at once ("_now") or after 300 ms: its I2C bus must be found too."""
 import argparse
 import importlib.util
 import sys
@@ -14,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from simora.init import board_keys, find, listen  # noqa: E402
 from simora.pinscan import Scan  # noqa: E402
 
-SPIKE = ROOT / "spikes" / "own-arduino"
+SPIKE, AGAIN = ROOT / "spikes" / "own-arduino", ROOT / "spikes" / "restart"
 # board: (SDA, SCL), SCK, MOSI, console TX, and TX of the second UART, by the variant files of the Arduino cores and the build flags of the sketch
 ARDUINO_ST = (("PB7", "PB6"), "PA5", "PA7")
 WANT = {"esp32": (("GPIO21", "GPIO22"), "GPIO18", "GPIO23", "GPIO1", "GPIO17"), "esp32s3": (("GPIO8", "GPIO9"), "GPIO12", "GPIO11", "GPIO43", None),
@@ -43,7 +44,8 @@ def one(env: str, pins: dict) -> tuple:
     got, buses, (i2c, sck, mosi, tx, tx2) = scan.found["pins"], scan.found["buses"], WANT[env]
     problems = [f"{pad(pin)}: {got.get(pad(pin))!r}, not {want}" for pin, want in ((pins["cs"], "output"), (tx, " TX"), *([(tx2, " TX")] if tx2 else []))
                 if not (got.get(pad(pin)) or "").endswith(want)]
-    if not (got.get(pad(pins["wave"])) or "").startswith(("PWM", "TIM")):
+    # The F767 comes to its PWM after 4 s without its display, when nobody looks any more (docs/lessons.md, "setClock")
+    if env != "nucleo_f767zi" and not (got.get(pad(pins["wave"])) or "").startswith(("PWM", "TIM")):
         problems.append(f"{pad(pins['wave'])}: {got.get(pad(pins['wave']))!r}, not PWM")
     if buses.get(pins["i2c"]) != dict(zip(("sda", "scl"), i2c, strict=True)):
         problems.append(f"I2C: {buses}")
@@ -56,18 +58,34 @@ def one(env: str, pins: dict) -> tuple:
     return env, problems, len(got)
 
 
+def again(env: str) -> tuple:
+    p = find(AGAIN, env, None, lambda s: None, writes=False)
+    board, _ = board_keys(p)
+    scan = Scan(board)
+    with tempfile.TemporaryDirectory(prefix="simora-scan-") as t:
+        told = listen(p, board, Path(t), scan)
+    got, wires = scan.found["pins"], dict(zip(("sda", "scl"), WANT[env.rpartition("_")[0]][0], strict=True))
+    problems = [] if list(scan.found["buses"].values()) == [wires] else [f"I2C: {scan.found['buses']}, not {wires}"]
+    if not any("started again" in x for x in told["stopped"]):
+        problems.append(f"no restart told: {told}")
+    if len(got) != 5:   # the bus, the console and the LED
+        problems.append(f"{len(got)} pins named: {got}")
+    return env, problems, len(got)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("envs", nargs="*")
     a = ap.parse_args()
     pins = pins_of_the_sketch()
-    envs = [e for e in a.envs or WANT if (SPIKE / ".pio" / "build" / e / "firmware.elf").exists()]
+    envs = a.envs or [*WANT, *(f"{e}_{how}" for e in ("esp32", "esp32c3", "esp32c6", "blackpill_f411ce", "nucleo_g071rb", "nrf52840_dk") for how in ("now", "later"))]
+    envs = [e for e in envs if ((SPIKE if e in WANT else AGAIN) / ".pio" / "build" / e / "firmware.elf").exists()]
     with ThreadPoolExecutor(a.jobs) as pool:
-        results = list(pool.map(lambda e: one(e, pins[e]), envs))
+        results = list(pool.map(lambda e: one(e, pins[e]) if e in WANT else again(e), envs))
     for env, problems, n in results:
         print(("ok   " if not problems else "FAIL ") + f"{env:18} {n} pins" + "".join("\n     " + p for p in problems))
-    print(f"pin scan: {sum(not p for _, p, _ in results)} of {len(results)} boards")
+    print(f"pin scan: {sum(not p for _, p, _ in results)} of {len(results)} firmwares")
     return 0 if results and not any(p for _, p, _ in results) else 1
 
 

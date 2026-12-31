@@ -11,6 +11,8 @@ Numbers: the reference manuals; ESP32 family: ESP-IDF's gpio_sig_map.h, gpio_reg
 not told: on an STM32F1, F4 or F7 that is also a plain input without a pull, and on the F1 an analog one (Renode's
 ports come up as analog there).
 """
+import time
+
 from .numicro import signals
 from .stm32gen import FAMILIES, HAND_CHIPS, load
 
@@ -40,6 +42,8 @@ PULL_DOWN, PULL_UP, INPUT = 1 << 7, 1 << 8, 1 << 9   # IO_MUX of every chip of t
 ANALOG_AT_RESET = ("l4", "g0", "g4", "c0")   # MODER; the others start as inputs
 
 
+PLAIN = ("input", "output", "analog")
+MANY = 5   # restarts after which the pins are looked for within one round of the firmware, not at a fixed time
 EARLY, LATE = 1.0, 3.0   # s after power-up: when a firmware has mostly set itself up, and how long an I2C or SPI bus is waited for
 
 
@@ -57,19 +61,33 @@ class Scan:
 
     def finish(self, run):
         for until in (EARLY, LATE):
-            while run.vt < until:
+            while run.vt < until and restarts(run) < MANY:
                 run.advance(0.05)
             self.found = self.after(run.engine)
             if self.found["buses"]:
                 return
-        if self.board.get("machine") in ESP and sum(t.startswith("rst:0x") for _, t in run.uart) > 2:   # it starts again and again: its pins stand only until
-            for _ in range(60):                                                                       # the next start, so they are looked for more often
-                run.advance(0.003)
-                seen = self.after(run.engine)
-                if len(seen["pins"]) > len(self.found["pins"]):
-                    self.found = seen
-                if seen["buses"]:
-                    return
+            if restarts(run) >= MANY:
+                break
+        if restarts(run) > 1:
+            self._between_starts(run)
+
+    def _between_starts(self, run):
+        """The firmware starts the chip again and again, as with a missing sensor: its pins stand only from its set-up to the next start. So three rounds are looked at in
+        small steps, and the look with the most in it counts."""
+        a_round = run.vt / restarts(run)
+        step, end, stop = min(max(a_round / 300, 2e-5), 0.003), run.vt + 3 * a_round, time.monotonic() + 30
+        while run.vt < end and time.monotonic() < stop:
+            run.advance(step)
+            seen = self.after(run.engine)
+            self.add(seen)
+            if self.found["buses"] and not seen["buses"]:
+                return   # the next start wiped them
+
+    def add(self, seen: dict):
+        """Takes in another look: a pin that a unit has keeps it, as a look can fall between the set-up of two pins."""
+        pins = self.found["pins"]
+        pins = {**pins, **{k: v for k, v in seen["pins"].items() if k not in pins or not v.startswith(PLAIN) or pins[k] == "input"}}
+        self.found = {"pins": pins, "buses": buses_of(pins)}
 
     def after(self, engine) -> dict:
         b = self.board
@@ -84,12 +102,21 @@ class Scan:
             pins = imxrt(engine)
         else:
             pins = stm32(engine, load(p[6:] if p.startswith("stm32:") else HAND_CHIPS[p.rpartition("/")[2].removeprefix("simora:")]))
-        buses = {}
-        for pin, use in pins.items():
-            unit, _, line = use.partition(" ")
-            if unit.lower().startswith(("i2c", "spi", "qspi", "lpi2c")) and line:
-                buses.setdefault(unit.lower(), {})[line.lower()] = pin
-        return {"pins": pins, "buses": {k: v for k, v in sorted(buses.items()) if "sck" in v or {"sda", "scl"} <= set(v)}}
+        return {"pins": pins, "buses": buses_of(pins)}
+
+
+def restarts(run) -> int:
+    """How often the chip started again by itself so far."""
+    return run.engine.resets() if hasattr(run.engine, "resets") else max(0, sum(t.startswith("rst:0x") for _, t in run.uart) - 1)
+
+
+def buses_of(pins: dict) -> dict:
+    buses = {}
+    for pin, use in pins.items():
+        unit, _, line = use.partition(" ")
+        if unit.lower().startswith(("i2c", "spi", "qspi", "lpi2c")) and line:
+            buses.setdefault(unit.lower(), {})[line.lower()] = pin
+    return {k: v for k, v in sorted(buses.items()) if "sck" in v or {"sda", "scl"} <= set(v)}
 
 
 def hand_i2c(pins: dict, buses: dict) -> list:
@@ -106,23 +133,36 @@ def _name(unit: str, line: str) -> str:
     return "PWM output" if unit == "pwm" else f"{unit.upper()} {line}"
 
 
+def _read(engine, spans: list) -> list:
+    """The registers of [(address, words), ...], in one go where the engine can."""
+    return engine.registers_of(spans) if hasattr(engine, "registers_of") else [engine.registers(*s) for s in spans]
+
+
 def _esp_pads(engine, chip: str) -> dict:
     """{pad: its IO_MUX register}"""
+    first, count, pads_of = _pad_words(chip)
+    return pads_of(engine.registers(first, count))
+
+
+def _pad_words(chip: str) -> tuple:
+    """(address, words) of the pads' IO_MUX registers, and what makes {pad: register} of them"""
     from .engines.espemu import GPIOS
     first, flash = ESP[chip][4], ESP[chip][7]
     pads = [n for n in GPIOS[chip] if n not in flash]
     if first is None:
-        words = engine.registers(0x3FF49000, 36)
-        return {n: words[ESP32_PADS[n] // 4] for n in pads if n in ESP32_PADS}
-    words = engine.registers(first, max(pads) + 1)
-    return {n: words[n] for n in pads}
+        return 0x3FF49000, 36, lambda words: {n: words[ESP32_PADS[n] // 4] for n in pads if n in ESP32_PADS}
+    return first, max(pads) + 1, lambda words: {n: words[n] for n in pads}
 
 
 def esp(engine, chip: str, was: dict) -> dict:
     base, sel, en, en1, _, plain, gpio, _ = ESP[chip]
-    pads = _esp_pads(engine, chip)
-    out = engine.registers(base + sel, max(pads) + 1)
-    driven = engine.registers(base + en, 1)[0] | (engine.registers(base + en1, 1)[0] << 32 if en1 else 0)
+    at, pad_mask, matrix = IN_SEL[chip]
+    miso = [signal for signal, (_, line) in SIGNALS[chip].items() if line == "MISO"]
+    first, count, pads_of = _pad_words(chip)
+    pads, out, low, high, *back = _read(engine, [(first, count), (base + sel, max(pads_of([0] * count)) + 1), (base + en, 1), (base + (en1 or en), 1),
+                                                 *((base + at + 4 * signal, 1) for signal in miso)])
+    pads, back = pads_of(pads), dict(zip(miso, back, strict=True))
+    driven = low[0] | (high[0] << 32 if en1 else 0)
     found = {}
     for n, mux in pads.items():
         func, signal = mux >> 12 & 7, out[n] & (2 * plain - 1)
@@ -138,10 +178,9 @@ def esp(engine, chip: str, was: dict) -> dict:
                 found[f"GPIO{n}"] = "input" + (", pull-up" if mux & PULL_UP else ", pull-down" if mux & PULL_DOWN else "")
             elif not mux & (PULL_UP | PULL_DOWN):
                 found[f"GPIO{n}"] = "analog"
-    at, pad_mask, matrix = IN_SEL[chip]
     for signal, (unit, line) in SIGNALS[chip].items():
         if line == "MISO" and _name(unit, "SCK") in found.values() and _name(unit, line) not in found.values():
-            v = engine.registers(base + at + 4 * signal, 1)[0]
+            v = back[signal][0]
             if v & matrix and (v & pad_mask) in pads:
                 found[f"GPIO{v & pad_mask}"] = _name(unit, line)
     return found

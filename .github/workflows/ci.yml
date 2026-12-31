@@ -132,6 +132,7 @@ jobs:
           "init nuvoton",
           "pio",
           "own page",
+          "scan",
           "features esp32,esp32s3,esp32c3,esp32c5,esp32c6,esp32c3-mini1,esp32c3-wroom02,esp32s3-wroom1,esp32s3-wroom1-n8,xiao_esp32s3,nrf52840_dk,mimxrt1064_evk,numaker_m032se",
           "features nucleo_f411re,nucleo_f446re,nucleo_g071rb,nucleo_c071rb,nucleo_l476rg,nucleo_g474re,nucleo_l432kc,nucleo_f767zi,nucleo_h743zi,bluepill_f103c8,blackpill_f401cc,blackpill",
           "tasks esp32,esp32c3,esp32s3,esp32c5,esp32c6,xiao_esp32s3",
@@ -199,6 +200,9 @@ jobs:
             (cd spikes/spi && for e in numaker_m032se mimxrt1064_evk; do pio run -s -e $e || exit 1; done) >> /tmp/build.log 2>&1 || exit 1
             (cd spikes/nuvoton && bash build.sh I2C_EEPROM) >> /tmp/build.log 2>&1 || exit 1
             python3 checks/init_missing.py > /tmp/first.log 2>&1; rc=$?
+          elif [ "$RUN" = scan ]; then   # the pins that a firmware sets up, read from the chip's registers (simora/pinscan.py)
+            for d in own-arduino restart; do (cd spikes/$d && pio run -s) || exit 1; done > /tmp/build.log 2>&1
+            python3 checks/pin_scan.py --jobs 3 > /tmp/first.log 2>&1; rc=$?
           elif [ "$RUN" = pins ]; then   # every pin of every board (docs/pins.md)
             python3 checks/pin_matrix.py --jobs 4 > /tmp/first.log 2>&1; rc=$?
           elif [ "${RUN%% *}" = features ]; then   # Verino's features (docs/features.md)
@@ -224,6 +228,8 @@ jobs:
             grep -E '^(ok|FAIL) ' /tmp/first.log | cut -c1-2500
           elif [ "$RUN" = saved ]; then
             grep -E '^(ok|FAIL|projects:)' /tmp/first.log | cut -c1-80
+          elif [ "$RUN" = scan ]; then
+            grep -E '^(ok|FAIL|pin scan:)|^     ' /tmp/first.log | cut -c1-300
           elif [ "$RUN" = pins ]; then
             grep -E '^(ok|FAIL|pins:)|^ +[A-Z0-9_.]+: ' /tmp/first.log | cut -c1-110
           else
