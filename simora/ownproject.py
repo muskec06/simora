@@ -13,7 +13,7 @@ from .elfsym import RADIO, symbols
 from .engines.espemu import GPIOS, WIFI
 from .engines.renode import EngineError
 from .init import ROM, SYSTEM, Stop, _arch, board_keys, board_of, find, listen
-from .pinscan import LATE, Scan
+from .pinscan import LATE, Scan, hand_i2c
 from .stm32gen import HAND_CHIPS, load
 
 
@@ -66,7 +66,9 @@ class OwnProject:
 
     def found(self) -> dict:
         """What the page offers first: the pins that the firmware has set up, and its buses; whether it has a radio."""
-        return {"used": self.now["pins"], "units": self.now["buses"], "radio": self.radio}
+        two = hand_i2c(self.now["pins"], self.now["buses"])
+        return {"used": self.now["pins"], "units": self.now["buses"], "radio": self.radio,   # hand: [sda, scl] pairs of an I2C bus without a unit
+                "hand": None if BOARDS[self.board]["board"]["engine"] == "esp-emu" else [two, two[::-1]] if two else []}
 
     def first_look(self) -> None:
         """Before the page opens: the firmware runs for a moment, so that its pins can be offered."""
@@ -101,8 +103,8 @@ class OwnProject:
         parts = {k: v for k, v in spec["board"].items() if k in ("parts", "gpio_parts")}
         buses = self.now["buses"]
         if not any("sda" in v for v in buses.values()):
-            notes += [f"{q['name']}: the firmware set up no I2C bus in its first {LATE:g} s, so nothing talks to it" for q in parts.get("parts", ())
-                      if q["bus"].startswith(("i2c", "lpi2c"))]
+            notes += [f"{q['name']}: the firmware set up no I2C bus in its first {LATE:g} s, so nothing talks to it; if it drives the wires by hand, choose that as the part's bus" for q in parts.get("parts", ())
+                      if q["bus"].startswith(("i2c", "lpi2c")) and q["bus"] != "i2c"]
         if b["engine"] == "esp-emu" and buses:
             parts["buses"] = {k: {line: pin for line, pin in v.items() if line != "cs"} for k, v in buses.items()}
         out = {**spec, "board": {**b, "name": spec["board"]["name"], **parts}}   # none of the workbench's fixed clocks: the firmware sets its own

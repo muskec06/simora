@@ -21,6 +21,7 @@ def pin_id(pin: str) -> int:
 
 
 HAND = ("sck", "mosi", "miso")   # the wires of an SPI part whose firmware sets up no SPI unit: it drives them by hand
+HAND_I2C = ("sda", "scl")   # the same for an I2C part: `bus: i2c`, not a unit's number
 
 
 def connections(p: dict, by_hand: bool = False) -> list:
@@ -28,6 +29,8 @@ def connections(p: dict, by_hand: bool = False) -> list:
     from . import gpioparts, hwcatalog
     if p.get("type"):
         return list(gpioparts.roles(p)[1]) if p["type"] in gpioparts.MULTI else []
+    if p.get("bus") == "i2c":
+        return list(HAND_I2C)
     bus, spec = next(iter(hwcatalog.model_buses().get(p.get("model"), {"i2c": None}).items()))
     if bus == "pin":
         return (spec or {}).get("pins") or ["data"]
@@ -161,6 +164,19 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
             for line in (mbus[q["model"]].get("spi") or {}).get("lines", []):   # outputs that the driver cannot do without (a radio's BUSY)
                 gpio.append({"name": f"{q['name']}_{line}", "type": "_line", "of": q["name"], "model": q["model"], "role": line,
                              **({"pin": q["lines"][line]} if (q.get("lines") or {}).get(line) else {})})
+    for q in [q for q in bus if own is not None and q not in spi_parts]:
+        wires = q.pop("pins", None) or {}
+        if q.get("bus") != "i2c":
+            continue   # a unit of the chip: its own pins
+        q["pins"] = wires
+        if b["board"]["engine"] == "esp-emu":
+            open_.append(f"{q['name']}: I2C by hand is too fast for this board's emulator (docs/limits.md)")
+        elif set(wires) != set(HAND_I2C):
+            open_.append(f"{q['name']}: your firmware drives this I2C bus by hand: choose its SDA and SCL pins")
+        elif wires["sda"] == wires["scl"]:
+            raise ValueError(f"part {q['name']}: SDA and SCL are both {wires['sda']}")
+        gpio += [{"name": f"{q['name']}_{role}", "type": f"_i2c_{role}", "pin": pin} for role, pin in wires.items()
+                 if (f"_i2c_{role}", pin) not in [(g["type"], g.get("pin")) for g in gpio]]   # parts share them
     for q in bus:   # behind a TCA9548A: "mux.2" or {part, channel}
         if isinstance(q.get("mux"), str):
             m = re.fullmatch(r"([a-z][a-z0-9_]*)\.([0-7])", q["mux"])
@@ -380,6 +396,8 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
     if why := refused_parts(board_id, {"bus": bus, "gpio": gpio}):
         notes.insert(0, f"not simulated: {why}")
     drawn, rest = [q for q in bus if q.get("bus") != "pin"], [g for g in gpio + via if g["type"] not in gpioparts.MULTI]
+    by_hand = [q for q in drawn if own is not None and q.get("bus") == "i2c"]
+    drawn = [q for q in drawn if q not in by_hand]
     if i2c_own:   # each part's wires go to the pins of its bus
         first = next(iter(i2c_own))
         for q in drawn:
@@ -389,6 +407,9 @@ def resolve_parts(board_id: str, parts: list, own: dict | None = None) -> dict:
         wires += hwcatalog.wires(b["verino"], b["i2c_pins"], [], rest)
     else:
         wires = hwcatalog.wires(b["verino"], b["i2c_pins"], drawn, rest)
+    for q in by_hand:
+        if len(q["pins"]) == 2:
+            wires += hwcatalog.wires(b["verino"], (q["pins"]["sda"], q["pins"]["scl"]), [q], [])
     return {"bus": bus, "gpio": gpio + via, "notes": notes, **({"open": open_} if open_ else {}),
             **({"connections": {p["name"]: connections(p, not spi_own) for p in parts if connections(p)}} if own is not None else {}), "pins_h": "\n".join(lines),
             "wires": wires}

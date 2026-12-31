@@ -92,6 +92,16 @@ class Scan:
         return {"pins": pins, "buses": {k: v for k, v in sorted(buses.items()) if "sck" in v or {"sda", "scl"} <= set(v)}}
 
 
+def hand_i2c(pins: dict, buses: dict) -> list:
+    """The two pins that look like an I2C bus which the firmware drives by hand: the only two with an open drain or a pull-up, or, where nothing else
+    is set up, the first two outputs of a firmware without inputs. Which is SDA is not told by their set-up. [] when nothing looks like it."""
+    out, back = [k for k, v in pins.items() if v.startswith("output")], any(v.startswith("input") for v in pins.values())
+    wires = [k for k, v in pins.items() if "open drain" in v or "pull-up" in v]
+    if len(wires) == 2:
+        return wires
+    return out[:2] if len(out) >= 2 and not back and not buses else []
+
+
 def _name(unit: str, line: str) -> str:
     return "PWM output" if unit == "pwm" else f"{unit.upper()} {line}"
 

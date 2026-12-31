@@ -94,7 +94,7 @@ function buildParts() {
         stop: () => send({ t: "set", part: p.name, input: name, value: +slider.value }) });
       el.appendChild(row);
     }
-    const fault = /^(lp)?(i2c|spi)/.test(p.bus || "") && mode === "live" ? faultRow(p.name, /i2c/.test(p.bus) && S.hello?.engine === "renode") : null;
+    const fault = /^(lp)?(i2c|spi)/.test(p.bus || "") && mode === "live" ? faultRow(p.name, /i2c/.test(p.bus) && S.hello?.engine === "renode" && p.bus !== "i2c") : null;
     if (fault) el.appendChild(fault);
     const plain = !Object.keys(p.inputs || {}).length;   // nothing to set (a display shows itself above): one line
     if (plain && !p.fidelity) continue;

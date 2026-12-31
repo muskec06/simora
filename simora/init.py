@@ -458,10 +458,9 @@ def wired(seen: dict, buses: dict, asked: dict, elf: Path) -> tuple:
 
 def _hand_hint(pins: dict, found: dict) -> str:
     """No unit of a bus is set up, but pins as software SPI needs them: at least a clock and a select out, one in; or as software I2C does."""
+    from .pinscan import hand_i2c
     out, back = [k for k, v in pins.items() if v.startswith("output")], [k for k, v in pins.items() if v.startswith("input")]
-    wires = [k for k, v in pins.items() if "open drain" in v or "pull-up" in v]
-    wires = wires if len(wires) == 2 else out if not back else []   # two pins that were seen as outputs in that moment
-    if not found and len(wires) >= 2:
+    if not found and (wires := hand_i2c(pins, found)):
         return ("# No I2C or SPI unit is set up. If the firmware drives an I2C bus by hand (software I2C), under board, with your part and pins:\n"
                 f"#   parts: [{{name: air, model: bme280, bus: i2c, address: 0x76, pins: {{sda: {wires[0]}, scl: {wires[1]}}}}}]\n")
     if found or len(out) < 2 or not back:

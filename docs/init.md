@@ -45,7 +45,9 @@ is built as it is, any other is taken as you built it, and a copy of the firmwar
 
 - **Pins.** Before the page opens the firmware runs for a moment, and the pins that it set up are offered first, with what for ("GPIO5 · output"); every other pin
   of the chip can be chosen too. Simora does not check the choice against your source: a part on a pin the firmware does not use stays silent.
-- **Parts.** Parts with one pin, and I2C modules on the bus that your firmware uses, found the same way (with two buses you choose).
+- **Parts.** Parts with one pin, and I2C modules on the bus that your firmware uses, found the same way (with two buses you choose). A firmware that switches two pins itself
+  (software I2C): pick "By hand" as the part's bus. Two pins that look like such a bus are offered in both orders, since their set-up does not tell SDA from SCL;
+  any other pair can be picked. Not on the C5 and C6 (docs/limits.md).
   A part with several connections (an HC-SR04, a motor driver, a keypad) asks for the pin of each. An SPI module asks for its chip select and lines like a display's DC;
   clock and data are those of the bus that your firmware set up, or their pins are asked for too when it set up none and drives the wires by hand (software SPI).
 - **Wi-Fi.** Firmware with a radio finds one network: type the name and password that your firmware looks for, and the port that its web server uses. They stay in the

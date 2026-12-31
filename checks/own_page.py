@@ -30,7 +30,8 @@ PINS = {"bluepill": ("PB12", "PB13", "PA1"), "numaker_m032se": ("PC4", "PC5", "P
 SONAR = {"bluepill": ("PA4", "PA5", "PA6")}   # HC-SR04: trigger, echo, the twin's echo; STM32duino's pulseIn() cannot do pins 8 to 15 (docs/lessons.md)
 FLASH = {"esp32c6": ("GPIO10", "GPIO3"), "esp32s3": ("GPIO10", "GPIO14"), "nucleo_l476rg": ("PA4", "PB0"), "nrf52840_dk": ("P0.22", "P0.28")}   # its chip select, the twin's
 SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "esp32s3": "GPIO8"}   # its SDA
-ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se")
+ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se", "blackpill_f411ce")
+HAND = {"blackpill_f411ce": ("PB4", "PB5"), "esp32c3": ("GPIO6", "GPIO7")}   # spikes/i2c-hand: SDA and SCL, which the firmware drives by hand
 POT = {"numaker_m032se": ("PB7", "PB6")}   # A0; the twin's A1: another ADC channel
 CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103", "numaker_m032se": "m032"}   # of simora/battery.py
 INI = "[env:bluepill]\nplatform = ststm32@20.1.0\nboard = bluepill_f103c8\nframework = arduino\n"
@@ -234,6 +235,50 @@ async def sensor(pw, chrome: str, port: int, env: str, twin: bool) -> list:
     return problems
 
 
+async def by_hand(pw, chrome: str, port: int, env: str, twin: bool) -> list:
+    """An MPU-6050 on two pins that the firmware drives by hand: taken as proposed in the app, picked one by one and exchanged in the twin."""
+    problems, what, (sda, scl) = [], "twin" if twin else "app", HAND[env]
+    b = await pw.chromium.launch(executable_path=chrome or None, args=ALONE)
+    try:
+        pg = await b.new_page(viewport={"width": 1440, "height": 900})
+        pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
+        await pg.click("#addPart")
+        await pg.fill('[data-i="0"][data-k="name"]', "imu")
+        await pg.keyboard.press("Tab")
+        await pg.select_option('[data-i="0"][data-k="kind"]', "m:generic_mpu6050")
+        if twin:
+            await pg.select_option('[data-i="0"][data-k="bus"]', "i2c")
+            for role, pin in (("sda", scl), ("scl", sda)):
+                await pg.select_option(f'[data-i="0"][data-role="{role}"]', pin)
+        else:
+            await pg.select_option('[data-i="0"][data-k="bus"]', f"i2c:{sda}/{scl}")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("S.hello && /x -?\\d+ z -?\\d+ mg/.test(document.querySelector('#console').innerText) || document.querySelector('#buildlog .bad')", timeout=240000)
+        if bad := await pg.evaluate("document.querySelector('#buildlog .bad') ? document.querySelector('#buildlog').innerText.slice(0, 600) : ''"):
+            return [*problems, f"{what}: no run: {bad}"]
+        card = pg.locator('[data-part="imu"][data-input="ax_mg"], [data-dev="imu"][data-input="ax_mg"]').first
+        await card.evaluate("e => { e.value = 500; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); }")
+        at = await pg.evaluate("S.vt")
+        await pg.wait_for_function(f"S.vt > {at + 1.5}", timeout=60000)
+        serial = await pg.inner_text("#console")
+        read, part = re.findall(r"x (-?\d+) z (-?\d+) mg", serial)[-1], await pg.evaluate("S.hello.parts.find(p => p.name === 'imu')")
+        print(f"     {env} {what}: {read}, {re.findall('nobody|who 68', serial)}, bus {part.get('bus')}", flush=True)
+        if (read == ("500", "1000") and "who 68" in serial) == twin:
+            problems.append(f"{what}: {read}: {serial[-300:]!r}")
+        if os.environ.get("SHOTS"):
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/own-{env}-{what}.png")
+        await pg.reload()
+        await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
+        kept = await pg.evaluate("bench.parts[0]")
+        if (kept.get("bus"), kept.get("pins")) != ("i2c", {"sda": scl, "scl": sda} if twin else {"sda": sda, "scl": scl}):
+            problems.append(f"{what}: the saved project has {kept}")
+    finally:
+        await b.close()
+    return problems
+
+
 async def wifi(pw, chrome: str, port: int, env: str, twin: bool) -> list:
     problems, what = [], "twin" if twin else "app"
     b = await pw.chromium.launch(executable_path=chrome or None, args=ALONE)
@@ -272,10 +317,10 @@ async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
             (project / "platformio.ini").write_text(ini)
             (project / "src" / name).write_text(text)
         else:
-            spike = ROOT / "spikes" / ("own-arduino" if env in SENSORS else "own")
+            spike = ROOT / "spikes" / ("own-arduino" if env in SENSORS else "i2c-hand" if env in HAND else "own")
             shutil.copytree(spike, project, ignore=shutil.ignore_patterns(".pio", "sim", "gen.py", "sdkconfig.idf*", ".simora"))
             built = spike / ".pio" / "build" / env   # a build that is there already is taken along; on Actions there is none
-            if env in SENSORS and (built / "firmware.elf").exists():
+            if env in (*SENSORS, *HAND) and (built / "firmware.elf").exists():
                 shutil.copytree(built, project / ".pio" / "build" / env, ignore=shutil.ignore_patterns("*.a", "lib*", "Framework*"))
                 (project / ".pio" / "build" / env / "firmware.elf").touch()
         was, port = sources(project), free_port()
@@ -291,7 +336,7 @@ async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
                 first.release()
             if not line:
                 return [f"no server: {(await app.stderr.read()).decode()[-600:]}"]
-            problems = [p for r in [await (sensor if env in SENSORS else wifi if env.startswith("wifi") else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
+            problems = [p for r in [await (sensor if env in SENSORS else by_hand if env in HAND else wifi if env.startswith("wifi") else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
         finally:
             if app.returncode is None:
                 app.terminate()

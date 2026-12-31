@@ -1119,6 +1119,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   STM32F1 port drops BSRR and BRR writes for input pins (the chip's ODR takes them); PinParts.cs puts them into ODR.
 - `ModelServer.wires` is an object with the pins, `SpiBusServer.wires` a dict: in renode.py `hand_wired()` asks a part for it before its `server` attribute, which is the TCP server.
 - The nRF5 Arduino core numbers the nRF52840-DK's pins as the nRF52-DK's: A0 is 14, and "pin 3" is P0.14.
+- The pins of such a bus look alike from outside (two open drains, two pull-ups or two plain outputs): `hand_i2c()` in simora/pinscan.py proposes the pair, never the order.
 - `OUTPUT_OPEN_DRAIN` is no macro in the STM32 core: `#ifdef` does not see it.
 
 ## Nuvoton M031 on Renode (2026-12-28, 33/01a)

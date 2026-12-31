@@ -163,3 +163,39 @@ def test_software_spi_asks_for_its_wires(tmp_path):
     assert not check(tmp_path / "s.yaml")[2]
     assert "pins" not in resolve_parts("esp32c3", [dict(tc, pins=pins)], own=BUSES)["bus"][0]   # with a unit its own pins count
     assert any("too fast" in o for o in resolve_parts("esp32c6", [dict(tc, pins=pins)], own={})["open"])
+
+
+IMU = {"name": "imu", "model": "mpu6050", "module": "generic_mpu6050", "address": 0x68}
+
+
+def test_software_i2c_on_pins_of_choice(tmp_path):
+    from simora.check import check
+    hand = dict(IMU, bus="i2c")
+    w = resolve_parts("nucleo_f411re", [hand], own={})
+    assert w["connections"]["imu"] == ["sda", "scl"] and any("choose its SDA and SCL" in o for o in w["open"])
+    pins = {"sda": "PB4", "scl": "PB5"}
+    two = [dict(hand, pins=pins), {"name": "oled", "model": "ssd1306", "address": 0x3C, "bus": "i2c", "pins": pins}]   # two on the same wires
+    for own in ({}, {"i2c1": {"sda": "PB7", "scl": "PB6"}}):   # beside a unit of the chip too
+        w = resolve_parts("nucleo_f411re", [*two, dict(IMU, name="far")], own=own)
+        assert "open" not in w and [(q.get("bus"), q.get("pins")) for q in w["bus"][:2]] == [("i2c", pins)] * 2 and "pins" not in w["bus"][2]
+        at = {(x["part"], x["net"]): x["board"] for x in w["wires"]}
+        assert at["imu", "SDA"] == at["oled", "SDA"] == "PB4" and at["imu", "SCL"] == "PB5" and at["far", "SDA"] == ("PB7" if own else "PB9")   # the header's SDA where no unit is set up
+    spec = session_spec("nucleo_f411re", w["bus"], "x.elf", w["gpio"], files={})
+    (tmp_path / "x.elf").write_bytes(b"")
+    (tmp_path / "s.yaml").write_text(json.dumps({**{k: v for k, v in spec.items() if k != "live"}, "steps": [{"expect": {"uart": "x"}}]}))
+    assert not check(tmp_path / "s.yaml")[2]
+    assert "pins" not in resolve_parts("nucleo_f411re", [dict(IMU, pins=pins)], own={"i2c1": pins})["bus"][0]   # with a unit its own pins count
+    assert any("too fast" in o for o in resolve_parts("esp32c6", [dict(hand, pins={"sda": "GPIO4", "scl": "GPIO5"})], own={})["open"])
+    for bad, why in ((dict(pins, scl="PB4"), "both PB4"), (dict(pins, scl="PK9"), "no pin PK9")):
+        with pytest.raises(ValueError, match=why):
+            resolve_parts("nucleo_f411re", [dict(hand, pins=bad)], own={})
+    with pytest.raises(ValueError, match="already"):   # a pin that another part has
+        resolve_parts("nucleo_f411re", [dict(hand, pins=pins), {"name": "led", "type": "led", "pin": "PB5"}], own={})
+
+
+def test_pins_that_look_like_software_i2c():
+    from simora.pinscan import hand_i2c
+    drain = {"PB4": "output, open drain", "PB5": "output, open drain", "PC13": "output"}
+    assert hand_i2c(drain, {}) == hand_i2c(drain, {"i2c1": {}}) == ["PB4", "PB5"]
+    assert hand_i2c({"PB4": "output", "PB5": "output"}, {}) == ["PB4", "PB5"]
+    assert hand_i2c({"PB4": "output", "PB5": "output"}, {"i2c1": {}}) == hand_i2c({"PB4": "output", "PB5": "output", "PA0": "input"}, {}) == []
