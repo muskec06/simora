@@ -53,11 +53,11 @@ def test_session_file_puts_parts_on_the_board_bus(tmp_path):
     assert spec["board"]["parts"][0]["bus"] == "i2c1"
 
 
-def test_renode_boards_set_the_core_clock():
-    # without systick_hz Renode's SysTick runs at 72 MHz: a 100 MHz F411 then keeps time 1.39x slow
-    rt = "mimxrt1064_evk"   # its platform file fixes SysTick at 72 MHz, the default of Verino's VR_MCUX_SYSTICK_HZ
-    assert all(b["board"].get("systick_hz") for n, b in BOARDS.items() if b["board"]["engine"] == "renode" and n != rt
-               and not b["board"]["platform"].startswith("numicro:"))   # its clock tree sets SysTick from CLKSEL0 and PLLCTL
+def test_only_boards_with_a_platform_file_fix_the_clocks():
+    """A generated STM32 follows the clocks that the firmware sets, a fixed value would hide a wrong setup; a platform file has one frequency for each unit."""
+    fixed = {n: b["board"] for n, b in BOARDS.items() if {"systick_hz", "timer_hz", "timer_hz_apb2"} & set(b["board"])}
+    assert set(fixed) == {"nucleo_f767zi", "nucleo_h743zi", "nrf52840_dk"} and not any(b["platform"].startswith("stm32:") for b in fixed.values())
+    assert all(fixed[n]["systick_hz"] and fixed[n]["timer_hz"] for n in ("nucleo_f767zi", "nucleo_h743zi"))
     ini = (Path(__file__).parents[1] / "simora/buildbase/platformio.ini").read_text()
     assert "VR_MCUX_GPT_HZ=32000u" in ini and "VR_MCUX_SYSTICK_HZ" not in ini
 
@@ -406,15 +406,6 @@ def test_every_starter_and_example_has_something_to_try():
             assert len(h["text"]) < 130 and h["text"].endswith((".", "mV.")) and h["do"], h
             (kind, rx), = ((k, v) for k, v in h["see"].items() if k != "within")
             assert kind in ("serial", "event", "page") and re.compile(rx)
-
-
-def test_the_timers_of_every_stm32_board_have_their_clock():
-    """Without timer_hz a platform's timers run at 10 MHz: every PWM of the workbench was 5 to 17 times too slow (checks/pin_matrix.py)."""
-    from simora.appboards import BOARDS
-    for name, b in BOARDS.items():
-        if "stm32" in b["board"].get("platform", ""):
-            cpu = b["board"]["systick_hz"] // (2 if "stm32h7" in b["board"]["platform"] else 1)   # the H7's buses run at half the CPU clock
-            assert cpu in (b["board"]["timer_hz"], b["board"]["timer_hz_apb2"] if "timer_hz_apb2" in b["board"] else 0), name
 
 
 def test_a_wait_in_board_time_outlasts_a_slow_computer_but_not_a_stopped_clock():

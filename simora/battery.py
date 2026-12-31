@@ -103,6 +103,8 @@ class Battery:
         if self.start is None or not t or vt <= self.start[0]:
             return None
         t0, chip0, parts0 = self.start
+        if self.mhz is None and (clock := getattr(engine, "stm32_clock", lambda: None)()):   # what the firmware set
+            self.mhz = clock["core_hz"] / 1e6
         shares, unknown = chip_shares(self.chip, {k: max(0.0, v - chip0.get(k, 0.0)) for k, v in t.items()}, self.mhz)
         for (name, state), uas in self._parts(models).items():
             if uas is None:

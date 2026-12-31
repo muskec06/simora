@@ -28,7 +28,7 @@ BOARDS = {
                 "i2c": "i2c0", "watch": ["GPIO3", "GPIO8", "GPIO9"], "verino": "esp32-c6-devkitc-1", "i2c_pins": ("GPIO6", "GPIO7")},
     "nrf52840_dk": {"label": "nRF52840 DK", "env": "nrf52840_dk",
                     "board": {"engine": "renode", "platform": "platforms/cpus/nrf52840.repl", "uart": "uart0",
-                              "systick_hz": 64_000_000},
+                              "systick_hz": 64_000_000},   # the chip has no other core clock; Renode's file says 72 MHz
                     "i2c": "i2c0", "watch": ["P0.11", "P0.13"], "verino": "nrf52840_dk", "i2c_pins": ("P0.26", "P0.27")},
     "mimxrt1064_evk": {"label": "i.MX RT1064 EVK", "env": "mimxrt1064_evk",
                        "board": {"engine": "renode", "platform": "platforms/boards/mimxrt1064_evk.repl", "uart": "lpuart1"},
@@ -54,53 +54,45 @@ BOARDS = {
                      "i2c": "i2c0", "watch": [], "verino": "seeed_xiao_esp32s3", "i2c_pins": ("GPIO5", "GPIO6"),
                      "template": "module"},
     "nucleo_f411re": {"label": "Nucleo-F411RE", "env": "nucleo_f411re",
-                      "board": {"engine": "renode", "platform": "stm32:STM32F411RE", "uart": "usart2", "systick_hz": 100_000_000},
+                      "board": {"engine": "renode", "platform": "stm32:STM32F411RE", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_f411re", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_f446re": {"label": "Nucleo-F446RE", "env": "nucleo_f446re",
-                      "board": {"engine": "renode", "platform": "stm32:STM32F446RE", "uart": "usart2", "systick_hz": 100_000_000},
+                      "board": {"engine": "renode", "platform": "stm32:STM32F446RE", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_f446re", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_g071rb": {"label": "Nucleo-G071RB", "env": "nucleo_g071rb",
-                      "board": {"engine": "renode", "platform": "stm32:STM32G071RB", "uart": "usart2", "systick_hz": 64_000_000},
+                      "board": {"engine": "renode", "platform": "stm32:STM32G071RB", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_g071rb", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_c071rb": {"label": "Nucleo-C071RB", "env": "nucleo_c071rb",
-                      "board": {"engine": "renode", "platform": "stm32:STM32C071RB", "uart": "usart2", "systick_hz": 48_000_000},
+                      "board": {"engine": "renode", "platform": "stm32:STM32C071RB", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_c071rb", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_l476rg": {"label": "Nucleo-L476RG", "env": "nucleo_l476rg",
-                      "board": {"engine": "renode", "platform": "stm32:STM32L476RG", "uart": "usart2", "systick_hz": 80_000_000},
+                      "board": {"engine": "renode", "platform": "stm32:STM32L476RG", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_l476rg", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_g474re": {"label": "Nucleo-G474RE", "env": "nucleo_g474re",
-                      "board": {"engine": "renode", "platform": "stm32:STM32G474RE", "uart": "usart2", "systick_hz": 170_000_000},
+                      "board": {"engine": "renode", "platform": "stm32:STM32G474RE", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_g474re", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_l432kc": {"label": "Nucleo-L432KC (Nucleo-32)", "env": "nucleo_l432kc",
-                      "board": {"engine": "renode", "platform": "stm32:STM32L432KC", "uart": "usart2", "systick_hz": 80_000_000},
+                      "board": {"engine": "renode", "platform": "stm32:STM32L432KC", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_l432kc", "i2c_pins": ("PB7", "PB6"), "template": "stm32"},
     "nucleo_f767zi": {"label": "Nucleo-F767ZI (Nucleo-144)", "env": "nucleo_f767zi",
                       "board": {"engine": "renode", "platform": "simora:stm32f767.repl", "uart": "usart3",
-                                "systick_hz": 216_000_000},
+                                "systick_hz": 216_000_000,   # platform files by hand: the units do not follow the firmware's clock setup
+                                "timer_hz": 108_000_000, "timer_hz_apb2": 216_000_000},   # APB1 at 54 MHz: its timers at twice that
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_f767zi", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_h743zi": {"label": "Nucleo-H743ZI (Nucleo-144)", "env": "nucleo_h743zi",
                       "board": {"engine": "renode", "platform": "simora:stm32h743.repl", "uart": "usart3",
-                                "systick_hz": 400_000_000},
+                                "systick_hz": 400_000_000, "timer_hz": 200_000_000},   # as the F767; both APBs at 100 MHz
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_h743zi", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "bluepill_f103c8": {"label": "Blue Pill F103C8", "env": "bluepill_f103c8",
-                        "board": {"engine": "renode", "platform": "stm32:STM32F103C8", "uart": "usart1", "systick_hz": 72_000_000},
+                        "board": {"engine": "renode", "platform": "stm32:STM32F103C8", "uart": "usart1"},
                         "i2c": "i2c1", "watch": [], "verino": "bluepill_f103c8", "i2c_pins": ("PB7", "PB6"), "template": "stm32"},
     "blackpill_f401cc": {"label": "BlackPill F401CC", "env": "blackpill_f401cc",
-                         "board": {"engine": "renode", "platform": "stm32:STM32F401CC", "uart": "usart1", "systick_hz": 84_000_000},
+                         "board": {"engine": "renode", "platform": "stm32:STM32F401CC", "uart": "usart1"},
                          "i2c": "i2c1", "watch": [], "verino": "blackpill_f401cc", "i2c_pins": ("PB7", "PB6"), "template": "stm32"},
     "blackpill": {"label": "BlackPill F411", "env": "blackpill",
-                  "board": {"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1",
-                            "systick_hz": 100_000_000},   # Verino runs the F411 at 100 MHz
+                  "board": {"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1"},
                   "i2c": "i2c1", "watch": ["PA0", "PC13"], "verino": "blackpill_f411ce", "i2c_pins": ("PB7", "PB6")},
 }
-# The timers' clocks in Verino's setups (src/backends/stm32cube.cpp): the system clock, except where an APB prescaler of 4 leaves the timers of
-# that bus twice the bus clock: F446 APB1 25 MHz, F767 APB1 54 MHz, H743 both APBs 100 MHz. Without them the platform's timers run at 10 MHz.
-for _k, _b in BOARDS.items():
-    if "stm32" in _b["board"].get("platform", ""):
-        _hz = _b["board"]["systick_hz"]
-        _b["board"].update({"nucleo_f446re": {"timer_hz": 50_000_000, "timer_hz_apb2": _hz},
-                            "nucleo_f767zi": {"timer_hz": 108_000_000, "timer_hz_apb2": _hz},
-                            "nucleo_h743zi": {"timer_hz": 200_000_000}}.get(_k, {"timer_hz": _hz}))
 DEFAULT_PARTS = [{"name": "env", "model": "bme280", "address": 0x76, "set": {"temperature_c": 23.4, "humidity_pct": 48}},
                  {"name": "oled", "model": "ssd1306", "address": 0x3C}]
 

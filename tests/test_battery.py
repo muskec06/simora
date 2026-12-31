@@ -149,6 +149,20 @@ def test_the_estimate_begins_at_from():
     assert r["average_ma"] == pytest.approx(0.7 + currents("esp32c3")["light"]) and r["not_known"] == ["air"] and r["from_s"] == 2.0
 
 
+def test_the_clock_that_the_firmware_set_picks_the_line_of_the_table():
+    board = {"platform": "stm32:STM32F411CE"}
+    power = type("P", (), {"summary": lambda self, engine, vt: {"run": vt, "idle": 0.0, "light": 0.0, "deep": 0.0}})()
+
+    def mhz(told, **want):
+        engine = type("E", (), {"stm32_clock": lambda self: {"core_hz": told} if told else None})()
+        b = Battery(want, board)
+        b.start = (0.0, {}, {})
+        return b.report(power, engine, {}, 10.0)["chip_mhz"]
+    slow, fast = mhz(16_000_000), mhz(100_000_000)
+    assert slow < fast and slow == currents("stm32f411", 16)["mhz"] and fast == currents("stm32f411", 100)["mhz"]
+    assert mhz(16_000_000, mhz=100) == fast   # what the scenario says wins
+
+
 @pytest.mark.parametrize("board, key, says", [("engine: esp-emu, machine: esp32c6", "{mah: 1, days: 1}", "esp-emulator"),
                                               ("engine: renode, platform: 'simora:imxrt1064.repl', uart: lpuart1", "{mah: 1, days: 1}", "no data sheet currents"),
                                               ("engine: qemu, machine: esp32c3", "{days: 1, average_ma: {max: 1}}", "days needs mah"),
