@@ -9,3 +9,6 @@ A scenario of 15 s with such an app is out of reach, and that is the very app th
 
 **Done when:** a start costs at most a third of today, spikes/restart, cold-start, power-cut and the watchdog scenarios are ok with their twins, on STM32, nRF52840, i.MX RT and M032.
 **Out of scope:** the time that Renode's UARTs take (none).
+
+**Result:** the third was not reached (about 50 to 40 ms on the BlackPill, 113 to 97 on the nRF52840, three measurements each): the ELF was 5 to 10 ms of it, the rest is the firmware's own
+waiting. What the step is for is met another way: a step that sees 200 restarts ends and says so, 15 s instead of 40 minutes for a window of 30 s. Waits on `DWT->CYCCNT` cost a seventh.
