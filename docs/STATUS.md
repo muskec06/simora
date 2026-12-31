@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-38/03](steps/phase-38/03-s3-adc-calibration.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-38/04](steps/phase-38/04-slow-spots.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-37-phase-end.md
 
 ## Phases
@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [38/01-shorter-builds](steps/phase-38/01-shorter-builds.md) | done | 60c19de |
 | [38/02-one-name-per-driver](steps/phase-38/02-one-name-per-driver.md) | done | ee4d935 |
-| [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | pending | |
+| [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | partial | 132edca |
 | [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | pending | |
 | [38/05-gate](steps/phase-38/05-gate.md) | pending | |
 
@@ -95,6 +95,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-38/03 — partial (132edca)
+- What exists: QEMU patch 0036 (`simora_esp32s3_adc_code()`, the inverse of ESP-IDF's curve fitting, one-shot and DMA), `esp32s3_efuse_image()` in simora/engines/qemu.py
+  (calibration and MAC from the board's name), `board.adc_calibrated: false` (ESP32, S3), spikes/adc-cal.
+- Checked: spikes/adc-cal here (both units, four attenuations, the twin has no calibration); the other S3 pairs run on Actions (52903668951, 52903675111, 52903681187, 52903687384).
+- Raw codes of the S3 changed (12 dB: 1.65 V was 2179, is 2220; the top is 2912 mV); Verino's analog scenario follows (verino 1586801).
+- Next step will use: nothing of this; 38/04 measures first (Renode's nRF52840 timer, simora's power-cut test).
+- Run: `bash scripts/scenarios.sh adc-cal`
+
 ### phase-38/02 — done (verino ee4d935)
 - What exists: `gpio: onboard` (`on_board()` in verino tools/pins.py), `brief_drivers()` → (listed, of the devices), `-t pins` and `-t sim-board` on every platform, chipdata/boards/nucleo_f401re.yaml.
 - Checked: one brief without `drivers:` builds on esp32dev, G071RB, nRF52840 and M032SE; the Nucleo pins.h of button come from the solver (a test holds them); 11 button pairs ok, on every board that the example has.
@@ -108,9 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: verino tools/drivers.py, tools/pins.py and tools/pins_devices.py (37/01, 37/02).
 - Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
 - Decision: T-059, no object cache; the code is dropped again.
-
-### phase-37/05 — done (dcf9837)
-- What exists: full Actions run 52826266852 (1149 pairs, 32 jobs), version 0.5.0, phase report, steps of phase 38.
-- Measured: one folder for all examples together with PlatformIO's build cache: an ESP-IDF build of another example 35 s instead of 75 (esp32c3, here); either alone saves nothing there.
-- Next step will use: `build()` and `built` in checks/verino_examples.py, scripts/parts.py, the numbers in docs/steps/phase-38/01-shorter-builds.md.
-- Run: `bash scripts/scenarios.sh weather`

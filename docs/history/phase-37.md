@@ -31,6 +31,12 @@
 - Run: `bash scripts/scenarios.sh imxrt-pads`
 - Open: keeping compiled ESP-IDF objects between builds, not tried (candidate in 37/05).
 
+### phase-37/05 — done (dcf9837)
+- What exists: full Actions run 52826266852 (1149 pairs, 32 jobs), version 0.5.0, phase report, steps of phase 38.
+- Measured: one folder for all examples together with PlatformIO's build cache: an ESP-IDF build of another example 35 s instead of 75 (esp32c3, here); either alone saves nothing there.
+- Next step will use: `build()` and `built` in checks/verino_examples.py, scripts/parts.py, the numbers in docs/steps/phase-38/01-shorter-builds.md.
+- Run: `bash scripts/scenarios.sh weather`
+
 ## Steps
 
 | Step | State | Commit |
