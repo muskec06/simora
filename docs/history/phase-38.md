@@ -38,3 +38,8 @@
 - Checked: 14 pairs and 26 stress runs against broken apps here; on Actions 152 scenario and 75 example pairs, 7 own projects in the page, the nRF52840's features: all ok. In the page's
   own session, side by side: 112.6 s, now 85.7 s (on Actions 139 s after 121 s, on a machine slower for the other boards too). 38/05 writes the phase report; it covers the interim one now due.
 - Run: `python3 checks/stress_kinds.py --flash`
+
+### phase-38/05 — done (5366d40)
+- What exists: full Actions run 52923968949 (1150 pairs, 32 of 32 jobs), version 0.6.0, phase report, the steps of phase 39.
+- Next step will use: `cpu_mips()` and `clock_tree()` in simora/stm32gen.py, `MIPS` in simora/numicro.py, `PerformanceInMips` in simora/engines/renode.py.
+- Run: `bash scripts/scenarios.sh adc-cal`

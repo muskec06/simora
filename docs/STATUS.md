@@ -55,8 +55,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [39/01-speed-follows-clock](steps/phase-39/01-speed-follows-clock.md) | done | f51009e |
 | [39/02-software-i2c-page](steps/phase-39/02-software-i2c-page.md) | done | 1019f0f |
-| [39/03a-missing-spi-part-renode](steps/phase-39/03a-missing-spi-part-renode.md) | pending | |
-| [39/03b-missing-spi-part-esp](steps/phase-39/03b-missing-spi-part-esp.md) | pending | |
+| 39/03 missing SPI part: [03a Renode](steps/phase-39/03a-missing-spi-part-renode.md), [03b ESP32](steps/phase-39/03b-missing-spi-part-esp.md) | done | 4b82b5f, d3c457b |
 | [39/04-pin-scan](steps/phase-39/04-pin-scan.md) | pending | |
 | [39/05-exact-windows](steps/phase-39/05-exact-windows.md) | pending | |
 | [39/06-gate](steps/phase-39/06-gate.md) | pending | |
@@ -98,6 +97,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-39/03 (03a, 03b) — done (4b82b5f, d3c457b)
+- What exists: `spi_nobody()` of the three engines (simora/engines/SpiNobody.cs, QEMU patch 0037, `_spi_unowned()` in espemu.py) -> {bus: (bytes, {pin: (bytes, falls)})}; `spi_notes()` and `missing_select()` in
+  simora/runexpect.py; `missing(asked, elf, sent)` in simora/init.py; the same note in the page.
+- Checked: `spi-*` cases on 5 Renode and 5 ESP32 boards: bus and chip select named without the part, not with it; own-idf, whose SPI unit drives the select, too. A slept live session still tells it.
+- Next step will use: `Scan` in simora/pinscan.py, `listen()` in simora/init.py (39/04).
+- Run: `python3 checks/init_missing.py spi-f411 spi-c3 spi-c6`
+- Open: on the C5 and C6 a bus with parts is not heard, and a select driven by the unit is not named.
+
 ### phase-39/02 — done (1019f0f)
 - What exists: `hand_i2c(pins, buses)` in simora/pinscan.py (also used by `simora init`), `HAND_I2C` in simora/appparts.py, `ownBus()` in simora/web/page/js/bench.js, `by_hand()` in checks/own_page.py.
 - An I2C part of an own project has a bus list: the chip's units, "By hand" on the two proposed pins in both orders, "By hand" on pins of choice. Not on the C5 and C6.
@@ -110,11 +117,4 @@ States: pending · partial · done · skipped · deferred
 - What exists: `Follow` and `Clock` in simora/engines/PowerTime.cs, `Speed()` in ClockTree.cs and Numicro.cs, `DMIPS_PER_MHZ` in simora/stm32gen.py and numicro.py, spikes/cpu-clock (five boards).
 - Measured: 200 ms of work at the full clock and 200 ms at half of it, to the millisecond. `board.mips` had no effect on STM32 and nRF52840 since phase 33, it has now.
 - Checked: full Actions run 52939711806: 1148 of 1155 pairs ok, 30 of 32 jobs. The 7 were too tight: timer wanted the first second to the millisecond, vibration a mean without its noise. Mended (verino e4b7797), 19 pairs ok here.
-- Next step will use: nothing of this. 39/05 is new: a `within` is up to 200 ms longer than it reads.
-- Run: `bash scripts/scenarios.sh cpu-clock`
 - Open: Verino's STM32 scenarios still fix `systick_hz`, so SysTick is too fast until the PLL runs; without the key the units follow the firmware.
-
-### phase-38/05 — done (5366d40)
-- What exists: full Actions run 52923968949 (1150 pairs, 32 of 32 jobs), version 0.6.0, phase report, the steps of phase 39.
-- Next step will use: `cpu_mips()` and `clock_tree()` in simora/stm32gen.py, `MIPS` in simora/numicro.py, `PerformanceInMips` in simora/engines/renode.py.
-- Run: `bash scripts/scenarios.sh adc-cal`
