@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-39/01](steps/phase-39/01-speed-follows-clock.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-39/02](steps/phase-39/02-software-i2c-page.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-31-phase-38-phase-end.md
 
 ## Phases
@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [39/01-speed-follows-clock](steps/phase-39/01-speed-follows-clock.md) | partial | |
+| [39/01-speed-follows-clock](steps/phase-39/01-speed-follows-clock.md) | done | f51009e |
 | [39/02-software-i2c-page](steps/phase-39/02-software-i2c-page.md) | pending | |
 | [39/03-missing-spi-part](steps/phase-39/03-missing-spi-part.md) | pending | |
 | [39/04-pin-scan](steps/phase-39/04-pin-scan.md) | pending | |
@@ -97,10 +97,10 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-39/01 — partial (f51009e)
+### phase-39/01 — done (f51009e)
 - What exists: `Follow` and `Clock` in simora/engines/PowerTime.cs, `Speed()` in ClockTree.cs and Numicro.cs, `DMIPS_PER_MHZ` in simora/stm32gen.py and numicro.py, spikes/cpu-clock (five boards).
 - Measured: 200 ms of work at the full clock and 200 ms at half of it, to the millisecond. `board.mips` had no effect on STM32 and nRF52840 since phase 33, it has now.
-- Checked: full Actions run 52939711806: 1148 of 1155 pairs ok, 30 of 32 jobs. The 7 were too tight: timer wanted the first second to the millisecond, vibration a mean without its noise. Mended.
+- Checked: full Actions run 52939711806: 1148 of 1155 pairs ok, 30 of 32 jobs. The 7 were too tight: timer wanted the first second to the millisecond, vibration a mean without its noise. Mended (verino e4b7797), 19 pairs ok here.
 - Next step will use: nothing of this. 39/05 is new: a `within` is up to 200 ms longer than it reads.
 - Run: `bash scripts/scenarios.sh cpu-clock`
 - Open: Verino's STM32 scenarios still fix `systick_hz`, so SysTick is too fast until the PLL runs; without the key the units follow the firmware.
