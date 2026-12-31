@@ -56,7 +56,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [39/01-speed-follows-clock](steps/phase-39/01-speed-follows-clock.md) | done | f51009e |
 | [39/02-software-i2c-page](steps/phase-39/02-software-i2c-page.md) | done | 1019f0f |
 | 39/03 missing SPI part: [03a Renode](steps/phase-39/03a-missing-spi-part-renode.md), [03b ESP32](steps/phase-39/03b-missing-spi-part-esp.md) | done | 4b82b5f, d3c457b |
-| [39/04-pin-scan](steps/phase-39/04-pin-scan.md) | pending | |
+| [39/04-pin-scan](steps/phase-39/04-pin-scan.md) | done | dd5a435 |
 | [39/05-exact-windows](steps/phase-39/05-exact-windows.md) | pending | |
 | [39/06-gate](steps/phase-39/06-gate.md) | pending | |
 
@@ -97,6 +97,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-39/04 — done (dd5a435)
+- What exists: `Scan._between_starts()`, `Scan.add()` and `restarts(run)` in simora/pinscan.py, `registers_of()` in simora/engines/espemu.py, spikes/restart (six boards, restart at once or after 300 ms),
+  `again()` in checks/pin_scan.py, the job "scan" on Actions.
+- Checked: 26 firmwares here, `simora init` on spikes/restart (C6, BlackPill): bus, pins and the line for the missing part are right.
+- Next step will use: `advance()` and `QUANTUM` in simora/runner.py, the matching of steps in simora/runexpect.py (39/05).
+- Run: `python3 checks/pin_scan.py esp32c6_now blackpill_f411ce_now`
+- Open: each restart costs Renode 50 ms of computer time (the ELF is loaded again), so a scenario of 15 s with an app that restarts at once is slow.
+
 ### phase-39/03 (03a, 03b) — done (4b82b5f, d3c457b)
 - What exists: `spi_nobody()` of the three engines (simora/engines/SpiNobody.cs, QEMU patch 0037, `_spi_unowned()` in espemu.py) -> {bus: (bytes, {pin: (bytes, falls)})}; `spi_notes()` and `missing_select()` in
   simora/runexpect.py; `missing(asked, elf, sent)` in simora/init.py; the same note in the page.
@@ -112,9 +120,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `Scan.found`, `missing()` in simora/init.py and the hint in simora/runexpect.py (39/03).
 - Run: `python3 checks/own_page.py --chrome /opt/pw-browsers/chromium blackpill_f411ce`
 - Open: the "Holds bus" fault is not offered on such a bus.
-
-### phase-39/01 — done (f51009e)
-- What exists: `Follow` and `Clock` in simora/engines/PowerTime.cs, `Speed()` in ClockTree.cs and Numicro.cs, `DMIPS_PER_MHZ` in simora/stm32gen.py and numicro.py, spikes/cpu-clock (five boards).
-- Measured: 200 ms of work at the full clock and 200 ms at half of it, to the millisecond. `board.mips` had no effect on STM32 and nRF52840 since phase 33, it has now.
-- Checked: full Actions run 52939711806: 1148 of 1155 pairs ok, 30 of 32 jobs. The 7 were too tight: timer wanted the first second to the millisecond, vibration a mean without its noise. Mended (verino e4b7797), 19 pairs ok here.
-- Open: Verino's STM32 scenarios still fix `systick_hz`, so SysTick is too fast until the PLL runs; without the key the units follow the firmware.
