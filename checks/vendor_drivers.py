@@ -21,14 +21,14 @@ SETS = [("STM32: ST's HAL", "own-stm32", "hal_", "STM32Cube of the PlatformIO pl
          {"I2C": ("24LC256: 16 bytes to a page, asked until it has written, read back; waiting, and with a transaction queue and a callback", "POLL IT"),
           "SPI": ("W25Q32: identity, 32 bytes programmed, read back; `spi_device_polling_transmit`, queued without DMA, queued with DMA", "POLL IT DMA"),
           "UART": ("8 characters received and sent back; read with a time limit, and from the driver's event queue", "POLL IT"),
-          "ADC": ("two pins, in millivolts through the calibration (the ESP32-S3 has none in its eFuse here: raw codes); one-shot, and continuous with DMA", "POLL DMA"),
+          "ADC": ("two pins, in millivolts through the calibration; one-shot, and continuous with DMA", "POLL DMA"),
           "PWM": ("25 % set; faded to 70 % by the unit, whose interrupt calls back", "POLL IT")}),
         ("Arduino: one sketch for all", "own-arduino", "", "the Arduino cores for STM32, ESP32 and nRF5 of PlatformIO, and two libraries of its registry as they are: "
          "Adafruit BME280 2.3.0 and Adafruit SSD1306 2.5.18 (with Adafruit GFX and BusIO)", {"CORE": "the core's calls", "LIB": "library"},
          {"I2C": ("`Wire`, 24LC256: 16 bytes to a page, asked until it has written, read back", "CORE"),
           "SPI": ("`SPI`, W25Q32: identity, 16 bytes programmed, read back", "CORE"),
           "UART": ("the second UART (`Serial1`): a Modbus RTU meter answers", "CORE"),
-          "ADC": ("`analogRead` of two pins; on the ESP32 family also `analogReadMilliVolts` (not on the ESP32-S3, whose eFuse has no calibration here)", "CORE"),
+          "ADC": ("`analogRead` of two pins; on the ESP32 family also `analogReadMilliVolts`", "CORE"),
           "PWM1": ("`analogWrite(64)`: 25 % at the core's frequency", "CORE"), "PWM2": ("`analogWrite(179)`: 70 %", "CORE"),
           "BME280": ("the library reads 23.5 C, 40 % and 1000 hPa, as the scenario set them", "LIB"),
           "SSD1306": ("the library draws a frame, a filled box and three letters; the dots are counted on the display", "LIB")})]

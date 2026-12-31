@@ -52,7 +52,7 @@ Drivers: ESP-IDF 6.1.1 (`i2c_master`, `spi_master`, `uart`, `esp_adc`, `ledc`). 
 - I2C: 24LC256: 16 bytes to a page, asked until it has written, read back; waiting, and with a transaction queue and a callback.
 - SPI: W25Q32: identity, 32 bytes programmed, read back; `spi_device_polling_transmit`, queued without DMA, queued with DMA.
 - UART: 8 characters received and sent back; read with a time limit, and from the driver's event queue.
-- ADC: two pins, in millivolts through the calibration (the ESP32-S3 has none in its eFuse here: raw codes); one-shot, and continuous with DMA.
+- ADC: two pins, in millivolts through the calibration; one-shot, and continuous with DMA.
 - PWM: 25 % set; faded to 70 % by the unit, whose interrupt calls back.
 
 ## Arduino: one sketch for all
@@ -73,7 +73,7 @@ Drivers: the Arduino cores for STM32, ESP32 and nRF5 of PlatformIO, and two libr
 - I2C: `Wire`, 24LC256: 16 bytes to a page, asked until it has written, read back.
 - SPI: `SPI`, W25Q32: identity, 16 bytes programmed, read back.
 - UART: the second UART (`Serial1`): a Modbus RTU meter answers.
-- ADC: `analogRead` of two pins; on the ESP32 family also `analogReadMilliVolts` (not on the ESP32-S3, whose eFuse has no calibration here).
+- ADC: `analogRead` of two pins; on the ESP32 family also `analogReadMilliVolts`.
 - PWM1: `analogWrite(64)`: 25 % at the core's frequency.
 - PWM2: `analogWrite(179)`: 70 %.
 - BME280: the library reads 23.5 C, 40 % and 1000 hPa, as the scenario set them.

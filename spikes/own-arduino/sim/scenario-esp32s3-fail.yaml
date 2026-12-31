@@ -20,7 +20,7 @@ steps:
   - expect: {uart: 'I2C CORE ok', within: 3s, new: false}
   - expect: {uart: 'SPI CORE ok', within: 3s, new: false}
   - expect: {uart: 'UART CORE ok', within: 3s, new: false}
-  - expect: {uart: 'ADC CORE 1320 2641 raw', within: 3s, new: false}
+  - expect: {uart: 'ADC CORE \d+ \d+ raw, (997|998|999|1000|1001|1002|1003) (1997|1998|1999|2000|2001|2002|2003) mV', within: 3s, new: false}
   - expect: {uart: 'BME280 LIB 23\.5 40 1000\b', within: 3s, new: false}
   - expect: {uart: 'SSD1306 LIB ok', within: 3s, new: false}
   - expect: {display: {device: oled, powered: true, lit: {min: 128, max: 128}, region: [0, 0, 128, 1]}}   # the frame's top edge

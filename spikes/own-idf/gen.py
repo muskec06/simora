@@ -16,9 +16,7 @@ def near(mv: int) -> str:   # the driver's calibration gives whole millivolts, 3
     return "(" + "|".join(str(n) for n in range(mv - 3, mv + 4)) + ")"
 
 
-def adc(chip: str) -> str:
-    if chip == "esp32s3":   # no calibration in its eFuse here: the raw code, 4095 at the 3100 mV of ESP-IDF's guide for 12 dB
-        return " ".join(str(int(v * 1000 * 4095 / 3100)) for v in (A, B)) + " raw, -1 -1 mV"
+def adc() -> str:
     return rf"\d+ \d+ raw, {near(int(A * 1000))} {near(int(B * 1000))} mV"
 
 
@@ -30,7 +28,7 @@ for chip, (engine, p, fault) in CHIPS.items():
         for how, text in (("POLL", "polled__"), ("IT", "by_intr_")):
             steps += (f"  - expect: {{uart: 'UART {how}\\?', within: 1s, new: false}}\n  - send: {{serial: '{'anything' if bad == 'uart' else text}'}}\n"
                       f"  - expect: {{uart: '{text}\\b', within: 1s, new: false}}\n" + row("UART", how))
-        steps += row("ADC", "POLL", adc(chip)) + row("ADC", "DMA", adc(chip))
+        steps += row("ADC", "POLL", adc()) + row("ADC", "DMA", adc())
         for how, duty in (("POLL", 25), ("IT", 70)):
             steps += row("PWM", how) + f"  - expect: {{pwm: {{pin: GPIO{p['wave']}, duty: [{duty - 1}, {duty + 1}], hz: [990, 1010]}}, within: 300ms}}\n"
         buses = (f"  buses: {{i2c0: {{sda: GPIO{p['sda']}, scl: GPIO{p['scl']}}}, spi2: {{sck: GPIO{p['sck']}, mosi: GPIO{p['mosi']}, miso: GPIO{p['miso']}}}}}\n"

@@ -110,6 +110,10 @@
       "enum": [2, 4, 8, 16],
       "description": "qemu (ESP32, ESP32-S3): external PSRAM of this size on SPI1 CS1 (QEMU -m). ESP32 maps up to 4 MB. Firmware needs CONFIG_SPIRAM; a module with PSRAM, e.g. ESP32-WROVER or ESP32-S3-WROOM-1 N8R2/N8R8"
     },
+    "adc_calibrated": {
+      "type": "boolean",
+      "description": "qemu (ESP32, ESP32-S3): false = a chip whose eFuse holds no ADC calibration (ESP-IDF then refuses to calibrate); default true, as chips leave the factory"
+    },
     "psram_octal": {
       "type": "boolean",
       "description": "qemu (ESP32-S3): octal PSRAM (N8R8, N16R8; CONFIG_SPIRAM_MODE_OCT) instead of quad (N8R2); default false"
@@ -319,7 +323,7 @@
     "mac": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$",
-      "description": "qemu esp32: the factory MAC in eFuse (default: 24:0a:c4 and three bytes from the board name)"
+      "description": "qemu esp32, esp32s3: the factory MAC in eFuse (default: 24:0a:c4 and three bytes from the board name)"
     },
     "gpio_parts": {
       "type": "array",

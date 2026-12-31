@@ -602,7 +602,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `esp32s3_soc_add_unimp_device` became unused once RMT was the last caller; it carries G_GNUC_UNUSED instead of being deleted so the next unimplemented block can use it.
 
 ## S3 ADC (2026-11-27, S2-32)
-- IDF 6 one-shot on the S3 only needs SENS: EN_PAD (bit 19..30 of MEAS1/2_CTRL2) picks the channel, ATTEN1/2 two bits per channel, DONE bit 16, data in [15:0]. Without eFuse calibration Verino's read_mv() uses 0..3100 mV, so 1.65 V gives 2179 raw.
+- IDF 6 one-shot on the S3 only needs SENS: EN_PAD (bit 19..30 of MEAS1/2_CTRL2) picks the channel, ATTEN1/2 two bits per channel, DONE bit 16, data in [15:0]. Until patch 0036 the eFuse had no calibration and Verino's read_mv() used 0..3100 mV, so 1.65 V gave 2179 raw.
 - After changing `INCLUDE_DIRS` in a component CMakeLists, ninja does not rebuild objects that picked the old header from the include path; delete the object (`.pio/build/<env>/src/app.cpp.o`) or the first build keeps the old pins.
 - The runner opens the GPIO channel for any scenario with `analog:` steps now, not only `drive:`.
 
@@ -1207,3 +1207,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - PlatformIO's `build_cache_dir` keeps generated files too: `sections.ld` of one sdkconfig is given to a build with another ("Contents of segment at SHA256 digest offset 0xb0 are not
   zero"). Do not switch it on for ESP-IDF projects whose configuration changes. A macro in `build_flags` is on every file's command, so each value compiles ESP-IDF again. (38/01)
 - Two Actions runs of the same code differ by up to 1.75 times per job: compare with something that did not change, such as the Renode runs of the same scenarios. (38/01)
+
+## The ESP32-S3's ADC calibration (2026-12-31, 38/03)
+
+- ESP-IDF calibrates the S3 from the eFuse: BLK_VERSION_MAJOR (BLK2 bit 128) = 1 and the codes at 850 mV, each stored as its distance to the next attenuation's; unit 2's as distances to
+  unit 1's, with 12 dB of unit 2 alone in BLK1. The codes of the nominal ranges (950, 1250, 1750, 3100 mV) fit the fields, so the formula gives the eFuse.
+- After that line it takes away a polynomial, up to 188 mV at the top of 12 dB. A straight model would read wrong by that much, so the model gives the inverse (as the C3's): raw codes of
+  before are up to 6.5 % higher now, and 12 dB ends at 2912 mV. The error terms of both units differ.
+- QEMU's S3 eFuse file is BLK0 and BLK1 with 6 words and nine blocks of 8, without a header.

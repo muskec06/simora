@@ -468,6 +468,39 @@ def test_the_esp32_efuse_holds_the_adc_reference():
     assert field and 1100 + 7 * (field & 0xF) * (-1 if field & 0x10 else 1) == 1100
 
 
+def test_the_esp32s3_efuse_holds_the_adc_calibration():
+    """Read as esp_efuse_rtc_calib_get_cal_voltage() reads it (ESP-IDF, esp32s3): the codes at 850 mV of the nominal ranges, the same on both units."""
+    from simora.engines.qemu import S3_ADC_NOMINAL_MV, esp32s3_efuse_image
+    image = esp32s3_efuse_image(bytes.fromhex("240ac4010203"))
+    assert len(image) == 4 * (6 + 6 + 9 * 8) and image[24:30] == bytes.fromhex("030201c40a24")   # MAC: the last byte lowest
+    blk1, blk2 = int.from_bytes(image[24:48], "little"), int.from_bytes(image[48:80], "little")
+    field = lambda at, bits: blk2 >> at & ((1 << bits) - 1)   # noqa: E731
+    assert field(128, 2) == 1   # BLK_VERSION_MAJOR: ADC calib V1
+    one = [0, 0, 0, field(225, 8) + 900]
+    one[2] = field(217, 8) + one[3] + 800
+    one[1] = field(209, 8) + one[2] + 700
+    one[0] = field(201, 8) + one[1] + 800
+    two = [one[0] - field(233, 8) + 40, one[1] - field(241, 7) + 10, one[2] - field(248, 7) + 20, one[3] - (blk1 >> 186 & 63) + 15]
+    assert one == two == [round(4095 * 850 / mv) for mv in S3_ADC_NOMINAL_MV]
+    assert not any(esp32s3_efuse_image(bytes(6), calibrated=False))
+    assert not esp32_adc_vref(calibrated=False) and esp32_adc_vref()
+
+
+def esp32_adc_vref(**kw) -> int:
+    import struct
+
+    from simora.engines.qemu import esp32_efuse_image
+    return struct.unpack("<31I", esp32_efuse_image(bytes(6), **kw))[4] >> 8 & 0x1F
+
+
+def test_a_chip_without_adc_calibration_is_one_of_qemus(tmp_path):
+    f = tmp_path / "s.yaml"
+    (tmp_path / "f.elf").write_bytes(b"")
+    for machine, ok in (("esp32", True), ("esp32s3", True), ("esp32c3", False)):
+        f.write_text(f"board: {{name: b, engine: qemu, machine: {machine}, adc_calibrated: false}}\nfirmware: f.elf\ntimeout: 1s\nsteps:\n  - analog: {{GPIO4: 1.0}}\n")
+        assert any("adc_calibrated" in str(x) for x in check(f)[2]) != ok
+
+
 @pytest.mark.parametrize("machine, pin", [("esp32", "GPIO34"), ("esp32s3", "GPIO1"), ("esp32c3", "GPIO0")])
 def test_an_analog_step_without_gpio_parts(tmp_path, machine, pin):
     """The runner crashed on these (a name imported only when the board has GPIO parts); a stale report hid it on the development machine."""

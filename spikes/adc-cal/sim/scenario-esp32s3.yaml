@@ -1,0 +1,16 @@
+# Phase 38/03: ESP-IDF's ADC calibration on the ESP32-S3, both units at 0, 2.5, 6 and 12 dB. Build first: pio run -e esp32s3
+board:
+  name: adc-cal-esp32s3
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 6s
+steps:
+  - at: 0s
+    analog: {GPIO1: 0.1, GPIO2: 0.15, GPIO3: 0.2, GPIO4: 0.3, GPIO11: 0.9, GPIO12: 1.2, GPIO13: 1.65, GPIO14: 2.8}
+  - expect: {uart: 'ADC1 (97|98|99|100|101|102|103) (147|148|149|150|151|152|153) (197|198|199|200|201|202|203) (297|298|299|300|301|302|303) mV', within: 1500ms}
+  - expect: {uart: 'ADC2 (897|898|899|900|901|902|903) (1197|1198|1199|1200|1201|1202|1203) (1647|1648|1649|1650|1651|1652|1653) (2797|2798|2799|2800|2801|2802|2803) mV', within: 1500ms}
+  - at: 2s
+    analog: {GPIO1: 0.9, GPIO2: 1.2, GPIO3: 1.65, GPIO4: 2.8, GPIO11: 0.1, GPIO12: 0.15, GPIO13: 0.2, GPIO14: 0.3}
+  - expect: {uart: 'ADC1 (897|898|899|900|901|902|903) (1197|1198|1199|1200|1201|1202|1203) (1647|1648|1649|1650|1651|1652|1653) (2797|2798|2799|2800|2801|2802|2803) mV', within: 1500ms}
+  - expect: {uart: 'ADC2 (97|98|99|100|101|102|103) (147|148|149|150|151|152|153) (197|198|199|200|201|202|203) (297|298|299|300|301|302|303) mV', within: 1500ms}

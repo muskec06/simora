@@ -7,8 +7,8 @@ result looks wrong; not at session start.
   I2C and SPI rates; crystal `hse_hz`). With them the scenario's values count, and the report's `clock.note` says where the firmware set others. Not modelled: the switch
   to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run does not follow the clock: it is that of the family.
 - QEMU: no Wi-Fi/BT radio; a firmware that has one gets a note before the run and in the hint of a failed step (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
-  ADC2 arbiter not modelled. The S3's eFuse has no ADC calibration (Espressif burns one at the factory): `adc_cali_create_scheme_curve_fitting()` answers ESP_ERR_NOT_SUPPORTED
-  ("Calibration required eFuse bits not burnt"), and the codes are linear to 950, 1250, 1750 and 3100 mV. The C3's calibration reads the pin's voltage back.
+  ADC2 arbiter not modelled. The calibration of the S3 and the C3 reads the pin's voltage back; the S3's top code is at 947, 1242, 1713 and 2912 mV (0, 2.5, 6 and 12 dB).
+  `board.adc_calibrated: false` is an ESP32 or S3 whose eFuse holds none.
   The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - Tried without Verino: ESP-IDF on the ESP32, S3, C3, C5 and C6; Arduino on the first three, eight STM32 families and the nRF52840; STM32Cube on eight families; Zephyr
   on the nRF52840, STM32F411, G071 and i.MX RT1064 (its scenario gives `systick_hz`; clocks are followed on the STM32 alone); Rust (Embassy) once on the F411. Not tried: Arduino
@@ -157,7 +157,7 @@ result looks wrong; not at session start.
   `portClearRegister()`); drawing without it works. nRF52840: the core has one UART, `Serial`; `analogWrite` runs at 62.7 kHz (255 counts of 16 MHz), of
   which a scenario sees whole microseconds (6 % of its duty); SPI and
   `analogWrite` work only after `pinMode(pin, OUTPUT)` for SCK, MOSI and the PWM's pin, which the core leaves out and the data sheet asks for: the hints say "chip
-  setup: spi2: no pin carries SCK, MOSI" and "pwm0: P0.14 is an input (GPIO direction)". ESP32-S3: `analogReadMilliVolts` prints "Calibration required eFuse bits not burnt". Not tried: Wi-Fi and BLE libraries, USB.
+  setup: spi2: no pin carries SCK, MOSI" and "pwm0: P0.14 is an input (GPIO direction)". Not tried: Wi-Fi and BLE libraries, USB.
 - The cycle counter `DWT->CYCCNT` (Renode: M3, M4, M7) counts virtual time at the core's clock; it counts without `DEMCR.TRCENA` too, which a chip asks for.
 - STM32 through ST's HAL (docs/drivers.md, the rows that ran): transfers on I2C, SPI and by DMA take no time, only a refused I2C address does (25 us, 100 us in standard
   mode); ADC sequences and continuous mode take 10 us a conversion whatever the sampling time and the clock, and have no overrun; a timer's DMA requests come at the

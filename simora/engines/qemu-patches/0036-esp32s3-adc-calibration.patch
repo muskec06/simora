@@ -1,0 +1,152 @@
+Simora: the ESP32-S3's ADC reads what a calibrated chip reads (GPL-2.0-or-later).
+
+- The code for a pin voltage is the inverse of ESP-IDF's curve fitting (esp_adc, esp32s3) for the eFuse that Simora writes (simora/engines/qemu.py),
+  so adc_cali reads the voltage back at all four attenuations, one-shot and continuous. It was a straight line to 950, 1250, 1750 and 3100 mV.
+- At 12 dB the top code is reached at 2912 mV.
+
+--- a/hw/misc/simora_esp32s3_saradc.c
++++ b/hw/misc/simora_esp32s3_saradc.c
+@@ -4,7 +4,7 @@
+  * conversions at the rate the driver programmed (one conversion per 2 * TIMER_TARGET cycles of the 5 MHz
+  * digital clock) and writes it through GDMA channel GDMA_ADC as 4-byte "type2" words:
+  * data[11:0] | channel[16:13] | unit[17]. The values follow the GPIO analog levels set from the outside
+- * (ADC1 channel n is GPIO n+1, ADC2 channel n is GPIO n+11), scaled with the pattern entry's attenuation.
++ * (ADC1 channel n is GPIO n+1, ADC2 channel n is GPIO n+11), as codes for the pattern entry's attenuation (simora_esp32s3_sens.c).
+  * A frame is generated as a whole at its end, each sample with the level of its own time.
+  *
+  * SPDX-License-Identifier: GPL-2.0-or-later
+@@ -15,6 +15,7 @@
+ #include "hw/dma/esp_gdma.h"
+ #include "hw/gpio/esp32_gpio.h"
+ #include "hw/misc/simora_esp32s3_saradc.h"
++#include "hw/misc/simora_esp32s3_sens.h"
+ 
+ #define SIZE 0x400
+ #define CTRL 0x00
+@@ -45,17 +46,13 @@
+ 
+ static uint32_t convert(unsigned unit)
+ {
+-    static const int full_mv[4] = {950, 1250, 1750, 3100};
+     uint32_t ctrl = sa.regs[CTRL / 4];
+     uint32_t len = ((ctrl >> (unit ? 19 : 15)) & 0xF) + 1;
+     uint32_t e = pattern(unit, sa.idx[unit] % len);
+     sa.idx[unit] = (sa.idx[unit] + 1) % len;
+     uint32_t atten = e & 3, ch = (e >> 2) & 0xF;
+     int mv = esp32_gpio_analog_mv((unit ? 11 : 1) + ch);
+-    uint64_t code = mv < 0 ? 0 : (uint64_t)mv * 4095 / full_mv[atten];
+-    if (code > 4095) {
+-        code = 4095;
+-    }
++    uint32_t code = mv < 0 ? 0 : simora_esp32s3_adc_code(unit, atten, mv);
+     return code | (ch << 13) | (unit << 17);
+ }
+ 
+--- a/hw/misc/simora_esp32s3_sens.c
++++ b/hw/misc/simora_esp32s3_sens.c
+@@ -21,26 +21,88 @@
+ 
+ static uint32_t regs[SENS_SIZE / 4];
+ 
+-/* Full scale in mV per attenuation (0, 2.5, 6, 12 dB), as ESP-IDF documents the S3 ranges without eFuse
+- * calibration; ADC1 channel n is GPIO n+1, ADC2 channel n is GPIO n+11. */
++/*
++ * The code for a pin voltage: the smallest one that this chip's own calibration reads back as at least that voltage. The calibration is ESP-IDF's
++ * curve fitting (esp_adc: adc_cali_curve_fitting.c, the integer arithmetic below; esp32s3/curve_fitting_coefficients.c, the error terms
++ * {numerator, denominator} and their signs per unit and attenuation). Its first step is a straight line through the code that the chip gave for
++ * 850 mV in the factory, which is in the eFuse; Simora writes these codes there (simora/engines/qemu.py, the same formula): those of the nominal ranges
++ * of 950, 1250, 1750 and 3100 mV at 0, 2.5, 6 and 12 dB. The top code is reached at 947, 1242, 1713 and 2912 mV on unit 1.
++ */
++static const uint64_t cal_coef[2][4][5][2] = {
++    {
++        {{27856531419538344ull, 10000000000000000ull}, {50871540569528ull, 10000000000000000ull}, {9798249589ull, 1000000000000000ull}},
++        {{29831022915028695ull, 10000000000000000ull}, {49393185868806ull, 10000000000000000ull}, {101379430548ull, 10000000000000000ull}},
++        {{23285545746296417ull, 10000000000000000ull}, {147640181047414ull, 10000000000000000ull}, {208385525314ull, 10000000000000000ull}},
++        {{644403418269478ull, 1000000000000000ull}, {644334888647536ull, 10000000000000000ull}, {1297891447611ull, 10000000000000000ull},
++         {70769718ull, 1000000000000000ull}, {13515ull, 1000000000000000ull}},
++    },
++    {
++        {{25668651654328927ull, 10000000000000000ull}, {1353548869615ull, 10000000000000000ull}, {36615265189ull, 10000000000000000ull}},
++        {{23690184690298404ull, 10000000000000000ull}, {66319894226185ull, 10000000000000000ull}, {118964995959ull, 10000000000000000ull}},
++        {{9452499397020617ull, 10000000000000000ull}, {200996773954387ull, 10000000000000000ull}, {259011467956ull, 10000000000000000ull}},
++        {{12247719764336924ull, 10000000000000000ull}, {755717904943462ull, 10000000000000000ull}, {1478791187119ull, 10000000000000000ull},
++         {79672528ull, 1000000000000000ull}, {15038ull, 1000000000000000ull}},
++    },
++};
++static const int cal_sign[2][4][5] = {
++    {{-1, -1, 1, 0, 0}, {-1, -1, 1, 0, 0}, {-1, -1, 1, 0, 0}, {-1, -1, 1, -1, 1}},
++    {{-1, 1, 1, 0, 0}, {-1, -1, 1, 0, 0}, {-1, -1, 1, 0, 0}, {1, -1, 1, -1, 1}},
++};
++
++static int cal_reading(uint32_t raw, unsigned unit, unsigned atten)    /* adc_cali_raw_to_voltage() */
++{
++    static const uint32_t nominal[4] = {950, 1250, 1750, 3100};
++    uint32_t digi = (4095 * 850 + nominal[atten] / 2) / nominal[atten];
++    uint64_t v = (uint64_t)raw * (65536 * 850 / digi) / 65536, var = 1;
++    int terms = atten == 3 ? 5 : 3;
++    int32_t err = 0;
++    if (v == 0) {
++        return 0;
++    }
++    for (int i = 0; i < terms; i++, var *= v) {
++        err += (int32_t)(var * cal_coef[unit][atten][i][0] / cal_coef[unit][atten][i][1]) * cal_sign[unit][atten][i];
++    }
++    return (int32_t)v - err;
++}
++
++uint32_t simora_esp32s3_adc_code(unsigned unit, unsigned atten, int mv)
++{
++    static int16_t reading[2][4][4096];
++    static bool ready;
++    if (!ready) {
++        for (int i = 0; i < 2 * 4 * 4096; i++) {
++            reading[i >> 14][(i >> 12) & 3][i & 4095] = cal_reading(i & 4095, i >> 14, (i >> 12) & 3);
++        }
++        ready = true;
++    }
++    const int16_t *t = reading[unit & 1][atten & 3];
++    uint32_t lo = 0, hi = 4095;
++    if (mv >= t[4095]) {
++        return 4095;
++    }
++    while (lo < hi) {
++        uint32_t mid = (lo + hi) / 2;
++        if (t[mid] >= mv) {
++            hi = mid;
++        } else {
++            lo = mid + 1;
++        }
++    }
++    return lo;
++}
++
++/* ADC1 channel n is GPIO n+1, ADC2 channel n is GPIO n+11. */
+ static uint32_t adc_code(unsigned unit, uint32_t ctrl2)
+ {
+-    static const int full_mv[4] = {950, 1250, 1750, 3100};
+     uint32_t pad = (ctrl2 >> EN_PAD_S) & 0xfff;
+     if (pad == 0 || (pad & (pad - 1))) {
+         return 2048;   /* internal channel or none: the mid-scale ESP-IDF's start-up calibration expects */
+     }
+     int ch = __builtin_ctz(pad);
+     int mv = esp32_gpio_analog_mv((unit ? 11 : 1) + ch);
+-    if (mv < 0) {
+-        return 2048;
+-    }
+-    uint32_t at = (regs[(unit ? ATTEN2 : ATTEN1) / 4] >> (2 * ch)) & 3;
+-    uint64_t code = (uint64_t)mv * 4095 / full_mv[at];
+-    return code > 4095 ? 4095 : code;
++    return mv < 0 ? 2048 : simora_esp32s3_adc_code(unit, regs[(unit ? ATTEN2 : ATTEN1) / 4] >> (2 * ch), mv);
+ }
+ 
+-
+ static uint64_t sens_read(void *opaque, hwaddr addr, unsigned size)
+ {
+     uint32_t v = regs[(addr & (SENS_SIZE - 1)) / 4];
+--- a/include/hw/misc/simora_esp32s3_sens.h
++++ b/include/hw/misc/simora_esp32s3_sens.h
+@@ -2,3 +2,4 @@
+ #pragma once
+ #include "exec/memory.h"
+ void simora_esp32s3_sens_init(MemoryRegion *sys_mem, hwaddr base);
++uint32_t simora_esp32s3_adc_code(unsigned unit, unsigned atten, int mv);    /* the 12-bit code for a pin voltage */

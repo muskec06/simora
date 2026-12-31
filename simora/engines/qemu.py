@@ -43,15 +43,36 @@ def esp32_mac_crc(mac: bytes) -> int:
     return crc
 
 
-def esp32_efuse_image(mac: bytes) -> bytes:
+def esp32_efuse_image(mac: bytes, calibrated: bool = True) -> bytes:
     """An ESP32 eFuse file for QEMU (BLK0 7 words, BLK1-3 8 words each) with the factory MAC and its CRC, as
     every chip leaves the factory (ESP-IDF's esp_efuse_table.csv: MAC bits 32-79 of BLK0, mac[0] highest,
     CRC bits 80-87) and the ADC's reference voltage, which the ADC model's curve is made for (patch 0013). QEMU's eFuse is otherwise empty and every simulated ESP32 has MAC 00:00:00:00:00:00."""
     words = [0] * 31
     words[1] = mac[2] << 24 | mac[3] << 16 | mac[4] << 8 | mac[5]
     words[2] = mac[0] << 8 | mac[1] | esp32_mac_crc(mac) << 16
-    words[4] = 0x10 << 8   # ADC_VREF, bits 8-12, sign and magnitude in steps of 7 mV: -0, so 1100 mV; an empty field would mean "not calibrated"
+    words[4] = 0x10 << 8 if calibrated else 0   # ADC_VREF, bits 8-12, sign and magnitude in steps of 7 mV: -0, so 1100 mV; an empty field would mean "not calibrated"
     return struct.pack("<31I", *words)
+
+
+S3_ADC_NOMINAL_MV = (950, 1250, 1750, 3100)   # what the top code stands for at 0, 2.5, 6 and 12 dB before ESP-IDF's correction
+
+
+def esp32s3_efuse_image(mac: bytes, calibrated: bool = True) -> bytes:
+    """An ESP32-S3 eFuse file for QEMU (BLK0 and BLK1 6 words, BLK2 to BLK10 8 words each): the factory MAC (BLK1, mac[5] lowest) and the ADC's
+    calibration, which the ADC model's codes are made for (patch 0036). The fields are those of ESP-IDF's esp32s3/esp_efuse_table.csv; what they hold
+    follows from esp_efuse_rtc_calib_get_cal_voltage(): the codes at 850 mV, each as its distance to the one of the next attenuation. The start-up
+    codes (INIT_CODE) stay 0, their smallest value: the model has no offset to take away."""
+    blk1, blk2 = int.from_bytes(mac, "big"), 0
+    if calibrated:
+        c0, c1, c2, c3 = ((4095 * 850 + mv // 2) // mv for mv in S3_ADC_NOMINAL_MV)
+        blk2 |= 1 << 128   # BLK_VERSION_MAJOR: "ADC calib V1"
+        unit1 = ((201, c0 - c1 - 800), (209, c1 - c2 - 700), (217, c2 - c3 - 800), (225, c3 - 900))
+        unit2 = ((233, 40, 8), (241, 10, 7), (248, 20, 7))   # the same codes as unit 1: the distances that ESP-IDF takes for none
+        for at, value, width in [(*f, 8) for f in unit1] + list(unit2):
+            assert 0 <= value < 1 << width
+            blk2 |= value << at
+        blk1 |= 15 << 186   # ADC2_CAL_VOL_ATTEN3
+    return bytes(24) + blk1.to_bytes(24, "little") + blk2.to_bytes(32, "little") + bytes(8 * 32)
 
 
 def board_mac(board: dict) -> bytes:
@@ -191,11 +212,12 @@ class Qemu:
                 if board.get("machine") != "esp32s3":
                     raise EngineError("psram_octal: octal PSRAM is an ESP32-S3 option")
                 args += ["-global", "ssi_psram.is_octal=true"]
-        if board.get("machine", "esp32") == "esp32":   # the factory MAC in eFuse (Wi-Fi, Ethernet, ESP-NOW)
+        if (machine := board.get("machine", "esp32")) in ("esp32", "esp32s3"):   # what the factory burns: the MAC, the ADC's calibration
             efuse = out / "efuse.bin"
-            kept or efuse.write_bytes(esp32_efuse_image(board_mac(board)))
+            image = esp32_efuse_image if machine == "esp32" else esp32s3_efuse_image
+            kept or efuse.write_bytes(image(board_mac(board), board.get("adc_calibrated", True)))
             args += ["-drive", f"file={efuse},if=none,format=raw,id=efuse",
-                     "-global", "driver=nvram.esp32.efuse,property=drive,value=efuse"]
+                     "-global", f"driver=nvram.{machine}.efuse,property=drive,value=efuse"]
         if board.get("network", "none") == "user":   # Ethernet behind QEMU's NAT; host = 10.0.2.2
             nic = "user,id=tznet,model=open_eth"
             for guest_port, host_port in forwards:   # scenario services at fixed guest addresses

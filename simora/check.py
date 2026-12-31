@@ -461,6 +461,8 @@ def _esp_emu(board: dict, services: dict) -> list:
         return [f"board.machine: engine esp-emu runs {', '.join(GPIOS)}"]
     if board.get("engine") != "esp-emu" and board.get("machine") in ("esp32c5", "esp32c6"):
         return [f"board.engine: {board['machine']} runs on engine esp-emu only"]
+    if "adc_calibrated" in board and (board.get("engine") != "qemu" or board.get("machine", "esp32") not in ("esp32", "esp32s3")):
+        return ["board.adc_calibrated: only for the ESP32 and the ESP32-S3 on QEMU"]
     if board.get("engine") != "esp-emu":
         return ["board.buses: only for esp-emu boards"] if "buses" in board else []
     out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "psram_mb", "psram_octal", "icount")

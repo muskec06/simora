@@ -33,8 +33,6 @@ def adc(chip: str) -> str:
         return " ".join(f"{int(v / 3.0 * 4096)}" for v in (A, B)) + "\\b"
     if chip in STM32:   # 12 bit, VDDA 3.3 V
         return " ".join(f"{round(v / 3.3 * 4095)}" for v in (A, B)) + "\\b"
-    if chip == "esp32s3":   # no calibration in its eFuse here (docs/limits.md): the raw code, 4095 at 3100 mV
-        return " ".join(str(int(v * 1000 * 4095 / 3100)) for v in (A, B)) + " raw"
     return r"\d+ \d+ raw, " + " ".join("(" + "|".join(str(n) for n in range(int(v * 1000) - 3, int(v * 1000) + 4)) + ")" for v in (A, B)) + " mV"
 
 
