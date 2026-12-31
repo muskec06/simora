@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-38/02](steps/phase-38/02-one-name-per-driver.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-38/03](steps/phase-38/03-s3-adc-calibration.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-37-phase-end.md
 
 ## Phases
@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [38/01-shorter-builds](steps/phase-38/01-shorter-builds.md) | done | 60c19de |
-| [38/02-one-name-per-driver](steps/phase-38/02-one-name-per-driver.md) | pending | |
+| [38/02-one-name-per-driver](steps/phase-38/02-one-name-per-driver.md) | done | ee4d935 |
 | [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | pending | |
 | [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | pending | |
 | [38/05-gate](steps/phase-38/05-gate.md) | pending | |
@@ -95,6 +95,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-38/02 — done (verino ee4d935)
+- What exists: `gpio: onboard` (`on_board()` in verino tools/pins.py), `brief_drivers()` → (listed, of the devices), `-t pins` and `-t sim-board` on every platform, chipdata/boards/nucleo_f401re.yaml.
+- Checked: one brief without `drivers:` builds on esp32dev, G071RB, nRF52840 and M032SE; the Nucleo pins.h of button come from the solver (a test holds them); 11 button pairs ok, on every board that the example has.
+- Next step will use: nothing of this; 38/03 is Simora's S3 ADC model and eFuse.
+- Run: `cd ../verino && python3 -m pytest -q tests/test_pins_onboard.py`
+- Decision: a device's driver missing from lib/ is told and does not stop the build (it may come from `lib_deps`); no version pin under `drivers:` (verino change note 0041).
+
 ### phase-38/01 — done (60c19de)
 - What exists: no code; the measurement in docs/steps/phase-38/01-shorter-builds.md, lessons "Where a full scenario run spends its time".
 - Measured: 17 % off the ESP-IDF builds, about 12 % off a full run; 1149 pairs ok with it. PlatformIO's cache handed a wrong linker script to console/esp32c6.
@@ -107,10 +114,3 @@ States: pending · partial · done · skipped · deferred
 - Measured: one folder for all examples together with PlatformIO's build cache: an ESP-IDF build of another example 35 s instead of 75 (esp32c3, here); either alone saves nothing there.
 - Next step will use: `build()` and `built` in checks/verino_examples.py, scripts/parts.py, the numbers in docs/steps/phase-38/01-shorter-builds.md.
 - Run: `bash scripts/scenarios.sh weather`
-
-### phase-37/04 — done (86081ac)
-- What exists: `time:` lines of scripts/scenarios.sh and of the ci scenarios job (builds and runs per engine); no skipping, the step stopped at its measurement (T-058).
-- Measured: 8 parts on Actions, 1149 pairs ok; a build goes on in 88 % of the time, so skipping every run would save at most 12 %; 307 ESP-IDF builds of about 79 s are the bulk.
-- Next step will use: a dispatch of ci.yml without inputs (all 32 jobs), docs/steps/phase-37/05-gate.md.
-- Run: `bash scripts/scenarios.sh imxrt-pads`
-- Open: keeping compiled ESP-IDF objects between builds, not tried (candidate in 37/05).

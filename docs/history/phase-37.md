@@ -24,6 +24,13 @@
 - Decision: the rule is code in design_check.py, not in docs/design (the design session's); five network examples are its exception by name.
 - Open: the pin solver keeps a Nucleo's B1 for the board, so those pins.h are written by hand.
 
+### phase-37/04 — done (86081ac)
+- What exists: `time:` lines of scripts/scenarios.sh and of the ci scenarios job (builds and runs per engine); no skipping, the step stopped at its measurement (T-058).
+- Measured: 8 parts on Actions, 1149 pairs ok; a build goes on in 88 % of the time, so skipping every run would save at most 12 %; 307 ESP-IDF builds of about 79 s are the bulk.
+- Next step will use: a dispatch of ci.yml without inputs (all 32 jobs), docs/steps/phase-37/05-gate.md.
+- Run: `bash scripts/scenarios.sh imxrt-pads`
+- Open: keeping compiled ESP-IDF objects between builds, not tried (candidate in 37/05).
+
 ## Steps
 
 | Step | State | Commit |
