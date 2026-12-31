@@ -372,7 +372,7 @@ def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
                     r.advance(0.05)
                 log = r.out / f"{told['uart']}.log"
                 more = log.read_bytes().decode(errors="replace").splitlines() if told["uart"] in heard and log.exists() else []
-                told.update(stopped=stopped(r, more), asked=r.engine.i2c_nobody() if hasattr(r.engine, "i2c_nobody") else {})
+                told.update(stopped=stopped(r, more), asked=r.engine.i2c_nobody() if hasattr(r.engine, "i2c_nobody") else {}, sent=r.engine.spi_nobody() if hasattr(r.engine, "spi_nobody") else {})
         except EngineError as e:
             scan.why = str(e)
         r.engine.close() if hasattr(r, "engine") else None
@@ -395,8 +395,10 @@ def stopped(r, more: list) -> list:
     return out
 
 
-def missing(asked: dict, elf: Path) -> tuple:
-    """(what to tell, the comment with a line for the scenario) about the I2C addresses that nobody answered."""
+def missing(asked: dict, elf: Path, sent: dict | None = None) -> tuple:
+    """(what to tell, the comment with a line for the scenario) about the I2C addresses that nobody answered and the SPI bytes that no part got."""
+    from .hwcatalog import model_buses
+    from .runexpect import missing_select
     say, parts, known = [], [], elf.read_bytes().lower()
     for bus, addresses in asked.items():
         if len(addresses) > SCANNED:
@@ -409,6 +411,13 @@ def missing(asked: dict, elf: Path) -> tuple:
                 parts.append(f"{{name: {name}, model: {names[0]}, bus: {bus}, address: 0x{a:02X}}}")
             rest = ", ".join(names[:12]) + (" and others" if len(names) > 12 else "")
             say.append(f"the firmware asked 0x{a:02X} on {bus} and nobody answered; " + (f"Simora's parts with this address: {rest}" if names else "no part of Simora has this address"))
+    models = sorted((n for n, buses in model_buses().items() if "spi" in buses), key=lambda n: n.encode() not in known)
+    for bus, (_, pins) in (sent or {}).items():
+        cs = missing_select(pins, set())
+        say.append(f"the firmware sends on {bus}" + (f" with {cs} low" if cs else "") + f" and no part is there; Simora's SPI parts: {', '.join(models[:12])} and others")
+        if cs:
+            name = models[0] + ("_" + bus if any(x.startswith(f"{{name: {models[0]},") for x in parts) else "")
+            parts.append(f"{{name: {name}, model: {models[0]}, bus: {bus}, cs: {cs}}}")
     text = "".join(textwrap.fill(x[0].upper() + x[1:] + ".", 130, initial_indent="# ", subsequent_indent="#   ") + "\n" for x in say)
     return say, text + (f"# Your part{'s' * (len(parts) > 1)}, under board (choose the model that your board has):\n#   parts: [{', '.join(parts)}]\n" if parts else "")
 
@@ -449,11 +458,11 @@ def set_up(pins: dict, buses: dict, found: dict, part: bool = True) -> str:
     return text + "\n" + "".join(f"# A sensor on its I2C bus, under board:   parts: [{{name: air, model: bme280, bus: {k}, address: 0x76}}]   with your part, and the address that your firmware uses\n" for k in list(buses)[:1 if part else 0]) + _hand_hint(pins, found)
 
 
-def wired(seen: dict, buses: dict, asked: dict, elf: Path) -> tuple:
+def wired(seen: dict, buses: dict, asked: dict, elf: Path, sent: dict | None = None) -> tuple:
     """(what to tell, the comment) about pins and parts. seen: Scan.found; asked: a unit that asked for an address is set up, even if the
     look at the pins missed it, as it can in a chip that starts again and again."""
-    say, part = missing(asked, elf)
-    return say, set_up(seen.get("pins", {}), buses, {**seen.get("buses", {}), **asked}, "parts:" not in part) + part
+    say, part = missing(asked, elf, sent)
+    return say, set_up(seen.get("pins", {}), buses, {**seen.get("buses", {}), **asked, **(sent or {})}, "parts:" not in part) + part
 
 
 def _hand_hint(pins: dict, found: dict) -> str:
@@ -539,7 +548,7 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     within = max(1, int(got["at_s"] * 2 + 0.999))
     elf = os.path.relpath(p["elf"], sim).replace(os.sep, "/")
     elf = quoted(elf) if re.search(r"[^\w./-]", elf) else elf
-    alone, wiring = wired(scan.found or {}, buses, got["asked"], p["elf"])
+    alone, wiring = wired(scan.found or {}, buses, got["asked"], p["elf"], got["sent"])
     lines = "".join(f"# {n}.\n" for n in notes) + "".join(f"# {x[0].upper()}{x[1:]}.\n" for x in got["stopped"]) + wiring
     if pins:
         say("pins it set up: " + ", ".join(f"{k} {v}" for k, v in pins.items()))

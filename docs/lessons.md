@@ -1192,6 +1192,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Renode: `cpu PRIMASK` works, `cpu GetRegisterUnsafe 18` is CONTROL; the active exception is read from ICSR (0xE000ED04).
 - PlatformIO empties `.pio/build` of a project when its platformio.ini changes: a new environment rebuilds the others.
 
+## SPI bytes that nobody gets (2026-12-31, 39/03a)
+- `GPIO.AddStateChangedHook` hears every output of a Renode port, whatever its model; a pin's first fall counts only after it was high, since an output starts low before the firmware sets it up.
+- The chip select is the pin that was low for the most of the bytes: a D/C line is high for the data, a lamp falls once. The same first in both: the one that fell more often.
+- SpiNobody.cs registers a listener on each unit without a part, after the parts. Nuvoton's units answer MOSI wired to MISO only while they have no part: no listeners with `pin_wires`.
+- LPSPI registers its parts by number, the others by NullRegistrationPoint.
+
 ## Verino on the M032 (2026-12-30, 36/03)
 - A PDMA list table that has not begun has a count of its own: 0 there reads as "255 of 256 samples are in". Load the full count before the first request (spikes/stream-start).
 - TMRnSEL starts at bit 8 of CLK_CLKSEL1 and WDTSEL at bit 0: a field value shifted by the timer's number alone lands in the protected bits. The model named the register, `chip setup` in the hint says so.

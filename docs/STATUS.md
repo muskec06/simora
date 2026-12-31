@@ -55,7 +55,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | --- | --- | --- |
 | [39/01-speed-follows-clock](steps/phase-39/01-speed-follows-clock.md) | done | f51009e |
 | [39/02-software-i2c-page](steps/phase-39/02-software-i2c-page.md) | done | 1019f0f |
-| [39/03-missing-spi-part](steps/phase-39/03-missing-spi-part.md) | pending | |
+| [39/03a-missing-spi-part-renode](steps/phase-39/03a-missing-spi-part-renode.md) | pending | |
+| [39/03b-missing-spi-part-esp](steps/phase-39/03b-missing-spi-part-esp.md) | pending | |
 | [39/04-pin-scan](steps/phase-39/04-pin-scan.md) | pending | |
 | [39/05-exact-windows](steps/phase-39/05-exact-windows.md) | pending | |
 | [39/06-gate](steps/phase-39/06-gate.md) | pending | |

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
-"""`simora init` on firmware whose I2C part is not on the board: python checks/init_missing.py [case ...]   (the spikes must be built: scripts/scenarios.sh, or pio run)
-Per case: init names the bus and the address that nobody answered, and so does the hint of a run that fails. The twin: with the line of the scenario's comment
+"""`simora init` on firmware whose I2C or SPI part is not on the board: python checks/init_missing.py [case ...]   (the spikes must be built: scripts/scenarios.sh, or pio run)
+Per case: init names the bus and the address that nobody answered, or the chip select under which no part heard anything, and so does the hint of a run that fails. The twin: with the line of the scenario's comment
 taken in as it stands, and the board's own part as its model, the same run no longer says so."""
 import re
 import shutil
@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-# folder of the ELF, --board, the bus and address that the firmware's source asks, the part it is written for, and what else init must say
+# folder of the ELF, --board, the bus and address (or chip select) that the firmware's source asks, the part it is written for, and what else init must say
 CASES = {
     "idf-c3": ("imu/.pio/build/esp32c3", "esp32c3", "i2c0", 0x68, "mpu9250", "ESP_ERROR_CHECK failed"),      # ESP-IDF's i2c_basic, QEMU
     "idf-c6": ("imu/.pio/build/esp32c6", "esp32c6", "i2c0", 0x68, "mpu9250", "ESP_ERROR_CHECK failed"),      # the same on esp-emulator
@@ -23,6 +23,11 @@ CASES = {
     "bsp-m032": ("nuvoton/out/I2C_EEPROM", "NuMaker-M032SE", "i2c0", 0x50, "eeprom_24lc256", ""),                  # Nuvoton's BSP
     "nrf52840": ("i2c-air/.pio/build/nrf52840_dk", "nrf52840", "i2c0", None, "", ""),
     "imxrt1064": ("i2c-air/.pio/build/mimxrt1064_evk", "mimxrt1064", "lpi2c1", None, "", ""),
+    "spi-f411": ("own-arduino/.pio/build/blackpill_f411ce", "STM32F411CE", "spi1", "PA4", "w25q32", ""),   # its I2C parts are missing too
+    "spi-g071": ("own-arduino/.pio/build/nucleo_g071rb", "STM32G071RB", "spi1", "PA4", "w25q32", ""),
+    "spi-nrf52840": ("own-arduino/.pio/build/nrf52840_dk", "nrf52840", "spi2", "P0.22", "w25q32", ""),
+    "spi-imxrt1064": ("spi/.pio/build/mimxrt1064_evk", "mimxrt1064", None, None, "", ""),
+    "spi-m032": ("spi/.pio/build/numaker_m032se", "NuMaker-M032SE", None, None, "", ""),
 }
 
 
@@ -52,6 +57,8 @@ def one(case: str) -> tuple:
         r = subprocess.run([sys.executable, "-m", "simora", "init", str(Path(t) / "app.elf"), "--board", board], capture_output=True, text=True, cwd=ROOT)
         if r.returncode:
             return case, False, (r.stderr or r.stdout).strip()[-300:]
+        if case.startswith("spi"):
+            return case, *spi(Path(t) / "sim", r.stdout, bus, address, model)
         named = re.findall(r"asked 0x([0-9A-F]{2}) on (\w+) and nobody answered", r.stdout)
         text = (Path(t) / "sim" / "scenario.yaml").read_text()
         line = re.search(r"(?m)^#   (parts: .*)$", text)
@@ -68,6 +75,21 @@ def one(case: str) -> tuple:
                                       ("nothing was sent to the part", "nothing was sent" in given)) if bad]
         said = ", ".join(f"0x{a} on {b}" for a, b in named)
         return case, not wrong, said + (f" - {'; '.join(wrong)} | {part} | {' / '.join(given[-900:].splitlines())} | engine: {log(Path(t) / 'sim' / 'given')}" if wrong else "")
+
+
+def spi(sim: Path, told: str, bus: str, cs: str, model: str) -> tuple:
+    """The same for the chip select: (fine, what was said)."""
+    text = (sim / "scenario.yaml").read_text()
+    named = re.search(r"sends on (\w+) with (\S+) low and no part is there", told)
+    part = re.search(r"\{name: \w+, model: \w+, bus: \w+, cs: [^}]+\}", re.sub(r"\n#\s+", " ", text))
+    if not named or not part or cs and named.groups() != (bus, cs):
+        return False, told.strip()[-600:]
+    line = "parts: [" + (re.sub(r"model: \w+", f"model: {model}", part[0]) if model else part[0]) + "]"
+    without, given = hint(sim, "without", text, ""), hint(sim, "given", text, line)
+    talks = f"{named[1]}: the firmware talks with {named[2]} low"
+    wrong = [why for why, bad in (("the hint without the part does not name it", talks not in without), ("the run with the part gave no hint", "a line that never comes" not in given),
+                                  ("still said with the part", talks in given), ("nothing was sent to the part", "whose chip select" in given)) if bad]
+    return not wrong, f"{named[2]} on {named[1]}" + (f" - {'; '.join(wrong)} | {line} | {' / '.join(given[-900:].splitlines())}" if wrong else "")
 
 
 if __name__ == "__main__":

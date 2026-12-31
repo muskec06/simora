@@ -108,11 +108,13 @@ result looks wrong; not at session start.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
   400 kHz all the same.
+- A missing SPI part ("spi1: the firmware talks with PA4 low and no part is there") is told on the Renode boards, not yet on the ESP32 family. The chip select is worked out: of the pins that
+  no part has, the one that was low for the most of these bytes. On a bus with parts, bytes without any such pin are not told. SPI by hand without a part is not heard.
 - Software SPI (`bus: spi` with `pins`): the answer is on MISO at the clock's edge, without the part's output delay, and the clock's rate is not compared with the
   data sheet (an instruction's time is not the chip's). Interrupt lines of such a part change between time slices. Not on esp-emulator (C5, C6): it hands a pin change to a part 2 to 7 us late.
 - Software I2C (`bus: i2c` with `pins: {sda, scl}`): the part changes SDA at the falling edge of SCL, without its data hold time, and never stretches the clock. The clock's rate is not
   compared with the data sheet. The fastest that was tried works: without any wait between the edges, 763 kHz on an STM32F411, 681 kHz on an F103, 1.37 MHz on the nRF52840, 93 kHz
-  on the ESP32 (Arduino's pin functions). A second master, a part that holds the bus (`fault: stuck`) and the workbench's page are not there. Not on esp-emulator (C5, C6), for the same reason.
+  on the ESP32 (Arduino's pin functions). A second master, and a part that holds the bus (`fault: stuck`) are not there. Not on esp-emulator (C5, C6), for the same reason.
 - SPI clock rate: compared with what the part takes on QEMU, on STM32 and nRF52840 (strict boards; the part then answers one bit late, the hint and the report's `spi_clock` say why).
   Not on the i.MX RT1064 and not on esp-emulator. Displays (ST7789, ILI9341) have no limit: most boards run them faster than their data sheet. On an STM32 the core clock is the
   scenario's `systick_hz`.

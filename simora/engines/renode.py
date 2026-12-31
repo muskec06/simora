@@ -91,6 +91,7 @@ CAN_BRIDGE = HERE / "CanBridge.cs"
 SPI_MODE_BITS = {**{f"imxrt:lpspi{n}": (0x40394060 + 0x4000 * (n - 1), 1 << 31, 1 << 30) for n in range(1, 5)},
                  **{f"nrf:spi{n}": (a + 0x554, 4, 2) for n, a in enumerate((0x40003000, 0x40004000, 0x40023000, 0x4002F000))}}
 SOCKET_SPI = HERE / "SocketSPI.cs"
+SPI_NOBODY = HERE / "SpiNobody.cs"
 PIN_PARTS = HERE / "PinParts.cs"
 WAVES = HERE / "Waves.cs"
 POWER_TIME = HERE / "PowerTime.cs"
@@ -103,6 +104,14 @@ def gpio_ref(port: str) -> str:
     """Peripheral name of a GPIO port: gpioPortA on STM32, gpio5 on the i.MX RT, gpio0 on the nRF52840
     (pins.parse gives \"rt5\", \"nrf0\")."""
     return f"gpio{port[-1]}" if port.startswith(("rt", "nrf")) else f"gpioPort{port}"
+
+
+def pin_named(ref: str, imxrt: bool = False) -> str:
+    """The pin of a peripheral's line: gpioPortA:4 is PA4, gpio0:11 P0.11 on the nRF52840 and gpio5:3 GPIO5_IO03 on the i.MX RT."""
+    port, _, n = ref.partition(":")
+    if port.startswith("gpioPort"):
+        return f"P{port[8:]}{n}"
+    return f"GPIO{port[4:]}_IO{int(n):02d}" if imxrt else f"P{port[4:]}.{int(n):02d}"
 
 
 _links = {}   # folder or file with a space in its path -> a link to it without one
@@ -621,6 +630,7 @@ class Renode:
             (out / f"{bus}.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
             needs(bus, f"sysbus.{bus}.tz{bus}")
+            self.cmd(f'sysbus.{bus}.tz{bus} Selects "{bus}" {len(srv.by_cs)}')
             if self.numicro and not board.get("lenient"):   # the unit checks its pins and clock itself; it tells the mode and rate
                 self.cmd(f'sysbus.{bus}.tz{bus} Needs "{bus}" ""; sysbus.{bus}.tz{bus} Rate "unit" 0 0 0 0 0')
             mode = spi_mode_bits(chip, bus) if chip else SPI_MODE_BITS.get(f"{'imxrt' if self.imxrt else 'nrf' if nrf else ''}:{bus}")
@@ -651,6 +661,9 @@ class Renode:
                 i2c_rate(chip, p["bus"], 0 if follow else hz, board.get("timer_hz")) if chip and (hz or follow) else None
             if rate and rate[2]:
                 self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Rate "{rate[0]}" {rate[1]} {rate[2]:#x} {rate[3]:#x} {rate[4]}')
+        self._include(SPI_NOBODY)
+        self.cmd('machine LoadPlatformDescriptionFromString "spiNobody: Miscellaneous.SimoraSpiNobody @ sysbus 0xDFF20000"')
+        self.cmd(f"sysbus.spiNobody Listen {'false' if board.get('pin_wires') else 'true'}")
         firmware, vectors = flash_image(firmware, out) if self.imxrt else (without_ram_zeros(firmware, out), None)
         self._include(RAM_FILL)
         self.cmd('machine LoadPlatformDescriptionFromString "ramFill: Miscellaneous.SimoraRamFill @ sysbus 0xDFF70000"')
@@ -1195,6 +1208,17 @@ class Renode:
         except (OSError, TypeError, AttributeError):
             return {}
         return by_bus(re.findall(r"(\w+): nobody at I2C address (0x[0-9A-F]{2})", text))
+
+    def spi_nobody(self) -> dict:
+        """{bus: (bytes that no part of the board got, {pin: (bytes while it was low, times it fell for them)})} (SpiNobody.cs)."""
+        try:
+            text = Path(self._log_path).read_text(errors="replace")
+        except (OSError, TypeError, AttributeError):
+            return {}
+        out = {}
+        for bus, n, pins in re.findall(r"nobody on SPI: (\w+) (\d+)([^\n]*)", text):   # the last line of a bus counts
+            out[bus] = int(n), {pin_named(p, getattr(self, "imxrt", False)): (int(b), int(t)) for p, b, t in re.findall(r"(\S+)=(\d+)/(\d+)", pins)}
+        return out
 
     def standstill(self) -> str:
         """The function whose endless loop the CPU has not left for 0.5 s, with interrupts off or in a fault's handler: what an error handler does. "" else."""

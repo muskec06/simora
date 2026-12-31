@@ -54,3 +54,20 @@ def test_an_i2c_address_that_nobody_has_reaches_the_hint(tmp_path):
     assert r.unanswered()[0].startswith("nobody answers on i2c1 at 0x76, 0x77, which the firmware asks")
     e._log_path.write_text("".join(f"[WARNING] i2c1: nobody at I2C address 0x{a:02X}\n" for a in range(8, 120)))
     assert r.unanswered() == ["the firmware asked 112 addresses on i2c1 without an answer, as a bus scan does"]
+
+
+def test_spi_bytes_that_no_part_gets_reach_the_hint(tmp_path):
+    e = renode.Renode.__new__(renode.Renode)
+    e._log_path = tmp_path / "renode.log"
+    e._log_path.write_text("[WARNING] spiNobody: nobody on SPI: spi1 1 gpioPortA:4=1/1\n"
+                           "[WARNING] spiNobody: nobody on SPI: spi1 64 gpioPortA:4=64/8 gpioPortB:0=12/1 gpioPortC:13=64/1\n[WARNING] spiNobody: nobody on SPI: spi2 8\n")
+    assert e.spi_nobody() == {"spi1": (64, {"PA4": (64, 8), "PB0": (12, 1), "PC13": (64, 1)}), "spi2": (8, {})}   # PC13: a lamp that stays on
+    r = Expectations.__new__(Expectations)
+    r.engine, r.board = e, {}
+    assert r.unselected()[0].startswith("spi1: the firmware talks with PA4 low and no part is there") and "no part is on this bus" in r.unselected()[1]
+    r.board = {"parts": [{"name": "f", "bus": "spi2", "cs": "PB1"}], "gpio_parts": [{"name": "l", "pin": "PA4"}]}   # PA4 is somebody's; clocks without a select are no fault
+    assert ["PC13 low" in n for n in r.unselected()] == [True]
+    e._log_path.write_text("nobody on SPI: spi2 1 gpio0:22=1/1\n")
+    assert list(e.spi_nobody()["spi2"][1]) == ["P0.22"]
+    e.imxrt = True
+    assert list(e.spi_nobody()["spi2"][1]) == ["GPIO0_IO22"]

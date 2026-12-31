@@ -81,6 +81,31 @@ def setup_note(lacks: str) -> str:
 SCANNED = 8   # more addresses than this on one bus without an answer: the firmware looks for whatever is there
 
 
+def board_pins(board: dict) -> set:
+    """Every pin that a part of the board hangs on: none of them is the chip select of a missing part."""
+    out = set()
+    for p in [*board.get("parts", ()), *board.get("gpio_parts", ())]:
+        out |= {v for v in (*[p.get(k) for k in ("pin", "cs", "dc")], *(p.get("pins") or {}).values(), *(p.get("lines") or {}).values()) if isinstance(v, str)}
+    return out
+
+
+def missing_select(pins: dict, known: set) -> str:
+    """The chip select of the missing part: of the pins that no part has the one that was low for the most of its bytes, "" when none was."""
+    return max((p for p in pins if p not in known), key=lambda p: pins[p], default="")
+
+
+def spi_notes(sent: dict, known: set, with_parts: set) -> list:
+    """What to tell about SPI bytes that no part got. sent: {bus: (bytes, {pin: (bytes while it was low, times it fell for them)})}, as an engine's
+    spi_nobody() has it; known: board_pins(); with_parts: the buses of the board's parts. On a bus with parts bytes without any are no fault: an SD card starts with 80 clocks and no chip select."""
+    out = []
+    for bus, (_, pins) in sent.items():
+        if cs := missing_select(pins, known):
+            out.append(f"{bus}: the firmware talks with {cs} low and no part is there: is one missing under board: parts (bus: {bus}, cs: {cs}), or on another chip select or bus?")
+        elif bus not in with_parts:
+            out.append(f"{bus}: the firmware sends bytes and no part is on this bus: is one missing under board: parts?")
+    return out
+
+
 class Expectations:
     def _dac(self, name: str):
         """(last, min, max) mV of a DAC pin over the step window (the value held when it began counts), or None."""
@@ -302,7 +327,7 @@ class Expectations:
 
     def _hint(self, e: dict) -> str:
         setup = "; ".join(self.setup_notes())
-        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *([f"before the power cut: {'; '.join(notes)}"] if (notes := getattr(self, "cut_notes", [])) else []), *self.clock_notes(), *self.unanswered(), *self.silent_parts(), *self.restarts(), *([self.radio] if getattr(self, "radio", "") else [])])
+        return "; ".join([self._hint_of(e), *([f"chip setup: {setup}"] if setup else []), *([f"before the power cut: {'; '.join(notes)}"] if (notes := getattr(self, "cut_notes", [])) else []), *self.clock_notes(), *self.unanswered(), *self.unselected(), *self.silent_parts(), *self.restarts(), *([self.radio] if getattr(self, "radio", "") else [])])
 
     def unanswered(self) -> list:
         """The I2C addresses that the firmware asked and no part has: "i2c0: nobody answers at 0x76 ..."."""
@@ -314,6 +339,12 @@ class Expectations:
             else:
                 out.append(f"nobody answers on {bus} at {', '.join(f'0x{a:02X}' for a in asked)}, which the firmware asks: is a part missing under board: parts, or on another bus or address?")
         return out
+
+    def unselected(self) -> list:
+        """SPI bytes that no part got: "spi1: the firmware talks with PA4 low and no part is there ..."."""
+        sent = getattr(getattr(self, "engine", None), "spi_nobody", dict)()
+        board = getattr(self, "board", {})
+        return spi_notes(sent, board_pins(board), {p["bus"] for p in board.get("parts", ())})
 
     def silent_parts(self) -> list:
         """Parts on a bus that the firmware never talked to: another address, bus or chip select, or it did not get that far."""

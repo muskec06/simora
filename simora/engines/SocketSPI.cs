@@ -68,6 +68,7 @@ namespace Antmicro.Renode.Peripherals.SPI
                     return;
                 }
                 last[number] = value ? 1 : 0;
+                high[number] |= value;
                 ask = true;
                 writer.WriteLine(Stamp("C " + pins[number] + " " + last[number]));
             }
@@ -78,6 +79,13 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
             bus = busName;
             needs = text;
+        }
+
+        // From the monitor: the first `count` pins are chip selects (the rest D/C lines); bytes with none of them low go to SpiNobody.cs too.
+        public void Selects(string busName, int count)
+        {
+            bus = busName;
+            selects = count;
         }
 
         // From the monitor: the register of the unit with the clock polarity and phase bits (masks). The model side
@@ -161,6 +169,10 @@ namespace Antmicro.Renode.Peripherals.SPI
                 }
             }
             var answer = Ask("X " + data.ToString("X2"));
+            if(selects > 0 && !Enumerable.Range(0, Math.Min(selects, last.Length)).Any(i => last[i] == 0 && high[i]))
+            {
+                TellNobody();
+            }
             try
             {
                 return lacks.Contains("MISO") ? (byte)0xFF : Convert.ToByte(answer.Trim(), 16);
@@ -240,6 +252,15 @@ namespace Antmicro.Renode.Peripherals.SPI
                 }
             }
             return lack;
+        }
+
+        private void TellNobody()
+        {
+            if(nobody == null && machine != null && machine.TryGetByName("sysbus.spiNobody", out IPeripheral all))
+            {
+                nobody = (Action<string>)Delegate.CreateDelegate(typeof(Action<string>), all, "Byte");
+            }
+            nobody?.Invoke(bus);
         }
 
         private string Ask(string line)
@@ -325,12 +346,15 @@ namespace Antmicro.Renode.Peripherals.SPI
         private ulong modeAt, cpol, cpha, written;
         private string rate;
         private ulong coreHz, rateAt, preAt, toldHz;
-        private int rateShift, preShift;
+        private int rateShift, preShift, selects;
         private bool sniff;
         private int mode;
         private bool ask = true;
         [Transient]
         private IPeripheral setup;
+        private readonly bool[] high = new bool[16];   // a select that never was high is a pin nobody drives (simora/bridge.py)
+        [Transient]
+        private Action<string> nobody;
         [Transient]
         private System.Reflection.MethodInfo missing;
         [Transient]
