@@ -1,0 +1,200 @@
+Simora: SPI bytes that no part of the board gets are told on stderr with the pins that were low for them (GPL-2.0-or-later).
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -952,6 +952,64 @@
+ }
+ 
+ /* Applies new out/enable/ext values: edges for interrupts, reports for driven outputs. */
++/* Simora: which pins are low now after they were high, and how often each fell: the chip select of a part that the board does not have is
++ * among them (39/03b). Told at the 1st, 2nd, 4th, 8th ... byte of a bus, the last line counts:
++ * "simora: nobody on SPI: spi2 64 GPIO5=64/8 GPIO2=12/1", for each pin the bytes sent while it was low / the times it fell for them. */
++static struct { uint64_t high, low; uint32_t falls[NPINS]; } tz_lows;
++static struct { uint64_t bytes, of[NPINS]; uint32_t times[NPINS], fall[NPINS]; } tz_nobody[2];
++
++void esp32_gpio_note_level(int pin, int level)
++{
++    uint64_t bit = 1ULL << pin;
++    if (level) {
++        tz_lows.high |= bit;
++        tz_lows.low &= ~bit;
++    } else if ((tz_lows.high & bit) && !(tz_lows.low & bit)) {
++        tz_lows.low |= bit;
++        tz_lows.falls[pin]++;
++    }
++}
++
++bool esp32_gpio_any_low(const int *pins, int npins)
++{
++    for (int i = 0; i < npins; i++) {
++        if (tz_lows.low >> pins[i] & 1) {
++            return true;
++        }
++    }
++    return false;
++}
++
++void esp32_gpio_spi_nobody(const char *bus, int n)
++{
++    __typeof__(tz_nobody[0]) *b = &tz_nobody[bus[3] == '3'];
++    uint64_t was = b->bytes;
++    if (n <= 0) {
++        return;
++    }
++    b->bytes += n;
++    for (int i = 0; i < NPINS; i++) {
++        if (tz_lows.low >> i & 1) {
++            b->of[i] += n;
++            if (b->fall[i] != tz_lows.falls[i]) {
++                b->fall[i] = tz_lows.falls[i];
++                b->times[i]++;
++            }
++        }
++    }
++    if (was && clz64(was) == clz64(b->bytes)) {
++        return;
++    }
++    fprintf(stderr, "simora: nobody on SPI: %s %" PRIu64, bus, b->bytes);
++    for (int i = 0; i < NPINS; i++) {
++        if (b->of[i]) {
++            fprintf(stderr, " GPIO%d=%" PRIu64 "/%u", i, b->of[i], b->times[i]);
++        }
++    }
++    fprintf(stderr, "\n");
++    fflush(stderr);
++}
++
+ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
+ {
+     int before[NPINS];
+@@ -983,6 +1041,9 @@
+         /* a driven pin reports its line: an open-drain pin also when another device pulls it (a TM1637 ACK) */
+         if (driven && (!was_driven || (((old_out ^ s->out) >> i) & 1) || now != before[i])) {
+             report(s, i, now);
++            if (s->regs) {
++                esp32_gpio_note_level(i, now);
++            }
+         }
+     }
+     if (out != old_out) {
+@@ -1556,6 +1617,7 @@
+ {
+     Esp32GpioState *s = ESP32_GPIO(obj);
+     s->out = s->enable = s->status = 0;
++    tz_lows.high = tz_lows.low = 0;
+     wires_reset();
+     i2cw_reset(s);
+     memset(s->pin, 0, sizeof(s->pin));
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -349,6 +349,9 @@
+             memset(rx, 0xFF, n);
+         }
+     } else {
++        if (!esp32_gpio_any_low(s->tz_pins, s->tz_npins)) {
++            esp32_gpio_spi_nobody(s->tz_host == 2 ? "spi2" : "spi3", n);
++        }
+         tz_exchange_raw(s, (lacks & 2) ? NULL : tx, rx, n);
+         for (int i = 0; i < n && rx && (lacks & 4); i++) {
+             lost |= rx[i] && rx[i] != 0xFF ? 4 : 0;
+@@ -365,6 +368,13 @@
+         tz_exchange(s, tx, rx, n);
+         return;
+     }
++    if (s->tz_host == 2 || s->tz_host == 3) {   /* no part of the board is on this host: MISO floats high */
++        esp32_gpio_spi_nobody(s->tz_host == 2 ? "spi2" : "spi3", n);
++        if (rx && n > 0) {
++            memset(rx, 0xFF, n);
++        }
++        return;
++    }
+     for (int i = 0; i < n; ++i) {
+         uint32_t res = ssi_transfer(s->spi, tx ? tx[i] : 0);
+         if (rx) {
+@@ -423,7 +433,7 @@
+      * IO_MUX MCU_SEL (bits 14:12) to function 1 instead. */
+     static const int native_pin[4] = {-1, -1, 15, 5};
+     static const hwaddr native_reg[4] = {0, 0, 0x3ff49000 + 0x3c, 0x3ff49000 + 0x6c};
+-    if (!s->tz || s->tz_host < 2 || s->tz_host > 3) {
++    if (s->tz_host < 2 || s->tz_host > 3) {
+         return;
+     }
+     for (int i = 0; i < 3; i++) {
+@@ -442,7 +452,9 @@
+         for (int k = 0; k < n; k++) {
+             if (!level) {   /* the unit holds its CS high between transactions: the first one has a falling edge too */
+                 tz_pin_hook(pins[k], 1);
++                esp32_gpio_note_level(pins[k], 1);
+             }
++            esp32_gpio_note_level(pins[k], level);
+             tz_pin_hook(pins[k], level);
+         }
+     }
+--- a/hw/ssi/simora_esp32s3_gpspi.c
++++ b/hw/ssi/simora_esp32s3_gpspi.c
+@@ -186,6 +186,9 @@
+         {{"SCK", 63, -1, 6, 2}, {"MOSI", 65, -1, 7, 2}, {"MISO", -1, 64, 2, 2}},         /* C3 GP-SPI2 */
+     };
+     static uint32_t said[2];
++    if (!s->tz) {
++        esp32_gpio_spi_nobody(s->host == 2 ? "spi2" : "spi3", n);
++    }
+     if (n <= 0 || !s->tz) {
+         phase_raw(s, tx, rx, n);
+         return;
+@@ -203,6 +206,9 @@
+             memset(rx, 0xFF, n);
+         }
+     } else {
++        if (!esp32_gpio_any_low(s->pins, s->npins)) {
++            esp32_gpio_spi_nobody(s->host == 2 ? "spi2" : "spi3", n);
++        }
+         phase_raw(s, (lacks & 2) ? NULL : tx, rx, n);
+         for (int i = 0; i < n && rx && (lacks & 4); i++) {
+             lost |= rx[i] && rx[i] != 0xFF ? 4 : 0;
+@@ -219,9 +225,6 @@
+     const int *sig2 = tz_gpspi_c3 ? sig2c3 : sig2s3;
+     static const int sig3[6] = {71, 72, 127, -1, -1, -1};
+     const int *sig = s->host == 2 ? sig2 : sig3;
+-    if (!s->tz) {
+-        return;
+-    }
+     for (int i = 0; i < 6; i++) {
+         if (sig[i] < 0 || (s->regs[R_MISC / 4] & (1u << i))) {
+             continue;
+@@ -238,7 +241,9 @@
+         for (int k = 0; k < n; k++) {
+             if (!level) {   /* the unit holds its CS high between transactions: the first one has a falling edge too */
+                 tz_pin_hook(pins[k], 1);
++                esp32_gpio_note_level(pins[k], 1);
+             }
++            esp32_gpio_note_level(pins[k], level);
+             tz_pin_hook(pins[k], level);
+         }
+     }
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -935,6 +935,9 @@
+     esp32_machine_init_i2c(ss);
+     /* Simora: SPI host <h> sends its bytes and the chip selects of its devices to a model process over a
+      * chardev named simora-spi<h>-<pin>[-<pin>...], e.g. simora-spi3-21-5 (hw/ssi/esp32_spi.c). */
++    for (int h = 2; h < ESP32_SPI_COUNT; h++) {
++        ss->spi[h].tz_host = h;   /* told also when no part is on it (39/03b) */
++    }
+     object_child_foreach(container_get(object_get_root(), "/chardevs"), simora_spi_attach, ss);
+     Chardev *simora_gpio = qemu_chr_find("simora-gpio");   /* Simora pin levels in and out */
+     if (simora_gpio) {
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -74,6 +74,11 @@
+ /* Simora: called for every driven output change of the ESP32 GPIO model (pin, level), synchronously
+  * from the vCPU that wrote the register. Set by the SPI bridge to follow chip-select pins. */
+ extern void (*esp32_gpio_output_hook)(int pin, int level);
++/* Simora: SPI bytes that no part of the board got (simora/engines/qemu.py, spi_nobody). A pin counts as low once it was driven high before;
++ * the SPI units tell the levels of the chip selects that they drive themselves. */
++void esp32_gpio_note_level(int pin, int level);
++bool esp32_gpio_any_low(const int *pins, int npins);
++void esp32_gpio_spi_nobody(const char *bus, int n);
+ /* Simora: pin wake-up. Called after every change of the ESP32 GPIO model's levels or pin registers. */
+ extern void (*esp32_gpio_change_hook)(void);
+ /* Levels of GPIO0..39 as the chip sees them (driven outputs, else the external level). */

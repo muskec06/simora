@@ -29,7 +29,7 @@ from pathlib import Path
 
 from ..bridge import wire_edges
 from ..services import GUEST_IP
-from .renode import EngineError, by_bus, find, hand_wired
+from .renode import EngineError, by_bus, find, hand_wired, spi_lines
 
 FWD = Path(__file__).resolve().parents[1] / "fwd.py"
 
@@ -334,6 +334,14 @@ class Qemu:
         except (AttributeError, OSError):
             return {}
         return by_bus(re.findall(r"^simora: (i2c\d): nobody at I2C address (0x[0-9A-F]{2})", text, re.M))
+
+    def spi_nobody(self) -> dict:
+        """{bus: (bytes that no part of the board got, {pin: (bytes while it was low, times it fell for them)})} (patch 0037)."""
+        try:
+            text = Path(self.log.name).read_text(errors="replace")
+        except (AttributeError, OSError):
+            return {}
+        return spi_lines(text)
 
     def _wait_for_gdb(self):
         """Before the first slice: wait until a debugger is connected to the GDB port (the firmware has not

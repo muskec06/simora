@@ -195,7 +195,7 @@ jobs:
             (cd spikes/imu && for e in esp32c3 esp32c6 cube_blackpill; do pio run -s -e $e || exit 1; done) > /tmp/build.log 2>&1 || exit 1
             (cd spikes/own-stm32 && for e in hal_blackpill_f411ce hal_nucleo_g071rb; do pio run -s -e $e || exit 1; done) >> /tmp/build.log 2>&1 || exit 1
             (cd spikes/i2c-air && for e in nrf52840_dk mimxrt1064_evk; do pio run -s -e $e || exit 1; done) >> /tmp/build.log 2>&1 || exit 1
-            (cd spikes/own-arduino && for e in blackpill_f411ce nucleo_g071rb nrf52840_dk; do pio run -s -e $e || exit 1; done) >> /tmp/build.log 2>&1 || exit 1
+            (cd spikes/own-arduino && for e in blackpill_f411ce nucleo_g071rb nrf52840_dk esp32 esp32s3 esp32c3 esp32c5 esp32c6; do pio run -s -e $e || exit 1; done) >> /tmp/build.log 2>&1 || exit 1
             (cd spikes/spi && for e in numaker_m032se mimxrt1064_evk; do pio run -s -e $e || exit 1; done) >> /tmp/build.log 2>&1 || exit 1
             (cd spikes/nuvoton && bash build.sh I2C_EEPROM) >> /tmp/build.log 2>&1 || exit 1
             python3 checks/init_missing.py > /tmp/first.log 2>&1; rc=$?

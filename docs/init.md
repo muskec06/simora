@@ -30,7 +30,7 @@ It never writes over a file.
 - **What stopped it.** `simora init` looks on for two seconds after that line. An abort, a restart or an endless loop with interrupts off (`Error_Handler`; the loop on Cortex-M chips only) is
   told with the firmware's own words, and so is every I2C address that the firmware asked and nobody answered: the file then holds a line to uncomment under `board:` with the bus, the
   address and the parts that can have it. A scenario that fails says the same in its hint. More than eight such addresses on a bus count as a scan. An SPI part has
-  no address, but its chip select is low while the firmware talks to it: on STM32, nRF52840, i.MX RT and Nuvoton chips the bus and that pin are told in the same places. On the ESP32 family nothing tells yet.
+  no address, but its chip select is low while the firmware talks to it: the bus and that pin are told in the same places.
 - **The parts on your board are not guessed.** Add them under `board: parts:`; docs/models.md lists what there is.
 
 A PlatformIO project can run its scenarios with `pio run -t simulate`: docs/platformio.md.

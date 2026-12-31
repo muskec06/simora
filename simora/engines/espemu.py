@@ -132,6 +132,10 @@ def claims(board: dict, watch, spi: dict) -> list:
             out.append(sub(3, b"".join(num(i, v) for i, v in enumerate(pads, 1) if v is not None)))
         for pin in list(srv.by_cs) + list(srv.by_dc):
             selects |= 1 << parse(pin, "esp-emu")
+    used = {v for b in buses.values() for v in b.values()}
+    for name, b in buses.items():   # a bus without a part: its transfers are handed over only for a chip select that is claimed, so each free pin is
+        if name.startswith("spi") and name not in spi and "sck" in b:
+            out += [sub(3, b"".join(num(i, v) for i, v in enumerate([pin, *(b.get(k) for k in LINES["spi"])], 1) if v is not None)) for pin in pads_of if pin not in used]
     every = sum(1 << p for p in pads_of)
     timed = sum(1 << p for p in {parse(w, "esp-emu") for w in watch}) & ~selects
     pwm = every & ~timed & ~selects if board.get("pwm_summary") else 0
@@ -284,6 +288,7 @@ class EspEmu:
         self._waiting, self._reset_at = False, None   # events before a chip reset in this slice
         self._queue, self._n = [], 0                  # timed inputs not sent yet: (ns, n, gpio, level)
         self._events, self._pwm, self._open_reads = [], [], {}
+        self._unowned, self._was, self._falls = {}, {}, {}   # SPI transfers without a part; each pin's last level and how often it fell from high
         self._runs = set()                # pins whose edges come in runs
         self._level, self._cs_fell = {}, {}           # chip selects: the only edge so far (ns), None once it rose
         self._cs_rose, self._cs_again = {}, {}        # its last rise, and a fall after a long high time (ns)
@@ -470,7 +475,11 @@ class EspEmu:
             if g.get(1, 0) in self._runs and at == self._granted - self._base:
                 return   # the level where a grant ends, inside a waveform: its last edges come with the next run, and tell it themselves
             self._events.append((self._base + at, g.get(1, 0), g.get(2, 0)))
-            self._select(g.get(1, 0), g.get(2, 0), self._base + at)
+            pin, level = g.get(1, 0), g.get(2, 0)
+            self._select(pin, level, self._base + at)
+            if not level and self._was.get(pin):
+                self._falls[pin] = self._falls.get(pin, 0) + 1
+            self._was[pin] = level
             return
         if 7 in m:
             self._bus(fields(m[7]))
@@ -572,7 +581,7 @@ class EspEmu:
 
     def _spi(self, t: dict, ns: int) -> bytes:
         if t.get(1, 0) not in self.spi:
-            return b""
+            return self._spi_unowned(t)
         link, selects, dcs = self.spi[t.get(1, 0)]
         levels = t.get(5, 0)            # every pin as this transfer was clocked
         for pin in selects + dcs:
@@ -608,6 +617,22 @@ class EspEmu:
         if own and not t.get(12):       # not SPI_TRANS_CS_KEEP_ACTIVE
             link.tell(f"C GPIO{own[0]} 1", ns)
         return got[len(head):len(head) + n]
+
+    def _spi_unowned(self, t: dict) -> bytes:
+        """A transfer on a bus without a part: counted with the pins that are low, for spi_nobody()."""
+        sent, n = len(t.get(3, b"")), t.get(4, 0)
+        total, pins = self._unowned.setdefault(f"spi{t.get(1, 0)}", [0, {}])
+        size = max(sent, n)
+        self._unowned[f"spi{t.get(1, 0)}"][0] = total + size
+        for pin, falls in self._falls.items():
+            if not t.get(5, 0) >> pin & 1:
+                was = pins.get(pin, (0, 0, 0))
+                pins[pin] = was[0] + size, was[1] + (was[2] != falls), falls
+        return b"\xff" * n
+
+    def spi_nobody(self) -> dict:
+        """{bus: (bytes that no part of the board got, {pin: (bytes while it was low, times it fell for them)})}: on a bus without a part only."""
+        return {bus: (n, {f"GPIO{p}": v[:2] for p, v in pins.items()}) for bus, (n, pins) in self._unowned.items()}
 
     def type(self, data: bytes):
         """To the console UART, as from a serial monitor."""

@@ -71,3 +71,23 @@ def test_spi_bytes_that_no_part_gets_reach_the_hint(tmp_path):
     assert list(e.spi_nobody()["spi2"][1]) == ["P0.22"]
     e.imxrt = True
     assert list(e.spi_nobody()["spi2"][1]) == ["GPIO0_IO22"]
+
+
+def test_esp_engines_tell_spi_bytes_without_a_part(tmp_path):
+    from types import SimpleNamespace
+
+    from simora.engines import espemu, qemu
+    q = qemu.Qemu.__new__(qemu.Qemu)
+    log = tmp_path / "qemu.log"
+    log.write_text("simora: nobody on SPI: spi2 1 GPIO5=1/1\nsimora: nobody on SPI: spi2 32 GPIO5=32/4 GPIO2=20/9\n")
+    q.log = SimpleNamespace(name=str(log))
+    assert q.spi_nobody() == {"spi2": (32, {"GPIO5": (32, 4), "GPIO2": (20, 9)})}
+    e = espemu.EspEmu.__new__(espemu.EspEmu)
+    e._unowned, e._falls = {}, {10: 1}
+    for low, sent, falls in ((10, b"\x9f", 1), (10, b"\0\0", 1), (10, b"\x03", 2), (16, b"\0", 2)):   # the levels of all pins come with each; GPIO16 never was high
+        e._falls[10] = falls
+        assert e._spi_unowned({1: 2, 3: sent, 4: len(sent), 5: ~(1 << low) & 0x7FFFFFFF}) == b"\xff" * len(sent)
+    assert e.spi_nobody() == {"spi2": (5, {"GPIO10": (4, 2)})}
+    board = {"machine": "esp32c6", "buses": {"spi2": {"sck": "GPIO6", "mosi": "GPIO7", "miso": "GPIO2"}}}
+    heard = len(espemu.claims(board, [], {})) - len(espemu.claims({**board, "buses": {}}, [], {}))
+    assert heard == len(espemu.GPIOS["esp32c6"]) - 3   # one for each pin that is no line of the bus

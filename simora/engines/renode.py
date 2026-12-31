@@ -345,6 +345,14 @@ def by_bus(asked) -> dict:
     return {k: v for k, v in out.items() if v}
 
 
+def spi_lines(text: str, named=str) -> dict:
+    """What an engine's log says about SPI bytes that no part got, for spi_nobody(); the last line of a bus counts. named: a pin's name in the scenario."""
+    out = {}
+    for bus, n, pins in re.findall(r"nobody on SPI: (\w+) (\d+)([^\n]*)", text):
+        out[bus] = int(n), {named(p): (int(b), int(t)) for p, b, t in re.findall(r"(\S+)=(\d+)/(\d+)", pins)}
+    return out
+
+
 class EngineError(RuntimeError):
     pass
 
@@ -1215,10 +1223,7 @@ class Renode:
             text = Path(self._log_path).read_text(errors="replace")
         except (OSError, TypeError, AttributeError):
             return {}
-        out = {}
-        for bus, n, pins in re.findall(r"nobody on SPI: (\w+) (\d+)([^\n]*)", text):   # the last line of a bus counts
-            out[bus] = int(n), {pin_named(p, getattr(self, "imxrt", False)): (int(b), int(t)) for p, b, t in re.findall(r"(\S+)=(\d+)/(\d+)", pins)}
-        return out
+        return spi_lines(text, lambda p: pin_named(p, getattr(self, "imxrt", False)))
 
     def standstill(self) -> str:
         """The function whose endless loop the CPU has not left for 0.5 s, with interrupts off or in a fault's handler: what an error handler does. "" else."""

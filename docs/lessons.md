@@ -1196,6 +1196,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `GPIO.AddStateChangedHook` hears every output of a Renode port, whatever its model; a pin's first fall counts only after it was high, since an output starts low before the firmware sets it up.
 - The chip select is the pin that was low for the most of the bytes: a D/C line is high for the data, a lamp falls once. The same first in both: the one that fell more often.
 - SpiNobody.cs registers a listener on each unit without a part, after the parts. Nuvoton's units answer MOSI wired to MISO only while they have no part: no listeners with `pin_wires`.
+- QEMU (patch 0037): the ESP32 units drive a chip select of their own (ESP-IDF) without a change of the pin's GPIO level: `hw_cs()` tells it to the same count.
+- esp-emulator hands over a transfer only for a claimed chip select: every free pin is claimed on a bus without a part, and the level of all pins comes with the transfer.
+  On a bus with parts such claims would mislead `_spi()`, which takes "no known select is low" for the unit's own chip select.
 - LPSPI registers its parts by number, the others by NullRegistrationPoint.
 
 ## Verino on the M032 (2026-12-30, 36/03)

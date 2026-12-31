@@ -27,6 +27,11 @@ CASES = {
     "spi-g071": ("own-arduino/.pio/build/nucleo_g071rb", "STM32G071RB", "spi1", "PA4", "w25q32", ""),
     "spi-nrf52840": ("own-arduino/.pio/build/nrf52840_dk", "nrf52840", "spi2", "P0.22", "w25q32", ""),
     "spi-imxrt1064": ("spi/.pio/build/mimxrt1064_evk", "mimxrt1064", None, None, "", ""),
+    "spi-esp32": ("own-arduino/.pio/build/esp32", "esp32", "spi3", "GPIO5", "w25q32", ""),
+    "spi-s3": ("own-arduino/.pio/build/esp32s3", "esp32s3", "spi2", "GPIO10", "w25q32", ""),
+    "spi-c3": ("own-arduino/.pio/build/esp32c3", "esp32c3", "spi2", "GPIO10", "w25q32", ""),
+    "spi-c5": ("own-arduino/.pio/build/esp32c5", "esp32c5", "spi2", "GPIO10", "w25q32", ""),
+    "spi-c6": ("own-arduino/.pio/build/esp32c6", "esp32c6", "spi2", "GPIO10", "w25q32", ""),
     "spi-m032": ("spi/.pio/build/numaker_m032se", "NuMaker-M032SE", None, None, "", ""),
 }
 

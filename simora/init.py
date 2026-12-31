@@ -537,8 +537,9 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
     pins, buses = (scan.found or {}).get("pins", {}), {k: v for k, v in (scan.found or {}).get("buses", {}).items() if "sda" in v}
     if got["uart"]:
         b["uart"] = got["uart"]
-    if b["engine"] == "esp-emu" and buses:   # it wires parts by the pads of their bus, and tells unanswered addresses only then
-        b["buses"] = "{" + ", ".join(f"{k}: {{sda: {v['sda']}, scl: {v['scl']}}}" for k, v in buses.items()) + "}"
+    pads = {k: v for k, v in (scan.found or {}).get("buses", {}).items() if k in buses or "sck" in v}
+    if b["engine"] == "esp-emu" and pads:   # it wires parts by the pads of their bus, and tells unanswered addresses and SPI bytes without a part only then
+        b["buses"] = "{" + ", ".join(f"{k}: {{{', '.join(f'{line}: {pin}' for line, pin in v.items() if line != 'cs')}}}" for k, v in pads.items()) + "}"
         got = listen(p, b, work)
     text = pattern(got["line"])
     shown = STAMP.sub("", ANSI.sub("", got["line"]).strip())
