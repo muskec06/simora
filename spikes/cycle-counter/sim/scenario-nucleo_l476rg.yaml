@@ -1,0 +1,12 @@
+# Ten SysTick periods are 10 ms, asleep or awake; 200 us of 500 us are 40 % at 2 kHz, less what the calls take.
+board:
+  name: cycle-counter-nucleo_l476rg
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'awake (9|10)\d{3} us', within: 200ms}
+  - expect: {uart: 'awake (9[89]\d\d|100\d\d) us, asleep (9[89]\d\d|100\d\d) us', within: 200ms, new: false}
+  - expect: {pwm: {pin: PA8, duty: [39.8, 40.4], hz: [1975, 2000]}, within: 300ms}

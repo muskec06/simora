@@ -9,6 +9,7 @@ using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
@@ -28,7 +29,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Clock(Convert.ToUInt64(nvic.GetType().GetProperty("Frequency").GetValue(nvic)));
         }
 
-        public void Clock(ulong hz) => counter.Frequency = frequency = Math.Max(1, hz);
+        public void Clock(ulong hz)
+        {
+            fresh = false;
+            counter.Frequency = frequency = Math.Max(1, hz);
+        }
 
         public long Size => 0x1000;
 
@@ -39,17 +44,35 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x0:
                 return 0x40000000u | (counter.Enabled ? 1u : 0u);   // four comparators
             case 0x4:
-                if(machine.SystemBus.TryGetCurrentCPU(out var cpu))
-                {
-                    cpu.SyncTime();
-                }
-                return (uint)counter.Value;
+                return Count();
             }
             return 0;
         }
 
+        // Bringing Renode's clock up to date costs 3 us of real time, and delayMicroseconds() reads the counter in a loop: 100 us of virtual time took 6 ms.
+        // So it is done every 5 us of instructions and at the first read in a slice; in between the instructions run since then tell the cycles.
+        private uint Count()
+        {
+            if(!machine.SystemBus.TryGetCurrentCPU(out var current) || !(current is TranslationCPU cpu))
+            {
+                return (uint)counter.Value;
+            }
+            var ran = cpu.ExecutedInstructions - from;           // below from it wraps to a large number
+            if(!fresh || ran >= 5 * cpu.PerformanceInMips || machine.ElapsedVirtualTime.TimeElapsed != at)
+            {
+                cpu.SyncTime();
+                seen = counter.Value;
+                at = machine.ElapsedVirtualTime.TimeElapsed;
+                from = cpu.ExecutedInstructions;
+                fresh = counter.Enabled;
+                ran = 0;
+            }
+            return (uint)(seen + ran * frequency / (cpu.PerformanceInMips * 1000000UL));
+        }
+
         public void WriteDoubleWord(long offset, uint value)
         {
+            fresh = false;
             if(offset == 0x0)
             {
                 counter.Enabled = (value & 1) != 0;
@@ -62,11 +85,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Reset()
         {
+            fresh = false;
             counter.Reset();
             counter.Frequency = frequency;   // LimitTimer.Reset puts the first one back
         }
 
-        private ulong frequency = 1000000;
+        private ulong frequency = 1000000, seen, from;
+        private TimeInterval at;
+        private bool fresh;
         private readonly LimitTimer counter;
         private readonly IMachine machine;
     }

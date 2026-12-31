@@ -1,0 +1,10 @@
+# The app starts the chip again and again until its sensor answers. No sensor here, so this must fail, and long before its 30 s are over.
+board:
+  name: restart-nucleo_g071rb
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: lpuart1
+firmware: ../.pio/build/nucleo_g071rb_now/firmware.elf
+timeout: 40s
+steps:
+  - expect: {uart: 'sensor found', within: 30s}

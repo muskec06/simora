@@ -689,14 +689,16 @@ class Renode:
             self.cmd(f"logLevel -1 sysbus.{periph}")
             self.cmd(f"sysbus LogPeripheralAccess sysbus.{periph}")
         # A software reset (NVIC SYSRESETREQ) runs the machine's "reset" macro: without one the CPU restarts from
-        # an empty vector table. Reloading the ELF restores the vectors and code; flash outside it (a settings
-        # store) keeps what the firmware wrote, as on the chip.
+        # an empty vector table. The flash keeps what is in it, as on the chip, so the CPU is only told where the vectors are. An ELF
+        # with bytes for RAM is loaded again; that costs up to 10 ms, and the code is translated anew.
         after = "; sysbus.clock Restore" if nrf else f"; {start}" if vectors is not None else ""   # pin levels from outside: NrfPower.cs
         if generated and family == "f1":   # Renode connects the timers' default pins only at a write of AFIO_MAPR; the chip has them from the reset
             remap = "sysbus WriteDoubleWord 0xDFFC0004 0"
             self.cmd(remap)
             after += f"; {remap}"
-        self._reset = f'macro reset "sysbus LoadELF @{firmware}{after}; log \'{RESET_MARK}\' 3"'   # the mark: resets()
+        table = vectors_in_flash(firmware, self._flash)
+        again = f"sysbus LoadELF @{firmware}" if table is None else f"cpu VectorTableOffset {table:#x}"
+        self._reset = f'macro reset "{again}{after}; log \'{RESET_MARK}\' 3"'   # the mark: resets()
         self.cmd(self._reset)
         self.gdb_port = int(os.environ.get("SIMORA_GDB") or 0)   # simora run --gdb PORT (plan S3-08e)
         if self.gdb_port:   # Renode's own GDB server; run_for then runs the emulation free (_follow)
@@ -1520,6 +1522,18 @@ def without_ram_zeros(firmware, out: Path):
     copy = out / "no-ram-zeros.elf"
     copy.write_bytes(elf)
     return copy
+
+
+def vectors_in_flash(firmware, flash: list) -> int | None:
+    """The address of the vector table, the lowest that is loaded, when every byte of the ELF is for one of the flash memories [(name, address, size)]; else None."""
+    elf = Path(firmware).read_bytes()
+    if elf[:5] != b"\x7fELF\x01":
+        return None
+    phoff, (size, count) = struct.unpack_from("<I", elf, 28)[0], struct.unpack_from("<HH", elf, 42)
+    heads = [struct.unpack_from("<6I", elf, at) for at in range(phoff, phoff + size * count, size)]
+    loads = [(load, stored) for kind, _, _, load, stored, _ in heads if kind == 1 and stored]
+    ranges = [(int(a, 16), int(a, 16) + int(n, 16)) for _, a, n in flash]
+    return min(a for a, _ in loads) if loads and all(any(lo <= a and a + n <= hi for lo, hi in ranges) for a, n in loads) else None
 
 
 def platform_copy(text: str, name: str, board: dict) -> str:

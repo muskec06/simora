@@ -1191,9 +1191,14 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Without its display, own-arduino needs 4 s more on the F767 than on every other board: Adafruit's library calls `Wire.setClock()` right after a refused write, and at 216 MHz the core clears
   PE before the STOP that follows the NACK (3 us in the model). By the manual PE = 0 resets the flags, so STOPF never comes and Wire waits 100 ms for each write. The model is right.
 - An app that starts the chip again for ever (a missing sensor) has its pins set up for 1 ms or less of each round: `Scan._between_starts()` takes the time of a round from the number of
-  restarts and looks 300 times in each. On Renode a round is as short as 0.6 ms, since its UARTs take no time, and costs 50 ms of computer time (the reset loads the ELF again): nothing waits
-  for virtual seconds there. esp-emulator looks at its debugger port every 10 ms: `registers_of()` asks for all
+  restarts and looks 300 times in each. On Renode a round is as short as 0.6 ms, since its UARTs take no time, and costs some 40 ms of computer time: nothing waits for
+  virtual seconds there. esp-emulator looks at its debugger port every 10 ms: `registers_of()` asks for all
   registers of a look in one packet.
+- Where those 40 ms go (40/01; BlackPill, Arduino): 20 in `delayMicroseconds()`, which reads `DWT->CYCCNT` 11000 times in a round, 10 or so in code that is translated anew, 3 in the reset. Reading a
+  register costs Renode 1.45 us whatever it does; a `SyncTime()` in the model made it 13. Dwt.cs brings the clock up to date every 5 us and counts instructions in between.
+- The reset macro does not load the ELF again when all of it is in flash: the flash keeps its content over a reset, only the vector table's address must be told. A firmware that erased
+  its own code stays erased now, as on the chip.
+- A step ends after 200 restarts within it (`HOPELESS` in simora/runner.py): 30 s of an app that restarts at once would take 40 minutes.
 - Renode: `cpu PRIMASK` works, `cpu GetRegisterUnsafe 18` is CONTROL; the active exception is read from ICSR (0xE000ED04).
 - PlatformIO empties `.pio/build` of a project when its platformio.ini changes: a new environment rebuilds the others.
 

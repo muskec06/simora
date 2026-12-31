@@ -30,6 +30,7 @@ from .elfsym import radio_note
 from .faults import fail
 from .i2cmux import ChildPart
 from .devicehttp import DeviceRequests, _http_complete, _http_parts, _ws_session  # noqa: F401 (used by live, app, tests)
+from .pinscan import restarts
 from .runexpect import Expectations
 from .runstart import BoardSetup, PinPart  # noqa: F401
 from .runtext import _describe
@@ -38,6 +39,9 @@ from .signals import Signal
 
 ENGINES = {"renode": (renode.Renode, renode.default_exe), "qemu": (qemu.Qemu, qemu.default_exe),
            "esp-emu": (espemu.EspEmu, espemu.default_exe)}
+
+
+HOPELESS = 200   # restarts of the chip within one step after which nothing else will come: each costs Renode tens of ms of computer time
 
 
 class ScenarioError(ValueError):
@@ -447,6 +451,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 self._pin_since = 0.0 if not e.get("new", True) else start + 2e-9 if exact and "pin" in e else self.vt   # behind the change that was found
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
+                starts = restarts(self)
                 absent = e.get("absent", False)   # uart and pwm (schema): no such line or signal for the whole 'within'
                 while True:
                     ok, detail = self._expect(e, mark, tm)
@@ -470,10 +475,11 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                         self._met = None if at is None else max(at, start)
                         r.update(step=_describe(st), result="pass", **detail)
                         break
-                    if self.vt >= end - 1e-9:
+                    again = restarts(self) - starts
+                    if self.vt >= end - 1e-9 or again >= HOPELESS and not absent:
                         seen = ([l for _, l in self.uart[mark:]][-5:] if kind == "uart" else [])
                         r.update(step=_describe(st), result="fail", at_s=round(self.vt, 3),
-                                 seen=seen, hint=self._hint(e))
+                                 seen=seen, hint=(f"the chip started again {again} times in {self.vt - start:.2g} s, so the rest of the window was not waited for; " if again >= HOPELESS else "") + self._hint(e))
                         failed = True
                         break
                     self.advance(min(QUANTUM, max(math.ceil((end - self.vt) * 1e6), 1) / 1e6))   # whole microseconds, as Renode takes them

@@ -1,0 +1,12 @@
+# The app starts the chip again and again until its sensor answers.
+board:
+  name: restart-blackpill_f411ce
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  parts:
+    - {name: air, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/blackpill_f411ce_now/firmware.elf
+timeout: 40s
+steps:
+  - expect: {uart: 'sensor found', within: 30s}

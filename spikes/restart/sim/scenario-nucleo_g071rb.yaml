@@ -1,0 +1,12 @@
+# The app starts the chip again and again until its sensor answers.
+board:
+  name: restart-nucleo_g071rb
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: lpuart1
+  parts:
+    - {name: air, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/nucleo_g071rb_now/firmware.elf
+timeout: 40s
+steps:
+  - expect: {uart: 'sensor found', within: 30s}

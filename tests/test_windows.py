@@ -57,3 +57,12 @@ def test_a_change_behind_the_window_fails_where_the_engine_stops_late():
     got = late([pin("1s", edge="rising"), pin("275ms", edge="falling")])
     assert got["result"] == "fail" and "5 ms after the window" in got["hint"]
     assert late([pin("1s", edge="rising"), pin("285ms", edge="falling")])["result"] == "pass"
+
+
+def test_a_step_ends_when_the_chip_only_starts_again():
+    starts = [("rst:0xc (SW_CPU_RESET)", 0.001 + n * 0.01) for n in range(290)]
+    step = {"expect": {"uart": "sensor found", "within": "2.9s"}}
+    result, at = run([step], lines=starts)[0][0]
+    assert result == "fail" and 2.0 <= at <= 2.2   # 200 restarts, not the 2.9 s
+    assert run([step], lines=starts[:150])[0][0] == ("fail", 2.9)   # the twin: a chip that comes through is waited for
+    assert run([{"expect": {"uart": "sensor found", "absent": True, "within": "2.9s"}}], lines=starts)[0][0] == ("pass", 2.9)
