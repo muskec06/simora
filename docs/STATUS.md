@@ -55,7 +55,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [38/01-shorter-builds](steps/phase-38/01-shorter-builds.md) | done | 60c19de |
 | [38/02-one-name-per-driver](steps/phase-38/02-one-name-per-driver.md) | done | ee4d935 |
 | [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | done | 132edca |
-| [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | pending | |
+| [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | partial | |
 | [38/05-gate](steps/phase-38/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity

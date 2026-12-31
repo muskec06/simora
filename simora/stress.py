@@ -186,6 +186,11 @@ class Stress:
             return self.find("hang", what, f"everything else waits for {gone}" if quiet_ok else "the app no longer talks to any part")
         return None
 
+    def works(self, lines: list, after: list, answered: dict) -> bool:
+        """All of the normal work in `after`, and nothing in `lines` that a finding could come from."""
+        return bool(self.normal) and self.normal <= {shape(x) for x in after} and all(answered[n] for n in self.talks) \
+            and not any(PANIC.search(x) for x in lines) and not self._restarted(after)
+
     def _restarted(self, lines: list) -> bool:
         """The engine counts the chip's own restarts (Renode); on ESP32 the ROM's first line tells."""
         engine = getattr(self.run, "engine", None)
@@ -285,12 +290,22 @@ class Stress:
             self.run.advance(self.window * (0.13 + 0.37 * n) % self.window)   # not always at the same point of the app's loop
             self.run.power_cycle()
             before = self.erased()
-            self.starts.append(firsts(self.after_cut(what)))
+            self.starts.append(firsts(self.after_cut(what, n > 0)))
             self.erases["start"] = max(self.erases.get("start", 0), self.erased() - before)
         self.trial(f"power cut {n + 1}", go)
 
-    def after_cut(self, what: str) -> list:
-        lines, answered = self.watch(self.settle)
+    def after_cut(self, what: str, brief: bool = False) -> list:
+        """What the app says from power-up on. brief: a cut like one that was watched in full; it ends when the normal work is back, and only then."""
+        head, seen = [], {}
+        if brief and self.normal:
+            head, seen = self.watch(self.window / 2)
+            after, answered = self.watch(self.window / 2)
+            head += after
+            if self.works(head, after, answered):
+                return head
+            seen = {n: seen[n] + answered[n] for n in seen}
+        lines, answered = self.watch(self.settle - self.window if seen else self.settle)   # the rest of it
+        lines, answered = head + lines, {n: answered[n] + seen.get(n, 0) for n in answered}
         if not self.judge(what, lines, answered, restarted_ok=True):
             after, answered = self.watch(self.window)
             self.judge(what, after, answered) or self.back(what, after, answered)
@@ -304,7 +319,7 @@ class Stress:
             if not self.run.cut_at_erase(n, self.settle if place == "start" else 3 * self.window):
                 return
             found = len(self.findings)
-            now = firsts(self.after_cut(what))
+            now = firsts(self.after_cut(what, n > 1))
             if len(self.findings) == found and (gone := forgotten(self.starts, now)):
                 self.find("lost", what, f"what the app keeps is gone, as at the very first start: {gone}")
         self.trial(f"power cut at a flash erase, {place} {n}", go)

@@ -1568,7 +1568,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = re.sub(r"(?m)^sysbus:\n\s+init:\n(?:[ \t]+\S.*\n)*", "", text)
         # Simora's serial units (UART, I2C and SPI, with and without DMA), POWER with CLOCK, flash controller, FICR and UICR
         text = re.sub(r"(?m)^(uart[01]|twi[01]|spi2|clock): .*\n(?:[ \t]+\S.*\n)*", "", text)
-        text = text.replace("Miscellaneous.NRF52840_PPI @", "Miscellaneous.SimoraNrfPpi @").replace("Timers.NRF52840_Timer @", "Timers.SimoraNrfTimer @")
+        text = text.replace("Miscellaneous.NRF52840_PPI @", "Miscellaneous.SimoraNrfPpi @").replace("Timers.NRF52840_Timer @", "Timers.SimoraNrfTimer @").replace("Timers.NRF52840_RTC @", "Timers.SimoraNrfRtc @")
         text += NRF52840_UNITS
         text = re.sub(r"(?m)^(nvic: .*\n)(?!\s+systickFrequency)", r"\g<1>    systickFrequency: 64000000\n", text)   # the CPU clock
     if name == "stm32f103.repl":

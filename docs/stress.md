@@ -21,6 +21,8 @@ hold SDA low until the app clocks it out (boards that Renode runs), and cuts the
 
 `stress.json` in the output folder (`.simora/<scenario>-stress`) has every trial and finding with its time. After a crash, a hang or a lost part
 the board is switched off and on, so one finding does not hide the next.
+The first power cut (and the first at an erase of each kind) is watched in full. The later ones end when all of the normal work is back in the second half of a window;
+when it is not, they are watched in full too. An app that works well after such a cut and falls over seconds later is only seen at the first.
 
 - `--window`: how long the app is watched each time, in virtual seconds. A line that comes back more slowly makes the window longer by itself
   (two rounds of it, at most 20 s); one that has not come back yet when the check begins does not.

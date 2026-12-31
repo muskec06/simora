@@ -3,6 +3,7 @@
 // chapters PPI, TIMER and QDEC). renode.py loads this file with `include @NrfCount.cs` and puts into the platform
 //   ppi: Miscellaneous.SimoraNrfPpi @ sysbus 0x4001F000      (in place of NRF52840_PPI)
 //   timer0: Timers.SimoraNrfTimer @ sysbus 0x40008000        (in place of NRF52840_Timer, same properties)
+//   rtc0: Timers.SimoraNrfRtc @ sysbus 0x4000B000            (in place of NRF52840_RTC, same properties)
 //   qdec: Timers.SimoraNrfQdec @ sysbus 0x40012000  with port0, port1 and -> nvic@18
 // PPI: Renode's holds a task back until the machine synchronises, so two samples of a fast stream arrived at one time. Here a
 // task runs at the event's own time. Channels 0..19 with FORK and the groups; not the preprogrammed channels 20..31 (radio, RTC0).
@@ -12,9 +13,11 @@
 // Strict: ENABLE and START first, PSEL.A and PSEL.B connected to pins that are inputs with their input buffer on.
 // Not modelled in QDEC: the debounce filter (DBFEN), the LED output, SAMPLERDY while nothing moves.
 using System;
+using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Peripherals.Timers;
@@ -135,6 +138,49 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         private uint shorts;
+    }
+
+    // The RTC. Bringing Renode's clock up to date at every read of COUNTER cost an Arduino delay(), which reads it in a loop, 15 s of real time for a second.
+    // The value is kept for an eighth of a 32768 Hz tick's instructions, as long as no slice ended and nothing was written.
+    public class SimoraNrfRtc : NRF52840_RTC, IDoubleWordPeripheral
+    {
+        public SimoraNrfRtc(IMachine machine, int numberOfEvents) : base(machine, numberOfEvents) { this.machine = machine; }
+
+        public new void Reset()
+        {
+            fresh = false;
+            base.Reset();
+        }
+
+        public new uint ReadDoubleWord(long offset)
+        {
+            if(offset != 0x504) { return base.ReadDoubleWord(offset); }
+            cpu = cpu ?? machine.SystemBus.GetCPUs().OfType<TranslationCPU>().FirstOrDefault();
+            if(cpu == null) { return base.ReadDoubleWord(offset); }
+            var ins = cpu.ExecutedInstructions;
+            if(!fresh || ins - ran >= keep || machine.ElapsedVirtualTime.TimeElapsed != at)     // ins below ran wraps to a large number
+            {
+                seen = base.ReadDoubleWord(offset);
+                at = machine.ElapsedVirtualTime.TimeElapsed;
+                ran = cpu.ExecutedInstructions;
+                keep = cpu.PerformanceInMips * 1000000UL / 32768 / 8;
+                fresh = true;
+            }
+            return seen;
+        }
+
+        public new void WriteDoubleWord(long offset, uint value)
+        {
+            fresh = false;
+            base.WriteDoubleWord(offset, value);
+        }
+
+        private readonly IMachine machine;
+        private TranslationCPU cpu;
+        private TimeInterval at;
+        private ulong ran, keep;
+        private uint seen;
+        private bool fresh;
     }
 
     public class SimoraNrfQdec : IDoubleWordPeripheral, IKnownSize, INRFEventProvider

@@ -1066,6 +1066,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   Renode takes the lowest address and keeps SP and PC from that guess; setting VectorTableOffset alone does not change them.
 - Zephyr's nRF clock driver starts the LFCLK from the RC first, then writes LFCLKSRC and starts it again while it runs. LFCLKSTAT.SRC is the source that runs, LFCLKSRCCOPY the one asked for.
 - The Arduino core for the nRF52840 DK numbers its pins its own way: D11 is P0.23 (variants/nRF52DK/variant.cpp). Its `delay` and `millis` poll the RTC: slow in Renode.
+  Most of a read of COUNTER was bringing Renode's clock up to date. `SimoraNrfRtc` (NrfCount.cs) keeps the value for an eighth of a tick: 1.2 s took 19.0 s, now 10.7 s, with the same
+  numbers printed. The rest is the way from the translated code to C#, about 2 us for each read; looking at the clock on every 64th read only saved 1.5 s more and moved the counts.
 
 ## Buses through ST's HAL (2026-12-27, 31/02a)
 - Verino's drivers never asked these things of the models, so nobody saw them missing: I2C, timer and UART transmit requests of the DMA, ADC sequences and continuous

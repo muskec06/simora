@@ -178,6 +178,28 @@ def test_flash(app, kind, what):
     assert {f["kind"] for f in res["findings"]} == {kind}
 
 
+def dies_after_two_cuts(r, n):   # a counter of starts that runs over: well for a second, then nothing
+    if n == 0:
+        r.boots = getattr(r, "boots", 0) + 1
+    return good(r, n) if r.boots < 5 or n < 2 else []
+
+
+@pytest.mark.parametrize("app, late", [(good, "ok"), (dies_after_two_cuts, "hang")])
+def test_the_later_cuts_are_watched_until_the_normal_work_is_back(app, late):
+    run = FakeRun(app)
+    check = Stress(run, 4.0, settle=8)
+    check.learn()
+    took = []
+    for n in range(3):
+        at = run.vt
+        if n == 1 and app is dies_after_two_cuts:
+            run.boots = 4
+        check.cut(n)
+        took.append(run.vt - at)
+    assert [t["result"] for t in check.trials][:2] == ["ok", late]
+    assert took[0] >= 12 and (max(took[1:]) <= 7 if late == "ok" else took[1] >= 12), took
+
+
 def slow(r, n):
     return good(r, n) if n % 5 == 0 else []
 
