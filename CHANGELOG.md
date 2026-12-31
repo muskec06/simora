@@ -3,6 +3,19 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.7.0 — 2026-12-31
+
+Closer to the chip and to own projects (phase 39).
+
+- A `within` holds to the millisecond: it could be up to 200 ms longer than it read. After a step that found a change of a pin the time runs from that change. A scenario that only passed by the
+  old slack fails now.
+- STM32 and Nuvoton boards compute at the speed of the clock that the firmware sets; `board.mips` works on every Renode board again.
+- A missing SPI part is named with its bus and chip select, in a failed run, in `simora init` and in the page. On the ESP32-C5 and C6 only on a bus without any part.
+- Own projects: a software I2C bus ("By hand") in the page, with the two likely pins proposed.
+- `simora init` finds the buses of an app that starts the chip again and again because its sensor is missing.
+- The ESP32's SPI reads 0xFF where no part answers, as the other chips do; it read 0. QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
 ## 0.6.0 — 2026-12-31
 
 Fewer gaps (phase 38).
