@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-39/02](steps/phase-39/02-software-i2c-page.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-31-phase-38-phase-end.md
+**Next step:** [phase-39/05](steps/phase-39/05-exact-windows.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-31-phase-39-interim.md
 
 ## Phases
 
@@ -109,14 +109,11 @@ States: pending · partial · done · skipped · deferred
 - What exists: `spi_nobody()` of the three engines (simora/engines/SpiNobody.cs, QEMU patch 0037, `_spi_unowned()` in espemu.py) -> {bus: (bytes, {pin: (bytes, falls)})}; `spi_notes()` and `missing_select()` in
   simora/runexpect.py; `missing(asked, elf, sent)` in simora/init.py; the same note in the page.
 - Checked: `spi-*` cases on 5 Renode and 5 ESP32 boards: bus and chip select named without the part, not with it; own-idf, whose SPI unit drives the select, too. A slept live session still tells it.
-- Next step will use: `Scan` in simora/pinscan.py, `listen()` in simora/init.py (39/04).
-- Run: `python3 checks/init_missing.py spi-f411 spi-c3 spi-c6`
 - Open: on the C5 and C6 a bus with parts is not heard, and a select driven by the unit is not named.
 
 ### phase-39/02 — done (1019f0f)
 - What exists: `hand_i2c(pins, buses)` in simora/pinscan.py (also used by `simora init`), `HAND_I2C` in simora/appparts.py, `ownBus()` in simora/web/page/js/bench.js, `by_hand()` in checks/own_page.py.
 - An I2C part of an own project has a bus list: the chip's units, "By hand" on the two proposed pins in both orders, "By hand" on pins of choice. Not on the C5 and C6.
 - Checked: spikes/i2c-hand in the page on BlackPill (Renode) and ESP32-C3 (QEMU): the sensor's 500 mg are read; with SDA and SCL exchanged nobody answers.
-- Next step will use: `Scan.found`, `missing()` in simora/init.py and the hint in simora/runexpect.py (39/03).
 - Run: `python3 checks/own_page.py --chrome /opt/pw-browsers/chromium blackpill_f411ce`
 - Open: the "Holds bus" fault is not offered on such a bus.
