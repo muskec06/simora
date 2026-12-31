@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-40/01](steps/phase-40/01-cheap-restarts.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-40/02](steps/phase-40/02-uart-times.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-31-phase-39-phase-end.md
 
 ## Phases
@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [40/01-cheap-restarts](steps/phase-40/01-cheap-restarts.md) | pending | |
+| [40/01-cheap-restarts](steps/phase-40/01-cheap-restarts.md) | done | cd6d8b8 |
 | [40/02-uart-times](steps/phase-40/02-uart-times.md) | pending | |
 | [40/03-firmware-sets-the-clock](steps/phase-40/03-firmware-sets-the-clock.md) | pending | |
 | [40/04-c5-c6-buses](steps/phase-40/04-c5-c6-buses.md) | pending | |
@@ -97,6 +97,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-40/01 — done (cd6d8b8)
+- What exists: `HOPELESS` in simora/runner.py (a step ends after 200 restarts within it), `vectors_in_flash()` in simora/engines/renode.py (the reset macro without the ELF), `Count()` in
+  simora/engines/Dwt.cs, spikes/cycle-counter, scenarios in spikes/restart.
+- Measured: a start 50 to 40 ms (BlackPill), 113 to 97 (nRF52840); the aim of a third was not reached, the rest is the firmware's waiting. A read of CYCCNT 13 to 1.8 us.
+- Checked: 415 pairs on Actions, and the jobs scan, missing, init own, stress.
+- Next step will use: `_read_uart()` in simora/runner.py, `_copy_uart()` in simora/engines/espemu.py, `CreateFileBackend` in simora/engines/renode.py (40/02).
+- Run: `python3 -m simora run spikes/restart/sim/scenario-blackpill_f411ce-fail.yaml`
+
 ### phase-39/06 — done (3a5831a)
 - What exists: full Actions run 53000933341 (1161 pairs, 33 of 33 jobs), version 0.7.0, phase report, the steps of phase 40.
 - Next step will use: `self._reset` in simora/engines/renode.py (the reset macro), spikes/restart (40/01).
@@ -107,10 +115,3 @@ States: pending · partial · done · skipped · deferred
 - Measured: 757 reports, about 2800 steps with a window: 15 found behind it, 14 of them lines whose time is only the slice's end, one a false alarm. No scenario needed a new window.
 - Checked: of the six twins that miss by 20 ms the old code let four pass, the new one none.
 - Open: a line of the console has no time of its own, so a window behind it begins up to 100 ms late (40/02).
-
-### phase-39/04 — done (dd5a435)
-- What exists: `Scan._between_starts()`, `Scan.add()` and `restarts(run)` in simora/pinscan.py, `registers_of()` in simora/engines/espemu.py, spikes/restart (six boards, restart at once or after 300 ms),
-  `again()` in checks/pin_scan.py, the job "scan" on Actions.
-- Checked: 26 firmwares here, `simora init` on spikes/restart (C6, BlackPill): bus, pins and the line for the missing part are right.
-- Run: `python3 checks/pin_scan.py esp32c6_now blackpill_f411ce_now`
-- Open: each restart costs Renode 50 ms of computer time (the ELF is loaded again), so a scenario of 15 s with an app that restarts at once is slow.

@@ -9,7 +9,14 @@
 | [39/05-exact-windows](../steps/phase-39/05-exact-windows.md) | done | 3a5831a |
 | [39/06-gate](../steps/phase-39/06-gate.md) | done | 3a5831a |
 
-## Handoff notes (39/04 to 39/06: docs/STATUS.md until they move here)
+## Handoff notes (39/05 and 39/06: docs/STATUS.md until they move here)
+
+### phase-39/04 — done (dd5a435)
+- What exists: `Scan._between_starts()`, `Scan.add()` and `restarts(run)` in simora/pinscan.py, `registers_of()` in simora/engines/espemu.py, spikes/restart (six boards, restart at once or after 300 ms),
+  `again()` in checks/pin_scan.py, the job "scan" on Actions.
+- Checked: 26 firmwares here, `simora init` on spikes/restart (C6, BlackPill): bus, pins and the line for the missing part are right.
+- Run: `python3 checks/pin_scan.py esp32c6_now blackpill_f411ce_now`
+- Open: each restart costs Renode 50 ms of computer time (the ELF is loaded again), so a scenario of 15 s with an app that restarts at once is slow.
 
 ### phase-39/03 (03a, 03b) — done (4b82b5f, d3c457b)
 - What exists: `spi_nobody()` of the three engines (simora/engines/SpiNobody.cs, QEMU patch 0037, `_spi_unowned()` in espemu.py) -> {bus: (bytes, {pin: (bytes, falls)})}; `spi_notes()` and `missing_select()` in
