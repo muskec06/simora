@@ -15,7 +15,7 @@ and chip select of a missing SPI part on every engine, and the pins of an app th
 ## Measurements
 | Metric | Value | Previous |
 | --- | --- | --- |
-| Unit tests (Simora) | 1315 | 1304 (phase 37 interim) |
+| Unit tests (Simora) | 1315 | 1308 (phase 38) |
 | Scenarios and twins that behave as they must (Actions, 39/01) | 1148 of 1155 pairs; the 7 mended and run again here, 19 pairs ok | 1150, none failed |
 | Firmwares whose pins are told right | 26 of 26 (here) | 14 boards by hand, one of them (F767) failing |
 | Time to find the bus of an app that restarts at once, C6 | 1.2 s, found | 8.6 s, not found |
