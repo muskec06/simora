@@ -1,0 +1,10 @@
+# From the line UP to the line DOWN the firmware takes 120 ms, which is within the window: it begins at the line before it, not at the end of a slice.
+board:
+  name: deadline-esp32c3
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: UP, within: 3s}
+  - expect: {uart: DOWN, within: 124ms}

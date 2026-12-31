@@ -87,6 +87,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.source_root = None   # the folder that the firmware's line numbers are relative to, when it is not beside the firmware
         self.coverage = None   # simora/coverage.py, when the scenario or --coverage asks (runstart.py)
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
+        self._timed, self._late_times = set(), 0   # the lines whose time is their own, not that of the end of a slice; lines whose time has yet to come
         self.uart_path = out / "uart.log"
         self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
         self._pins_from = 0
@@ -129,7 +130,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             f.seek(self._uart_off)
             if rest := f.read().decode(errors="replace").strip():
                 self.uart.append((round(self.vt, 3), rest))
-        self._uart_carry = b""
+        self._uart_carry, self._late_times = b"", 0
         self.power.engine_ends(self.engine)
         if self.coverage:
             self.coverage.engine_ends(self.engine)
@@ -196,9 +197,21 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         if nl < 0:
             return
         self._uart_off += nl + 1
-        data, self._uart_carry = getattr(self, "_uart_carry", b"") + data, b""
-        for line in data[: nl + 1].decode(errors="replace").splitlines():
-            self.uart.append((round(self.vt, 3), line.rstrip("\r")))
+        times = self.engine.line_times() if hasattr(getattr(self, "engine", None), "line_times") else []
+        times, self._late_times = times[self._late_times:], max(0, self._late_times - len(times))   # those of lines read before their time was there
+        data, self._uart_carry = getattr(self, "_uart_carry", b"") + data[: nl + 1], b""
+        for i, piece in enumerate(data.split(b"\n")[:-1]):   # a newline has a time; other line ends within the piece share it
+            at = round(self.t0 + times[i], 9) if i < len(times) else None
+            self._late_times += at is None and hasattr(getattr(self, "engine", None), "line_times")
+            for line in (piece + b"\n").decode(errors="replace").splitlines():
+                if at is not None:
+                    self._timed.add(len(self.uart))
+                self.uart.append((round(self.vt, 3) if at is None else at, line.rstrip("\r")))
+
+    def _fine(self, span: float):
+        """esp-emulator tells the time of a line by stopping often: every ms, or in steps of a 10,000th of a long wait."""
+        if hasattr(self.engine, "fine_s"):
+            self.engine.fine_s = max(0.001, span / 10000)
 
     def stacks(self) -> list | None:
         """How deep each stack went since power-up (simora/stacks.py)."""
@@ -323,7 +336,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         for n, st in enumerate(self.sc.get("steps", []), 1):
             r = {"n": n}
             after, self._uart_at = getattr(self, "_uart_at", None), None   # the line behind the one that the step before found
-            met, self._met = getattr(self, "_met", None), None   # the exact time of a pin's change that the step before found
+            met, self._met = getattr(self, "_met", None), None   # the exact time of the line or the pin's change that the step before found
             if failed:
                 r.update(step=_describe(st), result="skipped")
                 results.append(r)
@@ -332,6 +345,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             if "at" in st:
                 target = seconds(st["at"])
                 if target > self.vt + 1e-6:
+                    self._fine(target - self.vt)
                     self.advance(target - self.vt)
             if "analog" in st:
                 for pin, volts in st["analog"].items():
@@ -429,11 +443,12 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "expect" in st:
                 e = st["expect"]
-                # A change of a pin has its own time: the window of the next step begins there. Of other things only the slice is known, and it begins at its end.
+                # A change of a pin and a line of the console have their own time: the window of the next step begins there. Of other things only the slice is known, and it begins at its end.
                 exact = met is not None and set(st) == {"expect"}
                 start = self._start = met if exact else self.vt
                 within = seconds(e.get("within", self.timeout - start))
                 end = min(start + within, self.timeout)
+                self._fine(within)
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
                         "espnow": getattr(self.services.get("espnow"), "packets", []),
@@ -455,7 +470,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 absent = e.get("absent", False)   # uart and pwm (schema): no such line or signal for the whole 'within'
                 while True:
                     ok, detail = self._expect(e, mark, tm)
-                    if absent and ok:
+                    at = detail.pop("t", None) if ok else None
+                    if absent and ok and (at is None or at <= end + 1e-9):
                         r.update(step=_describe(st), result="fail", at_s=detail["at_s"], seen=[detail["line"]],
                                  hint=("the signal" if "pwm" in e else "the line") + " came although the step expects it not to")
                         failed = True
@@ -465,7 +481,6 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                                  at_s=round(self.vt, 3))
                         failed = failed or r["result"] == "fail"
                         break
-                    at = detail.pop("t", None) if ok else None
                     if at is not None and at > end + 1e-9:
                         r.update(step=_describe(st), result="fail", at_s=detail["at_s"], seen=[detail["line"]],
                                  hint=f"it came {1000 * (at - end):.3g} ms after the window, which began at {start:.4f} s")

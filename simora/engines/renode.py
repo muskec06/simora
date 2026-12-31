@@ -28,6 +28,7 @@ from ..check import service_uart
 from ..elfsym import symbols
 from ..numicro import on_i2c
 from ..runutil import free_port
+from .lines import LineTimes
 
 ANSI = re.compile(rb"\x1b\[[0-9;]*m|\xff[\xfb-\xfe].|\xff\xfa.*?\xff\xf0", re.S)
 PROMPT = re.compile(r"\((?:monitor|[\w.-]+)\) $")
@@ -56,6 +57,7 @@ IMXRT_PIT = HERE / "ImxrtPit.cs"
 IMXRT_FLEXSPI = HERE / "ImxrtFlexSpi.cs"
 IMXRT_FLEXCAN = HERE / "ImxrtFlexCan.cs"
 GPIO_WATCH = HERE / "GpioWatch.cs"
+LINE_TIMES = HERE / "LineTimes.cs"
 STM32F4_SYSCFG = HERE / "stm32f4-syscfg.repl"
 STM32G0_EXTI = HERE / "Stm32G0Exti.cs"
 STM32G0_RCC = HERE / "Stm32G0Rcc.cs"
@@ -743,6 +745,10 @@ class Renode:
         if chip and not board.get("lenient"):
             self._strict_stm32(chip, platform.read_text(), [board["uart"], *(f"usart{n}" for n in serials or {})])
         self.cmd(f"sysbus.{self._pinned.get(board['uart'], board['uart'])} CreateFileBackend @{uart_path} true")
+        self._include(LINE_TIMES)
+        self.cmd('machine LoadPlatformDescriptionFromString "lineTimes: Miscellaneous.SimoraLineTimes @ sysbus 0xDFF10000"')
+        self._lines = LineTimes(out / "lines.txt")
+        self._time_lines()
         if can:   # the board's CAN controller to services/can.py (CanBridge.cs)
             self._include(CAN_BRIDGE)
             self.cmd('machine LoadPlatformDescriptionFromString "tzcan: CAN.SimoraCanBridge @ sysbus <0x5F000000, +0x10>"')
@@ -784,6 +790,12 @@ class Renode:
                      f'{{ uart: {uart}; name: \\"{uart}\\" }}"')
             self.cmd(f'sysbus.{uart}Pins Needs ' + " ".join(f'"{s}:{needs[s]}"' if needs.get(s) else '""' for s in ("TX", "RX")))
             self._pinned[uart] = f"{uart}Pins"
+
+    def _time_lines(self):
+        self.cmd(f'sysbus.lineTimes Attach sysbus.{self._pinned.get(self.uart_name, self.uart_name)} "{self._lines.path}"')
+
+    def line_times(self) -> list:
+        return self._lines.take()
 
     def _serial_terminal(self, uart: str, link):
         """A server socket terminal on the UART, and the service's link connected to it."""
@@ -1428,6 +1440,7 @@ class Renode:
         if getattr(self, "_functions", None):   # what ran is in the snapshot
             self._watch_functions(self._functions.addresses - self.code_run())
         self.cmd(f"sysbus.{self._pinned.get(self.uart_name, self.uart_name)} CreateFileBackend @{uart_path} true")
+        self._time_lines()
         if getattr(self, "_can_attach", None):   # CanBridge.cs keeps its socket out of the snapshot
             self.cmd(self._can_attach)
         for uart, link in getattr(self, "_serials", []):   # terminals are not in the snapshot: new ones

@@ -36,6 +36,7 @@ CS_STANDS_AGAIN = 30_000   # the same where it may be a GPIO, which falls up to 
 CS_SLOTS = 3            # ESP-IDF (spi_bus_lock.c) gives devices with a chip select of the controller the slots 0, 1, .., those without 5, 4, ..
 CS_LET_GO = 50_000_000  # ns high: the driver may have let the pin go and taken it again
 NO_CS_LINE = 5          # cs_slot of a transfer for which the controller has no chip select enabled
+LINE_STEP = 1_000_000   # ns at least between two stops while a step of a scenario runs: a line of the console has the time of the stop behind it
 UART_STEP = 1_000_000   # ns between two stops while a UART service is on the board
 NET_STEP = 5_000_000      # ns between two looks at the host's clock, with a network
 WIFI = {"ssid": "simora", "password": "simora-pass"}   # the access point; board: {wifi: {ssid, password}}
@@ -272,6 +273,8 @@ class EspEmu:
     lines_late = True         # a write on the bus does not wait for its answer: a line that it changes comes late by the round trip
     schedules_inputs = True   # drive(..., at=t) lands at exactly t in virtual time
 
+    fine_s, _line_times = 0.0, ()   # fine_s: runner.py, _fine()
+
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, udp=None, ble=None, kept=None):
         from .qemu import flash_image
@@ -428,6 +431,8 @@ class EspEmu:
         self._serve_can()
         while target > self._granted:
             to = min(target, self._granted + UART_STEP) if self._uart or self._can else target
+            if self.fine_s:
+                to = min(to, self._granted + max(LINE_STEP, round(self.fine_s * 1e9)))
             if self._paced:   # the network and the BLE model answer in the host's time: the chip does not run ahead of it
                 to = min(to, self._granted + NET_STEP)
                 ahead = self._wall + self._granted / 1e9 - time.monotonic()
@@ -446,6 +451,8 @@ class EspEmu:
             if self._uart:
                 self._serve_uart()
             self._serve_can()
+            if self.fine_s:
+                self._copy_uart()
         self._end_reads()
         self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target / 1e9)
         self.now = target / 1e9
@@ -758,6 +765,12 @@ class EspEmu:
         if data:
             with open(self.uart_path, "ab") as f:
                 f.write(data)
+            self._line_times += (self.clock,) * data.count(b"\n")
+
+    def line_times(self) -> list:
+        """The end of the shortest slice in which each line came; the emulator says nothing of the console's time."""
+        out, self._line_times = self._line_times, ()
+        return list(out)
 
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
         raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")

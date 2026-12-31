@@ -144,7 +144,7 @@ class LiveChanges:
         r = self.run
         vt = round(r.vt, 3)
         for t, line in r.uart[self._uart_n:]:
-            self.emit({"t": "uart", "vt": t, "line": line})
+            self.emit({"t": "uart", "vt": round(t, 3), "line": line})
         self._uart_n = len(r.uart)
         broker = r.services.get("mqtt")
         if broker:   # every message a client published (the user's own are sent when they are applied)

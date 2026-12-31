@@ -161,7 +161,7 @@ class Expectations:
             for i, (at, line) in enumerate(self.uart[mark:], mark + 1):
                 if rx.search(line):
                     self._uart_at = i
-                    return True, {"at_s": at, "line": line}
+                    return True, {"at_s": round(at, 3), "line": line, **({"t": at} if i - 1 in getattr(self, "_timed", ()) else {})}
             return False, None
         if "i2c" in e:
             spec = e["i2c"]

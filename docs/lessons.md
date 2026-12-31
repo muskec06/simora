@@ -1244,5 +1244,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - `int(a or b if c else d)` is `(a or b) if c else d`: the scenario's `mips` did nothing on any chip but Nuvoton's since phase 33.
 - A run goes in slices of 100 ms (`QUANTUM`): a step's `within` counts from the end of the slice that met the step before, and is looked at after a slice. 323 ms passed a `within: 206ms`.
   `power_time` measures how long something ran to a per mille.
+- A line of the console has its own time (40/02), that of its newline: LineTimes.cs on Renode, patch 0038 on QEMU, one number per newline in `lines.txt`, simora/engines/lines.py; the engines'
+  UARTs take no time, so it is when the firmware wrote it. Cost with 1000 lines a second: 5 % on Renode, nothing on QEMU.
+- esp-emulator gives the bytes of UART0 a time only with `--console usb-jtag` and a claim on UART0; then what the ROM and the bootloader print is lost, `rst:0x` too. So it is stopped every ms
+  while a step runs (or a 10,000th of the step's window, `Run._fine()`): 0.1 s more for a virtual second, and a line is up to 1 ms late.
 - A boot is as slow as the clock it runs on now (the L476 needs 0.8 ms to its PLL at 4 MHz). With `systick_hz` in the scenario SysTick already runs at the full clock then, so `millis()` gains some ms
   before the app starts. A scenario that wants the first second to the millisecond breaks; without `systick_hz` and `timer_hz` the units follow the firmware too.

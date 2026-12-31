@@ -1,0 +1,34 @@
+Simora: the virtual time at which each line of the console ended goes to a chardev of its own (GPL-2.0-or-later).
+
+--- a/hw/char/esp32_uart.c
++++ b/hw/char/esp32_uart.c
+@@ -210,6 +210,19 @@
+ }
+ 
+ 
++/* Simora: when each line of the console ended. The bytes go to the chardev simora-console; for each newline among them its virtual time in ns
++ * goes to the chardev simora-lines, one number per line (simora/engines/lines.py). */
++static void simora_line_end(ESP32UARTState *s)
++{
++    Chardev *chr = qemu_chr_fe_get_driver(&s->chr);
++    Chardev *lines = chr && chr->label && !strcmp(chr->label, "simora-console") ? qemu_chr_find("simora-lines") : NULL;
++    if (lines) {
++        char buf[32];
++        int n = snprintf(buf, sizeof(buf), "%" PRId64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++        qemu_chr_write_all(lines, (const uint8_t *)buf, n);
++    }
++}
++
+ static gboolean uart_transmit(void *do_not_use, GIOCondition cond, void *opaque)
+ {
+     ESP32UARTState *s = ESP32_UART(opaque);
+@@ -227,6 +240,9 @@
+         int r = qemu_chr_fe_write(&s->chr, &b, 1);
+         if (r == 1) {
+             fifo8_pop(&s->tx_fifo);
++            if (b == '\n') {
++                simora_line_end(s);
++            }
+         } else {
+             s->tx_watch_handle = qemu_chr_fe_add_watch(&s->chr, G_IO_OUT | G_IO_HUP,
+                                                        uart_transmit, s);

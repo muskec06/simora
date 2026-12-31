@@ -29,6 +29,7 @@ from pathlib import Path
 
 from ..bridge import wire_edges
 from ..services import GUEST_IP
+from .lines import LineTimes
 from .renode import EngineError, by_bus, find, hand_wired, spi_lines
 
 FWD = Path(__file__).resolve().parents[1] / "fwd.py"
@@ -190,8 +191,10 @@ class Qemu:
         typed = Path(self._mon_dir) / "console"          # what a person types: QEMU reads it as UART0's input
         os.mkfifo(typed)
         self._typed = os.open(typed, os.O_RDWR | os.O_NONBLOCK)   # open for both, so that it never ends
+        self._lines = LineTimes(out / "lines.txt")
         args = [exe, "-nographic", "-machine", board.get("machine", "esp32"), "-S",
                 "-drive", f"file={image},if=mtd,format=raw", "-chardev", f"file,id=simora-console,path={str(uart_path).replace(',', ',,')},input-path={typed}", "-serial", "chardev:simora-console",
+                "-chardev", f"file,id=simora-lines,path={str(out / 'lines.txt').replace(',', ',,')}",
                 "-monitor", "none",
                 "-chardev", f"socket,id=simora-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
         # UART n is QEMU's (n+1)th -serial; UART0 stays the console. UART1: the BLE controller (services/ble.py)
@@ -601,6 +604,9 @@ class Qemu:
         with self._elock:
             out, self._dac = self._dac, []
         return out
+
+    def line_times(self) -> list:
+        return self._lines.take()
 
     def read_gpio(self) -> list:
         with self._elock:

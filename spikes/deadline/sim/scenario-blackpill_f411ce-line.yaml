@@ -1,0 +1,11 @@
+# From the line UP to the line DOWN the firmware takes 120 ms, which is within the window: it begins at the line before it, not at the end of a slice.
+board:
+  name: deadline-blackpill_f411ce
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: UP, within: 3s}
+  - expect: {uart: DOWN, within: 124ms}

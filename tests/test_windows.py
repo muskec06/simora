@@ -66,3 +66,34 @@ def test_a_step_ends_when_the_chip_only_starts_again():
     assert result == "fail" and 2.0 <= at <= 2.2   # 200 restarts, not the 2.9 s
     assert run([step], lines=starts[:150])[0][0] == ("fail", 2.9)   # the twin: a chip that comes through is waited for
     assert run([{"expect": {"uart": "sensor found", "absent": True, "within": "2.9s"}}], lines=starts)[0][0] == ("pass", 2.9)
+
+
+def reader(tmp_path, times):
+    """A run that only reads its console; the engine tells `times` in turn, a list for each look."""
+    r = runner.Run.__new__(runner.Run)
+    r.uart, r._uart_off, r._timed, r._late_times, r.t0, r.vt, r.uart_path = [], 0, set(), 0, 10.0, 11.0, tmp_path / "uart.log"
+
+    class Engine:
+        def line_times(self):
+            return times.pop(0)
+    r.engine = Engine()
+    return r
+
+
+def test_each_line_has_the_time_of_its_newline(tmp_path):
+    r = reader(tmp_path, [[0.25, 0.5], [0.75]])
+    r.uart_path.write_bytes(b"a\r\nb\rc\nhal")
+    r._read_uart()
+    assert r.uart == [(10.25, "a"), (10.5, "b"), (10.5, "c")] and r._timed == {0, 1, 2}   # the engine's time counts from t0; a lone \r ends a line too
+    r.uart_path.write_bytes(b"a\r\nb\rc\nhalf\n")
+    r._read_uart()
+    assert r.uart[3:] == [(10.75, "half")]
+
+
+def test_a_time_that_comes_later_is_not_given_to_the_next_line(tmp_path):
+    r = reader(tmp_path, [[], [0.1, 0.9]])
+    r.uart_path.write_bytes(b"a\n")
+    r._read_uart()
+    r.uart_path.write_bytes(b"a\nb\n")
+    r._read_uart()
+    assert r.uart == [(11.0, "a"), (10.9, "b")] and r._timed == {1}
