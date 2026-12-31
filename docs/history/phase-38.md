@@ -30,3 +30,11 @@
 - Raw codes of the S3 changed (12 dB: 1.65 V was 2179, is 2220; the top is 2912 mV); Verino's analog scenario follows (verino c07f0db).
 - Next step will use: nothing of this; 38/04 measures first (Renode's nRF52840 timer, simora's power-cut test).
 - Run: `bash scripts/scenarios.sh adc-cal`
+
+### phase-38/04 — done (185c935)
+- What exists: `SimoraNrfRtc` (simora/engines/NrfCount.cs, in place of Renode's RTC), `Stress.after_cut(what, brief)` and `Stress.works()` in simora/stress.py.
+- Measured here: 1.2 s of a polling Arduino sketch on the nRF52840 took 19.0 s, now 10.7 s, with the same numbers printed. The workbench's power-cut test of a polling Blue Pill sketch
+  took 118 s, now 83 s (58 virtual seconds, now 42). What is left is the instructions themselves and about 2 us for each register read.
+- Checked: 14 pairs and 26 stress runs against broken apps here; on Actions 152 scenario and 75 example pairs, 7 own projects in the page, the nRF52840's features: all ok. In the page's
+  own session, side by side: 112.6 s, now 85.7 s (on Actions 139 s after 121 s, on a machine slower for the other boards too). 38/05 writes the phase report; it covers the interim one now due.
+- Run: `python3 checks/stress_kinds.py --flash`

@@ -54,7 +54,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [39/01-speed-follows-clock](steps/phase-39/01-speed-follows-clock.md) | done | f51009e |
-| [39/02-software-i2c-page](steps/phase-39/02-software-i2c-page.md) | pending | |
+| [39/02-software-i2c-page](steps/phase-39/02-software-i2c-page.md) | done | 1019f0f |
 | [39/03-missing-spi-part](steps/phase-39/03-missing-spi-part.md) | pending | |
 | [39/04-pin-scan](steps/phase-39/04-pin-scan.md) | pending | |
 | [39/05-exact-windows](steps/phase-39/05-exact-windows.md) | pending | |
@@ -97,6 +97,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-39/02 — done (1019f0f)
+- What exists: `hand_i2c(pins, buses)` in simora/pinscan.py (also used by `simora init`), `HAND_I2C` in simora/appparts.py, `ownBus()` in simora/web/page/js/bench.js, `by_hand()` in checks/own_page.py.
+- An I2C part of an own project has a bus list: the chip's units, "By hand" on the two proposed pins in both orders, "By hand" on pins of choice. Not on the C5 and C6.
+- Checked: spikes/i2c-hand in the page on BlackPill (Renode) and ESP32-C3 (QEMU): the sensor's 500 mg are read; with SDA and SCL exchanged nobody answers.
+- Next step will use: `Scan.found`, `missing()` in simora/init.py and the hint in simora/runexpect.py (39/03).
+- Run: `python3 checks/own_page.py --chrome /opt/pw-browsers/chromium blackpill_f411ce`
+- Open: the "Holds bus" fault is not offered on such a bus.
+
 ### phase-39/01 — done (f51009e)
 - What exists: `Follow` and `Clock` in simora/engines/PowerTime.cs, `Speed()` in ClockTree.cs and Numicro.cs, `DMIPS_PER_MHZ` in simora/stm32gen.py and numicro.py, spikes/cpu-clock (five boards).
 - Measured: 200 ms of work at the full clock and 200 ms at half of it, to the millisecond. `board.mips` had no effect on STM32 and nRF52840 since phase 33, it has now.
@@ -109,11 +117,3 @@ States: pending · partial · done · skipped · deferred
 - What exists: full Actions run 52923968949 (1150 pairs, 32 of 32 jobs), version 0.6.0, phase report, the steps of phase 39.
 - Next step will use: `cpu_mips()` and `clock_tree()` in simora/stm32gen.py, `MIPS` in simora/numicro.py, `PerformanceInMips` in simora/engines/renode.py.
 - Run: `bash scripts/scenarios.sh adc-cal`
-
-### phase-38/04 — done (185c935)
-- What exists: `SimoraNrfRtc` (simora/engines/NrfCount.cs, in place of Renode's RTC), `Stress.after_cut(what, brief)` and `Stress.works()` in simora/stress.py.
-- Measured here: 1.2 s of a polling Arduino sketch on the nRF52840 took 19.0 s, now 10.7 s, with the same numbers printed. The workbench's power-cut test of a polling Blue Pill sketch
-  took 118 s, now 83 s (58 virtual seconds, now 42). What is left is the instructions themselves and about 2 us for each register read.
-- Checked: 14 pairs and 26 stress runs against broken apps here; on Actions 152 scenario and 75 example pairs, 7 own projects in the page, the nRF52840's features: all ok. In the page's
-  own session, side by side: 112.6 s, now 85.7 s (on Actions 139 s after 121 s, on a machine slower for the other boards too). 38/05 writes the phase report; it covers the interim one now due.
-- Run: `python3 checks/stress_kinds.py --flash`
