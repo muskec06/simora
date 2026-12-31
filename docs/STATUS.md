@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-38/04](steps/phase-38/04-slow-spots.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-38/05](steps/phase-38/05-gate.md)
+**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-37-phase-end.md
 
 ## Phases
@@ -55,7 +55,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [38/01-shorter-builds](steps/phase-38/01-shorter-builds.md) | done | 60c19de |
 | [38/02-one-name-per-driver](steps/phase-38/02-one-name-per-driver.md) | done | ee4d935 |
 | [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | done | 132edca |
-| [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | partial | |
+| [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | done | 185c935 |
 | [38/05-gate](steps/phase-38/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -95,11 +95,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-38/04 — partial (185c935)
+### phase-38/04 — done (185c935)
 - What exists: `SimoraNrfRtc` (simora/engines/NrfCount.cs, in place of Renode's RTC), `Stress.after_cut(what, brief)` and `Stress.works()` in simora/stress.py.
 - Measured here: 1.2 s of a polling Arduino sketch on the nRF52840 took 19.0 s, now 10.7 s, with the same numbers printed. The workbench's power-cut test of a polling Blue Pill sketch
   took 118 s, now 83 s (58 virtual seconds, now 42). What is left is the instructions themselves and about 2 us for each register read.
-- Checked: own-arduino 14 pairs ok here. Left: the Actions runs of this commit (stress kinds, own page, nRF52840 scenarios).
+- Checked: 14 pairs and 26 stress runs against broken apps here; on Actions 152 scenario and 75 example pairs, 7 own projects in the page, the nRF52840's features: all ok. In the page's
+  own session, side by side: 112.6 s, now 85.7 s (on Actions 139 s after 121 s, on a machine slower for the other boards too). 38/05 writes the phase report; it covers the interim one now due.
 - Run: `python3 checks/stress_kinds.py --flash`
 
 ### phase-38/03 — done (132edca)
