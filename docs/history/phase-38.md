@@ -1,6 +1,4 @@
-# Phase 38 — Shorter builds, fewer gaps
-
-## Handoff notes
+# Phase 38: Shorter builds, fewer gaps
 
 ### phase-38/01 — done (60c19de)
 - What exists: no code; the measurement in docs/steps/phase-38/01-shorter-builds.md, lessons "Where a full scenario run spends its time".

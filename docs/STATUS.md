@@ -99,9 +99,7 @@ States: pending · partial · done · skipped · deferred
 - What exists: `SimoraNrfRtc` (simora/engines/NrfCount.cs, in place of Renode's RTC), `Stress.after_cut(what, brief)` and `Stress.works()` in simora/stress.py.
 - Measured here: 1.2 s of a polling Arduino sketch on the nRF52840 took 19.0 s, now 10.7 s, with the same numbers printed. The workbench's power-cut test of a polling Blue Pill sketch
   took 118 s, now 83 s (58 virtual seconds, now 42). What is left is the instructions themselves and about 2 us for each register read.
-- Checked: own-arduino 14 pairs ok here.
-- Left: the Actions runs of this commit (stress kinds, own page, nRF52840 scenarios).
-- Next step will use: nothing of this; 38/05 is the gate.
+- Checked: own-arduino 14 pairs ok here. Left: the Actions runs of this commit (stress kinds, own page, nRF52840 scenarios).
 - Run: `python3 checks/stress_kinds.py --flash`
 
 ### phase-38/03 — done (132edca)
