@@ -228,18 +228,20 @@ class Expectations:
         if "pin" in e:
             want = e["pin"]
             name = want["name"]
-            if "level" in want and self.pin_level.get(name) == want["level"] and not e.get("new", False):
-                return True, {"at_s": round(self.vt, 3), "line": f"{name} = {want['level']}"}
             since = self._pin_since   # by time, not by list position: QEMU may stop a few ms after a
+            if "level" in want and not e.get("new", False):
+                was = next((level for pin, level, at, _ in reversed(self.pin_events[self._pins_from:]) if pin == name and at < since - 1e-9), None)
+                if was == want["level"]:
+                    return True, {"at_s": round(self._start, 3), "line": f"{name} = {was}", "t": self._start}
             for pin, level, at, prev in self.pin_events:   # slice end, and outputs from then belong later
                 if pin != name or at < since - 1e-9:
                     continue
                 if "level" in want and level == want["level"]:
-                    return True, {"at_s": round(at, 3), "line": f"{name} = {level}"}
+                    return True, {"at_s": round(at, 3), "line": f"{name} = {level}", "t": at}
                 edge = want.get("edge")
                 if edge and prev is not None and prev != level and (
                         edge == "any" or (edge == "rising") == (level == 1)):
-                    return True, {"at_s": round(at, 3), "line": f"{name} {'rising' if level else 'falling'}"}
+                    return True, {"at_s": round(at, 3), "line": f"{name} {'rising' if level else 'falling'}", "t": at}
             return False, None
         if "http" in e:
             want = e["http"]

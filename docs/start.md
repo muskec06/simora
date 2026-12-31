@@ -80,7 +80,8 @@ simora check sim/scenario.yaml     # is it written right
 simora run sim/scenario.yaml       # run it: ends with pass or fail, and why
 ```
 
-`within` is how long to wait: two of the firmware's reading periods after a `set`, since a sensor may still hand out what it measured before; the very first reading needs the same. `timeout` at the top ends
+`within` is how long to wait: two of the firmware's reading periods after a `set`, since a sensor may still hand out what it measured before; the very first reading needs the same. The time runs from the step before: from the change itself when that step found one of a pin, else from the end of the slice
+of 100 ms in which it was found. `timeout` at the top ends
 the whole run. A failed step says what came instead, and whether the firmware ever talked to the part. The rest is in `sim/.simora/scenario/`: `uart.log` is the console,
 `trace.log` every transfer with the parts, `report.json` is for programs.
 

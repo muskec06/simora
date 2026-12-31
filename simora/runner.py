@@ -6,6 +6,7 @@ checked against what the firmware printed or put on the bus by a given virtual t
 run in this process; a `set` step changes a model input between two slices.
 """
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -84,6 +85,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.uart, self._uart_off = [], 0   # (virtual seconds, line)
         self.uart_path = out / "uart.log"
         self.parts, self.models, self.services, self.spi_buses = {}, {}, {}, {}
+        self._pins_from = 0
         self.pin_events, self.pin_level = [], {}   # (pin, level, at_s, previous level or None)
         steps = self.sc.get("steps", [])
         self.watch = list(dict.fromkeys(st["expect"][k]["name" if k == "pin" else "pin"] for st in steps
@@ -140,7 +142,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.uart_path, self._uart_off, self.t0 = self.out / f"uart.{self._boots}.log", 0, self.vt
         for srv in [*self.parts.values(), *self.spi_buses.values()]:
             (srv.server if isinstance(srv, ChildPart) else srv).start_s = self.t0
-        self.pin_level = {}
+        self.pin_level, self._pins_from = {}, len(self.pin_events)   # what a pin was before the cut says nothing now
         self.flash.path = None   # the new engine's log starts again, perhaps as long as the old one
         self.start_engine(kept)
         for pin in self._outside:
@@ -317,6 +319,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         for n, st in enumerate(self.sc.get("steps", []), 1):
             r = {"n": n}
             after, self._uart_at = getattr(self, "_uart_at", None), None   # the line behind the one that the step before found
+            met, self._met = getattr(self, "_met", None), None   # the exact time of a pin's change that the step before found
             if failed:
                 r.update(step=_describe(st), result="skipped")
                 results.append(r)
@@ -422,8 +425,11 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "expect" in st:
                 e = st["expect"]
-                start = self.vt
-                within = seconds(e.get("within", self.timeout - self.vt))
+                # A change of a pin has its own time: the window of the next step begins there. Of other things only the slice is known, and it begins at its end.
+                exact = met is not None and set(st) == {"expect"}
+                start = self._start = met if exact else self.vt
+                within = seconds(e.get("within", self.timeout - start))
+                end = min(start + within, self.timeout)
                 pool = {"uart": self.uart, "http": getattr(self.services.get("http"), "requests", []),
                         "mqtt": getattr(self.services.get("mqtt"), "messages", []), "pin": self.pin_events,
                         "espnow": getattr(self.services.get("espnow"), "packets", []),
@@ -438,7 +444,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 if kind == "uart" and "uart" in e and e.get("new", True) and after is not None and "at" not in st:
                     mark = after   # lines that came in one burst are found by steps in a row
                 self._uart_mark = mark
-                self._pin_since = start if e.get("new", True) else 0.0
+                self._pin_since = 0.0 if not e.get("new", True) else start + 2e-9 if exact and "pin" in e else self.vt   # behind the change that was found
                 tmark = {k: len(s.trace) for k, s in self.parts.items()}
                 tm = tmark.get((e.get("i2c") or e.get("spi") or {}).get("device"), 0)
                 absent = e.get("absent", False)   # uart and pwm (schema): no such line or signal for the whole 'within'
@@ -449,21 +455,28 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                                  hint=("the signal" if "pwm" in e else "the line") + " came although the step expects it not to")
                         failed = True
                         break
-                    if absent and (self.vt - start >= within - 1e-9 or self.vt >= self.timeout - 1e-9):
+                    if absent and self.vt >= end - 1e-9:
                         r.update(step=_describe(st), result="pass" if self.vt - start >= within - 1e-9 else "fail",
                                  at_s=round(self.vt, 3))
                         failed = failed or r["result"] == "fail"
                         break
+                    at = detail.pop("t", None) if ok else None
+                    if at is not None and at > end + 1e-9:
+                        r.update(step=_describe(st), result="fail", at_s=detail["at_s"], seen=[detail["line"]],
+                                 hint=f"it came {1000 * (at - end):.3g} ms after the window, which began at {start:.4f} s")
+                        failed = True
+                        break
                     if ok:
+                        self._met = None if at is None else max(at, start)
                         r.update(step=_describe(st), result="pass", **detail)
                         break
-                    if self.vt - start >= within - 1e-9 or self.vt >= self.timeout - 1e-9:
+                    if self.vt >= end - 1e-9:
                         seen = ([l for _, l in self.uart[mark:]][-5:] if kind == "uart" else [])
                         r.update(step=_describe(st), result="fail", at_s=round(self.vt, 3),
                                  seen=seen, hint=self._hint(e))
                         failed = True
                         break
-                    self.advance(QUANTUM)
+                    self.advance(min(QUANTUM, max(math.ceil((end - self.vt) * 1e6), 1) / 1e6))   # whole microseconds, as Renode takes them
             results.append(r)
         return results
 

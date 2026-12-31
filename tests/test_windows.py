@@ -1,0 +1,59 @@
+# Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+"""The window of a step (`within`) without an engine: it begins at the change of a pin that the step before found, and ends to the microsecond."""
+from simora import runner
+
+EDGES = [(0, 0.0), (1, 0.2300), (0, 0.4360), (1, 0.6420)]   # half periods of 206 ms, all within slices of 100 ms
+
+
+def run(steps, edges=EDGES, lines=()):
+    r = runner.Run.__new__(runner.Run)
+    r.sc, r.timeout, r.vt, r.engine = {"steps": steps}, 3.0, 0.0, None
+    r.uart, r.parts, r.models, r.services, r.pin_events, r.pin_level, r._pins_from = [], {}, {}, {}, [], {}, 0
+    r._hint = lambda e: "not seen"
+
+    def advance(dt):
+        for level, at in edges:
+            if (r.vt < at or r.vt == at == 0) and at <= r.vt + dt:
+                r.pin_events.append(("P", level, at, r.pin_level.get("P")))
+                r.pin_level["P"] = level
+        r.uart += [(round(r.vt + dt, 3), text) for text, at in lines if r.vt < at <= r.vt + dt]
+        r.vt += dt
+    r.advance = advance
+    return [(x["result"], x.get("at_s")) for x in r.steps()], r
+
+
+def pin(within, **want):
+    return {"expect": {"pin": {"name": "P", **want}, "within": within}}
+
+
+def test_the_window_begins_at_the_edge_before_it():
+    up, down = pin("1s", edge="rising"), {"edge": "falling"}
+    assert run([up, pin("206ms", **down)])[0] == [("pass", 0.23), ("pass", 0.436)]
+    assert run([up, pin("186ms", **down)])[0][1] == ("fail", 0.416)   # the twin: 20 ms short, though the slice would end behind the edge
+    assert run([up, pin("206ms", level=0), pin("206ms", edge="rising")])[0][2] == ("pass", 0.642)
+    assert run([up, pin("1ms", level=1), pin("206ms", **down)])[0][2] == ("pass", 0.436)   # a level that is there already takes no time
+    assert run([up, pin("150ms", edge="any")])[0][1][0] == "fail"   # the edge that was found is not found again
+
+
+def test_a_line_must_come_before_the_end_of_the_window():
+    line = {"expect": {"uart": "DOWN", "within": "210ms"}}
+    assert run([pin("1s", edge="rising"), line], lines=[("DOWN", 0.4365)])[0][1][0] == "pass"
+    assert run([pin("1s", edge="rising"), line], lines=[("DOWN", 0.4600)])[0][1][0] == "fail"
+
+
+def test_a_change_behind_the_window_fails_where_the_engine_stops_late():
+    edges = [(0, 0.0), (1, 0.05), (0, 0.33)]
+
+    def late(steps):   # QEMU can stop some ms after the slice
+        r = runner.Run.__new__(runner.Run)
+        r.sc, r.timeout, r.vt, r.engine, r._pins_from = {"steps": steps}, 3.0, 0.0, None, 0
+        r.uart, r.parts, r.models, r.services, r.pin_events = [], {}, {}, {}, []
+
+        def advance(dt):
+            r.pin_events += [("P", lv, at, None if at == 0 else 1 - lv) for lv, at in edges if r.vt <= at < r.vt + dt + 0.02]
+            r.vt += dt + 0.02
+        r.advance = advance
+        return r.steps()[-1]
+    got = late([pin("1s", edge="rising"), pin("275ms", edge="falling")])
+    assert got["result"] == "fail" and "5 ms after the window" in got["hint"]
+    assert late([pin("1s", edge="rising"), pin("285ms", edge="falling")])["result"] == "pass"

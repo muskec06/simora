@@ -1,0 +1,11 @@
+# The firmware holds the pin high for 120 ms: 20 ms more than the window, so this must fail. A window begins at the edge before it.
+board:
+  name: deadline-blackpill_f411ce
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 6s
+steps:
+  - expect: {pin: {name: PA8, edge: rising}, within: 3s}
+  - expect: {uart: DOWN, within: 100ms}

@@ -1,0 +1,10 @@
+# The firmware holds the pin high for 120 ms: 10 ms less than the window. A window begins at the edge before it.
+board:
+  name: deadline-esp32c6
+  engine: esp-emu
+  machine: esp32c6
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 6s
+steps:
+  - expect: {pin: {name: GPIO4, edge: rising}, within: 3s}
+  - expect: {uart: DOWN, within: 130ms}
