@@ -16,6 +16,14 @@
 - Decision: optional pins come only when the device asks (`optional: [reset]`); a UART has its device's name; the driver's object itself is not written, only which constants it takes.
 - Open: a driver is still named twice, in `drivers:` (fetch) and `devices:` (question in 0039); `pio run -t pins` runs on the ESP32 family only, elsewhere pins.py by hand.
 
+### phase-37/03 — done (verino f545a75)
+- What exists: verino examples/button, sleep, settings without a chip `#if` (boards/<board>/pins.h, `vr::restart()`); `one_app` (row APP-1) in tools/design_check.py; tests/short_names; change note 0040.
+- Measured: 31 scenario pairs on every board the three have; 7 images of button and sleep are the same bytes as before; `using namespace vr;` builds for F411, ESP32, M032 and the host.
+- Next step will use: scripts/scenarios.sh (names of examples and spikes), checks/verino_examples.py, the `uses` of the drivers' manifests.
+- Run: `python3 ../verino/tools/design_check.py | tail -2`
+- Decision: the rule is code in design_check.py, not in docs/design (the design session's); five network examples are its exception by name.
+- Open: the pin solver keeps a Nucleo's B1 for the board, so those pins.h are written by hand.
+
 ## Steps
 
 | Step | State | Commit |

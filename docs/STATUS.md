@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-38/01](steps/phase-38/01-shorter-builds.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-38/02](steps/phase-38/02-one-name-per-driver.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-37-phase-end.md
 
 ## Phases
@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [38/01-shorter-builds](steps/phase-38/01-shorter-builds.md) | pending | |
+| [38/01-shorter-builds](steps/phase-38/01-shorter-builds.md) | done | 60c19de |
 | [38/02-one-name-per-driver](steps/phase-38/02-one-name-per-driver.md) | pending | |
 | [38/03-s3-adc-calibration](steps/phase-38/03-s3-adc-calibration.md) | pending | |
 | [38/04-slow-spots](steps/phase-38/04-slow-spots.md) | pending | |
@@ -90,9 +90,17 @@ States: pending · partial · done · skipped · deferred
 ## Tried and rejected (at most 5 lines)
 
 - Free-running QEMU for live sessions: more CPU than stepped real time (history/phase-3.md, measurements).
+- An object cache for the ESP-IDF builds of a full run: 12 % saved, stale linker scripts (T-059).
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-38/01 — done (60c19de)
+- What exists: no code; the measurement in docs/steps/phase-38/01-shorter-builds.md, lessons "Where a full scenario run spends its time".
+- Measured: 17 % off the ESP-IDF builds, about 12 % off a full run; 1149 pairs ok with it. PlatformIO's cache handed a wrong linker script to console/esp32c6.
+- Next step will use: verino tools/drivers.py, tools/pins.py and tools/pins_devices.py (37/01, 37/02).
+- Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
+- Decision: T-059, no object cache; the code is dropped again.
 
 ### phase-37/05 — done (dcf9837)
 - What exists: full Actions run 52826266852 (1149 pairs, 32 jobs), version 0.5.0, phase report, steps of phase 38.
@@ -106,11 +114,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: a dispatch of ci.yml without inputs (all 32 jobs), docs/steps/phase-37/05-gate.md.
 - Run: `bash scripts/scenarios.sh imxrt-pads`
 - Open: keeping compiled ESP-IDF objects between builds, not tried (candidate in 37/05).
-
-### phase-37/03 — done (verino f545a75)
-- What exists: verino examples/button, sleep, settings without a chip `#if` (boards/<board>/pins.h, `vr::restart()`); `one_app` (row APP-1) in tools/design_check.py; tests/short_names; change note 0040.
-- Measured: 31 scenario pairs on every board the three have; 7 images of button and sleep are the same bytes as before; `using namespace vr;` builds for F411, ESP32, M032 and the host.
-- Next step will use: scripts/scenarios.sh (names of examples and spikes), checks/verino_examples.py, the `uses` of the drivers' manifests.
-- Run: `python3 ../verino/tools/design_check.py | tail -2`
-- Decision: the rule is code in design_check.py, not in docs/design (the design session's); five network examples are its exception by name.
-- Open: the pin solver keeps a Nucleo's B1 for the board, so those pins.h are written by hand.

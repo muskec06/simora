@@ -1204,3 +1204,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A build goes on in 88 % of the time of a part on Actions (JOBS=3, builds one at a time); runs are hidden behind it. A faster engine or skipped runs save at most 12 %.
 - An ESP-IDF build takes about 79 s there and there are 307; `scripts/scenarios.sh` prints builds and runs per engine as `time:` lines.
 - Two ESP-IDF builds of the same source differ in esp_app_desc (time, ELF SHA-256), the bootloader's build time and the closing SHA-256, nowhere else (one ESP32-C3 example).
+- PlatformIO's `build_cache_dir` keeps generated files too: `sections.ld` of one sdkconfig is given to a build with another ("Contents of segment at SHA256 digest offset 0xb0 are not
+  zero"). Do not switch it on for ESP-IDF projects whose configuration changes. A macro in `build_flags` is on every file's command, so each value compiles ESP-IDF again. (38/01)
+- Two Actions runs of the same code differ by up to 1.75 times per job: compare with something that did not change, such as the Renode runs of the same scenarios. (38/01)

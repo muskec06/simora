@@ -8,8 +8,7 @@ engine that is not set up (RENODE, QEMU_XTENSA, ESP_EMU) are skipped and listed.
 
     VERINO_DIR=../verino RENODE=... QEMU_XTENSA=... python3 checks/verino_examples.py [--slim] [name ...]
 Spikes build against VERINO_DIR and VERINO_DRIVERS_DIR (default: ../verino-drivers). --slim keeps only the
-flash images and ELF of each ESP-IDF build once its example is done (a full run fills a small disk otherwise) and builds
-them all in one folder with one cache (checks/one_folder.py).
+flash images and ELF of each ESP-IDF build once its example is done (a full run fills a small disk otherwise).
 """
 import fcntl
 import json
@@ -22,8 +21,6 @@ import time
 from pathlib import Path
 
 import yaml
-
-import one_folder
 
 ROOT = Path(__file__).resolve().parents[1]
 slim = False
@@ -102,8 +99,6 @@ def main(names) -> int:
                                 and Path(m.group(1).split("--out", 1)[-1].strip().split()[0]).name == env), None)
                     if cmd:
                         built[ex, env] = build([sys.executable, "-m", "simora", *cmd.split()], ROOT, tmp / "build.lock")
-                    elif slim and f"[env:{env}]" in ini and one_folder.is_idf(ex, env):   # keeps no build folder anyway: the framework's objects come from the cache
-                        built[ex, env] = build([sys.executable, str(ROOT / "checks/one_folder.py"), str(ex), env, str(tmp / "one-folder")], ROOT, tmp / "build.lock")
                     elif f"[env:{env}]" in ini:
                         built[ex, env] = build(["pio", "run", "-s", "-e", env], ex, tmp / "build.lock")
                     elif (ex / "build.sh").exists():
