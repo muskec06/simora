@@ -95,6 +95,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-38/04 — partial (185c935)
+- What exists: `SimoraNrfRtc` (simora/engines/NrfCount.cs, in place of Renode's RTC), `Stress.after_cut(what, brief)` and `Stress.works()` in simora/stress.py.
+- Measured here: 1.2 s of a polling Arduino sketch on the nRF52840 took 19.0 s, now 10.7 s, with the same numbers printed. The workbench's power-cut test of a polling Blue Pill sketch
+  took 118 s, now 83 s (58 virtual seconds, now 42). What is left is the instructions themselves and about 2 us for each register read.
+- Checked: own-arduino 14 pairs ok here.
+- Left: the Actions runs of this commit (stress kinds, own page, nRF52840 scenarios).
+- Next step will use: nothing of this; 38/05 is the gate.
+- Run: `python3 checks/stress_kinds.py --flash`
+
 ### phase-38/03 — done (132edca)
 - What exists: QEMU patch 0036 (`simora_esp32s3_adc_code()`, the inverse of ESP-IDF's curve fitting, one-shot and DMA), `esp32s3_efuse_image()` in simora/engines/qemu.py
   (calibration and MAC from the board's name), `board.adc_calibrated: false` (ESP32, S3), spikes/adc-cal.
@@ -110,10 +119,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: nothing of this; 38/03 is Simora's S3 ADC model and eFuse.
 - Run: `cd ../verino && python3 -m pytest -q tests/test_pins_onboard.py`
 - Decision: a device's driver missing from lib/ is told and does not stop the build (it may come from `lib_deps`); no version pin under `drivers:` (verino change note 0041).
-
-### phase-38/01 — done (60c19de)
-- What exists: no code; the measurement in docs/steps/phase-38/01-shorter-builds.md, lessons "Where a full scenario run spends its time".
-- Measured: 17 % off the ESP-IDF builds, about 12 % off a full run; 1149 pairs ok with it. PlatformIO's cache handed a wrong linker script to console/esp32c6.
-- Next step will use: verino tools/drivers.py, tools/pins.py and tools/pins_devices.py (37/01, 37/02).
-- Run: `python3 ../verino/tools/drivers.py check ../verino-drivers`
-- Decision: T-059, no object cache; the code is dropped again.
