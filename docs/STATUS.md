@@ -62,7 +62,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [45/04-usb-console-of-the-stm32](steps/phase-45/04-usb-console-of-the-stm32.md) | done | 66eab9b |
 | [45/05-usb-with-a-packet-memory](steps/phase-45/05-usb-with-a-packet-memory.md) | done | ee8207f |
 | [45/06-a-second-usb-driver](steps/phase-45/06-a-second-usb-driver.md) | done | ee8207f |
-| [45/07-usb-console-c5-c6](steps/phase-45/07-usb-console-c5-c6.md) | done | HASH |
+| [45/07-usb-console-c5-c6](steps/phase-45/07-usb-console-c5-c6.md) | done | bb51e13 |
 | [45/08-gate](steps/phase-45/08-gate.md) | pending | |
 | 46: [01 timing](steps/phase-46/01-timing-in-the-workbench.md), [02 margins](steps/phase-46/02-margins-in-scenarios.md), [03 libraries](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
@@ -103,7 +103,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-45/07 — done (HASH)
+### phase-45/07 — done (bb51e13)
 - What exists: `uart: usb` on the C5 and C6 (simora/engines/espemu.py); spikes/usb-console-idf esp32c6.
 - Found: the full run of e6bd736 had 3 red jobs of 33, all from narrow times (signal_c3, gpio-sonar, gpio-scale, lora).
 - Left: verino's two commits (8e31095, f85690d) go to its main when Simora's main has `de` and `baud`.
