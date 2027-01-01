@@ -1,4 +1,5 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+from simora.engines.renode import Renode
 from simora.init import consoles
 from simora.runexpect import setup_note
 from simora.stm32gen import chips, clock_gates, generate, load, usb_unit
@@ -25,3 +26,15 @@ def test_init_listens_on_the_usb_unit_last():
 
 def test_a_wrong_usb_clock_is_told_in_mhz():
     assert setup_note("a clock of 48 MHz not 180000 kHz").startswith("the USB unit's clock is 180 MHz")
+
+
+def test_a_unit_whose_clock_is_off_is_named_by_a_write_that_matters(tmp_path):
+    log, line = tmp_path / "renode.log", "[06:16:35.4109]  [WARNING] sysbus: Tried to write a locked peripheral: simora.%s. Address 0x40012408, value %s\n"
+    for lines, told in (((("adc1", "0x0"),), []), ((("adc1", "0x0"), ("i2c1", "0x400")), [("i2c1", "clock")]), ((("adc1", "0x0 (2)"), ("adc1", "0x1")), [("adc1", "clock")]),
+                        ((("usb", "0x2"),), [("usb", "clock")])):
+        log.write_text("".join(line % x for x in lines))
+        engine = Renode.__new__(Renode)
+        engine._log_path = log
+        assert engine.setup_faults() == told
+    log.write_text(line % ("usb", "0x2") + "[06:16:36.0]  [INFO] usb: Simora: USB: the computer resets the bus\n")   # the start of an Arduino program touches the unit too early
+    assert engine.setup_faults() == []

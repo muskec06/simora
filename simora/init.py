@@ -567,7 +567,7 @@ def init(path: Path, env: str | None = None, board: str | None = None, say=print
         got = listen(p, b, work)
     text = pattern(got["line"])
     shown = STAMP.sub("", ANSI.sub("", got["line"]).strip())
-    say(f"at {got['at_s']:g} s" + (f" on {got['uart']}" if got["uart"] else "") + f": {shown}")
+    say(f"at {round(got['at_s'], 3):g} s" + (f" on {got['uart']}" if got["uart"] else "") + f": {shown}")
     if got["system"]:
         notes.append(f"The app itself printed nothing in {LONGEST:g} s; the expected line is the system's own")
     within = max(1, int(got["at_s"] * 2 + 0.999))

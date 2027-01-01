@@ -1268,7 +1268,7 @@ class Renode:
         except OSError:
             return []
         found = dict(re.findall(r"chip setup: (\w+) lacks (\w+(?: \w+)*)", text))   # "(5)" behind it: Renode counts a line that repeats
-        found.update({u: "clock" for u in re.findall(r"Tried to write a locked peripheral: \w+\.(\w+)", text)   # ClockGate.cs
+        found.update({u: "clock" for u in re.findall(r"Tried to write a locked peripheral: \w+\.(\w+)(?!.*, value 0x0\b)", text)   # ClockGate.cs; a 0 changes nothing there: Arduino's core clears the ADC before its clock is on
                       if u != "usb" or ("usb" not in found and "USB: the computer resets the bus" not in text)})   # Arduino's start touches the unit before it is on
         found.update({u: f"output {pin}"   # NrfAnalog.cs
                       for u, pin in re.findall(r"(\w+): Simora: PWM on (P\d\.\d+), which is not an output", text)})
