@@ -59,7 +59,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [45/06-a-second-usb-driver](steps/phase-45/06-a-second-usb-driver.md) | done | ee8207f |
 | [45/07-usb-console-c5-c6](steps/phase-45/07-usb-console-c5-c6.md) | done | bb51e13 |
 | [45/08-gate](steps/phase-45/08-gate.md) | pending | |
-| [46/01-timing-in-the-workbench](steps/phase-46/01-timing-in-the-workbench.md) | done | HASH |
+| [46/01-timing-in-the-workbench](steps/phase-46/01-timing-in-the-workbench.md) | done | 8ab0851 |
 | 46: [02 margins](steps/phase-46/02-margins-in-scenarios.md), [03 libraries](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -99,7 +99,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-46/01 — done (HASH)
+### phase-46/01 — done (8ab0851)
 - What exists: `board.timing: strict|warn`; `RegisterDevice.too_early(until, what, real)` and `told` (simora/model.py), asked in 17 models; report `too_early`; live message `timing`; the switch in the head of Events.
 - Next step will use: a new model asks `too_early()` only where a right driver never comes; busy bits and an EEPROM's silence stay true.
 - Run: `python3 checks/web_page.py early_f411 early_c3`
