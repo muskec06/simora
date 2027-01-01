@@ -3,6 +3,18 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.9.0 — 2027-01-01
+
+The clocks of every board, and what wakes or holds it (phase 41).
+
+- The F767 and H743 follow the clocks that their firmware sets too, in the workbench and in scenarios: no board needs `systick_hz` or `timer_hz` any more, and a report says so when they are given.
+- New fault `stretching`: a part holds SCL low until `none`, on an I2C bus that the firmware drives by hand; `stuck` (SDA low) works there as well. In scenarios, in the page and in `simora stress`,
+  on Renode boards and on the ESP32, S3 and C3.
+- Nuvoton M031/M032: the RTC with alarm and tick, which wake the chip; the brown-out detector and the low voltage reset with the new step `supply: 2.4`; the ADC's band gap. Nuvoton's samples
+  for them run unchanged.
+- QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
 ## 0.8.0 — 2027-01-01
 
 Exact times, cheaper restarts (phase 40).
