@@ -109,8 +109,8 @@ result looks wrong; not at session start.
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
   400 kHz all the same.
 - A missing SPI part ("spi1: the firmware talks with PA4 low and no part is there") is worked out: of the pins that no part has, the one that was low for the most of
-  these bytes. On a bus with parts, bytes without any such pin are not told. SPI by hand without a part is not heard. On esp-emulator (C5, C6) only a bus without any part is heard, and only when
-  `board: buses:` has its pins (`simora init` writes them); a chip select that the SPI unit drives itself (ESP-IDF) is not named there, only the bus.
+  these bytes. On a bus with parts, bytes without any such pin are not told. SPI by hand without a part is not heard. On esp-emulator (C5, C6) a bus is heard only when
+  `board: buses:` has its pins (`simora init` writes them), and a bus with parts once the firmware has driven every part's chip select as a GPIO; a select that the SPI unit drives itself is named too.
 - Software SPI (`bus: spi` with `pins`): the answer is on MISO at the clock's edge, without the part's output delay, and the clock's rate is not compared with the
   data sheet (an instruction's time is not the chip's). Interrupt lines of such a part change between time slices. Not on esp-emulator (C5, C6): it hands a pin change to a part 2 to 7 us late.
 - Software I2C (`bus: i2c` with `pins: {sda, scl}`): the part changes SDA at the falling edge of SCL, without its data hold time, and never stretches the clock. The clock's rate is not

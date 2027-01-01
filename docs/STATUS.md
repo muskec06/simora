@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-40/02](steps/phase-40/02-uart-times.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-31-phase-39-phase-end.md
+**Next step:** [phase-41/01](steps/phase-41/01-h743-f767-clocks.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-01-phase-40-phase-end.md
 
 ## Phases
 
@@ -47,18 +47,19 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 37 | Drivers say what they need (T-057) | done |
 | 38 | Shorter builds, fewer gaps | done |
 | 39 | Closer to the chip and to own projects | done |
-| 40 | Exact times, cheaper restarts | active |
+| 40 | Exact times, cheaper restarts | done |
+| 41 | The clocks of every board, and what wakes or holds it | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 40
+## Now: phase 41
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [40/01-cheap-restarts](steps/phase-40/01-cheap-restarts.md) | done | cd6d8b8 |
-| [40/02-uart-times](steps/phase-40/02-uart-times.md) | pending | |
-| [40/03-firmware-sets-the-clock](steps/phase-40/03-firmware-sets-the-clock.md) | pending | |
-| [40/04-c5-c6-buses](steps/phase-40/04-c5-c6-buses.md) | pending | |
-| [40/05-gate](steps/phase-40/05-gate.md) | pending | |
+| [41/01-h743-f767-clocks](steps/phase-41/01-h743-f767-clocks.md) | pending | |
+| [41/02-spikes-without-fixed-clocks](steps/phase-41/02-spikes-without-fixed-clocks.md) | pending | |
+| [41/03-software-i2c-faults](steps/phase-41/03-software-i2c-faults.md) | pending | |
+| [41/04-m031-waking](steps/phase-41/04-m031-waking.md) | pending | |
+| [41/05-gate](steps/phase-41/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -68,7 +69,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 39).
+Older steps: docs/history/phase-<N>.md (6, 8 to 40).
 
 States: pending · partial · done · skipped · deferred
 
@@ -97,21 +98,20 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-40/01 — done (cd6d8b8)
-- What exists: `HOPELESS` in simora/runner.py (a step ends after 200 restarts within it), `vectors_in_flash()` in simora/engines/renode.py (the reset macro without the ELF), `Count()` in
-  simora/engines/Dwt.cs, spikes/cycle-counter, scenarios in spikes/restart.
-- Measured: a start 50 to 40 ms (BlackPill), 113 to 97 (nRF52840); the aim of a third was not reached, the rest is the firmware's waiting. A read of CYCCNT 13 to 1.8 us.
-- Checked: 415 pairs on Actions, and the jobs scan, missing, init own, stress.
-- Next step will use: `_read_uart()` in simora/runner.py, `_copy_uart()` in simora/engines/espemu.py, `CreateFileBackend` in simora/engines/renode.py (40/02).
-- Run: `python3 -m simora run spikes/restart/sim/scenario-blackpill_f411ce-fail.yaml`
+### phase-40/05 — done (HASH)
+- What exists: version 0.8.0, phase report, the steps of phase 41; full Actions run 53046504749 (RESULT).
+- Next step will use: ClockTree.cs (`Speed()`), simora/stm32gen.py, the platform files of the H743 and F767 (41/01).
+- Run: `python3 -m simora run spikes/timer/sim/scenario-nucleo_h743zi.yaml`
 
-### phase-39/06 — done (3a5831a)
-- What exists: full Actions run 53000933341 (1161 pairs, 33 of 33 jobs), version 0.7.0, phase report, the steps of phase 40.
-- Next step will use: `self._reset` in simora/engines/renode.py (the reset macro), spikes/restart (40/01).
-- Run: `python3 -m simora run spikes/deadline/sim/scenario-blackpill_f411ce-pin.yaml`
+### phase-40/04 — done (fc0eacb, 1ba8141)
+- What exists: `_ask_free()` and `_by_gpio` in simora/engines/espemu.py (free pins are claimed once every part's select was driven as a GPIO), the unit's own select from the pin matrix in `spi_nobody()`,
+  `board_pins()` in simora/runutil.py, cases `spi-idf-*` and `two-*` in checks/init_missing.py.
+- Checked: own-idf without its flash and a bus with one of two parts, on both chips; FALSE
+- Open: a part whose select the unit drives itself keeps the other pins of its bus unheard.
+- Run: `python3 checks/init_missing.py two-c6 spi-idf-c5`
 
-### phase-39/05 — done (3a5831a)
-- What exists: `end`, `start` and `self._met` in `steps()` of simora/runner.py; a match of a pin carries its exact time (`t`, simora/runexpect.py); spikes/deadline (three engines), tests/test_windows.py.
-- Measured: 757 reports, about 2800 steps with a window: 15 found behind it, 14 of them lines whose time is only the slice's end, one a false alarm. No scenario needed a new window.
-- Checked: of the six twins that miss by 20 ms the old code let four pass, the new one none.
-- Open: a line of the console has no time of its own, so a window behind it begins up to 100 ms late (40/02).
+### phase-40/03 — done (ac54a1e, verino 9f66e82 and 361da70)
+- What exists: 209 STM32 scenarios of Verino and 10 boards of simora/appboards.py without `systick_hz` and `timer_hz`; the battery estimate takes the core's MHz from `stm32_clock()`.
+- Found: four failing twins for Modbus had run with the 100 MHz of another board. Kept with a reason: F767, H743 (41/01), nRF52840.
+- Checked: 222 Verino pairs here, Verino's CI, the jobs pins, page and saved.
+- Open: about 700 scenario files under spikes/ still set them (41/02).

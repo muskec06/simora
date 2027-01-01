@@ -9,7 +9,18 @@
 | [39/05-exact-windows](../steps/phase-39/05-exact-windows.md) | done | 3a5831a |
 | [39/06-gate](../steps/phase-39/06-gate.md) | done | 3a5831a |
 
-## Handoff notes (39/05 and 39/06: docs/STATUS.md until they move here)
+## Handoff notes
+
+### phase-39/06 — done (3a5831a)
+- What exists: full Actions run 53000933341 (1161 pairs, 33 of 33 jobs), version 0.7.0, phase report, the steps of phase 40.
+- Next step will use: `self._reset` in simora/engines/renode.py (the reset macro), spikes/restart (40/01).
+- Run: `python3 -m simora run spikes/deadline/sim/scenario-blackpill_f411ce-pin.yaml`
+
+### phase-39/05 — done (3a5831a)
+- What exists: `end`, `start` and `self._met` in `steps()` of simora/runner.py; a match of a pin carries its exact time (`t`, simora/runexpect.py); spikes/deadline (three engines), tests/test_windows.py.
+- Measured: 757 reports, about 2800 steps with a window: 15 found behind it, 14 of them lines whose time is only the slice's end, one a false alarm. No scenario needed a new window.
+- Checked: of the six twins that miss by 20 ms the old code let four pass, the new one none.
+- Open: a line of the console has no time of its own, so a window behind it begins up to 100 ms late (40/02).
 
 ### phase-39/04 — done (dd5a435)
 - What exists: `Scan._between_starts()`, `Scan.add()` and `restarts(run)` in simora/pinscan.py, `registers_of()` in simora/engines/espemu.py, spikes/restart (six boards, restart at once or after 300 ms),

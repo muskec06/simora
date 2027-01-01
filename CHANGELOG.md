@@ -3,6 +3,18 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.8.0 — 2027-01-01
+
+Exact times, cheaper restarts (phase 40).
+
+- A line of the console has a time of its own, to 1 ms on the C5 and C6 and exact elsewhere; it used to count from the end of its slice, up to 100 ms late. The next step's window begins at that
+  line, so a scenario whose window was too short, but passed by the slack, fails now.
+- The STM32 boards of the workbench follow the clock that the firmware sets (not yet the F767 and H743). A wrong PLL setup shows.
+- A board that starts again and again ends its step after 200 starts and says so; a 30 s window took about 40 minutes, now 15 s.
+- ESP32-C5 and C6: a missing SPI part is named on a bus with other parts too, and so is a chip select that the SPI unit drives itself (ESP-IDF).
+- QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
 ## 0.7.0 — 2026-12-31
 
 Closer to the chip and to own projects (phase 39).
