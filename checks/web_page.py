@@ -222,7 +222,7 @@ async def wires(pw, chrome, port, name, case) -> list:
                 except Exception:
                     problems.append(f"{board}: the held bus shows nothing: {await pg.evaluate('S.uart.slice(-3).map(u => u.line)')}")
                 await pg.wait_for_timeout(1500)
-            trouble = "/rror|not answer|timeout|missing/i.test(u.line)"
+            trouble = "/rror|fail|not answer|timeout|missing/i.test(u.line)"
             for fault, want in (("stretching", trouble), ("none", f"!{trouble} && S.uart.length > {{at}} + 6")):
                 at = await pg.evaluate("S.uart.length")
                 await pg.locator(f'[data-fault="{fault}"]').first.click()
