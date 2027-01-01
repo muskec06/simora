@@ -279,7 +279,7 @@ namespace Antmicro.Renode.Peripherals.UART
                 if(!old && (cr3 & 1u << 12) != 0) { received.Clear(); }                       // OVRDIS
                 else
                 {
-                    if((flags & Ore) == 0) { this.Log(LogLevel.Warning, "Simora: overrun, a byte came before the last one was read (ORE)"); }
+                    if((flags & Ore) == 0) { this.Log(LogLevel.Warning, "chip setup: {0} lacks a read in time", machine.GetLocalName(this)); }
                     flags |= Ore;
                     Quiet();
                     Update();

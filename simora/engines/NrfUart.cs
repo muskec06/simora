@@ -291,7 +291,7 @@ namespace Antmicro.Renode.Peripherals.UART
         {
             if(fifo.Count >= 6)
             {
-                this.Log(LogLevel.Warning, "Simora: receive FIFO overrun, byte 0x{0:X2} lost", value);
+                Lacks("a read in time");
                 errors |= 1;
                 Raise(Error);
                 return;

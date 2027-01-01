@@ -940,7 +940,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(address && sys.Down && (Waker & 8) != 0 && (altctl & 0x200) != 0) { Wakes(8); }
             }
             else if(known && (line & 0x80) == 0 && ninth != ParityOf(value)) { errors |= 0x10; }
-            if(fifo.Count >= 16) { this.Log(LogLevel.Warning, "Simora: receive FIFO overflow, byte 0x{0:X2} lost", value); errors |= 1; }
+            if(fifo.Count >= 16) { sys.Lacks(this, "a read in time"); errors |= 1; }
             else { fifo.Enqueue(value | ((line & 0x88) == 0x88 ? ninth << 8 : 0)); }
             if((inten & 0x8000) == 0 && sys.Listens(request + 1)) { sys.Lacks(this, "PDMA enable UART_INTEN_RXPDMAEN"); }
             timeout = false;

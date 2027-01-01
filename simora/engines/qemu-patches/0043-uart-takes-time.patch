@@ -389,7 +389,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 +            fifo8_push(&s->rx_fifo, heard[i]);
 +        } else {
 +            if (!s->rxfifo_ovf) {
-+                warn_report("simora: UART overrun, the receive FIFO is full and a byte is lost");
++                simora_lacks(s, "a read in time");
 +            }
 +            s->rxfifo_ovf = true;
 +        }
