@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-46/02](steps/phase-46/02-margins-in-scenarios.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-46/03](steps/phase-46/03-known-libraries.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-01-phase-45-phase-end.md
 
 ## Phases
@@ -51,7 +51,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [46/01-timing-in-the-workbench](steps/phase-46/01-timing-in-the-workbench.md) | done | 8ab0851 |
-| 46: [02 margins](steps/phase-46/02-margins-in-scenarios.md), [03 libraries](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
+| [46/02-margins-in-scenarios](steps/phase-46/02-margins-in-scenarios.md) | done | 84a789e |
+| 46: [03 libraries](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -89,6 +90,13 @@ States: pending · partial · done · skipped · deferred
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-46/02 — done (84a789e)
+- What exists: step key `after:`; `simora run --late TIME` and the input `late` of ci.yml; simora/margins.py (`narrow`), notes of `simora check`, `window_s`/`took_s` in the report; about 790 waits widened.
+- Judged: run 53157160969 (1280 of 1285 pairs; the 5 were ws2812 twins widened too far) and the late run 53157174314; the mended ones again in 53171531747 and 53171541702, all right.
+- Next step will use: a scenario whose inputs follow the firmware says `after`, not `at`.
+- Run: `python3 -m simora run --late 200ms <scenario>`
+- Open: six pairs measure a time from power-on and do not pass late: time-kept (2), verino's power (esp32, m032se) and sleep with a button (esp32, esp32c3). Twins wrong only in a share of the run are not judged late.
 
 ### phase-46/01 — done (8ab0851)
 - What exists: `board.timing: strict|warn`; `RegisterDevice.too_early(until, what, real)` and `told` (simora/model.py), asked in 17 models; report `too_early`; live message `timing`; the switch in the head of Events.
