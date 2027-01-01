@@ -52,17 +52,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 42 | The supply falls, the clock is stretched | active (gate) |
 | 43 | The app that is warned, the bus that is held | active (gate) |
 | 44 | A byte takes its time | active (gate) |
+| 45 | The console over USB | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: the gates of phases 42, 43 and 44 wait for one full Actions run
+## Now: the gates of phases 42, 43 and 44 wait for one full Actions run; phase 45 goes on
 
 | Step | State | Commit |
 | --- | --- | --- |
 | [42/05-gate](steps/phase-42/05-gate.md), [43/05-gate](steps/phase-43/05-gate.md), [44/05-gate](steps/phase-44/05-gate.md) | pending | |
-| [44/01](steps/phase-44/01-stm32-uart.md) | done | bea3994 |
-| 44/02-esp32-uart-time | done | bea3994 |
-| 44/03-rs485-direction | done | bea3994 |
-| 44/04-wrong-baud | done | 4b8af82 |
+| [45/01-usb-console](steps/phase-45/01-usb-console.md) | done | 71f8629 |
+| [45/02-usb-cable-on-the-page](steps/phase-45/02-usb-cable-on-the-page.md) | done | 59b8316 |
+| [45/03-objects-made-late](steps/phase-45/03-objects-made-late.md) | done | HASH |
+| [45/04-usb-console-of-the-stm32](steps/phase-45/04-usb-console-of-the-stm32.md) | done | HASH |
 
 ## Phase 5 — Hardware parity
 
@@ -72,7 +73,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 43).
+Older steps: docs/history/phase-<N>.md (6, 8 to 44).
 
 States: pending · partial · done · skipped · deferred
 
@@ -101,16 +102,16 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-44/04 — done (4b8af82)
-- What exists: `baud` of the services modbus, gps, modem; `SimoraOtherSide` in simora/engines/Transceiver.cs, `simora_hear` in QEMU patch 0043; spikes/rs485 `-rate-fail`; the workbench's meter has 9600 baud and the app's DE pin (`direction_pin` in simora/appsession.py).
-- Run: `python3 -m simora run spikes/rs485/sim/scenario-esp32c3-rate-fail.yaml`
+### phase-45/04 — done (HASH)
+- What exists: simora/engines/Stm32Otg.cs (`SimoraStm32Otg`: the OTG unit and a computer on its cable), `usb_unit()` in simora/stm32gen.py, `SimoraClockTree.Usb`, `models_used()` in simora/engines/renode.py; spikes/usb-console-stm32.
+- Next step will use: `uart: usb` and the step `usb` on STM32F4 and L476; `simora init` finds the console itself.
+- Run: `python3 -m simora run spikes/usb-console-stm32/sim/scenario-blackpill.yaml`; `python3 checks/own_page.py usb_blackpill`
+- Open: the USB units without OTG (F1, G4, L432, G0B1, C071), TinyUSB, CubeMX's CDC not tried.
 
-### phase-44/01 to 03 — done (bea3994)
-- What exists: `SimoraStm32Uart`, `timed_uarts()` in simora/engines/renode.py, QEMU patch 0043 (`X <uart> <pin> <baud>`), `SimoraTransceiver`; spikes uart-time, uart-time-idf, rs485 (`g071-unit`: CR3.DEM); verino's modbus on the nRF52840 (49e8c87).
-- Mended on the way: QEMU's PERIP_CLK_EN read 0 (a restart cut the last line off); the runner could miss a pin's change on a busy machine.
-- Left: `de` in verino's modbus scenarios, when Simora's main has it. Open: i.MX RT, C5 and C6 UARTs have no time.
+### phase-45/03 — done (HASH)
+- What exists: verino's `AutoBegin` begins an object made in the app at once (its change note 0043); `parts_after_actions` of `simora tool build_and_run`.
+- Left: verino's two commits go to its main when Simora's main has `de` and `baud`.
 
-### phase-43/04 — done (3f72aa7)
-- What exists: example `keeps_count` on 21 boards (simora/appexamples.py; its twin in checks/example_try.py), the tool `supply` (simora/bench.py, agent.py), the check `{supply: 2.3, then: s}` in simora/evals.py, task pulse-meter with its broken app.
-- Run: `python3 checks/example_try.py --examples keeps_count --boards esp32c3`; `python3 -m simora eval --selftest --tasks pulse-meter`
-- Round 28 (docs/evals/2027-01-01-r28.md): Haiku 4 of 4, pulse-meter among them; the prompt names `vr::power` and the simulator's Wi-Fi.
+### phase-45/01 and 02 — done (71f8629, 59b8316)
+- What exists: QEMU patch 0044, `board.uart: usb`, step `usb`, `simora init` listens there, the cable in the head of Serial; spikes/usb-console, usb-console-idf; checks/own_page.py usb_esp32c3.
+- Open: the units of the C5 and C6, TinyUSB on the S3.

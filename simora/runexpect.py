@@ -75,6 +75,8 @@ def setup_note(lacks: str) -> str:
         return f"this UART runs at {m[2]} baud and the other side at {m[1]} (`baud` of the service): bytes come broken"
     if m := re.match(r"a channel for request (\d+)", lacks):
         return f"{request_name(int(m[1]))} asks for a transfer, but no channel that is on has it as its source (PDMA_REQSELn, CHCTL)"
+    if m := re.match(r"a clock of 48 MHz not (\d+) kHz", lacks):
+        return f"the USB unit's clock is {int(m[1]) / 1000:g} MHz, so no computer finds the device: it has to be 48 MHz within 0.25 % (PLLQ of the main PLL, or what CK48MSEL or CLK48SEL chooses)"
     for start, text in (("a place on", f"the {last} has no such unit"), ("an erased word", f"programmed over a word that was not erased ({last})"),
                         ("OPMODE of", f"channel {last} got a request, but has no table to work on (OPMODE)"),
                         ("TXTYPE", f"channel {last} is of burst type: one request of the unit moves a whole burst (TXTYPE single is for units)"),

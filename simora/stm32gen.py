@@ -470,10 +470,22 @@ def clock_gates(chip: str, platform: str) -> str:
     out = []
     for p in load(chip)["peripherals"]:
         low = p["name"].lower()
-        unit = {"gpio": f"gpioPort{p['name'][4:]}", "timer": f"timer{p['name'][3:]}", "afio": "afioRegs", "eth": "ethernet"}.get(p["kind"], "can1" if low == "can" else low.replace("fdcan", "can"))
+        unit = {"gpio": f"gpioPort{p['name'][4:]}", "timer": f"timer{p['name'][3:]}", "afio": "afioRegs", "eth": "ethernet", "otg": "usb" if low == "usb_otg_fs" else low}.get(p["kind"], "can1" if low == "can" else low.replace("fdcan", "can"))
         if "enable" in p and unit in names and p["kind"] not in ("rtc", "dmamux", "flash"):
             out.append(f"{p['enable'][0]:x},{p['enable'][1]},{unit}")
     return " ".join(out)
+
+
+def usb_unit(chip: str) -> tuple | None:
+    """(address, interrupt, what ChipSetup.cs asks of its pins) of the chip's USB OTG full-speed unit, for Stm32Otg.cs; None without one. Its pins are PA11
+    and PA12 with AF10 on all of them (STM32F411, F446 and L476 data sheets, alternate functions)."""
+    d = load(chip)
+    p = next((p for p in d["peripherals"] if p["name"] == "USB_OTG_FS"), None)
+    if not p:
+        return None
+    a = next(q["address"] for q in d["peripherals"] if q["name"] == "GPIOA")
+    needs = ";".join(f"{sig}:{a:x},{3 << 2 * n:x},{2 << 2 * n:x}&{a + 0x24:x},{15 << 4 * (n - 8):x},{10 << 4 * (n - 8):x}" for sig, n in (("DM", 11), ("DP", 12)))
+    return p["address"], d["interrupts"][p["irqs"]["GLOBAL"]], needs
 
 
 def analog_pins(chip: str, channel) -> str:

@@ -31,7 +31,7 @@ PINS = {"bluepill": ("PB12", "PB13", "PA1"), "numaker_m032se": ("PC4", "PC5", "P
 SONAR = {"bluepill": ("PA4", "PA5", "PA6")}   # HC-SR04: trigger, echo, the twin's echo; STM32duino's pulseIn() cannot do pins 8 to 15 (docs/lessons.md)
 FLASH = {"esp32c6": ("GPIO10", "GPIO3"), "esp32s3": ("GPIO10", "GPIO14"), "nucleo_l476rg": ("PA4", "PB0"), "nrf52840_dk": ("P0.22", "P0.28")}   # its chip select, the twin's
 SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "esp32s3": "GPIO8"}   # its SDA
-ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se", "blackpill_f411ce", "usb_esp32c3")
+ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se", "blackpill_f411ce", "usb_esp32c3", "usb_blackpill")
 HAND = {"blackpill_f411ce": ("PB4", "PB5"), "esp32c3": ("GPIO6", "GPIO7")}   # spikes/i2c-hand: SDA and SCL, which the firmware drives by hand
 POT = {"numaker_m032se": ("PB7", "PB6")}   # A0; the twin's A1: another ADC channel
 CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103", "numaker_m032se": "m032"}   # of simora/battery.py
@@ -101,7 +101,8 @@ void loop() {
 USB_INI = "[env:usb_esp32c3]\nplatform = espressif32@9.0.0\nboard = esp32-c3-devkitm-1\nframework = arduino\nbuild_flags = -DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1\n"
 USB_SKETCH = "#include <Arduino.h>\nint n;\nvoid setup() { Serial.begin(115200); while (!Serial) delay(10); Serial.println(\"START 1\"); }\n" \
              "void loop() { Serial.print(\"TICK \"); Serial.println(++n); delay(200); }\n"
-WRITTEN = {"usb_esp32c3": (USB_INI, "main.cpp", USB_SKETCH), "bluepill": (INI, "main.cpp", SKETCH), "wifi_esp32c6": (WIFI_INI, "main.cpp", WIFI), "numaker_m032se": (NUMAKER_INI, "main.c", NUMAKER)}
+USB_F411 = "[env:usb_blackpill]\nplatform = ststm32@20.1.0\nboard = blackpill_f411ce\nframework = arduino\nbuild_flags = -DPIO_FRAMEWORK_ARDUINO_ENABLE_CDC -DUSBCON\n"
+WRITTEN = {"usb_esp32c3": (USB_INI, "main.cpp", USB_SKETCH), "usb_blackpill": (USB_F411, "main.cpp", USB_SKETCH), "bluepill": (INI, "main.cpp", SKETCH), "wifi_esp32c6": (WIFI_INI, "main.cpp", WIFI), "numaker_m032se": (NUMAKER_INI, "main.c", NUMAKER)}
 
 
 def sources(project: Path) -> dict:

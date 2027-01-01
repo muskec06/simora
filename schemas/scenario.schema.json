@@ -924,7 +924,7 @@
             "closed",
             "unplugged"
           ],
-          "description": "the cable of the chip's USB serial unit (board.uart: usb), from now on. plugged, as at the start: a computer whose terminal has the port open; closed: a computer, but no program has the port open; unplugged: a charger or a battery"
+          "description": "the cable of the chip's USB unit (board.uart: usb), from now on. plugged, as at the start: a computer whose terminal has the port open; closed: a computer, but no program has the port open; unplugged: a charger or a battery"
         },
         "fault": {
           "type": "object",

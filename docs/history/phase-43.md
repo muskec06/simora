@@ -2,6 +2,11 @@
 
 ## Handoff notes
 
+### phase-43/04 — done (3f72aa7)
+- What exists: example `keeps_count` on 21 boards (simora/appexamples.py; its twin in checks/example_try.py), the tool `supply` (simora/bench.py, agent.py), the check `{supply: 2.3, then: s}` in simora/evals.py, task pulse-meter with its broken app.
+- Run: `python3 checks/example_try.py --examples keeps_count --boards esp32c3`; `python3 -m simora eval --selftest --tasks pulse-meter`
+- Round 28 (docs/evals/2027-01-01-r28.md): Haiku 4 of 4, pulse-meter among them; the prompt names `vr::power` and the simulator's Wi-Fi.
+
 ### phase-43/03b — done (07de04a)
 - What exists: QEMU patch 0042 (`Z <unit> <line> <pulses> [<addr> <bytes> <ns>]`), `holds()` with both modes for every I2C unit but the C5's and C6's; spikes/faults `-stuck` and `-halted` on the ESP32 and C3.
 - Verino's I2C on the ESP32 family waits 13 or 25 ms for a stretched clock (verino fcb5d57); ESP-IDF's 2 ms ended such reads.

@@ -100,6 +100,8 @@ async def call(name: str, args: dict, work: Path) -> object:
                 # steppers, 7-segment, 74HC595...): before, only the snapshot 3 s after start showed them
             if done:
                 res["after_actions"] = done
+                if "serial" not in done[-1] and (now := bench.motor_states()):   # `outputs` above is from before the actions
+                    res["parts_after_actions"] = now
             if bench.sess.error:
                 res["session_error"] = bench.sess.error
         return res

@@ -1,0 +1,7 @@
+# MUST FAIL: nobody opens the port, so the firmware that waits for it never starts.
+board: {name: usb-closed, engine: renode, platform: "stm32:STM32F411CE", uart: usb}
+firmware: ../.pio/build/blackpill_waits/firmware.elf
+timeout: 10s
+steps:
+  - usb: closed
+  - expect: {uart: 'USB start', within: 4s}

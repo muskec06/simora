@@ -63,6 +63,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     other(off, v, lanes);
                 }
             };
+            if(family == "f4")       // the HAL reads DCKCFGR2 back for the next choice in it
+            {
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rcc, (v, off) => off == 0x88 && usbBits[0] != 0 ? usbBits[0] : off == 0x94 ? usbBits[1] : v);
+            }
             machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rcc, (v, off) => { written(off, v, 0xFFFFFFFF); return v; });
             machine.SystemBus.SetHookBeforePeripheralWrite<ushort>(rcc, (v, off) =>
                 { written(off & ~3L, (uint)v << (int)(8 * (off & 3)), 0xFFFFu << (int)(8 * (off & 3))); return v; });
@@ -72,6 +76,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Reset()
         {
+            Array.Clear(usbBits, 0, usbBits.Length);
             if(atReset != null)
             {
                 Change(atReset);
@@ -81,6 +86,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public ulong Core => now.Core;       // SysTick
         public ulong Hclk => now.Hclk;
         public ulong Sysclk => now.Sys;
+
+        // The 48 MHz of the USB unit; 0: not known (a PLL that is not followed).
+        public double Usb
+        {
+            get
+            {
+                var source = (double)(Bits(4, 22, 1) == 1 ? hse : Hsi);
+                if(family == "f4")      // PLL output Q, or on the F446 with CK48MSEL output P of PLLSAI (RM0390 6.3.2, 6.3.23 and 6.3.25)
+                {
+                    return (usbBits[1] >> 27 & 1) == 1
+                        ? source * (usbBits[0] >> 6 & 0x1FF) / Math.Max(1, usbBits[0] & 0x3F) / (2 * ((usbBits[0] >> 16 & 3) + 1))
+                        : source * Bits(4, 6, 9) / Math.Max(1, Bits(4, 0, 6)) / Math.Max(2, Bits(4, 24, 4));
+                }
+                if(family == "l4" && Bits(0x88, 26, 2) == 3)              // CLK48SEL: the MSI (RM0351 6.4.28); its PLL choices are not followed
+                {
+                    return Msi[Math.Min(11, Bits(0, 3, 1) == 1 ? Bits(0, 4, 4) : Bits(0x94, 8, 4))];
+                }
+                return 0;
+            }
+        }
 
         // The clock of I2C unit n: its APB, SYSCLK or the HSI.
         public ulong I2c(int n)
@@ -109,6 +134,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             at = offset;
             var old = rcc.ReadDoubleWord(offset);
             newValue = (old & ~lanes) | (value & lanes);
+            if(family == "f4" && (offset == 0x88 || offset == 0x94))      // PLLSAICFGR and DCKCFGR2 of the F446: Renode's RCC does not keep them
+            {
+                usbBits[offset == 0x88 ? 0 : 1] = newValue = ((offset == 0x88 ? usbBits[0] : usbBits[1]) & ~lanes) | (value & lanes);
+            }
             var next = Compute();
             at = -1;
             if(!next.Same(now))
@@ -348,6 +377,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private IDoubleWordPeripheral rcc;
         private Clocks now, atReset;
         private ulong hse;
+        private readonly uint[] usbBits = new uint[2];
         private bool drive, crystalUsed;
         private string units = "";
         private double since;

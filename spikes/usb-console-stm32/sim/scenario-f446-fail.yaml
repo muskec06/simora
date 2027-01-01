@@ -1,0 +1,6 @@
+# MUST FAIL: PlatformIO's variant of the Nucleo-F446RE gives the USB unit 180 MHz, so no computer finds it: pio run -e f446_nucleo first.
+board: {name: usb-f446, engine: renode, platform: "stm32:STM32F446RE", uart: usb}
+firmware: ../.pio/build/f446_nucleo/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'BEAT', within: 3s}

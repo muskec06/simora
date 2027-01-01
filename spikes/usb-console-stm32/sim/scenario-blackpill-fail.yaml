@@ -1,0 +1,7 @@
+# MUST FAIL: the same firmware on a charger: nobody is on the cable, so no line arrives.
+board: {name: usb-blackpill, engine: renode, platform: "stm32:STM32F411CE", uart: usb}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {uart: 'BEAT', within: 3s}

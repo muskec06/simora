@@ -17,7 +17,7 @@ from .elfsym import RADIO, radio_note, symbols
 from .engines.renode import EngineError
 from .model import at_address
 from .runexpect import SCANNED
-from .stm32gen import HAND_CHIPS, crystal_hz, load
+from .stm32gen import HAND_CHIPS, crystal_hz, load, usb_unit
 from .stm32gen import chips as generated
 
 ENOUGH = 20   # restarts of the chip after which it need not look on: each costs Renode 50 ms of computer time
@@ -93,7 +93,7 @@ def consoles(board: dict) -> list:
     chip = p[6:] if p.startswith("stm32:") else HAND_CHIPS[p[7:]]
     units = [u["name"].lower() for u in load(chip)["peripherals"] if u.get("kind") == "usart"]
     first = "usart3" if chip in HAND_CHIPS.values() else "usart2" if chip[9] == "R" else "usart1"   # a Nucleo-144's, a Nucleo-64's, else
-    return sorted(units, key=lambda u: (u != first, u))
+    return sorted(units, key=lambda u: (u != first, u)) + (["usb"] if p.startswith("stm32:") and usb_unit(chip) else [])
 
 
 # ---- the project ----
@@ -383,7 +383,7 @@ def _listen(p: dict, board: dict, work: Path, scan=None) -> dict:
                 told.update(line=got[system][1], at_s=got[system][0], uart=u, system=True)
                 return told
         faults = [f"{bus} {what}" for bus, what in r.engine.setup_faults()] if hasattr(r.engine, "setup_faults") else []
-        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB (but for the serial unit of the ESP32-C3 and S3), RTT or semihosting is not heard; "
+        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB (but for the ESP32-C3, the S3, the STM32F4 and the L476), RTT or semihosting is not heard; "
                    "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else "") + "".join(f". {x[0].upper()}{x[1:]}" for x in [*stopped(r, []), *r.unanswered()]))
     finally:
         try:

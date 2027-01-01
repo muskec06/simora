@@ -1,0 +1,11 @@
+# A firmware that waits for the computer (while (!Serial)): pio run -e blackpill_waits first. On a charger it stands still, and it starts when the cable comes.
+board: {name: usb-waits, engine: renode, platform: "stm32:STM32F411CE", uart: usb}
+firmware: ../.pio/build/blackpill_waits/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {pin: {name: PB0, level: 0}, within: 2s}
+  - at: 3s
+    usb: plugged
+  - expect: {uart: 'USB start', within: 1s}
+  - expect: {pin: {name: PB0, edge: rising}, within: 1500ms}
