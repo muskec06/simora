@@ -98,15 +98,15 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-40/05 — done (HASH)
-- What exists: version 0.8.0, phase report, the steps of phase 41; full Actions run 53046504749 (RESULT).
+### phase-40/05 — done (aa3d087)
+- What exists: version 0.8.0, phase report, the steps of phase 41; full Actions run 53046504749 (1168 pairs; 32 of 33 jobs, the last one, missing, green in 53060458730).
 - Next step will use: ClockTree.cs (`Speed()`), simora/stm32gen.py, the platform files of the H743 and F767 (41/01).
-- Run: `python3 -m simora run spikes/timer/sim/scenario-nucleo_h743zi.yaml`
+- Run: `python3 -m simora run spikes/power-time/sim/scenario-nucleo_h743zi.yaml`
 
 ### phase-40/04 — done (fc0eacb, 1ba8141)
 - What exists: `_ask_free()` and `_by_gpio` in simora/engines/espemu.py (free pins are claimed once every part's select was driven as a GPIO), the unit's own select from the pin matrix in `spi_nobody()`,
   `board_pins()` in simora/runutil.py, cases `spi-idf-*` and `two-*` in checks/init_missing.py.
-- Checked: own-idf without its flash and a bus with one of two parts, on both chips; FALSE
+- Checked: own-idf without its flash and a bus with one of two parts, on both chips; 23 passing SPI scenarios of both chips get no note.
 - Open: a part whose select the unit drives itself keeps the other pins of its bus unheard.
 - Run: `python3 checks/init_missing.py two-c6 spi-idf-c5`
 

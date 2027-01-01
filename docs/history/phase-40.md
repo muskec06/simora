@@ -6,7 +6,7 @@
 | [40/02-uart-times](../steps/phase-40/02-uart-times.md) | done | 81bb4ac, c7fe313 |
 | [40/03-firmware-sets-the-clock](../steps/phase-40/03-firmware-sets-the-clock.md) | done | ac54a1e, verino 9f66e82 |
 | [40/04-c5-c6-buses](../steps/phase-40/04-c5-c6-buses.md) | done | fc0eacb, 1ba8141 |
-| [40/05-gate](../steps/phase-40/05-gate.md) | done | HASH |
+| [40/05-gate](../steps/phase-40/05-gate.md) | done | aa3d087 |
 
 ## Handoff notes (40/03 to 40/05: docs/STATUS.md until they move here)
 
