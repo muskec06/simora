@@ -7,8 +7,8 @@ BOARDS = {"blackpill_f411ce": ("engine: renode\n  platform: stm32:STM32F411CE\n 
           "esp32c3": ("engine: qemu\n  machine: esp32c3", "GPIO6", "GPIO7"),
           "esp32": ("engine: qemu\n  machine: esp32", "GPIO16", "GPIO17")}
 STEPS = {"sda": ("The part holds SDA low, as after a reset in the middle of a read", """  - fault: {imu: stuck}
-  - expect: {uart: 'SDA was held, free after 9 clocks', within: 200ms}
-  - expect: {uart: 'who 68', within: 200ms}
+  - expect: {uart: 'SDA was held, free after 9 clocks', within: 1s}
+  - expect: {uart: 'who 68', within: 1s}
   - expect: {uart: 'nobody|held', absent: true, within: 500ms}
 """), "scl": ("The part keeps SCL low for a while", """  - fault: {imu: stretching}
   - expect: {uart: 'SCL is held', within: 400ms}

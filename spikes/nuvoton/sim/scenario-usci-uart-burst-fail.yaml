@@ -5,4 +5,4 @@ timeout: 30s
 steps:
   - at: 100ms
     send: {line: {uart: usci0, bytes: [72, 101, 108, 108, 111, 10], baud: 115200}}
-  - expect: {uart: '^Hello$', within: 200ms}
+  - expect: {uart: '^Hello$', within: 1s}

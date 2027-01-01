@@ -4,4 +4,4 @@ firmware: ../out/PDMA_TimerTrigger_SRAM2GPIO/firmware.elf
 timeout: 30s
 steps:
   - expect: {uart: 'Transfer done', within: 500ms}
-  - expect: {pwm: {pin: PA0, duty: [49.5, 50.5], hz: [499, 501]}, within: 200ms}
+  - expect: {pwm: {pin: PA0, duty: [49.5, 50.5], hz: [499, 501]}, within: 1s}

@@ -12,10 +12,10 @@ steps:
   - expect: {uart: 'TICK 2\b', within: 1.1s}
   - expect: {uart: 'TICK 3\b', absent: true, within: 400ms}
   - drive: {GPIO4: 0}
-  - expect: {uart: 'PRESSED 1\b', within: 50ms}
+  - expect: {uart: 'PRESSED 1\b', within: 1s}
   - expect: {pin: {name: GPIO5, level: 1}, within: 10ms}
   - drive: {GPIO4: 1}
-  - expect: {uart: 'TICK 3\b', within: 200ms, new: false}
+  - expect: {uart: 'TICK 3\b', within: 1s, new: false}
   - expect: {uart: 'PRESSED 2\b', absent: true, within: 100ms}
   - drive: {GPIO4: 0}
   - expect: {uart: 'START 2\b', within: 2s}

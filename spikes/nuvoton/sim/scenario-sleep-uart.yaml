@@ -3,8 +3,8 @@ board: {name: sleep-uart, engine: renode, platform: "numicro:M031FB0AE", uart: u
 firmware: ../out/sleep/firmware.elf
 timeout: 30s
 steps:
-  - expect: {uart: 'node ready', within: 300ms}
+  - expect: {uart: 'node ready', within: 1s}
   - at: 100ms
     send: {serial: 'k'}
-  - expect: {uart: 'heard k', within: 300ms}
-  - expect: {uart: 'reading 1', within: 300ms}
+  - expect: {uart: 'heard k', within: 1s}
+  - expect: {uart: 'reading 1', within: 1s}

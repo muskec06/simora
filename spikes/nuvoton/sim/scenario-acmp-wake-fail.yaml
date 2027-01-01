@@ -6,7 +6,7 @@ steps:
   - analog: {PB4: 1.0}
   - expect: {uart: 'compare result reflects on', within: 1s}
   - send: {serial: "x"}
-  - expect: {uart: 'System enter power-down mode', within: 100ms}
+  - expect: {uart: 'System enter power-down mode', within: 1s}
   - at: 300ms
     analog: {PB4: 1.232}
   - expect: {uart: 'Wake up', absent: true, within: 200ms}

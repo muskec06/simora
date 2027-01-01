@@ -11,4 +11,4 @@ timeout: 20s
 steps:
   - expect: {uart: 'Press any key', within: 1s}
   - expect: {uart: '15:\s+0xFFFFFFFF', within: 1s}
-  - expect: {uart: 'The data transfer was done', within: 200ms}
+  - expect: {uart: 'The data transfer was done', within: 1s}

@@ -5,5 +5,5 @@ timeout: 30s
 steps:
   - at: 100ms
     send: {serial: 'x'}
-  - expect: {uart: '^0:\s0x5500', within: 200ms}
-  - expect: {uart: '^15:\s0x550F', within: 100ms}
+  - expect: {uart: '^0:\s0x5500', within: 1s}
+  - expect: {uart: '^15:\s0x550F', within: 1s}

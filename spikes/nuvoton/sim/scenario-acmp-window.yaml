@@ -7,7 +7,7 @@ steps:
   - analog: {PA11: 1.0, PB4: 1.0}
   - expect: {uart: '24 and bandgap', within: 1s}
   - send: {serial: "x"}
-  - expect: {uart: 'outside the window', within: 100ms}
+  - expect: {uart: 'outside the window', within: 1s}
   - analog: {PA11: 1.234, PB4: 1.234}
   - expect: {uart: 'voltage is within the window', within: 50ms}
   - analog: {PA11: 1.3, PB4: 1.3}

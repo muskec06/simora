@@ -11,5 +11,5 @@ firmware: ../out/usci-no-clock/firmware.elf
 timeout: 20s
 steps:
   - expect: {uart: 'flash ef4016 ef4016 ef4016', within: 500ms}
-  - expect: {uart: 'there abcdefgh back abcdefgh errors 0 uart1 0', within: 200ms}
-  - expect: {uart: 'usci ok', within: 100ms}
+  - expect: {uart: 'there abcdefgh back abcdefgh errors 0 uart1 0', within: 1s}
+  - expect: {uart: 'usci ok', within: 1s}

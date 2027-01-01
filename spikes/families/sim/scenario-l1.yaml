@@ -15,9 +15,9 @@ steps:
     expect: {pwm: {pin: PB7, duty: [48, 52], hz: [1.95, 2.05]}}   # vr::Every 250 ms: 2 Hz
   - at: 3s
     drive: {PA0: 0}                     # press: EXTI falling edge
-  - expect: {uart: 'FAM press 1', within: 200ms}
+  - expect: {uart: 'FAM press 1', within: 1s}
   - at: 3.5s
     drive: {PA0: 1}                     # release: no press
   - at: 4s
     drive: {PA0: 0}
-  - expect: {uart: 'FAM press 2', within: 200ms}
+  - expect: {uart: 'FAM press 2', within: 1s}

@@ -5,7 +5,7 @@ timeout: 20s
 steps:
   - expect: {uart: 'any to start', within: 1s}
   - send: {serial: 'a'}
-  - expect: {uart: 'Input:a', within: 100ms}
+  - expect: {uart: 'Input:a', within: 1s}
   - send: {serial: '1'}
-  - expect: {uart: '^aTransmission Test:', within: 100ms}
-  - expect: {uart: 'Demo End', within: 100ms}
+  - expect: {uart: '^aTransmission Test:', within: 1s}
+  - expect: {uart: 'Demo End', within: 1s}

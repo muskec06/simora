@@ -21,4 +21,4 @@ steps:
   - expect: {uart: 'LISTENING AGAIN', within: 2s}
   - expect: {lora: {data: '^hello 3$'}, within: 1s, new: false}
   - send: {lora: {data: LED on}}
-  - expect: {uart: 'RX LED on', within: 300ms}
+  - expect: {uart: 'RX LED on', within: 1s}

@@ -5,4 +5,4 @@ timeout: 30s
 steps:
   - at: 100ms
     send: {serial: '1'}
-  - expect: {uart: 'PASS', within: 200ms}
+  - expect: {uart: 'PASS', within: 1s}

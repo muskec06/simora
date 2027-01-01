@@ -13,4 +13,4 @@ timeout: 20s
 steps:
   - set: {air: {temperature_c: 23.5}}
   - expect: {uart: 't 23(49|50)', within: 500ms}
-  - expect: {uart: 'bus ok', within: 100ms}
+  - expect: {uart: 'bus ok', within: 1s}

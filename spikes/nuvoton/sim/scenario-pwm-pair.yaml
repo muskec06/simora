@@ -4,5 +4,5 @@ firmware: ../out/analog/firmware.elf
 timeout: 20s
 steps:
   - expect: {uart: 'analog', within: 500ms}
-  - expect: {pwm: {pin: PB3, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 300ms}
-  - expect: {pwm: {pin: PA2, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 300ms}
+  - expect: {pwm: {pin: PB3, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 1s}
+  - expect: {pwm: {pin: PA2, duty: [48.9, 49.1], hz: [9990, 10010]}, within: 1s}

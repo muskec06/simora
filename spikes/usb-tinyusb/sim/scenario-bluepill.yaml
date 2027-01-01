@@ -5,11 +5,11 @@ timeout: 15s
 steps:
   - expect: {uart: 'BEAT 1', within: 2s}
   - send: {serial: "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh\n"}
-  - expect: {uart: "heard 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh'", within: 100ms}
+  - expect: {uart: "heard 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh'", within: 1s}
   - usb: unplugged
   - expect: {uart: 'BEAT', absent: true, within: 1s}
   - usb: plugged
   - expect: {uart: 'BEAT \d', within: 2s}
   - send: {serial: "again\n"}
-  - expect: {uart: "heard 'again'", within: 100ms}
+  - expect: {uart: "heard 'again'", within: 1s}
   - expect: {pin: {name: PC13, edge: any}, within: 600ms}

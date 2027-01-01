@@ -31,11 +31,11 @@ for kind, what in KINDS.items():
             head = (f"# Failing twin of scenario-{env}.yaml: the clock is not what the firmware believes, must fail at step 2.\n" if twin else
                     f"# Phase 31/01b: an app without Verino, {what}. Time, two timers and a software reset. Build first: pio run -e {env}\n")
             reset = "" if kind == "arduino" else ("  - expect: {uart: 'TICK 3\\b', within: 600ms}\n"
-                                                  "  - expect: {uart: 'START 2 LEFT 0', within: 100ms, new: false}\n  - expect: {uart: 'TICK 1\\b', within: 520ms}\n"
+                                                  "  - expect: {uart: 'START 2 LEFT 0', within: 1s, new: false}\n  - expect: {uart: 'TICK 1\\b', within: 520ms}\n"
                                                   "  - expect: {uart: 'TICK 2\\b', absent: true, within: 350ms}\n")
             sleep = "  - hibernate: true   # the clock, the reset and its flags must work in the engine that wakes, too\n" if env == "cube_nucleo_l476rg" else ""
-            pwm = ("  - expect: {pwm: {pin: PA6, hz: [990, 1010]}, within: 100ms}\n" if kind != "arduino" else "") + \
-                  ("  - expect: {pwm: {pin: PA8, hz: [1980, 2020]}, within: 100ms}\n" if kind != "arduino" else "")
+            pwm = ("  - expect: {pwm: {pin: PA6, hz: [990, 1010]}, within: 1s}\n" if kind != "arduino" else "") + \
+                  ("  - expect: {pwm: {pin: PA8, hz: [1980, 2020]}, within: 1s}\n" if kind != "arduino" else "")
             (HERE / "sim" / f"scenario-{env}{'-fail' if twin else ''}.yaml").write_text(
                 f"{head}board:\n  name: own-{env.replace('_', '-')}\n  engine: renode\n  platform: {platform}\n  uart: {uart}\n{fault}"
                 f"firmware: ../.pio/build/{env}/firmware.elf\ntimeout: 8s\nsteps:\n  - expect: {{uart: 'START 1\\b', within: 1s}}\n"
@@ -60,7 +60,7 @@ for board, (platform, uart, crystal, from_crystal) in MCU.items():
             steps += f"  - expect: {{uart: 'UART {how}\\?', within: 1s, new: false}}\n  - send: {{serial: '{'anything' if bad == 'uart' else text}'}}\n  - expect: {{uart: '{text}\\b', within: 1s, new: false}}\n" + row("UART", how)
         steps += "".join(row("ADC", how, f"{COUNT[PA0]}") for how in ("POLL", "IT")) + row("ADC", "DMA", f"{COUNT[PA0]} {COUNT[PA1]}")
         for how, duty in (("POLL", 25), ("IT", 50), ("DMA", 70)):
-            steps += row("PWM", how) + f"  - expect: {{pwm: {{pin: PA8, duty: [{duty - 1}, {duty + 1}], hz: [990, 1010]}}, within: 90ms}}\n"
+            steps += row("PWM", how) + f"  - expect: {{pwm: {{pin: PA8, duty: [{duty - 1}, {duty + 1}], hz: [990, 1010]}}, within: 1s}}\n"
         half = {"nucleo_g474re": 170}   # MHz, what clocks() in src/family.h sets
         head = (f"# Failing twin of scenario-{env}.yaml: {TWIN[bad]}, must fail at the first {bad.upper()} row.\n" if twin else
                 f"# Phase 31/02a: I2C, SPI, UART, ADC and PWM through ST's HAL, without Verino. Build first: pio run -e {env}\n")

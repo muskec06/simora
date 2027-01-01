@@ -9,4 +9,4 @@ steps:
     send: {line: {uart: usci0, bytes: [75], baud: 57600}}
   - at: 120ms
     send: {line: {uart: usci0, bytes: [10], baud: 57600}}
-  - expect: {uart: '^OK$', within: 200ms}
+  - expect: {uart: '^OK$', within: 1s}

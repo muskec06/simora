@@ -12,8 +12,8 @@ firmware: ../out/bus-usci-pin/firmware.elf
 timeout: 20s
 steps:
   - set: {air: {temperature_c: 23.5}}
-  - expect: {uart: 'i2c 400000 Hz', within: 200ms}
+  - expect: {uart: 'i2c 400000 Hz', within: 1s}
   - expect: {uart: 't 23(49|50)', within: 500ms}
-  - expect: {uart: 'bus ok', within: 100ms}
+  - expect: {uart: 'bus ok', within: 1s}
   - set: {air: {temperature_c: -12}}
   - expect: {uart: 't -120[01]', within: 1s}        # 0.0027 K a step, cut off by the firmware

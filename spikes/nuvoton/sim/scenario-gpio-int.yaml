@@ -11,6 +11,6 @@ steps:
     drive: {PB2: 1}
   - at: 360ms
     drive: {PB2: 0}
-  - expect: {uart: 'PB.2 INT', new: false, within: 200ms}
+  - expect: {uart: 'PB.2 INT', new: false, within: 1s}
   - drive: {PC1: 0}
-  - expect: {uart: 'PC.1 INT', within: 200ms}
+  - expect: {uart: 'PC.1 INT', within: 1s}

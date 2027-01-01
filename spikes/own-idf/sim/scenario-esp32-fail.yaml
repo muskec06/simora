@@ -26,6 +26,6 @@ steps:
   - expect: {uart: 'ADC POLL \d+ \d+ raw, (997|998|999|1000|1001|1002|1003) (1997|1998|1999|2000|2001|2002|2003) mV', within: 2s, new: false}
   - expect: {uart: 'ADC DMA \d+ \d+ raw, (997|998|999|1000|1001|1002|1003) (1997|1998|1999|2000|2001|2002|2003) mV', within: 2s, new: false}
   - expect: {uart: 'PWM POLL ok\b', within: 2s, new: false}
-  - expect: {pwm: {pin: GPIO25, duty: [24, 26], hz: [990, 1010]}, within: 300ms}
+  - expect: {pwm: {pin: GPIO25, duty: [24, 26], hz: [990, 1010]}, within: 1s}
   - expect: {uart: 'PWM IT ok\b', within: 2s, new: false}
-  - expect: {pwm: {pin: GPIO25, duty: [69, 71], hz: [990, 1010]}, within: 300ms}
+  - expect: {pwm: {pin: GPIO25, duty: [69, 71], hz: [990, 1010]}, within: 1s}

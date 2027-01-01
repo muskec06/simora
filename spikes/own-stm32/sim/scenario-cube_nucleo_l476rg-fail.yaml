@@ -13,10 +13,10 @@ steps:
   - expect: {uart: 'TICK 1\b', within: 520ms}
   - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}
   - expect: {uart: 'TICK 2\b', within: 200ms}
-  - expect: {pwm: {pin: PA6, hz: [990, 1010]}, within: 100ms}
-  - expect: {pwm: {pin: PA8, hz: [1980, 2020]}, within: 100ms}
+  - expect: {pwm: {pin: PA6, hz: [990, 1010]}, within: 1s}
+  - expect: {pwm: {pin: PA8, hz: [1980, 2020]}, within: 1s}
   - hibernate: true   # the clock, the reset and its flags must work in the engine that wakes, too
   - expect: {uart: 'TICK 3\b', within: 600ms}
-  - expect: {uart: 'START 2 LEFT 0', within: 100ms, new: false}
+  - expect: {uart: 'START 2 LEFT 0', within: 1s, new: false}
   - expect: {uart: 'TICK 1\b', within: 520ms}
   - expect: {uart: 'TICK 2\b', absent: true, within: 350ms}

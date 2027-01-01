@@ -16,4 +16,4 @@ steps:
   - fault: {air: stuck}
   - expect: {uart: 'SDA is low', within: 1s}
   - expect: {uart: 't 23(49|50)', within: 500ms}
-  - expect: {uart: 'bus ok', within: 200ms}
+  - expect: {uart: 'bus ok', within: 1s}

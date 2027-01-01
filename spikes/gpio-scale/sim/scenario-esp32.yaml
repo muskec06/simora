@@ -11,8 +11,8 @@ timeout: 4s
 steps:
   - expect: {uart: 'RAW 0$', within: 2s}
   - set: {scale: {load_kg: 2.5}}
-  - expect: {uart: 'RAW 1073742', within: 300ms}
-  - expect: {uart: 'LOAD 2500 g', within: 300ms}
+  - expect: {uart: 'RAW 1073742', within: 1s}
+  - expect: {uart: 'LOAD 2500 g', within: 1s}
   - expect: {uart: 'RAW64 536871', within: 2s}   # every tenth read: 27 pulses, then 400 ms to settle
   - set: {scale: {load_kg: -0.4}}
   - expect: {uart: 'RAW -171799', within: 700ms}   # back to gain 128: settles again

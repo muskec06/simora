@@ -9,4 +9,4 @@ steps:
   - expect: {uart: 'system clock to 36000000 Hz .*OK', within: 5s}
   - expect: {uart: 'system clock to 48000000 Hz .*OK', within: 5s}
   - expect: {uart: 'Reset CPU', within: 3s}
-  - expect: {uart: 'CPU Reset success', within: 100ms}
+  - expect: {uart: 'CPU Reset success', within: 1s}

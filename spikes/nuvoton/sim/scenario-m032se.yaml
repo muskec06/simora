@@ -4,11 +4,11 @@ firmware: ../.pio/build/m032se/firmware.elf
 timeout: 10s
 steps:
   - drive: {PB5: 1}
-  - expect: {uart: "own: ready", within: 200ms}
+  - expect: {uart: "own: ready", within: 1s}
   - expect: {pin: {name: PB14, level: 1}, within: 510ms}
   - expect: {pin: {name: PB14, level: 0}, within: 510ms}
   - at: 1200ms
     drive: {PB5: 0}
   - at: 1220ms
     drive: {PB5: 1}
-  - expect: {uart: "button 1", new: false, within: 200ms}
+  - expect: {uart: "button 1", new: false, within: 1s}

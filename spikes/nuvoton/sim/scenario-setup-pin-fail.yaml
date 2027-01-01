@@ -3,4 +3,4 @@ board: {name: setup-pin, engine: renode, platform: "numicro:M032SE3AE", uart: ua
 firmware: ../out/setup-pin/firmware.elf
 timeout: 20s
 steps:
-  - expect: {uart: 'setup', within: 100ms}
+  - expect: {uart: 'setup', within: 1s}

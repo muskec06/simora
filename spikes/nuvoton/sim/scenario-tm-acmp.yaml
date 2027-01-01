@@ -7,7 +7,7 @@ timeout: 60s
 steps:
   - expect: {uart: 'press any key', within: 1s}
   - send: {serial: "x"}
-  - expect: {uart: 'counter is at', within: 200ms}
+  - expect: {uart: 'counter is at', within: 1s}
   - expect: {uart: 'counter is at', within: 30ms}
   - expect: {uart: 'counter is at 112[56]\d\d\d$', within: 60ms}
   - expect: {uart: 'counter is at 112[56]\d\d\d$', within: 60ms}

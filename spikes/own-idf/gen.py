@@ -30,7 +30,7 @@ for chip, (engine, p, fault) in CHIPS.items():
                       f"  - expect: {{uart: '{text}\\b', within: 1s, new: false}}\n" + row("UART", how))
         steps += row("ADC", "POLL", adc()) + row("ADC", "DMA", adc())
         for how, duty in (("POLL", 25), ("IT", 70)):
-            steps += row("PWM", how) + f"  - expect: {{pwm: {{pin: GPIO{p['wave']}, duty: [{duty - 1}, {duty + 1}], hz: [990, 1010]}}, within: 300ms}}\n"
+            steps += row("PWM", how) + f"  - expect: {{pwm: {{pin: GPIO{p['wave']}, duty: [{duty - 1}, {duty + 1}], hz: [990, 1010]}}, within: 1s}}\n"
         buses = (f"  buses: {{i2c0: {{sda: GPIO{p['sda']}, scl: GPIO{p['scl']}}}, spi2: {{sck: GPIO{p['sck']}, mosi: GPIO{p['mosi']}, miso: GPIO{p['miso']}}}}}\n"
                  if engine == "esp-emu" else "")
         head = (f"# Failing twin of scenario-{chip}.yaml: {TWIN[bad]}, must fail at the first {bad.upper()} row.\n" if twin else

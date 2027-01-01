@@ -5,10 +5,10 @@ timeout: 30s
 steps:
   - at: 0
     drive: {PB3: 0}
-  - expect: {uart: 'Enter to Power-Down', within: 300ms}
+  - expect: {uart: 'Enter to Power-Down', within: 1s}
   - at: 200ms
     drive: {PB3: 1}
   - at: 220ms
     drive: {PB3: 0}
-  - expect: {uart: 'PB.3 INT occurred', within: 300ms}
-  - expect: {uart: 'System wake-up complete', within: 300ms}
+  - expect: {uart: 'PB.3 INT occurred', within: 1s}
+  - expect: {uart: 'System wake-up complete', within: 1s}

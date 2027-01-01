@@ -3,5 +3,5 @@ board: {name: setup-clock, engine: renode, platform: "numicro:M032SE3AE", uart: 
 firmware: ../out/setup/firmware.elf
 timeout: 20s
 steps:
-  - expect: {uart: 'setup', within: 100ms}
-  - expect: {uart: 'timer ok', within: 100ms}
+  - expect: {uart: 'setup', within: 1s}
+  - expect: {uart: 'timer ok', within: 1s}

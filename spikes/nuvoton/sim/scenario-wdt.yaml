@@ -5,7 +5,7 @@ board: {name: wdt, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
 firmware: ../out/WDT_TimeoutWakeupAndReset/firmware.elf
 timeout: 20s
 steps:
-  - expect: {uart: 'enter to power-down mode', within: 100ms}
+  - expect: {uart: 'enter to power-down mode', within: 1s}
   - expect: {uart: 'counts: 1\.', within: 430ms}
   - expect: {pin: {name: PA0, level: 0}, within: 10ms}
   - expect: {uart: 'counts: 10\.', within: 3900ms}

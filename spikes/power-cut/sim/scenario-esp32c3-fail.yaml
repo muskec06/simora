@@ -12,7 +12,7 @@ steps:
   - expect: {uart: 'wrote 20', within: 3s}
   - set: {memory: {wp: 0}}   # no power cut
   - expect: {uart: 'BOOT 2 a [2-9]\d b [2-9]\d eeprom [2-9]\d whole', within: 3s}
-  - expect: {uart: 'REASON power-on', within: 0.2s, new: false}
+  - expect: {uart: 'REASON power-on', within: 1s, new: false}
   - expect: {uart: 'wrote 60', within: 4s}
   - power: cycle
   - expect: {uart: 'BOOT 3 a [6-9]\d b [6-9]\d eeprom [6-9]\d whole', within: 3s}

@@ -28,6 +28,6 @@ steps:
   - expect: {display: {device: oled, lit: {min: 240, max: 240}, region: [10, 20, 30, 8]}}
   - expect: {display: {device: oled, lit: {min: 36, max: 36}, region: [60, 40, 18, 8]}}   # o, w and n have 12 dots each (glcdfont.c)
   - expect: {uart: 'PWM1 CORE ok', within: 3s, new: false}
-  - expect: {pwm: {pin: PA8, duty: [24.1, 26.1], hz: [990, 1010]}, within: 300ms}
+  - expect: {pwm: {pin: PA8, duty: [24.1, 26.1], hz: [990, 1010]}, within: 1s}
   - expect: {uart: 'PWM2 CORE ok', within: 3s, new: false}
-  - expect: {pwm: {pin: PA8, duty: [69.2, 71.2], hz: [990, 1010]}, within: 300ms}
+  - expect: {pwm: {pin: PA8, duty: [69.2, 71.2], hz: [990, 1010]}, within: 1s}

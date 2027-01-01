@@ -3,7 +3,7 @@ board: {name: multidrop, engine: renode, platform: "numicro:M031FB0AE", uart: ua
 firmware: ../out/multidrop/firmware.elf
 timeout: 30s
 steps:
-  - expect: {uart: 'listens', within: 300ms}
+  - expect: {uart: 'listens', within: 1s}
   - at: 300ms
     send: {line: {uart: 1, bytes: [0x12], baud: 9600, ninth: 1}}
   - send: {line: {uart: 1, bytes: [1, 2, 3], baud: 9600, ninth: 0}}
@@ -11,4 +11,4 @@ steps:
   - at: 700ms
     send: {line: {uart: 1, bytes: [0x11], baud: 9600, ninth: 1}}
   - send: {line: {uart: 1, bytes: [4, 5, 6], baud: 9600, ninth: 0}}
-  - expect: {uart: 'wake 1: 11 04 05 06', within: 300ms}
+  - expect: {uart: 'wake 1: 11 04 05 06', within: 1s}

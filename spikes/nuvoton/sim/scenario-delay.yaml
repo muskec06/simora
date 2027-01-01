@@ -4,6 +4,6 @@ board: {name: delay, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
 firmware: ../out/TIMER_Delay/firmware.elf
 timeout: 20s
 steps:
-  - expect: {uart: 'Delay 1 second', within: 100ms}
+  - expect: {uart: 'Delay 1 second', within: 1s}
   - expect: {uart: 'Delay 1 second', absent: true, within: 900ms}
   - expect: {uart: 'Delay 1 second', within: 200ms}

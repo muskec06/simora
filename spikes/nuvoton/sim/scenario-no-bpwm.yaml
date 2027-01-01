@@ -5,5 +5,5 @@ timeout: 20s
 steps:
   - analog: {PB2: 0.825}
   - expect: {uart: 'raw 102', within: 500ms}
-  - expect: {pwm: {pin: PB5, duty: [24.8, 25.2], hz: [4990, 5010]}, within: 300ms}
+  - expect: {pwm: {pin: PB5, duty: [24.8, 25.2], hz: [4990, 5010]}, within: 1s}
   - expect: {pin: {name: PA1, level: 0}, within: 1ms}

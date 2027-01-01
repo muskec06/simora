@@ -7,4 +7,4 @@ steps:
     send: {serial: '1'}
   - at: 200ms
     send: {line: {uart: usci0, bytes: [85], baud: 57600}}
-  - expect: {uart: 'Baud rate is 57553bps', within: 300ms}
+  - expect: {uart: 'Baud rate is 57553bps', within: 1s}

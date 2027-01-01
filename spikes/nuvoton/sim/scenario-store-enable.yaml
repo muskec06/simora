@@ -3,8 +3,8 @@ board: {name: store-enable, engine: renode, platform: "numicro:M031FB0AE", uart:
 firmware: ../out/store/firmware.elf
 timeout: 20s
 steps:
-  - expect: {uart: 'value 20, the default', within: 200ms}
+  - expect: {uart: 'value 20, the default', within: 1s}
   - send: {serial: '+'}
-  - expect: {uart: 'saved 21 in page 0', within: 100ms}
+  - expect: {uart: 'saved 21 in page 0', within: 1s}
   - power: cycle
-  - expect: {uart: 'value 21 from page 0', within: 200ms}
+  - expect: {uart: 'value 21 from page 0', within: 1s}

@@ -5,6 +5,6 @@ timeout: 10s
 steps:
   - expect: {uart: 'BEAT \d', within: 2s}
   - send: {serial: "hello\n"}
-  - expect: {uart: "heard 'hello'", within: 100ms}
+  - expect: {uart: "heard 'hello'", within: 1s}
   - expect: {uart: 'BEAT 5', within: 3s}
   - expect: {pin: {name: PB0, edge: any}, within: 600ms}

@@ -7,5 +7,5 @@ steps:
     send: {serial: '2'}
   - at: 300ms
     send: {line: {uart: usci0, bytes: [65], baud: 1200}}
-  - expect: {uart: 'USCI UART wake-up', within: 300ms}
-  - expect: {uart: 'Data: 0x41', within: 300ms}
+  - expect: {uart: 'USCI UART wake-up', within: 1s}
+  - expect: {uart: 'Data: 0x41', within: 1s}

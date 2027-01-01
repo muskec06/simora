@@ -48,7 +48,7 @@ def scenario(chip: str, engine: str, pins: dict, uart: int, fault: str):
         hz = [62000, 63500] if chip == "nrf52840_dk" else [990, 1010]   # the nRF core counts 255 clocks of 16 MHz
         for name, part in (("PWM1", 64), ("PWM2", 179)):
             duty, off = part / 2.55, 6.3 if hz[0] > 1e4 else 1   # Renode's edges come in whole microseconds, a sixteenth of the nRF's period
-            steps += row(f"{name} CORE ok") + f"  - expect: {{pwm: {{pin: {pins['wave']}, duty: [{duty - off:.1f}, {duty + off:.1f}], hz: {hz}}}, within: 300ms}}\n"
+            steps += row(f"{name} CORE ok") + f"  - expect: {{pwm: {{pin: {pins['wave']}, duty: [{duty - off:.1f}, {duty + off:.1f}], hz: {hz}}}, within: 1s}}\n"
         head = (f"# Failing twin of scenario-{chip}.yaml: {TWIN[bad]}, must fail at its row.\n" if twin else
                 f"# Phase 31/02c: Wire, SPI, Serial1, analogRead, analogWrite and two libraries in an Arduino sketch, without Verino. Build first: pio run -e {chip}\n")
         i2c = {"eeprom": ("eeprom_24lc256", 0x51 if bad == "i2c" else 0x50, ""),

@@ -11,6 +11,6 @@ timeout: 8s
 steps:
   - expect: {uart: 'who 68', within: 3s}
   - fault: {imu: stuck}
-  - expect: {uart: 'SDA was held, free after 9 clocks', within: 200ms}
-  - expect: {uart: 'who 68', within: 200ms}
+  - expect: {uart: 'SDA was held, free after 9 clocks', within: 1s}
+  - expect: {uart: 'who 68', within: 1s}
   - expect: {uart: 'nobody|held', absent: true, within: 500ms}

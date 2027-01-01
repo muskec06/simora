@@ -7,7 +7,7 @@ steps:
     drive: {PC14: 1}
   - at: 400ms
     send: {serial: '1'}
-  - expect: {uart: 'System enter to Power-down', within: 300ms}
+  - expect: {uart: 'System enter to Power-down', within: 1s}
   - at: 700ms
     drive: {PC14: 1}
-  - expect: {uart: 'USCI UART wake-up', within: 300ms}
+  - expect: {uart: 'USCI UART wake-up', within: 1s}

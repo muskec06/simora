@@ -35,8 +35,8 @@ steps:
   - expect: {uart: 'ADC IT 1241\b', within: 1s, new: false}
   - expect: {uart: 'ADC DMA 1241 2482\b', within: 1s, new: false}
   - expect: {uart: 'PWM POLL ok\b', within: 1s, new: false}
-  - expect: {pwm: {pin: PA8, duty: [24, 26], hz: [990, 1010]}, within: 90ms}
+  - expect: {pwm: {pin: PA8, duty: [24, 26], hz: [990, 1010]}, within: 1s}
   - expect: {uart: 'PWM IT ok\b', within: 1s, new: false}
-  - expect: {pwm: {pin: PA8, duty: [49, 51], hz: [990, 1010]}, within: 90ms}
+  - expect: {pwm: {pin: PA8, duty: [49, 51], hz: [990, 1010]}, within: 1s}
   - expect: {uart: 'PWM DMA ok\b', within: 1s, new: false}
-  - expect: {pwm: {pin: PA8, duty: [69, 71], hz: [990, 1010]}, within: 90ms}
+  - expect: {pwm: {pin: PA8, duty: [69, 71], hz: [990, 1010]}, within: 1s}

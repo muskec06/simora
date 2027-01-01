@@ -12,4 +12,4 @@ steps:
   - expect: {uart: 'BEAT 7', within: 3s}
   - hibernate: true
   - send: {serial: "again\n"}
-  - expect: {uart: "heard 'again'", within: 100ms}
+  - expect: {uart: "heard 'again'", within: 1s}

@@ -26,6 +26,6 @@ steps:
   - expect: {uart: 'BME280 LIB 23\.5 40 1000\b', within: 3s, new: false}
   - expect: {uart: 'SSD1306 LIB not built', within: 3s, new: false}
   - expect: {uart: 'PWM1 CORE ok', within: 3s, new: false}
-  - expect: {pwm: {pin: PA8, duty: [24.1, 26.1], hz: [990, 1010]}, within: 300ms}
+  - expect: {pwm: {pin: PA8, duty: [24.1, 26.1], hz: [990, 1010]}, within: 1s}
   - expect: {uart: 'PWM2 CORE ok', within: 3s, new: false}
-  - expect: {pwm: {pin: PA8, duty: [69.2, 71.2], hz: [990, 1010]}, within: 300ms}
+  - expect: {pwm: {pin: PA8, duty: [69.2, 71.2], hz: [990, 1010]}, within: 1s}

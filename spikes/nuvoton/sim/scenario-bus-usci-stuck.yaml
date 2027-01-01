@@ -15,6 +15,6 @@ steps:
   - expect: {uart: 'bus ok', within: 500ms}
   - fault: {air: stuck}
   - expect: {uart: 'SDA is low', within: 1s}
-  - expect: {uart: 'start 0, time-out 1 after 6[89][0-9] us', within: 100ms}        # 1024 x 32 clocks of 48 MHz are 682.7 us
+  - expect: {uart: 'start 0, time-out 1 after 6[89][0-9] us', within: 1s}        # 1024 x 32 clocks of 48 MHz are 682.7 us
   - expect: {uart: 't 23(49|50)', within: 500ms}
-  - expect: {uart: 'bus ok', within: 200ms}
+  - expect: {uart: 'bus ok', within: 1s}

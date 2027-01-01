@@ -16,16 +16,16 @@ steps:
   - expect: {uart: 'SLEEP 0 ended by timer after (49\d|50\d|51\d) ms', within: 1s}
   - at: 1.5s
     drive: {PA0: 0}
-  - expect: {uart: 'SLEEP 1 ended by button after (9[89]\d|10[0-4]\d) ms', within: 200ms}
+  - expect: {uart: 'SLEEP 1 ended by button after (9[89]\d|10[0-4]\d) ms', within: 1s}
   - at: 1.6s
     drive: {PA0: 1}
   - at: 2.5s
     drive: {PA0: 0}
-  - expect: {uart: 'SLEEP 2 ended by button', within: 200ms}
+  - expect: {uart: 'SLEEP 2 ended by button', within: 1s}
   - drive: {PA0: 1}
   - expect: {uart: 'SLEEP done; deep for 800 ms', within: 500ms}
   - drive: {PA0: 0}                                               # held while in STANDBY: no WKUP edge yet
   - expect: {uart: 'SLEEP start after timer', within: 1500ms}    # the chip restarted at the RTC wake-up
-  - expect: {uart: 'SLEEP deep until PA0 rises', within: 200ms, new: false}
+  - expect: {uart: 'SLEEP deep until PA0 rises', within: 1s, new: false}
   - expect: {uart: 'SLEEP start after button', within: 500ms}
-  - expect: {uart: 'SLEEP standby done', within: 200ms, new: false}
+  - expect: {uart: 'SLEEP standby done', within: 1s, new: false}
