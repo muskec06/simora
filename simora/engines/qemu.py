@@ -389,6 +389,14 @@ class Qemu:
         run, light, deep, radio = (int(x) / 1e9 for x in ns)
         return {"idle": max(0.0, self.clock - run - light - deep), "light": light, "deep": deep, **({"radio": radio} if self.networked else {})}
 
+    def supply(self, name: str, volts: float):
+        """VDD for the chip's brown-out detector (simora_clock.c, SUPPLY); `name` as of a pin, for what is put back after a power cut."""
+        self.f.write(f"SUPPLY {round(volts * 1000)}\n")
+        self.f.flush()
+        answer = self.f.readline().strip()
+        if not answer.startswith("SUPPLY "):
+            raise EngineError(f"QEMU did not take the supply voltage ({answer!r}): it has no patch 0040")
+
     def code_run(self) -> set:
         """The addresses of `functions` that ran since this engine started, and others beside them."""
         self.log.flush()

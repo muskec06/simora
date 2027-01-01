@@ -1,0 +1,11 @@
+# MUST FAIL: GPIO5 high switches the detector off, and the chip runs on at a voltage it is not made for.
+board:
+  name: brownout-esp32
+  engine: qemu
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 20s
+steps:
+  - drive: {GPIO5: 1}
+  - expect: {uart: 'HEAT 2', within: 5s}
+  - supply: 2.35
+  - expect: {uart: 'START after brown-out', within: 2s}

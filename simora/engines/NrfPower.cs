@@ -14,10 +14,12 @@
 // CLOCK: HFXO 195 us power-up + HFXODEBOUNCE x 16 us, LFXO 0.25 s, LFRC 1 ms until the STARTED event. The RTCs do not
 // wait for the LFCLK. NVMC: page erase 85 ms, all 169 ms, READY meanwhile 0; a CPU that runs
 // from flash stands still for that time.
+// The step `supply` (5.3.1.6, 5.3.6.6, normal voltage mode): POFWARN below POFCON's threshold, back 50 mV above it (typical), and below 1.6 V (typical)
+// the brownout reset, which holds the chip and leaves RESETREAS empty. While the comparator is on and sees VDD too low the NVMC writes nothing.
 // GPIOTE: Renode does not sample the pin when a channel becomes an input, so its first falling edge was lost: Attach puts
 // the level in OUTINIT (ignored in event mode on the chip), which Renode uses as the last level.
 // Not modelled: flash writes (plain memory writes, not checked: no WEN, no AND with the old bits, no 41 us), partial
-// erase, a watchdog that runs on through a soft reset, RAM lost by a watchdog reset, wake by LPCOMP, NFC or USB, POFWARN, DC/DC, RAM power in System ON.
+// erase, a watchdog that runs on through a soft reset, RAM lost by a watchdog reset, wake by LPCOMP, NFC or USB, DC/DC, RAM power in System ON.
 using System;
 using System.Linq;
 using System.Reflection;
@@ -66,6 +68,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 wdt.LimitReached += () => Leaving(Dog);
             }
+            machine.MachineReset += _ => Hold();
             if(machine.TryGetByName("sysbus.nvic", out IBusPeripheral nvic))
             {
                 machine.SystemBus.SetHookBeforePeripheralWrite<uint>(nvic, (v, off) =>
@@ -92,6 +95,47 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        public void Supply(double volts)
+        {
+            vdd = volts;
+            if(held)
+            {
+                if(vdd >= Brown) { held = false; Hold(); }
+            }
+            else if(vdd < Brown)
+            {
+                held = true;
+                this.Log(LogLevel.Warning, "Simora: VDD is {0} V: the brownout reset holds the chip", vdd);
+                Leaving(Brownout);
+                Hold();
+                machine.RequestReset();
+                return;
+            }
+            else if(vdd < 1.7) { this.Log(LogLevel.Warning, "Simora: VDD is {0} V, this chip is specified from 1.7 V", vdd); }
+            Compare(false);
+        }
+
+        public bool TooLow { get { return low; } }          // the comparator keeps the NVMC from writing
+
+        private void Compare(bool anew)
+        {
+            var setting = regs[0x510 / 4] >> 1 & 15;
+            var level = 1.7 + 0.1 * ((int)setting - 4);
+            var now = (regs[0x510 / 4] & 1) != 0 && setting > 3 && vdd < level - 1e-6 + (low ? 0.05 : 0);
+            var warn = now && (anew || !low);
+            if(now != low)
+            {
+                low = now;
+                if(machine.TryGetByName("sysbus.nvmc", out SimoraNrfNvmc nvmc)) { nvmc.Guard(); }
+            }
+            if(warn) { Raise(2); }
+        }
+
+        private void Hold()                                 // the CPU stands still while the supply keeps the chip in reset
+        {
+            foreach(var c in machine.SystemBus.GetCPUs().OfType<TranslationCPU>()) { if(!off && c.IsHalted != held) { c.IsHalted = held; } }
+        }
+
         public void Reset()
         {
             hf.Enabled = lf.Enabled = false;
@@ -100,8 +144,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Array.Clear(regs, 0, regs.Length);
             regs[0x528 / 4] = 0x10;                      // HFXODEBOUNCE
             regs[0x578 / 4] = 0;
-            resetReason |= reason;
-            if(reason == Dog)
+            low = false;                                // POFCON is 0 again
+            resetReason = reason == Brownout ? 0 : resetReason | reason;
+            if(reason == Dog || reason == Brownout)
             {
                 gpregret[0] = gpregret[1] = 0;
                 for(var i = 0; i < ram.Length; i++)
@@ -174,6 +219,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 break;
             case 0x51C: gpregret[0] = value & 0xFF; break;
             case 0x520: gpregret[1] = value & 0xFF; break;
+            case 0x510: regs[0x510 / 4] = value; Compare(true); break;
             default:
                 if(offset < Size)
                 {
@@ -325,7 +371,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             IRQ.Set((events & inten) != 0);
         }
 
-        private const uint Dog = 1u << 1, Sreq = 1u << 2, Off = 1u << 16;
+        private const uint Dog = 1u << 1, Sreq = 1u << 2, Off = 1u << 16, Brownout = 1u << 31;       // the last has no bit in the register
+        private const double Brown = 1.6;
+        private double vdd = 3.3;
+        private bool low, held;
 
         private readonly IMachine machine;
         private readonly LimitTimer hf, lf;
@@ -365,6 +414,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             busy.Enabled = false;
             stalled = null;
             config = icache = 0;
+            Guard();
         }
 
         public uint ReadDoubleWord(long offset)
@@ -382,7 +432,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             switch(offset)
             {
-            case 0x504: config = value & 3; break;
+            case 0x504: config = value & 3; Guard(); break;
             case 0x540: icache = value & 0x101; break;
             case 0x508: case 0x510: Erase(value & ~0xFFFu, 0x1000, 85000); break;
             case 0x50C:
@@ -401,8 +451,28 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // Flash is memory that the CPU writes directly: what it writes while the power-fail comparator forbids it is put back at the end.
+        public void Guard()
+        {
+            var shut = config == 1 && machine.TryGetByName("sysbus.clock", out SimoraNrfPower power) && power.TooLow;
+            if(shut == (kept != null)) { return; }
+            if(shut) { kept = machine.SystemBus.ReadBytes(0, 0x100000); return; }
+            var now = machine.SystemBus.ReadBytes(0, 0x100000);
+            if(!now.SequenceEqual(kept))
+            {
+                this.Log(LogLevel.Warning, "Simora: a flash write was lost: VDD is below the power-fail comparator's threshold (POFCON), and the NVMC writes nothing then");
+                machine.SystemBus.WriteBytes(kept, 0);
+            }
+            kept = null;
+        }
+
         private bool Erase(uint address, int length, uint us)
         {
+            if(machine.TryGetByName("sysbus.clock", out SimoraNrfPower power) && power.TooLow)
+            {
+                this.Log(LogLevel.Warning, "Simora: a flash erase was lost: VDD is below the power-fail comparator's threshold (POFCON)");
+                return false;
+            }
             if(config != 2 || busy.Enabled || address + (ulong)length > 0x100000)
             {
                 this.Log(LogLevel.Error, config != 2 ? "erase without CONFIG.WEN = Een" : busy.Enabled ? "erase while busy" : "erase outside the flash");
@@ -440,6 +510,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly LimitTimer busy;
         private uint config, icache;
+        private byte[] kept;
         private TranslationCPU stalled;
     }
 

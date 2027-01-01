@@ -1260,3 +1260,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   while a step runs (or a 10,000th of the step's window, `Run._fine()`): 0.1 s more for a virtual second, and a line is up to 1 ms late.
 - A boot is as slow as the clock it runs on now (the L476 needs 0.8 ms to its PLL at 4 MHz). With `systick_hz` in the scenario SysTick already runs at the full clock then, so `millis()` gains some ms
   before the app starts. A scenario that wants the first second to the millisecond breaks; without `systick_hz` and `timer_hz` the units follow the firmware too.
+
+## A falling supply on the ESP32 family and the nRF52840 (2027-01-01, phase 42/02)
+- ESP-IDF 5.5+ leaves ANA_RST_EN set from the bootloader until the app's brown-out driver starts: a sag that outlasts the software reset holds the S3 and C3 in a reset of the whole chip,
+  and the app later reads a power-on. Only a short sag reads as a brown-out. The ESP32 has no such bit: it restarts again and again with the software reset's cause.
+- QEMU's GPIO model forgot its outputs at a reset without telling the runner, so a pin that was high stayed high in the events. An output signal that means "simple GPIO" is 256, on the C3 128.
+- nRF52840: with POFCON on and VDD under the level the NVMC writes nothing. Firmware that saves on POFWARN has to turn the comparator off first, and a page erase takes 85 ms of the capacitor's time.

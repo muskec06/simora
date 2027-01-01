@@ -1,0 +1,16 @@
+# MUST FAIL: P0.29 high leaves the comparator on while the count is written: the flash controller then writes nothing, and the count is lost.
+board: {name: nrf52840, engine: renode, platform: platforms/cpus/nrf52840.repl, uart: uart0}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - analog: {P0.28: 1.0}
+  - drive: {P0.29: 1}
+  - expect: {uart: 'START by power, count 0', within: 500ms}
+  - at: 2s
+    supply: 2.78
+  - expect: {uart: 'LOW, 18\d saved', within: 50ms}
+  - at: 2.5s
+    supply: 1.58
+  - at: 3s
+    supply: 3.3
+  - expect: {uart: 'START by power, count 18\d', within: 500ms}

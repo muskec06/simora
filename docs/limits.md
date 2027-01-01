@@ -135,6 +135,11 @@ result looks wrong; not at session start.
   and the ADC against the new VDDA. Levels are the data sheets' typical ones; the brown-out levels of the option bytes (off, or the power-down level, as delivered), the PVD's input pin,
   the analog detectors (PVM, AVD) and the filters are left out. The C0 has no such detector. RAM keeps its content, and a voltage at an analog pin stays what the scenario set:
   a divider from the same supply has to be moved with it. A flash write at a voltage that the chip does not allow for its width (F4, F7) is not refused.
+- The supply of the ESP32, S3 and C3 (`supply: 2.4`): the brown-out detector with its interrupt, its reset and, on the S3 and C3, the reset of the whole chip that
+  ESP-IDF's bootloader sets. Levels are the typical ones of ESP-IDF's Kconfig, without hysteresis (none is published). Not modelled: the voltage at which the chip stops
+  altogether (none is published: use `power: cycle`), the ADC (it does not follow the supply), flash trouble at a low voltage. The ESP32-C5 and C6 have no such step: esp-emulator has no supply.
+- The supply of the nRF52840 in normal voltage mode: the power-fail comparator with its event, interrupt and 50 mV of hysteresis, the flash controller that writes nothing while it warns,
+  the brownout reset at 1.6 V (typical) and the SAADC's VDD. Not modelled: VDDH, the comparator as a PPI source.
 - Power cut (`power: cycle`): the supply drops and returns at once, between two flash operations of the chip (a program or erase that has begun is
   completed; on a chip its content is open). Bytes of a 24LC256 inside their write cycle are lost. Not covered: brown-out, slow ramps, how long
   capacitors hold, a modem's or another service's own supply (it stays on). RAM means nothing

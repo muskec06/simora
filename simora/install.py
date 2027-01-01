@@ -16,7 +16,7 @@ from pathlib import Path
 
 RENODE = "1.17.0"
 ESP_EMU = "1.6.0"
-QEMU_PACK = "simora-qemu-9.2.2-20260417-35555bc8fe6b-{machine}"   # scripts/qemu-pack.sh name
+QEMU_PACK = "simora-qemu-9.2.2-20260417-555666cbc59c-{machine}"   # scripts/qemu-pack.sh name
 RENODE_FROM = {m: (f"https://github.com/renode/renode/releases/download/v{RENODE}/renode-{RENODE}.{name}", sha) for m, name, sha in (
     ("linux-x86_64", "linux-portable.tar.gz", "4ba7c68b59e2447f188ef4b4b112fcccd2802582c460beedceb63b84e5605a5f"),
     ("linux-aarch64", "linux-arm64-portable.tar.gz", "e9051578411441bfb47b77de0381cfba3badce03663367fab561472fd7807f1f"),

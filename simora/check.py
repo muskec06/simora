@@ -27,6 +27,12 @@ FORMAT = 1
 ETHERNET_MODELS = ("w5500",)   # parts that carry the scenario's services (S2-08)
 
 
+def has_supply(board: dict) -> bool:
+    """Whether the step `supply` works on this board."""
+    platform = str(board.get("platform", ""))
+    return board.get("engine") == "qemu" or platform.startswith("numicro:") or platform.endswith("nrf52840.repl") or bool(family_of(platform))
+
+
 def _validator(name: str) -> Draft202012Validator:
     resources = []
     for f in SCHEMAS.glob("*.schema.json"):
@@ -351,8 +357,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if h["port"] not in board.get("serve", []):
                 problems.append(f"steps[{i}].request.{next(iter(st['request']))}.port: {h['port']} is not in board.serve "
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
-        if "supply" in st and not str(board.get("platform", "")).startswith("numicro:") and not family_of(str(board.get("platform", ""))):
-            problems.append(f"steps[{i}].supply: the supply voltage is modelled on the STM32 and the M031/M032 only")
+        if "supply" in st and not has_supply(board):
+            problems.append(f"steps[{i}].supply: the supply voltage is modelled on the STM32, the M031/M032, the nRF52840, the ESP32, S3 and C3")
         if "analog" in st and not str(board.get("platform", "")).startswith("numicro:"):
             from .engines.renode import adc_channel
             nrf = board.get("platform", "").endswith("nrf52840.repl")

@@ -1,0 +1,28 @@
+# The supply sags below the brown-out detector's level (2.51 V as ESP-IDF sets it). Short: the app says so, restarts, and reads why. Long: ESP-IDF's
+# bootloader lets the detector hold the whole chip in reset, which cannot be told from a power-on afterwards. Build first: pio run -e esp32c3
+board:
+  name: brownout-esp32c3
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'START after power-on', within: 3s}
+  - expect: {uart: 'HEAT 1', within: 1s}
+  - supply: 2.6                                              # low, but above the level
+  - expect: {uart: 'HEAT 2', within: 1500ms}
+  - at: 2s
+    supply: 2.45
+  - at: 2.006s
+    supply: 3.3
+  - expect: {uart: 'Brownout detector was triggered', within: 50ms, new: false}
+  - expect: {pin: {name: GPIO4, level: 0}, within: 1ms}
+  - expect: {uart: 'START after brown-out', within: 2s}
+  - expect: {uart: 'HEAT 1', within: 1s}
+  - supply: 2.45
+  - expect: {uart: 'Brownout detector was triggered', within: 50ms}
+  - expect: {uart: 'START', within: 2s, absent: true}
+  - supply: 3.3
+  - expect: {uart: 'START after power-on', within: 2s}
+  - expect: {uart: 'HEAT 1', within: 1s}
+  - expect: {pin: {name: GPIO4, level: 1}, within: 10ms}

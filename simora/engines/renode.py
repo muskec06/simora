@@ -959,9 +959,13 @@ class Renode:
         self._analog_log(name, volts)
 
     def supply(self, name: str, volts: float):
-        """VDD and AVDD (Numicro.cs, Stm32Supply.cs); `name` as of a pin, for what is put back after a power cut."""
+        """VDD and AVDD (Numicro.cs, Stm32Supply.cs, NrfPower.cs); `name` as of a pin, for what is put back after a power cut."""
         if self.numicro:
             self.cmd(f"sysbus.sys Supply {float(volts):.6f}")
+            return
+        if self.family == "nrf52":
+            self.cmd(f"sysbus.adc1 Vdd {float(volts):.6f}")
+            self.cmd(f"sysbus.clock Supply {float(volts):.6f}")
             return
         if "supply Attach" not in self._watching:
             self._include(STM32_SUPPLY)

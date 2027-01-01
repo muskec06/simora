@@ -1,0 +1,20 @@
+# The supply sags below the brown-out detector's level (2.43 V as ESP-IDF sets it): the chip restarts, again and again until the voltage is back, and
+# the firmware reads why. The heater is off meanwhile. Build first: pio run -e esp32_arduino
+board:
+  name: brownout-esp32-arduino
+  engine: qemu
+firmware: ../.pio/build/esp32_arduino/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'START after power-on', within: 3s}
+  - expect: {uart: 'HEAT 1', within: 1s}
+  - supply: 2.5                                              # low, but above the level
+  - expect: {uart: 'HEAT 2', within: 1500ms}
+  - supply: 2.35
+  - expect: {uart: 'Brownout detector was triggered', within: 50ms}
+  - expect: {uart: 'HEAT', within: 2s, absent: true}
+  - expect: {pin: {name: GPIO4, level: 0}, within: 1ms}
+  - supply: 3.3
+  - expect: {uart: 'START after brown-out', within: 2s}
+  - expect: {uart: 'HEAT 1', within: 1s}
+  - expect: {pin: {name: GPIO4, level: 1}, within: 10ms}

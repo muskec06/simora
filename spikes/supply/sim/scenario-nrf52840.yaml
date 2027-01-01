@@ -1,0 +1,21 @@
+# The battery runs down: the power-fail comparator (2.8 V falling) makes the meter write its count, the brownout reset (1.6 V) stops it,
+# and with the next battery it goes on from that count. VDD is told from a fixed 1 V. Build first: pio run -e nrf52840_dk
+board: {name: nrf52840, engine: renode, platform: platforms/cpus/nrf52840.repl, uart: uart0}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - analog: {P0.28: 1.0}
+  - expect: {uart: 'START by power, count 0', within: 500ms}
+  - expect: {uart: 'VDD (329\d|330\d) mV', within: 500ms}
+  - at: 1s
+    supply: 2.82
+  - expect: {uart: 'VDD (281\d|282\d) mV', within: 600ms}
+  - at: 2s
+    supply: 2.78
+  - expect: {uart: 'LOW, 18\d saved', within: 50ms}
+  - at: 2.5s
+    supply: 1.58
+  - expect: {uart: 'VDD', within: 1s, absent: true}
+  - supply: 3.3
+  - expect: {uart: 'START by power, count 18\d', within: 500ms}
+  - expect: {uart: 'VDD (329\d|330\d) mV', within: 500ms}

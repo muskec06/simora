@@ -1,0 +1,370 @@
+Simora: the brown-out detector of the ESP32, S3 and C3 (GPL-2.0-or-later).
+
+"SUPPLY <mV>" on the clock channel sets VDD. The detector compares it with the level of the register (ESP32) or of the analog I2C bus (S3, C3),
+raises the RTC core interrupt and resets the core (reset cause 15) or, with ANA_RST_EN, the whole chip, until VDD is back.
+A reset reports the outputs that were high as low on the GPIO channel.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -1666,6 +1666,14 @@
+ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32GpioState *s = ESP32_GPIO(obj);
++    bool c3 = object_dynamic_cast(obj, "esp32c3.gpio") != NULL;     /* its signal for a simple output is 128 */
++    for (int i = 0; i < NPINS; i++) {   /* an output that was high lets go (not told to the SPI bridge: a released chip select is pulled up) */
++        if ((s->out & s->enable) >> i & 1 && (s->func_out[i] & 0x1ff) == (c3 ? 0x80 : 0x100) && qemu_chr_fe_backend_connected(&s->chr)) {
++            char buf[64];
++            int n = snprintf(buf, sizeof(buf), "O %d 0 %" PRId64 "\n", i, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
++        }
++    }
+     s->out = s->enable = s->status = 0;
+     tz_lows.high = tz_lows.low = 0;
+     wires_reset();
+--- a/hw/misc/esp32_rtc_cntl.c
++++ b/hw/misc/esp32_rtc_cntl.c
+@@ -213,6 +213,7 @@
+     case A_RTC_CNTL_EXT_WAKEUP_CONF: r = s->ext_wakeup_conf; break;
+     case A_RTC_CNTL_SLP_REJECT_CONF: r = s->slp_reject_conf; break;
+     case A_RTC_CNTL_DIG_PWC: r = s->dig_pwc; break;
++    case 0xd4: r = simora_bod_read(); break;
+     case A_RTC_CNTL_LOW_POWER_ST: r = 1u << 19; break;   /* RDY_FOR_WAKEUP */
+     case A_RTC_MEM_CONF: r = s->mem_conf | (1u << 31); break;   /* CRC always finished */
+     case A_RTC_MEM_CRC_RES: r = 0; break;
+@@ -297,8 +298,9 @@
+     case A_RTC_CNTL_WAKEUP_STATE:   /* sources are written; the cause (bits 10:0) is read-only */
+         s->wakeup_state = (value & ~TZ_WAKE_SOURCES) | (s->wakeup_state & TZ_WAKE_SOURCES);
+         break;
+-    case A_RTC_CNTL_INT_ENA: s->int_ena = value; break;
+-    case A_RTC_CNTL_INT_CLR: s->int_raw &= ~value; break;
++    case A_RTC_CNTL_INT_ENA: s->int_ena = value; simora_bod_update(); break;
++    case A_RTC_CNTL_INT_CLR: s->int_raw &= ~value; simora_bod_update(); break;
++    case 0xd4: simora_bod_write(value); break;
+     case A_RTC_CNTL_EXT_WAKEUP_CONF: s->ext_wakeup_conf = value; break;
+     case A_RTC_CNTL_EXT_WAKEUP1:   /* bit 22: STATUS_CLR */
+         s->ext_wakeup1 = value & 0x3ffff;
+@@ -354,6 +356,7 @@
+     simora_power_sleep(SIMORA_AWAKE);
+     timer_del(s->wake_timer);
+     esp32_rtc_update_cpu_stall(s);
++    simora_bod_update();
+ }
+ 
+ static uint64_t tz_rtcio_read(void *opaque, hwaddr addr, unsigned int size)
+@@ -386,6 +389,13 @@
+     .endianness = DEVICE_LITTLE_ENDIAN,
+ };
+ 
++static void tz_brownout(void *opaque, bool chip)
++{
++    Esp32RtcCntlState *s = ESP32_RTC_CNTL(opaque);
++    s->reset_cause[0] = s->reset_cause[1] = ESP32_RTCWDT_BROWN_OUT_RESET;
++    qemu_irq_pulse(s->dig_reset_req);
++}
++
+ static void esp32_rtc_cntl_realize(DeviceState *dev, Error **errp)
+ {
+     tz_rtc = ESP32_RTC_CNTL(dev);
+@@ -415,6 +425,9 @@
+     }
+ 
+     s->wake_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rtc_wake, s);
++    static const int mv[8] = {2430, 2480, 2580, 2620, 2670, 2700, 2770, 2800};
++    simora_bod_init(&(SimoraBod){.levels = mv, .level_in_reg = true, .reg = 0x13ff0000, .bit = 1u << 7, .int_raw = &s->int_raw, .int_ena = &s->int_ena,
++                                 .irq = &s->irq, .reset = tz_brownout, .opaque = s});
+     s->time_base_ns = 0;
+     s->rtc_slowclk = ESP32_SLOW_CLK_RC;
+     s->rtc_fastclk = ESP32_FAST_CLK_8M;
+--- a/hw/misc/esp32c3_rtc_cntl.c
++++ b/hw/misc/esp32c3_rtc_cntl.c
+@@ -182,6 +182,7 @@
+         case R_STATE0: r = s->sleeping ? (1u << 31) : 0; break;
+         case R_WAKEUP_STATE: r = s->wakeup_state; break;
+         case R_INT_ENA: r = s->int_ena; break;
++        case 0xd8: r = simora_bod_read(); break;
+         case R_INT_RAW: r = s->int_raw; break;
+         case R_INT_ST: r = s->int_raw & s->int_ena; break;
+         case R_SLP_REJECT_CONF: r = s->slp_reject_conf; break;
+@@ -249,8 +250,9 @@
+         case R_WAKEUP_STATE:   /* the sources are written; the cause is read through SLP_WAKEUP_CAUSE */
+             s->wakeup_state = value;
+             break;
+-        case R_INT_ENA: s->int_ena = value; break;
+-        case R_INT_CLR: s->int_raw &= ~(uint32_t)value; break;
++        case R_INT_ENA: s->int_ena = value; simora_bod_update(); break;
++        case R_INT_CLR: s->int_raw &= ~(uint32_t)value; simora_bod_update(); break;
++        case 0xd8: simora_bod_write(value); break;
+         case R_SLP_REJECT_CONF: s->slp_reject_conf = value; break;
+         case R_DIG_PWC: s->dig_pwc = value; break;
+         case R_GPIO_WAKEUP: s->gpio_wakeup = value; break;
+@@ -289,6 +291,16 @@
+     }
+ 
+     qemu_irq_lower(s->cpu_reset);
++    simora_bod_update();
++}
++
++
++static void tz_brownout(void *opaque, bool chip)
++{
++    if (chip) {
++        memset(ESP32C3_RTC_CNTL(opaque)->scratch_reg, 0, sizeof(ESP32C3_RTC_CNTL(opaque)->scratch_reg));
++    }
++    esp32c3_reset_request(opaque, chip ? ESP32C3_POWERON_RESET : ESP32C3_RTCWDT_BROWN_OUT_RESET, 1);   /* 1 is also the chip's brown-out */
+ }
+ 
+ 
+@@ -311,6 +323,10 @@
+     memory_region_init_io(&s->iomem, obj, &esp_rtc_cntl_ops, s,
+                           TYPE_ESP32C3_RTC_CNTL, ESP32C3_RTC_CNTL_IO_SIZE);
+     sysbus_init_mmio(sbd, &s->iomem);
++    sysbus_init_irq(sbd, &s->irq);
++    static const int mv[8] = {0, 0, 3270, 3100, 2920, 2760, 2640, 2510};
++    simora_bod_init(&(SimoraBod){.levels = mv, .reg = 0x43ff0010, .bit = 1u << 9, .int_raw = &s->int_raw, .int_ena = &s->int_ena,
++                                 .irq = &s->irq, .reset = tz_brownout, .opaque = s});
+ 
+     /* Initialize ESP32C3_COUNT_RESET input lines, each representing a reset source (reason) */
+     qdev_init_gpio_in(DEVICE(s), esp32c3_reset_request, ESP32C3_COUNT_RESET);
+--- a/hw/misc/esp32s3_rtc_cntl.c
++++ b/hw/misc/esp32s3_rtc_cntl.c
+@@ -214,6 +214,7 @@
+     case R_STATE0: r = s->sleeping ? 1u << 31 : 0; break;
+     case R_WAKEUP_STATE: r = s->wakeup_state; break;
+     case R_INT_ENA: r = s->int_ena; break;
++    case 0xe8: r = simora_bod_read(); break;
+     case R_INT_RAW: r = s->int_raw; break;
+     case R_INT_ST: r = s->int_raw & s->int_ena; break;
+     case R_EXT_WAKEUP_CONF: r = s->ext_wakeup_conf; break;
+@@ -302,10 +303,11 @@
+         }
+         break;
+     case R_WAKEUP_STATE: s->wakeup_state = value; break;
+-    case R_INT_ENA: s->int_ena = value; break;
+-    case R_INT_ENA_W1TS: s->int_ena |= value; break;
+-    case R_INT_ENA_W1TC: s->int_ena &= ~value; break;
+-    case R_INT_CLR: s->int_raw &= ~value; break;
++    case R_INT_ENA: s->int_ena = value; simora_bod_update(); break;
++    case R_INT_ENA_W1TS: s->int_ena |= value; simora_bod_update(); break;
++    case R_INT_ENA_W1TC: s->int_ena &= ~value; simora_bod_update(); break;
++    case R_INT_CLR: s->int_raw &= ~value; simora_bod_update(); break;
++    case 0xe8: simora_bod_write(value); break;
+     case R_EXT_WAKEUP_CONF: s->ext_wakeup_conf = value; break;
+     case R_SLP_REJECT_CONF: s->slp_reject_conf = value; break;
+     case R_DIG_PWC: s->dig_pwc = value; break;
+@@ -359,6 +361,17 @@
+     simora_power_sleep(SIMORA_AWAKE);
+     s->int_raw = 0;
+     timer_del(s->wake_timer);
++    simora_bod_update();
++}
++
++static void tz_brownout(void *opaque, bool chip)
++{
++    Esp32s3RtcCntlState *s = ESP32S3_RTC_CNTL(opaque);
++    s->reset_cause[0] = s->reset_cause[1] = chip ? 1 : 15;   /* RESET_REASON_CHIP_BROWN_OUT, which is also power-on, or SYS_BROWN_OUT */
++    if (chip) {
++        memset(s->scratch_reg, 0, sizeof(s->scratch_reg));
++    }
++    qemu_irq_pulse(s->dig_reset_req);
+ }
+ 
+ static void esp32s3_rtc_cntl_realize(DeviceState *dev, Error **errp)
+@@ -379,6 +392,9 @@
+     sysbus_init_mmio(sbd, &s->rtcio_mem);
+     s->wake_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rtc_wake, s);
+     sysbus_init_irq(sbd, &s->irq);
++    static const int mv[8] = {0, 3300, 3190, 2980, 2840, 2670, 2560, 2440};
++    simora_bod_init(&(SimoraBod){.levels = mv, .reg = 0x43ff0010, .bit = 1u << 9, .int_raw = &s->int_raw, .int_ena = &s->int_ena,
++                                 .irq = &s->irq, .reset = tz_brownout, .opaque = s});
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->dig_reset_req, ESP32S3_RTC_DIG_RESET_GPIO, 1);
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->cpu_reset_req[0], ESP32S3_RTC_CPU_RESET_GPIO, ESP32S3_CPU_COUNT);
+     qdev_init_gpio_out_named(DEVICE(sbd), &s->cpu_stall_req[0], ESP32S3_RTC_CPU_STALL_GPIO, ESP32S3_CPU_COUNT);
+--- a/hw/misc/simora_clock.c
++++ b/hw/misc/simora_clock.c
+@@ -6,6 +6,7 @@
+  *   "TIME"     -> "TIME <now_ns>"
+  *   "POWER"    -> "POWER <run> <light sleep> <deep sleep> <radio>": ns of virtual time so far; run is -1 without -icount.
+  *                 What is left of the time the CPUs were idle (waiti, wfi)
++ *   "SUPPLY <mV>" -> "SUPPLY <mV>": VDD from now on, for the chip's brown-out detector
+  * Virtual time (QEMU_CLOCK_VIRTUAL) only advances while the VM runs; with -icount it is also exact.
+  *
+  * Copyright (c) 2026 Simora contributors
+@@ -122,6 +123,84 @@
+     }
+ }
+ 
++/* The brown-out detector: while VDD is below its level it asks for its interrupt (ESP-IDF's way: a message and a software reset) and, with
++ * RST_ENA, resets the digital core after RST_WAIT cycles of the RTC slow clock, again and again until VDD is back; its registers are in the
++ * RTC domain and outlive that. ANA_RST_EN (S3 and C3; ESP-IDF's bootloader sets it, the app clears it) resets the whole chip, which then reads
++ * like a power-on, and is the state after a reset too: the chip is held until VDD is back, here by a reset every millisecond. Levels: the
++ * typical ones of ESP-IDF's Kconfig, for both ways; no hysteresis, since none is published. */
++static SimoraBod tz_bod;
++static int tz_mv = 3300, tz_bod_level = 7;
++static uint32_t tz_bod_start;       /* the register after power-up */
++static bool tz_bod_held;
++static QEMUTimer *tz_bod_timer;
++
++static bool tz_bod_low(void)
++{
++    int level = tz_bod.level_in_reg ? (tz_bod.reg >> 27) & 7 : tz_bod_level;
++    return (tz_bod_held || (tz_bod.reg >> 30 & 1)) && tz_mv < tz_bod.levels[level];
++}
++
++void simora_bod_update(void)
++{
++    if (!tz_bod.levels) {
++        return;
++    }
++    bool chip = tz_bod_held || (!tz_bod.level_in_reg && (tz_bod.reg >> 28 & 1)), resets = chip || (tz_bod.reg >> 26 & 1);
++    if (!tz_bod_low()) {
++        timer_del(tz_bod_timer);
++        tz_bod_held = false;
++    } else {
++        *tz_bod.int_raw |= tz_bod.bit;
++        if (resets && !timer_pending(tz_bod_timer)) {
++            int64_t wait = chip ? SCALE_MS : muldiv64((tz_bod.reg >> 16 & 0x3ff) + 1, NANOSECONDS_PER_SECOND, 150000);
++            timer_mod(tz_bod_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + wait);
++        }
++    }
++    qemu_set_irq(*tz_bod.irq, (*tz_bod.int_raw & *tz_bod.int_ena & tz_bod.bit) != 0);
++}
++
++static void tz_bod_fires(void *opaque)
++{
++    if (!tz_bod_low()) {
++        return;
++    }
++    tz_bod_held = tz_bod_held || (!tz_bod.level_in_reg && (tz_bod.reg >> 28 & 1));
++    if (tz_bod_held) {
++        tz_bod.reg = tz_bod_start;
++        tz_bod_level = 7;
++        *tz_bod.int_ena = 0;
++    }
++    tz_bod.reset(tz_bod.opaque, tz_bod_held);
++    simora_bod_update();
++}
++
++void simora_bod_init(const SimoraBod *bod)
++{
++    tz_bod = *bod;
++    tz_bod_start = bod->reg;
++    tz_bod_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_bod_fires, NULL);
++}
++
++uint32_t simora_bod_read(void)
++{
++    return tz_bod.reg | (tz_bod_low() ? 1u << 31 : 0);      /* DET */
++}
++
++void simora_bod_write(uint32_t value)
++{
++    tz_bod.reg = value & 0x7fffffff;
++    simora_bod_update();
++}
++
++/* A word for the analog I2C master: slave 0x61 is the detector, its register 5 the level (regi2c_brownout.h). */
++void simora_bod_analog(uint32_t word)
++{
++    if ((word & 0xffff) == 0x0561 && (word >> 24 & 1)) {
++        tz_bod_level = word >> 16 & 7;
++        simora_bod_update();
++    }
++}
++
+ static void tz_handle(const char *line)
+ {
+     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+@@ -148,6 +227,10 @@
+         int n = snprintf(buf, sizeof(buf), "POWER %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 "\n", icount_enabled() ? tz_power[0] : -1,
+                          tz_power[1], tz_power[2], tz_radio_ns);
+         qemu_chr_fe_write_all(&tz_be, (const uint8_t *)buf, n);
++    } else if (strncmp(line, "SUPPLY ", 7) == 0 && tz_bod.levels) {
++        tz_mv = strtol(line + 7, NULL, 10);
++        simora_bod_update();
++        tz_reply("SUPPLY %" PRId64 "\n", tz_mv);
+     } else {
+         tz_reply("ERR %" PRId64 "\n", 0);
+     }
+--- a/hw/riscv/esp32c3.c
++++ b/hw/riscv/esp32c3.c
+@@ -179,6 +179,9 @@
+ 
+ static void esp32c3_io_write(void *opaque, hwaddr addr, uint64_t value, unsigned int size)
+ {
++    if (ESP32C3_IO_START_ADDR + addr >= DR_REG_RTC_I2C_BASE && ESP32C3_IO_START_ADDR + addr < DR_REG_RTC_I2C_BASE + 0x10) {   /* Simora: the analog I2C master */
++        simora_bod_analog(value);
++    }
+ #if ESP32C3_IO_WARNING
+         warn_report("[ESP32-C3] Unsupported write $%08lx = %08lx\n", ESP32C3_IO_START_ADDR + addr, value);
+ #endif
+@@ -494,6 +497,7 @@
+         sysbus_realize(SYS_BUS_DEVICE(&ms->rtccntl), &error_fatal);
+         MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ms->rtccntl), 0);
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_RTCCNTL_BASE, mr, 0);
++        sysbus_connect_irq(SYS_BUS_DEVICE(&ms->rtccntl), 0, qdev_get_gpio_in(intmatrix_dev, ETS_RTC_CORE_INTR_SOURCE));   /* Simora */
+         /* Connect CNTL's reset-request GPIO to the SoC's reset GPIO */
+         qdev_connect_gpio_out_named(DEVICE(&ms->rtccntl), ESP32C3_RTC_CPU_RESET_GPIO, 0,
+                                     qdev_get_gpio_in_named(DEVICE(&ms->soc), ESP32C3_RESET_GPIO_NAME, 0));
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -421,6 +421,7 @@
+ 
+     qdev_realize(DEVICE(&s->rtc_cntl), &s->rtc_bus, &error_fatal);
+     esp32_soc_add_periph_device(sys_mem, &s->rtc_cntl, DR_REG_RTCCNTL_BASE);
++    sysbus_connect_irq(SYS_BUS_DEVICE(&s->rtc_cntl), 0, qdev_get_gpio_in(DEVICE(&s->intmatrix), ETS_RTC_CORE_INTR_SOURCE));   /* Simora */
+     {   /* Simora: RTC IO registers in the RTC_CNTL model (pin wake-up), over the unimplemented device */
+         MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->rtc_cntl), 1);
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_RTCIO_BASE, mr, 1);
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -420,6 +420,7 @@
+ 
+     qdev_realize(DEVICE(&s->rtc_cntl), &s->rtc_bus, &error_fatal);
+     esp32s3_soc_add_periph_device(sys_mem, &s->rtc_cntl, DR_REG_RTCCNTL_BASE);
++    sysbus_connect_irq(SYS_BUS_DEVICE(&s->rtc_cntl), 0, qdev_get_gpio_in(DEVICE(&s->intmatrix), ETS_RTC_CORE_INTR_SOURCE));   /* Simora */
+     memory_region_add_subregion_overlap(sys_mem, DR_REG_RTCIO_BASE,   /* Simora: the EXT0 pin */
+                                         sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->rtc_cntl), 1), 0);
+ 
+@@ -521,6 +522,9 @@
+ 
+ static void esp32s3_io_write(void *opaque, hwaddr addr, uint64_t value, unsigned int size)
+ {
++    if (ESP32S3_IO_START_ADDR + addr >= 0x6000e000 && ESP32S3_IO_START_ADDR + addr < 0x6000e010) {   /* Simora: the analog I2C master */
++        simora_bod_analog(value);
++    }
+ #if ESP32S3_IO_WARNING
+         warn_report("[ESP32-S3] Unsupported write $%08lx = %08lx\n", ESP32S3_IO_START_ADDR + addr, value);
+ #endif
+--- a/include/hw/misc/esp32c3_rtc_cntl.h
++++ b/include/hw/misc/esp32c3_rtc_cntl.h
+@@ -55,6 +55,7 @@
+     ESP32C3ResetReason reason;
+     /* IRQ used to notify the machine that we need a reset */
+     qemu_irq cpu_reset;
++    qemu_irq irq;       /* Simora: the brown-out detector's interrupt */
+ 
+     /* Simora: RTC time, sleep (hw/misc/esp32c3_rtc_cntl.c) */
+     uint32_t slp_timer0, slp_timer1, wakeup_state, int_ena, int_raw, slp_reject_conf, dig_pwc;
+--- a/include/hw/misc/simora_clock.h
++++ b/include/hw/misc/simora_clock.h
+@@ -9,4 +9,20 @@
+ enum { SIMORA_AWAKE, SIMORA_LIGHT_SLEEP, SIMORA_DEEP_SLEEP };
+ void simora_power_sleep(int state);
+ void simora_power_radio(bool on);
++/* The brown-out detector of the RTC models: see hw/misc/simora_clock.c. */
++#include "hw/irq.h"
++typedef struct SimoraBod {
++    const int *levels;          /* mV of its eight settings, 0: none */
++    bool level_in_reg;          /* the ESP32 has the setting in RTC_CNTL_BROWN_OUT, the others behind the analog I2C bus */
++    uint32_t reg, bit;          /* RTC_CNTL_BROWN_OUT; the detector's bit in the interrupt registers */
++    uint32_t *int_raw, *int_ena;
++    qemu_irq *irq;
++    void (*reset)(void *opaque, bool chip);     /* chip: with the RTC domain, for the S3 and C3 */
++    void *opaque;
++} SimoraBod;
++void simora_bod_init(const SimoraBod *bod);
++uint32_t simora_bod_read(void);
++void simora_bod_write(uint32_t value);
++void simora_bod_analog(uint32_t i2c_word);
++void simora_bod_update(void);
+ #endif

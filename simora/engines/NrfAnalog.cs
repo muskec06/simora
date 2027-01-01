@@ -50,6 +50,8 @@ namespace Antmicro.Renode.Peripherals.Analog
         // A scenario's signal: the file simora/signals.py wrote (AnalogSignal.cs)
         public void SetChannelSignal(int ain, string path) => input.Follow(ain, path);
 
+        public double Vdd { get { return vdd; } set { vdd = value; } }       // the step `supply`
+
         public void SetChannelVoltage(int ain, double volts)
         {
             if(ain < 0 || ain > 7) { throw new ArgumentException("AIN0..AIN7"); }
@@ -279,7 +281,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private const int Resolution = 0x5F0, Oversample = 0x5F4, Rate = 0x5F8, Ptr = 0x62C, MaxCount = 0x630, Amount = 0x634;
 
         private readonly IMachine machine;
-        private readonly double vdd;
+        private double vdd;
         private readonly LimitTimer convert, sample, calibrate;
         private readonly SimoraVolts input;
         private readonly uint[] regs = new uint[0x640 / 4];
