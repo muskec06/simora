@@ -128,8 +128,9 @@ result looks wrong; not at session start.
   up to one period late just after the turn; on a board it was made weeks before. Not on the ESP32-C5 and C6 (it would take a breakpoint through esp-emulator's GDB port).
 - Faults (`fault: {part: unplugged | noisy | stuck | stretching | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
   on the boards that Renode runs, and with the bus by hand on the ESP32, S3 and C3 too; the held clocks are always nine, the most a real part can wait for. `stretching` (SCL held low
-  until `none`, no clock frees it) is for I2C parts on all boards but the C5 and C6, on the chips' own units and by hand. The line falls at once, between two transfers; a part that stops in the
-  middle of a byte is not simulated. On a unit a START waits. Its own time-out ends that on the ESP32, S3 and C3 (I2C_TIME_OUT_REG) and the M031 (I2C_TOCTL); the STM32's TIMEOUTR and SMBus
+  until `none`, no clock frees it) is for I2C parts on all boards but the C5 and C6, on the chips' own units and by hand. The line falls at once, between two transfers. On the units of Renode's boards
+  `{mode: stretching, after_bytes: 2, for: 3ms}` holds SCL after the address and so many bytes of a transfer, once in each, for the time given or without an end; in the middle of a byte never, and not with
+  the DMA of an STM32 tried. On a unit a START waits. Its own time-out ends that on the ESP32, S3 and C3 (I2C_TIME_OUT_REG) and the M031 (I2C_TOCTL); the STM32's TIMEOUTR and SMBus
   time-out and the i.MX RT's PINLOW are not modelled, the nRF52840 has none (its specification does not say what TWIM does with a held line: here the START waits). `stuck` on the ESP32 family's own
   units: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy (`s_i2c_master_clear_bus` in i2c_master.c, read, not run). Not covered: shorts, a part whose supply sags, a
   refused data byte (only the address phase is refused), parts on plain pins (use `drive` and `analog`). An unplugged part's outputs go to their level after power-up.

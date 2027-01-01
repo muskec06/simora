@@ -145,6 +145,20 @@ def test_a_stuck_part_holds_the_bus_until_the_fault_ends():
         fail(b, "tc", "stuck")
 
 
+def test_a_part_that_stops_inside_a_transfer(tmp_path):
+    b = Board()
+    b.board["parts"][0]["address"] = 0x44
+    b.hold_bus = lambda bus, line, within=(): b.held.append((bus, line, within))
+    fail(b, "rh", {"mode": "stretching", "after_bytes": 2, "for": "3ms"})
+    fail(b, "rh", "none")
+    assert b.held == [("i2c1", 2, (0x44, 2, 3000)), ("i2c1", 0, ())]
+    for board, ok in (({"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1"}, True), ({"engine": "qemu", "machine": "esp32c3"}, False)):
+        sc = {"board": {"name": "x", **board, "parts": [{"name": "rh", "model": "sht4x", "bus": "i2c0" if "machine" in board else "i2c1", "address": 0x44}]},
+              "firmware": "x.elf", "steps": [{"fault": {"rh": {"mode": "stretching", "after_bytes": 2}}}]}
+        (tmp_path / "s.yaml").write_text(yaml.safe_dump(sc))
+        assert ("after_bytes is for" not in "\n".join(map(str, check(tmp_path / "s.yaml")[2]))) == ok
+
+
 def test_a_part_on_a_bus_by_hand_holds_either_line():
     b = Board()
     b.hold_wires = lambda pins, line: b.held.append((pins["sda"], line))

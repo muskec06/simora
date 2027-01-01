@@ -1342,8 +1342,9 @@ class Renode:
         self.cmd(f'cpu AddHook {at["main"] & ~1:#x} "import sys; sys.simora_clock = getattr(sys, \'simora_clock\', 0) + 1; '
                  f'[{writes.replace("; ", ", ")}] if sys.simora_clock == 1 else None"')
 
-    def hold_bus(self, bus: str, line: int, pulses: int = 9):
-        """A part holds SDA low (1, I2cHold.cs) until the firmware has clocked SCL `pulses` times as a GPIO, or SCL (2), or lets go (0)."""
+    def hold_bus(self, bus: str, line: int, pulses: int = 9, within: tuple = ()):
+        """A part holds SDA low (1, I2cHold.cs) until the firmware has clocked SCL `pulses` times as a GPIO, or SCL (2), or lets go (0).
+        within: (address, bytes, us): it holds SCL only after so many bytes of a transfer, for so long (0: until it lets go)."""
         on, pulses = bool(line), 0 if line == 2 else pulses
         needs = self._bus_needs(bus)
         pins = "" if needs or not on else self._bus_pins(bus)
@@ -1357,6 +1358,8 @@ class Renode:
             self.cmd(f'sysbus.i2cHold Hold "{bus}" "{needs}" {pulses}')
         else:
             self.cmd(f'sysbus.i2cHold HoldPins "{bus}" {pins} {pulses}')
+        if within:
+            self.cmd(f'sysbus.i2cHold Within "{bus}" ' + " ".join(str(n) for n in within))
 
     def hold_wires(self, pins: dict, line: int, pulses: int = 9):
         """The same for a bus that the firmware drives by hand: SDA (1, until SCL was clocked `pulses` times) or SCL (2) low, or let go (0); PinParts.cs, HoldI2c."""

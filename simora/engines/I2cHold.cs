@@ -5,6 +5,8 @@
 //   sysbus.i2cHold Hold "i2c1" "<needs>" 9         STM32; needs: the text of ChipSetup.cs, from which the pins in use are read
 //   sysbus.i2cHold HoldPins "twim0" "gpio0" 26 "gpio0" 27 9          the others: port and pin of SDA, then of SCL
 // With 0 pulses the part holds SCL (`stretching`), and no clock frees it: only Release.
+// Within (an address, a number of bytes): the part lets its address and so many bytes of a transfer through and then holds SCL, until Release or for so many
+// microseconds, and then again in its next transfer. The units ask Room at the address (for 0 bytes), before every byte and before a STOP, and go on at StopSeen.
 // The line reads 0 as a GPIO; the controller sees a busy bus (BusHeld in Stm32I2c.cs, Stm32I2cV2.cs, NrfSerial.cs, ImxrtLpi2c.cs). The rising edges that the
 // firmware makes on SCL as a GPIO are counted, and after `pulses` of them the part lets go (UM10204 3.1.16: at most nine).
 using System;
@@ -38,6 +40,42 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 line.Idle();
                 line.Drive();
             }
+        }
+
+        public void Within(string bus, int address, int after, int us)
+        {
+            var line = lines.First(l => l.Bus == bus);
+            if(line.Unit.GetType().GetProperty("Room") == null) { throw new ArgumentException("the model of " + bus + " knows no part that stops within a transfer"); }
+            line.LetGo();
+            line.Address = address;
+            line.After = after;
+            line.Us = us;
+            line.Armed = true;
+        }
+
+        private int Room(Line line, int address, int done, int want)
+        {
+            if(line.Held && line.Clock) { return 0; }
+            if(want == 0) { line.Served = false; }                      // a transfer begins
+            if(!line.Armed || line.Served || address != line.Address) { return want; }
+            if(done < line.After) { return Math.Min(want, line.After - done); }
+            line.Served = true;
+            line.Held = true;
+            line.Armed = line.Us > 0;
+            line.Drive();
+            this.Log(LogLevel.Info, "the part at 0x{0:X2} on {1} holds SCL after {2} bytes", address, line.Bus, done);
+            if(line.Us > 0)
+            {
+                var turn = ++line.Turn;
+                machine.ScheduleAction(Antmicro.Renode.Time.TimeInterval.FromMicroseconds((ulong)line.Us), _ => { if(turn == line.Turn && line.Held) { Free(line); } });
+            }
+            return 0;
+        }
+
+        private void Free(Line line)
+        {
+            line.LetGo();
+            line.Unit.GetType().GetMethod("StopSeen").Invoke(line.Unit, null);   // SDA rises with SCL high; after a held SCL the unit that waited goes on alike
         }
 
         public void Hold(string bus, string needs, int pulses)
@@ -92,6 +130,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 };
                 unit.GetType().GetProperty("BusHeld").SetValue(unit, held);
                 var clock = unit.GetType().GetProperty("ClockHeld");
+                var room = unit.GetType().GetProperty("Room");
+                if(room != null) { room.SetValue(unit, (Func<int, int, int, int>)((address, done, want) => Room(line, address, done, want))); }
                 if(clock != null) { clock.SetValue(unit, (Func<bool>)(() => line.Held && line.Clock)); }
             }
             if(line.Held && line.Clock != (pulses == 0))  // the other line from now on
@@ -99,6 +139,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 line.LetGo();
             }
             line.Clock = pulses == 0;
+            line.Armed = false;
+            line.Turn++;
             line.Left = pulses;
             line.Held = true;
             line.Idle();
@@ -107,10 +149,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Release(string bus)
         {
-            foreach(var line in lines.Where(l => l.Bus == bus && l.Held))
+            foreach(var line in lines.Where(l => l.Bus == bus))
             {
-                line.LetGo();
-                line.Unit.GetType().GetMethod("StopSeen").Invoke(line.Unit, null);   // SDA rises with SCL high; after a held SCL the unit that waited goes on alike
+                line.Armed = false;
+                line.Turn++;
+                if(line.Held) { Free(line); }
             }
         }
 
@@ -166,6 +209,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public string Bus;
             public IPeripheral SdaPort, SclPort, Unit;
             public int SdaPin, SclPin, Left;
+            public int Address, After, Us, Turn;
+            public bool Armed, Served;                   // Armed: it will hold SCL within its next transfer
             public bool Scl, Held, Clock;                // Clock: it is SCL that the part holds
             public IPeripheral Port { get { return Clock ? SclPort : SdaPort; } }
             public int Pin { get { return Clock ? SclPin : SdaPin; } }

@@ -64,6 +64,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         public GPIO IRQ { get; private set; }
         public bool Strict { get; set; } = true;
         public Func<bool> BusHeld { get; set; }          // I2cHold.cs: a part holds SDA low
+        public Func<int, int, int, int> Room { get; set; }   // I2cHold.cs: of the next bytes of a part, how many move before it holds SCL
         public event Action<uint> EventTriggered;
 
         public override void Reset()
@@ -144,7 +145,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 this.Log(LogLevel.Error, "ENABLE = {0}: a mode this unit does not have or Simora does not model", value);
                 value = Off;
             }
-            if(value != mode && step != Step.Idle && step != Step.Held)
+            if(value != mode && step != Step.Idle && step != Step.Held && step != Step.Halted)
             {
                 this.Log(LogLevel.Warning, "ENABLE written during a transfer");
             }
@@ -226,6 +227,11 @@ namespace Antmicro.Renode.Peripherals.I2C
                 step = Step.Idle;
                 BeginStart();
             }
+            else if(step == Step.Halted)
+            {
+                step = Step.Held;
+                Boundary();
+            }
         }
 
         private void BeginStart()
@@ -293,6 +299,8 @@ namespace Antmicro.Renode.Peripherals.I2C
                 return;
             }
             refused = false;
+            moved = 0;
+            if(Room != null) { Room((int)(regs[Address / 4] & 0x7F), 0, 0); }
             incoming = reading && mode == Twim && count > 0 ? target.Read(count) : null;
             step = Step.Held;
             Boundary();
@@ -308,6 +316,12 @@ namespace Antmicro.Renode.Peripherals.I2C
                 Raise(18);
                 return;
             }
+            var more = !refused && (mode == Twim ? index < count : reading || txd.Count > 0);
+            if((stopNext || more) && !refused && target != null && Room != null && Room((int)(regs[Address / 4] & 0x7F), moved, 1) == 0)
+            {
+                step = Step.Halted;                      // the part holds SCL: until StopSeen, or the unit is switched off; it has no time-out
+                return;
+            }
             if(stopNext)
             {
                 stopNext = false;
@@ -315,7 +329,6 @@ namespace Antmicro.Renode.Peripherals.I2C
                 Wait(BitNs);
                 return;
             }
-            var more = !refused && (mode == Twim ? index < count : reading || txd.Count > 0);
             if(more && (startNext == Start.None || mode == Twim || !reading))
             {
                 step = Step.Byte;
@@ -356,6 +369,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private void ByteDone()
         {
             step = Step.Held;
+            moved++;
             if(mode == Twim)
             {
                 if(reading)
@@ -706,7 +720,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
-        private enum Step { Idle, Address, Byte, Held, Suspended, Stopping, Blocked }
+        private enum Step { Idle, Address, Byte, Held, Suspended, Stopping, Blocked, Halted }
         private enum Start { None, Tx, Rx }
 
         private const uint Off = 0, Spi = 1, Twi = 5, Twim = 6, Spim = 7;
@@ -731,7 +745,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private Step step;
         private Start startNext;
         private bool stopNext, suspendNext, refused, reading, dmaOk;
-        private int index, count, sent;
+        private int index, count, sent, moved;            // moved: the part's bytes since its address
         private byte[] incoming, answer;
         private II2CPeripheral target;
     }

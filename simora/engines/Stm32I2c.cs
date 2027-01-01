@@ -40,6 +40,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         private bool sr1Read;                             // since ADDR came
         public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
 
+        public Func<int, int, int, int> Room { get; set; }   // I2cHold.cs: of the next bytes of a part, how many move before it holds SCL
+
         // The DMA moves bytes (PSIZE = 8 bit)
         public byte ReadByte(long offset) => (byte)(offset % 4 == 0 ? ReadDoubleWord(offset) : 0);
 
@@ -149,6 +151,20 @@ namespace Antmicro.Renode.Peripherals.I2C
         public void StopSeen()
         {
             stuck = false;
+            if(!master || target == null) { return; }
+            foreach(var b in halted) { Send(b); }         // the part let SCL go: what waited goes out
+            halted.Clear();
+            Pump();
+            UpdateIrq();
+        }
+
+        private bool Halted() { return target != null && Room != null && Room(slave, moved, 1) == 0; }
+
+        private void Send(byte value)
+        {
+            pending.Add(value);
+            moved++;
+            written = true;                               // the byte left the shift register: BTF, TXE
         }
 
         // BUSY rises with SDA low and falls with a STOP, which a held bus does not get, or with PE off.
@@ -251,13 +267,20 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 addr = true;
                 sr1Read = false;
+                slave = address;
+                moved = 0;
+                if(Room != null) { Room(address, 0, 0); }
                 return;
             }
             if(master && addressed && !reading && target != null)
             {
-                pending.Add(value);
                 fresh = true;
-                written = true;                           // the byte left the shift register: BTF, TXE
+                if(halted.Count > 0 || Halted())
+                {
+                    halted.Add(value);                    // one in the shift register, one in DR
+                    return;
+                }
+                Send(value);
             }
         }
 
@@ -291,8 +314,9 @@ namespace Antmicro.Renode.Peripherals.I2C
                         continue;
                     }
                     if(shift == null && !last && !((cr2 & DmaEn) != 0 && dr != null) &&   // with DMA nothing is read ahead: EOT tells the end
-                        !(stopPending && dr != null))
+                        !(stopPending && dr != null) && !Halted())
                     {
+                        moved++;
                         var bytes = target.Read(1);
                         shift = bytes.Length > 0 ? bytes[0] : (byte)0xFF;
                         var ack = (cr1 & Ack) != 0;
@@ -312,7 +336,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                     break;
                 }
             }
-            if(stopPending && (!reading || !addressed || target == null || last || shift != null))
+            if(stopPending && (!reading || !addressed || target == null || last || shift != null) && !(addressed && Halted()))
             {
                 Flush();
                 if(target != null)
@@ -356,8 +380,8 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 else
                 {
-                    s |= 1u << 7;                                    // TXE: the data register is never full here
-                    if(written) s |= 1u << 2;                        // BTF
+                    if(halted.Count < 2) s |= 1u << 7;               // TXE: the data register is full only while the part holds SCL
+                    if(written && halted.Count == 0) s |= 1u << 2;   // BTF
                 }
             }
             if(dr != null) s |= 1u << 6;                             // RXNE
@@ -396,6 +420,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             refusal.Enabled = false;
             pending.Clear();
+            halted.Clear();
             target = null;
             master = sb = addr = addressed = reading = last = posNack = written = stopPending = false;
             dr = null;
@@ -406,7 +431,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private void UpdateIrq()
         {
             var s = Sr1();
-            if(master && addressed && reading && target != null && dr == null && !last)
+            if(master && addressed && reading && target != null && dr == null && !last && !Halted())
             {
                 s |= 1u << 6;                                        // a byte is on its way: the handler's read of SR1 brings it
             }
@@ -424,6 +449,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         private uint cr1, cr2, oar1, oar2, ccr, trise, fltr, errors;
         private bool fresh, stuck, master, sb, addr, addressed, reading, last, posNack, written, stopPending;
         private byte? dr, shift;
+        private int slave, moved;                         // the part's address, its bytes in this transfer
+        private readonly List<byte> halted = new List<byte>();
         private II2CPeripheral target;
         private readonly List<byte> pending = new List<byte>();
     }

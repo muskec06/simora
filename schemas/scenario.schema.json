@@ -904,15 +904,44 @@
           "type": "object",
           "minProperties": 1,
           "additionalProperties": {
-            "enum": [
-              "none",
-              "unplugged",
-              "noisy",
-              "stuck",
-              "stretching"
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "unplugged",
+                  "noisy",
+                  "stuck",
+                  "stretching"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "mode",
+                  "after_bytes"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "stretching"
+                    ]
+                  },
+                  "after_bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255,
+                    "description": "bytes of a transfer that the part lets through after its address before it holds SCL"
+                  },
+                  "for": {
+                    "$ref": "#/$defs/duration",
+                    "description": "it goes on after this time and does it again in its next transfer; without it, until none"
+                  }
+                }
+              }
             ]
           },
-          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; on the ESP32 family only with the bus by hand), stretching (an I2C part holds SCL low until none; not on the C5 and C6), none (plugged in again, quiet again)"
+          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; on the ESP32 family only with the bus by hand), stretching (an I2C part holds SCL low until none; not on the C5 and C6), {mode: stretching, after_bytes: n, for: 3ms} (the same inside a transfer, after n bytes; boards that Renode runs), none (plugged in again, quiet again)"
         },
         "link": {
           "enum": [

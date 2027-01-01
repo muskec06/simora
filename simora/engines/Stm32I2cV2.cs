@@ -142,10 +142,20 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
-        // I2cHold.cs: SDA rose while SCL was high, which is a STOP.
+        public Func<int, int, int, int> Room { get; set; }   // I2cHold.cs: of the next bytes of a part, how many move before it holds SCL
+
+        private int Free(int want) { return target == null || Room == null ? want : Room(slave, moved, want); }
+
+        // I2cHold.cs: SDA rose while SCL was high, which is a STOP; or the part let SCL go, and the transfer goes on.
         public void StopSeen()
         {
             stuck = false;
+            if(!busy || !halted) { return; }
+            halted = false;
+            if(stopHalted) { stopHalted = false; Finish(); }
+            else if(reading) { Fetch(); }
+            else { Transmit(); }
+            UpdateIrq();
         }
 
         // BUSY rises with SDA low and falls with a STOP, which a held bus does not get, or with PE off.
@@ -197,6 +207,9 @@ namespace Antmicro.Renode.Peripherals.I2C
                 refusal.Enabled = true;
                 return;
             }
+            slave = address;
+            moved = 0;
+            Free(0);
             BeginBlock();
         }
 
@@ -239,15 +252,28 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             else if(reading)
             {
-                var data = target.Read(remaining);
-                for(var i = 0; i < remaining; i++)
-                {
-                    received.Enqueue(i < data.Length ? data[i] : (byte)0xFF);
-                }
+                fetch = remaining;
+                Fetch();
             }
             else
             {
                 Transmit();
+            }
+        }
+
+        private void Fetch()
+        {
+            while(fetch > 0)
+            {
+                var n = Free(fetch);
+                if(n == 0) { halted = true; return; }
+                var data = target.Read(n);
+                for(var i = 0; i < n; i++)
+                {
+                    received.Enqueue(i < data.Length ? data[i] : (byte)0xFF);
+                }
+                moved += n;
+                fetch -= n;
             }
         }
 
@@ -288,6 +314,12 @@ namespace Antmicro.Renode.Peripherals.I2C
             {
                 return;
             }
+            if(Free(1) == 0)
+            {
+                halted = true;
+                return;
+            }
+            moved++;
             written.Add(txdr.Value);
             txdr = null;
             remaining--;
@@ -299,6 +331,11 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private void Finish()                            // STOP on the bus
         {
+            if(busy && Free(1) == 0)
+            {
+                halted = stopHalted = true;
+                return;
+            }
             FlushWrite();
             if(target != null)
             {
@@ -320,7 +357,8 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private void Release()
         {
-            busy = false;
+            busy = halted = stopHalted = false;
+            fetch = 0;
             refusal.Enabled = false;
             stopAfterNack = false;
             target = null;
@@ -333,7 +371,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             var s = flags;
             if(txdr == null) s |= 1u;                    // TXE
-            if(Transmitting) s |= Txis;
+            if(Transmitting && !halted) s |= Txis;
             if(received.Count > 0) s |= Rxne;
             if(busy || Stuck() && !(ClockHeld != null && ClockHeld())) s |= 1u << 15;
             return s;
@@ -362,8 +400,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const uint Start = 1u << 13, Stop = 1u << 14, NackBit = 1u << 15, Reload = 1u << 24, AutoEnd = 1u << 25;
 
         private uint cr1, cr2, oar1, oar2, timing, timeout, flags;
-        private bool stuck, busy, reading, stopAfterNack;
-        private int remaining;
+        private bool stuck, busy, reading, stopAfterNack, halted, stopHalted;     // halted: the part holds SCL
+        private int remaining, fetch, slave, moved;     // fetch: bytes to come; moved: the part's bytes since its address
         private byte rxdr;
         private byte? txdr;
         private II2CPeripheral target;

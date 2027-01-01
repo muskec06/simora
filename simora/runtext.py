@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A scenario step in one line, for the report and the terminal."""
+from .faults import text
 from .signals import label
 
 
@@ -60,7 +61,7 @@ def _describe(st: dict) -> str:
     if "supply" in st:
         return f"supply {st['supply']:g} V"
     if "fault" in st:
-        return "fault " + ", ".join(f"{k} {v}" for k, v in st["fault"].items())
+        return "fault " + ", ".join(f"{k} {text(v)}" for k, v in st["fault"].items())
     if "file" in st:
         return f"file {st['file']['device']}:{st['file']['path']} ({len(st['file']['data'])} bytes)"
     if "gps" in st:

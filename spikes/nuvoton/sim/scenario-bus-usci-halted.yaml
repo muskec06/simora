@@ -1,0 +1,21 @@
+# As scenario-bus-usci.yaml, and the sensor holds SCL for 2 ms after the second byte of every answer: the unit waits and goes on.
+board:
+  name: bus-usci-halted
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts:
+    - {name: air, model: sht3x, bus: usci0, address: 0x44}
+    - {name: memory, model: eeprom_24lc256, bus: usci1, address: 0x50}
+    - {name: flash, model: w25q32, bus: spi0, cs: PA3}
+firmware: ../out/bus-usci/firmware.elf
+timeout: 20s
+steps:
+  - set: {air: {temperature_c: 23.5}}
+  - expect: {uart: 'i2c 400000 Hz', within: 200ms}
+  - expect: {uart: 't 23(49|50)', within: 500ms}
+  - expect: {uart: 'bus ok', within: 100ms}
+  - fault: {air: {mode: stretching, after_bytes: 2, for: 2ms}}
+  - set: {air: {temperature_c: -12}}
+  - expect: {uart: 't -120[01]', within: 1s}
+  - expect: {uart: 't -120[01]', within: 1s}

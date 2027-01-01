@@ -12,6 +12,8 @@ stuck      An I2C part holds SDA low: its master was reset in the middle of a re
            drives by hand those of QEMU too.
 stretching An I2C part keeps SCL low, as one does that stretches the clock, or hangs, until "none" or the power goes. No clock frees the bus: on the chip's
            own unit a START waits, with the unit's own time-out where it has one that is modelled; by hand the firmware has to stop waiting. Not on esp-emulator.
+           With {mode: stretching, after_bytes: n} it lets its address and n bytes of a transfer through first, and with `for: 3ms` it goes on after that time and
+           does it again in its next transfer, as parts do that need time for an answer. Only on the units of the boards that Renode runs.
 noisy      One bit of every I2C read and of the second byte of every SPI frame arrives inverted, the next bit each time.
 """
 from .numicro import on_i2c
@@ -36,8 +38,20 @@ def holds(part: dict, engine: str) -> tuple:
     return () if not can_hold(part) else ("stuck", "stretching") if engine == "renode" or by_hand and engine == "qemu" else ("stretching",) if engine == "qemu" else ()
 
 
-def fail(run, part: str, mode: str) -> None:
+def mode_of(fault) -> str:
+    return fault["mode"] if isinstance(fault, dict) else fault
+
+
+def text(fault) -> str:
+    """A fault for people: stretching after 2 bytes for 3ms"""
+    if not isinstance(fault, dict):
+        return str(fault)
+    return fault["mode"] + f" after {fault.get('after_bytes', 0)} bytes" + (f" for {fault['for']}" if "for" in fault else "")
+
+
+def fail(run, part: str, fault) -> None:
     """The fault of a part on a board that runs: its model's, and for a held bus the engine's."""
+    mode = mode_of(fault)
     old = getattr(run.models[part], "fault", "none")
     entry = next(p for p in run.board["parts"] if p["name"] == part)
     if mode in HOLD and not can_hold(entry):
@@ -46,7 +60,9 @@ def fail(run, part: str, mode: str) -> None:
         if mode in HOLD or old in HOLD:
             run.engine.hold_wires(entry["pins"], HOLD.get(mode, 0))
     elif mode in HOLD or old in HOLD:   # "stuck" once more: it holds the line again, though the firmware had freed it
-        run.engine.hold_bus(entry["bus"], HOLD.get(mode, 0))
+        from .runutil import seconds
+        within = (int(entry["address"]), fault.get("after_bytes", 0), round(seconds(fault.get("for", 0)) * 1e6)) if isinstance(fault, dict) else ()
+        run.engine.hold_bus(entry["bus"], HOLD.get(mode, 0), **({"within": within} if within else {}))
     with run.parts[part].lock:
         set_fault(run.models[part], mode)
 

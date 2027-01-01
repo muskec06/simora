@@ -1628,7 +1628,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // --- I2C master: DAT0 is SDA, CLK is SCL ---
 
         public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
-        public void StopSeen() { Begin(); }               // I2cHold.cs: the part lets go
+        public Func<int, int, int, int> Room { get; set; }   // I2cHold.cs: of the next bytes of a part, how many move before it holds SCL
+
+        public void StopSeen()                            // I2cHold.cs: the part lets go
+        {
+            if(!halted) { Begin(); return; }
+            halted = false;
+            if((regs[Protctl] & 4) != 0) { Step(1, Stopped); } else { Step(9, reading ? (Action)Read : Written); }
+        }
+
+        private bool Halted()                             // the part holds SCL: no flag comes, which the time-out counter sees
+        {
+            halted = target != null && !fresh && Room != null && Room(slave, moved, 1) == 0;
+            return halted;
+        }
 
         private void Trigger(uint value)           // PROTCTL: PTRG (write only) lets the bus go on; STA, STO and AA say with what
         {
@@ -1639,7 +1652,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(go && (value & 0xE) == 2 && !owner && then == null) { this.Log(LogLevel.Error, "Simora: the {0} as an I2C slave is not modelled", unit); }
             if(then != null) { return; }
             if(!owner) { Begin(); }
-            else if(!go) { }
+            else if(!go || halted) { }
+            else if((value & 0xC) != 8 && Halted()) { }
             else if((value & 4) != 0) { Step(1, Stopped); }
             else if((value & 8) != 0) { Step(1, Started); }
             else { Step(9, fresh ? (Action)Addressed : reading ? (Action)Read : Written); }
@@ -1676,6 +1690,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly bool[] nobody = new bool[128];
+        private int slave, moved;                  // the part's address, its bytes since then
+        private bool halted;
 
         private void Addressed()
         {
@@ -1691,17 +1707,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             target = slave;
             reading = asked && slave != null;
+            this.slave = (int)(shift >> 1);
+            moved = 0;
+            if(slave != null && Room != null) { Room(this.slave, 0, 0); }
             flags |= slave != null ? 0x2000u : 0x400u;
         }
 
         private void Written()
         {
+            moved++;
             if(target != null) { pending.Add((byte)shift); }
             flags |= target != null ? 0x2000u : 0x400u;
         }
 
         private void Read()
         {
+            moved++;
             var got = target.Read(1);
             shift = got.Length > 0 ? got[0] : 0xFFu;
             flags |= (regs[Protctl] & 2) != 0 ? 0x2000u : 0x400u;
@@ -1718,7 +1739,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Flush();
             if(target != null) { target.FinishTransmission(); }
             target = null;
-            owner = fresh = reading = false;
+            owner = fresh = reading = halted = false;
         }
 
         private void Leave()                       // the protocol is off: the lines are let go
@@ -2528,8 +2549,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Update();
         }
 
+        public Func<int, int, int, int> Room { get; set; }   // I2cHold.cs: of the next bytes of a part, how many move before it holds SCL
+
+        private bool Halted()        // the part holds SCL: SI stays 0, which the time-out counter sees
+        {
+            halted = owner && target != null && Room != null && Room(slave, moved, 1) == 0;
+            return halted;
+        }
+
         public void StopSeen()       // I2cHold.cs: the part lets go
         {
+            if(halted)
+            {
+                halted = false;
+                if(sto) { Go(1, Stopped); } else { Next(); }
+                return;
+            }
             if(sta && !owner && then == null) { Go(1, Started); }
         }
 
@@ -2543,13 +2578,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Finish();
                 wire.Enabled = late.Enabled = false;
                 then = null;
-                sta = sto = si = false;
+                sta = sto = si = halted = false;
                 status = 0xF8;
                 return;
             }
             var cleared = (value & 8) != 0 && si;
             if(cleared) { si = false; Wait(); }
             if(si || then != null) { return; }
+            if(halted || (sto || cleared && !sta) && Halted()) { return; }
             if(sto) { Go(1, Stopped); }
             else if(sta) { if(owner || !Held()) { Go(1, Started); } }
             else if(cleared && owner) { Next(); }
@@ -2578,6 +2614,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x18: case 0x20: case 0x28: case 0x30:
                 Go(9, () =>
                 {
+                    moved++;
                     if(target != null) { pending.Add((byte)dat); }
                     status = target != null ? 0x28u : 0x30u;
                     si = true;
@@ -2586,6 +2623,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x40: case 0x50:
                 Go(9, () =>
                 {
+                    moved++;
                     var got = target.Read(1);
                     dat = got.Length > 0 ? got[0] : 0xFFu;
                     status = (ctl & 4) != 0 ? 0x50u : 0x58u;
@@ -2604,6 +2642,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly bool[] nobody = new bool[128];
+        private int slave, moved;                  // the part's address, its bytes since then
+        private bool halted;
 
         private void Addressed()
         {
@@ -2614,6 +2654,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             else if(!TryGetByAddress((int)(dat >> 1), out part)) { Nobody((int)(dat >> 1)); }
             else if(!Accepts(part, reading)) { part = null; }
             target = part;
+            slave = (int)(dat >> 1);
+            moved = 0;
+            if(part != null && Room != null) { Room(slave, 0, 0); }
             status = reading ? (part != null ? 0x40u : 0x48u) : (part != null ? 0x18u : 0x20u);
             si = true;
         }

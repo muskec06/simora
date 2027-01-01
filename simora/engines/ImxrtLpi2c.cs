@@ -32,6 +32,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         public GPIO IRQ { get; private set; }
         public Func<bool> BusHeld { get; set; }           // I2cHold.cs: a part holds SDA low
 
+        public Func<int, int, int, int> Room { get; set; }   // I2cHold.cs: of the next bytes of a part, how many move before it holds SCL
+
         // I2cHold.cs: SDA rose while SCL was high, which is a STOP: the commands that waited go out.
         public void StopSeen()
         {
@@ -148,6 +150,18 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             var data = (byte)(value & 0xFF);
             var cmd = (value >> 8) & 7;
+            if(busy && target != null && Room != null && (cmd == 0 || cmd == 1 || cmd == 3))
+            {
+                var want = cmd == 1 ? data + 1 : 1;
+                var free = Room(slave, moved, want);
+                if(free < want)                           // the part holds SCL: the rest waits
+                {
+                    if(free > 0) { Command(1u << 8 | (uint)(free - 1)); }
+                    Command2(cmd << 8 | (cmd == 1 ? (uint)(want - free - 1) : data));
+                    return;
+                }
+                if(cmd != 3) { moved += want; }
+            }
             if(dead && cmd != 3 && cmd != 4 && cmd != 5)
             {
                 return;                                   // after a NACK only STOP (or a new START) is taken
@@ -199,11 +213,19 @@ namespace Antmicro.Renode.Peripherals.I2C
                     flags |= 1u << 10;                    // NDF
                     dead = true;
                 }
+                slave = address;
+                moved = 0;
+                if(target != null && Room != null) { Room(slave, 0, 0); }
                 flags |= 1u << 8;                         // EPF
                 break;
             default:
                 break;
             }
+        }
+
+        private void Command2(uint value)                 // after the bytes that still moved
+        {
+            if(Room(slave, moved, 1) == 0) { waiting.Add(value); } else { Command(value); }
         }
 
         // An address that no part of the board has, told once: renode.py i2c_nobody()
@@ -217,6 +239,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         }
 
         private readonly bool[] nobody = new bool[128];
+        private int slave, moved;                         // the part's address, its bytes since then
 
         private void Flush()
         {
