@@ -1,0 +1,7 @@
+# MUST FAIL: a computer without a terminal: the firmware waits for DTR and says nothing.
+board: {name: tinyusb-bluepill, engine: renode, platform: "stm32:STM32F103C8", uart: usb}
+firmware: ../.pio/build/bluepill/firmware.elf
+timeout: 15s
+steps:
+  - usb: closed
+  - expect: {uart: 'BEAT', within: 3s}

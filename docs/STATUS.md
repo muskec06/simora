@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-42/05](steps/phase-42/05-gate.md)
-**Report counter:** 4/4 (the phase report follows with 42/05) finished steps since the last report (interim report at 4; phase report at phase end)
+**Report counter:** 4/4 (the phase reports follow with the gates) finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-01-phase-41-phase-end.md
 
 ## Phases
@@ -64,6 +64,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [45/02-usb-cable-on-the-page](steps/phase-45/02-usb-cable-on-the-page.md) | done | 59b8316 |
 | [45/03-objects-made-late](steps/phase-45/03-objects-made-late.md) | done | 66eab9b |
 | [45/04-usb-console-of-the-stm32](steps/phase-45/04-usb-console-of-the-stm32.md) | done | 66eab9b |
+| [45/05-usb-with-a-packet-memory](steps/phase-45/05-usb-with-a-packet-memory.md) | done | HASH |
+| [45/06-a-second-usb-driver](steps/phase-45/06-a-second-usb-driver.md) | done | HASH |
 
 ## Phase 5 — Hardware parity
 
@@ -102,11 +104,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-45/04 — done (66eab9b)
-- What exists: simora/engines/Stm32Otg.cs (`SimoraStm32Otg`: the OTG unit and a computer on its cable), `usb_unit()` in simora/stm32gen.py, `SimoraClockTree.Usb`, `models_used()` in simora/engines/renode.py; spikes/usb-console-stm32.
-- Next step will use: `uart: usb` and the step `usb` on STM32F4 and L476; `simora init` finds the console itself.
-- Run: `python3 -m simora run spikes/usb-console-stm32/sim/scenario-blackpill.yaml`; `python3 checks/own_page.py usb_blackpill`
-- Open: the USB units without OTG (F1, G4, L432, G0B1, C071), TinyUSB, CubeMX's CDC not tried.
+### phase-45/04 to 06 — done (66eab9b, HASH)
+- What exists: simora/engines/UsbComputer.cs (the computer on the cable), Stm32Otg.cs (F4, L476), Stm32UsbFs.cs (F1, L432, G4, G0B1, C071), `usb_unit()` in simora/stm32gen.py, `SimoraClockTree.Usb`; spikes/usb-console-stm32, usb-tinyusb.
+- Next step will use: `uart: usb` and the step `usb` on these chips; `simora init` finds the console itself.
+- Run: `python3 -m simora run spikes/usb-console-stm32/sim/scenario-bluepill.yaml`; `python3 checks/own_page.py usb_blackpill`
+- Found: PlatformIO's Nucleo-F446RE variant gives USB 180 MHz, so no USB on that board.
+- Open: CubeMX's CDC not tried; F7 and H7 without the unit.
 
 ### phase-45/03 — done (66eab9b)
 - What exists: verino's `AutoBegin` begins an object made in the app at once (its change note 0043); `parts_after_actions` of `simora tool build_and_run`.

@@ -260,6 +260,15 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
             w.irq(low, "EventInterrupt", irq_of(p, "EV"))
             if ver == "v1":
                 w.irq(low, "ErrorInterrupt", irq_of(p, "ER"))
+        elif kind == "usb":   # Stm32UsbFs.cs and its packet memory, "16x1_512": 16 bits in every word, 512 bytes
+            ram = periph["USBRAM"]
+            bits, size = ram["version"].split("_")
+            stride = 2 if bits == "16x1" else 1
+            w.add("usb", f"UART.SimoraStm32UsbFs @ sysbus {p['address']:#x}", f"ram: {ram['address']:#x}", f"stride: {stride}", f"pullUp: {str(fam != 'f1').lower()}")
+            w.irq("usb", "IRQ", irq_of(p, "LP"))
+            if fam == "g0":
+                w.add("usbLine", f"UART.SimoraStm32UsbLine @ sysbus {periph['SYSCFG']['address'] + 0xA0:#x}", "usb: usb")
+            w.add("usbRam", f"Memory.MappedMemory @ sysbus {ram['address']:#x}", f"size: {int(size) * stride:#x}")
         elif kind == "can" and ver == "bxcan":
             cname = "can1" if name == "CAN" else low
             w.add(cname, f"CAN.STMCAN @ sysbus <{p['address']:#x}, +0x400>", *(["master: can1"] if cname != "can1" else []))
@@ -372,7 +381,7 @@ def bus_needs(chip: str, bus: str) -> str:
     d = load(chip)
     periph = {p["name"]: p for p in d["peripherals"]}
     p = periph.get(bus.upper())
-    if not p or "enable" not in p:
+    if not p or "enable" not in p or p["kind"] not in SIGNALS:
         return ""
     f1 = FAMILIES.get(d["family"]) == "f1"
     out = []
@@ -477,15 +486,15 @@ def clock_gates(chip: str, platform: str) -> str:
 
 
 def usb_unit(chip: str) -> tuple | None:
-    """(address, interrupt, what ChipSetup.cs asks of its pins) of the chip's USB OTG full-speed unit, for Stm32Otg.cs; None without one. Its pins are PA11
-    and PA12 with AF10 on all of them (STM32F411, F446 and L476 data sheets, alternate functions)."""
+    """(kind, address, interrupt, what ChipSetup.cs asks of its pins) of the chip's full-speed USB unit: "otg" (Stm32Otg.cs) or "usb" (Stm32UsbFs.cs, in the platform
+    already); None without one. The pins are PA11 and PA12: with AF10 on the F4 and L4 (data sheets, alternate functions), the unit's own once it is on elsewhere."""
     d = load(chip)
-    p = next((p for p in d["peripherals"] if p["name"] == "USB_OTG_FS"), None)
+    p = next((p for p in d["peripherals"] if p["name"] in ("USB_OTG_FS", "USB")), None)
     if not p:
         return None
     a = next(q["address"] for q in d["peripherals"] if q["name"] == "GPIOA")
     needs = ";".join(f"{sig}:{a:x},{3 << 2 * n:x},{2 << 2 * n:x}&{a + 0x24:x},{15 << 4 * (n - 8):x},{10 << 4 * (n - 8):x}" for sig, n in (("DM", 11), ("DP", 12)))
-    return p["address"], d["interrupts"][p["irqs"]["GLOBAL"]], needs
+    return p["kind"], p["address"], d["interrupts"][p["irqs"]["GLOBAL" if p["kind"] == "otg" else "LP"]], needs if FAMILIES.get(d["family"]) in ("f4", "l4") else ""
 
 
 def analog_pins(chip: str, channel) -> str:

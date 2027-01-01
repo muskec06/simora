@@ -1,0 +1,7 @@
+# MUST FAIL: the same firmware on a charger: nobody is on the cable, so no line arrives.
+board: {name: usb-g0b1, engine: renode, platform: "stm32:STM32G0B1RE", uart: usb}
+firmware: ../.pio/build/g0b1/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {uart: 'BEAT', within: 3s}

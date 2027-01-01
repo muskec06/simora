@@ -1,0 +1,12 @@
+# Serial of a STM32G0B1 over USB: pio run -e g0b1 first. The computer finds the port, a terminal opens it, reads lines and types one.
+board: {name: usb-g0b1, engine: renode, platform: "stm32:STM32G0B1RE", uart: usb}
+firmware: ../.pio/build/g0b1/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'BEAT \d', within: 2s}
+  - send: {serial: "hello\n"}
+  - expect: {uart: "heard 'hello'", within: 100ms}
+  - send: {serial: "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh\n"}   # 191 bytes: three packets
+  - expect: {uart: "heard 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh'", within: 100ms}
+  - expect: {uart: 'BEAT 5', within: 3s}
+  - expect: {pin: {name: PB0, edge: any}, within: 600ms}

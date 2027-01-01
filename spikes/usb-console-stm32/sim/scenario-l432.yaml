@@ -1,0 +1,10 @@
+# Serial of a STM32L432 over USB: pio run -e l432 first. The computer finds the port, a terminal opens it, reads lines and types one.
+board: {name: usb-l432, engine: renode, platform: "stm32:STM32L432KC", uart: usb}
+firmware: ../.pio/build/l432/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'BEAT \d', within: 2s}
+  - send: {serial: "hello\n"}
+  - expect: {uart: "heard 'hello'", within: 100ms}
+  - expect: {uart: 'BEAT 5', within: 3s}
+  - expect: {pin: {name: PB0, edge: any}, within: 600ms}

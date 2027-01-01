@@ -87,7 +87,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public ulong Hclk => now.Hclk;
         public ulong Sysclk => now.Sys;
 
-        // The 48 MHz of the USB unit; 0: not known (a PLL that is not followed).
+        // The 48 MHz of the USB unit; -1: not known.
         public double Usb
         {
             get
@@ -99,11 +99,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         ? source * (usbBits[0] >> 6 & 0x1FF) / Math.Max(1, usbBits[0] & 0x3F) / (2 * ((usbBits[0] >> 16 & 3) + 1))
                         : source * Bits(4, 6, 9) / Math.Max(1, Bits(4, 0, 6)) / Math.Max(2, Bits(4, 24, 4));
                 }
-                if(family == "l4" && Bits(0x88, 26, 2) == 3)              // CLK48SEL: the MSI (RM0351 6.4.28); its PLL choices are not followed
+                if(family == "f1")      // USBPRE: the PLL / 1.5 or as it is (RM0008 7.3.2)
                 {
-                    return Msi[Math.Min(11, Bits(0, 3, 1) == 1 ? Bits(0, 4, 4) : Bits(0x94, 8, 4))];
+                    source = Bits(4, 16, 1) == 1 ? hse / (Bits(4, 17, 1) + 1.0) : Hsi / 2.0;
+                    return source * Math.Min(Bits(4, 18, 4) + 2, 16) / (Bits(4, 22, 1) == 1 ? 1 : 1.5);
                 }
-                return 0;
+                if(family == "l4" || family == "g4")      // CLK48SEL of CCIPR: HSI48 (none on the L476), PLLSAI1 output Q (L4), PLL output Q, MSI (L4) (RM0351 6.4.28, RM0440 7.4.27)
+                {
+                    var msi = Msi[Math.Min(11, Bits(0, 3, 1) == 1 ? Bits(0, 4, 4) : Bits(0x94, 8, 4))];
+                    var input = (double)Select(Bits(0x0C, 0, 2), 0, family == "l4" ? msi : 0, Hsi, hse) / (Bits(0x0C, 4, family == "l4" ? 3 : 4) + 1);
+                    var sai = family == "l4" ? 0x10 : 0x0C;
+                    switch(Bits(0x88, 26, 2))
+                    {
+                    case 0: return Bits(0x98, 0, 1) * 48e6;
+                    case 1: return input * Bits(sai, 8, 7) / (2 * (Bits(sai, 21, 2) + 1));
+                    case 2: return input * Bits(0x0C, 8, 7) / (2 * (Bits(0x0C, 21, 2) + 1));
+                    default: return msi;
+                    }
+                }
+                if(family == "g0" || family == "c0")      // USBSEL of CCIPR2: HSI48, HSE, PLL output Q (RM0444 5.4.22, RM0490 6.4.19)
+                {
+                    switch(Bits(0x58, 12, family == "g0" ? 2 : 1))
+                    {
+                    case 0: return Bits(0, 22, 1) * 48e6;
+                    case 1: return hse;
+                    default: return (double)Select(Bits(0x0C, 0, 2), 0, 0, Hsi, hse) * Bits(0x0C, 8, 7) / (Bits(0x0C, 4, 3) + 1) / (Bits(0x0C, 25, 3) + 1);
+                    }
+                }
+                return -1;
             }
         }
 

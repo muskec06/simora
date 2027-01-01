@@ -383,7 +383,7 @@ def _listen(p: dict, board: dict, work: Path, scan=None) -> dict:
                 told.update(line=got[system][1], at_s=got[system][0], uart=u, system=True)
                 return told
         faults = [f"{bus} {what}" for bus, what in r.engine.setup_faults()] if hasattr(r.engine, "setup_faults") else []
-        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB (but for the ESP32-C3, the S3, the STM32F4 and the L476), RTT or semihosting is not heard; "
+        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB (but for the ESP32-C3, the S3, and the STM32 but for the F7 and H7), RTT or semihosting is not heard; "
                    "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else "") + "".join(f". {x[0].upper()}{x[1:]}" for x in [*stopped(r, []), *r.unanswered()]))
     finally:
         try:

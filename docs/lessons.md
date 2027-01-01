@@ -1294,8 +1294,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Arduino's core for the C3 and S3 (3.3) does not ask whether a cable is there but whether IN tokens come: `while (!Serial)` ends after 100 ms of them without a break, or at the second burst.
   A model with start-of-frame packets alone leaves such a program waiting for ever, though `usb_serial_jtag_is_connected()` of ESP-IDF, which looks at the frames, says yes.
 - The ROM prints to the unit too. Without a computer its packet stays there, and the first thing that a late terminal shows is a line of the ROM.
+- A second driver is worth more than a second board: TinyUSB found in its first run that clearing CTR did not lower the interrupt (ST's driver reads on and never noticed) and asked for the
+  core's identity registers (GSNPSID, GHWCFG2 to 4), which no ST manual names.
+- STM32G0B1: ST's USB handler first asks SYSCFG_ITLINE8 whether the shared line is USB's. Without that register the interrupt comes again for ever and nothing else runs.
+- A bulk OUT endpoint with two buffers starts with DTOG_RX and SW_BUF equal and takes the first packet all the same: it waits only when they meet after a packet.
 - ST's USB library stalls endpoint 0 IN as soon as the data of a request is out, before the status stage: a host that takes any STALL for a refusal stops at the first descriptor.
 - PlatformIO's variant of the Nucleo-F446RE (ststm32 20.1.0) sets the PLL's output Q to 180 MHz and chooses it for USB: no USB on that board. The generic F446RE takes PLLSAI.
-- Renode keeps a compiled model by its text. One that names a class of another model asks for that model's assembly as it was, so a change there ended the run with "Could not load file or
-  assembly". `model_file` now writes the other model's checksum into the text.
 - A test program that looked at a UART without a FIFO once a millisecond worked for months, until a typed byte took 87 us: bytes typed by a script come without a pause.

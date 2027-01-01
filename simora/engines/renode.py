@@ -9,7 +9,6 @@ is checked for them.
 """
 import atexit
 import fcntl
-import functools
 import hashlib
 import os
 import re
@@ -48,6 +47,8 @@ CLOCK_GATE = HERE / "ClockGate.cs"
 DWT = HERE / "Dwt.cs"
 CLOCK_TREE = HERE / "ClockTree.cs"
 STM32_OTG = HERE / "Stm32Otg.cs"
+STM32_USB_FS = HERE / "Stm32UsbFs.cs"
+USB_COMPUTER = HERE / "UsbComputer.cs"
 FLASH_KEEP = HERE / "FlashKeep.cs"
 STM32_UART = HERE / "Stm32Uart.cs"   # every USART, UART and LPUART of the STM32, with the time of a byte
 UART_PINS = HERE / "UartPins.cs"
@@ -196,38 +197,16 @@ def timer_pins(repl: str) -> str:
     return "\n".join(out)
 
 
-@functools.cache
-def _models(folder: Path) -> tuple:
-    """The text of every C# model in a folder and the file of each class: ({path: text}, {class: path})."""
-    texts = {p: p.read_text() for p in sorted(folder.glob("*.cs"))}
-    return texts, {c: p for p, text in texts.items() for c in re.findall(r"(?m)^    public (?:static |sealed |abstract )*class (\w+)", text)}
-
-
-def models_used(path: Path) -> list:
-    """The other model files whose classes a model names, and theirs."""
-    texts, classes = _models(path.parent)
-    found, todo = {path}, [path]
-    while todo:
-        names = set(re.findall(r"\bSimora\w+", texts.get(todo.pop(), "")))
-        todo += (new := {classes[n] for n in names if n in classes} - found)
-        found |= new
-    return sorted(found - {path})
-
-
 def model_file(path) -> Path:
-    """What to include for a C# model: the file, for one that uses AnalogSignal.cs or Stm32DmaAsk.cs a file with both texts (kept beside Renode's cache).
-    One that names a class of another model ends with a line about that model's text: Renode keeps compiled models by their text, and a kept one goes on
-    asking for the assembly of the other model as it was ("Could not load file or assembly")."""
+    """What to include for a C# model: the file, for one that uses AnalogSignal.cs, Stm32DmaAsk.cs, Transceiver.cs or UsbComputer.cs a file with both texts (kept beside Renode's cache)."""
     path = Path(path)
     text = path.read_text() if path.parent == ANALOG_SIGNAL.parent else ""
-    shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK), ("SimoraOtherSide", TRANSCEIVER)) if word in text]
-    used = [p for p in models_used(path) if p not in (ANALOG_SIGNAL, STM32_DMA_ASK, TRANSCEIVER)] if text else []
-    if (not shared and not used) or path in (ANALOG_SIGNAL, STM32_DMA_ASK, TRANSCEIVER):
+    shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK), ("SimoraOtherSide", TRANSCEIVER), ("SimoraUsbComputer", USB_COMPUTER)) if word in text]
+    if not shared or path in shared:
         return path
     text += "".join(other.read_text() for other in shared)
-    for word in ("SimoraVolts", "SimoraDmaAsk", "SimoraTransceiver", "SimoraOtherSide"):   # a name of its own in each file: at a class that an earlier file has too, Renode leaves out the
+    for word in ("SimoraVolts", "SimoraDmaAsk", "SimoraTransceiver", "SimoraOtherSide", "SimoraUsbComputer"):   # a name of its own in each file: at a class that an earlier file has too, Renode leaves out the
         text = re.sub(rf"\b{word}\b", word + path.stem, text)   # rest of the file (nRF52840, then a NuMicro in one process: "Could not resolve type")
-    text += "".join(f"// with {p.name} {zlib.crc32(p.read_bytes()):08x}\n" for p in used)
     out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "models" / f"{path.stem}-{zlib.crc32(text.encode()):08x}.cs"
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -242,7 +221,7 @@ def compile_models(exe: str) -> bool:
     model at once keep different assemblies and only one is cached; a snapshot of the other never loads ("incompatible").
     Renode reads the cache's list at its start, so a lock around the include does not help: compile before starting several."""
     proc = spawn_renode(exe, subprocess.DEVNULL)
-    text = "".join(f"include @{model_file(p)}\n" for p in sorted(HERE.glob("*.cs")) if p != ANALOG_SIGNAL) + "quit\n"
+    text = "".join(f"include @{model_file(p)}\n" for p in sorted(HERE.glob("*.cs")) if p not in (ANALOG_SIGNAL, USB_COMPUTER)) + "quit\n"
     os.set_blocking(proc.stdout.fileno(), True)
     out = proc.communicate(text.encode(), timeout=300)[0].decode(errors="replace")
     return proc.returncode == 0 and not any(e in out for e in ERRORS)
@@ -465,6 +444,8 @@ class Renode:
             self._include(STM32_UART)
             self._include(STM32_I2C)     # I2C v1 units are SimoraStm32I2c
             self._include(STM32_I2C_V2)  # and v2 units SimoraStm32I2cV2
+            if usb_unit(platform[6:].upper()):
+                self._include(STM32_USB_FS)
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
             platform.write_text(timer_pins(timed_uarts(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board, family)))
@@ -775,14 +756,14 @@ class Renode:
         self._pinned = {}   # UART -> the model in front of it that asks for its pins (UartPins.cs)
         usb = usb_unit(chip) if generated else None
         if usb:   # a computer on the cable of the chip's USB unit; with `uart: usb` its serial port is the console
-            self._include(CLOCK_TREE)
             self._load_chip_setup()
-            self._include(STM32_OTG)
-            self.cmd(f'machine LoadPlatformDescriptionFromString "usb: UART.SimoraStm32Otg @ sysbus {usb[0]:#x} {{ IRQ -> nvic@{usb[1]} }}"')
+            if usb[0] == "otg":
+                self._include(STM32_OTG)
+                self.cmd(f'machine LoadPlatformDescriptionFromString "usb: UART.SimoraStm32Otg @ sysbus {usb[1]:#x} {{ core: {0x4F54310A if family == "l4" else 0x4F54320A if chip.startswith("STM32F446") else 0x4F54281A:#x}; IRQ -> nvic@{usb[2]} }}"')
             if not board.get("lenient"):
-                self.cmd(f'sysbus.usb Pins "{usb[2]}"')
+                self.cmd(f'sysbus.usb Pins "{usb[3]}"')
         elif board["uart"] == "usb":
-            raise EngineError("board.uart: this chip's USB unit is not modelled (only the OTG full-speed unit of the STM32F4 and L4)")
+            raise EngineError("board.uart: this chip has no USB unit that is modelled")
         if chip and not board.get("lenient"):
             self._strict_stm32(chip, platform.read_text() + ("usb: \n" if usb else ""), [board["uart"], *(f"usart{n}" for n in serials or {})])
         self.cmd(f"sysbus.{self._pinned.get(board['uart'], board['uart'])} CreateFileBackend @{uart_path} true")

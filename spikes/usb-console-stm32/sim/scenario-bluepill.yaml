@@ -1,0 +1,12 @@
+# Serial of a Blue Pill (STM32F103) over USB: pio run -e bluepill first. The computer finds the port, a terminal opens it, reads lines and types one.
+board: {name: usb-bluepill, engine: renode, platform: "stm32:STM32F103C8", uart: usb}
+firmware: ../.pio/build/bluepill/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'BEAT \d', within: 2s}
+  - send: {serial: "hello\n"}
+  - expect: {uart: "heard 'hello'", within: 100ms}
+  - send: {serial: "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh\n"}   # 191 bytes: three packets
+  - expect: {uart: "heard 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh'", within: 100ms}
+  - expect: {uart: 'BEAT 5', within: 3s}
+  - expect: {pin: {name: PB0, edge: any}, within: 600ms}

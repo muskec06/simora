@@ -22,6 +22,7 @@ The material below is not covered by that license.
 - Espressif esp-emulator (ESP32-C6, T-023) runs as a separate program the user installs from Espressif's releases; the
   program's own licence is not stated in its archive, so Simora never ships it. `simora/engines/espemu.py` follows the
   published message definitions (proto/esp_cosim.proto, Apache-2.0) and contains none of their code.
+- TinyUSB (MIT, (c) Ha Thach and others), fetched by PlatformIO when spikes/usb-tinyusb is built; the OTG core's GSNPSID and GHWCFG values in Stm32Otg.cs are those its `dwc2_info.md` lists.
 - LabWired's device files (MIT, (c) 2026 Andrii Shylenko) are read from the user's own checkout.
 - Python packages: see `requirements.txt`.
 

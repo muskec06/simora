@@ -52,9 +52,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
                 case Cr:
-                    v &= ~((1u << 10) | (1u << 17) | (c0 ? 1u << 23 : 1u << 25));
+                    v &= ~((1u << 10) | (1u << 17) | 1u << 23 | (c0 ? 0 : 1u << 25));
                     v |= ((v >> 8) & 1) << 10 | ((v >> 16) & 1) << 17
-                         | (c0 ? ((v >> 22) & 1) << 23 : ((v >> 24) & 1) << 25);   // C0: HSIUSB48RDY, G0: PLLRDY
+                         | ((v >> 22) & 1) << 23 | (c0 ? 0 : ((v >> 24) & 1) << 25);   // HSI48RDY (C0: HSIUSB48RDY), G0: PLLRDY
                     break;
                 case Cfgr:
                     v = (v & ~(7u << 3)) | (v & 7) << 3;

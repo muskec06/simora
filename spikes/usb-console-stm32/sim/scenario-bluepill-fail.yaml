@@ -1,0 +1,7 @@
+# MUST FAIL: the same firmware on a charger: nobody is on the cable, so no line arrives.
+board: {name: usb-bluepill, engine: renode, platform: "stm32:STM32F103C8", uart: usb}
+firmware: ../.pio/build/bluepill/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {uart: 'BEAT', within: 3s}

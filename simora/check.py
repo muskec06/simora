@@ -356,7 +356,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("services.gps.uart: UART1 carries the BLE controller; use UART2")
     modem = services.get("modem")
     if board.get("uart") == "usb" and not has_usb(board):
-        problems.append("board.uart: usb is the USB serial unit of the ESP32-C3 and S3, or the OTG unit of an STM32F4 or L476 (stm32:<CHIP>)")
+        problems.append("board.uart: usb is the USB serial unit of the ESP32-C3 and S3, or the full-speed unit of an STM32 that has one (stm32:<CHIP>)")
     if modem and board.get("engine") == "renode" and board.get("uart") == service_uart(board, modem["uart"]):
         problems.append(f"services.modem.uart: {board['uart']} is the console (board.uart); use another UART")
     if modem and board.get("engine") == "qemu" and modem["uart"] == 1 and "ble" in services:
