@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-41/02](steps/phase-41/02-spikes-without-fixed-clocks.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-41/05](steps/phase-41/05-gate.md)
+**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-01-phase-40-phase-end.md
 
 ## Phases
@@ -56,9 +56,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [41/01-h743-f767-clocks](steps/phase-41/01-h743-f767-clocks.md) | done | 7ac4717 |
-| [41/02-spikes-without-fixed-clocks](steps/phase-41/02-spikes-without-fixed-clocks.md) | pending | |
-| [41/03-software-i2c-faults](steps/phase-41/03-software-i2c-faults.md) | pending | |
-| [41/04-m031-waking](steps/phase-41/04-m031-waking.md) | pending | |
+| [41/02-spikes-without-fixed-clocks](steps/phase-41/02-spikes-without-fixed-clocks.md) | done | 9747a9b |
+| [41/03-software-i2c-faults](steps/phase-41/03-software-i2c-faults.md) | done | 722b587 |
+| [41/04-m031-waking](steps/phase-41/04-m031-waking.md) | done | 737dfe5 |
 | [41/05-gate](steps/phase-41/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -98,21 +98,20 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-41/01 — done (7ac4717, verino 9057a8e)
-- What exists: spikes/wrong-pll (F767, H743, F411), simora/appboards.py and Verino's 20 scenarios of both boards without `systick_hz` and `timer_hz`.
-- Found: ClockTree.cs has followed both families since phase 31; only the keys, given everywhere, switched it off. An Arduino sketch runs the H743 at 480 MHz, not at the 400 of the key.
-- Measured: with three quarters of the PLL 1 kHz is 750 Hz, on the H743 740 (37/50), as the formula says.
-- Run: `python3 -m simora run spikes/wrong-pll/sim/scenario-nucleo_h743zi-fail.yaml`
-- Open: PLL2 and PLL3 of the H7.
+### phase-41/04 — done (737dfe5)
+- What exists: `SimoraNumicroRtc`, `Supply()` with brown-out detector and low voltage reset in simora/engines/Numicro.cs, the ADC's band gap, the step `supply: 2.4`; in spikes/nuvoton cell.c, clock.c and fourteen scenarios.
+- Nuvoton's RTC_Alarm_Wakeup, RTC_Time_Display and SYS_BODWakeup run unchanged; the alarms come at 5.0 and 15.0 s.
+- Found on the way: an ADC opened before ADC_POWER_ON waits a second for its calibration; the failure says so now ("ADEN").
+- Run: `python3 -m simora run spikes/nuvoton/sim/scenario-cell.yaml`
+- Open: the workbench has no control for the supply; waking by the comparators.
 
-### phase-40/05 — done (aa3d087)
-- What exists: version 0.8.0, phase report, the steps of phase 41; full Actions run 53046504749 (1168 pairs; 32 of 33 jobs, the last one, missing, green in 53060458730).
-- Next step will use: ClockTree.cs (`Speed()`), simora/stm32gen.py, the platform files of the H743 and F767 (41/01).
-- Run: `python3 -m simora run spikes/power-time/sim/scenario-nucleo_h743zi.yaml`
+### phase-41/03 — done (722b587)
+- What exists: QEMU patch 0039, `HoldI2c()` in PinParts.cs, `hold_wires()` in both engines, the fault `stretching`, `holds()` in simora/faults.py, `simora stress` and the page's buttons on buses driven by hand; spikes/i2c-hand-held.
+- Decision: BlackPill, ESP32-C3 and ESP32 instead of a C6: esp-emulator has no software I2C.
+- Run: `python3 -m simora stress spikes/i2c-hand-held/sim/scenario-esp32c3-sda.yaml`
+- Open: a stretched clock on the chips' own I2C units.
 
-### phase-40/04 — done (fc0eacb, 1ba8141)
-- What exists: `_ask_free()` and `_by_gpio` in simora/engines/espemu.py (free pins are claimed once every part's select was driven as a GPIO), the unit's own select from the pin matrix in `spi_nobody()`,
-  `board_pins()` in simora/runutil.py, cases `spi-idf-*` and `two-*` in checks/init_missing.py.
-- Checked: own-idf without its flash and a bus with one of two parts, on both chips; 23 passing SPI scenarios of both chips get no note.
-- Open: a part whose select the unit drives itself keeps the other pins of its bus unheard.
-- Run: `python3 checks/init_missing.py two-c6 spi-idf-c5`
+### phase-41/02 — done (9747a9b)
+- What exists: 704 spike scenarios without `systick_hz` and `timer_hz*`; `clock_report()` in renode.py tells of a key that is not needed; a test keeps them out.
+- Kept with a reason: the failing twins of own-stm32, families on the L1, own-zephyr on the i.MX RT.
+- Run: `python3 -m pytest -q tests/test_clock_tree.py`

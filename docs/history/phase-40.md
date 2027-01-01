@@ -8,7 +8,7 @@
 | [40/04-c5-c6-buses](../steps/phase-40/04-c5-c6-buses.md) | done | fc0eacb, 1ba8141 |
 | [40/05-gate](../steps/phase-40/05-gate.md) | done | aa3d087 |
 
-## Handoff notes (40/04 and 40/05: docs/STATUS.md until they move here)
+## Handoff notes
 
 ### phase-40/03 — done (ac54a1e, verino 9f66e82 and 361da70)
 - What exists: 209 STM32 scenarios of Verino and 10 boards of simora/appboards.py without `systick_hz` and `timer_hz`; the battery estimate takes the core's MHz from `stm32_clock()`.
@@ -30,3 +30,15 @@
 - Checked: 415 pairs on Actions, and the jobs scan, missing, init own, stress.
 - Next step will use: `_read_uart()` in simora/runner.py, `_copy_uart()` in simora/engines/espemu.py, `CreateFileBackend` in simora/engines/renode.py (40/02).
 - Run: `python3 -m simora run spikes/restart/sim/scenario-blackpill_f411ce-fail.yaml`
+
+### phase-40/04 — done (fc0eacb, 1ba8141)
+- What exists: `_ask_free()` and `_by_gpio` in simora/engines/espemu.py (free pins are claimed once every part's select was driven as a GPIO), the unit's own select from the pin matrix in `spi_nobody()`,
+  `board_pins()` in simora/runutil.py, cases `spi-idf-*` and `two-*` in checks/init_missing.py.
+- Checked: own-idf without its flash and a bus with one of two parts, on both chips; 23 passing SPI scenarios of both chips get no note.
+- Open: a part whose select the unit drives itself keeps the other pins of its bus unheard.
+- Run: `python3 checks/init_missing.py two-c6 spi-idf-c5`
+
+### phase-40/05 — done (aa3d087)
+- What exists: version 0.8.0, phase report, the steps of phase 41; full Actions run 53046504749 (1168 pairs; 32 of 33 jobs, the last one, missing, green in 53060458730).
+- Next step will use: ClockTree.cs (`Speed()`), simora/stm32gen.py, the platform files of the H743 and F767 (41/01).
+- Run: `python3 -m simora run spikes/power-time/sim/scenario-nucleo_h743zi.yaml`
