@@ -1,0 +1,13 @@
+# Phase 46/03, written by gen.py: libraries as they are. Build first: pio run -e esp32c3_more
+board:
+  name: libraries-esp32c3-more
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: mpu6050_i2cdevlib, model: mpu6050, bus: i2c0, address: 0x69, set: {ax_mg: 250, ay_mg: 0, az_mg: 900, gx_dps: 0, gy_dps: 100, gz_dps: 0, temperature_c: 31}}
+    - {name: vl53l0x_adafruit, model: vl53l0x, bus: i2c0, address: 0x29, set: {distance_mm: 412}}
+firmware: ../.pio/build/esp32c3_more/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB mpu6050-i2cdevlib (0\.24|0\.25|0\.26) (0\.89|0\.90|0\.91) (100) 31$', within: 12s, new: false}
+  - expect: {uart: '^LIB vl53l0x-adafruit 412 0$', within: 12s, new: false}

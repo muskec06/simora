@@ -122,6 +122,7 @@ result looks wrong; not at session start.
 - Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external
   parts (W25Q, EEPROM). The life is the data sheet's cycles times the time between erases in this run, so the run must be longer than two rounds through the
   store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.
+- Known Arduino libraries that do not run yet, and why: docs/libraries.md, below its table.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
   400 kHz all the same.

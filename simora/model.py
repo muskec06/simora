@@ -60,6 +60,7 @@ class RegisterDevice:
     DEFAULTS: dict = {}   # input name -> the value read until it is set (the workbench sliders start there)
     SPI_ANSWERS_WITHIN = False   # an answer hangs on earlier bits of the byte it is given in (an ADC that is told its channel): bridge.py `ahead`
     SPI_MODES: tuple = (0, 3)   # clock modes (CPOL << 1 | CPHA) the part takes; most sample on the rising edge, either way the clock idles
+    SECOND: tuple = ()    # further I2C addresses the part answers on by itself (simora/secondaddr.py): `second_write`, `second_read`, `second_nack`
     KEEPS: tuple = ()     # attributes that survive a loss of power: EEPROM and flash cells, what a battery backs
 
     def __init__(self, spec: dict):
@@ -162,6 +163,16 @@ class RegisterDevice:
         """True: the part does not acknowledge a read now (e.g. a sensor still measuring). The engines NACK
         the address then; on one that cannot, the read goes on and the model answers what it would then."""
         return False
+
+    def second_nack(self, address: int) -> bool:
+        """True: the part does not answer on this one of its SECOND addresses now."""
+        return False
+
+    def second_write(self, address: int, data: bytes):
+        pass
+
+    def second_read(self, address: int, count: int) -> bytes:
+        return b"\xff" * count
 
     def i2c_stop(self):
         """The controller sent a STOP (a TCA9548A switches its channels here)."""

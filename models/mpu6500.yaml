@@ -3,9 +3,9 @@
 name: mpu6500
 version: 0.1.0
 fidelity:
-  modelled: "WHO_AM_I (70h), awake after reset, sleep and stopped clock, accelerometer and gyroscope full-scale ranges, temperature formula, saturation"
+  modelled: "WHO_AM_I (70h), awake after reset, sleep and stopped clock, accelerometer and gyroscope full-scale ranges, temperature formula, saturation, DATA_RDY by the sample rate"
   timing: "a new sample at the start of every read of the measurement registers"
-  not_modelled: ["sample rate divider and filters", "interrupts", "FIFO", "I2C master", "wake on motion, low-power cycles", "single axes off", "self-test", "offsets and noise", "SPI", "PWR_MGMT_1 after reset is taken from the MPU-9250 (01h, awake)"]
+  not_modelled: ["filters", "the INT pin and the other interrupts", "FIFO", "I2C master", "wake on motion, low-power cycles", "single axes off", "self-test", "offsets and noise", "SPI", "PWR_MGMT_1 after reset is taken from the MPU-9250 (01h, awake)"]
 bus:
   i2c: {max_hz: 400000, addresses: [0x68, 0x69], auto_increment: true}
 registers:

@@ -16,6 +16,18 @@ from simora.i2cmem import I2cMemory  # noqa: E402
 class Mb85rc256v(I2cMemory):
     DEFAULTS = {"wp": 0}
     ERASED = 0x00
+    SECOND = (0x7C,)              # the device ID: F8h, the part's own address, F9h
+    ID = bytes([0x00, 0xA5, 0x10])   # manufacturer 00Ah (Fujitsu), product 510h
+    asked, at = False, 0
+
+    def second_write(self, address: int, data: bytes):
+        self.asked, self.at = bool(data) and data[0] >> 1 == self.i2c_address, 0
+
+    def second_read(self, address: int, count: int) -> bytes:
+        if not self.asked:
+            return b"\xff" * count
+        self.at += count
+        return bytes(self.ID[i % 3] for i in range(self.at - count, self.at))
 
     def store(self, start: int, data: bytes):
         if self.current_inputs()["wp"]:

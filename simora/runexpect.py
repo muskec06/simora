@@ -358,7 +358,7 @@ class Expectations:
         """Parts on a bus that the firmware never talked to: another address, bus or chip select, or it did not get that far."""
         out = []
         for n, p in getattr(self, "parts", {}).items():
-            if getattr(p, "trace", None) or getattr(p, "addressed", False) or not (hasattr(p, "address") or hasattr(p, "cs")):
+            if getattr(p, "trace", None) or getattr(p, "addressed", False) or hasattr(p, "entry") or not (hasattr(p, "address") or hasattr(p, "cs")):
                 continue
             if hasattr(p, "cs"):
                 out.append(f"nothing was sent to {n}, whose chip select is on {p.cs}: does the firmware use " + ("other pins, or a chip select on another one (what it reads without an answer means nothing)?"

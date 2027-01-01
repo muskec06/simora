@@ -4,9 +4,9 @@
 name: vl53l0x
 version: 0.1.0
 fidelity:
-  modelled: "model id; the 0xFF page select; the SPAD-info handshake (page 7, 0x83); start (SYSRANGE_START), result-ready (RESULT_INTERRUPT_STATUS) and clear (SYSTEM_INTERRUPT_CLEAR) for single-shot, back-to-back and reference calibration; range at RESULT_RANGE_STATUS + 10"
+  modelled: "model id and revision; the 0xFF page select; the part's own memory behind page 7 (0x94, 0x83: reference SPADs); a reference signal that grows with the SPADs enabled; start (SYSRANGE_START), result-ready (RESULT_INTERRUPT_STATUS) and clear (SYSTEM_INTERRUPT_CLEAR) for single-shot, back-to-back, timed and reference calibration; status 'valid', signal and ambient rate and range at RESULT_RANGE_STATUS"
   timing: "a result is ready 30 ms after start (a model choice near the driver's default 33 ms budget); immediately on lenient boards"
-  not_modelled: ["this is a behavioural model of the driver's register use, not of the chip: it tests the driver flow and the range path, not the correctness of ST's tuning, calibration or timing-budget arithmetic", "signal rate, sigma and range status", "SPAD selection and calibration results", "the timing budget the driver programs", "the GPIO1 interrupt pin", "address change", "noise and target reflectance"]
+  not_modelled: ["this is a behavioural model of the driver's register use, not of the chip: it tests the driver flow and the range path, not the correctness of ST's tuning, calibration or timing-budget arithmetic", "signal rate, sigma and range status by distance (always valid, 10 MCPS)", "the period of timed ranging", "SPAD selection and calibration results", "the timing budget the driver programs", "the GPIO1 interrupt pin", "address change", "noise and target reflectance"]
 bus:
   i2c: {max_hz: 400000, addresses: [0x29], auto_increment: true}
 registers:

@@ -23,6 +23,7 @@ from .services.mqtt import MqttBroker
 from .services.udp import DhcpServer, DnsServer, SntpServer, UdpHandlers, UdpNet
 from .engines.renode import EngineError
 from .numicro import hand_bus, on_i2c
+from .secondaddr import serve as second_addresses
 
 
 class PinPart:
@@ -66,8 +67,11 @@ class BoardSetup:
         if muxed:
             from .i2cmux import serve
             self.parts.update(serve(muxed, self.models, clock, ModelServer))
+        seconds = second_addresses(self.board, self.models, self.parts, clock, ModelServer)   # entries beside the board's parts
+        self.parts.update(seconds)
+        self._engine_board = dict(self.board, parts=self.board["parts"] + [s.entry for s in seconds.values()]) if seconds else self.board
         hand = {}   # I2C on two pins that the firmware drives by hand: one I2cWires for each pair, its parts by address
-        for p in self.board.get("parts", []):
+        for p in self._engine_board.get("parts", []):
             if p["bus"] == "i2c":
                 srv = self.parts[p["name"]].server if p.get("mux") else self.parts[p["name"]]
                 if hand_bus(p) not in hand:
@@ -186,7 +190,7 @@ class BoardSetup:
             self._engine_args["timer_start_ms"] = clock_ms(clock)
         else:
             self._engine_args.pop("timer_start_ms", None)
-        self.engine = self.engine_cls(self.exe, self.board, self._firmware, self.parts, self.uart_path, self.out,
+        self.engine = self.engine_cls(self.exe, self._engine_board, self._firmware, self.parts, self.uart_path, self.out,
                                       **self._engine_args, **({"kept": kept} if kept else {}))
         self.engine_version = self.engine.version
         if clock and name == "renode":   # the firmware's variables, when main() begins

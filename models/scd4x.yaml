@@ -2,9 +2,9 @@
 name: scd4x
 version: 0.1.0
 fidelity:
-  modelled: "periodic mode, data-ready, CO2/T/RH words, serial, CRC-8"
-  timing: "first sample 5 s after start, then every 5 s (virtual time)"
-  not_modelled: ["low-power periodic and single-shot modes", "calibration, altitude and pressure compensation", "self test", "persisting settings"]
+  modelled: "periodic, low-power periodic and single-shot modes, data-ready, CO2/T/RH words, serial, variant (SCD41), settings written, read back and kept (persist, factory reset), CRC-8"
+  timing: "first sample 5 s after start, then every 5 s, low power every 30 s; single shots after 5 s, or 50 ms without CO2 (virtual time)"
+  not_modelled: ["effect of calibration, temperature offset, altitude and pressure on the values", "findings of the self-test", "refusal of settings while it measures", "duration of the commands"]
 bus:
   i2c: {max_hz: 100000, addresses: [0x62]}
 inputs:

@@ -15,7 +15,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simora.model import RegisterDevice  # noqa: E402
 
-PERIOD = 5.0
+PERIOD, LOW_POWER_PERIOD = 5.0, 30.0
+# command to set -> (command to read it back, value from the factory): temperature offset 4 C, altitude 0 m, ambient pressure, automatic self-calibration on, its target 400 ppm
+# and its two periods in hours
+SETTINGS = {0x241D: (0x2318, 0x05DA), 0x2427: (0x2322, 0), 0xE000: (0xE000, 0), 0x2416: (0x2313, 1), 0x243A: (0x233F, 400), 0x2445: (0x2340, 44), 0x244E: (0x234B, 156)}
+READS = {get: put for put, (get, _) in SETTINGS.items()}
+STORED = (0x241D, 0x2427, 0x2416, 0x243A, 0x2445, 0x244E)     # what persist_settings keeps: all but the pressure
 
 
 def crc8(data: bytes) -> int:
@@ -33,10 +38,18 @@ def word(v: int) -> bytes:
 
 
 class Scd4x(RegisterDevice):
+    KEEPS = ("kept",)
     DEFAULTS = {"co2_ppm": 400.0, "temperature_c": 25.0, "humidity_pct": 50.0}
 
+    def __init__(self, spec: dict):
+        self.kept = {put: value for put, (_, value) in SETTINGS.items()}
+        super().__init__(spec)
+
     def on_reset(self):
+        self.settings = dict(self.kept)
         self.running = False
+        self.single = False
+        self.period = PERIOD
         self.next_at = 0.0
         self.ready = False
         self.sample = (400, 25.0, 50.0)
@@ -47,7 +60,8 @@ class Scd4x(RegisterDevice):
     def _tick(self):
         if self.running and not self.ready and self.now >= self.next_at:
             self.ready = True
-            self.sample = (self.current_inputs()["co2_ppm"], self.current_inputs()["temperature_c"],
+            self.running = not self.single
+            self.sample = (0 if self.single and not self.co2_too else self.current_inputs()["co2_ppm"], self.current_inputs()["temperature_c"],
                            self.current_inputs()["humidity_pct"])
 
     def i2c_write(self, data: bytes):
@@ -60,10 +74,31 @@ class Scd4x(RegisterDevice):
         if self.empty and self.running and not self.too_early(self.next_at, "was read", "has no measurement yet and does not answer (get_data_ready_status tells)"):
             i = self.current_inputs()
             self.sample, self.empty = (i["co2_ppm"], i["temperature_c"], i["humidity_pct"]), False
-        if cmd == 0x21B1:
+        if cmd in (0x21B1, 0x21AC):       # periodic, low-power periodic
             if not self.running:
-                self.running, self.ready = True, False
-                self.next_at = self.now + PERIOD
+                self.running, self.ready, self.single = True, False, False
+                self.period = PERIOD if cmd == 0x21B1 else LOW_POWER_PERIOD
+                self.next_at = self.now + self.period
+        elif cmd in (0x219D, 0x2196):     # one measurement: of all three in 5 s, of temperature and humidity in 50 ms
+            if not self.running:
+                self.running, self.ready, self.single, self.co2_too = True, False, True, cmd == 0x219D
+                self.next_at = self.now + (PERIOD if self.co2_too else 0.050)
+        elif cmd in SETTINGS and len(data) >= 5:
+            if crc8(data[2:4]) == data[4]:
+                self.settings[cmd] = data[2] << 8 | data[3]
+        elif cmd in READS:
+            self.frame = word(self.settings[READS[cmd]])
+        elif cmd == 0x3615:
+            self.kept.update({k: self.settings[k] for k in STORED})
+        elif cmd == 0x3632:
+            self.kept = {put: value for put, (_, value) in SETTINGS.items()}
+            self.on_reset()
+        elif cmd == 0x3646:
+            self.on_reset()
+        elif cmd == 0x202F:               # sensor variant: 0xxxh an SCD40, 1xxxh an SCD41
+            self.frame = word(0x1000)
+        elif cmd in (0x3639, 0x362F):     # self-test: no fault; forced recalibration: no correction (8000h)
+            self.frame = word(0 if cmd == 0x3639 else 0x8000)
         elif cmd == 0x3F86:
             self.running, self.ready = False, False
         elif cmd == 0xE4B8:
@@ -76,10 +111,10 @@ class Scd4x(RegisterDevice):
             self.ready = False
             if self.running:
                 while self.next_at <= self.now:
-                    self.next_at += PERIOD
+                    self.next_at += self.period
         elif cmd == 0x3682:
             self.frame = word(0xF896) + word(0x31A0) + word(0x5C51)
-        elif cmd == 0x36F6:
+        elif cmd == 0x36F6:               # wake up
             self.on_reset()
 
     def i2c_read_nack(self) -> bool:   # read_measurement with an empty buffer: the sensor does not acknowledge (3.6.2)

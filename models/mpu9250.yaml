@@ -1,10 +1,10 @@
-# MPU-9250 9-axis IMU without its magnetometer. Source: InvenSense RM-MPU-9250A-00 rev. 1.6 (registers), PS-MPU-9250A-01 rev. 1.0 (temperature scale).
+# MPU-9250 9-axis IMU. Source: AKM MS1356-E-02 (AK8963); InvenSense RM-MPU-9250A-00 rev. 1.6 (registers), PS-MPU-9250A-01 rev. 1.0 (temperature scale).
 name: mpu9250
-version: 0.1.0
+version: 0.2.0
 fidelity:
-  modelled: "WHO_AM_I (71h), awake after reset, sleep and stopped clock, accelerometer and gyroscope full-scale ranges, temperature formula, saturation"
-  timing: "a new sample at the start of every read of the measurement registers"
-  not_modelled: ["the magnetometer (AK8963): nothing answers at 0x0C, also with BYPASS_EN set; I2C_SLV0 to 4 read nothing", "sample rate divider and filters", "interrupts", "FIFO", "I2C master", "wake on motion, low-power cycles", "single axes off", "self-test", "offsets and noise", "SPI"]
+  modelled: "WHO_AM_I (71h), awake after reset, sleep and stopped clock, accelerometer and gyroscope full-scale ranges, temperature formula, saturation, DATA_RDY by the sample rate; the AK8963 magnetometer at 0x0C with BYPASS_EN or through I2C_SLV0 to 3: single and continuous modes, DRDY, 14 and 16 bits, overflow, fuse ROM (adjustment 1.0)"
+  timing: "a new sample at the start of every read of the measurement registers; the magnetometer after 7.2 ms (single), 125 or 10 ms (strict)"
+  not_modelled: ["the magnetometer's data overrun flag, external trigger and self-test modes; I2C_SLV4 and other parts behind the I2C master", "filters", "the INT pin and the other interrupts", "FIFO", "wake on motion, low-power cycles", "single axes off", "self-test", "offsets and noise", "SPI"]
 bus:
   i2c: {max_hz: 400000, addresses: [0x68, 0x69], auto_increment: true}
 registers:
@@ -13,12 +13,17 @@ registers:
   - {addr: 0x1B, name: gyro_config, access: rw}       # FS_SEL 4:3 (250 / 500 / 1000 / 2000 dps)
   - {addr: 0x1C, name: accel_config, access: rw}      # AFS_SEL 4:3 (2 / 4 / 8 / 16 g)
   - {addr: 0x1D, name: accel_config_2, access: rw}    # ACCEL_FCHOICE_B 3, A_DLPF_CFG 2:0
+  - {addr: 0x24, name: i2c_mst_ctrl, access: rw}
+  - {addr: 0x25, name: i2c_slv, size: 12, access: rw}       # four times address (read: bit 7), register, control (enable: bit 7, length 3:0)
   - {addr: 0x37, name: int_pin_cfg, access: rw}       # BYPASS_EN 1
   - {addr: 0x38, name: int_enable, access: rw}
   - {addr: 0x3A, name: int_status, access: ro}
   - {addr: 0x3B, name: accel_xout_h, size: 6, access: ro}   # X, Y, Z big-endian int16
   - {addr: 0x41, name: temp_out_h, size: 2, access: ro}     # C = TEMP_OUT / 333.87 + 21
   - {addr: 0x43, name: gyro_xout_h, size: 6, access: ro}
+  - {addr: 0x49, name: ext_sens_data, size: 24, access: ro}
+  - {addr: 0x63, name: i2c_slv_do, size: 4, access: rw}
+  - {addr: 0x67, name: i2c_mst_delay_ctrl, access: rw}
   - {addr: 0x6A, name: user_ctrl, access: rw}
   - {addr: 0x6B, name: pwr_mgmt_1, reset: 0x01, access: rw}  # H_RESET 7, SLEEP 6, CLKSEL 2:0
   - {addr: 0x6C, name: pwr_mgmt_2, access: rw}
@@ -31,4 +36,7 @@ inputs:
   gy_dps: {unit: dps, range: [-2000, 2000]}
   gz_dps: {unit: dps, range: [-2000, 2000]}
   temperature_c: {unit: C, range: [-40, 85]}
-behaviour: mpu6050.py:Mpu6500
+  mx_ut: {unit: uT, range: [-4912, 4912]}   # along the magnetometer's own axes: x and y change places against the accelerometer, z points the other way
+  my_ut: {unit: uT, range: [-4912, 4912]}
+  mz_ut: {unit: uT, range: [-4912, 4912]}
+behaviour: mpu6050.py:Mpu9250

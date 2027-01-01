@@ -29,7 +29,7 @@ class Aht20(RegisterDevice):
     DEFAULTS = {"temperature_c": 25.0, "humidity_pct": 50.0}
 
     def on_reset(self):
-        self.calibrated = False
+        self.calibrated = True    # from the factory: a part that is switched on says 18h
         self.pending = False
         self.frame = b""
         self.old = bytes(7)
@@ -37,14 +37,14 @@ class Aht20(RegisterDevice):
         self._ri = 0
 
     def _status(self) -> int:
-        return 0x08 if self.calibrated else 0x00
+        return 0x18 if self.calibrated else 0x00
 
     def i2c_write(self, data: bytes):
         if not data:
             return
         if data[0] == 0xBA:
             self.on_reset()
-        elif data[0] == 0xBE:
+        elif data[0] in (0xBE, 0xE1):   # E1h: the initialisation of the AHT10, which older drivers send
             self.calibrated = True
         elif data[0] == 0xAC:
             t = max(-50.0, min(150.0, self.current_inputs()["temperature_c"]))
@@ -59,6 +59,10 @@ class Aht20(RegisterDevice):
             self.ready_at = self.now + 0.080
             self.pending = True
             self._ri = 0
+
+    def i2c_stop(self):
+        if self.pending and self._ri:
+            self._ri = 0              # every read begins with the status byte: a driver polls that one alone, then reads the frame
 
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the byte index runs on through the frame of a trigger."""

@@ -382,7 +382,7 @@ def test_vl53l0x_pages_spad_handshake_and_single_shot_timing():
     m = model.load("vl53l0x")
     w = lambda a, v: m.i2c_write(bytes([a, v]))                   # noqa: E731
     assert _burst(m, 0xC0, 1) == b"\xEE"
-    w(0xFF, 0x07); w(0x83, 0x00)
+    w(0xFF, 0x07); w(0x94, 0x6B); w(0x83, 0x00)
     assert _burst(m, 0x83, 1) != b"\x00" and _burst(m, 0x92, 1) == bytes([0x85])
     w(0xFF, 0x00)
     assert _burst(m, 0x83, 1) == b"\x00"                          # page 0 is its own register file

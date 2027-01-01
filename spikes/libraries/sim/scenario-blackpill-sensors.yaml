@@ -1,0 +1,30 @@
+# Phase 46/03, written by gen.py: libraries as they are. Build first: pio run -e blackpill_sensors
+board:
+  name: libraries-blackpill-sensors
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+  parts:
+    - {name: bmp280, model: bmp280, bus: i2c1, address: 0x77, set: {temperature_c: 23.5, pressure_pa: 100000}}
+    - {name: sht31, model: sht3x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: aht20, model: aht20, bus: i2c1, address: 0x38, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: bh1750, model: bh1750, bus: i2c1, address: 0x23, set: {lux: 300}}
+    - {name: ina219, model: ina219, bus: i2c1, address: 0x40, set: {bus_v: 12, shunt_mv: 25}}
+    - {name: ina226, model: ina226, bus: i2c1, address: 0x41, set: {bus_v: 12, shunt_mv: 25}}
+    - {name: ads1115, model: ads1115, bus: i2c1, address: 0x48, set: {ain0_mv: 1650, ain1_mv: 400, ain3_mv: 3000}}
+    - {name: max17048, model: max17048, bus: i2c1, address: 0x36, set: {cell_v: 3.9, soc_pct: 72}}
+    - {name: mpu9250, model: mpu9250, bus: i2c1, address: 0x68, set: {ax_mg: 250, ay_mg: 0, az_mg: 900, gx_dps: 0, gy_dps: 100, gz_dps: 0, mx_ut: 25, mz_ut: -40}}
+    - {name: scd4x_sensirion, model: scd4x, bus: i2c1, address: 0x62, set: {co2_ppm: 800, temperature_c: 23.5, humidity_pct: 40}}
+firmware: ../.pio/build/blackpill_sensors/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB bmp280 (23\.4|23\.5|23\.6) (1000)$', within: 12s, new: false}
+  - expect: {uart: '^LIB sht31 (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB aht20 (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB bh1750 (299|300|301)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ina219 (11\.99|12\.00|12\.01) (24\.99|25\.00|25\.01) (249\.5|249\.6|249\.7|249\.8|249\.9|250\.0|250\.1|250\.2|250\.3|250\.4|250\.5)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ina226 (11\.99|12\.00|12\.01) (24\.99|25\.00|25\.01) (499\.5|499\.6|499\.7|499\.8|499\.9|500\.0|500\.1|500\.2|500\.3|500\.4|500\.5)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ads1115 (1\.649|1\.650|1\.651) (2\.999|3\.000|3\.001) (1\.249|1\.250|1\.251)$', within: 12s, new: false}
+  - expect: {uart: '^LIB mpu9250 (0\.24|0\.25|0\.26) (0\.89|0\.90|0\.91) (100) (249|250|251) (-401|-400|-399)$', within: 12s, new: false}
+  - expect: {uart: '^LIB scd4x-sensirion 800 (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}

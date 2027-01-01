@@ -1,0 +1,37 @@
+# MUST FAIL: pcf8574 reads other values than the scenario expects. Build first: pio run -e esp32c3_chips
+board:
+  name: libraries-esp32c3-chips
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: mcp23017, model: mcp23017, bus: i2c0, address: 0x20, set: {gpa: 0, gpb: 0xFE}}
+    - {name: mcp23008, model: mcp23008, bus: i2c0, address: 0x21, set: {gp: 0xBF}}
+    - {name: pcf8574, model: pcf8574, bus: i2c0, address: 0x22, set: {pins: 0x7F}}
+    - {name: tca9555, model: tca9555, bus: i2c0, address: 0x24, set: {port1: 0xBF}}
+    - {name: tca9548a, model: tca9548a, bus: i2c0, address: 0x70}
+    - {name: behind, model: bh1750, bus: i2c0, address: 0x23, mux: {part: tca9548a, channel: 3}}
+    - {name: mcp4725, model: mcp4725, bus: i2c0, address: 0x60}
+    - {name: pca9685, model: pca9685, bus: i2c0, address: 0x42}
+    - {name: ic24lc256, model: eeprom_24lc256, bus: i2c0, address: 0x50}
+    - {name: mb85rc256v, model: mb85rc256v, bus: i2c0, address: 0x51}
+    - {name: lcd1602, model: lcd1602, bus: i2c0, address: 0x27}
+    - {name: ssd1306_u8g2, model: ssd1306, bus: i2c0, address: 0x3C}
+firmware: ../.pio/build/esp32c3_chips/firmware.elf
+timeout: 30s
+steps:
+  - expect: {i2c: {device: mcp23017, write: [0x12, 0x01]}, within: 3s}
+  - expect: {uart: '^LIB mcp23017 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB mcp23008 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB pcf8574 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB tca9555 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB tca9548a 0 1 0$', within: 12s, new: false}
+  - expect: {i2c: {device: mcp4725, write: [0x40, 0x80, 0x00]}, within: 3s}
+  - expect: {uart: '^LIB mcp4725 set$', within: 12s, new: false}
+  - expect: {i2c: {device: pca9685, write: [0x16, 0x00, 0x00, 0x33, 0x01]}, within: 3s}
+  - expect: {uart: '^LIB pca9685 307$', within: 12s, new: false}
+  - expect: {uart: '^LIB 24lc256 0 0 7$', within: 12s, new: false}
+  - expect: {uart: '^LIB lcd1602 written$', within: 12s, new: false}
+  - expect: {display: {device: lcd1602, backlight: true, text: "^Hello, Simora!  \\n   line two"}, within: 3s}
+  - expect: {uart: '^LIB ssd1306-u8g2 drawn$', within: 12s, new: false}
+  - expect: {display: {device: ssd1306_u8g2, powered: true, lit: {min: 128, max: 128}, region: [0, 0, 128, 1]}, within: 3s}
+  - expect: {display: {device: ssd1306_u8g2, lit: {min: 240, max: 240}, region: [10, 20, 30, 8]}}

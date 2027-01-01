@@ -2,7 +2,7 @@
 name: ina219
 version: 0.1.0
 fidelity:
-  modelled: "registers, calibration, current and power equations, PGA clipping, first conversion time after reset or configuration (strict)"
+  modelled: "registers, calibration, current and power equations, PGA clipping, first conversion time after reset or configuration (strict: 0 after a reset, the result before it after a configuration)"
   timing: "virtual time of each I2C transaction (strict; lenient: true on the board turns it off)"
   not_modelled: ["averaging noise", "later conversions (each read sees the input once the first one ended)"]
 current:   # typical, uA

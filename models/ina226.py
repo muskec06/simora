@@ -30,6 +30,7 @@ class Ina226(RegisterDevice):
     def on_reset(self):
         self.r = {0: 0x4127, 5: 0, 6: 0, 7: 0}
         self.started = self.now
+        self.held = {}      # what the result registers keep until the first conversion of a new configuration ends; nothing yet: 0
         self.ptr = 0
         self._ri = 0
         self._cur = 0
@@ -45,14 +46,16 @@ class Ina226(RegisterDevice):
         state = "on" if self.r[0] & 3 else "power-down"   # table of the modes: 000 and 100 are power-down
         return [(state, self.ua(state), None)]
 
-    def _converted(self) -> bool:
+    def _conversion_s(self) -> float:
         c = self.r[0]
-        t = (CT_US[c >> 6 & 7] + CT_US[c >> 3 & 7]) * AVG[c >> 9 & 7] / 1e6
-        return not self.too_early(self.started + t, "was read", "has not converted yet and gives 0")
+        return (CT_US[c >> 6 & 7] + CT_US[c >> 3 & 7]) * AVG[c >> 9 & 7] / 1e6
+
+    def _converted(self) -> bool:
+        return not self.too_early(self.started + self._conversion_s(), "was read", "still gives the result before this configuration" if self.held else "has not converted yet and gives 0")
 
     def _value(self, reg: int) -> int:
         if reg in (1, 2, 3, 4) and not self._converted():
-            return 0
+            return self.held.get(reg, 0)
         if reg == 1:
             return self._shunt()
         if reg == 2:
@@ -75,8 +78,10 @@ class Ina226(RegisterDevice):
         self._ri = 0
         if len(data) >= 3 and self.ptr in (0, 5, 6, 7):
             v = data[1] << 8 | data[2]
+            if self.ptr == 0 and self.now >= self.started + self._conversion_s():
+                self.held = {reg: self._value(reg) for reg in (1, 2, 3, 4)}
             if self.ptr == 0 and v & 0x8000:
-                self.r[0] = 0x4127
+                self.r[0], self.held = 0x4127, {}
             else:
                 self.r[self.ptr] = v
             if self.ptr == 0:   # a configuration write starts the conversions again

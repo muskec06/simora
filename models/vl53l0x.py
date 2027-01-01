@@ -18,6 +18,12 @@ from simora.model import RegisterDevice  # noqa: E402
 SYSRANGE_START, INTERRUPT_CLEAR, INTERRUPT_STATUS, RANGE, PAGE = 0x00, 0x0B, 0x13, 0x1E, 0xFF
 MEASUREMENT_S = 0.030
 SPAD_INFO = 0x80 | 5      # aperture type, 5 SPADs (a model choice)
+REVISION = 0xC2
+# Page 7, register 94h: which word of the part's own memory the strobe (83h) puts at 90h..93h. 6Bh: reference SPADs; 24h, 25h: which of them are good.
+NVM = {0x6B: bytes([0, 0, SPAD_INFO, 0]), 0x24: b"\xff" * 4, 0x25: b"\xff\xff\0\0"}
+# What stands at 14h..1Dh beside the range: status 11 (valid), 16 SPADs (8.8), signal 10 and ambient 0.1 MCPS (9.7); ST's API makes its range status of them
+RESULT = bytes([11 << 3, 0, 0x10, 0x00, 0, 0, 0x05, 0x00, 0x00, 0x0D])
+SPAD_MCPS = 4             # the reference signal of one enabled SPAD: 5 of them give the 20 MCPS that ST's API looks for (a model choice)
 
 
 class Vl53l0x(RegisterDevice):
@@ -32,7 +38,7 @@ class Vl53l0x(RegisterDevice):
         self.pages = {0: self.regs}
         self.ready_at = None      # virtual time the running measurement ends
         self.continuous = False
-        self.pages.setdefault(7, bytearray(256))[0x92] = SPAD_INFO
+        self.regs[REVISION] = 0x10   # cut 1.1
 
     def _page(self) -> int:
         return self.regs[PAGE]
@@ -55,6 +61,8 @@ class Vl53l0x(RegisterDevice):
             self.ready_at = None
             mm = round(self.current_inputs()["distance_mm"])
             p0[RANGE:RANGE + 2] = mm.to_bytes(2, "big")
+            p0[0x14:0x14 + len(RESULT)] = RESULT
+            self.pages.setdefault(1, bytearray(256))[0xB6:0xB8] = (sum(b.bit_count() for b in p0[0xB0:0xB6]) * SPAD_MCPS << 7).to_bytes(2, "big")
             p0[INTERRUPT_STATUS] = 0x04
 
     def on_write(self, addr, value):
@@ -63,11 +71,14 @@ class Vl53l0x(RegisterDevice):
             return
         page = self._page()
         if page == 7 and addr == 0x83 and value == 0x00:
-            self.regs[0x83] = 0x10            # SPAD info ready at the next read
+            self.regs[0x83] = 0x10            # the word is ready at the next read
+            self.regs[0x90:0x94] = NVM.get(self.regs[0x94], bytes(4))
         elif page == 0 and addr == SYSRANGE_START:
-            self.continuous = bool(value & 0x02)
-            if value & 0x01:
+            self.continuous = bool(value & 0x06)
+            if value & 0x07:                  # single shot, back to back (02h), timed (04h)
                 self._start()
+            else:
+                self.ready_at = None
             self.regs[SYSRANGE_START] = value & ~0x01   # start bit reads back clear (measurement accepted)
         elif page == 0 and addr == INTERRUPT_CLEAR and value & 0x01:
             self.regs[INTERRUPT_STATUS] = 0

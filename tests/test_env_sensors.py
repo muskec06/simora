@@ -34,7 +34,7 @@ def test_sht3x_single_shot_and_status():
 def test_aht20_init_trigger_and_frame():
     a = model.load("aht20")
     a.strict = False
-    assert a.i2c_read(1)[0] & 0x08 == 0                  # not calibrated at power-up
+    assert a.i2c_read(1)[0] == 0x18                      # calibrated in the factory
     a.i2c_write(bytes([0xBE, 0x08, 0x00]))
     assert a.i2c_read(1)[0] & 0x08
     a.set_input("temperature_c", 23.5)
@@ -45,4 +45,4 @@ def test_aht20_init_trigger_and_frame():
     h = b[1] << 12 | b[2] << 4 | b[3] >> 4
     t = (b[3] & 15) << 16 | b[4] << 8 | b[5]
     assert abs(h / 1048576 * 100 - 45) < 0.01 and abs(t / 1048576 * 200 - 50 - 23.5) < 0.01
-    assert a.i2c_read(1)[0] == 0x08                      # frame done: status again
+    assert a.i2c_read(1)[0] == 0x18                      # frame done: status again

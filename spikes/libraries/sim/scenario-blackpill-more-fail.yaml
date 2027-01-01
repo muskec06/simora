@@ -1,0 +1,14 @@
+# MUST FAIL: mpu6050-i2cdevlib reads other values than the scenario expects. Build first: pio run -e blackpill_more
+board:
+  name: libraries-blackpill-more
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+  parts:
+    - {name: mpu6050_i2cdevlib, model: mpu6050, bus: i2c1, address: 0x69, set: {ax_mg: -500, ay_mg: 0, az_mg: -250, gx_dps: 0, gy_dps: -45, gz_dps: 0, temperature_c: 31}}
+    - {name: vl53l0x_adafruit, model: vl53l0x, bus: i2c1, address: 0x29, set: {distance_mm: 412}}
+firmware: ../.pio/build/blackpill_more/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB mpu6050-i2cdevlib (0\.24|0\.25|0\.26) (0\.89|0\.90|0\.91) (100) 31$', within: 12s, new: false}

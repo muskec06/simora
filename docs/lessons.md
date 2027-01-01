@@ -1312,3 +1312,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Then: keys pressed at a fixed `at` before the firmware listens (now `after`, behind its first line), waits of 100 to 300 ms at the start, a pwm frequency with no room above its value.
 - Right to fail late, since they measure a time from power-on: spikes/supply on the nRF52840, spikes/time-kept, verino's sleep scenarios with a button.
 - A twin that fails only by its short window passes when the window is widened (nuvoton/scenario-sleep-lirc-uart): run the twins after every such change.
+
+## Known libraries as they are (2027-01-01, 46/03a)
+- A model written from one driver's view passes that driver. 7 of 30 I2C libraries failed on first try, on both boards alike, and each time the model was wrong, not the library: a register
+  that a chip has and our driver never reads (revision, variant, settings), a flag (DATA_RDY), a second address (FRAM identity, magnetometer), a result that stays over a new configuration.
+- Libraries poll the status byte alone and then read the whole frame: a model whose byte index runs on must put it back at the STOP (`i2c_stop`).
+- A part with a second address names it in `SECOND` (simora/secondaddr.py). The name of its entry goes to Renode as a peripheral name: letters, digits and `_` only.
+- QEMU's ESP32 machines look for parts at 08h to 77h only (patch 0001, the loop over `simora-i2c<bus>-<addr>`).
+- A loop that counts its polls measures the bus: 200 status reads are more than 30 ms at 100 kHz and nothing on an I2C unit whose transfers take no time.
