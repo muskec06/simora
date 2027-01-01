@@ -16,12 +16,16 @@ class I2cMemory(RegisterDevice):
     def busy(self) -> bool:
         return False
 
+    def refuses(self) -> bool:
+        """A transfer with data comes now: whether it is lost."""
+        return self.busy()
+
     def store(self, start: int, data: bytes):
         """The bytes after the address of one write."""
         raise NotImplementedError
 
     def i2c_write(self, data: bytes):
-        if self.busy() or not data:      # an engine that cannot NACK the address still loses the write
+        if not data or self.refuses():   # an engine that cannot NACK the address still loses the write
             return
         if len(data) == 1:               # only the high address byte arrived: the low one is as it was
             self.pointer = (data[0] << 8 | self.pointer & 0xFF) % self.SIZE
@@ -31,7 +35,7 @@ class I2cMemory(RegisterDevice):
             self.store(self.pointer, data[2:])
 
     def i2c_read(self, count: int) -> bytes:
-        if self.busy():
+        if self.refuses():
             return b"\xff" * count
         out = bytes(self.mem[(self.pointer + i) % self.SIZE] for i in range(count))
         self.pointer = (self.pointer + count) % self.SIZE

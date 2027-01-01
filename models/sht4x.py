@@ -70,11 +70,11 @@ class Sht4x(RegisterDevice):
         return shot + [("idle", self.ua("idle"), None)]
 
     def i2c_read_nack(self) -> bool:   # measuring: the part does not acknowledge its read address
-        return self.strict and self.now < self.ready_at
+        return self.too_early(self.ready_at, "was read", "does not answer yet (a driver that asks again until it does is right)")
 
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the byte index runs on until the next command."""
-        frame = self.old if self.strict and self.now < self.ready_at else self.frame
+        frame = self.old if self.strict and not self.warn and self.now < self.ready_at else self.frame
         out = bytearray()
         for _ in range(count):
             out.append(frame[self._ri % len(frame)])

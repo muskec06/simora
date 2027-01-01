@@ -63,7 +63,7 @@ class Bh1750(RegisterDevice):
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the sample is taken at the first byte."""
         out = bytearray()
-        early = self.strict and self.mode is not None and self.now < self.ready_at
+        early = self.mode is not None and self.too_early(self.ready_at, "was read", "still gives the result before this one, 0 at first")
         for _ in range(count):
             if self._ri == 0:
                 self._cur = self.last if early else self._count()

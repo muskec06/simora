@@ -4,9 +4,9 @@
 
 **To do** (simora)
 - A third way next to strict and lenient, `timing: warn`: the part answers as if the time had passed, and one line says what a real part would do ("rh was read 3 ms before its conversion ends; a real SHT3x does not answer").
-- A switch in the workbench (strict, warn, off), kept in the project file. Scenarios and CI stay strict.
+- A switch in the workbench (strict, warn), kept in the project file. Scenarios and CI stay strict.
 - Pins, clocks, chip selects and bus speeds of the chip's setup keep failing: those are wrong firmware, not time.
 
-**Open (owner):** what the workbench starts with. Proposed: warn.
+**Decided (owner):** the workbench starts with warn (T-061).
 
 **Done when:** a driver without its wait works with a warning on the page, and fails in strict; a right driver has no warning in either.

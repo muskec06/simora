@@ -54,7 +54,7 @@ class Max31865(RegisterDevice):
             code = 0.0
         else:
             code = resistance(i["temperature_c"], i["r0_ohm"]) / i["rref_ohm"] * 32768
-            if self.strict:
+            if self.bias_at is not None and self.too_early(self.bias_at + BIAS_S, "converted after its bias came on", "has not charged its input filter yet and reads too low", at):
                 code *= 1 - math.exp(-10.5 * max(0.0, at - self.bias_at) / BIAS_S)
         return max(0, min(32767, round(code)))
 
@@ -145,6 +145,9 @@ class Max31865(RegisterDevice):
             return 0xFF            # high impedance, pulled up
         a, self.addr = self.addr, (self.addr + 1) & 0x7F
         if not self.write:
+            if a == 1 and self.warn and self.done_at is not None and not self.r[0] & 0x40 and not self.too_early(self.done_at, "had its result read", "still gives the result before this one"):
+                self.done_at = min(self.done_at, self.now)
+                self.update()
             if a == 2:
                 self.read_data = True
             return self.r[a] if a < 8 else 0xFF

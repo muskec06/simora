@@ -58,14 +58,12 @@ class DcsTft(RegisterDevice):
         return 0xFF
 
     def _too_early(self, c: int) -> bool:
-        if not self.strict:
-            return False
-        t = self.now
-        if t < getattr(self, "quiet_until", -1.0):
-            return True
-        if c == 0x11 and t < getattr(self, "slpout_after", -1.0):
-            return True
-        return c in (0x10, 0x11) and t < getattr(self, "sleep_change_after", -1.0)
+        until = [getattr(self, "quiet_until", -1.0)]
+        if c == 0x11:
+            until.append(getattr(self, "slpout_after", -1.0))
+        if c in (0x10, 0x11):
+            until.append(getattr(self, "sleep_change_after", -1.0))
+        return self.too_early(max(until), f"got the command {c:02X}h", "may ignore it, and the screen stays dark")
 
     def _command(self, c: int):
         if self._too_early(c):

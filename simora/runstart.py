@@ -45,7 +45,7 @@ class BoardSetup:
         spi, wires, muxed = {}, {}, []
         for p in self.board.get("parts", []):
             m = model.load(p["model"])
-            m.strict = not self.board.get("lenient", False)
+            m.strict, m.warn = not self.board.get("lenient", False), self.board.get("timing") == "warn"
             for k, v in (p.get("set") or {}).items():
                 m.set_input(k, Signal(v, self.base) if isinstance(v, dict) else v)
             self.models[p["name"]] = m

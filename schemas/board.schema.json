@@ -434,6 +434,10 @@
     "lenient": {
       "type": "boolean",
       "description": "models skip their datasheet timing (conversion times, busy periods) and buses work without their pins and clock set up; default false: strict, as the parts behave on a board"
+    },
+    "timing": {
+      "enum": ["strict", "warn"],
+      "description": "what a part does that is used before it is ready (a result read before the conversion ends): strict (default) refuses it as the part on a board does; warn goes on as if the time had passed and tells it (report: too_early). Pins, clocks and bus rates are checked either way"
     }
   },
   "allOf": [

@@ -50,7 +50,7 @@ class Ina219(RegisterDevice):
     def _converted(self) -> bool:
         c = self.r[0]
         t = (ADC_US.get(c >> 7 & 0xF, 532) + ADC_US.get(c >> 3 & 0xF, 532)) / 1e6
-        return not self.strict or self.now >= self.started + t
+        return not self.too_early(self.started + t, "was read", "has not converted yet and gives 0")
 
     def _value(self, reg: int) -> int:
         if reg in (1, 2, 3, 4) and not self._converted():

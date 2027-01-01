@@ -69,7 +69,7 @@ def scenario(board: str, p: dict, wiring: dict, inputs: list, recordings: dict) 
             "#   - expect: {uart: 'temperature 2[0-9]', within: 5s}\n" + yaml.safe_dump(spec, sort_keys=False))
 
 
-def pack(board: str, files: dict, parts: list, inputs: list | None = None) -> bytes:
+def pack(board: str, files: dict, parts: list, inputs: list | None = None, timing: str | None = None) -> bytes:
     import os
     from . import bom
     from .appparts import resolve_parts
@@ -91,7 +91,7 @@ def pack(board: str, files: dict, parts: list, inputs: list | None = None) -> by
         if any(q.get("model") == "w5500" for q in parts):
             out["src/idf_component.yml"] = (BASE / "src" / "idf_component.yml").read_text()
     out["WIRING.md"], out["BOM.csv"] = bom.markdown(bill), bom.items_csv(bill)
-    out["simora.json"] = json.dumps({"format": FORMAT, "board": board, "parts": parts, **({"inputs": [_with_file(m, recordings) for m in inputs]} if inputs else {})}, indent=1) + "\n"
+    out["simora.json"] = json.dumps({"format": FORMAT, "board": board, "parts": parts, **({"timing": "strict"} if timing == "strict" else {}), **({"inputs": [_with_file(m, recordings) for m in inputs]} if inputs else {})}, indent=1) + "\n"
     out |= {f"sim/{name}": text for text, name in recordings.items()}
     if text := scenario(board, p, wiring, inputs, recordings):
         out["sim/scenario.yaml"] = text
@@ -152,4 +152,4 @@ def unpack(data: bytes) -> dict:
             if (name := m["signal"].pop("file")) not in recordings:
                 raise ValueError(f"the recording {str(name)[:60]!r} is missing")
             m["signal"]["csv"] = recordings[name]
-    return {"board": board, "files": files, "parts": parts, **({"inputs": inputs} if inputs else {})}
+    return {"board": board, "files": files, "parts": parts, **({"timing": "strict"} if meta.get("timing") == "strict" else {}), **({"inputs": inputs} if inputs else {})}

@@ -75,6 +75,10 @@ class Vl53l0x(RegisterDevice):
                 self._start()
 
     def on_read(self, addr):
+        if self._page() == 0 and addr == RANGE and self.warn and self.ready_at is not None and not self.continuous \
+                and not self.too_early(self.ready_at, "had its result read", "still gives the distance before this one"):
+            self.ready_at = min(self.ready_at, self.now)
+            self._update()
         if self._page() == 0 and addr == INTERRUPT_STATUS:
             self._update()
         return self.regs[addr]

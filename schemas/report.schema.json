@@ -79,6 +79,7 @@
       "properties": {
         "proven": {"type": "boolean"},
         "lenient": {"type": "array", "items": {"type": "string"}},
+        "too_early": {"type": "array", "items": {"type": "string"}, "description": "parts that the app used before they were ready, let pass by board.timing: warn"},
         "unchecked": {"type": "object", "additionalProperties": {"type": "string"}}
       }
     },

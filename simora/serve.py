@@ -30,6 +30,8 @@ def _handle_client_message(sess: LiveSession, raw: str):
             sess.analog(m["pin"], m["volts"])
         elif t == "supply":
             sess.supply(m["volts"])
+        elif t == "timing":
+            sess.timing(m["mode"])
         elif t == "usb":
             sess.usb(m["state"])
         elif t == "signal":

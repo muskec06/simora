@@ -20,6 +20,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             is refused in words; the examples are grouped with a sentence each, the boards by family
   update_c3, update_s3    the update example: version 2 offered with the power cut, the server stopping and a damaged byte, each once; the event
                           log says after each which version runs; twin: a version that never marks itself valid, the old one comes back
+  early_c3, early_f411    an app reads an SHT40 without waiting: it works and a line in Events tells it; with Timing on strict the sensor
+                          refuses, in the same session; the driver that waits is told nothing
   signal_c3, signal_f411  a pot's pin follows a tone, then a recording from a file: the firmware prints the lowest and highest value that the
             formula and the file give; a tone outside the range is refused in the event log; the slider ends the signal
   inputs_c3, inputs_f411  a sensor's value and a tone on a pot's pin are saved with the project; another browser opens it, runs it and gets the
@@ -64,7 +66,7 @@ CASES = {
               "do": [["click", '[data-dock="net"]'], ["click", "#bleConnect"], ["wait", 2000], ["fill", "#bleLine", "wifi simora simora-pass"], ["click", "#bleSend"], ["wait", 6000]],
               "events": ["BLE connected", "BLE you → write: wifi simora", "BLE notify: online 10.0.2.", "device/uptime"], "panel": ["online LED"]},
     "update_c3": {"board": "esp32c3"}, "update_s3": {"board": "esp32s3"},
-    "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"},
+    "signal_c3": {"board": "esp32c3"}, "signal_f411": {"board": "blackpill"}, "early_c3": {"board": "esp32c3"}, "early_f411": {"board": "blackpill"},
     "battery_c3": {"board": "esp32c3", "chip": "esp32c3"}, "battery_l476": {"board": "nucleo_l476rg", "chip": "stm32l476"},
     "memory_c3": {"board": "esp32c3"}, "memory_f411": {"board": "blackpill"},
     "cover_c3": {"board": "esp32c3"}, "cover_f411": {"board": "blackpill"},
@@ -458,6 +460,80 @@ VR_APP() {
 """
 TONE, RECORDING = {"amp": 0.8, "hz": 5, "offset": 1.2, "noise": 0}, [0.5] * 20 + [1.5] * 10   # volts; 5 and 100 / 30 Hz: whole waves in the app's second
 SPAN_MV = 66   # docs/pins.md: how near the ADC inputs come
+
+
+EARLY_APP = """#include <verino.h>
+#include <sht4x.h>
+#include "pins.h"
+namespace {
+vr::I2c i2c{vr::I2cBus{pins::I2C_PORT, pins::I2C_SDA, pins::I2C_SCL}};
+Sht4x right{i2c, pins::RH_ADDR};
+}
+VR_APP() {
+  vr::begin(right);
+  for (;;) {
+    if (const auto r = right.read()) vr::log::info("RIGHT %.1f", r->temperature_c);
+    else vr::log::info("RIGHT none");
+#ifdef EARLY
+    const uint8_t cmd[] = {0xFD};
+    uint8_t got[6] = {};
+    i2c.write(pins::RH_ADDR, cmd, 1);
+    if (i2c.read(pins::RH_ADDR, got, 6) == vr::Err::Ok) vr::log::info("EARLY %.1f", -45.0 + 175.0 * (got[0] << 8 | got[1]) / 65535.0);
+    else vr::log::info("EARLY none");
+#endif
+    vr::delay_ms(300);
+  }
+}
+"""
+
+
+async def early(pw, chrome, port, name, case) -> list:
+    problems, errs = [], []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+    try:
+        pg = await b.new_page(viewport={"width": 1500, "height": 950})
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+
+        async def last(word, skip=2):   # the value that the app prints after `word` from now on
+            lines = f"S.uart.filter(u => u.line.includes('{word} '))"
+            n = await pg.evaluate(f"{lines}.length")
+            await pg.wait_for_function(f"{lines}.length > {n + skip}", timeout=60000)
+            return (await pg.evaluate(f"{lines}.at(-1).line")).split(word)[1].strip()
+        told = "S.events.filter(e => e.t === 'note' && /too early/.test(e.text)).map(e => e.text)"
+        for app in ("#define EARLY\n" + EARLY_APP, EARLY_APP):
+            await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(case['board'])}, false);
+                setCode({json.dumps(app)}); bench.parts = [{{name: "rh", model: "sht4x", address: 0x44}}]; renderPartsEdit(); wireSoon(); }}""")
+            await pg.evaluate("() => { if (S.hello) S.before = true; }")   # the page starts a new S with the next session
+            await pg.click("#buildRun")
+            await pg.wait_for_function("!S.before && S.hello && S.uart.some(u => /RIGHT /.test(u.line)) || /error:/.test(document.body.innerText)", timeout=600000)
+            if await pg.evaluate("S.before || !S.hello"):
+                return [*problems, "the app does not build: " + (await pg.evaluate("document.body.innerText")).split("error:")[1][:200]]
+            right = await last("RIGHT")
+            if not right[:1].isdigit():
+                problems.append(f"the driver that waits reads {right}")
+            notes = await pg.evaluate(told)
+            if "EARLY" not in app.split("\n")[0]:
+                if notes:
+                    problems.append(f"told although the driver waits: {notes}")
+                continue
+            if (got := await last("EARLY")) != right:
+                problems.append(f"warn: the early read gives {got}, the right one {right}")
+            if len(notes) != 1 or "rh was read" not in notes[0]:
+                problems.append(f"warn: expected one line about rh, got {notes}")
+            if os.environ.get("SHOT"):
+                await pg.screenshot(path=os.environ["SHOT"])
+            await pg.select_option("#timing", "strict")
+            if (got := await last("EARLY")) != "none" or (await last("RIGHT")) != right:
+                problems.append(f"strict: the early read gives {got}")
+            await pg.select_option("#timing", "warn")
+            if (got := await last("EARLY")) != right:
+                problems.append(f"warn again: the early read gives {got}")
+        problems += [f"page error: {e}" for e in errs]
+    finally:
+        await b.close()
+    return problems
 
 
 async def signal(pw, chrome, port, name, case) -> list:
@@ -982,7 +1058,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "supply_c3": supply, "supply_f411": supply, "battery_c3": battery, "battery_l476": battery, "memory_c3": memory, "memory_f411": memory, "cover_c3": cover, "cover_f411": cover, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "supply_c3": supply, "supply_f411": supply, "battery_c3": battery, "battery_l476": battery, "memory_c3": memory, "memory_f411": memory, "cover_c3": cover, "cover_f411": cover, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal, "early_c3": early, "early_f411": early}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

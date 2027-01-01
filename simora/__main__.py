@@ -281,9 +281,12 @@ def main(argv=None) -> int:
         print(f"battery: {report['battery_wrong']}")
     if report.get("flash_life"):
         print(f"flash: {report['flash_life']}")
+    for early in report.get("too_early") or []:   # board.timing: warn
+        print(f"timing: {early}")
     pf = report.get("proof") or {}
     if pf and not pf.get("proven"):   # the verdict stands; this says what it cannot vouch for
         why = ([f"lenient: {', '.join(pf['lenient'])}"] if pf.get("lenient") else []) + \
+              ([f"too early for a real part: {', '.join(pf['too_early'])}"] if pf.get("too_early") else []) + \
               ([f"no twin-checked model: {', '.join(f'{k} ({v})' for k, v in pf['unchecked'].items())}"]
                if pf.get("unchecked") else [])
         print("not proven: " + "; ".join(why))

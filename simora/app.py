@@ -48,6 +48,7 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
     outbox: asyncio.Queue = asyncio.Queue()
     put = lambda m: loop.call_soon_threadsafe(outbox.put_nowait, m)
     bench = Bench(root / f"bench-{os.getpid()}-{counter[0]}", pool, put, own)   # two servers on one computer never share a folder
+    bench.timing = "warn"   # a part that is used too early works and says so; the page's switch makes it strict (T-061)
     agent = Agent(bench, (model_factory or default_model)(), put)
 
     async def pump():
@@ -113,12 +114,17 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
             elif m.get("t") in ("project_pack", "project_open"):   # simora/projectzip.py
                 try:
                     if m["t"] == "project_pack":
-                        data = projectzip.pack(str(m.get("board")), dict(m.get("files") or {}), list(m.get("parts") or []), m.get("inputs") or [])
+                        data = projectzip.pack(str(m.get("board")), dict(m.get("files") or {}), list(m.get("parts") or []), m.get("inputs") or [], m.get("timing"))
                         put({"t": "project_zip", "name": f"simora-{m['board']}.zip", "data": base64.b64encode(data).decode()})
                     else:
                         put(dict(projectzip.unpack(base64.b64decode(str(m.get("data", "")))), t="project", opened=True))
                 except (ValueError, KeyError, TypeError, EngineError) as ex:
                     put({"t": "error", "about": "project", "error": f"project: {ex}"})
+            elif m.get("t") == "timing":
+                try:
+                    bench.set_timing(m.get("mode"))
+                except ValueError as ex:
+                    put({"t": "error", "error": str(ex)})
             elif m.get("t") == "model":   # the page's model picker: only ids with a key on this server
                 chosen = make_model(str(m.get("id", "")))
                 if chosen:

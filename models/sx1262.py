@@ -297,7 +297,7 @@ class Sx1262(RegisterDevice):
             if self.mode == SLEEP:                 # the falling edge of NSS wakes it; this command is lost
                 self.wake()
                 self.lost = True
-            elif self.strict and self.now < self.busy_until and not self.lines_late:
+            elif not self.lines_late and self.too_early(self.busy_until, "got a command", "is still busy (its BUSY pin is high) and loses it"):
                 self.lost = True
                 self.dropped += 1
         self.frame.append(byte)

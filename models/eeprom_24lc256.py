@@ -18,9 +18,13 @@ from simora.i2cmem import I2cMemory  # noqa: E402
 PAGE = 64
 TWC = 0.005
 
+ASKS_AGAIN = 0.010   # s: a driver that polls asks again long before
+
 
 class Eeprom24lc256(I2cMemory):
     DEFAULTS = {"wp": 0}
+
+    refused = None   # the last time it did not answer: (when, how much too early)
 
     def on_reset(self):
         self.busy_until = getattr(self, "busy_until", -1.0)   # its own supply: the board's reset is not its reset
@@ -36,10 +40,23 @@ class Eeprom24lc256(I2cMemory):
         return self.strict and self.now < self.busy_until
 
     def i2c_write_nack(self) -> bool:
-        return self.busy()
+        return self.refuses()
 
     def i2c_read_nack(self) -> bool:
-        return self.busy()
+        return self.refuses()
+
+    def refuses(self) -> bool:
+        """No answer inside a write cycle, with board.timing: warn too: to ask until it answers is the data sheet's way (acknowledge polling). Who does
+        not ask again has lost that transfer, and that is told."""
+        if self.warn and self.refused and self.now - self.refused[0] > ASKS_AGAIN:
+            self.tell("was addressed", self.refused[1], "does not answer inside its write cycle, and nobody asked again: that transfer is lost")
+            self.refused = None
+        if self.busy():
+            self.refused = (self.now, self.busy_until - self.now)
+            return True
+        if self.refused and self.now - self.refused[0] <= ASKS_AGAIN:
+            self.refused = None
+        return False
 
     def store(self, start: int, data: bytes):
         if self.current_inputs()["wp"]:

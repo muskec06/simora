@@ -1,0 +1,14 @@
+# timing: warn. 25652 = (23.5 + 45) x 65535 / 175 (data sheet, 4.6). The read right after the measure command works, and the report says that a real part would not answer (too_early).
+board:
+  name: blackpill-sht4x-early-warn
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  timing: warn
+  parts:
+    - {name: rh, model: sht4x, bus: i2c1, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'EARLY 25652', within: 2s}
+  - expect: {uart: 'LATE 23.5', within: 1s}

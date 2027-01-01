@@ -356,7 +356,7 @@ def session_file(board_id: str, parts: list, firmware: Path, dest: Path, gpio: l
 
 
 def session_spec(board_id: str, parts: list, firmware: Path | str, gpio: list | None = None, network: bool = False, ble: bool = False,
-                 serve: int | None = None, buses: dict | None = None, files: dict | None = None) -> dict:
+                 serve: int | None = None, buses: dict | None = None, files: dict | None = None, timing: str | None = None) -> dict:
     b = BOARDS[board_id]
     board = dict(b["board"], name=f"workbench-{board_id}")
     if network:
@@ -369,6 +369,8 @@ def session_spec(board_id: str, parts: list, firmware: Path | str, gpio: list | 
     if gpio:
         board["gpio_parts"] = [{k: g[k] for k in ("name", "type", "pin", "pins", "params", "via") if k in g} for g in gpio
                                if not g["type"].startswith("_")]
+    if timing:
+        board["timing"] = timing
     spec = {"board": board, "firmware": str(firmware), "live": True}
     from .check import ETHERNET_MODELS
     if network or "modem" in (buses or {}) or any(p.get("model") in ETHERNET_MODELS for p in parts):   # broker, HTTP stub

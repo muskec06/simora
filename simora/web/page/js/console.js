@@ -36,6 +36,7 @@ function renderEvents(reset) {
     else if (m.t === "part_input" && m.drive !== undefined && gpartType(m.name) === "button") txt = `${m.name} ${+m.value ? "pressed" : "released"} (pin ${m.drive ? "high" : "low"})`;
     else if (m.t === "part_input") txt = `${m.name} = ${fmt(m.value)}` + (m.analog !== undefined ? ` → ${m.analog} V` : m.drive !== undefined ? ` → level ${m.drive}` : ` (${m.what || "set"})`);
     else if (m.t === "supply") txt = `supply ${m.volts} V`;
+    else if (m.t === "timing") txt = m.mode === "warn" ? "timing: a part that is used too early works and says so" : "timing: a part that is used too early refuses, as on the board";
     else if (m.t === "usb") txt = { plugged: "USB: a terminal has the port open", closed: "USB: a computer, no terminal", unplugged: "USB: a charger" }[m.state];
     else if (m.t === "power") { txt = "power off and on"; cls = "W"; }
     else if (m.t === "paused" || m.t === "resumed") txt = m.t;

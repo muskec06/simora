@@ -3,6 +3,8 @@
 What the engines and the workbench do not do; per device model see `docs/models.md` ("not modelled"). Read when a
 result looks wrong; not at session start.
 
+- `timing: warn` (the workbench's start): the parts whose busy times are modelled tell a use that is too early. Not told: a DS18B20 that is read before its conversion ends (85 C, by the engine), the DHT's old value,
+  the MFRC522, IIS3DWB, MAX17048. A driver that repeats a read until the SHT3x or SHT4x answers is told although it is right.
 - An STM32's clocks follow the RCC registers the firmware writes when the scenario gives no `systick_hz` and no `timer_hz` (engines/ClockTree.cs: SysTick, timers, USARTs,
   I2C and SPI rates; crystal `hse_hz`). With them the scenario's values count, and the report's `clock.note` says where the firmware set others. Not modelled: the switch
   to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run follows the core's clock (see "CPU speed").

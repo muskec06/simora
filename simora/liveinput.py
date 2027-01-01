@@ -98,6 +98,12 @@ class LiveInputs:
             raise ValueError(f"usb: {state!r} (known: {', '.join(USB)})")
         self.inputs.put(("usb", state))
 
+    def timing(self, mode: str):
+        """warn: a part that is used before it is ready goes on and tells it; strict: it refuses (model.too_early)."""
+        if mode not in ("strict", "warn"):
+            raise ValueError(f"timing: {mode!r} (known: strict, warn)")
+        self.inputs.put(("timing", mode))
+
     def supply(self, volts: float):
         """The chip's VDD, on a board that models it."""
         from .check import SUPPLY, has_supply
@@ -297,6 +303,10 @@ class LiveInputs:
                     self.emit({"t": "analog", "vt": round(r.vt, 3), "pin": a[0], "volts": a[1]})
                 elif kind == "supply":
                     self.set_supply(a[0])
+                elif kind == "timing":
+                    for m in r.models.values():
+                        m.warn = a[0] == "warn"
+                    self.emit({"t": "timing", "vt": round(r.vt, 3), "mode": a[0]})
                 elif kind == "usb":
                     self.world("USB", "usb", "USB", a[0])
                     self.emit({"t": "usb", "vt": round(r.vt, 3), "state": a[0]})

@@ -123,6 +123,9 @@ class Bme280(RegisterDevice):
         a = self.reg_addr["data"]
         if a <= addr < a + self.DATA_LEN:
             self._settle()
+            if self.warn and self.conv_end is not None and (self.forced or not self.measured) and not self.too_early(
+                    self.conv_end, "was read", "still gives the result before this one, or the registers' reset values (data sheet, 9.1)"):
+                return self.regs[addr]
             if not self.measured and self.conv_end is not None and not self.early:
                 self.early = (f"was read {(self.now - self.conv_at) * 1000:.1f} ms after its first measurement began, which can take {(self.conv_end - self.conv_at) * 1000:.1f} ms "
                               "with these settings (data sheet, 9.1): that reading was the register's reset value, not the sensor's")

@@ -15,7 +15,7 @@ function benchCatalog(m) {
     bench.cm = CodeMirror.fromTextArea($("code"), { mode: "text/x-c++src", lineNumbers: true, indentUnit: 2, tabSize: 2, matchBrackets: true });
   }
   const kept = savedProject();
-  if (kept) showProject(kept); else selectBoard(m.boards[0].id, true);
+  if (kept) showProject(kept); else { selectBoard(m.boards[0].id, true); setTiming(); }
   openDrawer(true);
   if (!m.assistant) { $("chatMsgs").innerHTML = '<div class="hint">The assistant needs a model. Start <span class="mono">simora app</span> with ANTHROPIC_API_KEY, MOONSHOT_API_KEY or OPENROUTER_API_KEY set; the keys stay on the server. You can still write the code under "Code and parts" and press Build &amp; run.</div>'; showTab("code"); }
   $("askText").disabled = $("askBtn").disabled = !m.assistant;
@@ -30,7 +30,7 @@ function benchOwn(m) {
   $("buildRun").lastChild.textContent = o.builds ? "Build & run" : "Run";
   $("buildRun").title = (o.builds ? `${o.build}, then run it` : `Run ${o.elf}`) + " (Ctrl+Enter)";
   const kept = savedProject();
-  showProject({ board: o.board, files: {}, parts: kept?.parts || [], inputs: kept?.inputs || [] });
+  showProject({ board: o.board, files: {}, parts: kept?.parts || [], inputs: kept?.inputs || [], timing: kept?.timing });
   $("title").textContent = o.name; $("subtitle").textContent = `${o.kind} · ${o.what}`; setMode("live", "Ready"); showTab("code");
   buildLog(o.builds ? "Write the code in your own editor. Build &amp; run builds it when a file has changed." : `Build it as you always do (${esc(o.build)}); Run takes the newest firmware.`);
 }
@@ -53,11 +53,15 @@ function benchProject(m) {   // the assistant wrote code and parts: show them
 }
 function showProject(p) {
   selectBoard(p.board, false); setFiles(p.files || {}); bench.parts = (p.parts || []).map(q => ({ ...q })); renderPartsEdit(); wireSoon();
+  if (p.t !== "project" || p.opened) setTiming(p.timing);   // the assistant's project leaves it as it is
   bench.inputs = Object.fromEntries((p.inputs || []).map(m => [inputKey(m), m]));
 }
+// What a part does that is used before it is ready (board.timing): kept with the project, at once in a session that runs.
+function setTiming(mode) { $("timingBox").classList.remove("hidden"); $("timing").value = mode === "strict" ? "strict" : "warn"; send({ t: "timing", mode: $("timing").value }); }
+$("timing").onchange = () => setTiming($("timing").value);
 // The project stays in this browser: a reload brings it back (this tab's own first, else the last one saved).
 const KEEP = () => bench.catalog.own ? "simora.own:" + bench.catalog.own.path : "simora.project";
-const project = () => { const inputs = keptInputs(); return { board: bench.board.id, files: projectFiles(), parts: bench.parts, ...(inputs.length ? { inputs } : {}) }; };
+const project = () => { const inputs = keptInputs(); return { board: bench.board.id, files: projectFiles(), parts: bench.parts, ...(inputs.length ? { inputs } : {}), ...($("timing").value === "strict" ? { timing: "strict" } : {}) }; };
 // The sensor values, knobs and signals as they were left (simora/keptinputs.py says which): with the project, and in place when it runs again.
 bench.inputs = {};
 const KEEP_CHARS = 2.5e6;   // recordings of all inputs together: a message to the server holds 4 MiB

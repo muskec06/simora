@@ -527,9 +527,10 @@ def run_proof(models: dict) -> dict:
     from .proof import evidence
     ev = evidence() if models else {}   # reads every scenario: not for a run without models
     lenient = sorted(k for k, m in models.items() if not getattr(m, "strict", True))
+    early = sorted(k for k, m in models.items() if getattr(m, "told", None))   # board.timing: warn let them pass
     unchecked = sorted(k for k, m in models.items() if m.spec.get("name") not in ev
                        and not (m.spec.get("fidelity") or {}).get("hardware"))
-    return {"proven": not lenient and not unchecked, **({"lenient": lenient} if lenient else {}),
+    return {"proven": not lenient and not unchecked and not early, **({"lenient": lenient} if lenient else {}), **({"too_early": early} if early else {}),
             **({"unchecked": {k: models[k].spec.get("name") for k in unchecked}} if unchecked else {})}
 
 
@@ -620,6 +621,7 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
                   proof=run_proof(r.models),
                   **({"timing_violations": tv} if (tv := {k: m.dropped for k, m in r.models.items()
                                                           if getattr(m, "dropped", 0)}) else {}),
+                  **({"too_early": te} if hasattr(r, "timing_notes") and (te := r.timing_notes()) else {}),
                   **({"early_reads": er} if (er := {k: m.early for k, m in r.models.items() if getattr(m, "early", "")}) else {}),
                   **({"spi_clock": sc} if (sc := {p.name: {"hz": p.top_hz, **({"max_hz": int(p.model.spi_max_hz)} if p.model.spi_max_hz else {})}
                                                   for srv in getattr(r, "spi_buses", {}).values() for p in srv.by_cs.values() if p.top_hz}) else {}),

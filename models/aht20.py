@@ -63,7 +63,8 @@ class Aht20(RegisterDevice):
     def i2c_read(self, count: int) -> bytes:
         """The bus may ask for one byte at a time: the byte index runs on through the frame of a trigger."""
         out = bytearray()
-        if self.pending and self.strict and self.now < self.ready_at:   # still measuring: busy, old data
+        early = self.pending and self.strict and self.now < self.ready_at
+        if early and (count == 1 or self.too_early(self.ready_at, "was read", "still gives the result before this one, and its busy bit says so")):   # still measuring: busy, old data
             for i in range(count):
                 out.append((self._status() | 0x80) if i == 0 else self.old[i % len(self.old)])
             return bytes(out)

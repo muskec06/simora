@@ -82,7 +82,8 @@ class Ads1115(RegisterDevice):
             if self._ri == 0:
                 if self.ptr == 0 and not self.r[1] & 0x0100:   # continuous mode follows the input
                     self.r[0] = self._convert()
-                if self.strict and self._busy and self.now >= self.ready_at:   # the conversion ended
+                if self.strict and self._busy and (self.now >= self.ready_at or self.warn and self.ptr == 0
+                                                   and not self.too_early(self.ready_at, "had its result read", "still gives the result before this one")):   # the conversion ended
                     self.r[0], self._busy = self._latched, 0
                 self._cur = self.r[self.ptr]
                 if self.ptr == 1 and self._busy:               # still converting

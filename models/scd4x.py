@@ -57,6 +57,9 @@ class Scd4x(RegisterDevice):
         self._ri = 0
         self._tick()
         self.empty = cmd == 0xEC05 and not self.ready
+        if self.empty and self.running and not self.too_early(self.next_at, "was read", "has no measurement yet and does not answer (get_data_ready_status tells)"):
+            i = self.current_inputs()
+            self.sample, self.empty = (i["co2_ppm"], i["temperature_c"], i["humidity_pct"]), False
         if cmd == 0x21B1:
             if not self.running:
                 self.running, self.ready = True, False

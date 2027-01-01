@@ -65,7 +65,8 @@ class W25q32(RegisterDevice):
 
     def spi_exchange(self, b: int) -> int:
         if self.cmd is None:
-            self.cmd, self.n = b if b in STATUS or not self.busy() else 0x00, 1   # 00h: no instruction
+            lost = b not in STATUS and self.too_early(self.busy_until, f"got the command {b:02X}h", "still writes or erases and ignores it")
+            self.cmd, self.n = 0x00 if lost else b, 1   # 00h: no instruction
             if self.cmd in (0x06, 0x04) and not self.powered_down:
                 self.wel = b == 0x06
             return 0xFF

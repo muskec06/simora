@@ -104,6 +104,13 @@ class Ads1220(RegisterDevice):
     def spi_select(self):
         self.todo, self.out, self.first = None, [], True
 
+    def read_early(self):
+        """timing: warn. A single conversion is read before its end."""
+        if self.warn and not self.new and self.done_at is not None and not self.r[1] & 0x04 and not self.too_early(
+                self.done_at, "had its result read", "still gives the result before this one (its DRDY pin is high)"):
+            self.done_at = min(self.done_at, self.now)
+            self.update()
+
     def load(self):
         self.out, self.new = list(self.data.to_bytes(3, "big")), False
         self.set_line("drdy", 1)
@@ -112,6 +119,8 @@ class Ads1220(RegisterDevice):
         if self.first:             # a result that waits is in the output register already
             self.update()
             self.first = False
+            if byte == 0:          # a plain read, without RDATA
+                self.read_early()
             if self.new:
                 self.load()
         if self.todo:              # register bytes of RREG and WREG
@@ -139,6 +148,7 @@ class Ads1220(RegisterDevice):
             self.running, self.done_at = False, self.done_at if not self.r[1] & 0x04 else None
         elif c & 0xF0 == 0x10:
             self.update()
+            self.read_early()
             self.load()
         elif c & 0xF0 in (0x20, 0x40):
             self.out = []

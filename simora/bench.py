@@ -19,6 +19,8 @@ from .appparts import resolve_parts
 from .stacks import narrow
 from .appsession import session_spec, no_can, bus_pins, bus_taken, check_engine, server_port, session_file, wants_ble, wants_buses, wants_network, wants_update, write_project
 
+TIMING = ("strict", "warn")   # board.timing (model.too_early)
+
 
 def prepare(board_id: str, files: dict | None, wiring: dict, engine: bool = True) -> dict:
     """What a build of these files needs: the build environment and the files with include/pins.h; ValueError or
@@ -49,6 +51,15 @@ class Bench:
         self.out, self.pool, self.put = Path(out).resolve(), pool, put
         self.sess = self.thread = None
         self.busy = asyncio.Lock()
+        self.timing = "strict"   # board.timing of its sessions; the page starts with "warn" (app.py)
+
+    def set_timing(self, mode: str):
+        """strict or warn, at once in a session that runs."""
+        if mode not in TIMING:
+            raise ValueError(f"timing: {mode!r} (known: {', '.join(TIMING)})")
+        self.timing = mode
+        if self.sess:
+            self.sess.timing(mode)
 
     async def stop_session(self):
         if self.sess:
@@ -75,7 +86,7 @@ class Bench:
                 self.put(dict(wiring, t="wiring", board=board_id))
                 if wiring.get("open"):
                     raise Stop("\n".join(wiring["open"]))
-                spec, notes = self.own.spec(copy, session_spec(board_id, wiring["bus"], firmware, wiring["gpio"], files={}), net or {})
+                spec, notes = self.own.spec(copy, session_spec(board_id, wiring["bus"], firmware, wiring["gpio"], files={}, timing=self.timing), net or {})
                 if spec["board"]["engine"] == "esp-emu":   # installed by the user
                     espemu.default_exe()
             except (Stop, ValueError, EngineError) as ex:
@@ -125,7 +136,7 @@ class Bench:
                                    "ENV_ADDR. Use one of pins_h_names, or rename the part.")
                 return res
             spec = session_file(board_id, wiring["bus"], self.out / "firmware" / "firmware.elf", self.out, wiring["gpio"],
-                                network=net, ble=ble, serve=server_port(files), buses=buses, files=files)
+                                network=net, ble=ble, serve=server_port(files), buses=buses, files=files, timing=self.timing)
             sess = LiveSession(spec, self.out / "run", watch=watch or BOARDS[board_id]["watch"])
             self.parts = parts
             self.board_id, self.env = board_id, p["env"]
@@ -295,6 +306,8 @@ class Bench:
                 res["session_error"] = self.sess.error
             if notes := getattr(getattr(self.sess, "run", None), "clock_notes", list)():
                 res["clock_notes"] = notes
+            if notes := getattr(getattr(self.sess, "run", None), "timing_notes", list)():
+                res["too_early"] = notes   # works here, would not on the board
             if notes := getattr(getattr(self.sess, "run", None), "setup_notes", list)():
                 res["chip_setup"] = notes   # why a bus is silent: a pin that something else took
             if (m := getattr(self.sess, "memory_now", None)) and (deep := [text for _, text in narrow(m.get("stacks"))]):

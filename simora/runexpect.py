@@ -324,6 +324,10 @@ class Expectations:
             return False, None
         raise ValueError(f"unknown expectation: {e}")
 
+    def timing_notes(self) -> list:
+        """What the app does too early, with board.timing: warn (model.too_early)."""
+        return [f"{k} {text}" for k, m in getattr(self, "models", {}).items() for text, _ in list(getattr(m, "told", {}).values())]
+
     def setup_notes(self) -> list:
         """What the last transfers of a bus found wrong in the chip's setup: "i2c0: no pin carries SCL"."""
         faults = getattr(getattr(self, "engine", None), "setup_faults", lambda: [])()

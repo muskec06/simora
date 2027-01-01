@@ -52,7 +52,7 @@ class Lcd1602(RegisterDevice):
     def i2c_write(self, data: bytes):
         for b in data:
             if self.port & E and not b & E and not self.port & RW:   # falling edge of E, write cycle
-                if self.strict and self.now < self.busy_until:
+                if self.too_early(self.busy_until, "got a command", "is still busy and loses it"):
                     self.dropped += 1
                 else:
                     self._nibble(self.port >> 4, bool(self.port & RS))

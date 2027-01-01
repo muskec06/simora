@@ -89,6 +89,8 @@ class RegisterDevice:
         # strict: the model keeps the datasheet timing a real part keeps (conversion times, busy periods,
         # stale data before the first conversion). The runner turns it off for boards marked lenient.
         self.strict = True
+        self.warn = False        # board.timing: warn (T-061): what comes too early is done all the same, and told (too_early)
+        self.told = {}           # what was too early -> [the sentence of the first time, how often]
         spi = (self.spec.get("bus") or {}).get("spi")
         self.i2c_max_hz = float(((self.spec.get("bus") or {}).get("i2c") or {}).get("max_hz", 0))   # the same for I2C
         self.spi_max_hz = float((spi or {}).get("max_hz", 0))   # the fastest SPI clock of the data sheet; 0: not given
@@ -103,6 +105,24 @@ class RegisterDevice:
         if self.used is not None and t > self._now:
             self._spend(t - self._now)
         self._now = t
+
+    def too_early(self, until: float, what: str, real: str, at: float | None = None) -> bool:
+        """Whether the part refuses, because it is not ready before `until` (virtual seconds). With `warn` it never does: the first time is told, "<what>
+        <n> ms too early: a real part <real>". Ask only where a right driver never comes: one that looks at a busy bit first must see the true bit."""
+        at = self.now if at is None else at
+        if not self.strict or at >= until:
+            return False
+        if not self.warn:
+            return True
+        self.tell(what, until - at, real)
+        return False
+
+    def tell(self, what: str, early_s: float, real: str):
+        if what in self.told:
+            self.told[what][1] += 1
+            return
+        ms = early_s * 1000
+        self.told[what] = [f"{what} {f'{ms:.1f}' if ms >= 0.1 else f'{ms:.3f}'} ms too early: a real part {real}", 1]
 
     # --- current (phase 28/02) ---
     def ua(self, state: str) -> float:
