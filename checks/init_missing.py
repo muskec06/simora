@@ -115,9 +115,16 @@ def two(case: str) -> tuple:
     return case, not wrong, f"{cs} on spi2" + (f" - {'; '.join(wrong)} | {' / '.join(without[-600:].splitlines())}" if wrong else "")
 
 
+def told(case: str) -> tuple:
+    try:
+        return two(case) if case in TWO else one(case)
+    except Exception as e:   # a firmware that was not built must not hide the other cases
+        return case, False, f"{type(e).__name__}: {e}"
+
+
 if __name__ == "__main__":
     with ThreadPoolExecutor(3) as pool:
-        got = list(pool.map(lambda c: two(c) if c in TWO else one(c), sys.argv[1:] or [*CASES, *TWO]))
+        got = list(pool.map(told, sys.argv[1:] or [*CASES, *TWO]))
     for case, ok, said in got:
         print(f"{'ok  ' if ok else 'FAIL'} {case:10} {said}")
     sys.exit(0 if all(ok for _, ok, _ in got) else 1)
