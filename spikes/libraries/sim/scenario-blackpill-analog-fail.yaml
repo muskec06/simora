@@ -1,0 +1,26 @@
+# MUST FAIL: max31855 reads other values than the scenario expects. Build first: pio run -e blackpill_analog
+board:
+  name: libraries-blackpill-analog
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+  parts:
+    - {name: max31855, model: max31855, bus: spi1, cs: PA4, set: {thermocouple_c: -20.5, internal_c: 30}}
+    - {name: max6675, model: max6675, bus: spi1, cs: PB0, set: {thermocouple_c: 300.25}}
+    - {name: max31865, model: max31865, bus: spi1, cs: PB1, set: {temperature_c: 42}}
+    - {name: mcp3008, model: mcp3008, bus: spi1, cs: PB10, set: {vref_v: 3.3, ch0_v: 1.65, ch7_v: 3}}
+    - {name: ads1220, model: ads1220, bus: spi1, cs: PB12, lines: {drdy: PB13}, set: {ain0_mv: 1650, ain1_mv: 1642.5}}
+    - {name: lis3dh_spi, model: lis3dh, bus: spi1, cs: PB14, set: {x_mg: 250, y_mg: 0, z_mg: 900}}
+    - {name: mcp23s17, model: mcp23s17, bus: spi1, cs: PB15, set: {gpa: 0, gpb: 0xFE}}
+firmware: ../.pio/build/blackpill_analog/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB max31855 (123\.25) (25\.50)$', within: 12s, new: false}
+  - expect: {uart: '^LIB max6675 (300\.25)$', within: 12s, new: false}
+  - expect: {uart: '^LIB max31865 (41\.9|42\.0|42\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB mcp3008 (511|512|513) (930|931|932) (930|931|932)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ads1220 (1649\.9|1650\.0|1650\.1) (7\.498|7\.499|7\.500|7\.501|7\.502)$', within: 12s, new: false}
+  - expect: {uart: '^LIB lis3dh-spi (2\.4|2\.5|2\.6) (8\.7|8\.8|8\.9)$', within: 12s, new: false}
+  - expect: {uart: '^LIB mcp23s17 0 1$', within: 12s, new: false}
+  - expect: {spi: {device: mcp23s17, write: [0x40, 0x12, 0x01]}, within: 3s}

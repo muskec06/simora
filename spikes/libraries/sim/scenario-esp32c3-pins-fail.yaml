@@ -1,0 +1,21 @@
+# MUST FAIL: dht22 reads other values than the scenario expects. Build first: pio run -e esp32c3_pins
+board:
+  name: libraries-esp32c3-pins
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: dht22, model: dht22, bus: pin, pin: GPIO7, set: {temperature_c: -7.5, humidity_pct: 71}}
+    - {name: dht11, model: dht11, bus: pin, pin: GPIO8, set: {temperature_c: 19, humidity_pct: 61}}
+    - {name: ds18b20, model: ds18b20, bus: pin, pin: GPIO2, set: {temperature_c: 23.5}}
+    - {name: hx711, model: hx711, bus: pin, pins: {sck: GPIO1, dout: GPIO0}, set: {load_kg: 2.5}}
+    - {name: hcsr04, model: hcsr04, bus: pin, pins: {trig: GPIO10, echo: GPIO3}, set: {distance_cm: 155}}
+    - {name: max6675_pins, model: max6675, bus: spi, cs: GPIO6, pins: {sck: GPIO4, miso: GPIO5}, set: {thermocouple_c: 300.25}}
+firmware: ../.pio/build/esp32c3_pins/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB dht22 (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB dht11 (18\.9|19\.0|19\.1) (60\.9|61\.0|61\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ds18b20 1 (23\.50)$', within: 12s, new: false}
+  - expect: {uart: '^LIB hx711 (1073741|1073742|1073743)$', within: 12s, new: false}
+  - expect: {uart: '^LIB hcsr04 (155\.9|156\.0|156\.1|156\.2|156\.3|156\.4|156\.5|156\.6|156\.7|156\.8|156\.9)$', within: 12s, new: false}
+  - expect: {uart: '^LIB max6675-pins (300\.25)$', within: 12s, new: false}

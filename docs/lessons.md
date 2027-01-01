@@ -1321,3 +1321,15 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A loop that counts its polls measures the bus: 200 status reads are more than 30 ms at 100 kHz and nothing on an I2C unit whose transfers take no time.
   So 46/03b gave the STM32's I2C its time: the address waits on a timer for what the transfer before it owed plus ten clocks, which needs no event per byte and left all 101 scenarios built here as they were.
 - After a refused byte an STM32 v1 unit shows AF and neither TXE nor BTF; with those still set the HAL never looks at AF.
+
+## Known libraries on SPI and pins (2027-01-01, 46/03c)
+- Here the engines were wrong, not the models: the ESP32-C3 told 80 MHz and counted 160 (Arduino's `pulseIn()` measured twice the time), and on Renode the pin parts took the time of an edge from a clock
+  that the DWT moves every 5 us only: a 10 us pulse of `delayMicroseconds()` read as 8 to 15 us. Our own drivers poll a timer and never saw either. Who measures an edge calls `SyncTime()` first.
+- DallasTemperature looks for its sensors with Search ROM; a sensor without it is "0 devices", not an error.
+- RadioLib asks an SX1262 for its name at 0320h, which the data sheet does not have: "SX1261 V2D 2D02".
+- The glass of the common ILI9341 modules runs from right to left. Model and driver (`tft` of verino-drivers) both took it the other way round and agreed with each other; Adafruit's library sends
+  MADCTL 48h, and its four rotations are turns, not mirrors, only on such a glass (tests/test_misc_devices.py).
+- Four steps of 0.25 s added up in floats can be a hair less than a second: compare with a margin.
+- Not ours, and the same on a chip: `pulseIn()` of STM32duino keeps the pin's mask in 8 bits and never ends on pins 8 to 15 of a port; Adafruit's ILI9341 and ST7789 and FastLED do not build with
+  STM32duino 3; Adafruit SPIFlash casts any transport to the internal flash on an ESP32; TFT_eSPI 2.5.43 writes to address 10h on a C3 with Arduino-ESP32 3.
+- A text replacement in a check that no longer fits is silent: checks/heap_loss.py had lost its longer run since 46/02. It now counts what it replaced.

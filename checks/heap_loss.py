@@ -4,7 +4,7 @@
 Every fifth request keeps its buffer of 96 bytes. The formula: what the allocator takes for 96 bytes, times the requests an hour the app itself reports, by five.
 newlib-nano takes the size rounded up to 4 and 8 bytes more, ESP-IDF's TLSF 4 more. The two agree within one buffer in each fifth of the run.
 Builds with PlatformIO (. scripts/env.sh first), --built: the builds are there already."""
-import argparse, json, subprocess, sys, tempfile
+import argparse, json, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -17,7 +17,10 @@ ENVS = ("blackpill", "nucleo_g071rb", "nrf52840_dk", "mimxrt1064_evk", "esp32c3"
 def one(env: str) -> str:
     """"" or what is wrong."""
     text = (SPIKE / "sim" / f"scenario-{env}-fail.yaml").read_text()
-    text = text.replace("REQUEST 100', within: 11s", f"REQUEST {REQUESTS}', within: 33s").replace("timeout: 15s", "timeout: 40s").replace("firmware: ..", f"firmware: {SPIKE}")
+    for old, new in ((r"REQUEST 100', within: \w+", f"REQUEST {REQUESTS}', within: 33s"), (r"timeout: \w+", "timeout: 40s"), (r"firmware: \.\.", f"firmware: {SPIKE}")):
+        text, n = re.subn(old, new, text)
+        if n != 1:
+            return f"its scenario holds {old!r} {n} times, not once"
     with tempfile.TemporaryDirectory(prefix="simora-heap-") as tmp:
         (Path(tmp) / "long.yaml").write_text(text)
         subprocess.run([sys.executable, "-m", "simora", "run", f"{tmp}/long.yaml", "--out", tmp], cwd=ROOT, capture_output=True)

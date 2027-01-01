@@ -355,7 +355,7 @@ def test_tft_strict_drops_commands_inside_reset_and_sleep_out_waits():
 def test_ili9341_bgr_panel_window_and_rotation():
     m = model.load("ili9341")
     assert (m.w, m.mux) == (240, 320)
-    _tft_start(m, 0x08)                                     # BGR set: matches the panel, true colours
+    _tft_start(m, 0x48)                                     # BGR and MX set: match the panel, true colours, the right way round
     _tft_cmd(m, 0x2A, 0, 0, 0, 1)                           # columns 0..1
     _tft_cmd(m, 0x2B, 0, 0, 0, 0)                           # row 0
     _tft_cmd(m, 0x2C, 0xF8, 0x00, 0x00, 0x1F)               # red, then blue
@@ -364,8 +364,25 @@ def test_ili9341_bgr_panel_window_and_rotation():
     _tft_cmd(m, 0x2A, 0, 5, 0, 5)
     _tft_cmd(m, 0x2B, 0, 9, 0, 9)
     _tft_cmd(m, 0x2C, 0xFF, 0xFF)
-    assert m.rgb_rows()[5][9 * 3:9 * 3 + 3] == b"\xf8\xfc\xf8"   # lands at row 5, column 9
+    assert m.rgb_rows()[5][230 * 3:230 * 3 + 3] == b"\xf8\xfc\xf8"   # a quarter turn: row 5, the tenth column from the right
     assert m.lit() == 3
+
+
+@pytest.mark.parametrize("madctl, turned", [(0x48, 0), (0x28, 1), (0x88, 2), (0xE8, 3)])
+def test_ili9341_rotations_of_the_known_libraries_turn_the_picture_and_never_mirror_it(madctl, turned):
+    """Adafruit_ILI9341::setRotation(0..3) and TFT_eSPI: an L of three pixels stays an L."""
+    m = model.load("ili9341")
+    _tft_start(m, madctl)
+    for x, y in ((0, 0), (1, 0), (0, 1), (0, 2)):
+        _tft_cmd(m, 0x2A, 0, x, 0, x)
+        _tft_cmd(m, 0x2B, 0, y, 0, y)
+        _tft_cmd(m, 0x2C, 0xFF, 0xFF)
+    got = {(i // 3, y) for y, row in enumerate(m.rgb_rows()) for i in range(0, len(row), 3) if row[i]}
+    want = {(0, 0), (1, 0), (0, 1), (0, 2)}
+    w, h = (240, 320) if turned % 2 == 0 else (320, 240)
+    for _ in range(turned):                                  # a quarter turn clockwise
+        want, w, h = {(h - 1 - y, x) for x, y in want}, h, w
+    assert got == want
 
 
 def test_st7789_ips_panel_needs_inversion_on():

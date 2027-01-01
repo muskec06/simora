@@ -1,0 +1,15 @@
+# Phase 46/03, written by gen.py: libraries as they are. Build first: pio run -e blackpill_tft
+board:
+  name: libraries-blackpill-tft
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+  parts:
+    - {name: tft_espi, model: st7789, bus: spi1, cs: PA4, dc: PB0}
+firmware: ../.pio/build/blackpill_tft/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB tft-espi drawn$', within: 12s, new: false}
+  - expect: {display: {device: tft_espi, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 3s}
+  - expect: {display: {device: tft_espi, powered: true, lit: {min: 1600, max: 1600}, region: [0, 0, 240, 320]}, within: 3s}

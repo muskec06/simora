@@ -122,7 +122,9 @@ result looks wrong; not at session start.
 - Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external
   parts (W25Q, EEPROM). The life is the data sheet's cycles times the time between erases in this run, so the run must be longer than two rounds through the
   store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.
-- Known Arduino libraries that were run as they are: docs/libraries.md. A part that refuses a byte of a write (the reset of a MAX17048) does so on the ESP32 family and STM32; the I2C units of the
+- The ESP32-C3's cycle counter follows the clock that the firmware sets (80 or 160 MHz, or the crystal divided); how fast its instructions run does not (see "CPU speed").
+- A DS18B20 is found by a search (Search ROM); more than one on a line is not modelled.
+- Known Arduino libraries that were run as they are: docs/libraries.md, which also names those that do not build or do not run on a chip either. A part that refuses a byte of a write (the reset of a MAX17048) does so on the ESP32 family and STM32; the I2C units of the
   nRF52840, Nuvoton and i.MX RT only know a refused address.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at

@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SPIKE, OUT = ROOT / "spikes" / "libraries", ROOT / "docs" / "libraries.md"
 sys.path.insert(0, str(SPIKE))
-from gen import BOARDS, GAPS, SKETCHES, scenario  # noqa: E402
+from gen import BOARDS, GAPS, SKETCHES, known, scenario  # noqa: E402
 
 END = "{uart: '^LIB end$', within: 29s, new: false}"
 
@@ -33,7 +33,7 @@ def said(lib, lines) -> bool:
 
 def judge(board, sketch):
     """library -> "yes" or what is wrong"""
-    libs = [lib for lib in SKETCHES[sketch] if (board, lib.name) not in GAPS]
+    libs = known(board, sketch)
     jobs = [(board, sketch, [e for lib in libs for e in lib.expects()] + [END]), (board, sketch, [END], [lib.name for lib in libs]),
             *((board, sketch, [END.replace("end$", lib.name), *lib.other_steps]) for lib in libs if lib.other_steps)]
     good, other, *steps = [run(*j) for j in jobs]
@@ -44,13 +44,13 @@ def judge(board, sketch):
 
 def main() -> int:
     with ThreadPoolExecutor(3) as pool:
-        got = dict(zip(pairs := [(b, s) for b in BOARDS for s in SKETCHES], pool.map(lambda p: judge(*p), pairs)))
+        got = dict(zip(pairs := [(b, s) for b in BOARDS for s in SKETCHES if known(b, s)], pool.map(lambda p: judge(*p), pairs)))
     names = [BOARDS[b][5] for b in BOARDS]
     rows, notes = [], []
     for sketch, libs in SKETCHES.items():
         for lib in libs:
             package, version = lib.package.rsplit("@", 1)
-            rows.append(f"| {package} | {version} | {lib.model} | {lib.what} | " + " | ".join(got[b, sketch].get(lib.name, "no") for b in BOARDS) + " |")
+            rows.append(f"| {package} | {version} | {lib.model} | {lib.what} | " + " | ".join(got.get((b, sketch), {}).get(lib.name, "no") for b in BOARDS) + " |")
             for why in dict.fromkeys(GAPS[b, lib.name] for b in BOARDS if (b, lib.name) in GAPS):
                 notes.append(f"- {package}, {' and '.join(BOARDS[b][5] for b in BOARDS if GAPS.get((b, lib.name)) == why)}: {why}.")
     bad = [f"{b} {n}: {v}" for (b, _), libs in got.items() for n, v in libs.items() if v != "yes"]

@@ -1,0 +1,11 @@
+# MUST FAIL: fastled does not do what the last step expects. Build first: pio run -e esp32c3_leds
+board:
+  name: libraries-esp32c3-leds
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3_leds/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB fastled shown$', within: 12s, new: false}
+  - expect: {ws2812: {pin: GPIO1, leds: ["#ff0000", "#00ff00", "#0000ff"]}, within: 2s, new: false}
+  - expect: {ws2812: {pin: GPIO1, leds: ["#ff0000", "#00ff00", "#0000fe"]}, within: 1s, new: false}

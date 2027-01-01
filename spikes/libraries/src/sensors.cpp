@@ -55,7 +55,7 @@ void setup() {
     value(ads.computeVolts(ads.readADC_Differential_0_1()), 3); Serial.println();
   }
   if (begun("max17048", gauge.begin())) {
-    delay(1000);   // the first state of charge
+    delay(1100);   // the first state of charge comes after a second
     head("max17048"); value(gauge.cellVoltage(), 2); value(gauge.cellPercent(), 0); Serial.println();
   }
   nine.verbose(true);

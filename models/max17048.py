@@ -57,7 +57,7 @@ class Max17048(RegisterDevice):
             self.alert(VH)
         if v < (r[VALRT] >> 8) * 0.020:
             self.alert(VL)
-        if at - self.since >= FIRST_SOC_S or not self.strict:
+        if at - self.since >= FIRST_SOC_S - 1e-6 or not self.strict:   # four steps of 250 ms add up to a hair less
             r[SOC] = round(soc * 256)
             empty = 32 - (r[CONFIG] & 0x1F)
             if self.soc_seen is not None and self.soc_seen >= empty > soc:

@@ -9,6 +9,7 @@ fidelity:
 bus:
   spi: {dc: true}
 # The common 2.4-2.8 inch modules have BGR-wired panels: true colours with MADCTL bit 3 (BGR) set, as the
-# Adafruit ILI9341 library's initialisation assumes: panel_bgr.
-display: {width: 240, height: 320, kind: color, panel_bgr: true}
+# Adafruit ILI9341 library's initialisation assumes: panel_bgr. Their glass runs from right to left: the picture is the right way round
+# with MADCTL bit 6 (MX) set. Adafruit ILI9341, TFT_eSPI and ESP-IDF's spi_lcd_touch example all set it: panel_mirrored.
+display: {width: 240, height: 320, kind: color, panel_bgr: true, panel_mirrored: true}
 behaviour: tft.py:Ili9341

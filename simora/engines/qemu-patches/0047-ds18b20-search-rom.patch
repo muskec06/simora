@@ -1,0 +1,63 @@
+A DS18B20 answers Search ROM (F0h): for each of its 64 bits the bit, its complement and the choice of the host (DallasTemperature finds its
+sensors that way; phase 46/03c). One sensor for each line, as before.
+
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+index c7ee748..44e56f3 100644
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -271,7 +271,7 @@ static void wave_check(Esp32GpioState *s, int i, bool was_low, bool now_low)
+  * give 0 until it ends; 93.75 / 187.5 / 375 / 750 ms for 9..12 bits in strict mode, at once otherwise),
+  * BEh (read scratchpad with its CRC), 4Eh (write TH, TL, configuration), B4h (read power supply: 1),
+  * B8h (recall), 48h (copy). Search ROM is not modelled. */
+-enum { OW_IDLE, OW_ROM, OW_MATCH, OW_FUNC, OW_TX, OW_WRITE, OW_BUSY, OW_ONES };
++enum { OW_IDLE, OW_ROM, OW_MATCH, OW_FUNC, OW_TX, OW_WRITE, OW_BUSY, OW_ONES, OW_SEARCH };
+ 
+ static uint8_t ow_crc8(const uint8_t *d, int n)
+ {
+@@ -326,8 +326,11 @@ static void ow_byte(__typeof__(((Esp32GpioState *)0)->ow[0]) *o, uint8_t b, int6
+         } else if (b == 0x55) {
+             o->state = OW_MATCH;
+             o->rxlen = 0;
++        } else if (b == 0xF0) {
++            o->state = OW_SEARCH;                             /* for each ROM bit three slots: the bit, its complement, the host's choice */
++            o->txbit = 0;
+         } else {
+-            o->state = OW_IDLE;                               /* search ROM and the rest: wait for a reset */
++            o->state = OW_IDLE;                               /* alarm search and the rest: wait for a reset */
+         }
+         break;
+     case OW_MATCH:
+@@ -390,6 +393,11 @@ static void ow_edge(Esp32GpioState *s, int i, bool was_low, bool now_low)
+                 o->state = o->nbytes == -1 ? OW_FUNC : OW_IDLE;
+                 o->nbytes = 0;
+             }
++        } else if (o->state == OW_SEARCH) {
++            if (o->txbit % 3 < 2) {
++                bit = ((o->rom[o->txbit / 24] >> (o->txbit / 3 % 8)) & 1) ^ (o->txbit % 3);
++            }
++            o->txbit++;
+         } else if (o->state == OW_BUSY) {
+             ow_settle(o, now);
+             bit = o->conv_end ? 0 : 1;
+@@ -419,12 +427,20 @@ static void ow_edge(Esp32GpioState *s, int i, bool was_low, bool now_low)
+         }
+         return;
+     }
+-    if (o->state == OW_ROM || o->state == OW_MATCH || o->state == OW_FUNC || o->state == OW_WRITE) {
++    const bool chosen = o->state == OW_SEARCH && o->txbit % 3 == 0;   /* the host's choice: another ROM's bit ends the search for this one */
++    if (chosen || o->state == OW_ROM || o->state == OW_MATCH || o->state == OW_FUNC || o->state == OW_WRITE) {
+         if (o->strict && low >= 15000 && low < 60000 && qemu_chr_fe_backend_connected(&s->chr)) {
+             char buf[48];                                     /* neither a 1 (< 15 us) nor a 0 (>= 60 us) */
+             int n = snprintf(buf, sizeof(buf), "v %d %" PRId64 "\n", i, now);
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
+         }
++        if (chosen) {
++            const int k = o->txbit / 3 - 1;
++            if ((low < 15000) != ((o->rom[k / 8] >> (k % 8)) & 1) || k == 63) {
++                o->state = OW_IDLE;
++            }
++            return;
++        }
+         o->cur |= (low < 15000 ? 1 : 0) << o->bits;
+         if (++o->bits == 8) {
+             uint8_t b = o->cur;

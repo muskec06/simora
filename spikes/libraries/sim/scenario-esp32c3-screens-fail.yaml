@@ -1,0 +1,18 @@
+# MUST FAIL: ili9341 does not do what the last step expects. Build first: pio run -e esp32c3_screens
+board:
+  name: libraries-esp32c3-screens
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: ili9341, model: ili9341, bus: spi2, cs: GPIO7, dc: GPIO3}
+    - {name: st7789, model: st7789, bus: spi2, cs: GPIO1, dc: GPIO0}
+firmware: ../.pio/build/esp32c3_screens/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB ili9341 drawn$', within: 12s, new: false}
+  - expect: {display: {device: ili9341, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 3s}
+  - expect: {display: {device: ili9341, powered: true, lit: {min: 1600, max: 1600}, region: [0, 0, 240, 320]}, within: 3s}
+  - expect: {uart: '^LIB st7789 drawn$', within: 12s, new: false}
+  - expect: {display: {device: st7789, powered: true, lit: {min: 1600, max: 1600}, region: [180, 180, 40, 40]}, within: 3s}
+  - expect: {display: {device: st7789, powered: true, lit: {min: 1600, max: 1600}, region: [0, 0, 240, 240]}, within: 3s}
+  - expect: {display: {device: ili9341, powered: true, lit: {min: 1601, max: 1601}, region: [20, 20, 40, 40]}, within: 3s}

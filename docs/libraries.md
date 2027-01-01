@@ -36,4 +36,31 @@ part, it reports something else. Nothing here was compared with real hardware. T
 | olikraus/U8g2 | 2.36.18 | ssd1306 | a frame and a box | yes | yes |
 | electroniccats/MPU6050 | 1.4.5 | mpu6050 | raw acceleration, rotation, temperature; not the DMP | yes | yes |
 | adafruit/Adafruit_VL53L0X | 1.2.5 | vl53l0x | ST's own API: one range | yes | yes |
+| adafruit/Adafruit MAX31855 library | 1.4.2 | max31855 | thermocouple and cold junction | yes | yes |
+| robtillaart/MAX6675 | 0.3.4 | max6675 | thermocouple | yes | yes |
+| adafruit/Adafruit MAX31865 library | 1.6.2 | max31865 | PT100, three wires | yes | yes |
+| adafruit/Adafruit MCP3008 | 1.3.3 | mcp3008 | two channels, one differential | yes | yes |
+| wollewald/ADS1220_WE | 1.0.25 | ads1220 | one single-ended, one differential with gain 128 | yes | yes |
+| adafruit/Adafruit LIS3DH | 1.3.0 | lis3dh | acceleration, over SPI | yes | yes |
+| adafruit/Adafruit MCP23017 Arduino Library | 2.3.2 | mcp23s17 | a pin set, two read | yes | yes |
+| greiman/SdFat | 2.3.1 | sdcard | a file written, closed, read back | yes | yes |
+| miguelbalboa/MFRC522 | 1.4.12 | mfrc522 | the number of a card | yes | yes |
+| paulstoffregen/XPT2046_Touchscreen | 0.0.0-alpha+sha.26b691b2c8 | xpt2046 | where the pen is, its interrupt | yes | yes |
+| adafruit/Adafruit ILI9341 | 1.7.1 | ili9341 | a box on black | no | yes |
+| adafruit/Adafruit ST7735 and ST7789 Library | 1.12.0 | st7789 | a box on black; its rotation 0 is upside down to the picture that the part takes without MADCTL | no | yes |
+| adafruit/Adafruit SPIFlash | 5.1.4 | w25q32 | its identity, a sector erased, 300 bytes over two page ends, read back | yes | no |
+| jgromes/RadioLib | 8.0.0 | sx1262 | LoRa: one packet sent, one received | yes | yes |
+| adafruit/DHT sensor library | 1.4.7 | dht22 | temperature and humidity | yes | yes |
+| adafruit/DHT sensor library | 1.4.7 | dht11 | temperature and humidity | yes | yes |
+| milesburton/DallasTemperature | 4.1.0 | ds18b20 | found on the wire, temperature (with OneWire 2.3.8) | yes | yes |
+| bogde/HX711 | 0.7.5 | hx711 | the code of a 5 kg cell | yes | yes |
+| martinsos/HCSR04 | 2.0.0 | hcsr04 | distance; it reckons with sound at 343 m/s, the part's data sheet with 340 | yes | yes |
+| adafruit/MAX6675 library | 1.1.2 | max6675 | thermocouple, its own clock on pins | yes | yes |
+| bodmer/TFT_eSPI | 2.5.43 | st7789 | a box on black | yes | no |
+| fastled/FastLED | 3.10.10 |  | three LEDs of a WS2812 strip | no | yes |
 
+- adafruit/Adafruit ILI9341, STM32F411: does not build with STM32duino 3, which has no wiring_private.h any more.
+- adafruit/Adafruit ST7735 and ST7789 Library, STM32F411: does not build with STM32duino 3, which has no wiring_private.h any more.
+- adafruit/Adafruit SPIFlash, ESP32-C3: on an ESP32 it reaches the chip's own flash only, whatever transport it is given.
+- bodmer/TFT_eSPI, ESP32-C3: writes to address 10h on Arduino-ESP32 3 (its SPI_PORT is the new number, its register macro takes the old one); a chip stops there too.
+- fastled/FastLED, STM32F411: does not build with STM32duino 3 (an ambiguous call in its own timer code).

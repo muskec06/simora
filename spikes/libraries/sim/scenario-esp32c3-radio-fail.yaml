@@ -1,0 +1,17 @@
+# MUST FAIL: sx1262 does not do what the last step expects. Build first: pio run -e esp32c3_radio
+board:
+  name: libraries-esp32c3-radio
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: sx1262, model: sx1262, bus: spi2, cs: GPIO7, lines: {busy: GPIO3, dio1: GPIO2}}
+firmware: ../.pio/build/esp32c3_radio/firmware.elf
+timeout: 30s
+services:
+  lora: {frequency_hz: 868100000, sf: 7, bw_khz: 125}
+steps:
+  - expect: {lora: {data: '^hello$'}, within: 9s}
+  - expect: {uart: 'listening', within: 3s, new: false}
+  - send: {lora: {data: LED on, rssi_dbm: -97, snr_db: -5.25}}
+  - expect: {uart: '^LIB sx1262 0 LED on -97 -5\.25$', within: 12s, new: false}
+  - expect: {lora: {data: '^goodbye$'}, within: 3s}

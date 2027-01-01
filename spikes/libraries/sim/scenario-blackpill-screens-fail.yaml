@@ -1,0 +1,11 @@
+# MUST FAIL: w25q32 reads other values than the scenario expects. Build first: pio run -e blackpill_screens
+board:
+  name: libraries-blackpill-screens
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+firmware: ../.pio/build/blackpill_screens/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB w25q32 EF4016 300 0$', within: 12s, new: false}

@@ -144,6 +144,8 @@ class DcsTft(RegisterDevice):
         if not self.on or self.sleep:
             return [bytes(self.w * 3)] * self.mux
         rows = [bytes(self.ram[(y * RAM_W) * 3:(y * RAM_W + self.w) * 3]) for y in range(self.mux)]
+        if self.spec.get("display", {}).get("panel_mirrored"):   # the glass runs from right to left
+            rows = [b"".join(r[i:i + 3] for i in range(len(r) - 3, -1, -3)) for r in rows]
         # an IPS panel (display.panel_inverted) shows true colours with inversion on, a TN panel with it off
         flip = self.inverted != bool(self.spec.get("display", {}).get("panel_inverted"))
         return [bytes(255 - v for v in r) for r in rows] if flip else rows

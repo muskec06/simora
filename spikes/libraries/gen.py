@@ -3,12 +3,26 @@
 import re
 from pathlib import Path
 
+import yaml
+
 HERE = Path(__file__).parent
 BOARDS = {"blackpill": ("ststm32@20.1.0", "blackpill_f411ce", "platform: stm32:STM32F411CE\n  uart: usart1\n  hse_hz: 25000000", "renode", "i2c1", "STM32F411"),
           "esp32c3": ("espressif32@9.0.0", "esp32-c3-devkitm-1", "machine: esp32c3", "qemu", "i2c0", "ESP32-C3")}
+# The pins of the sketches' P0 to P10 (src/lib.h holds the same list) and the SPI bus, for <p0>, <spi> in what follows
+PINS = {"blackpill": ("spi1", "PA4 PB0 PB1 PB10 PB12 PB13 PB14 PB15 PA8 PB3 PB4".split()),
+        "esp32c3": ("spi2", [f"GPIO{n}" for n in (7, 3, 2, 1, 0, 10, 8, 9, 4, 5, 6)])}   # P8 to P10 are the SPI pins: only for a sketch without SPI
+SERVICES = {"radio": "  lora: {frequency_hz: 868100000, sf: 7, bw_khz: 125}"}
+# What the libraries want told when they are built
+FLAGS = {("blackpill", "tft"): "-DUSER_SETUP_LOADED -DST7789_DRIVER -DTFT_WIDTH=240 -DTFT_HEIGHT=320 -DLOAD_GLCD -DSPI_FREQUENCY=20000000 "
+                               "-DSTM32 -DTFT_CS=PA4 -DTFT_DC=PB0 -DTFT_RST=PB1 -DTFT_MOSI=PA7 -DTFT_MISO=PA6 -DTFT_SCLK=PA5"}
 # What does not run yet, and why: not expected by the scenarios, told in docs/libraries.md
-GAPS = {}
-WRONG = {"sensors": "bmp280", "motion": "lis3dh", "chips": "pcf8574", "more": "mpu6050-i2cdevlib"}   # whose inputs the committed twin changes
+GAPS = {("blackpill", "ili9341"): "does not build with STM32duino 3, which has no wiring_private.h any more",
+        ("blackpill", "st7789"): "does not build with STM32duino 3, which has no wiring_private.h any more",
+        ("blackpill", "fastled"): "does not build with STM32duino 3 (an ambiguous call in its own timer code)",
+        ("esp32c3", "w25q32"): "on an ESP32 it reaches the chip's own flash only, whatever transport it is given",
+        ("esp32c3", "tft-espi"): "writes to address 10h on Arduino-ESP32 3 (its SPI_PORT is the new number, its register macro takes the old one); a chip stops there too"}
+WRONG = {"sensors": "bmp280", "motion": "lis3dh", "chips": "pcf8574", "more": "mpu6050-i2cdevlib",
+         "analog": "max31855", "cards": "mfrc522", "screens": ("ili9341", "w25q32"), "radio": "sx1262", "pins": "dht22", "tft": "tft-espi", "leds": "fastled"}   # whose inputs the committed twin changes
 AIR = "temperature_c: {t}, humidity_pct: {h}"
 IMU = "ax_mg: {x}, ay_mg: 0, az_mg: {z}, gx_dps: 0, gy_dps: {g}, gz_dps: 0"
 
@@ -25,7 +39,7 @@ def near(x, digits, tolerance):
 
 
 class Lib:
-    """One library: its line, its package in the registry, the part (model, address, inputs, other inputs), what it prints for given inputs, further steps."""
+    """One library: its line, its package in the registry, the part (model, I2C address or wires, inputs, other inputs), what it prints for given inputs, further steps."""
 
     def __init__(self, name, package, model, address, sets, good, other, says, steps=(), what="", other_steps=()):
         self.name, self.package, self.model, self.address, self.sets, self.good, self.other, self.says, self.steps, self.what, self.other_steps = (
@@ -35,11 +49,12 @@ class Lib:
 
     def part(self, bus, values):
         given = f", set: {{{self.sets.format(**values)}}}" if self.sets else ""
-        return f"{{name: {self.part_name}, model: {self.model}, bus: {bus}, address: 0x{self.address:02X}{given}}}"
+        wires = self.address if isinstance(self.address, str) else f"bus: {bus}, address: 0x{self.address:02X}"
+        return f"{{name: {self.part_name}, model: {self.model}, {wires}{given}}}"
 
     def expects(self):
         line = f"{{uart: '^LIB {self.name}{self.says(**self.good)}$', within: 12s, new: false}}"
-        return [*self.steps, line] if "i2c:" in "".join(self.steps) else [line, *self.steps]   # a write comes before the line that reports it
+        return [*self.steps, line] if re.search("i2c:|lora:", "".join(self.steps)) else [line, *self.steps]   # a write comes before the line that reports it
 
 
 def pins(a, b):
@@ -47,6 +62,7 @@ def pins(a, b):
 
 
 AIR_A, AIR_B = dict(t=23.5, h=40), dict(t=-7.5, h=71)
+PANEL = yaml.safe_load((HERE.parents[1] / "models" / "xpt2046.yaml").read_text())["panel"]
 IMU_A, IMU_B = dict(x=250, z=900, g=100), dict(x=-500, z=-250, g=-45)
 
 
@@ -56,6 +72,16 @@ def air(t, h):
 
 def motion(x, z, g):
     return f" {ms2(x)} {ms2(z)} {near(g, 0, 0.4)}"
+
+
+def pen(x, y):
+    """The library's rotation 1: its x is the plate Y, its y the plate X, 12 bits; the plates hold the picture as models/xpt2046.yaml tells."""
+    plate = [lo + (hi - lo) * p / 100 for (lo, hi), p in ((PANEL["y"], y), (PANEL["x"], x))]
+    return "".join(f" {near(4096 * p, 0, 3)}" for p in plate)
+
+
+def lit(name, n, region="[20, 20, 40, 40]"):
+    return f"{{display: {{device: {name}, powered: true, lit: {{min: {n}, max: {n}}}, region: {region}}}, within: 3s}}"
 
 
 SKETCHES = {
@@ -112,15 +138,68 @@ SKETCHES = {
     "more": [
         Lib("mpu6050-i2cdevlib", "electroniccats/MPU6050@1.4.5", "mpu6050", 0x69, IMU + ", temperature_c: 31", IMU_A, IMU_B,
             lambda x, z, g: f" {near(x / 1000, 2, 0.01)} {near(z / 1000, 2, 0.01)} {near(g, 0, 0.4)} 31", what="raw acceleration, rotation, temperature; not the DMP"),
-        Lib("vl53l0x-adafruit", "adafruit/Adafruit_VL53L0X@1.2.5", "vl53l0x", 0x29, "distance_mm: {d}", dict(d=412), dict(d=150), lambda d: f" {d} 0", what="ST's own API: one range"),
-    ]}
+        Lib("vl53l0x-adafruit", "adafruit/Adafruit_VL53L0X@1.2.5", "vl53l0x", 0x29, "distance_mm: {d}", dict(d=412), dict(d=150), lambda d: f" {d} 0", what="ST's own API: one range")],
+    "analog": [
+        Lib("max31855", "adafruit/Adafruit MAX31855 library@1.4.2", "max31855", "bus: <spi>, cs: <p0>", "thermocouple_c: {t}, internal_c: {i}", dict(t=123.25, i=25.5), dict(t=-20.5, i=30),
+            lambda t, i: f" {near(t, 2, 0)} {near(i, 2, 0)}", what="thermocouple and cold junction"),
+        Lib("max6675", "robtillaart/MAX6675@0.3.4", "max6675", "bus: <spi>, cs: <p1>", "thermocouple_c: {t}", dict(t=300.25), dict(t=1000), lambda t: f" {near(t, 2, 0)}", what="thermocouple"),
+        Lib("max31865", "adafruit/Adafruit MAX31865 library@1.6.2", "max31865", "bus: <spi>, cs: <p2>", "temperature_c: {t}", dict(t=42), dict(t=-15), lambda t: f" {near(t, 1, 0.1)}",
+            what="PT100, three wires"),
+        Lib("mcp3008", "adafruit/Adafruit MCP3008@1.3.3", "mcp3008", "bus: <spi>, cs: <p3>", "vref_v: 3.3, ch0_v: {a}, ch7_v: {b}", dict(a=1.65, b=3), dict(a=0.5, b=1),
+            lambda a, b: f" {near(a / 3.3 * 1024, 0, 1)} {near(b / 3.3 * 1024, 0, 1)} {near((b - 0) / 3.3 * 1024, 0, 1)}", what="two channels, one differential"),
+        Lib("ads1220", "wollewald/ADS1220_WE@1.0.25", "ads1220", "bus: <spi>, cs: <p4>, lines: {drdy: <p5>}", "ain0_mv: {a}, ain1_mv: {b}", dict(a=1650, b=1642.5), dict(a=800, b=805),
+            lambda a, b: f" {near(a, 1, 0.1)} {near(a - b, 3, 0.002)}", what="one single-ended, one differential with gain 128"),
+        Lib("lis3dh-spi", "adafruit/Adafruit LIS3DH@1.3.0", "lis3dh", "bus: <spi>, cs: <p6>", "x_mg: {x}, y_mg: 0, z_mg: {z}", dict(x=250, z=900), dict(x=-500, z=-250),
+            lambda x, z: f" {near(x * 9.80665 / 1000, 1, 0.1)} {near(z * 9.80665 / 1000, 1, 0.1)}", what="acceleration, over SPI"),
+        Lib("mcp23s17", "adafruit/Adafruit MCP23017 Arduino Library@2.3.2", "mcp23s17", "bus: <spi>, cs: <p7>", "gpa: 0, gpb: 0x{p:02X}", dict(p=0xFE), dict(p=0xFD),
+            lambda p: pins(p & 1, p >> 1 & 1), ["{spi: {device: mcp23s17, write: [0x40, 0x12, 0x01]}, within: 3s}"], "a pin set, two read")],
+    "cards": [
+        Lib("sdcard", "greiman/SdFat@2.3.1", "sdcard", "bus: <spi>, cs: <p0>", "", {}, {}, lambda: " 24 line 2", ["{file: {device: sdcard, path: /LOG.TXT, contains: 'line 1\\s+line 2\\s+line 3'}, within: 3s}"],
+            "a file written, closed, read back"),
+        Lib("mfrc522", "miguelbalboa/MFRC522@1.4.12", "mfrc522", "bus: <spi>, cs: <p1>", 'card: "{c}"', dict(c="04A1B2C3"), dict(c="04112233445566"), lambda c: f" {c}", what="the number of a card"),
+        Lib("xpt2046", "paulstoffregen/XPT2046_Touchscreen@0.0.0-alpha+sha.26b691b2c8", "xpt2046", "bus: <spi>, cs: <p3>, lines: {penirq: <p4>}", 'pen: "{x},{y}"', dict(x=10, y=60), dict(x=90, y=50),
+            pen, what="where the pen is, its interrupt")],
+    "screens": [
+        Lib("ili9341", "adafruit/Adafruit ILI9341@1.7.1", "ili9341", "bus: <spi>, cs: <p0>, dc: <p1>", "", {}, {}, lambda: " drawn", [lit("ili9341", 1600), lit("ili9341", 1600, "[0, 0, 240, 320]")],
+            "a box on black", other_steps=[lit("ili9341", 1601)]),
+        Lib("st7789", "adafruit/Adafruit ST7735 and ST7789 Library@1.12.0", "st7789", "bus: <spi>, cs: <p3>, dc: <p4>", "", {}, {}, lambda: " drawn",
+            [lit("st7789", 1600, "[180, 180, 40, 40]"), lit("st7789", 1600, "[0, 0, 240, 240]")],
+            "a box on black; its rotation 0 is upside down to the picture that the part takes without MADCTL", other_steps=[lit("st7789", 1601, "[180, 180, 40, 40]")]),
+        Lib("w25q32", "adafruit/Adafruit SPIFlash@5.1.4", "w25q32", "bus: <spi>, cs: <p6>", "", {}, {}, lambda: " EF4016 300 0", what="its identity, a sector erased, 300 bytes over two page ends, read back")],
+    "radio": [
+        Lib("sx1262", "jgromes/RadioLib@8.0.0", "sx1262", "bus: <spi>, cs: <p0>, lines: {busy: <p1>, dio1: <p2>}", "", {}, {}, lambda: r" 0 LED on -97 -5\.25",
+            ["{lora: {data: '^hello$'}, within: 9s}", "{uart: 'listening', within: 3s, new: false}", "send: {lora: {data: LED on, rssi_dbm: -97, snr_db: -5.25}}"], "LoRa: one packet sent, one received",
+            other_steps=["{lora: {data: '^goodbye$'}, within: 3s}"])],
+    "pins": [
+        Lib("dht22", "adafruit/DHT sensor library@1.4.7", "dht22", "bus: pin, pin: <p0>", AIR, AIR_A, AIR_B, air, what="temperature and humidity"),
+        Lib("dht11", "adafruit/DHT sensor library@1.4.7", "dht11", "bus: pin, pin: <p6>", AIR, dict(t=19, h=61), dict(t=30, h=35), air, what="temperature and humidity"),
+        Lib("ds18b20", "milesburton/DallasTemperature@4.1.0", "ds18b20", "bus: pin, pin: <p2>", "temperature_c: {t}", dict(t=23.5), dict(t=-10.0625), lambda t: f" 1 {near(t, 2, 0.005)}",
+            what="found on the wire, temperature (with OneWire 2.3.8)"),
+        Lib("hx711", "bogde/HX711@0.7.5", "hx711", "bus: pin, pins: {sck: <p3>, dout: <p4>}", "load_kg: {kg}", dict(kg=2.5), dict(kg=-0.4), lambda kg: f" {near(kg / 5 * 1e-3 * 256 * 2**23, 0, 1)}", what="the code of a 5 kg cell"),
+        Lib("hcsr04", "martinsos/HCSR04@2.0.0", "hcsr04", "bus: pin, pins: {trig: <p5>, echo: <p1>}", "distance_cm: {d}", dict(d=155), dict(d=20),
+            lambda d: f" {near(d * 343 / 340, 1, 0.5)}", what="distance; it reckons with sound at 343 m/s, the part's data sheet with 340"),
+        Lib("max6675-pins", "adafruit/MAX6675 library@1.1.2", "max6675", "bus: spi, cs: <p10>, pins: {sck: <p8>, miso: <p9>}", "thermocouple_c: {t}", dict(t=300.25), dict(t=1000), lambda t: f" {near(t, 2, 0)}",
+            what="thermocouple, its own clock on pins")],
+    "tft": [
+        Lib("tft-espi", "bodmer/TFT_eSPI@2.5.43", "st7789", "bus: <spi>, cs: <p0>, dc: <p1>", "", {}, {}, lambda: " drawn", [lit("tft_espi", 1600), lit("tft_espi", 1600, "[0, 0, 240, 320]")],
+            "a box on black", other_steps=[lit("tft_espi", 1601)])],
+    "leds": [
+        Lib("fastled", "fastled/FastLED@3.10.10", "", "", "", {}, {}, lambda: " shown", ['{ws2812: {pin: <p3>, leds: ["#ff0000", "#00ff00", "#0000ff"]}, within: 2s, new: false}'], "three LEDs of a WS2812 strip",
+            other_steps=['{ws2812: {pin: <p3>, leds: ["#ff0000", "#00ff00", "#0000fe"]}, within: 1s, new: false}'])],
+    }
+
+
+def known(board, sketch):
+    return [lib for lib in SKETCHES[sketch] if (board, lib.name) not in GAPS]
 
 
 def scenario(board, sketch, steps, wrong=(), where="../.pio/build"):
     """The text of a scenario for these libraries; those named in `wrong` get other inputs (or no part), which the firmware then reports."""
     _, _, lines, engine, bus, _ = BOARDS[board]
     parts = []
-    for lib in SKETCHES[sketch]:
+    for lib in known(board, sketch):
+        if not lib.model:
+            continue   # looked at on the pin itself
         if lib.name in wrong and not lib.sets and not lib.other_steps:
             continue   # nothing to set: the part is not there
         text = lib.part(bus, lib.other if lib.name in wrong else lib.good)
@@ -129,25 +208,34 @@ def scenario(board, sketch, steps, wrong=(), where="../.pio/build"):
             parts.insert(len(parts) - 1, f"    - {text}")
         else:
             parts.append(f"    - {text}")
-    return "\n".join(["board:", f"  name: libraries-{board}-{sketch}", f"  engine: {engine}", f"  {lines}", "  parts:", *parts,
-                      f"firmware: {where}/{board}_{sketch}/firmware.elf", "timeout: 30s", "steps:"] + [f"  - expect: {e}" for e in steps]) + "\n"
+    services = ["services:", SERVICES[sketch]] if sketch in SERVICES else []
+    spi, pins_of = PINS[board]
+    text = "\n".join(["board:", f"  name: libraries-{board}-{sketch}", f"  engine: {engine}", f"  {lines}", *(["  parts:", *parts] if parts else []),
+                      f"firmware: {where}/{board}_{sketch}/firmware.elf", "timeout: 30s", *services, "steps:"] + [f"  - {e}" if e.startswith("send:") else f"  - expect: {e}" for e in steps]) + "\n"
+    return re.sub(r"<p(\d+)>", lambda m: pins_of[int(m[1])], text.replace("<spi>", spi))
 
 
 def main():
     ini = ["; Simora phase 46/03, written by gen.py: libraries of PlatformIO's registry as they are, without Verino.", "[env]", "framework = arduino", ""]
     for board, (platform, name, *_) in BOARDS.items():
-        for sketch, libs in SKETCHES.items():
+        for sketch in SKETCHES:
+            libs = known(board, sketch)
+            if not libs:
+                continue
             ini += [f"[env:{board}_{sketch}]", f"platform = {platform}", f"board = {name}", f"build_src_filter = +<{sketch}.cpp>"]
             if platform.startswith("ststm32"):
                 ini += ["platform_packages = platformio/toolchain-gccarmnoneeabi@~1.120301.0"]
+            if (board, sketch) in FLAGS:
+                ini += ["build_flags = " + FLAGS[board, sketch]]
             ini += ["lib_deps =", *dict.fromkeys(f"  {lib.package}" for lib in libs), ""]
             (HERE / "sim").mkdir(exist_ok=True)
             head = f"Build first: pio run -e {board}_{sketch}"
-            wrong = WRONG[sketch]
-            steps = [e for lib in libs if (board, lib.name) not in GAPS for e in lib.expects()]
+            other = next(lib for lib in libs if lib.name in WRONG[sketch])
+            wrong = other.name
+            steps = [e for lib in libs for e in lib.expects()]
             (HERE / "sim" / f"scenario-{board}-{sketch}.yaml").write_text(f"# Phase 46/03, written by gen.py: libraries as they are. {head}\n" + scenario(board, sketch, steps))
             (HERE / "sim" / f"scenario-{board}-{sketch}-fail.yaml").write_text(
-                f"# MUST FAIL: {wrong} reads other values than the scenario expects. {head}\n" + scenario(board, sketch, steps, [wrong]))
+                f"# MUST FAIL: {wrong} {'does not do what the last step expects' if other.other_steps else 'reads other values than the scenario expects'}. {head}\n" + scenario(board, sketch, [*steps, *other.other_steps], [wrong]))
     (HERE / "platformio.ini").write_text("\n".join(ini))
 
 

@@ -139,3 +139,15 @@ def test_w25q32_is_busy_for_the_maximum_time():
         m.now = t + s + 1e-6
         assert xfer(m, 0x05, 0)[1] == 0 and xfer(m, 0x9F, 0)[1] == 0xEF
         assert xfer(m, 0x03, 0, 0, 0, 0)[4] == (data or [0xFF])[0]
+
+
+def test_the_first_charge_is_there_a_second_after_a_reset_at_any_time():
+    for start in (0.2148, 0.2407, 0.3036, 1.2):   # added up in floats, four steps of 250 ms can end a hair before the second
+        m = gauge(soc_pct=72)
+        at(m, start)
+        m.i2c_write(bytes([0xFE, 0x54, 0x00]))
+        for k in range(1, 20):
+            at(m, start + k * 0.05)
+        assert reg(m, 0x04) == 0
+        at(m, start + 1.01)
+        assert reg(m, 0x04) == 72 * 256, start

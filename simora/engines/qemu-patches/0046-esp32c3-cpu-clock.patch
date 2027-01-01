@@ -1,0 +1,98 @@
+The ESP32-C3 keeps what the firmware writes to SYSCLK_CONF and CPU_PER_CONF, and its cycle counters run at the clock that follows from them: before,
+the core told 80 MHz and counted 160, so that pulseIn() of Arduino measured twice the time (phase 46/03c). How fast instructions run does not change.
+
+diff --git a/target/riscv/esp_cpu.c b/target/riscv/esp_cpu.c
+index 34cc13f..d199d59 100644
+--- a/target/riscv/esp_cpu.c
++++ b/target/riscv/esp_cpu.c
+@@ -79,6 +79,15 @@ static uint64_t esp_cpu_get_cycles(ESPCPUCycleCounter* cc)
+ }
+ 
+ 
++/* Simora: the clock that the firmware chose (hw/riscv/esp32c3_clk.c); what was counted until now keeps its rate */
++void esp_cpu_set_clock_hz(EspRISCVCPU *s, uint32_t hz)
++{
++    esp_cpu_get_cycles(&s->cc_user);
++    esp_cpu_get_cycles(&s->cc_machine);
++    s->cc_user.divider = s->cc_machine.divider = 1000000000000ULL / hz;
++}
++
++
+ /**
+  * Convert the given environment to the an ESP CPU.
+  * The environment is the field part of RISCVCPU, so retrieve the RISCVCPU address.
+diff --git a/target/riscv/esp_cpu.h b/target/riscv/esp_cpu.h
+index 2637d8a..cea4260 100644
+--- a/target/riscv/esp_cpu.h
++++ b/target/riscv/esp_cpu.h
+@@ -71,3 +71,6 @@ typedef struct EspRISCVCPUClass {
+     bool (*parent_exec_interrupt)(CPUState *cpu, int interrupt_request);
+ 
+ } EspRISCVCPUClass;
++
++/* Simora: the rate of the cycle counters */
++void esp_cpu_set_clock_hz(EspRISCVCPU *s, uint32_t hz);
+diff --git a/hw/riscv/esp32c3_clk.c b/hw/riscv/esp32c3_clk.c
+index c72bd72..c788d47 100644
+--- a/hw/riscv/esp32c3_clk.c
++++ b/hw/riscv/esp32c3_clk.c
+@@ -19,11 +19,36 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/riscv/esp32c3_clk.h"
+ #include "hw/riscv/esp32c3_clk_defs.h"
++#include "target/riscv/esp_cpu.h"
+ 
+ 
+ #define CLOCK_DEBUG      0
+ #define CLOCK_WARNING    0
+ 
++/* Simora: the core's clock from SYSCLK_CONF and CPU_PER_CONF (technical reference manual, 6.2.4) */
++static void esp32c3_cpu_clock_update(ESP32C3ClockState *s)
++{
++    const uint32_t div = FIELD_EX32(s->sysclk, SYSTEM_SYSCLK_CONF, PRE_DIV_CNT) + 1;
++    CPUState *cpu = qemu_get_cpu(0);
++    uint32_t hz;
++
++    switch (FIELD_EX32(s->sysclk, SYSTEM_SYSCLK_CONF, SOC_CLK_SEL)) {
++    case ESP32C3_CLK_SEL_PLL:
++        hz = FIELD_EX32(s->cpuperconf, SYSTEM_CPU_PER_CONF, CPUPERIOD_SEL) == ESP32C3_PERIOD_SEL_80 ? 80000000 : 160000000;
++        break;
++    case ESP32C3_CLK_SEL_RCFAST:
++        hz = 17500000 / div;
++        break;
++    default:
++        hz = 40000000 / div;
++        break;
++    }
++    if (cpu) {
++        esp_cpu_set_clock_hz(ESP_CPU(cpu), hz);
++    }
++}
++
++
+ static uint32_t esp32c3_read_cpu_intr(ESP32C3ClockState *s, uint32_t index)
+ {
+     return (s->levels >> index) & 1;
+@@ -89,6 +114,14 @@ static void esp32c3_clock_write(void *opaque, hwaddr addr, uint64_t value,
+     ESP32C3ClockState *s = ESP32C3_CLOCK(opaque);
+ 
+     switch(addr) {
++        case A_SYSTEM_CPU_PER_CONF:
++            s->cpuperconf = value;
++            esp32c3_cpu_clock_update(s);
++            break;
++        case A_SYSTEM_SYSCLK_CONF:   /* CLK_XTAL_FREQ is read only */
++            s->sysclk = (value & ~R_SYSTEM_SYSCLK_CONF_CLK_XTAL_FREQ_MASK) | (s->sysclk & R_SYSTEM_SYSCLK_CONF_CLK_XTAL_FREQ_MASK);
++            esp32c3_cpu_clock_update(s);
++            break;
+         case A_SYSTEM_CPU_INTR_FROM_CPU_0:
+         case A_SYSTEM_CPU_INTR_FROM_CPU_1:
+         case A_SYSTEM_CPU_INTR_FROM_CPU_2:
+@@ -131,6 +164,7 @@ static void esp32c3_clock_reset_hold(Object *obj, ResetType type)
+     /* Divider for PLL clock and APB  frequency */
+     s->cpuperconf = (ESP32C3_PERIOD_SEL_80 << R_SYSTEM_CPU_PER_CONF_CPUPERIOD_SEL_SHIFT) |
+                     (ESP32C3_FREQ_SEL_PLL_480 << R_SYSTEM_CPU_PER_CONF_PLL_FREQ_SEL_SHIFT);
++    esp32c3_cpu_clock_update(s);
+ 
+     /* Initialize the IRQs */
+     s->levels = 0;

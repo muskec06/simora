@@ -1,0 +1,18 @@
+# MUST FAIL: mfrc522 reads other values than the scenario expects. Build first: pio run -e blackpill_cards
+board:
+  name: libraries-blackpill-cards
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+  parts:
+    - {name: sdcard, model: sdcard, bus: spi1, cs: PA4}
+    - {name: mfrc522, model: mfrc522, bus: spi1, cs: PB0, set: {card: "04112233445566"}}
+    - {name: xpt2046, model: xpt2046, bus: spi1, cs: PB10, lines: {penirq: PB12}, set: {pen: "10,60"}}
+firmware: ../.pio/build/blackpill_cards/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB sdcard 24 line 2$', within: 12s, new: false}
+  - expect: {file: {device: sdcard, path: /LOG.TXT, contains: 'line 1\s+line 2\s+line 3'}, within: 3s}
+  - expect: {uart: '^LIB mfrc522 04A1B2C3$', within: 12s, new: false}
+  - expect: {uart: '^LIB xpt2046 (1701|1702|1703|1704|1705|1706|1707) (669|670|671|672|673|674|675)$', within: 12s, new: false}

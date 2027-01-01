@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-46/03b](steps/phase-46/03-known-libraries.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-01-phase-45-phase-end.md
+**Next step:** [phase-46/03c](steps/phase-46/03-known-libraries.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-01-phase-46-interim.md
 
 ## Phases
 
@@ -53,7 +53,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [46/01-timing-in-the-workbench](steps/phase-46/01-timing-in-the-workbench.md) | done | 8ab0851 |
 | [46/02-margins-in-scenarios](steps/phase-46/02-margins-in-scenarios.md) | done | 84a789e |
 | [46/03a-known-libraries, I2C](steps/phase-46/03-known-libraries.md) | done | 0add5de |
-| 46: [03b engines, 03c SPI, pins and serial, 03d ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
+| [46/03b-known-libraries, engines](steps/phase-46/03-known-libraries.md) | done | 8736b79 |
+| 46: [03c SPI, pins and serial, 03d ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -92,6 +93,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-46/03b — done (8736b79)
+- What exists: I2C time and refused bytes in Stm32I2c.cs, Stm32I2cV2.cs, SocketI2C.cs; QEMU patch 0045; `i2c_refused` of a model (bytes whose last one the part refuses); spikes/i2c-time.
+- docs/libraries.md: 60 of 60; `GAPS` in gen.py is empty.
+- Judged: run 53189753289; its page job was red because checks/heap_loss.py had lost its longer run in 46/02, mended.
+- Next step will use: `Lib` and `SKETCHES` in spikes/libraries/gen.py, which know I2C parts only.
+- Run: `python3 checks/libraries.py --check`
+- Open: nRF52840, Nuvoton and i.MX RT units know no refused byte.
+
 ### phase-46/03a — done (0add5de)
 - What exists: spikes/libraries (`gen.py`: `Lib`, `SKETCHES`, `GAPS`, `scenario()`), checks/libraries.py (each library with its own twin) → docs/libraries.md: 30 libraries, two boards, 56 of 60 run.
 - Seven faults were the models': simora/secondaddr.py (`SECOND`: FRAM identity at 7Ch, `Mpu9250` with its AK8963), DATA_RDY, SCD4x settings and modes, VL53L0X for ST's API, INA219/226 held results, AHT20.
@@ -105,9 +114,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: a scenario whose inputs follow the firmware says `after`, not `at`.
 - Run: `python3 -m simora run --late 200ms <scenario>`
 - Open: six pairs measure a time from power-on and do not pass late: time-kept (2), verino's power (esp32, m032se) and sleep with a button (esp32, esp32c3). Twins wrong only in a share of the run are not judged late.
-
-### phase-46/01 — done (8ab0851)
-- What exists: `board.timing: strict|warn`; `RegisterDevice.too_early(until, what, real)` and `told` (simora/model.py), asked in 17 models; report `too_early`; live message `timing`; the switch in the head of Events.
-- Next step will use: a new model asks `too_early()` only where a right driver never comes; busy bits and an EEPROM's silence stay true.
-- Run: `python3 checks/web_page.py early_f411 early_c3`
-- Decision: T-061. Open: a DS18B20 read too early is not told (the engine plays it).

@@ -814,6 +814,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 return;
             }
+            if((p.WaveArmed || p.EchoArmed || p.OwArmed) && machine.SystemBus.TryGetCurrentCPU(out var current) && current is TranslationCPU cpu)
+            {
+                cpu.SyncTime();   // else up to 5 us late or early: a 10 us pulse of Arduino's delayMicroseconds() read as 8 to 15
+            }
             var now = Now();
             var high = level == 1;
             WaveEdge(number, p, high, now);
@@ -1033,6 +1037,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         o.NBytes = 0;
                     }
                 }
+                else if(o.State == OwSearch)
+                {
+                    if(o.TxBit % 3 < 2)
+                    {
+                        bit = ((o.Rom[o.TxBit / 24] >> (o.TxBit / 3 % 8)) & 1) ^ (o.TxBit % 3);
+                    }
+                    o.TxBit++;
+                }
                 else if(o.State == OwBusy)
                 {
                     Settle(o, now);
@@ -1059,11 +1071,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Rearm(now);
                 return;
             }
-            if(o.State == OwRom || o.State == OwMatch || o.State == OwFunc || o.State == OwWrite)
+            var chosen = o.State == OwSearch && o.TxBit % 3 == 0;   // the host's choice: another ROM's bit ends the search for this one
+            if(chosen || o.State == OwRom || o.State == OwMatch || o.State == OwFunc || o.State == OwWrite)
             {
                 if(o.Strict && low >= 15000 && low < 60000)
                 {
                     Event("v", i, now);   // neither a 1 (< 15 us) nor a 0 (>= 60 us)
+                }
+                if(chosen)
+                {
+                    var k = o.TxBit / 3 - 1;
+                    if((low < 15000 ? 1 : 0) != ((o.Rom[k / 8] >> (k % 8)) & 1) || k == 63)
+                    {
+                        o.State = OwIdle;
+                    }
+                    return;
                 }
                 o.Cur |= (low < 15000 ? 1 : 0) << o.BitCount;
                 if(++o.BitCount == 8)
@@ -1095,9 +1117,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     o.State = OwMatch;
                     o.RxLen = 0;
                 }
+                else if(b == 0xF0)   // for each ROM bit three slots: the bit, its complement, the host's choice
+                {
+                    o.State = OwSearch;
+                    o.TxBit = 0;
+                }
                 else
                 {
-                    o.State = OwIdle;   // search ROM and the rest: wait for a reset
+                    o.State = OwIdle;   // alarm search and the rest: wait for a reset
                 }
                 break;
             case OwMatch:
@@ -1334,7 +1361,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private const ulong Hz = 10000000;   // 100 ns steps
-        private const int OwIdle = 0, OwRom = 1, OwMatch = 2, OwFunc = 3, OwTx = 4, OwWrite = 5, OwBusy = 6, OwOnes = 7;
+        private const int OwIdle = 0, OwRom = 1, OwMatch = 2, OwFunc = 3, OwTx = 4, OwWrite = 5, OwBusy = 6, OwOnes = 7, OwSearch = 8;
 
         private class Pin
         {
