@@ -62,8 +62,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [42/05-gate](steps/phase-42/05-gate.md), [43/05-gate](steps/phase-43/05-gate.md), [44/05-gate](steps/phase-44/05-gate.md) | pending | |
 | [45/01-usb-console](steps/phase-45/01-usb-console.md) | done | 71f8629 |
 | [45/02-usb-cable-on-the-page](steps/phase-45/02-usb-cable-on-the-page.md) | done | 59b8316 |
-| [45/03-objects-made-late](steps/phase-45/03-objects-made-late.md) | done | HASH |
-| [45/04-usb-console-of-the-stm32](steps/phase-45/04-usb-console-of-the-stm32.md) | done | HASH |
+| [45/03-objects-made-late](steps/phase-45/03-objects-made-late.md) | done | 66eab9b |
+| [45/04-usb-console-of-the-stm32](steps/phase-45/04-usb-console-of-the-stm32.md) | done | 66eab9b |
 
 ## Phase 5 — Hardware parity
 
@@ -102,13 +102,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-45/04 — done (HASH)
+### phase-45/04 — done (66eab9b)
 - What exists: simora/engines/Stm32Otg.cs (`SimoraStm32Otg`: the OTG unit and a computer on its cable), `usb_unit()` in simora/stm32gen.py, `SimoraClockTree.Usb`, `models_used()` in simora/engines/renode.py; spikes/usb-console-stm32.
 - Next step will use: `uart: usb` and the step `usb` on STM32F4 and L476; `simora init` finds the console itself.
 - Run: `python3 -m simora run spikes/usb-console-stm32/sim/scenario-blackpill.yaml`; `python3 checks/own_page.py usb_blackpill`
 - Open: the USB units without OTG (F1, G4, L432, G0B1, C071), TinyUSB, CubeMX's CDC not tried.
 
-### phase-45/03 — done (HASH)
+### phase-45/03 — done (66eab9b)
 - What exists: verino's `AutoBegin` begins an object made in the app at once (its change note 0043); `parts_after_actions` of `simora tool build_and_run`.
 - Left: verino's two commits go to its main when Simora's main has `de` and `baud`.
 
