@@ -136,7 +136,7 @@ result looks wrong; not at session start.
   capacitors hold, a modem's or another service's own supply (it stays on). RAM means nothing
   afterwards, as after every power-up (`board: {ram: zero}` turns that off), but on the ESP32-C5 and C6 it is zero (esp-emulator). What a chip really
   holds there, often a part of the old content, is not modelled.
-- STM32H743: single core at 400 MHz with the clocks the scenario names. ADC1 (and ADC3 for VREFINT), no ADC2; CAN is Renode's MCAN, which takes frames without
+- STM32H743: single core; its clocks follow PLL1 alone. ADC1 (and ADC3 for VREFINT), no ADC2; CAN is Renode's MCAN, which takes frames without
   its kernel clock; flash writes are not checked for the 32-byte unit or its ECC; STOP leaves the PLL on; no cache effects, no Ethernet, USB, BDMA or MDMA use.
 - ESP32, S3 and C3 chip setup (QEMU patch 0012): I2C needs SCL and SDA on pins through the GPIO matrix, SPI its clock and data lines through
   the matrix or on the IO_MUX pins, inputs their input enable; GPIO34 to 39 of the ESP32 drive nothing. Forgiven: I2C without

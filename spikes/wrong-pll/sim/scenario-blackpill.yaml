@@ -1,0 +1,14 @@
+# 100 ms and 1 kHz at the 100 MHz that the firmware sets; the scenario names no clock. Build first: pio run -e blackpill
+board:
+  name: blackpill-wrong-pll
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'PLL ready', within: 500ms}
+  - at: 800ms
+    expect: {pwm: {pin: PB10, duty: [49, 51], hz: [995, 1005]}}
+  - expect: {pin: {name: PB5, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PB5, edge: falling}, within: 101ms}

@@ -75,13 +75,10 @@ BOARDS = {
                       "board": {"engine": "renode", "platform": "stm32:STM32L432KC", "uart": "usart2"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_l432kc", "i2c_pins": ("PB7", "PB6"), "template": "stm32"},
     "nucleo_f767zi": {"label": "Nucleo-F767ZI (Nucleo-144)", "env": "nucleo_f767zi",
-                      "board": {"engine": "renode", "platform": "simora:stm32f767.repl", "uart": "usart3",
-                                "systick_hz": 216_000_000,   # platform files by hand: the units do not follow the firmware's clock setup
-                                "timer_hz": 108_000_000, "timer_hz_apb2": 216_000_000},   # APB1 at 54 MHz: its timers at twice that
+                      "board": {"engine": "renode", "platform": "simora:stm32f767.repl", "uart": "usart3"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_f767zi", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "nucleo_h743zi": {"label": "Nucleo-H743ZI (Nucleo-144)", "env": "nucleo_h743zi",
-                      "board": {"engine": "renode", "platform": "simora:stm32h743.repl", "uart": "usart3",
-                                "systick_hz": 400_000_000, "timer_hz": 200_000_000},   # as the F767; both APBs at 100 MHz
+                      "board": {"engine": "renode", "platform": "simora:stm32h743.repl", "uart": "usart3"},
                       "i2c": "i2c1", "watch": [], "verino": "nucleo_h743zi", "i2c_pins": ("PB9", "PB8"), "template": "stm32"},
     "bluepill_f103c8": {"label": "Blue Pill F103C8", "env": "bluepill_f103c8",
                         "board": {"engine": "renode", "platform": "stm32:STM32F103C8", "uart": "usart1"},

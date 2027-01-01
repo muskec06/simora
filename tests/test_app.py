@@ -53,11 +53,10 @@ def test_session_file_puts_parts_on_the_board_bus(tmp_path):
     assert spec["board"]["parts"][0]["bus"] == "i2c1"
 
 
-def test_only_boards_with_a_platform_file_fix_the_clocks():
-    """A generated STM32 follows the clocks that the firmware sets, a fixed value would hide a wrong setup; a platform file has one frequency for each unit."""
+def test_no_stm32_fixes_the_clocks():
+    """An STM32 follows the clocks that the firmware sets, a fixed value would hide a wrong setup."""
     fixed = {n: b["board"] for n, b in BOARDS.items() if {"systick_hz", "timer_hz", "timer_hz_apb2"} & set(b["board"])}
-    assert set(fixed) == {"nucleo_f767zi", "nucleo_h743zi", "nrf52840_dk"} and not any(b["platform"].startswith("stm32:") for b in fixed.values())
-    assert all(fixed[n]["systick_hz"] and fixed[n]["timer_hz"] for n in ("nucleo_f767zi", "nucleo_h743zi"))
+    assert set(fixed) == {"nrf52840_dk"}   # its core has one clock
     ini = (Path(__file__).parents[1] / "simora/buildbase/platformio.ini").read_text()
     assert "VR_MCUX_GPT_HZ=32000u" in ini and "VR_MCUX_SYSTICK_HZ" not in ini
 

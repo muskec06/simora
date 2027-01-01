@@ -8,7 +8,7 @@
 // HSERDY = HSEON, PLLxRDY = PLLxON; CFGR SWS follows SW; BDCR LSERDY = LSEON; CSR LSIRDY = LSION. The CPU's own copies of the reset
 // flags and enables (C1_RSR at 0x130 up to C1_APB4LPENR) are the registers at 0x60 below. RSR reads the power-on flags; RMVF clears
 // them (the IWDG model, `h7: true`, takes them over).
-// Not modelled: clock frequencies (the scenario's systick_hz and timer_hz), clock security, the MCO, interrupts (CIER/CIFR), peripheral
+// The clock frequencies are ClockTree.cs's. Not modelled: clock security, the MCO, interrupts (CIER/CIFR), peripheral
 // resets (xRSTR do nothing).
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;

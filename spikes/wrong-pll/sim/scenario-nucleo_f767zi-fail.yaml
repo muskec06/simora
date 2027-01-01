@@ -1,0 +1,14 @@
+# The PLL multiplies by 3/4 of what the code believes: 133 ms and 750 Hz. Build first: pio run -e nucleo_f767zi_wrong
+board:
+  name: nucleo_f767zi-wrong-pll
+  engine: renode
+  platform: "simora:stm32f767.repl"
+  uart: usart3
+firmware: ../.pio/build/nucleo_f767zi_wrong/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'PLL ready', within: 500ms}
+  - at: 800ms
+    expect: {pwm: {pin: PB10, duty: [49, 51], hz: [995, 1005]}}
+  - expect: {pin: {name: PB5, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PB5, edge: falling}, within: 101ms}
