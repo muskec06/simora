@@ -902,10 +902,11 @@
               "none",
               "unplugged",
               "noisy",
-              "stuck"
+              "stuck",
+              "stretching"
             ]
           },
-          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; not on the ESP32 family), none (plugged in again, quiet again)"
+          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; on the ESP32 family only with the bus by hand), stretching (an I2C part keeps SCL low until none; only on a bus that the firmware drives by hand), none (plugged in again, quiet again)"
         },
         "link": {
           "enum": [

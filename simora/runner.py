@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import __version__
 from .check import FORMAT, check
+from .faults import HOLD
 from .flashfill import FlashFill
 from .flashwear import FlashWear, life_text
 from .battery import Battery
@@ -139,7 +140,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         for name, m in self.models.items():
             with self.parts[name].lock:
                 m.power_cycle()
-                if getattr(m, "fault", "") == "stuck":   # a part without power holds nothing
+                if getattr(m, "fault", "") in HOLD:   # a part without power holds nothing
                     m.fault = "none"
                 if hasattr(self.parts[name], "driven_high"):   # an SPI part: nothing selects it yet
                     self.parts[name].driven_high = self.parts[name].selected = False

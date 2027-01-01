@@ -122,6 +122,30 @@ def test_a_held_bus_must_be_freed_by_the_app(engine, frees, result):
     assert not result or any(t["what"] == "room holds i2c1" for t in res["trials"])
 
 
+@pytest.mark.parametrize("patient", [False, True])
+def test_a_stretched_clock_must_not_stop_the_app(patient):
+    def app(r, n):
+        if r.line == 1:
+            r.line = 0 if not patient else 1   # nine clocks
+        return [] if patient and r.line else ["bus error"] if r.line else good(r, n)
+
+    class Board(FakeRun):
+        def __init__(self):
+            self.line = 0
+            super().__init__(app)
+            self.engine = self
+            self.board = {"engine": "qemu", "parts": [{"name": "room", "bus": "i2c", "pins": {"sda": "GPIO6", "scl": "GPIO7"}}]}
+
+        def hold_wires(self, pins, line):
+            self.line = line
+
+        def resets(self):
+            return 0
+    res = Stress(Board(), window=4).all()
+    got = {t["what"]: t["result"] for t in res["trials"]}
+    assert (got["room holds GPIO6/GPIO7"], got["room stretches GPIO6/GPIO7"]) == (("hang", "hang") if patient else ("ok", "ok")), text(res)
+
+
 def test_a_shape_has_no_numbers():
     assert shape("TEMP -3.25 C at 0x4F") == "TEMP # C at #"
 

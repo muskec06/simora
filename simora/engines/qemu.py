@@ -645,7 +645,17 @@ class Qemu:
         return [int(v, 16) for v in re.findall(r"0x([0-9a-f]{8})\b", text)[-words:]]   # the command is echoed first
 
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
-        raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")
+        raise EngineError("fault stuck: on the ESP32 family only on a bus that the firmware drives by hand (docs/limits.md)")
+
+    def hold_wires(self, pins: dict, line: int, pulses: int = 9):
+        """A part on an I2C bus by hand keeps SDA (1, until SCL was clocked `pulses` times) or SCL (2) low, or lets go (0); esp32_gpio.c, i2cw_hold (patch 0039)."""
+        from ..pins import parse
+        if not self.gsock:
+            raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
+        self._ack.clear()
+        self.gsock.sendall(f"B {parse(pins['sda'], 'qemu')} {line} {pulses}\n".encode())
+        if not self._ack.wait(10) or self._refused:
+            raise EngineError("QEMU did not take the held I2C line (QEMU without the Simora patch 0039?)")
 
     def flash_read(self, offset: int, size: int) -> bytes:
         """What the flash holds there now: QEMU writes its flash file while it runs."""

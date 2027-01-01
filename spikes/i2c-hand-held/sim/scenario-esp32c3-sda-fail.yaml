@@ -1,0 +1,15 @@
+# The part holds SDA low, as after a reset in the middle of a read; the driver waits without a limit and stands still: must fail at step 3. Build first: pio run -e esp32c3_patient
+board:
+  name: esp32c3-i2c-hand-held
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: imu, model: mpu6050, bus: i2c, pins: {sda: GPIO6, scl: GPIO7}, address: 0x68}
+firmware: ../.pio/build/esp32c3_patient/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'who 68', within: 3s}
+  - fault: {imu: stuck}
+  - expect: {uart: 'SDA was held, free after 9 clocks', within: 200ms}
+  - expect: {uart: 'who 68', within: 200ms}
+  - expect: {uart: 'nobody|held', absent: true, within: 500ms}

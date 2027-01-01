@@ -28,7 +28,7 @@ function renderEvents(reset) {
   const box = $("events"); if (reset) { box.innerHTML = ""; evShown = 0; }
   for (; evShown < S.events.length; evShown++) {
     const m = S.events[evShown]; let txt = "", cls = "ev";
-    if (m.t === "fault") txt = `${m.part}: ${m.mode === "none" ? "plugged in, quiet" : m.mode === "stuck" ? "holds the I2C bus" : m.mode}`;
+    if (m.t === "fault") txt = `${m.part}: ${m.mode === "none" ? "plugged in, quiet" : m.mode === "stuck" ? "holds the I2C bus" : m.mode === "stretching" ? "holds the I2C clock" : m.mode}`;
     else if (m.signal) txt = `${m.t === "input" ? m.part + "." + m.input : m.part || m.pin} follows ${m.signal}`;
     else if (m.t === "input") txt = `set ${m.part}.${m.input} = ${typeof m.value === "string" ? m.value || "none" : fmt(m.value)}`;
     else if (m.t === "drive") txt = `you → ${m.pin} ${m.level ? "high" : "low"}`;

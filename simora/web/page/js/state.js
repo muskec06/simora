@@ -94,7 +94,7 @@ function buildParts() {
         stop: () => send({ t: "set", part: p.name, input: name, value: +slider.value }) });
       el.appendChild(row);
     }
-    const fault = /^(lp)?(i2c|spi)/.test(p.bus || "") && mode === "live" ? faultRow(p.name, /i2c/.test(p.bus) && S.hello?.engine === "renode" && p.bus !== "i2c") : null;
+    const fault = /^(lp)?(i2c|spi)/.test(p.bus || "") && mode === "live" ? faultRow(p.name, !/i2c/.test(p.bus) ? "" : p.bus === "i2c" ? ["renode", "qemu"].includes(S.hello?.engine) && "both" : S.hello?.engine === "renode" && "sda") : null;
     if (fault) el.appendChild(fault);
     const plain = !Object.keys(p.inputs || {}).length;   // nothing to set (a display shows itself above): one line
     if (plain && !p.fidelity) continue;
@@ -110,11 +110,12 @@ function buildParts() {
   }
   syncFaults();
 }
-function faultRow(part, holds) {   // simora/faults.py: what the part's wires do; holds: the engine can show a held I2C bus
+function faultRow(part, holds) {   // simora/faults.py: what the part's wires do; holds: "sda" or "both", the lines that the engine can show held
   const row = document.createElement("div"); row.className = "input faultrow";
   row.innerHTML = `<div class="row"><span>Wires</span><span class="seg" role="group" aria-label="${esc(part)} wires">` +
     [["none", "OK", "Plugged in"], ["unplugged", "Unplugged", "The cable is out: no answer, and the part loses its power"], ["noisy", "Noisy", "One wrong bit in every read"],
-     ...(holds ? [["stuck", "Holds bus", "The part keeps SDA low, as after a reset in the middle of a read, until the app sends it nine clocks. Click again to repeat"]] : [])]
+     ...(holds ? [["stuck", "Holds bus", "The part keeps SDA low, as after a reset in the middle of a read, until the app sends it nine clocks. Click again to repeat"]] : []),
+     ...(holds === "both" ? [["stretching", "Holds clock", "The part keeps SCL low, as one that stretches the clock without an end"]] : [])]
       .map(([v, t, tip]) => `<button type="button" data-part="${esc(part)}" data-fault="${v}" title="${tip}">${t}</button>`).join("") + "</span></div>";
   for (const b of row.querySelectorAll("button")) b.onclick = () => send({ t: "fault", part, mode: b.dataset.fault });
   return row;

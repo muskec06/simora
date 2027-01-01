@@ -1,0 +1,108 @@
+Simora: a part that keeps a line of an I2C bus by hand low (GPL-2.0-or-later).
+
+SDA until the firmware has clocked SCL a number of times, as after a reset in the middle of a read, or SCL for as long as the runner says (clock
+stretching, or a part that hangs). "B <sda> <line> <clocks>" on the GPIO channel.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -850,6 +850,7 @@
+     bool on, active, first, sends, acked;
+     int sda, scl, sda_was, scl_was, bits, answer, want;   /* want: what the part leaves SDA at */
+     unsigned in;
++    int held, pulses;             /* a part keeps a line low: 1 SDA until `pulses` rising edges of SCL, 2 SCL; "B" in tz_read() */
+ } tz_i2cw[NWIRES];
+ 
+ static void i2cw_talk(int k, const char *text, char *got, int size)
+@@ -870,8 +871,17 @@
+     char got[16], line[16];
+     /* the firmware's own level: a released line is high */
+     int sda = !((s->enable >> w->sda) & 1) || ((s->out >> w->sda) & 1);
+-    int scl = !((s->enable >> w->scl) & 1) || ((s->out >> w->scl) & 1);
++    int scl = w->held != 2 && (!((s->enable >> w->scl) & 1) || ((s->out >> w->scl) & 1));
+     int sda_was = w->sda_was, scl_was = w->scl_was;
++    if (w->held == 1) {                               /* whatever the firmware says: the part only counts the clocks */
++        w->scl_was = scl;
++        w->sda_was = 0;
++        if (scl && !scl_was && --w->pulses <= 0) {
++            w->held = 0;
++            w->sda_was = sda;
++        }
++        return;
++    }
+     w->sda_was = sda;
+     w->scl_was = scl;
+     if (scl && scl_was && sda != sda_was) {           /* START, STOP */
+@@ -937,6 +947,39 @@
+     }
+ }
+ 
++/* What the parts leave the two lines at. */
++static uint64_t i2cw_ext(int k, uint64_t ext)
++{
++    __typeof__(tz_i2cw[0]) *w = &tz_i2cw[k];
++    ext &= ~(1ULL << w->sda | 1ULL << w->scl);
++    return ext | (uint64_t)(w->want && w->held != 1) << w->sda | (uint64_t)(w->held != 2) << w->scl;
++}
++
++static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext);
++
++/* A part keeps SDA (1, for a number of clocks) or SCL (2) low, or lets go (0). */
++static bool i2cw_hold(Esp32GpioState *s, int sda, int line, int pulses)
++{
++    for (int k = 0; k < NWIRES; k++) {
++        __typeof__(tz_i2cw[0]) *w = &tz_i2cw[k];
++        if (w->on && w->sda == sda && line >= 0 && line <= 2) {
++            if (line == 1 && w->held != 1) {          /* the byte that was under way is lost */
++                w->active = w->sends = false;
++                w->want = 1;
++            }
++            if (w->held == 1 && line != 1) {
++                w->sda_was = 1;
++            }
++            w->held = line;
++            w->pulses = pulses;
++            i2cw_update(s, k);
++            set_state(s, s->out, s->enable, i2cw_ext(k, s->ext));
++            return true;
++        }
++    }
++    return false;
++}
++
+ /* The chip restarted: both lines are released, the parts go on. */
+ static void i2cw_reset(Esp32GpioState *s)
+ {
+@@ -946,7 +989,7 @@
+             i2cw_talk(k, "RESET", got, sizeof(got));
+             tz_i2cw[k].active = tz_i2cw[k].sends = false;
+             tz_i2cw[k].sda_was = tz_i2cw[k].scl_was = tz_i2cw[k].want = 1;
+-            s->ext |= 1ULL << tz_i2cw[k].sda;
++            s->ext = i2cw_ext(k, s->ext);             /* a line that a part keeps low stays low */
+         }
+     }
+ }
+@@ -1055,8 +1098,8 @@
+         amux_update(s);
+         for (int k = 0; k < NWIRES && tz_i2cw[k].on; k++) {    /* I2C by hand */
+             i2cw_update(s, k);
+-            if (((s->ext >> tz_i2cw[k].sda) & 1) != tz_i2cw[k].want) {
+-                set_state(s, s->out, s->enable, s->ext ^ (1ULL << tz_i2cw[k].sda));
++            if (i2cw_ext(k, s->ext) != s->ext) {
++                set_state(s, s->out, s->enable, i2cw_ext(k, s->ext));
+             }
+         }
+         for (int k = 0; k < NWIRES && tz_wires[k].on; k++) {   /* SPI by hand: MISO changes at the edge itself */
+@@ -1340,6 +1383,13 @@
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
+             continue;
+         }
++        /* "B <sda> <0: lets go, 1: SDA, 2: SCL> <clocks>": a part on an I2C bus by hand keeps a line low, see i2cw_hold. */
++        if (s->line[0] == 'B') {
++            int line = -1, pulses = 0;
++            bool bok = sscanf(s->line, "B %d %d %d", &pin, &line, &pulses) == 3 && i2cw_hold(s, pin, line, pulses);
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(bok ? "A\n" : "E\n"), 2);
++            continue;
++        }
+         /* "W <pin> <min_low> <wait> <resp_low> <resp_high> <bit_low> <high0> <high1> <end_low> <nbits> <hex>"
+          * (ns): arms a pulse-width frame, see wave_check; "W <pin> 0" disarms. */
+         /* "E <trig> <echo> <min_high> <delay> <width>" (ns): arms an echo pulse, see echo_check; width 0 disarms. */

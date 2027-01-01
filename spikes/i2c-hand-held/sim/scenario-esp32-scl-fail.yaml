@@ -1,0 +1,18 @@
+# The part keeps SCL low for a while; the driver waits without a limit and stands still: must fail at step 3. Build first: pio run -e esp32_patient
+board:
+  name: esp32-i2c-hand-held
+  engine: qemu
+  machine: esp32
+  parts:
+    - {name: imu, model: mpu6050, bus: i2c, pins: {sda: GPIO16, scl: GPIO17}, address: 0x68}
+firmware: ../.pio/build/esp32_patient/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'who 68', within: 3s}
+  - fault: {imu: stretching}
+  - expect: {uart: 'SCL is held', within: 400ms}
+  - expect: {uart: 'SCL is held', within: 400ms}
+  - expect: {uart: 'who', absent: true, within: 300ms}
+  - fault: {imu: none}
+  - expect: {uart: 'who 68', within: 400ms}
+  - expect: {uart: 'nobody|held', absent: true, within: 500ms}

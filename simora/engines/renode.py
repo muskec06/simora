@@ -1337,6 +1337,10 @@ class Renode:
         else:
             self.cmd(f'sysbus.i2cHold HoldPins "{bus}" {pins} {pulses}')
 
+    def hold_wires(self, pins: dict, line: int, pulses: int = 9):
+        """The same for a bus that the firmware drives by hand: SDA (1, until SCL was clocked `pulses` times) or SCL (2) low, or let go (0); PinParts.cs, HoldI2c."""
+        self.cmd(f"sysbus.tzpins HoldI2c {self.pin_index[pins['sda']]} {line} {pulses}")
+
     def _bus_pins(self, bus: str) -> str:
         """Port and pin of SDA, then of SCL, as the firmware has set them up: i.MX RT (the pads' mux registers) and nRF52840 (PSEL)."""
         from .. import imxrtgen

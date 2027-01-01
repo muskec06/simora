@@ -1,0 +1,19 @@
+# The part keeps SCL low for a while; the driver goes on. Build first: pio run -e blackpill_f411ce
+board:
+  name: blackpill-f411ce-i2c-hand-held
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  parts:
+    - {name: imu, model: mpu6050, bus: i2c, pins: {sda: PB4, scl: PB5}, address: 0x68}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'who 68', within: 3s}
+  - fault: {imu: stretching}
+  - expect: {uart: 'SCL is held', within: 400ms}
+  - expect: {uart: 'SCL is held', within: 400ms}
+  - expect: {uart: 'who', absent: true, within: 300ms}
+  - fault: {imu: none}
+  - expect: {uart: 'who 68', within: 400ms}
+  - expect: {uart: 'nobody|held', absent: true, within: 500ms}

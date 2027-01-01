@@ -62,7 +62,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     w.Talk("RESET", Now());
                     w.Active = w.Sends = false;
                     w.SdaWas = w.SclWas = 1;
-                    I2cSda(w, true, Now());
+                    I2cSda(w, w.Held != 1, Now());             // a line that a part keeps low stays low
                 }
                 foreach(var w in wires)   // the chip restarted: its selects float up, the parts go on
                 {
@@ -109,9 +109,43 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // A part keeps a line low: 1 SDA, until the firmware has clocked SCL `pulses` times, 2 SCL, 0 it lets go (i2cw_hold there).
+        public void HoldI2c(int sda, int line, int pulses)
+        {
+            lock(sync)
+            {
+                var w = i2cs.First(x => x.Sda == sda);
+                if(line == 1 && w.Held != 1)                   // the byte that was under way is lost
+                {
+                    w.Active = w.Sends = false;
+                }
+                if(w.Held == 1 && line != 1)
+                {
+                    w.SdaWas = 1;
+                }
+                w.Held = line;
+                w.Pulses = pulses;
+                Set(w.Sda, line != 1);
+                Set(w.Scl, line != 2);
+                I2cEdge(w, Now());
+            }
+        }
+
         private void I2cEdge(HandI2c w, long now)
         {
-            int sda = pins[w.Sda].Out == 0 ? 0 : 1, scl = pins[w.Scl].Out == 0 ? 0 : 1, sdaWas = w.SdaWas, sclWas = w.SclWas;
+            int sda = pins[w.Sda].Out == 0 ? 0 : 1, scl = pins[w.Scl].Out == 0 || w.Held == 2 ? 0 : 1, sdaWas = w.SdaWas, sclWas = w.SclWas;
+            if(w.Held == 1)                                    // whatever the firmware says: the part only counts the clocks
+            {
+                w.SclWas = scl;
+                w.SdaWas = 0;
+                if(scl == 1 && sclWas == 0 && --w.Pulses <= 0)
+                {
+                    w.Held = 0;
+                    w.SdaWas = sda;
+                    I2cSda(w, true, now);
+                }
+                return;
+            }
             w.SdaWas = sda;
             w.SclWas = scl;
             if(scl == 1 && sclWas == 1 && sda != sdaWas)       // START, STOP
@@ -1198,7 +1232,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private class HandI2c
         {
-            public int Port, Sda, Scl, SdaWas = 1, SclWas = 1, Bits, In, Answer;
+            public int Port, Sda, Scl, SdaWas = 1, SclWas = 1, Bits, In, Answer, Held, Pulses;
             public bool Active, First, Sends, Acked;
             // Not part of a snapshot: after Load it connects again
             [Transient] private TcpClient client;

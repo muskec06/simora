@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from .faults import can_fail, can_hold, fail
+from .faults import can_fail, fail, holds
 from .stacks import narrow
 
 NUMBER = re.compile(r"[-+]?(?:0x[0-9A-Fa-f]+|\d+(?:\.\d+)?)")
@@ -273,6 +273,20 @@ class Stress:
             self.fault(part, "none")
         self.trial(f"{part} holds {bus}", go)
 
+    def stretch(self, part: str, bus: str):
+        """The part keeps SCL low for a while: an app that waits for the clock without a limit stands still for as long."""
+        def go(what):
+            self.fault(part, "stretching")
+            self.watch(self.window)   # time to notice
+            lines, answered = self.watch(self.window)
+            bad = self.judge(what, lines, answered, gone=part)
+            self.fault(part, "none")
+            if not bad:
+                self.watch(self.window)
+                after, answered = self.watch(self.window)
+                self.judge(what + ", free again", after, answered) or self.back(what + ", free again", after, answered)
+        self.trial(f"{part} stretches {bus}", go)
+
     def missing(self, part: str):
         """The part is not there at power-up and comes later. How the app waits for it is its own matter, also with restarts."""
         def go(what):
@@ -328,10 +342,12 @@ class Stress:
         return [p["name"] for p in self.run.board.get("parts", []) if can_fail(p)]
 
     def holders(self) -> list:
-        """[part, bus]: one part for each I2C bus, since they all hold the same line."""
-        if self.run.board.get("engine") != "renode":
-            return []
-        return [(part, bus) for bus, part in {p["bus"]: p["name"] for p in reversed(self.run.board.get("parts", [])) if can_hold(p)}.items()]
+        """[(part, bus, the faults of its lines)]: one part for each I2C bus, since they all hold the same line."""
+        engine, one = self.run.board.get("engine"), {}
+        for p in reversed(self.run.board.get("parts", [])):
+            if modes := holds(p, engine):
+                one[f"{p['pins']['sda']}/{p['pins']['scl']}" if p["bus"] == "i2c" else p["bus"]] = (p["name"], modes)
+        return [(part, bus, modes) for bus, (part, modes) in one.items()]
 
     def all(self) -> dict:
         self.learn()
@@ -341,8 +357,10 @@ class Stress:
             self.unplug(part)
             self.disturb(part)
             self.missing(part)
-        for part, bus in self.holders():
+        for part, bus, modes in self.holders():
             self.hold(part, bus)
+            if "stretching" in modes:
+                self.stretch(part, bus)
         for n in range(CUTS):
             self.cut(n)
         for place in ("start", "work"):

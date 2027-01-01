@@ -1,5 +1,5 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
-"""Bus parts that fail while the firmware runs: the scenario step `fault: {<part>: unplugged | noisy | stuck | none}`.
+"""Bus parts that fail while the firmware runs: the scenario step `fault: {<part>: unplugged | noisy | stuck | stretching | none}`.
 
 The fault sits between the engine's bridge and the part's model, so every engine and every I2C or SPI model has it.
 
@@ -8,12 +8,16 @@ unplugged  The cable is out: nothing acknowledges the part's I2C address, reads 
            and what a battery backs stay.
 none       Plugged in again (after "unplugged" the part starts from power-up), or the disturbance ends.
 stuck      An I2C part holds SDA low: its master was reset in the middle of a read, and it waits for the clocks of the byte it was
-           sending. Nobody gets the bus until SCL has seen nine pulses, or the power goes. Boards that Renode runs only (engines/I2cHold.cs).
+           sending. Nobody gets the bus until SCL has seen nine pulses, or the power goes. Boards that Renode runs (engines/I2cHold.cs); on a bus that the firmware
+           drives by hand those of QEMU too.
+stretching An I2C part keeps SCL low, as one does that stretches the clock, or hangs, until "none" or the power goes. Only on a bus that the
+           firmware drives by hand: whether somebody waits for SCL for ever is the firmware's own matter there.
 noisy      One bit of every I2C read and of the second byte of every SPI frame arrives inverted, the next bit each time.
 """
 from .numicro import on_i2c
 
-MODES = ("none", "unplugged", "noisy", "stuck")
+MODES = ("none", "unplugged", "noisy", "stuck", "stretching")
+HOLD = {"stuck": 1, "stretching": 2}   # the line: SDA, SCL
 
 
 def can_fail(part: dict) -> bool:
@@ -22,17 +26,28 @@ def can_fail(part: dict) -> bool:
 
 
 def can_hold(part: dict) -> bool:
-    """An I2C part; and only Renode's boards can show it (docs/limits.md)."""
-    return on_i2c(part) and part["bus"] != "i2c"
+    """An I2C part; which engine can show it: holds()."""
+    return on_i2c(part)
+
+
+def holds(part: dict, engine: str) -> tuple:
+    """The lines' faults that the engine can show on the part's bus (docs/limits.md)."""
+    by_hand = part.get("bus") == "i2c" and "pins" in part
+    return () if not can_hold(part) else ("stuck", "stretching") if by_hand and engine in ("renode", "qemu") else ("stuck",) if engine == "renode" and not by_hand else ()
 
 
 def fail(run, part: str, mode: str) -> None:
     """The fault of a part on a board that runs: its model's, and for a held bus the engine's."""
     old = getattr(run.models[part], "fault", "none")
     entry = next(p for p in run.board["parts"] if p["name"] == part)
-    if mode == "stuck" and not can_hold(entry):
+    if mode in HOLD and not can_hold(entry):
         raise ValueError(f"{part} is not on an I2C bus: only an I2C part can hold its line")
-    if "stuck" in (mode, old):   # "stuck" once more: it holds the line again, though the firmware had freed it
+    if entry.get("bus") == "i2c":
+        if mode in HOLD or old in HOLD:
+            run.engine.hold_wires(entry["pins"], HOLD.get(mode, 0))
+    elif mode == "stretching":
+        raise ValueError(f"{part}: stretching is for a bus that the firmware drives by hand (docs/limits.md)")
+    elif "stuck" in (mode, old):   # "stuck" once more: it holds the line again, though the firmware had freed it
         run.engine.hold_bus(entry["bus"], mode == "stuck")
     with run.parts[part].lock:
         set_fault(run.models[part], mode)

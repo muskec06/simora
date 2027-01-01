@@ -1121,6 +1121,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The nRF5 Arduino core numbers the nRF52840-DK's pins as the nRF52-DK's: A0 is 14, and "pin 3" is P0.14.
 - The pins of such a bus look alike from outside (two open drains, two pull-ups or two plain outputs): `hand_i2c()` in simora/pinscan.py proposes the pair, never the order.
 - `OUTPUT_OPEN_DRAIN` is no macro in the STM32 core: `#ifdef` does not see it.
+- A part that keeps SDA low also answers: every address reads as acknowledged and every byte as 00, until the clocks of that very transfer free the line. A driver that only looks at the acknowledge never notices,
+  one that waits for a free SDA without clocking stands still. Keeping SCL low loses the firmware's edges when it does not look at SCL, and every byte reads FF or 00 (41/03).
+- A key that is given everywhere can hide that it is no longer needed: the F767 and H743 had followed the firmware's clocks for ten phases before anyone left `systick_hz` out (41/01).
 
 ## Nuvoton M031 on Renode (2026-12-28, 33/01a)
 - Renode's timers cost real time at every read: `TIMER_Delay()` reads CNT and CTL in a loop and took 14 s of real time for a second with `SyncTime()` in each read. Now once per time slice, and

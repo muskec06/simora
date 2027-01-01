@@ -806,7 +806,7 @@ class EspEmu:
         return list(out)
 
     def hold_bus(self, bus: str, on: bool, pulses: int = 9):
-        raise EngineError("fault stuck: not on the ESP32 family (docs/limits.md)")
+        raise EngineError("fault stuck: not on the C5 and C6 (docs/limits.md)")
 
     def cut_power(self, path: Path) -> Path:
         """The process asked to end, which writes the flash into its image (--save-state): a new engine takes that as `kept`."""

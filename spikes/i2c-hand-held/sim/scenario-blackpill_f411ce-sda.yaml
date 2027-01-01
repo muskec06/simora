@@ -1,0 +1,16 @@
+# The part holds SDA low, as after a reset in the middle of a read; the driver goes on. Build first: pio run -e blackpill_f411ce
+board:
+  name: blackpill-f411ce-i2c-hand-held
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  parts:
+    - {name: imu, model: mpu6050, bus: i2c, pins: {sda: PB4, scl: PB5}, address: 0x68}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'who 68', within: 3s}
+  - fault: {imu: stuck}
+  - expect: {uart: 'SDA was held, free after 9 clocks', within: 200ms}
+  - expect: {uart: 'who 68', within: 200ms}
+  - expect: {uart: 'nobody|held', absent: true, within: 500ms}

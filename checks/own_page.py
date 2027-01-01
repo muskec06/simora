@@ -267,6 +267,15 @@ async def by_hand(pw, chrome: str, port: int, env: str, twin: bool) -> list:
         print(f"     {env} {what}: {read}, {re.findall('nobody|who 68', serial)}, bus {part.get('bus')}", flush=True)
         if (read == ("500", "1000") and "who 68" in serial) == twin:
             problems.append(f"{what}: {read}: {serial[-300:]!r}")
+        if not twin:   # the part keeps a line low: every read is wrong until it lets go
+            for mode, right in (("stretching", False), ("none", True)):
+                await pg.click(f'[data-part="imu"][data-fault="{mode}"]')
+                at = await pg.evaluate("S.vt")
+                await pg.wait_for_function(f"S.vt > {at + 1.5}", timeout=60000)
+                now = re.findall(r"x (-?\d+) z (-?\d+) mg", await pg.inner_text("#console"))[-1]
+                print(f"     {env} {what}: {mode}: {now}", flush=True)
+                if (now == ("500", "1000")) != right:
+                    problems.append(f"{what}: wires {mode}: {now}")
         if os.environ.get("SHOTS"):
             await pg.screenshot(path=f"{os.environ['SHOTS']}/own-{env}-{what}.png")
         await pg.reload()

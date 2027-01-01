@@ -115,10 +115,10 @@ result looks wrong; not at session start.
   data sheet (an instruction's time is not the chip's). Interrupt lines of such a part change between time slices. Not on esp-emulator (C5, C6): it hands a pin change to a part 2 to 7 us late.
 - Software I2C (`bus: i2c` with `pins: {sda, scl}`): the part changes SDA at the falling edge of SCL, without its data hold time, and never stretches the clock. The clock's rate is not
   compared with the data sheet. The fastest that was tried works: without any wait between the edges, 763 kHz on an STM32F411, 681 kHz on an F103, 1.37 MHz on the nRF52840, 93 kHz
-  on the ESP32 (Arduino's pin functions). A second master, and a part that holds the bus (`fault: stuck`) are not there. Not on esp-emulator (C5, C6), for the same reason.
+  on the ESP32 (Arduino's pin functions). A second master is not there. Not on esp-emulator (C5, C6), for the same reason.
 - SPI clock rate: compared with what the part takes on QEMU, on STM32 and nRF52840 (strict boards; the part then answers one bit late, the hint and the report's `spi_clock` say why).
-  Not on the i.MX RT1064 and not on esp-emulator. Displays (ST7789, ILI9341) have no limit: most boards run them faster than their data sheet. On an STM32 the core clock is the
-  scenario's `systick_hz`.
+  Not on the i.MX RT1064 and not on esp-emulator. Displays (ST7789, ILI9341) have no limit: most boards run them faster than their data sheet. On an STM32 the clock is the one that the
+  firmware sets.
 - STM32 STOP (Renode): a timer that the app left running goes on and its interrupt ends the sleep; on the chip its clock stops. Stop timers before vr::sleep::light.
 - ESP32-C3 (no PCNT) and i.MX RT1064: Verino counts pulses and encoders by interrupts, 4 pins and 2 encoders at most; no rate is given, none was measured on a board.
 - STM32F767 and STM32H743 (Cortex-M7): caches are not modelled. Verino keeps the data cache off; firmware that turns it on and forgets to clean a DMA buffer passes here.
@@ -127,8 +127,8 @@ result looks wrong; not at session start.
   FreeRTOS's own tick starts at 0 (Verino's times do not use it). A `vr::Every` that is made with such a clock comes due at once, or
   up to one period late just after the turn; on a board it was made weeks before. Not on the ESP32-C5 and C6 (it would take a breakpoint through esp-emulator's GDB port).
 - Faults (`fault: {part: unplugged | noisy | stuck | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
-  on the boards that Renode runs; the held clocks are always nine, the most a real part can wait for. On the nRF52840 the START waits for the bus: the
-  specification does not say what TWIM does. ESP32 family: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy
+  on the boards that Renode runs, and with the bus by hand on the ESP32, S3 and C3 too, where `stretching` (SCL held low until `none`) is there as well; the units of the chips know no stretched clock; the held clocks are always nine, the most a real part can wait for. On the nRF52840 the START waits for the bus: the
+  specification does not say what TWIM does. The ESP32 family's own units: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy
   (`s_i2c_master_clear_bus` in i2c_master.c, read, not run). Not covered: shorts, a part whose supply sags, a
   refused data byte (only the address phase is refused), parts on plain pins (use `drive` and `analog`). An unplugged part's outputs go to their level after power-up.
 - Power cut (`power: cycle`): the supply drops and returns at once, between two flash operations of the chip (a program or erase that has begun is
