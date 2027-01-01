@@ -61,8 +61,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [43/01-power-warning](steps/phase-43/01-power-warning.md) | done | verino af6e028 |
 | [43/02-m031-comparators](steps/phase-43/02-m031-comparators.md) | done | dea0600 |
 | [43/03a-held-in-a-transfer](steps/phase-43/03a-held-in-a-transfer.md) | done | e17ae8f |
-| [43/03b-held-sda-and-esp32](steps/phase-43/03b-held-sda-and-esp32.md) | done | HASH |
-| [43/04-example](steps/phase-43/04-example.md) | pending | |
+| [43/03b-held-sda-and-esp32](steps/phase-43/03b-held-sda-and-esp32.md) | done | 07de04a |
+| [43/04-example](steps/phase-43/04-example.md) | done | HASH |
 | [43/05-gate](steps/phase-43/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -102,7 +102,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-43/03b — done (HASH)
+### phase-43/04 — done (HASH)
+- What exists: example `keeps_count` on 21 boards (simora/appexamples.py; its twin in checks/example_try.py), the tool `supply` (simora/bench.py, agent.py), the check `{supply: 2.3, then: s}` in simora/evals.py, task pulse-meter with its broken app.
+- Run: `python3 checks/example_try.py --examples keeps_count --boards esp32c3`; `python3 -m simora eval --selftest --tasks pulse-meter`
+- No model was asked pulse-meter yet.
+
+### phase-43/03b — done (07de04a)
 - What exists: QEMU patch 0042 (`Z <unit> <line> <pulses> [<addr> <bytes> <ns>]`), `holds()` with both modes for every I2C unit but the C5's and C6's; spikes/faults `-stuck` and `-halted` on the ESP32 and C3.
 - Verino's I2C on the ESP32 family waits 13 or 25 ms for a stretched clock (verino fcb5d57); ESP-IDF's 2 ms ended such reads.
 - Run: `python3 -m simora run spikes/faults/sim/scenario-esp32c3-halted.yaml`
@@ -112,7 +117,3 @@ States: pending · partial · done · skipped · deferred
 - What exists: `fault: {rh: {mode: stretching, after_bytes: n, for: 3ms}}`, `Within`/`Room` in I2cHold.cs, `mode_of()` and `text()` in simora/faults.py, `hold_bus(..., within)`; `-halted` pairs on seven boards.
 - Run: `python3 -m simora run spikes/faults/sim/scenario-blackpill-halted.yaml`
 - Open: stretching with the DMA of an STM32.
-
-### phase-43/02 — done (dea0600)
-- What exists: `SimoraNumicroAcmp` in simora/engines/Numicro.cs (both comparators, wake, window, latch, timer capture), spikes/nuvoton acmp-* and tm-acmp.
-- Run: `python3 -m simora run spikes/nuvoton/sim/scenario-acmp-wake.yaml`

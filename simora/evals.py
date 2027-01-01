@@ -285,6 +285,11 @@ class Check:
             self.sess.power()
             await self.wait(c.get("then", 3.0))
             return True, "power off and on"
+        if "supply" in c:   # {supply: 2.3, then: s}: the supply voltage from now on
+            self.mark = len(self.sess.run.uart)
+            self.sess.supply(float(c["supply"]))
+            await self.wait(c.get("then", 1.0))
+            return True, f"the supply at {c['supply']} V"
         if "flash" in c:   # {flash: mark}, later {flash: {max_bytes: n}}: erased flash used up in between (QEMU boards)
             read = getattr(self.sess.run.engine, "flash_read", None)
             if not read:

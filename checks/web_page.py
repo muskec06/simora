@@ -385,6 +385,8 @@ async def hints(pw, chrome, port, name, case) -> list:
     jobs += [(e["boards"][0], e["id"]) for e in EXAMPLE_LIST]
     words = os.environ.get("HINTS", "").split()
     jobs = [j for j in jobs if not words or any(w in f"{j[0]} {j[1] or 'starter'}" for w in words)]
+    if not jobs:
+        return [f"no project has one of the words {words} in its name"]
     problems, gate = [], asyncio.Semaphore(3)   # under the server's 4 sessions: one may still be closing
     br = await pw.chromium.launch(executable_path=chrome, args=ALONE)
 

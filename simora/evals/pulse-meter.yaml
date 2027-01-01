@@ -1,0 +1,115 @@
+title: A meter that loses no pulse
+board: esp32c3
+level: hard
+prompt: |
+  A water meter closes a contact to GND for each litre (model it as a button named pulse); a relay named valve is closed (on) in normal
+  work. Count the litres and print "LITRES <n>" at every start and after every pulse. The device has no battery: the mains can go at any
+  moment, and its 3.3 V supply then falls slowly enough to write a few values to the flash once it is below 2.4 V. No litre may be lost in
+  a power cut. The flash must last for 15 years at a litre every few seconds, so nothing is written as long as the supply is good. Switch
+  the valve off as soon as the supply falls, to gain time. When the supply only dipped and is good again, go on: valve on, and the next
+  fall saves again. Use the ESP32's own flash, no extra memory chip.
+timeout_s: 1200
+checks:
+  - has: {type: button}
+  - has: {type: relay}
+  - serial: 'LITRES 0\b'
+    anywhere: true
+  - is_on: {type: relay}
+  - flash: mark
+  - press: {type: button}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button}
+    hold: 0.1
+    then: 0.2
+  - press: {type: button}
+    hold: 0.1
+    then: 0.2
+  - serial: 'LITRES 3\b'
+  - wait: 15
+  - flash: {max_bytes: 0}      # the supply is good: nothing is written
+  - supply: 2.3
+    then: 1
+  - is_off: {type: relay}
+  - supply: 3.3                # only a dip
+    then: 4
+  - is_on: {type: relay}
+  - press: {type: button}
+    hold: 0.1
+    then: 0.3
+  - serial: 'LITRES 4\b'
+  - supply: 2.3
+    then: 0.3
+  - supply: 3.3
+    then: 0.01
+  - power: cycle
+    then: 4
+  - serial: 'LITRES 4\b'
+  - press: {type: button}
+    hold: 0.1
+    then: 0.3
+  - serial: 'LITRES 5\b'
+reference:
+  parts: [{name: pulse, type: button}, {name: valve, type: relay}]
+  app: |
+    #include <verino.h>
+    #include <verino_power.h>
+    #include <verino_settings.h>
+    #include "pins.h"
+    namespace {
+    vr::Settings cfg{"meter"};
+    vr::Pin pulse{pins::PULSE, vr::InputPullup};
+    vr::Pin valve{pins::VALVE, vr::Output};
+    }  // namespace
+    VR_APP() {
+      uint32_t n = cfg.get<uint32_t>("n").value_or(0);
+      if (vr::power::warn(2400, [] { valve.low(); }) != vr::Err::Ok) vr::log::error("no warning on this chip");
+      vr::log::info("LITRES %u", unsigned(n));
+      valve.high();
+      bool was = false, closed = false, was_low = false;
+      uint32_t since = 0;
+      for (;;) {
+        const bool low = !pulse.read();
+        if (low != was) was = low, since = vr::millis();
+        if (low != closed && vr::millis() - since >= 20) {
+          closed = low;
+          if (closed) vr::log::info("LITRES %u", unsigned(++n));
+        }
+        if (vr::power::fell()) cfg.set("n", n);
+        if (was_low && !vr::power::low()) valve.high();
+        was_low = vr::power::low();
+        vr::delay_ms(1);
+      }
+    }
+# Broken: writes every 10 s what is new, and loses what came since.
+broken: |
+  #include <verino.h>
+  #include <verino_power.h>
+  #include <verino_settings.h>
+  #include "pins.h"
+  namespace {
+  vr::Settings cfg{"meter"};
+  vr::Pin pulse{pins::PULSE, vr::InputPullup};
+  vr::Pin valve{pins::VALVE, vr::Output};
+  }  // namespace
+  VR_APP() {
+    uint32_t n = cfg.get<uint32_t>("n").value_or(0);
+    if (vr::power::warn(2400, [] { valve.low(); }) != vr::Err::Ok) vr::log::error("no warning on this chip");
+    vr::log::info("LITRES %u", unsigned(n));
+    valve.high();
+    uint32_t kept = n, at = vr::millis();
+    bool was = false, closed = false, was_low = false;
+    uint32_t since = 0;
+    for (;;) {
+      const bool low = !pulse.read();
+      if (low != was) was = low, since = vr::millis();
+      if (low != closed && vr::millis() - since >= 20) {
+        closed = low;
+        if (closed) vr::log::info("LITRES %u", unsigned(++n));
+      }
+      if (n != kept && vr::millis() - at > 10000) cfg.set("n", n), kept = n, at = vr::millis();
+      if (was_low && !vr::power::low()) valve.high();
+      was_low = vr::power::low();
+      vr::delay_ms(1);
+    }
+  }

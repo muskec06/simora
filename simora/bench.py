@@ -377,6 +377,16 @@ class Bench:
         self.sess.power()
         return {"serial_next_3s": await self.wait_vt(3.0)}
 
+    async def tool_supply(self, volts: float):
+        """The supply voltage from now on; the session refuses what the board's model does not cover."""
+        if not self.sess:
+            return "error: no session running"
+        try:
+            self.sess.supply(float(volts))
+        except ValueError as e:
+            return f"error: {e}"
+        return {"serial_next_3s": await self.wait_vt(3.0)}
+
     async def tool_offer_update(self, app_cpp: str, path: str = "/fw.bin", interrupt: str = "none", wait_s: float = 40.0):
         """The update to app_cpp, and what became of it: until the new version is kept or the old one is back, at most wait_s."""
         if not self.sess:
