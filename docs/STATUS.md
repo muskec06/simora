@@ -64,8 +64,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [45/02-usb-cable-on-the-page](steps/phase-45/02-usb-cable-on-the-page.md) | done | 59b8316 |
 | [45/03-objects-made-late](steps/phase-45/03-objects-made-late.md) | done | 66eab9b |
 | [45/04-usb-console-of-the-stm32](steps/phase-45/04-usb-console-of-the-stm32.md) | done | 66eab9b |
-| [45/05-usb-with-a-packet-memory](steps/phase-45/05-usb-with-a-packet-memory.md) | done | HASH |
-| [45/06-a-second-usb-driver](steps/phase-45/06-a-second-usb-driver.md) | done | HASH |
+| [45/05-usb-with-a-packet-memory](steps/phase-45/05-usb-with-a-packet-memory.md) | done | ee8207f |
+| [45/06-a-second-usb-driver](steps/phase-45/06-a-second-usb-driver.md) | done | ee8207f |
 
 ## Phase 5 — Hardware parity
 
@@ -104,7 +104,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-45/04 to 06 — done (66eab9b, HASH)
+### phase-45/04 to 06 — done (66eab9b, ee8207f)
 - What exists: simora/engines/UsbComputer.cs (the computer on the cable), Stm32Otg.cs (F4, L476), Stm32UsbFs.cs (F1, L432, G4, G0B1, C071), `usb_unit()` in simora/stm32gen.py, `SimoraClockTree.Usb`; spikes/usb-console-stm32, usb-tinyusb.
 - Next step will use: `uart: usb` and the step `usb` on these chips; `simora init` finds the console itself.
 - Run: `python3 -m simora run spikes/usb-console-stm32/sim/scenario-bluepill.yaml`; `python3 checks/own_page.py usb_blackpill`
