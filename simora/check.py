@@ -229,10 +229,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             elif not can_fail(p):
                 problems.append(f"{where}.fault.{part}: only parts on an I2C or SPI bus can fail; use drive or analog for a pin")
             elif mode in HOLD and mode not in holds(p, board.get("engine")):
-                problems.append(f"{where}.fault.{part}: " + ("stuck is for I2C parts, on boards that Renode runs (on the ESP32 family only with the bus by hand: docs/limits.md)" if mode == "stuck" else
-                                                             "stretching is for I2C parts, not on the C5 and C6"))
-            elif isinstance(fault, dict) and (board.get("engine") != "renode" or "pins" in p):
-                problems.append(f"{where}.fault.{part}: after_bytes is for parts on an I2C unit of a board that Renode runs (docs/limits.md)")
+                problems.append(f"{where}.fault.{part}: {mode} is for I2C parts, not on the C5 and C6")
+            elif isinstance(fault, dict) and "pins" in p:
+                problems.append(f"{where}.fault.{part}: after_bytes is for parts on an I2C unit of the chip (docs/limits.md)")
         e = st.get("expect", {})
         if "uart" in e:
             try:

@@ -941,7 +941,7 @@
               }
             ]
           },
-          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; on the ESP32 family only with the bus by hand), stretching (an I2C part holds SCL low until none; not on the C5 and C6), {mode: stretching, after_bytes: n, for: 3ms} (the same inside a transfer, after n bytes; boards that Renode runs), none (plugged in again, quiet again)"
+          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; not on the C5 and C6), stretching (an I2C part holds SCL low until none; not on the C5 and C6), {mode: stretching, after_bytes: n, for: 3ms} (the same inside a transfer on the chip's own unit, after n bytes), none (plugged in again, quiet again)"
         },
         "link": {
           "enum": [

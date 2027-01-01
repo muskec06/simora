@@ -102,7 +102,7 @@ def test_each_kind_of_app(app, result, kind):
     assert text(res).splitlines()[-1].startswith(result)
 
 
-@pytest.mark.parametrize("engine, frees, result", [("renode", True, "ok"), ("renode", False, "lost"), ("qemu", False, None)])
+@pytest.mark.parametrize("engine, frees, result", [("renode", True, "ok"), ("renode", False, "lost"), ("qemu", False, "lost"), ("esp-emu", False, None)])
 def test_a_held_bus_must_be_freed_by_the_app(engine, frees, result):
     """One trial for each I2C bus; the part never lets go by itself, so an app that only waits has lost it."""
     def app(r, n):

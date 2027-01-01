@@ -652,16 +652,15 @@ class Qemu:
         text = self._monitor(f"xp /{words}wx {at:#x}").decode(errors="replace")
         return [int(v, 16) for v in re.findall(r"0x([0-9a-f]{8})\b", text)[-words:]]   # the command is echoed first
 
-    def hold_bus(self, bus: str, line: int, pulses: int = 9):
-        """A part keeps SCL of an I2C unit low (2) or lets go (0); esp32_i2c.c, esp32_i2c_hold (patch 0041). SDA (1) only on a bus by hand."""
-        if line == 1:
-            raise EngineError("fault stuck: on the ESP32 family only on a bus that the firmware drives by hand (docs/limits.md)")
+    def hold_bus(self, bus: str, line: int, pulses: int = 9, within: tuple = ()):
+        """A part keeps SDA (1, for `pulses` clocks) or SCL (2) of an I2C unit low, or lets go (0); esp32_i2c.c, esp32_i2c_hold (patches 0041, 0042).
+        within: (address, bytes, us): it holds SCL only after so many bytes of a transfer, for so long (0: until it lets go)."""
         if not self.gsock:
             raise EngineError("no GPIO channel: the runner opens it when a scenario uses pins")
         self._ack.clear()
-        self.gsock.sendall(f"Z {bus[-1]} {int(line == 2)}\n".encode())
+        self.gsock.sendall(f"Z {bus[-1]} {line} {pulses}{' %d %d %d' % (*within[:2], within[2] * 1000) if within else ''}\n".encode())
         if not self._ack.wait(10) or self._refused:
-            raise EngineError(f"fault stretching: no pin is set up as SCL of {bus} yet")
+            raise EngineError(f"fault: no pins are set up as SDA and SCL of {bus} yet (or QEMU without the Simora patch 0042)")
 
     def hold_wires(self, pins: dict, line: int, pulses: int = 9):
         """A part on an I2C bus by hand keeps SDA (1, until SCL was clocked `pulses` times) or SCL (2) low, or lets go (0); esp32_gpio.c, i2cw_hold (patch 0039)."""

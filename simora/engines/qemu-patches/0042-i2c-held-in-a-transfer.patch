@@ -1,0 +1,297 @@
+Simora: a part that stops an I2C unit's transfer, and one that keeps SDA low (GPL-2.0-or-later).
+
+"Z <unit> <1: SDA, 2: SCL, 0: lets go> <clocks> <address> <bytes> <ns>" on the GPIO channel. SDA low: the bus reads busy, a START loses the arbitration, and
+the clocks that the unit (SCL_RST_SLV of the S3 and C3) or the program (ESP32) sends free it. With an address and a number of bytes the part holds SCL
+within its next transfer; the transaction waits there and goes on, or ends with the unit's time-out.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -1090,6 +1090,9 @@
+             }
+         }
+     }
++    for (uint64_t rose = s->out & ~old_out & s->enable; rose; rose &= rose - 1) {
++        esp32_i2c_edge(ctz64(rose));                       /* the clocks that free a held SDA, made by the program */
++    }
+     if (out != old_out) {
+         tm_ack(s);
+         sr165(s, false);
+@@ -1384,23 +1387,12 @@
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
+             continue;
+         }
+-        /* "Z <unit> <1: low, 0: lets go>": a part keeps SCL of an I2C unit low; the pin that the unit has then stays low for the firmware as well. */
++        /* "Z <unit> <1: SDA, 2: SCL, 0: lets go> <clocks> <address> <bytes> <ns>": a part keeps a line of an I2C unit low, see esp32_i2c_hold */
+         if (s->line[0] == 'Z') {
+-            static int held[2] = {-1, -1};
+-            int unit = -1, on = 0;
+-            bool zok = sscanf(s->line, "Z %d %d", &unit, &on) == 2 && unit >= 0 && unit < 2;
+-            int was = zok ? held[unit] : -1;
+-            if (zok && on) {
+-                held[unit] = was >= 0 ? was : esp32_i2c_hold(unit, true);
+-                zok = held[unit] >= 0;
+-                if (zok) {
+-                    set_state(s, s->out, s->enable, s->ext & ~(1ULL << held[unit]));
+-                }
+-            } else if (zok && was >= 0) {
+-                set_state(s, s->out, s->enable, s->ext | 1ULL << was);
+-                held[unit] = -1;
+-                esp32_i2c_hold(unit, false);
+-            }
++            int unit = -1, line = 0, pulses = 9, part = -1, after = -1;
++            long long ns = 0;
++            bool zok = sscanf(s->line, "Z %d %d %d %d %d %lld", &unit, &line, &pulses, &part, &after, &ns) >= 2
++                       && esp32_i2c_hold(unit, line, pulses, part, after, ns);
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(zok ? "A\n" : "E\n"), 2);
+             continue;
+         }
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -69,6 +69,7 @@
+     fifo8_reset(&s->rx_fifo);
+     fifo8_reset(&s->tx_fifo);
+     s->trans_ongoing = false;
++    s->cmd_at = s->byte_at = 0;
+     s->waiting = false;                             /* held stays: it is the part that holds the line */
+     timer_del(s->timeout);
+     s->sp_conf = 0;
+@@ -93,7 +94,7 @@
+ static uint32_t esp32_i2c_get_status_reg(Esp32I2CState* s)
+ {
+     uint32_t res = 0;
+-    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, (s->trans_ongoing && !s->at_end) || s->waiting);
++    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, (s->trans_ongoing && !s->at_end) || s->waiting || s->held == 1);
+     res = FIELD_DP32(res, I2C_STATUS, RXFIFO_CNT, fifo8_num_used(&s->rx_fifo));
+     res = FIELD_DP32(res, I2C_STATUS, TXFIFO_CNT, fifo8_num_used(&s->tx_fifo));
+     return res;
+@@ -122,33 +123,94 @@
+     Esp32I2CState *s = opaque;
+     if (s->waiting) {
+         s->waiting = s->trans_ongoing = false;
++        s->cmd_at = s->byte_at = 0;
+         s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TIME_OUT, 1);
+         esp32_i2c_update_irq(s);
+     }
+ }
+ 
+ static Esp32I2CState *tz_units[2];
+-static const int tz_scl[3][2] = {{29, 95}, {89, 91}, {53, 53}};      /* the matrix signals of SCL: ESP32, S3, C3 */
++static const int tz_scl[3][2] = {{29, 95}, {89, 91}, {53, 53}};      /* the matrix signals of SCL: ESP32, S3, C3; SDA is the next one */
+ 
+ static int tz_chip(Esp32I2CState *s)
+ {
+     return !s->s3 ? 0 : object_dynamic_cast(qdev_get_machine(), "esp32c3-machine") ? 2 : 1;
+ }
+ 
+-int esp32_i2c_hold(int unit, bool on)
++static void tz_line(Esp32I2CState *s, int held)     /* the line as the pins read it; what waited for SCL goes on */
+ {
+-    Esp32I2CState *s = unit >= 0 && unit < 2 ? tz_units[unit] : NULL;
+-    int pin = -1;
+-    if (!s || (on && esp32_gpio_pins_of_signal(tz_scl[tz_chip(s)][unit], &pin, 1) < 1)) {
+-        return -1;
+-    }
+-    s->held = on;
+-    if (!on && s->waiting) {
++    char level[24];
++    if (s->held) {
++        snprintf(level, sizeof(level), "%d 1", s->held == 1 ? s->sda : s->scl);
++        esp32_gpio_apply_lines(level);
++    }
++    s->held = held;
++    if (held) {
++        snprintf(level, sizeof(level), "%d 0", held == 1 ? s->sda : s->scl);
++        esp32_gpio_apply_lines(level);
++    } else if (s->waiting) {
+         s->waiting = false;
+         timer_del(s->timeout);
+         esp32_i2c_do_transaction(s);
+     }
+-    return pin;
++}
++
++static void tz_release(void *opaque)
++{
++    tz_line(opaque, 0);
++}
++
++bool esp32_i2c_hold(int unit, int line, int pulses, int part, int after, int64_t ns)
++{
++    Esp32I2CState *s = unit >= 0 && unit < 2 ? tz_units[unit] : NULL;
++    int signal = s ? tz_scl[tz_chip(s)][unit] : 0;
++    if (!s || line < 0 || line > 2
++        || (line && !s->held && (esp32_gpio_pins_of_signal(signal, &s->scl, 1) < 1 || esp32_gpio_pins_of_signal(signal + 1, &s->sda, 1) < 1))) {
++        return false;
++    }
++    timer_del(s->release);
++    s->armed = line == 2 && after >= 0;
++    s->served = false;
++    s->part = part;
++    s->after = after;
++    s->ns = ns;
++    s->pulses = pulses;
++    tz_line(s, s->armed ? 0 : line);
++    return true;
++}
++
++static void tz_clocked(Esp32I2CState *s, int clocks)
++{
++    if (s->held == 1 && (s->pulses -= clocks) <= 0) {
++        tz_line(s, 0);
++    }
++}
++
++void esp32_i2c_edge(int pin)
++{
++    for (int i = 0; i < 2; i++) {
++        if (tz_units[i] && tz_units[i]->held == 1 && tz_units[i]->scl == pin) {
++            tz_clocked(tz_units[i], 1);
++        }
++    }
++}
++
++/* Before a byte and before a STOP: whether the part holds SCL now. The transaction then waits, and goes on here. */
++static bool tz_halts(Esp32I2CState *s, int cmd, size_t byte)
++{
++    if (!s->armed || s->served || s->address != s->part || s->moved < s->after) {
++        return false;
++    }
++    s->served = true;
++    s->armed = s->ns > 0;
++    s->cmd_at = cmd;
++    s->byte_at = byte;
++    tz_line(s, 2);
++    tz_wait(s);
++    if (s->ns > 0) {
++        timer_mod(s->release, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + s->ns);
++    }
++    return true;
+ }
+ 
+ static uint64_t esp32_i2c_read(void * opaque, hwaddr addr, unsigned int size)
+@@ -198,7 +260,7 @@
+     case 0x54:   /* CLK_CONF of the S3 and C3 */
+         return s->s3 ? tz_clk_conf[tz_unit(s)] : 0;
+     case 0x80:   /* SCL_SP_CONF: SCL_RST_SLV_EN falls once the clocks are out, which a held SCL never lets them */
+-        return s->s3 ? s->sp_conf & ~(s->held ? 0 : 1u) : 0;
++        return s->s3 ? s->sp_conf & ~(s->held == 2 ? 0 : 1u) : 0;
+     default:
+         return 0;
+     }
+@@ -222,7 +284,12 @@
+             timer_del(s->timeout);
+         }
+         if (FIELD_EX32(value, I2C_CTR, TRANS_START)) {
+-            if (s->held) {
++            s->cmd_at = s->byte_at = 0;
++            if (s->held == 1) {                    /* SDA does not rise: the START loses the arbitration */
++                s->trans_ongoing = false;
++                s->int_raw_reg |= 1u << 5;
++                esp32_i2c_update_irq(s);
++            } else if (s->held) {
+                 tz_wait(s);
+             } else {
+                 esp32_i2c_do_transaction(s);
+@@ -289,6 +356,9 @@
+         break;
+     case 0x80:
+         s->sp_conf = value;
++        if (value & 1) {                       /* SCL_RST_SLV_EN, SCL_RST_SLV_NUM */
++            tz_clocked(s, value >> 1 & 0x1f);
++        }
+         break;
+     default:
+         break;
+@@ -335,7 +405,10 @@
+ {
+     s->at_end = false;
+     bool stop_or_end = false;
+-    for (int i_cmd = 0; i_cmd < esp32_i2c_cmd_count(s) && !stop_or_end; ++i_cmd) {
++    size_t from = s->byte_at;                      /* of the command in which the part held SCL */
++    int first = s->cmd_at;
++    s->cmd_at = s->byte_at = 0;
++    for (int i_cmd = first; i_cmd < esp32_i2c_cmd_count(s) && !stop_or_end; ++i_cmd, from = 0) {
+         uint32_t cmd = s->cmd_reg[i_cmd];
+         int opcode = esp32_i2c_opcode(s, cmd);
+         switch (opcode) {
+@@ -366,9 +439,16 @@
+                         break;
+                     }
+                     s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, ACK_ERR, 0);
+-                    length -= 1;
++                    s->address = addr;
++                    s->moved = 0;
++                    s->served = false;
++                    from = 1;
+                 }
+-                for (size_t nbytes = 0; nbytes < length; ++nbytes) {
++                for (size_t nbytes = from; nbytes < length; ++nbytes) {
++                    if (tz_halts(s, i_cmd, nbytes)) {
++                        return;
++                    }
++                    s->moved++;
+                     uint8_t data = fifo8_pop(&s->tx_fifo);
+                     i2c_send(s->bus, data);
+                 }
+@@ -376,7 +456,11 @@
+             }
+             case I2C_OPCODE_READ: {
+                 size_t length = FIELD_EX32(cmd, I2C_CMD, BYTE_NUM);
+-                for (size_t nbytes = 0; nbytes < length; ++nbytes) {
++                for (size_t nbytes = from; nbytes < length; ++nbytes) {
++                    if (tz_halts(s, i_cmd, nbytes)) {
++                        return;
++                    }
++                    s->moved++;
+                     if (fifo8_num_free(&s->rx_fifo) == 0) {
+                         error_report("esp32_i2c: RX FIFO overflow");
+                     } else {
+@@ -387,6 +471,9 @@
+                 break;
+             }
+             case I2C_OPCODE_STOP:
++                if (s->trans_ongoing && tz_halts(s, i_cmd, 0)) {
++                    return;
++                }
+                 i2c_end_transfer(s->bus);
+                 s->trans_ongoing = false;
+                 s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TRANS_COMPLETE, 1);
+@@ -424,6 +511,7 @@
+     s->bus = i2c_init_bus(DEVICE(s), "i2c");
+ 
+     s->timeout = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_timeout, s);
++    s->release = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_release, s);
+ 
+     fifo8_create(&s->tx_fifo, ESP32_I2C_FIFO_LENGTH);
+     fifo8_create(&s->rx_fifo, ESP32_I2C_FIFO_LENGTH);
+--- a/include/hw/i2c/esp32_i2c.h
++++ b/include/hw/i2c/esp32_i2c.h
+@@ -39,7 +39,15 @@
+     uint32_t stop_hold_reg;
+     uint32_t stop_setup_reg;
+     uint32_t cmd_reg[ESP32_I2C_CMD_COUNT];
+-    bool held, waiting;                             /* Simora: a part keeps SCL low; a transaction waits for it */
++    int held;                                       /* Simora: a part keeps SDA (1) or SCL (2) low */
++    bool waiting;                                   /* a transaction waits for SCL: from this command and byte on */
++    int cmd_at;
++    size_t byte_at;
++    int sda, scl, pulses;                           /* the pins, and the clocks that the part waits for before it lets SDA go */
++    bool armed, served;                             /* the part `part` holds SCL after `after` bytes of a transfer, for `ns` or without an end */
++    int part, after, address, moved;
++    int64_t ns;
++    QEMUTimer *release;
+     uint32_t sp_conf;                               /* SCL_SP_CONF of the S3 and C3: the clocks that free a bus */
+     QEMUTimer *timeout;
+     bool s3;   /* Simora: ESP32-S3 layout (8 command registers, other opcode values); set before realize */
+@@ -112,7 +120,9 @@
+     I2C_OPCODE_END    = 4,
+ } i2c_opcode_t;
+ 
+-/* Simora: a part keeps SCL of a unit low, or lets go; the pin that is its SCL, -1 when there is none */
+-int esp32_i2c_hold(int unit, bool on);
++/* Simora: a part keeps SDA (1) or SCL (2) of a unit low, or lets go (0); with after >= 0 it holds SCL only after so many bytes of its transfers, for ns
++ * (0: without an end). False: the unit has no pins. */
++bool esp32_i2c_hold(int unit, int line, int pulses, int part, int after, int64_t ns);
++void esp32_i2c_edge(int pin);                       /* a pin rose: the clocks that free SDA */
+ 
+ #endif /* ESP32_I2C_H */

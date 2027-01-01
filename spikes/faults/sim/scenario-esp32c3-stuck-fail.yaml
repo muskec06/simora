@@ -1,0 +1,17 @@
+# Must FAIL: the sensor is out, and no clock brings it back.
+board:
+  name: esp32c3-stuck
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: rh, model: sht4x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'RH 23\.5', within: 3s}
+  - fault: {rh: unplugged}
+  - expect: {uart: 'RH 23\.5', within: 2s}
+  - expect: {uart: 'RH 23\.5', within: 1500ms}
+  - fault: {rh: none}
+  - fault: {rh: stuck}                       # and once more
+  - expect: {uart: 'RH 23\.5', within: 2s}

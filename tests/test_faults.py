@@ -152,8 +152,8 @@ def test_a_part_that_stops_inside_a_transfer(tmp_path):
     fail(b, "rh", {"mode": "stretching", "after_bytes": 2, "for": "3ms"})
     fail(b, "rh", "none")
     assert b.held == [("i2c1", 2, (0x44, 2, 3000)), ("i2c1", 0, ())]
-    for board, ok in (({"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1"}, True), ({"engine": "qemu", "machine": "esp32c3"}, False)):
-        sc = {"board": {"name": "x", **board, "parts": [{"name": "rh", "model": "sht4x", "bus": "i2c0" if "machine" in board else "i2c1", "address": 0x44}]},
+    for wires, ok in (({"bus": "i2c0"}, True), ({"bus": "i2c", "pins": {"sda": "GPIO6", "scl": "GPIO7"}}, False)):
+        sc = {"board": {"name": "x", "engine": "qemu", "machine": "esp32c3", "parts": [{"name": "rh", "model": "sht4x", **wires, "address": 0x44}]},
               "firmware": "x.elf", "steps": [{"fault": {"rh": {"mode": "stretching", "after_bytes": 2}}}]}
         (tmp_path / "s.yaml").write_text(yaml.safe_dump(sc))
         assert ("after_bytes is for" not in "\n".join(map(str, check(tmp_path / "s.yaml")[2]))) == ok
@@ -168,11 +168,11 @@ def test_a_part_on_a_bus_by_hand_holds_either_line():
         fail(b, "rh", mode)
     assert b.held == [("GPIO6", n) for n in (1, 2, 0, 2, 0)]
     assert holds(entry, "renode") == holds(entry, "qemu") == ("stuck", "stretching") and holds(entry, "esp-emu") == ()
-    assert holds({"bus": "i2c1"}, "renode") == ("stuck", "stretching") and holds({"bus": "i2c1"}, "qemu") == ("stretching",) and holds({"bus": "spi1"}, "renode") == holds({"bus": "i2c0"}, "esp-emu") == ()
+    assert holds({"bus": "i2c1"}, "renode") == holds({"bus": "i2c1"}, "qemu") == ("stuck", "stretching") and holds({"bus": "spi1"}, "renode") == holds({"bus": "i2c0"}, "esp-emu") == ()
 
 
 @pytest.mark.parametrize("board, known", [({"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1"}, True), ({"engine": "renode", "platform": "simora:stm32h743.repl", "uart": "usart3"}, True),
-                                          ({"engine": "renode", "platform": "platforms/cpus/nrf52840.repl", "uart": "uart0"}, True), ({"engine": "qemu", "machine": "esp32c3"}, False)])
+                                          ({"engine": "renode", "platform": "platforms/cpus/nrf52840.repl", "uart": "uart0"}, True), ({"engine": "qemu", "machine": "esp32c3"}, True), ({"engine": "esp-emu", "machine": "esp32c6"}, False)])
 def test_the_checker_knows_where_a_part_can_hold_the_bus(tmp_path, board, known):
     sc = {"board": {"name": "x", **board, "parts": [{"name": "rh", "model": "sht4x", "bus": "i2c1", "address": 0x44},
                                                     {"name": "tc", "model": "max31855", "bus": "spi1", "cs": "PA4"}]},
@@ -183,7 +183,7 @@ def test_the_checker_knows_where_a_part_can_hold_the_bus(tmp_path, board, known)
     sc["steps"] = [{"fault": {"rh": "stretching"}}]
     for by_hand in (False, True):
         if by_hand:
-            a, b = {"renode": ("PB4", "PB5"), "qemu": ("GPIO6", "GPIO7")}[board["engine"]] if "nrf" not in board.get("platform", "") else ("P0.03", "P0.04")
+            a, b = {"renode": ("PB4", "PB5"), "qemu": ("GPIO6", "GPIO7"), "esp-emu": ("GPIO6", "GPIO7")}[board["engine"]] if "nrf" not in board.get("platform", "") else ("P0.03", "P0.04")
             sc["board"]["parts"][0].update(bus="i2c", pins={"sda": a, "scl": b})
         (tmp_path / "s.yaml").write_text(yaml.safe_dump(sc))
-        assert ("fault.rh: stretching is for" not in "\n".join(map(str, check(tmp_path / "s.yaml")[2])))
+        assert ("fault.rh: stretching is for" not in "\n".join(map(str, check(tmp_path / "s.yaml")[2]))) == known

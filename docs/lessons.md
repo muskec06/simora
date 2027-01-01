@@ -1271,3 +1271,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - SCL low is no busy bus on the STM32's second I2C: BUSY needs SDA to fall while SCL is high, so HAL starts and runs into its time-out. The first I2C (F1, F4) sets BUSY for either line.
 - ESP-IDF's driver ends a held clock by the unit's own limit (ESP_ERR_TIMEOUT after `scl_wait_us`, 13 ms at most on the ESP32), not by the limit of the call; a unit without it would hide that path.
 - A fault of an I2C unit in QEMU goes over the GPIO channel, which opens only when a scenario, a page or `simora stress` needs it (`uses_pins`).
+
+## A line held inside a transfer, and SDA held on the ESP32 family (2027-01-01, phase 43/03)
+
+- ESP-IDF's I2C master gives the clock 2 ms (`scl_wait_us` 0) before a transfer ends with an error. Firmware that reads a part which stretches longer must set it; the ESP32's unit counts
+  13.1 ms at most (20 bits of 80 MHz), the S3 and C3 far more. Verino sets 13 and 25 ms since.
+- With SDA low these units see a busy bus and lose the arbitration of their START. ESP-IDF then clears the bus by itself: nine clocks by `SCL_RST_SLV_EN` on the S3 and C3, by hand on the ESP32.
+  So an app on them never sees a part that hangs for nine clocks, and prints nothing of it; on an STM32 the app has to free the bus.
+- A hold inside a transfer must end a little later than the time asked for when the engine only looks at byte borders: a byte that is on its way is finished first.

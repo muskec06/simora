@@ -207,7 +207,7 @@ async def wires(pw, chrome, port, name, case) -> list:
         pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(f"http://127.0.0.1:{port}/")
         await pg.wait_for_function("bench.catalog !== null", timeout=30000)
-        for board, buttons in (("esp32", 0), ("blackpill", 2)):
+        for board, buttons in (("esp32", 2), ("blackpill", 2)):
             await pg.evaluate(f"selectBoard({json.dumps(board)}, true)")
             await pg.click("#buildRun")
             await pg.wait_for_function(f"S.hello?.board === 'workbench-{board}' && S.uart.length > 3", timeout=900000)
@@ -218,7 +218,8 @@ async def wires(pw, chrome, port, name, case) -> list:
                 at = await pg.evaluate("S.uart.length")
                 await held.first.click()
                 try:
-                    await pg.wait_for_function(f"S.uart.slice({at}).some(u => /the bus was stuck, freed/.test(u.line))", timeout=60000)
+                    freed = "S.uart.length > {at} + 6" if board == "esp32" else "S.uart.slice({at}).some(u => /the bus was stuck, freed/.test(u.line))"   # ESP-IDF says nothing of it
+                    await pg.wait_for_function(freed.replace("{at}", str(at)), timeout=60000)
                 except Exception:
                     problems.append(f"{board}: the held bus shows nothing: {await pg.evaluate('S.uart.slice(-3).map(u => u.line)')}")
                 await pg.wait_for_timeout(1500)

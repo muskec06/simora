@@ -8,12 +8,11 @@ unplugged  The cable is out: nothing acknowledges the part's I2C address, reads 
            and what a battery backs stay.
 none       Plugged in again (after "unplugged" the part starts from power-up), or the disturbance ends.
 stuck      An I2C part holds SDA low: its master was reset in the middle of a read, and it waits for the clocks of the byte it was
-           sending. Nobody gets the bus until SCL has seen nine pulses, or the power goes. Boards that Renode runs (engines/I2cHold.cs); on a bus that the firmware
-           drives by hand those of QEMU too.
+           sending. Nobody gets the bus until SCL has seen nine pulses, or the power goes (engines/I2cHold.cs; QEMU patches 0039 and 0042). Not on esp-emulator.
 stretching An I2C part keeps SCL low, as one does that stretches the clock, or hangs, until "none" or the power goes. No clock frees the bus: on the chip's
            own unit a START waits, with the unit's own time-out where it has one that is modelled; by hand the firmware has to stop waiting. Not on esp-emulator.
            With {mode: stretching, after_bytes: n} it lets its address and n bytes of a transfer through first, and with `for: 3ms` it goes on after that time and
-           does it again in its next transfer, as parts do that need time for an answer. Only on the units of the boards that Renode runs.
+           does it again in its next transfer, as parts do that need time for an answer. Only on the chip's own unit.
 noisy      One bit of every I2C read and of the second byte of every SPI frame arrives inverted, the next bit each time.
 """
 from .numicro import on_i2c
@@ -34,8 +33,7 @@ def can_hold(part: dict) -> bool:
 
 def holds(part: dict, engine: str) -> tuple:
     """The lines' faults that the engine can show on the part's bus (docs/limits.md)."""
-    by_hand = part.get("bus") == "i2c" and "pins" in part
-    return () if not can_hold(part) else ("stuck", "stretching") if engine == "renode" or by_hand and engine == "qemu" else ("stretching",) if engine == "qemu" else ()
+    return () if not can_hold(part) else ("stuck", "stretching") if engine in ("renode", "qemu") else ()
 
 
 def mode_of(fault) -> str:

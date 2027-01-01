@@ -10,7 +10,7 @@ firmware: ../.pio/build/nucleo_h743zi/firmware.elf
 timeout: 20s
 steps:
   - expect: {uart: 'RH 23\.5', within: 3s}
-  - fault: {rh: {mode: stretching, after_bytes: 2, for: 3ms}}
+  - fault: {rh: {mode: stretching, after_bytes: 2, for: 10ms}}
   - expect: {uart: 'RH error', absent: true, within: 1500ms}
   - expect: {uart: 'RH 23\.5', within: 1500ms}
   - fault: {rh: {mode: stretching, after_bytes: 2}}
