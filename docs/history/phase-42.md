@@ -6,7 +6,7 @@
 | 42/02-supply-esp32-nrf | done | fc3a409 |
 | 42/03-supply-workbench | done | fb0dcbc |
 | 42/04-stretched-clock-units | done | fb0dcbc |
-| 42/05-gate | pending | |
+| 42/05-gate | done | 722a7e9 |
 
 ## Handoff notes
 

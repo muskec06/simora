@@ -6,7 +6,7 @@
 | 44/02-esp32-uart-time | done | bea3994 |
 | 44/03-rs485-direction | done | bea3994 |
 | 44/04-wrong-baud | done | 4b8af82 |
-| 44/05-gate | pending | |
+| 44/05-gate | done | 722a7e9 |
 
 ## Handoff notes
 

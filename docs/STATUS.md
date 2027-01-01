@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-42/05](steps/phase-42/05-gate.md)
-**Report counter:** 4/4 (the phase reports follow with the gates) finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-01-phase-41-phase-end.md
+**Next step:** [phase-46/02](steps/phase-46/02-margins-in-scenarios.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-01-phase-45-phase-end.md
 
 ## Phases
 
@@ -39,26 +39,17 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 39 | Closer to the chip and to own projects | done |
 | 40 | Exact times, cheaper restarts | done |
 | 41 | The clocks of every board, and what wakes or holds it | done |
-| 42 | The supply falls, the clock is stretched | active (gate) |
-| 43 | The app that is warned, the bus that is held | active (gate) |
-| 44 | A byte takes its time | active (gate) |
-| 45 | The console over USB | active (gate) |
+| 42 | The supply falls, the clock is stretched | done |
+| 43 | The app that is warned, the bus that is held | done |
+| 44 | A byte takes its time | done |
+| 45 | The console over USB | done |
 | 46 | The firmware comes first (T-060) | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: one full Actions run closes the phases 42 to 45; then phase 46 (T-060)
+## Phase 46 — The firmware comes first (T-060)
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [42/05-gate](steps/phase-42/05-gate.md), [43/05-gate](steps/phase-43/05-gate.md), [44/05-gate](steps/phase-44/05-gate.md) | pending | |
-| [45/01-usb-console](steps/phase-45/01-usb-console.md) | done | 71f8629 |
-| [45/02-usb-cable-on-the-page](steps/phase-45/02-usb-cable-on-the-page.md) | done | 59b8316 |
-| [45/03-objects-made-late](steps/phase-45/03-objects-made-late.md) | done | 66eab9b |
-| [45/04-usb-console-of-the-stm32](steps/phase-45/04-usb-console-of-the-stm32.md) | done | 66eab9b |
-| [45/05-usb-with-a-packet-memory](steps/phase-45/05-usb-with-a-packet-memory.md) | done | ee8207f |
-| [45/06-a-second-usb-driver](steps/phase-45/06-a-second-usb-driver.md) | done | ee8207f |
-| [45/07-usb-console-c5-c6](steps/phase-45/07-usb-console-c5-c6.md) | done | bb51e13 |
-| [45/08-gate](steps/phase-45/08-gate.md) | pending | |
 | [46/01-timing-in-the-workbench](steps/phase-46/01-timing-in-the-workbench.md) | done | 8ab0851 |
 | 46: [02 margins](steps/phase-46/02-margins-in-scenarios.md), [03 libraries](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
@@ -70,7 +61,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 44).
+Older steps: docs/history/phase-<N>.md (6, 8 to 45).
 
 States: pending · partial · done · skipped · deferred
 
@@ -105,15 +96,7 @@ States: pending · partial · done · skipped · deferred
 - Run: `python3 checks/web_page.py early_f411 early_c3`
 - Decision: T-061. Open: a DS18B20 read too early is not told (the engine plays it).
 
-### phase-45/07 — done (bb51e13)
-- What exists: `uart: usb` on the C5 and C6 (simora/engines/espemu.py); spikes/usb-console-idf esp32c6.
-- Found: the full run of e6bd736 had 3 red jobs of 33, all from narrow times (signal_c3, gpio-sonar, gpio-scale, lora).
-- Found by the full run of 9ac4a7d (28 of 33 green): all 5 red jobs were one real fault, a restart of an STM32F4 read as a power-on; mended, a new full run judges.
-- Left: verino's two commits (8e31095, f85690d) go to its main when Simora's main has `de` and `baud`.
-
-### phase-45/04 to 06 — done (66eab9b, ee8207f)
-- What exists: simora/engines/UsbComputer.cs (the computer on the cable), Stm32Otg.cs (F4, L476), Stm32UsbFs.cs (F1, L432, G4, G0B1, C071), `usb_unit()` in simora/stm32gen.py, `SimoraClockTree.Usb`; spikes/usb-console-stm32, usb-tinyusb.
-- Next step will use: `uart: usb` and the step `usb` on these chips; `simora init` finds the console itself.
-- Run: `python3 -m simora run spikes/usb-console-stm32/sim/scenario-bluepill.yaml`; `python3 checks/own_page.py usb_blackpill`
-- Found: PlatformIO's Nucleo-F446RE variant gives USB 180 MHz, so no USB on that board.
-- Open: CubeMX's CDC not tried; F7 and H7 without the unit.
+### phase-42 to 45 gates — done (722a7e9)
+- What exists: version 0.13.0, one report for the four phases; full Actions run 53134565374 on acf8580 (1281 pairs right; the page job mended, judged again by run 53146784277).
+- Found: a restart of an STM32F4 read as a power-on since 45/05; the timing switch of the page too narrow. After a change of ClockTree.cs run verino's watchdog, spikes/coverage and own-stm32; after one of the page `checks/web_page.py usability first`.
+- Next step will use: the list of short waits in spikes/ (46/02).

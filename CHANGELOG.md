@@ -3,6 +3,38 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.13.0 — 2027-01-01
+
+The console over USB (phase 45).
+
+- `uart: usb`: the console is the chip's USB unit, on the ESP32-C3, S3, C6 and, untried, the C5 (USB serial/JTAG) and on the STM32F1, F4, L4, G4, G0B1 and C071 (ST's driver in STM32duino; TinyUSB on two of them).
+- The step `usb: plugged | closed | unplugged` and the same switch on the page: a terminal, a computer without one, a charger. Not on the C5 and C6.
+- `simora init` finds a console on USB by itself.
+- The workbench tells a part that is used too early instead of refusing it (`board.timing: warn`; the switch is in the head of Events). Scenarios stay strict unless they say otherwise.
+- A failure no longer names the ADC's clock when the firmware only wrote a 0 to it.
+- QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
+## 0.12.0 — 2027-01-01
+
+A byte takes its time (phase 44).
+
+- The UARTs of the STM32, ESP32, S3 and C3 send and receive a byte in the time that its baud rate says: a log costs time, a receive buffer can overrun, and the report names a byte that was lost.
+- An RS-485 transceiver between the chip and a Modbus device: key `de` (the driver pin) on every chip; a driver that drops too early cuts the last byte off.
+- Key `baud` of the services `modbus`, `gps` and `modem`: a device that speaks at another rate than the firmware is heard as broken bytes, and the failure names both rates.
+- QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
+## 0.11.0 — 2027-01-01
+
+The app that is warned, the bus that is held (phase 43).
+
+- Nuvoton M031/M032: the two analog comparators, with hysteresis, window, latch, filter, the timers' capture and waking the chip. Nuvoton's samples for them run unchanged.
+- `fault: {rh: {mode: stretching, after_bytes: 2, for: 3ms}}`: a part holds SCL inside each transfer, on the chip's own I2C unit, on all boards but the C5 and C6.
+- `fault: stuck` (SDA low) on the ESP32's, S3's and C3's own I2C units too; `simora stress` and the page have it there.
+- Workbench: the example "Keeps its count" with the supply slider; the assistant can set the supply (`supply`). One evaluation task more (pulse-meter).
+- QEMU has a new archive (`simora setup`).
+
 ## 0.10.0 — 2027-01-01
 
 The supply falls, the clock is stretched (phase 42).

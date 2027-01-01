@@ -7,7 +7,7 @@ You need Linux (or Windows with WSL2, see the end), and for a PlatformIO project
 
 ```
 python3 -m venv ~/simora && . ~/simora/bin/activate   # an environment of its own, Python 3.10 or newer; the second half again in every new terminal
-pip install <folder of the wheel>/simora-0.10.0-py3-none-any.whl platformio   # without platformio if you bring an ELF file
+pip install <folder of the wheel>/simora-0.13.0-py3-none-any.whl platformio   # without platformio if you bring an ELF file
 simora setup --qemu <folder with the QEMU archive>   # Renode from its own releases; QEMU for the ESP32, S3 and C3, ready-made
 ```
 
