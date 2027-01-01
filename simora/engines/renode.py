@@ -47,6 +47,7 @@ CLOCK_GATE = HERE / "ClockGate.cs"
 DWT = HERE / "Dwt.cs"
 CLOCK_TREE = HERE / "ClockTree.cs"
 FLASH_KEEP = HERE / "FlashKeep.cs"
+STM32_UART = HERE / "Stm32Uart.cs"   # every USART, UART and LPUART of the STM32, with the time of a byte
 UART_PINS = HERE / "UartPins.cs"
 CHIP_SETUP = HERE / "ChipSetup.cs"
 IMXRT_REGS = HERE / "ImxrtRegs.cs"
@@ -87,6 +88,7 @@ STM32_I2C_V2 = HERE / "Stm32I2cV2.cs"   # the I2C v2 master (F7, G0, L4...) in p
 STM32_IWDG = HERE / "Stm32Iwdg.cs"
 STM32_TIMER = HERE / "Stm32Timer.cs"
 STM32_SUPPLY = HERE / "Stm32Supply.cs"   # with the first `supply` step
+TRANSCEIVER = HERE / "Transceiver.cs"   # text of Stm32Uart.cs and NrfUart.cs
 STM32_DMA_ASK = HERE / "Stm32DmaAsk.cs"   # text of both DMA models
 STM32_FDCAN = HERE / "Stm32Fdcan.cs"
 CAN_BRIDGE = HERE / "CanBridge.cs"
@@ -196,11 +198,11 @@ def model_file(path) -> Path:
     """What to include for a C# model: the file, for one that uses AnalogSignal.cs or Stm32DmaAsk.cs a file with both texts (kept beside Renode's cache)."""
     path = Path(path)
     text = path.read_text() if path.parent == ANALOG_SIGNAL.parent else ""
-    shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK)) if word in text]
+    shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK), ("SimoraTransceiver", TRANSCEIVER)) if word in text]
     if not shared or path in shared:
         return path
     text += "".join(other.read_text() for other in shared)
-    for word in ("SimoraVolts", "SimoraDmaAsk"):   # a name of its own in each file: at a class that an earlier file has too, Renode leaves out the
+    for word in ("SimoraVolts", "SimoraDmaAsk", "SimoraTransceiver"):   # a name of its own in each file: at a class that an earlier file has too, Renode leaves out the
         text = re.sub(rf"\b{word}\b", word + path.stem, text)   # rest of the file (nRF52840, then a NuMicro in one process: "Could not resolve type")
     out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "models" / f"{path.stem}-{zlib.crc32(text.encode()):08x}.cs"
     if not out.is_file():
@@ -436,11 +438,12 @@ class Renode:
                     self._include(cs)
         if generated:   # S2-22: generated from stm32-data, Simora's models already in (simora/stm32gen.py)
             self._include(STM32_TIMER)   # timers with encoder and external clock modes
+            self._include(STM32_UART)
             self._include(STM32_I2C)     # I2C v1 units are SimoraStm32I2c
             self._include(STM32_I2C_V2)  # and v2 units SimoraStm32I2cV2
             name = f"{platform[6:].upper()}.repl"
             platform = out / name
-            platform.write_text(timer_pins(uart_clock(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board)))
+            platform.write_text(timer_pins(timed_uarts(generate(name[:-5], board.get("timer_hz"), board.get("systick_hz"), board.get("timer_hz_apb2")), board, family)))
             self.adc = family in ("f4", "f1", "l4", "g0", "g4", "c0")
             self.family = family
         elif numicro.is_numicro(platform):
@@ -456,7 +459,9 @@ class Renode:
             text = src.read_text()
             for inc in re.findall(r'^using "(platforms/[^"]+)"\s*$', text, re.M):   # Renode's own file, read here
                 text = text.replace(f'using "{inc}"', keep_exti((Path(exe).resolve().parent / inc).read_text()))
-            text = uart_clock(platform_copy(text, name, board), board)
+            text = timed_uarts(platform_copy(text, name, board), board, family)
+            if "SimoraStm32Uart" in text:
+                self._include(STM32_UART)
             text = re.sub(r"(?m)^dwt: .*\n(?:[ \t]+\S.*\n)*", "", text)   # Renode's cycle counter keeps one frequency: Dwt.cs in its place
             if "Timers.STM32_Timer @" in text:   # Simora's timer here too: a duty of 0 takes the output down at once
                 self._include(STM32_TIMER)
@@ -761,8 +766,11 @@ class Renode:
             if (unit := service_uart(board, n)) == board["uart"]:
                 raise EngineError(f"{unit} is the console (board.uart): put the service on another UART")
             self._serials.append((unit, link))
-            if self.numicro and (de := getattr(link, "de", None)):   # an RS-485 transceiver between the UART and the service
-                self.cmd(f"sysbus.{unit} Transceiver {ord(de[1]) - 65} {de[2:]}")
+            if de := getattr(link, "de", None):   # an RS-485 transceiver between the UART and the service
+                port, pin = (ord(de[1]) - 65, de[2:]) if self.numicro else parse(de, "renode")
+                self.cmd(f"sysbus.{unit} Transceiver {port} {pin}" if self.numicro else f'sysbus.{unit} Transceiver "{gpio_ref(port)}" {pin}')
+                if not self.numicro:   # its hook is not in a snapshot
+                    self._watching = [*getattr(self, "_watching", []), f'{unit} Transceiver "{gpio_ref(port)}" {pin}']
             self._serial_terminal(unit, link)
         self.now = 0.0
 
@@ -1237,7 +1245,7 @@ class Renode:
             text = Path(path).read_text(errors="replace") if path else ""
         except OSError:
             return []
-        found = dict(re.findall(r"chip setup: (\w+) lacks ([\w ]+)", text))
+        found = dict(re.findall(r"chip setup: (\w+) lacks (\w+(?: \w+)*)", text))   # "(5)" behind it: Renode counts a line that repeats
         found.update({u: "clock" for u in re.findall(r"Tried to write a locked peripheral: \w+\.(\w+)", text)})   # ClockGate.cs
         found.update({u: f"output {pin}"   # NrfAnalog.cs
                       for u, pin in re.findall(r"(\w+): Simora: PWM on (P\d\.\d+), which is not an output", text)})
@@ -1512,15 +1520,19 @@ def clock_report(core: int, apb1: int, apb2: int, crystal: int, crystal_hz: int,
     return out
 
 
-def uart_clock(text: str, board: dict) -> str:
-    """Give every STM32_UART the clock the firmware's baud divider is computed from. Renode derives the baud rate
-    (and so the time a received byte takes) from BRR and `frequency`, default 8 MHz: a 9600 baud GPS stream on a
-    firmware running its APB at 100 MHz arrived at 767 baud (12.7 ms a byte, a fix took 1.8 s and the stream fell ever
-    further behind). `uart_hz` (board key) or the core clock `systick_hz` is used; a slower APB only makes the baud
-    rate Renode uses higher, never lower. Without either, 180 MHz (the fastest STM32 core Simora models)."""
+def timed_uarts(text: str, board: dict, family: str | None = None) -> str:
+    """Simora's UART (Stm32Uart.cs) in place of Renode's two STM32 ones, which send without time and lose nothing. The clock is what the firmware's
+    BRR divides: ClockTree.cs keeps it where it knows the chip; until then, and elsewhere (the L151), `uart_hz` or `systick_hz` of the board."""
     hz = int(board.get("uart_hz") or board.get("systick_hz") or 180_000_000)
-    return re.sub(r"(?m)^(u?s?art\d+: UART\.STM32_UART @ sysbus [^\n]*\n)(?![ \t]+frequency:)",
-                  rf"\g<1>    frequency: {hz}\n", text)
+    clock = lambda m, more: (m[1], more if "frequency:" in m[3] else f"    frequency: {hz}\n" + more, m[3])   # noqa: E731
+    block = r"(?m)^((?:lp)?us?art\d+: UART\.)(%s @ (?:\{[^}]*\}|[^\n]*)\n)((?:[ \t]+\S[^\n]*\n)*)"
+
+    def put(m, more):
+        at, (head, lines, rest) = re.search(r"sysbus <?(0x\w+)", m[2])[1], clock(m, more)
+        return f"{head}SimoraStm32Uart @ sysbus {at}\n{lines}{rest}"
+    text = re.sub(block % "STM32_UART", lambda m: put(m, "    old: true\n"), text)
+    fifo = {"h7": 16, "g0": 8, "c0": 8, "g4": 8}.get(family)   # RM0433 48.3, RM0444 33.3, RM0490 27.3, RM0440 37.3
+    return re.sub(block % "STM32F7_USART", lambda m: put(m, f"    fifo: {fifo}\n" if fifo else ""), text)
 
 
 def flash_image(firmware, out: Path) -> tuple[Path, int | None]:

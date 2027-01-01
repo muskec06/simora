@@ -305,8 +305,8 @@
             },
             "de": {
               "type": "string",
-              "pattern": "^P[A-H][0-9]{1,2}$",
-              "description": "Nuvoton M031/M032: the pin on DE and /RE of the RS-485 transceiver; a byte that the driver does not carry to its end is lost or broken, and so is an answer while it drives"
+              "pattern": "^(P[A-K][0-9]{1,2}|P[01]\\.[0-9]{2}|GPIO[0-9]{1,2})$",
+              "description": "ESP32, S3 and C3, STM32, nRF52840 and Nuvoton M031/M032: the pin on DE and /RE of the RS-485 transceiver; a byte that the driver does not carry to its end is lost or broken, and so is an answer while it drives"
             },
             "devices": {
               "type": "object",

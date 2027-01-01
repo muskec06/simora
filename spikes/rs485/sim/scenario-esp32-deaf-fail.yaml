@@ -1,0 +1,14 @@
+# An RS-485 transceiver with DE and /RE on GPIO4: pio run -e esp32_deaf first. Twin: DE stays high while the meter answers.
+board: {name: rs485-esp32, engine: qemu, machine: esp32}
+firmware: ../.pio/build/esp32_deaf/firmware.elf
+timeout: 10s
+services:
+  modbus:
+    uart: 1
+    de: GPIO4
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301]}}
+steps:
+  - expect: {uart: 'meter: 230\.1 V', within: 2s}
+  - modbus: {device: meter, input: {start: 0, values: [2284]}}
+  - expect: {uart: 'meter: 228\.4 V', within: 1s}

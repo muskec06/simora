@@ -101,7 +101,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
         self.pin_parts = [(p["name"], p.get("pin") or p.get("pins")) for p in self.board.get("parts", []) if p["bus"] == "pin"]
-        self.uses_pins = bool(self.pin_parts) or any(p["bus"] in ("i2c", "spi") for p in self.board.get("parts", [])) or bool(self.watch) or any("drive" in st or "analog" in st or any(mode_of(f) in HOLD for f in st.get("fault", {}).values()) or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
+        self.uses_pins = bool(self.pin_parts) or any(p["bus"] in ("i2c", "spi") for p in self.board.get("parts", [])) or bool(self.watch) or any("drive" in st or "analog" in st or any(mode_of(f) in HOLD for f in st.get("fault", {}).values()) or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired) or "de" in (self.sc.get("services", {}).get("modbus") or {})
 
     # --- hibernation (S3-02, Renode) ---
     def can_hibernate(self) -> bool:

@@ -12,6 +12,7 @@
 // Not modelled: flow control, SUSPEND, framing and parity errors, the four bytes after STOPRX.
 using System;
 using System.Collections.Generic;
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
@@ -76,6 +77,8 @@ namespace Antmicro.Renode.Peripherals.UART
             }
         }
 
+        public void Transceiver(string port, int pin) { rs485 = new SimoraTransceiver(machine, this, port, pin); }   // again after Load
+
         public void WriteDoubleWord(long offset, uint value)
         {
             if(offset >= 0x100 && offset < 0x180)
@@ -118,7 +121,7 @@ namespace Antmicro.Renode.Peripherals.UART
 
         protected override void CharWritten()   // a byte from outside is in the base class's queue: put it on the wire
         {
-            if(!rx.Enabled) { Run(rx); }
+            if(!rx.Enabled) { Run(rx, rs485 == null ? 0 : rs485.Wait); }
         }
 
         protected override void QueueEmptied()
@@ -199,7 +202,7 @@ namespace Antmicro.Renode.Peripherals.UART
             if(!sending) { return; }
             if(Dma)
             {
-                TransmitCharacter(machine.GetSystemBus(this).ReadByte(txAt++));
+                Leave(machine.GetSystemBus(this).ReadByte(txAt++));
                 txAmount++;
                 txLeft--;
                 sending = txLeft != 0;
@@ -208,9 +211,15 @@ namespace Antmicro.Renode.Peripherals.UART
                 else { Raise(EndTx); }
                 return;
             }
-            TransmitCharacter(txByte);
+            Leave(txByte);
             sending = false;
             Raise(TxReady);
+        }
+
+        private void Leave(byte value)
+        {
+            uint sent = value;
+            if(rs485 == null || rs485.End(ref sent, 8, FrameBits())) { TransmitCharacter((byte)sent); }
         }
 
         private void StartRx()
@@ -260,6 +269,7 @@ namespace Antmicro.Renode.Peripherals.UART
             byte value;
             if(!TryGetCharacter(out value)) { return; }
             if(Count > 0) { Run(rx); }
+            if(rs485 != null && !rs485.Hears(false)) { return; }
             if(!rxOn) { this.Log(LogLevel.Debug, "Simora: byte 0x{0:X2} lost, the receiver is off", value); return; }
             if(fifo.Count >= 6)
             {
@@ -322,11 +332,13 @@ namespace Antmicro.Renode.Peripherals.UART
             IRQ.Set((events & inten) != 0);
         }
 
-        private void Run(LimitTimer timer)
+        private uint FrameBits() { return 10u + ((config & 0xE) == 0xE ? 1u : 0u) + ((config & 0x10) != 0 ? 1u : 0u); }
+
+        private void Run(LimitTimer timer, double pause = 0)
         {
             if(baud == 0) { this.Log(LogLevel.Error, "Simora: BAUDRATE is 0"); return; }
-            var bits = 10u + ((config & 0xE) == 0xE ? 1u : 0u) + ((config & 0x10) != 0 ? 1u : 0u);
-            timer.Limit = Math.Max(1, ((ulong)bits << 32) / baud);
+            timer.Limit = Math.Max(1, ((ulong)FrameBits() << 32) / baud + (ulong)(pause * 16000000));
+            if(timer == tx && rs485 != null) { rs485.Begin(false, BaudRate); }
             timer.ResetValue();
             timer.Enabled = true;
         }
@@ -357,6 +369,8 @@ namespace Antmicro.Renode.Peripherals.UART
                           RxStarted = 0x14C, TxStarted = 0x150, TxStopped = 0x158;
 
         private readonly IMachine machine;
+        [Transient]
+        private SimoraTransceiver rs485;
         private readonly bool plain;
         private readonly LimitTimer tx, rx;
         private readonly Queue<byte> fifo = new Queue<byte>();

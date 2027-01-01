@@ -1279,3 +1279,13 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - With SDA low these units see a busy bus and lose the arbitration of their START. ESP-IDF then clears the bus by itself: nine clocks by `SCL_RST_SLV_EN` on the S3 and C3, by hand on the ESP32.
   So an app on them never sees a part that hangs for nine clocks, and prints nothing of it; on an STM32 the app has to free the bus.
 - A hold inside a transfer must end a little later than the time asked for when the engine only looks at byte borders: a byte that is on its way is finished first.
+
+## Bytes that take their time (2027-01-01, phase 44)
+
+- Renode's STM32 UARTs and QEMU's ESP32 UART sent a byte when it was written and never lost one. With real frame times ESP-IDF's start-up log alone takes 0.1 s at 115200 baud: an app starts
+  later after power-on, and a scenario that compared `millis()` at the first line with a number had to widen it.
+- ESP-IDF's brown-out handler (and a restart) waits only for UARTs whose clock is on in PERIP_CLK_EN and that are not in reset. These registers read 0 in QEMU, so the last message was cut off
+  as soon as the line took time. They now keep what is written.
+- The thread that read QEMU's GPIO channel could be behind when a step was judged: a pin's change came on time but was not seen (1 run in 20 on a busy machine, one job of a full Actions run).
+  The runner now reads the channel itself after every slice. Anything that a second thread collects needs the same.
+- A DMA that asks for a byte must wait for TXE and not for TC; ST's HAL ends a transfer at TC, a byte later.

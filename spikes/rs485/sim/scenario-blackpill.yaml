@@ -1,0 +1,14 @@
+# An RS-485 transceiver with DE and /RE on PA1: pio run -e blackpill first. The request goes out, the meter answers after 3.5 characters of silence.
+board: {name: rs485-blackpill, engine: renode, platform: "stm32:STM32F411CE", uart: usart1}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 10s
+services:
+  modbus:
+    uart: 2
+    de: PA1
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301]}}
+steps:
+  - expect: {uart: 'meter: 230\.1 V', within: 2s}
+  - modbus: {device: meter, input: {start: 0, values: [2284]}}
+  - expect: {uart: 'meter: 228\.4 V', within: 1s}

@@ -30,7 +30,7 @@ SETUP_NOTES = {   # what a model says is missing ("chip setup: timer0 lacks WKEN
     "ears while the chip sleeps": "what came in power-down was lost: the UART had no clock (LXT or LIRC) and WKDATEN did not wake the chip",
     "DWKCOMP": "the byte that woke the chip was lost: UART_DWKCOMP is 0 or not below the baud divider",
     "a transceiver that drives": "a byte was sent while the RS-485 driver was off (DE low): nobody heard it",
-    "a transceiver that drives to the end": "DE went low before the last byte was out: wait for TXEMPTYF (UART_WAIT_TX_EMPTY), or let the UART drive nRTS (AUD)",
+    "a transceiver that drives to the end": "DE went low before the last byte was out: wait until its stop bit is out (TC on the STM32, uart_wait_tx_done on the ESP32, UART_WAIT_TX_EMPTY on Nuvoton), or let the UART drive the pin (DEM, AUD)",
     "a transceiver that listens": "a byte came while DE was still high: the RS-485 receiver was off",
     "an exact baud rate": "auto-baud loads the measured clocks into BRD and the divider adds 2, so at this speed the rate is 2 % or more too low: take 2 off UART_BAUD after the measurement",
     "ADEN": "it was started without its power, ADCR ADEN: nothing is converted (ADC_POWER_ON before ADC_Open, which calibrates)",

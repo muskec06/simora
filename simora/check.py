@@ -28,6 +28,12 @@ SUPPLY = (1.5, 3.6)   # volts that the step `supply` takes
 ETHERNET_MODELS = ("w5500",)   # parts that carry the scenario's services (S2-08)
 
 
+def has_transceiver(board: dict) -> bool:
+    """Whether the UART's model knows when a byte is on the line, for `services.modbus.de`."""
+    platform = str(board.get("platform", ""))
+    return board.get("engine") == "qemu" or platform.endswith("nrf52840.repl") or bool(family_of(platform))
+
+
 def has_supply(board: dict) -> bool:
     """Whether the step `supply` works on this board."""
     platform = str(board.get("platform", ""))
@@ -321,10 +327,12 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         used = [(f"services.{k}.uart", services[k]["uart"]) for k in ("modbus", "gps", "modem") if "uart" in (services.get(k) or {})]
         used += [("send line", st["send"]["line"]["uart"]) for st in sc.get("steps") or [] if "line" in st.get("send", {})]
         problems += [f"{where}: the {chip['name']} has no {service_uart(board, n)}" for where, n in dict.fromkeys(used) if lacks(chip, service_uart(board, n))]
+    if mbus and "de" in mbus and not numicro and not has_transceiver(board):
+        problems.append("services.modbus.de: on the ESP32, S3 and C3, the STM32, the nRF52840 and Nuvoton's M031/M032 only")
     if not numicro:
         problems += [f"services.{k}.uart: {services[k]['uart']} is a unit of Nuvoton's M031/M032" for k in ("modbus", "gps", "modem") if isinstance((services.get(k) or {}).get("uart"), str)]
         problems += [f"{where}: only on Nuvoton's M031/M032" for where, used in (
-            ("services.modbus.de", mbus and "de" in mbus), ("board.uart_wires", "uart_wires" in board), ("board.pin_wires", "pin_wires" in board),
+            ("board.uart_wires", "uart_wires" in board), ("board.pin_wires", "pin_wires" in board),
             ("send line", any("line" in st.get("send", {}) for st in sc.get("steps") or []))) if used]
     gps = services.get("gps")
     if gps and board.get("engine") == "renode" and board.get("uart") == service_uart(board, gps["uart"]):

@@ -1,0 +1,631 @@
+Simora: a byte on the ESP32 family's UARTs takes its time, both ways (GPL-2.0-or-later).
+
+What the firmware writes goes from the FIFO of 128 to the line one frame at a time, at the rate of UART_CLKDIV and its clock source; TX_DONE and the
+transmitter's state follow. What comes from outside is put into the FIFO a frame at a time; a byte that finds it full is lost and sets RXFIFO_OVF.
+"X <uart> <pin>" on the GPIO channel: DE and /RE of an RS-485 transceiver on that pin. A byte that begins while it is low is lost, one that it cuts off goes on
+with ones, and one from outside is lost while it is high; the other side waits 3.5 characters before it answers.
+PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF waits at a restart only for a UART that these say is on.
+
+--- a/hw/char/esp32_uart.c
++++ b/hw/char/esp32_uart.c
+@@ -26,8 +26,11 @@
+ #include "trace.h"
+ 
+ 
+-static gboolean uart_transmit(void *do_not_use, GIOCondition cond, void *opaque);
+-static void uart_receive(void *opaque, const uint8_t *buf, int size);
++static void simora_tx_next(ESP32UARTState *s);
++static void simora_uart_rate(ESP32UARTState *s);
++static int64_t simora_frame_ns(ESP32UARTState *s);
++
++uint32_t simora_uart_apb_hz = 40000000;
+ 
+ 
+ void esp32_uart_update_irq(ESP32UARTState *s)
+@@ -36,7 +39,7 @@
+ 
+     uint32_t tx_empty_raw = (fifo8_num_used(&s->tx_fifo) <= s->tx_empty_threshold);
+     uint32_t rx_full_raw = (fifo8_num_used(&s->rx_fifo) >= s->rx_full_threshold);
+-    uint32_t tx_done_raw = (fifo8_num_used(&s->tx_fifo) == 0);
++    uint32_t tx_done_raw = (fifo8_num_used(&s->tx_fifo) == 0) && !s->tx_busy;
+     uint32_t rxfifo_tout_raw = (s->rxfifo_tout) ? 1 : 0;
+ 
+     uint32_t int_raw = s->reg[R_UART_INT_RAW];
+@@ -44,6 +47,7 @@
+     int_raw = FIELD_DP32(int_raw, UART_INT_RAW, TXFIFO_EMPTY, tx_empty_raw);
+     int_raw = FIELD_DP32(int_raw, UART_INT_RAW, TX_DONE, tx_done_raw);
+     int_raw = FIELD_DP32(int_raw, UART_INT_RAW, RXFIFO_TOUT, rxfifo_tout_raw);
++    int_raw = FIELD_DP32(int_raw, UART_INT_RAW, RXFIFO_OVF, s->rxfifo_ovf ? 1 : 0);
+     s->reg[R_UART_INT_RAW] = int_raw;
+ 
+     uint32_t int_st = s->reg[R_UART_INT_RAW] & s->reg[R_UART_INT_ENA];
+@@ -59,11 +63,9 @@
+     if (s->rx_tout_ena) {
+         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+         int64_t rx_timeout_ns = now + s->rx_tout_thres * NANOSECONDS_PER_SECOND / s->baud_rate;
+-        /* If throttling is done, make sure timeout doesn't happen before more data
+-         * is allowed to come. Offset it by 1ms.
+-         */
+-        if (rx_timeout_ns <= s->throttle_timer.expire_time) {
+-            rx_timeout_ns = s->throttle_timer.expire_time + 10000000;
++        /* The line is not quiet while a byte comes in */
++        if (timer_pending(&s->rx_timer)) {
++            rx_timeout_ns += simora_frame_ns(s);
+         }
+         timer_mod_ns(&s->rx_timeout_timer, rx_timeout_ns);
+     } else {
+@@ -93,6 +95,9 @@
+     case A_UART_STATUS:
+         r = FIELD_DP32(r, UART_STATUS, RXFIFO_CNT, fifo8_num_used(&s->rx_fifo));
+         r = FIELD_DP32(r, UART_STATUS, TXFIFO_CNT, fifo8_num_used(&s->tx_fifo));
++        if (s->tx_busy && !s->has_clk_conf) {
++            r = FIELD_DP32(r, UART_STATUS, ST_UTX_OUT, 2);
++        }
+         break;
+ 
+     case A_UART_LOWPULSE:
+@@ -113,8 +118,11 @@
+         r = FIELD_DP32(0, UART_MEM_RX_STATUS, WR_ADDR, (fifo_size == 128) ? 0 : fifo_size);
+         }
+         break;
++    case 0x6C:
++        r = s->has_clk_conf && s->tx_busy ? 2 << 4 : 0;     /* UART_FSM_STATUS of the C3 and S3 */
++        break;
+     case A_UART_DATE:
+-        r = 0x15122500;
++        r = s->has_clk_conf ? s->reg[R_UART_DATE] : 0x15122500;
+         break;
+     default:
+         r = s->reg[addr / 4];
+@@ -136,7 +144,7 @@
+             error_report("esp_uart: write to UART FIFO while it is full");
+         } else {
+             fifo8_push(&s->tx_fifo, (uint8_t) (value & 0xff));
+-            uart_transmit(NULL, G_IO_OUT, s);
++            simora_tx_next(s);
+         }
+         break;
+ 
+@@ -146,24 +154,37 @@
+         if (value & R_UART_INT_CLR_RXFIFO_TOUT_MASK) {
+             s->rxfifo_tout = false;
+         }
++        if (value & R_UART_INT_RAW_RXFIFO_OVF_MASK) {
++            s->rxfifo_ovf = false;
++        }
+         break;
+ 
+     case A_UART_INT_ENA:
+         s->reg[addr / 4] = value;
+         break;
+ 
+-    case A_UART_CLKDIV: {
++    case A_UART_CLKDIV:
+         s->reg[addr / 4] = value;
+-        unsigned clkdiv = (FIELD_EX32(s->reg[R_UART_CLKDIV], UART_CLKDIV, CLKDIV) << 4) +
+-                          FIELD_EX32(s->reg[R_UART_CLKDIV], UART_CLKDIV, CLKDIV_FRAG);
+-        unsigned baud_rate = 115200;
+-        if (clkdiv != 0) {
+-            /* FIXME: this should depend on the APB frequency */
+-            baud_rate = (unsigned) ((40000000ULL << 4) / clkdiv);
++        simora_uart_rate(s);
++        break;
++
++    case A_UART_CONF0:
++        s->reg[addr / 4] = value;
++        if (extract32(value, 18, 1)) {
++            fifo8_reset(&s->tx_fifo);
++        }
++        if (extract32(value, 17, 1) && s->has_clk_conf) {       /* the ESP32's does not work on real chips either */
++            fifo8_reset(&s->rx_fifo);
++        }
++        simora_uart_rate(s);
++        break;
++
++    case A_UART_DATE:
++        if (s->has_clk_conf) {
++            s->reg[addr / 4] = value;
++            simora_uart_rate(s);
+         }
+-        s->baud_rate = baud_rate;
+         break;
+-    }
+ 
+     case A_UART_AUTOBAUD:
+         /* If autobaud is enabled, pretend that sufficient number of edges on the RXD line
+@@ -223,86 +244,158 @@
+     }
+ }
+ 
+-static gboolean uart_transmit(void *do_not_use, GIOCondition cond, void *opaque)
++/* How long one byte is on the line: start bit, 5 to 8 data bits, parity, 1, 1.5 or 2 stop bits (UART_CONF0) at the rate of UART_CLKDIV. */
++static int64_t simora_frame_ns(ESP32UARTState *s)
+ {
+-    ESP32UARTState *s = ESP32_UART(opaque);
++    simora_uart_rate(s);                            /* the APB clock may have changed since */
++    uint32_t conf0 = s->reg[R_UART_CONF0], stop = extract32(conf0, 4, 2);
++    unsigned halves = 2 * (1 + 5 + extract32(conf0, 2, 2) + extract32(conf0, 1, 1)) + (stop == 3 ? 4 : stop == 2 ? 3 : 2);
++    return (int64_t) halves * NANOSECONDS_PER_SECOND / 2 / s->baud_rate;
++}
++
++static void simora_uart_rate(ESP32UARTState *s)
++{
++    uint32_t div = (FIELD_EX32(s->reg[R_UART_CLKDIV], UART_CLKDIV, CLKDIV) << 4) + FIELD_EX32(s->reg[R_UART_CLKDIV], UART_CLKDIV, CLKDIV_FRAG);
++    uint64_t hz;
++    if (s->has_clk_conf) {
++        uint32_t conf = s->reg[R_UART_DATE], a = extract32(conf, 6, 6), b = extract32(conf, 0, 6), sel = extract32(conf, 20, 2);
++        /* the source over (number + 1 + B / A) */
++        hz = sel == 1 ? 80000000 : sel == 2 ? 17500000 : 40000000;
++        hz = a ? hz * a / ((extract32(conf, 12, 8) + 1) * a + b) : hz / (extract32(conf, 12, 8) + 1);
++    } else {
++        hz = extract32(s->reg[R_UART_CONF0], 27, 1) ? simora_uart_apb_hz : 1000000;
++    }
++    s->baud_rate = div ? MAX(1, (hz << 4) / div) : 115200;
++}
+ 
+-    s->tx_watch_handle = 0;
++static uint64_t simora_high;                        /* the pins that the chip drives high */
+ 
+-    /* drain the fifo instantly, if the char device backend is not connected */
+-    if (!qemu_chr_fe_backend_open(&s->chr)) {
+-        fifo8_reset(&s->tx_fifo);
+-        return FALSE;
+-    }
+-
+-    while (fifo8_num_used(&s->tx_fifo) > 0) {
+-        uint8_t b = fifo8_peek(&s->tx_fifo);
+-        int r = qemu_chr_fe_write(&s->chr, &b, 1);
+-        if (r == 1) {
+-            fifo8_pop(&s->tx_fifo);
+-            if (b == '\n') {
+-                simora_line_end(s);
+-            }
+-        } else {
+-            s->tx_watch_handle = qemu_chr_fe_add_watch(&s->chr, G_IO_OUT | G_IO_HUP,
+-                                                       uart_transmit, s);
+-            break;
++static ESP32UARTState *simora_unit(int unit)
++{
++    char path[24];
++    snprintf(path, sizeof(path), "uart%d", unit);
++    Object *o = object_resolve_path_type(path, TYPE_ESP32_UART, NULL);
++    return o ? ESP32_UART(o) : NULL;
++}
++
++bool simora_uart_transceiver(int unit, int pin)
++{
++    ESP32UARTState *s = simora_unit(unit);
++    if (!s || pin < 0 || pin > 48) {
++        return false;
++    }
++    s->de = pin + 1;
++    return true;
++}
++
++static void simora_lacks(ESP32UARTState *s, const char *what)
++{
++    fprintf(stderr, "simora: chip setup: %s lacks %s\n", object_get_canonical_path_component(OBJECT(s)), what);
++}
++
++void simora_uart_pins(uint64_t high)
++{
++    uint64_t fell = simora_high & ~high;
++    simora_high = high;
++    for (int i = 0; fell && i < 3; i++) {
++        ESP32UARTState *s = simora_unit(i);
++        if (s && s->de && (fell >> (s->de - 1) & 1) && s->tx_busy && !s->de_silent && s->de_cut < 0) {
++            s->de_cut = (double) (qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - s->tx_begin) * s->baud_rate / NANOSECONDS_PER_SECOND;
+         }
+     }
++}
+ 
+-    esp32_uart_update_irq(s);
++/* The byte at its stop bit: what does the other side of the transceiver get? */
++static bool simora_sent(ESP32UARTState *s)
++{
++    int bits = 5 + extract32(s->reg[R_UART_CONF0], 2, 2);
++    s->answer_from = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 7 * simora_frame_ns(s) / 2;
++    if (s->de_silent) {
++        simora_lacks(s, "a transceiver that drives");
++        return false;
++    }
++    if (s->de_cut >= 0 && s->de_cut < bits + 0.5) {
++        simora_lacks(s, "a transceiver that drives to the end");
++        if (s->de_cut < 0.5) {
++            return false;                           /* not even a start bit */
++        }
++        int whole = s->de_cut < 1.5 ? 0 : (int) (s->de_cut - 0.5);      /* data bits whose middle went out */
++        s->tx_byte |= 0xff << whole;                /* the line floats high for the rest */
++        s->tx_byte &= 0xff >> (8 - bits);
++    }
++    return true;
++}
+ 
+-    return FALSE;
++static void simora_tx_next(ESP32UARTState *s)
++{
++    if (!s->tx_busy && fifo8_num_used(&s->tx_fifo) > 0) {
++        s->tx_byte = fifo8_pop(&s->tx_fifo);
++        s->tx_busy = true;
++        s->tx_begin = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        s->de_silent = s->de && !(simora_high >> (s->de - 1) & 1);
++        s->de_cut = -1;
++        timer_mod_ns(&s->tx_timer, s->tx_begin + simora_frame_ns(s));
++    }
++}
++
++static void simora_tx_done(void *opaque)
++{
++    ESP32UARTState *s = ESP32_UART(opaque);
++    s->tx_busy = false;
++    if ((!s->de || simora_sent(s)) && qemu_chr_fe_backend_open(&s->chr)) {
++        qemu_chr_fe_write_all(&s->chr, &s->tx_byte, 1);
++        if (s->tx_byte == '\n') {
++            simora_line_end(s);
++        }
++    }
++    simora_tx_next(s);
++    esp32_uart_update_irq(s);
+ }
+ 
+ static void uart_receive(void *opaque, const uint8_t *buf, int size)
+ {
+     ESP32UARTState *s = ESP32_UART(opaque);
+ 
+-    if (size == 0) {
+-        return;
++    for (int i = 0; i < size && fifo8_num_free(&s->line) > 0; i++) {
++        fifo8_push(&s->line, buf[i]);
+     }
+-
+-    /* If we can receive anything: cancel any pending RX timeout timer,
+-     * and clear the receive timeout flag.
+-     */
+-    if (fifo8_num_free(&s->rx_fifo) > 0) {
+-        timer_del(&s->rx_timeout_timer);
+-        s->rxfifo_tout = false;
++    if (size > 0 && !timer_pending(&s->rx_timer)) {
++        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        timer_mod_ns(&s->rx_timer, (s->de ? MAX(now, s->answer_from) : now) + simora_frame_ns(s));
+     }
++}
+ 
+-    /* Move the data into the FIFO */
+-    for (int i = 0; i < size && fifo8_num_free(&s->rx_fifo) > 0; i++) {
+-        fifo8_push(&s->rx_fifo, buf[i]);
+-    }
+-
+-    /* Receive throttling: some applications (in particular the ESP32 ROM bootloader)
+-     * may work incorrectly if the data comes in much faster than what UART baud rate
+-     * would allow. This code adds a delay every UART_FIFO_LENGTH bytes, to make the
+-     * average data rate match the configured baud rate.
+-     * This doesn't need to be very precise, so only add the delay if the FIFO is full
+-     * (which most likely means that more data will come).
+-     */
+-    if (fifo8_is_full(&s->rx_fifo)) {
+-        s->throttle_rx = true;
+-        const int bits_per_symbol = 10;
+-        int64_t throttle_time_ns = (int64_t) UART_FIFO_LENGTH * bits_per_symbol * NANOSECONDS_PER_SECOND / s->baud_rate;
+-        timer_mod_ns(&s->throttle_timer,
+-                     qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+-                     throttle_time_ns);
++static void simora_rx_done(void *opaque)
++{
++    ESP32UARTState *s = ESP32_UART(opaque);
++    if (fifo8_num_used(&s->line) == 0) {
++        return;
+     }
+-
++    uint8_t b = fifo8_pop(&s->line);
++    bool deaf = s->de && (simora_high >> (s->de - 1) & 1);
++    if (deaf) {
++        simora_lacks(s, "a transceiver that listens");
++    } else if (fifo8_num_free(&s->rx_fifo) > 0) {
++        fifo8_push(&s->rx_fifo, b);
++    } else {
++        if (!s->rxfifo_ovf) {
++            warn_report("simora: UART overrun, the receive FIFO is full and a byte is lost");
++        }
++        s->rxfifo_ovf = true;
++    }
++    if (fifo8_num_used(&s->line) > 0) {
++        timer_mod_ns(&s->rx_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + simora_frame_ns(s));
++    }
++    s->rxfifo_tout = false;
+     esp32_uart_set_rx_timeout(s);
+     esp32_uart_update_irq(s);
++    qemu_chr_fe_accept_input(&s->chr);
+ }
+ 
+ static int uart_can_receive(void *opaque)
+ {
+     ESP32UARTState *s = ESP32_UART(opaque);
+-    if (s->throttle_rx) {
+-        return 0;
+-    }
+-    return fifo8_num_free(&s->rx_fifo);
++    return fifo8_num_free(&s->line);
+ }
+ 
+ static void uart_event(void *opaque, QEMUChrEvent event)
+@@ -311,13 +404,6 @@
+ }
+ 
+ 
+-static void uart_throttle_timer_cb(void* opaque)
+-{
+-    ESP32UARTState *s = ESP32_UART(opaque);
+-    s->throttle_rx = false;
+-    qemu_chr_fe_accept_input(&s->chr);
+-}
+-
+ static void uart_rx_timeout_timer_cb(void* opaque)
+ {
+     ESP32UARTState *s = ESP32_UART(opaque);
+@@ -337,15 +423,15 @@
+     s->reg[R_UART_AUTOBAUD] = 0;
+     /* Default baud rate divider after reset */
+     s->reg[R_UART_CLKDIV] = FIELD_DP32(0, UART_CLKDIV, CLKDIV, 0x2B6);
++    s->reg[R_UART_CONF0] = (s->has_clk_conf ? 0x10000000 : 0x08000000) | 3 << 2 | 1 << 4;
++    s->reg[R_UART_DATE] = s->has_clk_conf ? 0x03701000 : 0;
+     s->baud_rate = 115200;
+     fifo8_reset(&s->tx_fifo);
+     fifo8_reset(&s->rx_fifo);
+-    if (s->tx_watch_handle) {
+-        g_source_remove(s->tx_watch_handle);
+-        s->tx_watch_handle = 0;
+-    }
+-    timer_del(&s->throttle_timer);
+-    s->throttle_rx = false;
++    fifo8_reset(&s->line);
++    timer_del(&s->tx_timer);
++    timer_del(&s->rx_timer);
++    s->tx_busy = s->rxfifo_ovf = false;
+     s->rx_tout_ena = false;
+     s->tx_empty_threshold = 0;
+     s->rx_full_threshold = 0;
+@@ -381,7 +467,9 @@
+     sysbus_init_irq(sbd, &s->irq);
+     fifo8_create(&s->tx_fifo, UART_FIFO_LENGTH);
+     fifo8_create(&s->rx_fifo, UART_FIFO_LENGTH);
+-    timer_init_ns(&s->throttle_timer, QEMU_CLOCK_VIRTUAL, uart_throttle_timer_cb, s);
++    fifo8_create(&s->line, 4096);
++    timer_init_ns(&s->tx_timer, QEMU_CLOCK_VIRTUAL, simora_tx_done, s);
++    timer_init_ns(&s->rx_timer, QEMU_CLOCK_VIRTUAL, simora_rx_done, s);
+     timer_init_ns(&s->rx_timeout_timer, QEMU_CLOCK_VIRTUAL, uart_rx_timeout_timer_cb, s);
+ }
+ 
+--- a/hw/char/esp32c3_uart.c
++++ b/hw/char/esp32c3_uart.c
+@@ -99,6 +99,7 @@
+ {
+     /* No need to call parent's class function, this is done automatically by the QOM, even before
+      * calling the current function. */
++    ESP32_UART(obj)->has_clk_conf = true;
+ }
+ 
+ 
+--- a/hw/char/esp32s3_uart.c
++++ b/hw/char/esp32s3_uart.c
+@@ -99,6 +99,7 @@
+ {
+     /* No need to call parent's class function, this is done automatically by the QOM, even before
+      * calling the current function. */
++    ESP32_UART(obj)->has_clk_conf = true;
+ }
+ 
+ 
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -29,6 +29,7 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/gpio/esp32_gpio.h"
+ #include "hw/i2c/esp32_i2c.h"
++#include "hw/char/esp32_uart.h"
+ #include "chardev/char.h"
+ #include "chardev/char-fe.h"
+ #include "exec/address-spaces.h"
+@@ -1090,6 +1091,7 @@
+             }
+         }
+     }
++    simora_uart_pins(s->out & s->enable);                  /* DE of an RS-485 transceiver */
+     for (uint64_t rose = s->out & ~old_out & s->enable; rose; rose &= rose - 1) {
+         esp32_i2c_edge(ctz64(rose));                       /* the clocks that free a held SDA, made by the program */
+     }
+@@ -1396,6 +1398,13 @@
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(zok ? "A\n" : "E\n"), 2);
+             continue;
+         }
++        /* "X <uart> <pin>": DE and /RE of an RS-485 transceiver between that UART and what is on its line */
++        if (s->line[0] == 'X') {
++            int unit = -1;
++            bool xok = sscanf(s->line, "X %d %d", &unit, &pin) == 2 && simora_uart_transceiver(unit, pin);
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(xok ? "A\n" : "E\n"), 2);
++            continue;
++        }
+         /* "B <sda> <0: lets go, 1: SDA, 2: SCL> <clocks>": a part on an I2C bus by hand keeps a line low, see i2cw_hold. */
+         if (s->line[0] == 'B') {
+             int line = -1, pulses = 0;
+--- a/hw/misc/esp32_dport.c
++++ b/hw/misc/esp32_dport.c
+@@ -119,6 +119,9 @@
+     case APP_IRAM0_MMU_FIRST ... APP_IRAM0_MMU_LAST:
+         r = get_mmu_entry(&s->cache_state[1].iram0, APP_IRAM0_MMU_FIRST, addr);
+         break;
++    case 0xC0: case 0xC4:   /* Simora */
++        r = s->perip[(addr - 0xC0) / 4];
++        break;
+     case A_DPORT_SLAVE_SPI_CONFIG:
+         r = s->slave_spi_config_reg;
+         break;
+@@ -221,6 +224,9 @@
+     case APP_IRAM0_MMU_FIRST ... APP_IRAM0_MMU_LAST:
+         set_mmu_entry(&s->cache_state[1].iram0, APP_IRAM0_MMU_FIRST, addr, value);
+         break;
++    case 0xC0: case 0xC4:   /* Simora */
++        s->perip[(addr - 0xC0) / 4] = value;
++        break;
+     case A_DPORT_SLAVE_SPI_CONFIG:
+         s->slave_spi_config_reg = value;
+         qemu_set_irq(s->flash_enc_en_gpio, FIELD_EX32(value, DPORT_SLAVE_SPI_CONFIG, SLAVE_SPI_ENCRYPT_ENABLE));
+@@ -367,6 +373,8 @@
+ static void esp32_dport_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32DportState *s = ESP32_DPORT(obj);
++    s->perip[0] = 0xf9c1e06f;   /* Simora: the reset values of the manual */
++    s->perip[1] = 0;
+ 
+     s->appcpu_boot_addr = 0;
+     s->appcpu_clkgate_state = false;
+--- a/hw/riscv/esp32c3_clk.c
++++ b/hw/riscv/esp32c3_clk.c
+@@ -71,6 +71,9 @@
+         case 0x48:   /* Simora: SYSTEM_RTC_FASTMEM_CONFIG, RTC_MEM_CRC_FINISH (bit 31) is always set */
+             r = 1u << 31;
+             break;
++        case 0x10: case 0x14: case 0x18: case 0x1c:   /* Simora */
++            r = s->perip[(addr - 0x10) / 4];
++            break;
+         default:
+ #if CLOCK_WARNING
+             warn_report("[CLOCK] Unsupported read from %08lx\n", addr);
+@@ -95,6 +98,9 @@
+         case A_SYSTEM_EXTERNAL_DEVICE_ENCRYPT_DECRYPT_CONTROL:
+             s->sys_ext_dev_enc_dec_ctrl = value;
+             break;
++        case 0x10: case 0x14: case 0x18: case 0x1c:   /* Simora */
++            s->perip[(addr - 0x10) / 4] = value;
++            break;
+         default:
+ #if CLOCK_WARNING
+             warn_report("[CLOCK] Unsupported write to %08lx (%08lx)\n", addr, value);
+@@ -112,6 +118,10 @@
+ static void esp32c3_clock_reset_hold(Object *obj, ResetType type)
+ {
+     ESP32C3ClockState *s = ESP32C3_CLOCK(obj);
++    s->perip[0] = 0xf9c1e06f;   /* Simora: the reset values of the manual */
++    s->perip[1] = 0;
++    s->perip[2] = 0;
++    s->perip[3] = 0x1fe;
+     /* On board reset, set the proper clocks and dividers */
+     s->sysclk = ( 1 << R_SYSTEM_SYSCLK_CONF_PRE_DIV_CNT_SHIFT) |
+                 (ESP32C3_CLK_SEL_PLL << R_SYSTEM_SYSCLK_CONF_SOC_CLK_SEL_SHIFT) |
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -253,6 +253,7 @@
+         apb_clk_freq = s->rtc_cntl.xtal_apb_freq;
+         cpu_clk_freq = apb_clk_freq;
+     }
++    simora_uart_apb_hz = apb_clk_freq;
+     qdev_prop_set_int32(DEVICE(&s->frc_timer), "apb_freq", apb_clk_freq);
+     qdev_prop_set_int32(DEVICE(&s->timg[0]), "apb_freq", apb_clk_freq);
+     qdev_prop_set_int32(DEVICE(&s->timg[1]), "apb_freq", apb_clk_freq);
+--- a/hw/xtensa/esp32s3_clk.c
++++ b/hw/xtensa/esp32s3_clk.c
+@@ -99,6 +99,9 @@
+         case A_SYSTEM_EXTERNAL_DEVICE_ENCRYPT_DECRYPT_CONTROL:
+             r = s->sys_ext_dev_enc_dec_ctrl;
+             break;
++        case 0x18: case 0x1c: case 0x20: case 0x24:   /* Simora */
++            r = s->perip[(addr - 0x18) / 4];
++            break;
+         default:
+ #if CLOCK_WARNING
+             warn_report("[CLOCK] Unsupported read from %08lx\n", addr);
+@@ -135,6 +138,9 @@
+         case A_SYSTEM_EXTERNAL_DEVICE_ENCRYPT_DECRYPT_CONTROL:
+             s->sys_ext_dev_enc_dec_ctrl = value;
+             break;
++        case 0x18: case 0x1c: case 0x20: case 0x24:   /* Simora */
++            s->perip[(addr - 0x18) / 4] = value;
++            break;
+         default:
+ #if CLOCK_WARNING
+             warn_report("[CLOCK] Unsupported write to %08lx (%08lx)\n", addr, value);
+@@ -152,6 +158,10 @@
+ static void esp32s3_clock_reset_hold(Object *obj, ResetType type)
+ {
+     ESP32S3ClockState *s = ESP32S3_CLOCK(obj);
++    s->perip[0] = 0xf9c1e06f;   /* Simora: the reset values of the manual */
++    s->perip[1] = 0x600;
++    s->perip[2] = 0;
++    s->perip[3] = 0x1fe;
+     /* On board reset, set the proper clocks and dividers */
+     s->sysclk = ( 1 << R_SYSTEM_SYSCLK_CONF_PRE_DIV_CNT_SHIFT) |
+                 (ESP32S3_CLK_SEL_PLL << R_SYSTEM_SYSCLK_CONF_SOC_CLK_SEL_SHIFT) |
+--- a/include/hw/char/esp32_uart.h
++++ b/include/hw/char/esp32_uart.h
+@@ -83,15 +83,27 @@
+     MemoryRegion iomem;
+     CharBackend chr;
+     qemu_irq irq;
+-    QEMUTimer throttle_timer;
+     QEMUTimer rx_timeout_timer;
+-    bool throttle_rx;
+     bool rxfifo_tout;
+     unsigned baud_rate;
++    /* Simora: a byte takes its time both ways. tx_byte is on the line until tx_timer ends, what came from outside waits in `line` and
++     * goes to the FIFO a frame at a time (rx_timer); one that finds the FIFO full is lost (RXFIFO_OVF). */
++    QEMUTimer tx_timer;
++    QEMUTimer rx_timer;
++    Fifo8 line;
++    bool tx_busy;
++    /* DE and /RE of an RS-485 transceiver on a pin (0: none, else the pin + 1). A byte that begins while it is low is lost; one that it cuts off after
++     * `cut` bits (-1: not) goes on with ones; the other side answers 3.5 characters after the last byte, at answer_from. */
++    int de;
++    bool de_silent;
++    double de_cut;
++    int64_t tx_begin, answer_from;
++    bool rxfifo_ovf;
++    uint8_t tx_byte;
++    bool has_clk_conf;      /* the C3 and S3: clock and divider in UART_CLK_CONF (0x78), the FSM's state in 0x6C */
+ 
+     Fifo8 rx_fifo;
+     Fifo8 tx_fifo;
+-    guint tx_watch_handle;
+ 
+     uint32_t reg[UART_REG_CNT];
+     MemoryRegionOps uart_ops;
+@@ -120,6 +132,11 @@
+  */
+ void esp32_uart_set_rx_timeout(ESP32UARTState *s);
+ 
++/* The APB clock of the chip, 40 MHz until it runs from the PLL; the SoC keeps it. */
++extern uint32_t simora_uart_apb_hz;
++bool simora_uart_transceiver(int unit, int pin);
++void simora_uart_pins(uint64_t high);                       /* the pins that the chip drives high, at every change */
++
+ 
+ /**
+  * @brief Check the current state of the UART FIFOs and trigger an interrupt if enabled and if any reached
+--- a/include/hw/misc/esp32_dport.h
++++ b/include/hw/misc/esp32_dport.h
+@@ -74,6 +74,7 @@
+     uint32_t cpuperiod_sel;
+     uint32_t cache_ill_trap_en_reg;
+     uint32_t slave_spi_config_reg;
++    uint32_t perip[2];   /* Simora: PERIP_CLK_EN and PERIP_RST_EN, kept only: ESP-IDF looks there which UARTs to wait for before a restart */
+ 
+ } Esp32DportState;
+ 
+--- a/include/hw/riscv/esp32c3_clk.h
++++ b/include/hw/riscv/esp32c3_clk.h
+@@ -47,6 +47,7 @@
+ 
+     /* Registers for clocks configuration and frequency dividers */
+     uint32_t cpuperconf;
++    uint32_t perip[4];   /* Simora: PERIP_CLK_EN0/1 and PERIP_RST_EN0/1, kept only: ESP-IDF looks there which UARTs to wait for before a restart */
+     uint32_t sysclk;
+ 
+ 
+--- a/include/hw/xtensa/esp32s3_clk.h
++++ b/include/hw/xtensa/esp32s3_clk.h
+@@ -49,6 +49,7 @@
+ 
+     /* Registers for clocks configuration and frequency dividers */
+     uint32_t cpuperconf;
++    uint32_t perip[4];   /* Simora: PERIP_CLK_EN0/1 and PERIP_RST_EN0/1, kept only: ESP-IDF looks there which UARTs to wait for before a restart */
+     uint32_t sysclk;
+     Clock *cpu_clk[2];   /* Simora: the cores' clocks (CCOUNT), set by the machine */
+ 

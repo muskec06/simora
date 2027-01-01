@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import select
 import shutil
 import socket
 import struct
@@ -301,6 +302,7 @@ class Qemu:
         self._events, self._dac, self._ack, self._refused = [], [], threading.Event(), False
         self._pwm, self._waves, self._violations = [], [], []
         self._elock = threading.Lock()
+        self._glock, self._gtail = threading.Lock(), b""
         if gl:
             try:
                 self.gsock, _ = gl.accept()
@@ -309,6 +311,13 @@ class Qemu:
             finally:
                 gl.close()
             threading.Thread(target=self._gpio_reader, daemon=True).start()
+            for unit, link in links.items():
+                if de := getattr(link, "de", None):   # an RS-485 transceiver on that UART; esp32_uart.c (patch 0043)
+                    from ..pins import parse
+                    self._ack.clear()
+                    self.gsock.sendall(f"X {unit} {parse(de, 'qemu')}\n".encode())
+                    if not self._ack.wait(10) or self._refused:
+                        raise EngineError(f"services.modbus.de: no transceiver on UART{unit} and {de} (QEMU without the Simora patch 0043?)")
         else:
             self.gsock = None
         r = subprocess.run([exe, "--version"], capture_output=True, text=True)
@@ -376,6 +385,8 @@ class Qemu:
             if not answer.startswith("STOPPED "):
                 raise EngineError(f"unexpected answer from QEMU run control: {answer!r}")
             self.clock = int(answer.split()[1]) / 1e9   # where QEMU's virtual clock really stopped
+        if self.gsock:
+            self._read_channel()
         self.max_overshoot_s = max(self.max_overshoot_s, self.clock - target)
         self.now = target
 
@@ -409,8 +420,33 @@ class Qemu:
         return self._ran
 
     def _gpio_reader(self):
-        for line in self.gsock.makefile("r"):
-            parts = line.split()
+        """Answers to commands come while QEMU stands; what comes during a slice, run_for reads itself."""
+        while self.gsock.fileno() >= 0:
+            try:
+                select.select([self.gsock], [], [])
+                if not self._read_channel():
+                    return
+            except (OSError, ValueError):   # closed
+                return
+
+    def _read_channel(self) -> bool:
+        """Everything that QEMU has sent over the GPIO channel; False when it closed it. Called by the thread, and after every slice: the thread
+        alone could still be behind when a step is judged (one run in 20 on a busy machine, 2027-01-01)."""
+        with self._glock:
+            while select.select([self.gsock], [], [], 0)[0]:
+                try:
+                    data = self.gsock.recv(65536)
+                except OSError:
+                    data = b""
+                if not data:
+                    return False
+                *lines, self._gtail = (self._gtail + data).split(b"\n")
+                self._take(lines)
+        return True
+
+    def _take(self, lines: list):
+        for line in lines:
+            parts = line.decode(errors="replace").split()
             if parts in (["A"], ["E"]):
                 self._refused = parts == ["E"]
                 self._ack.set()
@@ -690,6 +726,10 @@ class Qemu:
     def close(self):
         try:
             if self.gsock:
+                try:
+                    self.gsock.shutdown(socket.SHUT_RDWR)   # the reader leaves its select
+                except OSError:
+                    pass
                 self.gsock.close()
             self.sock.close()
         finally:

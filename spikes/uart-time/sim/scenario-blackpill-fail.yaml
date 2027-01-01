@@ -1,0 +1,11 @@
+# The time of a byte on USART1 of the STM32F411CE: pio run first. 96 bytes of 10 bits at 9600 baud are 100 ms; TXE comes one byte before the end (1 ms).
+# Twin: the firmware reads each byte with 5 ms of other work after it, and is overrun.
+board: {name: uart-time-blackpill, engine: renode, platform: "stm32:STM32F411CE", uart: usart1}
+firmware: ../.pio/build/blackpill_f411ce_broken/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: '96 bytes: room after (9[89]|100) ms, on the line for (99|10[01]) ms', within: 1s}
+  - send: {serial: "twelve bytes"}
+  - expect: {uart: 'heard 12: twelve bytes', within: 1s}
+  - send: {serial: "once more"}
+  - expect: {uart: 'heard 9: once more', within: 1s}

@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from simora.engines import renode
-from simora.engines.renode import platform_copy, uart_clock
+from simora.engines.renode import platform_copy, timed_uarts
 
 G0 = """exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40021800
     numberOfOutputLines: 34
@@ -91,14 +91,17 @@ def test_a_warm_machine_is_used_only_for_the_same_platform(tmp_path):
         renode.POOL = old
 
 
-def test_uarts_get_the_clock_of_the_baud_divider():
+def test_uarts_take_time_and_get_the_clock_of_the_baud_divider():
     """Without `frequency` Renode takes 8 MHz, and 9600 baud at a 100 MHz bus becomes 767 baud (checks/gps_pace.py)."""
     src = "usart1: UART.STM32_UART @ sysbus <0x40011000, +0x100>\n    -> nvic@37\n"
-    assert uart_clock(src, {"systick_hz": 100000000}).splitlines()[1] == "    frequency: 100000000"
-    assert "frequency: 50000000" in uart_clock(src, {"systick_hz": 100000000, "uart_hz": 50000000})
-    assert "frequency: 180000000" in uart_clock(src, {})
+    got = timed_uarts(src, {"systick_hz": 100000000}).splitlines()
+    assert got == ["usart1: UART.SimoraStm32Uart @ sysbus 0x40011000", "    frequency: 100000000", "    old: true", "    -> nvic@37"]
+    assert "frequency: 50000000" in timed_uarts(src, {"systick_hz": 100000000, "uart_hz": 50000000})
+    assert "frequency: 180000000" in timed_uarts(src, {})
     own = src.replace("\n    ->", "\n    frequency: 42\n    ->")
-    assert uart_clock(own, {"systick_hz": 100000000}) == own
+    assert "frequency: 42" in timed_uarts(own, {"systick_hz": 100000000}) and "100000000" not in timed_uarts(own, {"systick_hz": 100000000})
+    h7 = "uart8: UART.STM32F7_USART @ {\n        sysbus 0x40007C00;\n        rcc RegistrationPeripheralAlias.UART8\n    }\n    IRQ -> nvic@83\n"
+    assert timed_uarts(h7, {}, "h7").splitlines() == ["uart8: UART.SimoraStm32Uart @ sysbus 0x40007C00", "    frequency: 180000000", "    fifo: 16", "    IRQ -> nvic@83"]
 
 
 def test_uart_hz_is_a_board_key():
