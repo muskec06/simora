@@ -3,9 +3,10 @@ board: {name: usci-wake, engine: renode, platform: "numicro:M031SE3AE", uart: ua
 firmware: ../out/USCI_UART_Wakeup/firmware.elf
 timeout: 30s
 steps:
-  - at: 100ms
+  - expect: {uart: '\S', within: 2s}        # it runs: what follows is counted from here
+  - after: 100ms
     send: {serial: '2'}
-  - at: 300ms
+  - after: 200ms
     send: {line: {uart: usci0, bytes: [65], baud: 1200}}
   - expect: {uart: 'USCI UART wake-up', within: 1s}
   - expect: {uart: 'Data: 0x41', within: 1s}

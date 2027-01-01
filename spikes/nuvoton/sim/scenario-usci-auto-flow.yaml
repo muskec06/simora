@@ -5,6 +5,7 @@ timeout: 30s
 steps:
   - at: 0
     drive: {PC14: 0}               # USCI0_CTL0 is nCTS, low is active
-  - at: 200ms
+  - expect: {uart: '\S', within: 2s}        # it runs: what follows is counted from here
+  - after: 200ms
     send: {serial: '0'}
   - expect: {uart: 'Transmit Done', within: 1s}

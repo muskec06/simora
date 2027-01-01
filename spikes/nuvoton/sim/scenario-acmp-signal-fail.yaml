@@ -6,8 +6,8 @@ steps:
   - analog: {PB4: 1.0}
   - expect: {uart: 'reflects on ACMP1_O', within: 1s}
   - send: {serial: "x"}
-  - at: 200ms
+  - after: 180ms
     analog: {PB4: {offset: 1.23, sine: {amp: 0.5, hz: 9}}}
-  - at: 698ms
+  - after: 500ms
     expect: {uart: 'ACMP1_P voltage > VBG \(10\)', within: 5ms}
   - expect: {uart: 'ACMP1_P voltage <= VBG \(11\)', within: 51ms}

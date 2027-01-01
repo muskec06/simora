@@ -5,6 +5,6 @@ timeout: 20s
 steps:
   - expect: {uart: 'both falling edge and rising', within: 1s}
   - drive: {PA6: 0, PA7: 0, PB5: 0, PB4: 0}
-  - at: 300ms
+  - after: 265ms
     drive: {PA6: 1}
   - expect: {uart: 'PA.6 EINT0', within: 1s}

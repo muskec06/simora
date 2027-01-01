@@ -5,8 +5,8 @@ firmware: ../out/RTC_Alarm_Wakeup/firmware.elf
 timeout: 60s
 steps:
   - expect: {uart: 'System enter to power-down', within: 1s}
-  - at: 4.9s
+  - after: 4870ms
     expect: {uart: '2017/03/15 23:59:55', within: 150ms}
   - expect: {uart: 'System enter to power-down', within: 1s}
-  - at: 14.9s
+  - after: 9870ms
     expect: {uart: '2017/03/16 00:00:05', within: 150ms}

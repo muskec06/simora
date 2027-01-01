@@ -14,12 +14,12 @@ steps:
   - drive: {PA0: 1}
   - expect: {uart: 'SLEEP start after power-on', within: 1s}
   - expect: {uart: 'SLEEP 0 ended by timer after (49\d|50\d|51\d) ms', within: 1s}
-  - at: 1.5s
+  - after: 1s
     drive: {PA0: 0}
   - expect: {uart: 'SLEEP 1 ended by button after (9[89]\d|10[0-4]\d) ms', within: 1s}
-  - at: 1.6s
+  - after: 100ms
     drive: {PA0: 1}
-  - at: 2.5s
+  - after: 900ms
     drive: {PA0: 0}
   - expect: {uart: 'SLEEP 2 ended by button', within: 1s}
   - drive: {PA0: 1}

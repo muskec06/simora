@@ -3,6 +3,7 @@ board: {name: pwm-capture, engine: renode, platform: "numicro:M031SE3AE", uart: 
 firmware: ../out/capture/firmware.elf
 timeout: 30s
 steps:
-  - at: 200ms
+  - expect: {uart: '\S', within: 2s}        # it runs: what follows is counted from here
+  - after: 200ms
     send: {serial: '1'}
   - expect: {uart: 'Capture Test Pass', within: 500ms}

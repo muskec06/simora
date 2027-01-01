@@ -7,8 +7,8 @@ steps:
   - expect: {uart: "own: ready", within: 1s}
   - expect: {pin: {name: PB14, level: 1}, within: 510ms}
   - expect: {pin: {name: PB14, level: 0}, within: 510ms}
-  - at: 1200ms
+  - after: 700ms
     drive: {PB5: 0}
-  - at: 1220ms
+  - after: 20ms
     drive: {PB5: 1}
   - expect: {uart: "button 1", new: false, within: 1s}

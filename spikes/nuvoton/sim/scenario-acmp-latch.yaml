@@ -7,7 +7,7 @@ steps:
   - analog: {PB4: 1.0}
   - expect: {uart: 'works as usual', within: 1s}
   - send: {serial: "x"}
-  - at: 200ms
+  - after: 175ms
     analog: {PB4: 1.5}
   - expect: {uart: 'ACMP1_P voltage > Band-gap voltage \(0\)', within: 10ms}
   - expect: {pin: {name: PB6, level: 1}}

@@ -1,9 +1,10 @@
-# Must FAIL at step 3: 999 pulses from outside are one too few.
+# Must FAIL at step 4: 999 pulses from outside are one too few.
 board: {name: tm-event, engine: renode, platform: "numicro:M031SE3AE", uart: uart0}
 firmware: ../out/TIMER_EventCounter/firmware.elf
 timeout: 30s
 steps:
-  - at: 200ms
+  - expect: {uart: '\S', within: 2s}        # it runs: what follows is counted from here
+  - after: 200ms
     send: {serial: '1'}
   - drive: {PB5: {hz: 10000, pulses: 999}}
   - expect: {uart: 'Test complete', within: 500ms}

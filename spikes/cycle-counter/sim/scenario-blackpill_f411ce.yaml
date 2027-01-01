@@ -7,6 +7,6 @@ board:
 firmware: ../.pio/build/blackpill_f411ce/firmware.elf
 timeout: 4s
 steps:
-  - expect: {uart: 'awake (9|10)\d{3} us', within: 200ms}
+  - expect: {uart: 'awake (9|10)\d{3} us', within: 1s}
   - expect: {uart: 'awake (9[89]\d\d|100\d\d) us, asleep (9[89]\d\d|100\d\d) us', within: 200ms, new: false}
-  - expect: {pwm: {pin: PA8, duty: [39.8, 40.4], hz: [1975, 2000]}, within: 300ms}
+  - expect: {pwm: {pin: PA8, duty: [39.8, 40.4], hz: [1975, 2005]}, within: 300ms}

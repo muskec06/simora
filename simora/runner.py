@@ -124,6 +124,16 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.engine.wake(path, self.uart_path)
 
     # --- power (phase 16/04) ---
+    def parts_start(self):
+        """The engine that connects to the parts counts its time from now on."""
+        for srv in [*self.parts.values(), *self.spi_buses.values()]:
+            (srv.server if isinstance(srv, ChildPart) else srv).start_s = self.t0
+
+    @property
+    def powered(self) -> float:
+        """How long the board has had power."""
+        return self.vt - self.late
+
     def power_cycle(self):
         """The board loses its power and gets it back at once: a new engine with the flash as the old one left it. RAM,
         registers and the RTC domain start from power-up, and so do the parts (EEPROM, cards and batteries keep theirs);
@@ -148,8 +158,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     self.parts[name].driven_high = self.parts[name].selected = False
         self._boots += 1
         self.uart_path, self._uart_off, self.t0 = self.out / f"uart.{self._boots}.log", 0, self.vt
-        for srv in [*self.parts.values(), *self.spi_buses.values()]:
-            (srv.server if isinstance(srv, ChildPart) else srv).start_s = self.t0
+        self.parts_start()
         self.pin_level, self._pins_from = {}, len(self.pin_events)   # what a pin was before the cut says nothing now
         self.flash.path = None   # the new engine's log starts again, perhaps as long as the old one
         self.start_engine(kept)
@@ -259,7 +268,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             self._drive_lines()
             self.heap.sample(self.engine, self.vt, self.t0)
             if self.battery:
-                self.battery.slice(self.power, self.engine, self.models, self.vt)
+                self.battery.slice(self.power, self.engine, self.models, self.powered)
             if "gps" in self.services:
                 self.services["gps"].tick(self.vt)
             if "modem" in self.services:
@@ -355,8 +364,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 results.append(r)
                 continue
             scheduled = n in pre
-            if "at" in st:
-                target = seconds(st["at"])
+            if "at" in st or "after" in st:
+                target = seconds(st["at"]) if "at" in st else (self.vt if met is None else met) + seconds(st["after"])
                 if target > self.vt + 1e-6:
                     self._fine(target - self.vt)
                     self.advance(target - self.vt)
@@ -479,7 +488,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                         "can": getattr(self.services.get("can"), "frames", [])}
                 kind = next((k for k in pool if k in e), "pin" if "pwm" in e or "ws2812" in e or "dac" in e else "uart")
                 mark = len(pool[kind]) if e.get("new", True) else 0
-                if kind == "uart" and "uart" in e and e.get("new", True) and after is not None and "at" not in st:
+                if kind == "uart" and "uart" in e and e.get("new", True) and after is not None and not {"at", "after"} & set(st):
                     mark = after   # lines that came in one burst are found by steps in a row
                 self._uart_mark = mark
                 self._pin_until = end   # for what is looked at over a stretch of time: pwm, ws2812, dac
@@ -579,11 +588,11 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         if want and hasattr(r.engine, "flash_bytes"):
             r.fill.sample(r.vt, r.engine.flash_bytes(r.out))
             judge_flash(r, want, r.fill.life(r.vt), report)
-        if pt := r.power.summary(r.engine, r.vt):
+        if pt := r.power.summary(r.engine, r.powered):
             report["power_time"] = pt
         if clock := getattr(r.engine, "stm32_clock", lambda: None)():
             report["clock"] = clock
-        if (want := r.sc.get("power_time")) and (why := judge_power(want, pt, r.vt)):
+        if (want := r.sc.get("power_time")) and not r.late and (why := judge_power(want, pt, r.powered)):
             report.update(result="fail", power_wrong=why)
         if stacks := r.stacks():
             report["stacks"] = stacks
@@ -598,9 +607,11 @@ def run(scenario: Path, out: Path, exe: str | None = None) -> dict:
         if (want := r.sc.get("heap")) and (why := judge_heap(want, heap)):
             report.update(result="fail", heap_wrong=why)
         if r.battery:
-            if e := r.battery.report(r.power, r.engine, r.models, r.vt):
+            if e := r.battery.report(r.power, r.engine, r.models, r.powered):
                 report["battery"] = e
-            if why := judge_battery(r.battery.want, e) if e else "the engine did not tell how long the chip slept, or the run ended before `from`":
+            if r.late:
+                pass   # shares of a run that had less time than the scenario means say nothing
+            elif why := judge_battery(r.battery.want, e) if e else "the engine did not tell how long the chip slept, or the run ended before `from`":
                 report.update(result="fail", battery_wrong=why)
     except (EngineError, ValueError, KeyError) as ex:
         report.update(error=str(ex))

@@ -1305,3 +1305,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - ST's USB library stalls endpoint 0 IN as soon as the data of a request is out, before the status stage: a host that takes any STALL for a refusal stops at the first descriptor.
 - PlatformIO's variant of the Nucleo-F446RE (ststm32 20.1.0) sets the PLL's output Q to 180 MHz and chooses it for USB: no USB on that board. The generic F446RE takes PLLSAI.
 - A test program that looked at a UART without a FIFO once a millisecond worked for months, until a typed byte took 87 us: bytes typed by a script come without a pause.
+
+## Room in a scenario's waits (2027-01-01)
+- Every scenario was run with its board powered up 200 ms late (`inputs.late` of the ci workflow; `late: 0` runs the scenarios alone). What failed first was the tool: the parts' clocks start with the engine
+  (`parts_start`), and time without power is not time in which the chip runs.
+- Then: keys pressed at a fixed `at` before the firmware listens (now `after`, behind its first line), waits of 100 to 300 ms at the start, a pwm frequency with no room above its value.
+- Right to fail late, since they measure a time from power-on: spikes/supply on the nRF52840, spikes/time-kept, verino's sleep scenarios with a button.
+- A twin that fails only by its short window passes when the window is widened (nuvoton/scenario-sleep-lirc-uart): run the twins after every such change.

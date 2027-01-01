@@ -70,7 +70,7 @@ steps:
   - set: {air: {temperature_c: 30}}                         # change what the sensor feels
   - expect: {uart: 'Temperature = 30', within: 3s}
   - drive: {GPIO9: 0}                                       # press a button that pulls to ground
-  - at: 5s                                                  # not before the board's fifth second
+  - after: 200ms                                            # so long after the step before; `at: 5s` would be the board's fifth second
     drive: {GPIO9: 1}
   - expect: {pin: {name: GPIO5, level: 1}, within: 200ms}   # the LED is on
 ```
@@ -81,7 +81,7 @@ simora run sim/scenario.yaml       # run it: ends with pass or fail, and why
 ```
 
 Leave room in `within`: one more line in the boot log must not fail a right firmware. `simora check` names the waits that the last run met in the last fifth of their window, and
-`simora run --late 200ms` powers the board up later than the scenario starts, which a scenario with enough room still passes.
+`simora run --late 200ms` powers the board up later than the scenario starts, which a scenario with enough room still passes. An input at a fixed time (`at`) does not wait for a slower start; `after` does. Shares of a run (`power_time`, `battery`) are not judged with `--late`.
 
 `within` is how long to wait: two of the firmware's reading periods after a `set`, since a sensor may still hand out what it measured before; the very first reading needs the same. The time runs from the step before: from the change itself when that step found one of a pin or a line
 of the console (to 1 ms on the C5 and C6), else from the end of the slice of 100 ms in which it was found. `timeout` at the top ends

@@ -3,6 +3,7 @@ board: {name: bpwm-capture, engine: renode, platform: "numicro:M032SG6AE", uart:
 firmware: ../out/capture-bpwm/firmware.elf
 timeout: 30s
 steps:
-  - at: 200ms
+  - expect: {uart: '\S', within: 2s}        # it runs: what follows is counted from here
+  - after: 200ms
     send: {serial: '1'}
   - expect: {uart: 'Capture Test Pass', within: 500ms}

@@ -4,9 +4,9 @@ firmware: ../out/sleep-no-pause/firmware.elf
 timeout: 30s
 steps:
   - expect: {uart: 'node ready', within: 1s}
-  - at: 100ms
+  - after: 85ms
     send: {serial: 'abcd'}
   - expect: {uart: 'heard d', within: 100ms}
-  - at: 300ms                     # the timer's turns are at 0.26 and 0.51 s
+  - after: 185ms                     # the timer's turns are at 0.26 and 0.51 s
     send: {serial: 'z'}
   - expect: {uart: 'heard z', within: 100ms}

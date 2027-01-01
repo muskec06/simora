@@ -3,8 +3,9 @@ board: {name: pdma-uart, engine: renode, platform: "numicro:M031SE3AE", uart: ua
 firmware: ../out/UART_PDMA/firmware.elf
 timeout: 30s
 steps:
-  - at: 100ms
+  - expect: {uart: '\S', within: 2s}        # it runs: what follows is counted from here
+  - after: 100ms
     send: {serial: '1'}
-  - at: 200ms
+  - after: 100ms
     send: {serial: 'x'}
   - expect: {uart: 'Transfer Done 10!', within: 500ms}

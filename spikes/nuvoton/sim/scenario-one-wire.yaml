@@ -3,9 +3,10 @@ board: {name: one-wire, engine: renode, platform: "numicro:M031SE3AE", uart: uar
 firmware: ../out/UART_SingleWire/firmware.elf
 timeout: 30s
 steps:
-  - at: 200ms
+  - expect: {uart: '\S', within: 2s}        # it runs: what follows is counted from here
+  - after: 200ms
     send: {serial: '1'}
   - expect: {uart: 'SW2.UART2.Test : Pass', within: 500ms}
-  - at: 700ms
+  - after: 485ms
     send: {serial: '2'}
   - expect: {uart: 'SW1.UART1.Test : Pass', within: 500ms}

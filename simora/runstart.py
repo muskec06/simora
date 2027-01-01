@@ -168,6 +168,7 @@ class BoardSetup:
                 raise EngineError("coverage: not on esp-emulator, which does not tell what runs")
             self.coverage = Coverage(firmware, self.sc.get("coverage"), self.source_root)
             self._engine_args["functions"] = self.coverage
+        self.parts_start()
         self.start_engine()
 
     def start_engine(self, kept=None):

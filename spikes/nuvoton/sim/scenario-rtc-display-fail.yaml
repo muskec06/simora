@@ -4,6 +4,6 @@ firmware: ../out/rtc-display-lirc/firmware.elf
 timeout: 60s
 steps:
   - expect: {uart: 'RTC Time Display Test', within: 1s}
-  - at: 4.9s
+  - after: 4895ms
     expect: {uart: 'Current Time:2017/05/01 12:30:05', within: 200ms}
   - expect: {uart: 'RTC Time Display Test End', within: 50ms}

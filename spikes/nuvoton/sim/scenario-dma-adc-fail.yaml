@@ -6,9 +6,9 @@ steps:
   - at: 0
     analog: {PB0: 0.5, PB1: 1.0, PB2: 2.0, PB3: 3.0}
   - expect: {uart: 'dma', within: 1s}
-  - at: 100ms
+  - after: 100ms
     send: {serial: 'hello'}
   - expect: {uart: 'got 5: hello 620 1241 2482 3723', within: 1s}
-  - at: 400ms
+  - after: 295ms
     send: {serial: 'a longer telegram'}
   - expect: {uart: 'got 17: a longer telegram 620 1241 2482 3723', within: 1s}

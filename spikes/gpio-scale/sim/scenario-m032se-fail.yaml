@@ -12,7 +12,7 @@ board:
 firmware: ../.pio/build/numaker_m032se/firmware.elf
 timeout: 4s
 steps:
-  - expect: {uart: 'RAW 0$', within: 1s}
+  - expect: {uart: 'RAW 0$', within: 2s}
   - set: {scale: {load_kg: 2.5}}
   - expect: {uart: 'RAW 2147484', within: 1s}
   - expect: {uart: 'LOAD 2500 g', within: 1s}

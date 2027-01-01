@@ -109,3 +109,26 @@ def test_a_signal_is_measured_from_the_line_before_it_to_the_end_of_the_window()
         r = [{"expect": {"uart": "PWM", "within": "1s"}}, {"expect": {"pwm": {"pin": "P", "duty": duty}, "within": "80ms"}}]
         return run(r, edges=edges, lines=[("PWM", 0.0101)], timed=True)[0][1][0]
     assert steps([24, 26]) == "pass" and steps([74, 76]) == "fail"   # the twin: 75 % comes behind the window
+
+
+def test_after_counts_from_what_the_step_before_found():
+    """`after` moves with the firmware, `at` does not."""
+    def second(start, **when):
+        lines = [("READY", start + 0.05), ("AGAIN", start + 0.45)]
+        steps = [{"expect": {"uart": "READY", "within": "2s"}}, {**when, "expect": {"uart": "AGAIN", "within": "300ms"}}]
+        return run(steps, lines=lines)[0][1][0]
+    assert second(0.0, after="300ms") == second(0.7, after="300ms") == "pass"
+    assert second(0.0, at="350ms") == "pass" and second(0.7, at="350ms") == "fail"
+    assert second(0.0, after="600ms") == "fail"   # the line has come before the wait is over
+
+
+def test_a_late_board_has_less_of_the_first_window():
+    wait = [{"expect": {"uart": "READY", "within": "500ms"}}]
+    r = run(wait, lines=[("READY", 0.45)])
+    assert r[0][0][0] == "pass"
+    late = runner.Run.__new__(runner.Run)
+    late.__dict__.update(r[1].__dict__)
+    late.late = late.vt = late.t0 = 0.2
+    late.advance = lambda dt: (late.uart.append((0.65, "READY")) if late.vt < 0.65 <= late.vt + dt else None, setattr(late, "vt", late.vt + dt))
+    late.uart = []
+    assert late.steps()[0]["result"] == "fail" and abs(late.vt - 0.5) < 1e-6

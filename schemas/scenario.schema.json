@@ -593,6 +593,10 @@
           "$ref": "#/$defs/duration",
           "description": "wait until this virtual time"
         },
+        "after": {
+          "$ref": "#/$defs/duration",
+          "description": "wait this long after the step before, counted from the line or the pin's change that it found (a line is seen up to 100 ms late, so a shorter time can become that long): an input that follows the firmware, however long its start takes"
+        },
         "set": {
           "type": "object",
           "minProperties": 1,

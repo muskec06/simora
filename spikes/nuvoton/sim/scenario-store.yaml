@@ -8,8 +8,8 @@ steps:
   - expect: {uart: 'saved 21', within: 1s}
   - send: {serial: '+'}
   - expect: {uart: 'saved 22', within: 1s}
-  - at: 500ms
+  - after: 280ms
     send: {serial: '+'}
-  - at: 510ms                     # the page's erase takes 20 ms (data sheet 8.7), the new value is not there yet
+  - after: 10ms                     # the page's erase takes 20 ms (data sheet 8.7), the new value is not there yet
     power: cycle
   - expect: {uart: 'value 22 from page', within: 1s}

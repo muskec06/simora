@@ -226,6 +226,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     from .runner import seconds
     for i, st in enumerate(sc.get("steps") or []):
         where = f"steps[{i}]"
+        if "at" in st and "after" in st:
+            problems.append(f"{where}: at is a time of the run, after one since the step before: one of them")
         if "at" in st:
             at = seconds(st["at"])
             if at < last_at:
