@@ -12,3 +12,4 @@ firmware: ../.pio/build/blackpill_more/firmware.elf
 timeout: 30s
 steps:
   - expect: {uart: '^LIB mpu6050-i2cdevlib (0\.24|0\.25|0\.26) (0\.89|0\.90|0\.91) (100) 31$', within: 12s, new: false}
+  - expect: {uart: '^LIB vl53l0x-adafruit 412 0$', within: 12s, new: false}

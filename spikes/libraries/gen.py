@@ -7,10 +7,7 @@ HERE = Path(__file__).parent
 BOARDS = {"blackpill": ("ststm32@20.1.0", "blackpill_f411ce", "platform: stm32:STM32F411CE\n  uart: usart1\n  hse_hz: 25000000", "renode", "i2c1", "STM32F411"),
           "esp32c3": ("espressif32@9.0.0", "esp32-c3-devkitm-1", "machine: esp32c3", "qemu", "i2c0", "ESP32-C3")}
 # What does not run yet, and why: not expected by the scenarios, told in docs/libraries.md
-NO_NACK = "its `begin()` resets the part and wants the last byte of that command refused; Simora refuses an address, not a byte"
-GAPS = {("blackpill", "max17048"): NO_NACK, ("esp32c3", "max17048"): NO_NACK,
-        ("esp32c3", "mb85rc256v"): "its `begin()` asks the reserved address 7Ch for the identity, which QEMU's I2C unit does not offer to a part",
-        ("blackpill", "vl53l0x-adafruit"): "it asks 200 times whether a measurement is there, without a pause; on the chip that is more than 30 ms of I2C, in Simora's STM32 none"}
+GAPS = {}
 WRONG = {"sensors": "bmp280", "motion": "lis3dh", "chips": "pcf8574", "more": "mpu6050-i2cdevlib"}   # whose inputs the committed twin changes
 AIR = "temperature_c: {t}, humidity_pct: {h}"
 IMU = "ax_mg: {x}, ay_mg: 0, az_mg: {z}, gx_dps: 0, gy_dps: {g}, gz_dps: 0"

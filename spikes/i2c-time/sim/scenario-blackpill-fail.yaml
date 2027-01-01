@@ -1,0 +1,13 @@
+# MUST FAIL: reads that take no time on the bus. Build first: pio run -e blackpill
+board:
+  name: i2c-time-blackpill
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: '^read 1?.?. us, [1-4]?. us$', within: 3s}

@@ -30,6 +30,7 @@ steps:
   - expect: {i2c: {device: pca9685, write: [0x16, 0x00, 0x00, 0x33, 0x01]}, within: 3s}
   - expect: {uart: '^LIB pca9685 307$', within: 12s, new: false}
   - expect: {uart: '^LIB 24lc256 0 0 7$', within: 12s, new: false}
+  - expect: {uart: '^LIB mb85rc256v 0 185$', within: 12s, new: false}
   - expect: {uart: '^LIB lcd1602 written$', within: 12s, new: false}
   - expect: {display: {device: lcd1602, backlight: true, text: "^Hello, Simora!  \\n   line two"}, within: 3s}
   - expect: {uart: '^LIB ssd1306-u8g2 drawn$', within: 12s, new: false}

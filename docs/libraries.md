@@ -13,7 +13,7 @@ part, it reports something else. Nothing here was compared with real hardware. T
 | adafruit/Adafruit INA219 | 1.2.3 | ina219 | voltage, shunt, current for its 0.1 ohm | yes | yes |
 | robtillaart/INA226 | 0.6.6 | ina226 | voltage, shunt, current for 0.05 ohm | yes | yes |
 | adafruit/Adafruit ADS1X15 | 2.6.2 | ads1115 | two single-ended, one differential | yes | yes |
-| adafruit/Adafruit MAX1704X | 1.0.3 | max17048 | cell voltage and charge | no | no |
+| adafruit/Adafruit MAX1704X | 1.0.3 | max17048 | cell voltage and charge | yes | yes |
 | hideakitai/MPU9250 | 0.4.8 | mpu9250 | acceleration, rotation, magnetic field | yes | yes |
 | sensirion/Sensirion I2C SCD4x | 1.1.0 | scd4x | CO2, temperature, humidity; periodic mode | yes | yes |
 | adafruit/Adafruit MPU6050 | 2.2.9 | mpu6050 | acceleration, rotation, temperature | yes | yes |
@@ -31,12 +31,9 @@ part, it reports something else. Nothing here was compared with real hardware. T
 | adafruit/Adafruit MCP4725 | 2.0.2 | mcp4725 | half of the scale | yes | yes |
 | adafruit/Adafruit PWM Servo Driver Library | 3.0.3 | pca9685 | 50 Hz, a servo in the middle | yes | yes |
 | robtillaart/I2C_EEPROM | 1.9.4 | eeprom_24lc256 | 100 bytes over two page ends, read back | yes | yes |
-| adafruit/Adafruit FRAM I2C | 2.0.3 | mb85rc256v | 16 bytes at the end, read back | yes | no |
+| adafruit/Adafruit FRAM I2C | 2.0.3 | mb85rc256v | 16 bytes at the end, read back | yes | yes |
 | mathertel/LiquidCrystal_PCF8574 | 2.3.0 | lcd1602 | two lines of text | yes | yes |
 | olikraus/U8g2 | 2.36.18 | ssd1306 | a frame and a box | yes | yes |
 | electroniccats/MPU6050 | 1.4.5 | mpu6050 | raw acceleration, rotation, temperature; not the DMP | yes | yes |
-| adafruit/Adafruit_VL53L0X | 1.2.5 | vl53l0x | ST's own API: one range | no | yes |
+| adafruit/Adafruit_VL53L0X | 1.2.5 | vl53l0x | ST's own API: one range | yes | yes |
 
-- adafruit/Adafruit MAX1704X, STM32F411 and ESP32-C3: its `begin()` resets the part and wants the last byte of that command refused; Simora refuses an address, not a byte.
-- adafruit/Adafruit FRAM I2C, ESP32-C3: its `begin()` asks the reserved address 7Ch for the identity, which QEMU's I2C unit does not offer to a part.
-- adafruit/Adafruit_VL53L0X, STM32F411: it asks 200 times whether a measurement is there, without a pause; on the chip that is more than 30 ms of I2C, in Simora's STM32 none.

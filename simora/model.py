@@ -174,6 +174,8 @@ class RegisterDevice:
     def second_read(self, address: int, count: int) -> bytes:
         return b"\xff" * count
 
+    i2c_refused = b""   # a write of just these bytes: the part does not acknowledge the last one (a reset command that takes effect at once)
+
     def i2c_stop(self):
         """The controller sent a STOP (a TCA9548A switches its channels here)."""
 

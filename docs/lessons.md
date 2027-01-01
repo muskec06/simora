@@ -1318,5 +1318,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   that a chip has and our driver never reads (revision, variant, settings), a flag (DATA_RDY), a second address (FRAM identity, magnetometer), a result that stays over a new configuration.
 - Libraries poll the status byte alone and then read the whole frame: a model whose byte index runs on must put it back at the STOP (`i2c_stop`).
 - A part with a second address names it in `SECOND` (simora/secondaddr.py). The name of its entry goes to Renode as a peripheral name: letters, digits and `_` only.
-- QEMU's ESP32 machines look for parts at 08h to 77h only (patch 0001, the loop over `simora-i2c<bus>-<addr>`).
 - A loop that counts its polls measures the bus: 200 status reads are more than 30 ms at 100 kHz and nothing on an I2C unit whose transfers take no time.
+  So 46/03b gave the STM32's I2C its time: the address waits on a timer for what the transfer before it owed plus ten clocks, which needs no event per byte and left all 101 scenarios built here as they were.
+- After a refused byte an STM32 v1 unit shows AF and neither TXE nor BTF; with those still set the HAL never looks at AF.

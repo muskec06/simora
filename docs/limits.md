@@ -122,7 +122,8 @@ result looks wrong; not at session start.
 - Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external
   parts (W25Q, EEPROM). The life is the data sheet's cycles times the time between erases in this run, so the run must be longer than two rounds through the
   store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.
-- Known Arduino libraries that do not run yet, and why: docs/libraries.md, below its table.
+- Known Arduino libraries that were run as they are: docs/libraries.md. A part that refuses a byte of a write (the reset of a MAX17048) does so on the ESP32 family and STM32; the I2C units of the
+  nRF52840, Nuvoton and i.MX RT only know a refused address.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX
   RT1064, on esp-emulator, or behind a TCA9548A. One slow part should slow its whole bus; only the part that is addressed is checked. On the bench many 100 kHz parts answer at
   400 kHz all the same.
@@ -192,7 +193,8 @@ result looks wrong; not at session start.
   `analogWrite` work only after `pinMode(pin, OUTPUT)` for SCK, MOSI and the PWM's pin, which the core leaves out and the data sheet asks for: the hints say "chip
   setup: spi2: no pin carries SCK, MOSI" and "pwm0: P0.14 is an input (GPIO direction)". Not tried: Wi-Fi and BLE libraries, USB.
 - The cycle counter `DWT->CYCCNT` (Renode: M3, M4, M7) counts virtual time at the core's clock; it counts without `DEMCR.TRCENA` too, which a chip asks for.
-- STM32 through ST's HAL (docs/drivers.md, the rows that ran): transfers on I2C, SPI and by DMA take no time, only a refused I2C address does (25 us, 100 us in standard
+- STM32 through ST's HAL (docs/drivers.md, the rows that ran): transfers on SPI and by DMA take no time. I2C: the address takes its clocks, data bytes come at once and their time is owed to the next address, without the time of the edges
+  (spikes/i2c-time); a refused I2C address takes longer (25 us, 100 us in standard
   mode); ADC sequences and continuous mode take 10 us a conversion whatever the sampling time and the clock, and have no overrun; a timer's DMA requests come at the
   update, one a period. Not there: slave modes, SMBus and PEC, SPI CRC, injected conversions, the analog watchdog, DMA bursts of a timer (DCR, DMAR), double-buffer DMA.
   The workbench board has no Modbus or modem example yet.

@@ -86,6 +86,8 @@ class ModelServer:
                 if self.model.i2c_write_nack():
                     answer = "NACK"
                     self.log(f"N {self.address:02X} (write refused)")
+                elif self.model.i2c_refused:   # the engine refuses the last byte of this write
+                    answer = "OK N " + self.model.i2c_refused.hex().upper()
             elif cmd == "F":
                 self.model.i2c_stop()
             elif cmd == "RESET":
@@ -168,7 +170,7 @@ class I2cWires:
         if cmd == "W" and rest[1] == "0":
             if self.part:
                 self.data.append(rest[0])
-            return "1" if self.part else "0"
+            return "1" if self.part and bytes.fromhex("".join(self.data)) != (self.part.model.i2c_refused or None) else "0"
         if self.part and self.data:       # START again, STOP: the write before it is whole
             self.part.command("W " + " ".join(self.data), ns)
         self.data = []

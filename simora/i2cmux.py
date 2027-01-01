@@ -37,6 +37,10 @@ class Router:
         sel = self.selected()
         return not sel or all(m.i2c_write_nack() for _, m in sel)
 
+    @property
+    def i2c_refused(self) -> bytes:
+        return next((m.i2c_refused for _, m in self.selected() if m.i2c_refused), b"")
+
     def i2c_read_nack(self) -> bool:
         sel = self.selected()
         return not sel or all(m.i2c_read_nack() for _, m in sel)

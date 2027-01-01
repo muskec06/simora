@@ -27,6 +27,8 @@ ACTIVE_S, HIBERNATE_S, FIRST_SOC_S, REST_S = 0.250, 45.0, 1.0, 360.0
 
 
 class Max17048(RegisterDevice):
+    i2c_refused = bytes([0xFE, 0x54, 0x00])   # the reset takes effect before the acknowledge of its last byte
+
     DEFAULTS = {"cell_v": 3.8, "soc_pct": 50.0, "rate_pct_h": 0.0}
 
     def on_reset(self):

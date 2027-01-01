@@ -9,8 +9,7 @@
 // and, since the master sends a STOP by itself then, STOPF 3 us later (ST's HAL takes both at once for success).
 // NBYTES bytes are asked from the device at once (the master fixes the count, so the device sees the same reads);
 // written bytes go to the device as one write at a STOP or a repeated START, RELOAD blocks joined.
-// Not modelled: timing (TIMINGR: a transfer takes no virtual time, only a refused address does), clock stretching, arbitration, 10-bit
-// addresses, the slave mode, SMBus, PEC, data-byte NACKs from a device (only the address phase). STOPF or
+// Time: see Took(). Not modelled: arbitration, 10-bit addresses, the slave mode, SMBus, PEC. STOPF or
 // TC of a read comes after the firmware took the last byte, on the chip when that byte arrived.
 using System;
 using System.Collections.Generic;
@@ -31,7 +30,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             EventInterrupt = new GPIO();
             ErrorInterrupt = new GPIO();
             refusal = new LimitTimer(machine.ClockSource, 1000000, this, "simora-i2c-nack", RefusalUs, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
-            refusal.LimitReached += Refused;
+            refusal.LimitReached += () => { if(arriving) { Arrived(); } else { Refused(); } };
             Reset();
         }
 
@@ -187,6 +186,9 @@ namespace Antmicro.Renode.Peripherals.I2C
             FlushWrite();                                // a repeated START ends the write before it
             flags &= ~(Tc | Tcr);
             received.Clear();
+            refusal.Enabled = false;
+            arriving = stopAfterNack = false;
+            remaining = 0;
             busy = true;
             reading = (cr2 & (1u << 10)) != 0;
             var address = (int)(cr2 >> 1 & 0x7F);
@@ -202,15 +204,66 @@ namespace Antmicro.Renode.Peripherals.I2C
             if(target == null)
             {
                 stopAfterNack = false;
-                refusal.Limit = RefusalUs;               // BUSY until the STOP
+                refusal.Limit = Owed(RefusalUs);               // BUSY until the STOP
                 refusal.ResetValue();
                 refusal.Enabled = true;
                 return;
             }
             slave = address;
+            Address();
+        }
+
+        private void Arrived()
+        {
+            refusal.Enabled = false;
+            arriving = false;
             moved = 0;
             Free(0);
             BeginBlock();
+            UpdateIrq();
+        }
+
+        // The bus's time. Bytes reach the part at once, and the time that they take (nine clocks each) is owed: the next address comes after it, so a
+        // loop of transfers lasts as long as on the chip, and one transfer ends early by its data. No clock rate known: no time at all.
+        private double Now()
+        {
+            if(machine.SystemBus.TryGetCurrentCPU(out var current) && current is Antmicro.Renode.Peripherals.CPU.TranslationCPU cpu)
+            {
+                cpu.SyncTime();                           // else the start of the CPU's quantum
+            }
+            return machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
+        }
+
+        private void Took(int clocks)
+        {
+            if(clockUs > 0) { busyUntil = Math.Max(busyUntil, Now()) + clocks * clockUs; }
+        }
+
+        private ulong Owed(double more)
+        {
+            return clockUs > 0 ? (ulong)Math.Ceiling(Math.Max(0, busyUntil - Now()) + more) : (ulong)Math.Ceiling(more);
+        }
+
+        private void Address()                            // START, address and its acknowledge: ten clocks
+        {
+            var method = target.GetType().GetMethod("BusHz", Type.EmptyTypes);
+            var hz = method == null ? 0 : (ulong)method.Invoke(target, null);
+            clockUs = hz == 0 ? 0 : 1e6 / hz;
+            if(clockUs == 0)
+            {
+                Arrived();
+                return;
+            }
+            arriving = true;
+            refusal.Limit = Owed(10 * clockUs);
+            refusal.ResetValue();
+            refusal.Enabled = true;
+        }
+
+        private static bool Refuses(II2CPeripheral device, List<byte> sent)
+        {
+            var method = device.GetType().GetMethod("Refuses", new[] { typeof(List<byte>) });
+            return method != null && (bool)method.Invoke(device, new object[] { sent });
         }
 
         // An address nobody takes: START and nine clocks later NACKF is set. The time is that of fast mode (25 us) whatever TIMINGR says; without any,
@@ -273,6 +326,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                     received.Enqueue(i < data.Length ? data[i] : (byte)0xFF);
                 }
                 moved += n;
+                Took(9 * n);
                 fetch -= n;
             }
         }
@@ -323,6 +377,16 @@ namespace Antmicro.Renode.Peripherals.I2C
             written.Add(txdr.Value);
             txdr = null;
             remaining--;
+            Took(9);
+            if(Refuses(target, written))
+            {
+                FlushWrite();
+                target.FinishTransmission();
+                target = null;
+                remaining = 0;
+                Refused();                               // NACKF, then the STOP that the master sends itself
+                return;
+            }
             if(remaining == 0)
             {
                 EndBlock();
@@ -340,6 +404,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             if(target != null)
             {
                 target.FinishTransmission();
+                Took(1);
             }
             flags &= ~(Tc | Tcr);
             flags |= Stopf;
@@ -357,7 +422,7 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private void Release()
         {
-            busy = halted = stopHalted = false;
+            busy = halted = stopHalted = arriving = false;
             fetch = 0;
             refusal.Enabled = false;
             stopAfterNack = false;
@@ -400,7 +465,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const uint Start = 1u << 13, Stop = 1u << 14, NackBit = 1u << 15, Reload = 1u << 24, AutoEnd = 1u << 25;
 
         private uint cr1, cr2, oar1, oar2, timing, timeout, flags;
-        private bool stuck, busy, reading, stopAfterNack, halted, stopHalted;     // halted: the part holds SCL
+        private double clockUs, busyUntil;              // a clock of SCL in us; the bus is still busy until then (us of virtual time)
+        private bool arriving, stuck, busy, reading, stopAfterNack, halted, stopHalted;     // halted: the part holds SCL
         private int remaining, fetch, slave, moved;     // fetch: bytes to come; moved: the part's bytes since its address
         private byte rxdr;
         private byte? txdr;

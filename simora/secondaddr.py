@@ -8,6 +8,8 @@ from .numicro import hand_bus, on_i2c
 
 class Second:
     """The model side of one second address, as a ModelServer uses it."""
+    i2c_refused = b""
+
     def __init__(self, address: int, models: list):
         self.address, self.models = address, models
         self.strict = models[0].strict

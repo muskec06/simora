@@ -548,11 +548,15 @@ class EspEmu:
             return True, self._read(link, n, ns)
         self._end_reads()
         if write or not n:
-            if self._ask(link, "S", ns) == "NACK":
+            taken = self._ask(link, "S", ns)
+            if taken == "NACK":
                 self._ask(link, "F", ns)
                 return False, b""
             if write:
                 self._ask(link, "W " + write.hex(" ").upper(), ns)
+                if taken == "OK N " + write.hex().upper():      # the part does not acknowledge the last byte
+                    self._ask(link, "F", ns)
+                    return False, b""
         if n:
             if self._ask(link, "A", ns) == "NACK":
                 self._ask(link, "F", ns)

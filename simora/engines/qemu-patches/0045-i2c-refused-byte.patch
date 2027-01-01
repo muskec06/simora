@@ -1,0 +1,97 @@
+A part can refuse a byte of a write: the answer "OK N FE5400" to "S" names the write whose last byte it does not acknowledge (a MAX17048 whose
+reset takes effect there; simora/model.py, i2c_refused; phase 46/03b). Parts are looked for up to address 7Fh: an FRAM tells its identity at 7Ch.
+
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -450,7 +450,13 @@
+                     }
+                     s->moved++;
+                     uint8_t data = fifo8_pop(&s->tx_fifo);
+-                    i2c_send(s->bus, data);
++                    if (i2c_send(s->bus, data) != 0 && FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN) && FIELD_EX32(cmd, I2C_CMD, ACK_EXP) == 0) {
++                        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, ACK_ERR, 1);   /* Simora: the part refused this byte */
++                        i2c_end_transfer(s->bus);
++                        s->trans_ongoing = false;
++                        stop_or_end = true;
++                        break;
++                    }
+                 }
+                 break;
+             }
+--- a/hw/i2c/simora_i2c_bridge.c
++++ b/hw/i2c/simora_i2c_bridge.c
+@@ -37,6 +37,7 @@
+     I2CSlave parent_obj;
+     CharBackend chr;
+     GByteArray *tx;               /* the write in progress, one "W" line at its end whatever its length */
++    char refused[32];             /* "FE5400": the write whose last byte the part does not acknowledge ("S" -> "OK N FE5400") */
+     bool connected_ok;
+ };
+ 
+@@ -101,7 +102,7 @@
+ static int bridge_event(I2CSlave *i2c, enum i2c_event event)
+ {
+     SimoraI2CBridge *s = SIMORA_I2C_BRIDGE(i2c);
+-    char ans[16], line[24];
++    char ans[40], line[24];
+     switch (event) {
+     case I2C_START_SEND:
+         bridge_flush_write(s);
+@@ -109,6 +110,7 @@
+         if (bridge_ask(s, bridge_address(line, sizeof(line), 'S'), ans, sizeof(ans)) && strcmp(ans, "NACK") == 0) {
+             return 1;
+         }
++        g_strlcpy(s->refused, g_str_has_prefix(ans, "OK N ") ? ans + 5 : "", sizeof(s->refused));
+         break;
+     case I2C_START_RECV:          /* repeated start after the register address */
+         bridge_flush_write(s);
+@@ -131,6 +133,16 @@
+ {
+     SimoraI2CBridge *s = SIMORA_I2C_BRIDGE(i2c);
+     g_byte_array_append(s->tx, &data, 1);
++    if (s->refused[0] && strlen(s->refused) == 2 * s->tx->len) {
++        for (guint i = 0; i < s->tx->len; i++) {
++            char hex[3];
++            snprintf(hex, sizeof(hex), "%02X", s->tx->data[i]);
++            if (memcmp(hex, s->refused + 2 * i, 2) != 0) {
++                return 0;
++            }
++        }
++        return 1;
++    }
+     return 0;                     /* ACK */
+ }
+ 
+--- a/hw/xtensa/esp32.c
++++ b/hw/xtensa/esp32.c
+@@ -848,7 +848,7 @@
+      * (hex address, e.g. simora-i2c0-76). See hw/i2c/simora_i2c_bridge.c. */
+     for (int bus = 0; bus < ARRAY_SIZE(s->i2c); bus++) {
+         I2CBus *b = I2C_BUS(qdev_get_child_bus(DEVICE(&s->i2c[bus]), "i2c"));
+-        for (int addr = 0x08; addr < 0x78; addr++) {
++        for (int addr = 0x08; addr < 0x80; addr++) {
+             char id[32];
+             snprintf(id, sizeof(id), "simora-i2c%d-%02x", bus, addr);
+             Chardev *chr = qemu_chr_find(id);
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -493,7 +493,7 @@
+         sysbus_connect_irq(SYS_BUS_DEVICE(&s->i2c[i]), 0,
+                            qdev_get_gpio_in(intmatrix_dev, ETS_I2C_EXT0_INTR_SOURCE + i));
+         I2CBus *b = I2C_BUS(qdev_get_child_bus(DEVICE(&s->i2c[i]), "i2c"));
+-        for (int addr = 0x08; addr < 0x78; addr++) {
++        for (int addr = 0x08; addr < 0x80; addr++) {
+             char id[32];
+             snprintf(id, sizeof(id), "simora-i2c%d-%02x", i, addr);
+             Chardev *chr = qemu_chr_find(id);
+--- a/hw/riscv/esp32c3.c
++++ b/hw/riscv/esp32c3.c
+@@ -552,7 +552,7 @@
+         sysbus_connect_irq(SYS_BUS_DEVICE(&ms->i2c), 0,
+                            qdev_get_gpio_in(intmatrix_dev, ETS_I2C_EXT0_INTR_SOURCE));
+         I2CBus *b = I2C_BUS(qdev_get_child_bus(DEVICE(&ms->i2c), "i2c"));
+-        for (int addr = 0x08; addr < 0x78; addr++) {
++        for (int addr = 0x08; addr < 0x80; addr++) {
+             char id[32];
+             snprintf(id, sizeof(id), "simora-i2c0-%02x", addr);
+             Chardev *chr = qemu_chr_find(id);

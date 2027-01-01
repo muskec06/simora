@@ -1,0 +1,12 @@
+# MUST FAIL: reads that take no time on the bus. Build first: pio run -e nucleo_g071rb
+board:
+  name: i2c-time-g071
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: lpuart1
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: '^read 1?.?. us, [1-3]?. us$', within: 3s}

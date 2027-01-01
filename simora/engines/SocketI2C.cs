@@ -6,7 +6,7 @@
 //   bme: I2C.SimoraSocketI2C @ i2c1 0x76 { port: 5555; readAhead: 32 }
 // Protocol: "W <hex bytes>" -> "OK", "R <count>" -> "<hex bytes>", "F" (stop) -> "OK",
 // "RESET" -> "OK", "SET <input> <value>" -> "OK", "A" (a read is addressed) -> "OK" | "NACK",
-// "S" (a write is addressed) -> "OK" | "NACK".
+// "S" (a write is addressed) -> "OK" | "NACK" | "OK N FE5400": the last byte of this write will not be acknowledged.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -138,7 +138,30 @@ namespace Antmicro.Renode.Peripherals.I2C
         // The same at the address phase of a write: a part behind a closed TCA9548A channel refuses it.
         public bool AcceptsWrite()
         {
-            return Missing() == "" && Ask("S" + Hz()) != "NACK";
+            refused = "";
+            if(Missing() != "")
+            {
+                return false;
+            }
+            var answer = Ask("S" + Hz());
+            if(answer.StartsWith("OK N ", StringComparison.Ordinal))
+            {
+                refused = answer.Substring(5);
+            }
+            return answer != "NACK";
+        }
+
+        // Does the part refuse the last of these bytes, all that were written since its address?
+        public bool Refuses(List<byte> written)
+        {
+            return refused != "" && refused.Length == 2 * written.Count && refused == string.Concat(written.Select(b => b.ToString("X2")));
+        }
+
+        // The clock of the bus as the firmware set it (0: not known), for the time of a transfer
+        public ulong BusHz()
+        {
+            var hz = Hz();
+            return hz == "" ? 0 : ulong.Parse(hz, CultureInfo.InvariantCulture);
         }
 
         public void FinishTransmission()
@@ -257,6 +280,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
+        private string refused = "";
         private readonly Dictionary<string, LimitTimer> timers = new Dictionary<string, LimitTimer>();   // lines that change later
         private readonly Dictionary<string, bool> levels = new Dictionary<string, bool>();
         private string needs = "", bus = "", said = "";

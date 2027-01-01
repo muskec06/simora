@@ -10,8 +10,7 @@
 // whether it acknowledges a read address: a sensor still measuring (SHT4x) NACKs, and the firmware sees AF.
 // Reception is lazy: a byte arrives when the firmware next reads SR1 or DR and there is room, so the order of
 // ACK/POS/STOP writes the reference manual asks for (and the HAL follows) decides the byte count, as on the chip.
-// Not modelled: timing (CCR, TRISE: a transfer takes no virtual time, only a refused address does), clock stretching, arbitration, 10-bit
-// addresses, the slave mode, SMBus, PEC, data-byte NACKs from a device (only the address phase).
+// Time: see Took(). Not modelled: TRISE, arbitration, 10-bit addresses, the slave mode, SMBus, PEC.
 using System;
 using System.Collections.Generic;
 using Antmicro.Renode.Core;
@@ -30,7 +29,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             EventInterrupt = new GPIO();
             ErrorInterrupt = new GPIO();
             refusal = new LimitTimer(machine.ClockSource, 1000000, this, "simora-i2c-nack", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
-            refusal.LimitReached += Refused;
+            refusal.LimitReached += () => { if(arriving) { Arrived(); } else { Refused(); } };
             Reset();
         }
 
@@ -165,6 +164,12 @@ namespace Antmicro.Renode.Peripherals.I2C
             pending.Add(value);
             moved++;
             written = true;                               // the byte left the shift register: BTF, TXE
+            Took(9);
+            if(Refuses(target, pending))
+            {
+                nacked = true;                            // neither TXE nor BTF after this
+                errors |= Af;
+            }
         }
 
         // BUSY rises with SDA low and falls with a STOP, which a held bus does not get, or with PE off.
@@ -178,7 +183,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         // that asks an EEPROM until it has written (HAL_I2C_IsDeviceReady) ran out of its trials in the first microseconds of the 5 ms.
         private void Refuse()
         {
-            refusal.Limit = (ccr & 1u << 15) != 0 ? 25u : 100u;
+            refusal.Limit = Owed((ccr & 1u << 15) != 0 ? 25 : 100);
             refusal.ResetValue();
             refusal.Enabled = true;
         }
@@ -226,6 +231,8 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             Flush();                                      // a repeated START ends the write before it
             stopPending = false;
+            refusal.Enabled = false;
+            arriving = nacked = false;
             sb = true;
             master = true;
             addressed = false;
@@ -265,11 +272,8 @@ namespace Antmicro.Renode.Peripherals.I2C
                     Refuse();
                     return;
                 }
-                addr = true;
-                sr1Read = false;
                 slave = address;
-                moved = 0;
-                if(Room != null) { Room(address, 0, 0); }
+                Address();
                 return;
             }
             if(master && addressed && !reading && target != null)
@@ -282,6 +286,60 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 Send(value);
             }
+        }
+
+        private void Arrived()
+        {
+            refusal.Enabled = false;
+            arriving = false;
+            addr = true;
+            sr1Read = false;
+            moved = 0;
+            if(Room != null) { Room(slave, 0, 0); }
+            UpdateIrq();
+        }
+
+        // The bus's time. Bytes reach the part at once, and the time that they take (nine clocks each) is owed: the next address comes after it, so a
+        // loop of transfers lasts as long as on the chip, and one transfer ends early by its data. No clock rate known: no time at all.
+        private double Now()
+        {
+            if(machine.SystemBus.TryGetCurrentCPU(out var current) && current is Antmicro.Renode.Peripherals.CPU.TranslationCPU cpu)
+            {
+                cpu.SyncTime();                           // else the start of the CPU's quantum
+            }
+            return machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds;
+        }
+
+        private void Took(int clocks)
+        {
+            if(clockUs > 0) { busyUntil = Math.Max(busyUntil, Now()) + clocks * clockUs; }
+        }
+
+        private ulong Owed(double more)
+        {
+            return clockUs > 0 ? (ulong)Math.Ceiling(Math.Max(0, busyUntil - Now()) + more) : (ulong)Math.Ceiling(more);
+        }
+
+        private void Address()                            // START, address and its acknowledge: ten clocks
+        {
+            var method = target.GetType().GetMethod("BusHz", Type.EmptyTypes);
+            var hz = method == null ? 0 : (ulong)method.Invoke(target, null);
+            clockUs = hz == 0 ? 0 : 1e6 / hz;
+            if(clockUs == 0)
+            {
+                Arrived();
+                return;
+            }
+            arriving = true;
+            refusal.Limit = Owed(10 * clockUs);
+            refusal.ResetValue();
+            refusal.Enabled = true;
+        }
+
+        private static bool Refuses(II2CPeripheral device, List<byte> sent)
+        {
+            var method = device.GetType().GetMethod("Refuses", new[] { typeof(List<byte>) });
+            return method != null && (bool)method.Invoke(device, new object[] { sent });
         }
 
         private uint ReadData()
@@ -317,6 +375,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                         !(stopPending && dr != null) && !Halted())
                     {
                         moved++;
+                        Took(9);
                         var bytes = target.Read(1);
                         shift = bytes.Length > 0 ? bytes[0] : (byte)0xFF;
                         var ack = (cr1 & Ack) != 0;
@@ -342,6 +401,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 if(target != null)
                 {
                     target.FinishTransmission();
+                    Took(1);
                 }
                 var keep = dr;
                 var keepShift = shift;
@@ -378,7 +438,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 {
                     if(dr != null && shift != null) s |= 1u << 2;   // BTF
                 }
-                else
+                else if(!nacked)
                 {
                     if(halted.Count < 2) s |= 1u << 7;               // TXE: the data register is full only while the part holds SCL
                     if(written && halted.Count == 0) s |= 1u << 2;   // BTF
@@ -422,7 +482,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             pending.Clear();
             halted.Clear();
             target = null;
-            master = sb = addr = addressed = reading = last = posNack = written = stopPending = false;
+            arriving = nacked = master = sb = addr = addressed = reading = last = posNack = written = stopPending = false;
             dr = null;
             shift = null;
             cr1 &= ~(Start | Stop);
@@ -447,7 +507,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         private readonly LimitTimer refusal;
 
         private uint cr1, cr2, oar1, oar2, ccr, trise, fltr, errors;
-        private bool fresh, stuck, master, sb, addr, addressed, reading, last, posNack, written, stopPending;
+        private double clockUs, busyUntil;                // a clock of SCL in us; the bus is still busy until then (us of virtual time)
+        private bool arriving, nacked, fresh, stuck, master, sb, addr, addressed, reading, last, posNack, written, stopPending;
         private byte? dr, shift;
         private int slave, moved;                         // the part's address, its bytes in this transfer
         private readonly List<byte> halted = new List<byte>();

@@ -1,0 +1,13 @@
+# 20 clocks a read. The core sets the v2 unit 4 % fast and leaves 660 ns (100 kHz) and 350 ns (400 kHz) of a clock to the edges, which Simora does not
+# have: 20 * (10 us / 1.04 - 0.66 us) = 179 us, 20 * (2.5 us / 1.04 - 0.35 us) = 41 us, and the firmware's own time. Build first: pio run -e nucleo_g071rb
+board:
+  name: i2c-time-g071
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: lpuart1
+  parts:
+    - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: '^read (179|18.|19.) us, 4[1-9] us$', within: 3s}

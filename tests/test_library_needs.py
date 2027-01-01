@@ -144,3 +144,15 @@ def test_aht20_status_polls_do_not_eat_the_frame():
     status = m.i2c_read(1)
     m.i2c_stop()
     assert m.i2c_read(7)[0] == status[0] == 0x18
+
+
+def test_max17048_refuses_the_last_byte_of_its_reset():
+    m = model.load("max17048")
+    srv = ModelServer(m, 0x36, lambda: 0.0)
+    try:
+        assert srv.command("S 100000") == "OK N FE5400"
+        m.r[0x0C] = 0
+        srv.command("W FE 54 00")
+        assert m.r[0x0C] != 0
+    finally:
+        srv.close()
