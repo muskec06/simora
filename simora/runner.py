@@ -101,7 +101,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.wired = [(p["name"], line, pin) for p in self.board.get("parts", [])
                       for line, pin in p.get("lines", {}).items()]   # model line -> board pin
         self.pin_parts = [(p["name"], p.get("pin") or p.get("pins")) for p in self.board.get("parts", []) if p["bus"] == "pin"]
-        self.uses_pins = bool(self.pin_parts) or any(p["bus"] in ("i2c", "spi") for p in self.board.get("parts", [])) or bool(self.watch) or any("drive" in st or "analog" in st or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
+        self.uses_pins = bool(self.pin_parts) or any(p["bus"] in ("i2c", "spi") for p in self.board.get("parts", [])) or bool(self.watch) or any("drive" in st or "analog" in st or "stretching" in st.get("fault", {}).values() or "dac" in st.get("expect", {}) for st in steps) or bool(self.wired)
 
     # --- hibernation (S3-02, Renode) ---
     def can_hibernate(self) -> bool:
@@ -153,6 +153,11 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self.start_engine(kept)
         for pin in self._outside:
             self._put_outside(pin)
+
+    def supply(self, volts: float):
+        """The chip's VDD from now on."""
+        self._outside["VDD"] = ("supply", volts)
+        self._put_outside("VDD")
 
     def _put_outside(self, pin: str):
         kind, v = self._outside[pin]
@@ -354,8 +359,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     self._put_outside(pin)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "supply" in st:
-                self._outside["VDD"] = ("supply", st["supply"])
-                self._put_outside("VDD")
+                self.supply(st["supply"])
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "drive" in st:
                 for pin, level in ({} if scheduled else st["drive"]).items():

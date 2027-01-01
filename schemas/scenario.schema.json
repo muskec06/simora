@@ -898,7 +898,7 @@
           "type": "number",
           "minimum": 1.5,
           "maximum": 3.6,
-          "description": "the chip's supply (VDD, AVDD) in volts from now on, 3.3 before: the M031/M032's brown-out detector, low voltage reset and ADC follow it (to take the power away, use power: cycle)"
+          "description": "the chip's supply (VDD, AVDD) in volts from now on, 3.3 before: its detectors, resets and (not on the ESP32 family) its ADC follow it, on the STM32, M031/M032, nRF52840, ESP32, S3 and C3 (to take the power away, use power: cycle)"
         },
         "fault": {
           "type": "object",
@@ -912,7 +912,7 @@
               "stretching"
             ]
           },
-          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; on the ESP32 family only with the bus by hand), stretching (an I2C part keeps SCL low until none; only on a bus that the firmware drives by hand), none (plugged in again, quiet again)"
+          "description": "part on an I2C or SPI bus -> what is wrong with it from now on: unplugged (no answer, power lost), noisy (one inverted bit in every read), stuck (an I2C part holds SDA low until SCL has seen nine pulses; on the ESP32 family only with the bus by hand), stretching (an I2C part holds SCL low until none; not on the C5 and C6), none (plugged in again, quiet again)"
         },
         "link": {
           "enum": [

@@ -126,10 +126,12 @@ result looks wrong; not at session start.
   boards (firmware with symbols), and on the ESP32, S3 and C3 through the counter of esp_timer when the chip starts, so main() begins a few 100 ms later.
   FreeRTOS's own tick starts at 0 (Verino's times do not use it). A `vr::Every` that is made with such a clock comes due at once, or
   up to one period late just after the turn; on a board it was made weeks before. Not on the ESP32-C5 and C6 (it would take a breakpoint through esp-emulator's GDB port).
-- Faults (`fault: {part: unplugged | noisy | stuck | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
-  on the boards that Renode runs, and with the bus by hand on the ESP32, S3 and C3 too, where `stretching` (SCL held low until `none`) is there as well; the units of the chips know no stretched clock; the held clocks are always nine, the most a real part can wait for. On the nRF52840 the START waits for the bus: the
-  specification does not say what TWIM does. The ESP32 family's own units: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy
-  (`s_i2c_master_clear_bus` in i2c_master.c, read, not run). Not covered: shorts, a part whose supply sags, a
+- Faults (`fault: {part: unplugged | noisy | stuck | stretching | none}`) work on I2C and SPI parts. `stuck` (SDA held low until nine clocks came) is for I2C parts
+  on the boards that Renode runs, and with the bus by hand on the ESP32, S3 and C3 too; the held clocks are always nine, the most a real part can wait for. `stretching` (SCL held low
+  until `none`, no clock frees it) is for I2C parts on all boards but the C5 and C6, on the chips' own units and by hand. The line falls at once, between two transfers; a part that stops in the
+  middle of a byte is not simulated. On a unit a START waits. Its own time-out ends that on the ESP32, S3 and C3 (I2C_TIME_OUT_REG) and the M031 (I2C_TOCTL); the STM32's TIMEOUTR and SMBus
+  time-out and the i.MX RT's PINLOW are not modelled, the nRF52840 has none (its specification does not say what TWIM does with a held line: here the START waits). `stuck` on the ESP32 family's own
+  units: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy (`s_i2c_master_clear_bus` in i2c_master.c, read, not run). Not covered: shorts, a part whose supply sags, a
   refused data byte (only the address phase is refused), parts on plain pins (use `drive` and `analog`). An unplugged part's outputs go to their level after power-up.
 - The supply of an STM32 (`supply: 2.6`, 1.5 to 3.6 V): the programmable voltage detector with EXTI line 16, the power-down reset with the flags of a power-on,
   and the ADC against the new VDDA. Levels are the data sheets' typical ones; the brown-out levels of the option bytes (off, or the power-down level, as delivered), the PVD's input pin,

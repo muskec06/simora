@@ -5,12 +5,16 @@ What a person holds for a moment is no state of the project: buttons, keys, an e
 starts with kept inputs applies them before the firmware runs; the saved project's scenario (simora/projectzip.py) has them as its first steps."""
 import json
 
+from .check import has_supply
+
 MOMENTARY = {"button": None, "encoder": None, "keypad": None, "joystick": "press"}   # type -> the input that is not kept (None: all)
 MAX_INPUTS, MAX_TEXT = 200, 3_200_000   # of a project; characters with the recordings
 
 
 def key(m: dict) -> str:
     """What the message sets: "env.temperature_c", "knob"."""
+    if m["t"] == "supply":
+        return "supply:"   # no part has a name with a colon
     part = str(m.get("name") if m["t"] == "part" else m.get("part"))
     return f"{part}.{m['input']}" if m.get("input") else part
 
@@ -20,6 +24,8 @@ def checked(inputs) -> list:
     if not isinstance(inputs, list) or len(inputs) > MAX_INPUTS or len(json.dumps(inputs)) > MAX_TEXT:
         raise ValueError(f"the inputs are no list of at most {MAX_INPUTS} messages")
     for m in inputs:
+        if isinstance(m, dict) and m.get("t") == "supply" and isinstance(m.get("volts"), (int, float)):
+            continue
         name = isinstance(m, dict) and (m.get("name") if m.get("t") == "part" else m.get("part"))
         ok = isinstance(name, str) and isinstance(m.get("input", ""), str) and (
             m["t"] == "signal" and isinstance(m.get("signal"), dict) or
@@ -41,6 +47,10 @@ class LiveKept:
     def _restore(self, inputs: list):
         r = self.run
         for m in inputs:
+            if m["t"] == "supply":
+                if has_supply(r.board):   # another board may be chosen now
+                    self.supply(m["volts"])
+                continue
             name, what = m.get("name") or m.get("part"), m.get("input")
             g = self.gpio.get(name)
             if not g and what not in (r.models[name].spec.get("inputs") or {} if name in r.models else {}):
@@ -60,6 +70,10 @@ class LiveKept:
         if not self.on_keep or event.get("by"):
             return
         t, value = event["t"], event.get("value")
+        if t == "supply":
+            m = {"t": "supply", "volts": event["volts"]}
+            self.on_keep(key(m), None if event["volts"] == self.vdd else m)
+            return
         if event.get("signal"):
             if event.get("part") and self._spec:
                 m = {"t": "signal", "part": event["part"], **({"input": event["input"]} if event.get("input") else {}), "signal": self._spec}
@@ -100,7 +114,10 @@ def scenario_board(board: dict, inputs: list, recordings: dict) -> list:
     def value(m):
         s = dict(m["signal"])
         return {**{k: v for k, v in s.items() if k != "csv"}, "file": recordings[s["csv"]]} if "csv" in s else s
+    supply = next((m["volts"] for m in inputs if m["t"] == "supply" and has_supply(board)), None)
     for m in inputs:
+        if m["t"] == "supply":
+            continue
         name = m.get("name") or m.get("part")
         if name in parts:
             parts[name].setdefault("set", {})[m["input"]] = value(m) if m["t"] == "signal" else m["value"]
@@ -119,5 +136,5 @@ def scenario_board(board: dict, inputs: list, recordings: dict) -> list:
             levels[g["pins"]["sw"]] = 1
         elif g["type"] == "encoder":
             levels.update({g["pins"][k]: 1 for k in ("a", "b", "sw")})
-    return ([{"analog": volts}] if volts else []) + ([{"drive": levels}] if levels else [])
+    return ([{"supply": supply}] if supply else []) + ([{"analog": volts}] if volts else []) + ([{"drive": levels}] if levels else [])
 

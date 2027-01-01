@@ -1342,8 +1342,9 @@ class Renode:
         self.cmd(f'cpu AddHook {at["main"] & ~1:#x} "import sys; sys.simora_clock = getattr(sys, \'simora_clock\', 0) + 1; '
                  f'[{writes.replace("; ", ", ")}] if sys.simora_clock == 1 else None"')
 
-    def hold_bus(self, bus: str, on: bool, pulses: int = 9):
-        """A part holds SDA low (I2cHold.cs) until the firmware has clocked SCL `pulses` times as a GPIO, or lets go."""
+    def hold_bus(self, bus: str, line: int, pulses: int = 9):
+        """A part holds SDA low (1, I2cHold.cs) until the firmware has clocked SCL `pulses` times as a GPIO, or SCL (2), or lets go (0)."""
+        on, pulses = bool(line), 0 if line == 2 else pulses
         needs = self._bus_needs(bus)
         pins = "" if needs or not on else self._bus_pins(bus)
         if not getattr(self, "_hold", False):

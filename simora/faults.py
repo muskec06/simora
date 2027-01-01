@@ -10,8 +10,8 @@ none       Plugged in again (after "unplugged" the part starts from power-up), o
 stuck      An I2C part holds SDA low: its master was reset in the middle of a read, and it waits for the clocks of the byte it was
            sending. Nobody gets the bus until SCL has seen nine pulses, or the power goes. Boards that Renode runs (engines/I2cHold.cs); on a bus that the firmware
            drives by hand those of QEMU too.
-stretching An I2C part keeps SCL low, as one does that stretches the clock, or hangs, until "none" or the power goes. Only on a bus that the
-           firmware drives by hand: whether somebody waits for SCL for ever is the firmware's own matter there.
+stretching An I2C part keeps SCL low, as one does that stretches the clock, or hangs, until "none" or the power goes. No clock frees the bus: on the chip's
+           own unit a START waits, with the unit's own time-out where it has one that is modelled; by hand the firmware has to stop waiting. Not on esp-emulator.
 noisy      One bit of every I2C read and of the second byte of every SPI frame arrives inverted, the next bit each time.
 """
 from .numicro import on_i2c
@@ -33,7 +33,7 @@ def can_hold(part: dict) -> bool:
 def holds(part: dict, engine: str) -> tuple:
     """The lines' faults that the engine can show on the part's bus (docs/limits.md)."""
     by_hand = part.get("bus") == "i2c" and "pins" in part
-    return () if not can_hold(part) else ("stuck", "stretching") if by_hand and engine in ("renode", "qemu") else ("stuck",) if engine == "renode" and not by_hand else ()
+    return () if not can_hold(part) else ("stuck", "stretching") if engine == "renode" or by_hand and engine == "qemu" else ("stretching",) if engine == "qemu" else ()
 
 
 def fail(run, part: str, mode: str) -> None:
@@ -45,10 +45,8 @@ def fail(run, part: str, mode: str) -> None:
     if entry.get("bus") == "i2c":
         if mode in HOLD or old in HOLD:
             run.engine.hold_wires(entry["pins"], HOLD.get(mode, 0))
-    elif mode == "stretching":
-        raise ValueError(f"{part}: stretching is for a bus that the firmware drives by hand (docs/limits.md)")
-    elif "stuck" in (mode, old):   # "stuck" once more: it holds the line again, though the firmware had freed it
-        run.engine.hold_bus(entry["bus"], mode == "stuck")
+    elif mode in HOLD or old in HOLD:   # "stuck" once more: it holds the line again, though the firmware had freed it
+        run.engine.hold_bus(entry["bus"], HOLD.get(mode, 0))
     with run.parts[part].lock:
         set_fault(run.models[part], mode)
 

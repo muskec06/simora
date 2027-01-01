@@ -79,7 +79,7 @@ def pack(board: str, files: dict, parts: list, inputs: list | None = None) -> by
     wiring = resolve_parts(board, parts)
     p = prepare(board, {r: t for r, t in files.items() if SOURCES.match(r)}, wiring, engine=False)
     names = {str(q.get("name")) for q in parts}
-    inputs = [m for m in checked(inputs or []) if (m.get("name") or m.get("part")) in names]
+    inputs = [m for m in checked(inputs or []) if m["t"] == "supply" or (m.get("name") or m.get("part")) in names]
     recordings = {m["signal"]["csv"]: f"signal-{hashlib.sha256(m['signal']['csv'].encode()).hexdigest()[:16]}.csv" for m in inputs if "csv" in m.get("signal", {})}
     bill = bom.bill(board, parts)
     out = dict(p["files"])

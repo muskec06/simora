@@ -1,0 +1,222 @@
+Simora: a part that keeps SCL of an I2C unit low (GPL-2.0-or-later).
+
+"Z <unit> <1|0>" on the GPIO channel. A transaction waits until the part lets go or the unit's own limit (I2C_TIME_OUT_REG) ends it; the pin reads low
+for the firmware too, and the clocks that free a bus (SCL_RST_SLV of the S3 and C3) do not come to an end.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -28,6 +28,7 @@
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
+ #include "hw/gpio/esp32_gpio.h"
++#include "hw/i2c/esp32_i2c.h"
+ #include "chardev/char.h"
+ #include "chardev/char-fe.h"
+ #include "exec/address-spaces.h"
+@@ -1383,6 +1384,26 @@
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(vok ? "A\n" : "E\n"), 2);
+             continue;
+         }
++        /* "Z <unit> <1: low, 0: lets go>": a part keeps SCL of an I2C unit low; the pin that the unit has then stays low for the firmware as well. */
++        if (s->line[0] == 'Z') {
++            static int held[2] = {-1, -1};
++            int unit = -1, on = 0;
++            bool zok = sscanf(s->line, "Z %d %d", &unit, &on) == 2 && unit >= 0 && unit < 2;
++            int was = zok ? held[unit] : -1;
++            if (zok && on) {
++                held[unit] = was >= 0 ? was : esp32_i2c_hold(unit, true);
++                zok = held[unit] >= 0;
++                if (zok) {
++                    set_state(s, s->out, s->enable, s->ext & ~(1ULL << held[unit]));
++                }
++            } else if (zok && was >= 0) {
++                set_state(s, s->out, s->enable, s->ext | 1ULL << was);
++                held[unit] = -1;
++                esp32_i2c_hold(unit, false);
++            }
++            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(zok ? "A\n" : "E\n"), 2);
++            continue;
++        }
+         /* "B <sda> <0: lets go, 1: SDA, 2: SCL> <clocks>": a part on an I2C bus by hand keeps a line low, see i2cw_hold. */
+         if (s->line[0] == 'B') {
+             int line = -1, pulses = 0;
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -1,6 +1,8 @@
+ #include "qemu/osdep.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
++#include "qemu/timer.h"
++#include "qemu/host-utils.h"
+ #include "qemu/error-report.h"
+ #include "hw/i2c/esp32_i2c.h"
+ #include "hw/irq.h"
+@@ -67,6 +69,9 @@
+     fifo8_reset(&s->rx_fifo);
+     fifo8_reset(&s->tx_fifo);
+     s->trans_ongoing = false;
++    s->waiting = false;                             /* held stays: it is the part that holds the line */
++    timer_del(s->timeout);
++    s->sp_conf = 0;
+     s->ctr_reg = 0;
+     s->timeout_reg = 0;
+     s->int_ena_reg = 0;
+@@ -88,7 +93,7 @@
+ static uint32_t esp32_i2c_get_status_reg(Esp32I2CState* s)
+ {
+     uint32_t res = 0;
+-    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, s->trans_ongoing && !s->at_end);
++    res = FIELD_DP32(res, I2C_STATUS, BUS_BUSY, (s->trans_ongoing && !s->at_end) || s->waiting);
+     res = FIELD_DP32(res, I2C_STATUS, RXFIFO_CNT, fifo8_num_used(&s->rx_fifo));
+     res = FIELD_DP32(res, I2C_STATUS, TXFIFO_CNT, fifo8_num_used(&s->tx_fifo));
+     return res;
+@@ -100,6 +105,52 @@
+     qemu_set_irq(s->irq, irq_state);
+ }
+ 
++/* Simora: SCL stays low, so a START waits. The unit's own limit ends it: 20 bits of 80 MHz cycles on the ESP32, 2^n cycles and an enable bit on the
++ * S3 and C3 (I2C_TIME_OUT_REG). Without it, or before it, the transaction goes out when the part lets go. */
++static void tz_wait(Esp32I2CState *s)
++{
++    uint32_t r = s->timeout_reg, c = tz_clk_conf[tz_unit(s)];
++    int64_t ns = s->s3 ? muldiv64(1ULL << (r & 0x1f), NANOSECONDS_PER_SECOND * ((c & 0xff) + 1), c & (1u << 20) ? 17500000 : 40000000) : (r & 0xfffff) * 25 / 2;
++    s->waiting = true;
++    if (s->s3 ? r >> 5 & 1 : ns > 0) {
++        timer_mod(s->timeout, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + ns);
++    }
++}
++
++static void tz_timeout(void *opaque)
++{
++    Esp32I2CState *s = opaque;
++    if (s->waiting) {
++        s->waiting = s->trans_ongoing = false;
++        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TIME_OUT, 1);
++        esp32_i2c_update_irq(s);
++    }
++}
++
++static Esp32I2CState *tz_units[2];
++static const int tz_scl[3][2] = {{29, 95}, {89, 91}, {53, 53}};      /* the matrix signals of SCL: ESP32, S3, C3 */
++
++static int tz_chip(Esp32I2CState *s)
++{
++    return !s->s3 ? 0 : object_dynamic_cast(qdev_get_machine(), "esp32c3-machine") ? 2 : 1;
++}
++
++int esp32_i2c_hold(int unit, bool on)
++{
++    Esp32I2CState *s = unit >= 0 && unit < 2 ? tz_units[unit] : NULL;
++    int pin = -1;
++    if (!s || (on && esp32_gpio_pins_of_signal(tz_scl[tz_chip(s)][unit], &pin, 1) < 1)) {
++        return -1;
++    }
++    s->held = on;
++    if (!on && s->waiting) {
++        s->waiting = false;
++        timer_del(s->timeout);
++        esp32_i2c_do_transaction(s);
++    }
++    return pin;
++}
++
+ static uint64_t esp32_i2c_read(void * opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32I2CState * s = Esp32_I2C(opaque);
+@@ -146,6 +197,8 @@
+         return s->stop_setup_reg;
+     case 0x54:   /* CLK_CONF of the S3 and C3 */
+         return s->s3 ? tz_clk_conf[tz_unit(s)] : 0;
++    case 0x80:   /* SCL_SP_CONF: SCL_RST_SLV_EN falls once the clocks are out, which a held SCL never lets them */
++        return s->s3 ? s->sp_conf & ~(s->held ? 0 : 1u) : 0;
+     default:
+         return 0;
+     }
+@@ -164,8 +217,16 @@
+         if (FIELD_EX32(value, I2C_CTR, MS_MODE) != 1) {
+             error_report("esp32_i2c: slave mode not implemented");
+         }
++        if (s->s3 && (value & (1u << 10))) {   /* FSM_RST */
++            s->waiting = false;
++            timer_del(s->timeout);
++        }
+         if (FIELD_EX32(value, I2C_CTR, TRANS_START)) {
+-            esp32_i2c_do_transaction(s);
++            if (s->held) {
++                tz_wait(s);
++            } else {
++                esp32_i2c_do_transaction(s);
++            }
+             value &= ~ R_I2C_CTR_TRANS_START_MASK;
+         }
+         s->ctr_reg = value;
+@@ -226,6 +287,9 @@
+     case 0x54:   /* CLK_CONF of the S3 and C3 */
+         tz_clk_conf[tz_unit(s)] = value;
+         break;
++    case 0x80:
++        s->sp_conf = value;
++        break;
+     default:
+         break;
+     }
+@@ -241,7 +305,7 @@
+     };
+     static uint32_t said[2];
+     int unit = tz_unit(s);
+-    const Esp32BusSignal *sig = sigs[!s->s3 ? 0 : object_dynamic_cast(qdev_get_machine(), "esp32c3-machine") ? 2 : 1][unit];
++    const Esp32BusSignal *sig = sigs[tz_chip(s)][unit];
+     uint32_t lacks = esp32_gpio_lacks(sig, 2);
+     esp32_gpio_say_lacks(unit ? "i2c1" : "i2c0", sig, 2, lacks, &said[unit]);
+     return !lacks;
+@@ -359,14 +423,22 @@
+ 
+     s->bus = i2c_init_bus(DEVICE(s), "i2c");
+ 
++    s->timeout = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_timeout, s);
++
+     fifo8_create(&s->tx_fifo, ESP32_I2C_FIFO_LENGTH);
+     fifo8_create(&s->rx_fifo, ESP32_I2C_FIFO_LENGTH);
+ }
+ 
++static void esp32_i2c_realize(DeviceState *dev, Error **errp)
++{
++    tz_units[tz_unit(Esp32_I2C(dev))] = Esp32_I2C(dev);
++}
++
+ static void esp32_i2c_class_init(ObjectClass * klass, void * data)
+ {
+     ResettableClass *rc = RESETTABLE_CLASS(klass);
+     rc->phases.hold = esp32_i2c_reset_hold;
++    DEVICE_CLASS(klass)->realize = esp32_i2c_realize;
+ }
+ 
+ static const TypeInfo esp32_i2c_type_info = {
+--- a/include/hw/i2c/esp32_i2c.h
++++ b/include/hw/i2c/esp32_i2c.h
+@@ -39,6 +39,9 @@
+     uint32_t stop_hold_reg;
+     uint32_t stop_setup_reg;
+     uint32_t cmd_reg[ESP32_I2C_CMD_COUNT];
++    bool held, waiting;                             /* Simora: a part keeps SCL low; a transaction waits for it */
++    uint32_t sp_conf;                               /* SCL_SP_CONF of the S3 and C3: the clocks that free a bus */
++    QEMUTimer *timeout;
+     bool s3;   /* Simora: ESP32-S3 layout (8 command registers, other opcode values); set before realize */
+ } Esp32I2CState;
+ 
+@@ -63,6 +66,7 @@
+ 
+ REG32(I2C_INT_RAW, 0x20);
+     FIELD(I2C_INT_RAW, ACK_ERR, 10, 1);
++    FIELD(I2C_INT_RAW, TIME_OUT, 8, 1);
+     FIELD(I2C_INT_RAW, TRANS_COMPLETE, 7, 1);
+     FIELD(I2C_INT_RAW, END_DETECT, 3, 1);
+ 
+@@ -108,4 +112,7 @@
+     I2C_OPCODE_END    = 4,
+ } i2c_opcode_t;
+ 
++/* Simora: a part keeps SCL of a unit low, or lets go; the pin that is its SCL, -1 when there is none */
++int esp32_i2c_hold(int unit, bool on);
++
+ #endif /* ESP32_I2C_H */

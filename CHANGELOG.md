@@ -3,6 +3,18 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.10.0 — 2027-01-01
+
+The supply falls, the clock is stretched (phase 42).
+
+- The step `supply: 2.4` works on the STM32 (voltage detector, power-down reset, ADC), the nRF52840 (power-fail comparator, brownout reset, locked flash controller, ADC) and the ESP32, S3 and C3
+  (brown-out detector) as well. On the page a slider over the board sets it; it is kept with the project and its scenario.
+- `simora stress` lets the supply sag for a moment and for a second; an app that waits for the end of the power after the warning is a hang.
+- `fault: stretching` (SCL held low) on the chips' own I2C units, on all boards but the C5 and C6; in `simora stress` and on the page too.
+- Mended: a reset of the ESP32 family reports the outputs that it lets go; the voltages on the STM32's ADC pins outlive a reset of the chip; an interrupt that came right after a snapshot was loaded wakes the CPU.
+- QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
 ## 0.9.0 — 2027-01-01
 
 The clocks of every board, and what wakes or holds it (phase 41).

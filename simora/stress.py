@@ -2,7 +2,7 @@
 """How a firmware takes failing parts and power cuts: `simora stress <scenario.yaml>`.
 
 The scenario's steps bring the app to its normal work. Simora then watches it for a while, and in the same run unplugs every
-I2C and SPI part and plugs it in again, disturbs it, leaves it out at power-up, lets one part of each I2C bus hold SDA low (boards of Renode), and cuts the power at several moments,
+I2C and SPI part and plugs it in again, disturbs it, leaves it out at power-up, lets one part of each I2C bus hold SDA low (boards of Renode), lets the supply sag where the board models it, and cuts the power at several moments,
 also right after a flash sector was erased, where the app erases one (Renode and QEMU). Nothing has to be known about the app: it is compared with itself. A line's shape is the line with its numbers taken out ("TEMP 23.5 C" -> "TEMP # C").
 
   crash     a panic, a fault handler or a watchdog spoke, or the app started again by itself
@@ -21,16 +21,27 @@ import threading
 import time
 from pathlib import Path
 
+from .check import has_supply
 from .faults import can_fail, fail, holds
 from .stacks import narrow
 
 NUMBER = re.compile(r"[-+]?(?:0x[0-9A-Fa-f]+|\d+(?:\.\d+)?)")
 PANIC = re.compile(r"Guru Meditation|panic'ed|abort\(\) was called|assert failed|HardFault|Hard fault|[Tt]ask watchdog|[Ss]tack overflow|"
                    r"Backtrace:|MemManage|BusFault|UsageFault|VR_FATAL|^\[F\]|rst:0x[0-9a-f]+ \((?!POWERON|SPI_FAST)")
+RESET_TOLD = re.compile(r"rst:0x|[Bb]rown-?out")   # what the ESP32 family says when its supply sagged: no crash then
 BAD = ("crash", "hang", "lost", "wear", "overflow")
 APP_GOES_ON = ("wear", "overflow")   # no need to start the app again after these
 CUTS = 3
+SAG_S = (0.02, 1.0)   # the two sags: a load that switches on, a battery that is pulled and comes back
 MOST_WINDOW_S = 20.0   # an app with a slower line needs a longer `window` from the user
+
+
+def sags(board: dict) -> tuple:
+    """Volts of a supply that warns but lets the chip run (the STM32's PVD, the brown-out interrupts), and volts that stop or restart it; () where the supply
+    is not modelled. The ESP32 family has one level, at which ESP-IDF restarts the chip."""
+    if not has_supply(board):
+        return ()
+    return (2.2, 2.2) if board.get("engine") == "qemu" else (1.75, 1.5) if str(board.get("platform", "")).endswith("nrf52840.repl") else (1.95, 1.5)
 
 
 def shape(line: str) -> str:
@@ -74,6 +85,7 @@ class Stress:
         self.first = None      # the shape of the first line after power-up
         self.normal = set()    # shapes of the app's normal work
         self.talks = set()     # parts it talks to in its normal work
+        self._sagged = False   # the trial runs in which the ESP32 may tell of a brown-out
         self._resets = (None, 0)   # the engine and how often its chip had restarted
         self.flash = getattr(run, "flash", None)
         self.starts = [firsts(text for _, text in run.uart)]   # {shape: its first numbers} of the very first start, then of the ordinary power cuts
@@ -173,9 +185,12 @@ class Stress:
                 self.find("wear", what, note)
         self.trial("flash wear", go)
 
+    def panics(self, lines: list) -> str | None:
+        return next((x for x in lines if PANIC.search(x) and not (self._sagged and RESET_TOLD.search(x))), None)
+
     def judge(self, what: str, lines: list, answered: dict, restarted_ok: bool = False, gone: str = "", quiet_ok: bool = False) -> str | None:
         """crash or hang in what was just seen; gone: the part on trial, quiet_ok: it cannot answer now."""
-        if hit := next((x for x in lines if PANIC.search(x)), None):
+        if hit := self.panics(lines):
             return self.find("crash", what, f"the app crashed: {hit.strip()[:100]}")
         if not restarted_ok and self._restarted(lines):
             return self.find("crash", what, "the app started again by itself")
@@ -189,7 +204,7 @@ class Stress:
     def works(self, lines: list, after: list, answered: dict) -> bool:
         """All of the normal work in `after`, and nothing in `lines` that a finding could come from."""
         return bool(self.normal) and self.normal <= {shape(x) for x in after} and all(answered[n] for n in self.talks) \
-            and not any(PANIC.search(x) for x in lines) and not self._restarted(after)
+            and not self.panics(lines) and not self._restarted(after)
 
     def _restarted(self, lines: list) -> bool:
         """The engine counts the chip's own restarts (Renode); on ESP32 the ROM's first line tells."""
@@ -308,6 +323,17 @@ class Stress:
             self.erases["start"] = max(self.erases.get("start", 0), self.erased() - before)
         self.trial(f"power cut {n + 1}", go)
 
+    def sag(self, volts: float, seconds: float):
+        """The supply falls for a while. Whether the chip warns, restarts or stands still is the chip's matter; afterwards the app has to work as before."""
+        def go(what):
+            self._sagged = True
+            self.run.supply(volts)
+            self.run.advance(seconds)
+            self.run.supply(float(self.run.board.get("vdd", 3.3)))
+            self.after_cut(what, True)
+            self._sagged = False
+        self.trial(f"supply at {volts:g} V for {seconds:g} s", go)
+
     def after_cut(self, what: str, brief: bool = False) -> list:
         """What the app says from power-up on. brief: a cut like one that was watched in full; it ends when the normal work is back, and only then."""
         head, seen = [], {}
@@ -358,9 +384,12 @@ class Stress:
             self.disturb(part)
             self.missing(part)
         for part, bus, modes in self.holders():
-            self.hold(part, bus)
+            if "stuck" in modes:
+                self.hold(part, bus)
             if "stretching" in modes:
                 self.stretch(part, bus)
+        for volts, seconds in zip(sags(self.run.board), SAG_S):
+            self.sag(volts, seconds)
         for n in range(CUTS):
             self.cut(n)
         for place in ("start", "work"):
@@ -382,6 +411,7 @@ def stress(scenario: Path, out: Path, exe: str | None = None, window: float = 4.
     run = None
     try:
         run = Run(scenario, out, exe)
+        run.uses_pins = run.uses_pins or any(holds(p, run.board.get("engine")) for p in run.board.get("parts", []))   # a held line goes over the pins' channel
         run.start()
         steps = run.steps()
         if bad := next((s for s in steps if s["result"] == "fail"), None):

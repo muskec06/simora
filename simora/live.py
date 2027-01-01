@@ -17,6 +17,7 @@ from .livebattery import LiveBattery
 from .livecoverage import LiveCoverage
 from .livememory import LiveMemory
 from .livefeed import LiveFeed
+from .faults import holds
 from .keptinputs import LiveKept
 from .liveinput import LiveInputs
 from .livepower import LivePower
@@ -93,7 +94,7 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
         self._gpio_out = {p: g for p, g in self._gpio_out.items() if g["type"] not in ("stepper", "tank", "room", "sevenseg", "shift595", "tm1637", "shift165", "keypad", "sevenseg4", "amux16", "amux8")}
         watch = list(watch) + list(self._gpio_out) + list(self._motor_pin) + list(self._step_pin) + list(self._tank_pin) + list(self._room_pin) + list(self._seg_pin) + list(self._sr_pin) + list(self._tm_pin) + list(self._mux_pin)
         self.run.watch = list(dict.fromkeys(list(self.run.watch) + list(watch)))
-        self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio)
+        self.run.uses_pins = self.run.uses_pins or bool(self.run.watch) or bool(self.gpio) or any(holds(p, self.run.board.get("engine")) for p in self.run.board.get("parts", []))
         self.slice = slice_s
         self.out = out
         self.inputs = queue.Queue()
@@ -163,10 +164,11 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
             self._rec.write(line + "\n")
         for f in list(self.listeners):
             f(msg)
-        if msg["t"] in ("input", "part_input", "analog"):
+        if msg["t"] in ("input", "part_input", "analog", "supply"):
             self._kept(msg)
 
     def hello(self) -> dict:
+        from .check import SUPPLY, has_supply
         r = self.run
         parts = []
         for p in r.board.get("parts", []):
@@ -175,7 +177,7 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
                           "inputs": spec.get("inputs", {}), "values": r.models[p["name"]].current_inputs(),
                           "fidelity": spec.get("fidelity"), **({"motor": True} if "motor" in spec else {})})
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
-                "vdd": self.vdd,
+                "vdd": self.vdd, **({"supply": list(SUPPLY)} if has_supply(r.board) else {}),   # the volts that `supply` takes
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
                 "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()],
                 **({"updates": True} if self.updates else {}), "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {}),

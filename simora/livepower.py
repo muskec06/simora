@@ -30,6 +30,9 @@ class _Watched:
     def power_cycle(self):
         self._s.cut_power()
 
+    def supply(self, volts: float):
+        self._s.set_supply(volts)
+
 
 class LivePower:
     SETTLE_S = 8.0   # how long an app has to reach its normal work after power-up, in the check
@@ -40,6 +43,10 @@ class LivePower:
         self._world[key] = (how, args)
         if how == "analog" and args[0] in self._follows:   # a value ends the signal on that pin (simora/livefeed.py)
             self._follows = {p: s for p, s in self._follows.items() if p != args[0]}
+
+    def set_supply(self, volts: float):
+        self.world("VDD", "supply", "VDD", volts)
+        self.emit({"t": "supply", "vt": round(self.run.vt, 3), "volts": volts})
 
     def cut_power(self):
         """The board loses its power and gets it back at once (Run.power_cycle)."""
@@ -77,6 +84,9 @@ class LivePower:
                            settle=self.SETTLE_S)
             for part in check.parts():   # what the user unplugged is plugged in for this
                 check.fault(part, "none")
+            volts = self._world.get("VDD", ("", ("", self.vdd)))[1][1]   # what the user has the supply at
+            if volts != self.vdd:
+                self.set_supply(self.vdd)
             check.say("the app starts, and shows its normal work")
             check.run.power_cycle()
             check.run.advance(check.settle)

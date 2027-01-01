@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
-// Simora: a part that holds SDA low (scenario step `fault: {<part>: stuck}`), as one does whose master was reset in the middle of
+// Simora: a part that holds SDA or SCL low. SDA (scenario step `fault: {<part>: stuck}`), as one does whose master was reset in the middle of
 // a read: it waits for the clocks of the byte it was sending. renode.py loads this file at the first such fault:
 //   i2cHold: Miscellaneous.SimoraI2cHold @ sysbus 0xDFF80000
 //   sysbus.i2cHold Hold "i2c1" "<needs>" 9         STM32; needs: the text of ChipSetup.cs, from which the pins in use are read
 //   sysbus.i2cHold HoldPins "twim0" "gpio0" 26 "gpio0" 27 9          the others: port and pin of SDA, then of SCL
-// SDA reads 0 as a GPIO; the controller sees a busy bus (BusHeld in Stm32I2c.cs, Stm32I2cV2.cs, NrfSerial.cs, ImxrtLpi2c.cs). The rising edges that the
+// With 0 pulses the part holds SCL (`stretching`), and no clock frees it: only Release.
+// The line reads 0 as a GPIO; the controller sees a busy bus (BusHeld in Stm32I2c.cs, Stm32I2cV2.cs, NrfSerial.cs, ImxrtLpi2c.cs). The rising edges that the
 // firmware makes on SCL as a GPIO are counted, and after `pulses` of them the part lets go (UM10204 3.1.16: at most nine).
 using System;
 using System.Collections.Generic;
@@ -63,7 +64,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var line = lines.FirstOrDefault(l => l.Bus == bus);
             if(line == null)
             {
-                line = new Line { Bus = bus, SdaPort = sdaPort, SdaPin = sdaPin };
+                line = new Line { Bus = bus, SdaPort = sdaPort, SdaPin = sdaPin, SclPort = sclPort, SclPin = sclPin };
                 if(sclPort.GetType().Name == "SimoraImxrtGpio")
                 {
                     line.Wire = ((INumberedGPIOOutput)sclPort).Connections[sclPin];
@@ -75,37 +76,48 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 line.Unit = unit;
                 // Renode's port reads an open-drain output back as it was written, whatever holds the line
-                var kind = line.SdaPort.GetType().Name;
-                var idr = kind == "STM32F1GPIOPort" || kind == "SimoraImxrtGpio" ? 0x8 : 0x10;
-                machine.SystemBus.SetHookAfterPeripheralRead<uint>((IBusPeripheral)line.SdaPort, (value, offset) =>
-                    offset == idr && line.Left > 0 ? value & ~(1u << line.SdaPin) : value);
+                foreach(var port in new[] { line.SdaPort, line.SclPort }.Distinct())
+                {
+                    var kind = port.GetType().Name;
+                    var idr = kind == "STM32F1GPIOPort" || kind == "SimoraImxrtGpio" ? 0x8 : 0x10;
+                    machine.SystemBus.SetHookAfterPeripheralRead<uint>((IBusPeripheral)port, (value, offset) =>
+                        offset == idr && line.Held && line.Port == port ? value & ~(1u << line.Pin) : value);
+                }
                 lines.Add(line);
                 ((INumberedGPIOOutput)sclPort).Connections[sclPin].Connect(this, lines.Count - 1);
                 Func<bool> held = () =>
                 {
                     line.Drive();                         // a port that was reset has forgotten the level
-                    return line.Left > 0;
+                    return line.Held;
                 };
                 unit.GetType().GetProperty("BusHeld").SetValue(unit, held);
+                var clock = unit.GetType().GetProperty("ClockHeld");
+                if(clock != null) { clock.SetValue(unit, (Func<bool>)(() => line.Held && line.Clock)); }
             }
+            if(line.Held && line.Clock != (pulses == 0))  // the other line from now on
+            {
+                line.LetGo();
+            }
+            line.Clock = pulses == 0;
             line.Left = pulses;
+            line.Held = true;
             line.Idle();
             line.Drive();
         }
 
         public void Release(string bus)
         {
-            foreach(var line in lines.Where(l => l.Bus == bus && l.Left > 0))
+            foreach(var line in lines.Where(l => l.Bus == bus && l.Held))
             {
                 line.LetGo();
-                line.Unit.GetType().GetMethod("StopSeen").Invoke(line.Unit, null);   // SDA rises with SCL high
+                line.Unit.GetType().GetMethod("StopSeen").Invoke(line.Unit, null);   // SDA rises with SCL high; after a held SCL the unit that waited goes on alike
             }
         }
 
         public void OnGPIO(int number, bool value)
         {
             var line = lines[number];
-            if(line.Left > 0 && value && !line.Scl && --line.Left == 0)
+            if(line.Held && !line.Clock && value && !line.Scl && --line.Left == 0)
             {
                 line.LetGo();
                 this.Log(LogLevel.Info, "the part on {0} lets SDA go", line.Bus);
@@ -152,9 +164,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private class Line
         {
             public string Bus;
-            public IPeripheral SdaPort, Unit;
-            public int SdaPin, Left;
-            public bool Scl;
+            public IPeripheral SdaPort, SclPort, Unit;
+            public int SdaPin, SclPin, Left;
+            public bool Scl, Held, Clock;                // Clock: it is SCL that the part holds
+            public IPeripheral Port { get { return Clock ? SclPort : SdaPort; } }
+            public int Pin { get { return Clock ? SclPin : SdaPin; } }
             public IGPIO Wire;
 
             // SCL rests high, whatever the port says; the i.MX RT port tells a release only once the pin has been an output, so its
@@ -166,16 +180,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
             public void Drive()
             {
-                if(Left > 0)
+                if(Held)
                 {
-                    ((IGPIOReceiver)SdaPort).OnGPIO(SdaPin, false);
+                    ((IGPIOReceiver)Port).OnGPIO(Pin, false);
                 }
             }
 
             public void LetGo()
             {
-                Left = 0;
-                ((IGPIOReceiver)SdaPort).OnGPIO(SdaPin, true);
+                Held = false;
+                ((IGPIOReceiver)Port).OnGPIO(Pin, true);
             }
         }
     }

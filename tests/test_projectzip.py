@@ -95,6 +95,14 @@ def test_the_inputs_come_back_and_start_the_scenario(tmp_path):
 
 
 @needs_verino
+def test_the_supply_is_kept_where_the_board_models_it():
+    low = {"t": "supply", "volts": 2.9}
+    for board, kept in (("blackpill", True), ("esp32c6", False)):
+        z = zipfile.ZipFile(io.BytesIO(projectzip.pack(board, {"src/app.cpp": "VR_APP() {}"}, [], [low])))
+        assert ("supply: 2.9" in z.read("sim/scenario.yaml").decode()) == kept, board
+
+
+@needs_verino
 def test_an_app_that_only_the_simulators_build_runs_gets_no_scenario():
     app = "VR_APP() { vr::net::begin(); }"
     assert "sim/scenario.yaml" not in zipfile.ZipFile(io.BytesIO(projectzip.pack("esp32c3", {"src/app.cpp": app}, []))).namelist()
@@ -121,6 +129,11 @@ def test_what_a_session_keeps():
     s._kept({"t": "part_input", "name": "stick", "what": "x", "value": 0.5})
     s._kept({"t": "part_input", "name": "stick", "what": "press", "value": 1})
     s._kept({"t": "part_input", "name": "door", "value": 1})
+    s.vdd = 3.3
+    s._kept({"t": "supply", "volts": 2.9})
+    assert kept.pop("supply:") == {"t": "supply", "volts": 2.9}
+    s._kept({"t": "supply", "volts": 3.3})
+    assert kept.pop("supply:") is None   # the board's own
     s._spec = TONE["signal"]
     s._kept({"t": "analog", "pin": "PB1", "part": "knob", "signal": "1@5Hz", "volts": 1.5})
     assert kept == {"env.temperature_c": HOT, "stick.x": {"t": "part", "name": "stick", "input": "x", "value": 0.5},

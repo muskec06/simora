@@ -61,10 +61,10 @@ const project = () => { const inputs = keptInputs(); return { board: bench.board
 // The sensor values, knobs and signals as they were left (simora/keptinputs.py says which): with the project, and in place when it runs again.
 bench.inputs = {};
 const KEEP_CHARS = 2.5e6;   // recordings of all inputs together: a message to the server holds 4 MiB
-const inputPart = (m) => m.t === "part" ? m.name : m.part, inputKey = (m) => inputPart(m) + (m.input ? "." + m.input : "");
+const inputPart = (m) => m.t === "part" ? m.name : m.part, inputKey = (m) => m.t === "supply" ? "supply:" : inputPart(m) + (m.input ? "." + m.input : "");
 function keptInputs() {
   let room = KEEP_CHARS;
-  return Object.values(bench.inputs).filter(m => (bench.parts || []).some(q => q.name === inputPart(m)) && (room -= m.signal?.csv?.length || 0) >= 0);
+  return Object.values(bench.inputs).filter(m => m.t === "supply" || (bench.parts || []).some(q => q.name === inputPart(m)) && (room -= m.signal?.csv?.length || 0) >= 0);
 }
 function keepInput(m) {   // a value that moves goes to the end: "all" of a multiplexer before one of its channels
   if (m.key.endsWith(".*")) { for (const k of Object.keys(bench.inputs)) if (k.startsWith(m.key.slice(0, -1))) delete bench.inputs[k]; return; }

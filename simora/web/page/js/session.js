@@ -46,7 +46,7 @@ function connectLive(url) {
   ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); S.end ||= { t: "end" }; runButtons(); } };
   ws.onerror = () => status(`No Simora server at ${url}`);
 }
-function runButtons() { $("play").disabled = $("stop").disabled = $("power").disabled = !S.hello || !!S.end; $("stressGo").classList.toggle("hidden", mode !== "live" || !S.hello || !!S.end); if (S.end) $("stressGo").disabled = false; }   // live: only while a device runs
+function runButtons() { $("play").disabled = $("stop").disabled = $("power").disabled = !S.hello || !!S.end; $("stressGo").classList.toggle("hidden", mode !== "live" || !S.hello || !!S.end); if (S.end) $("stressGo").disabled = false; syncSupply(); }   // live: only while a device runs
 function closeLive() { if (ws) { try { ws.close(); } catch {} ws = null; } }
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 
@@ -58,6 +58,16 @@ $("play").onclick = () => {
 $("restart").onclick = () => { if (player) { player.seek(0); player.play(); } };
 $("stop").onclick = () => send({ t: "stop" });
 $("power").onclick = () => send({ t: "power" });
+// The supply: on boards that model it. The button shows the volts and sets them back.
+function syncSupply() {
+  const range = S.hello?.supply, v = S.supply ?? S.hello?.vdd ?? 3.3, box = $("supply");
+  $("supplyBox").classList.toggle("hidden", mode !== "live" || !range || !!S.end); if (!range) return;
+  [box.min, box.max] = range; if (document.activeElement !== box || !box.dataset.drag) box.value = v;
+  $("supplyBack").textContent = v.toFixed(2) + " V"; $("supplyBack").classList.toggle("off", v !== S.hello.vdd);
+}
+$("supply").oninput = e => { e.target.dataset.drag = "1"; $("supplyBack").textContent = (+e.target.value).toFixed(2) + " V"; };
+$("supply").onchange = e => { delete e.target.dataset.drag; send({ t: "supply", volts: +e.target.value }); };
+$("supplyBack").onclick = () => send({ t: "supply", volts: S.hello.vdd });
 $("stressGo").onclick = () => { $("stressGo").disabled = true; send({ t: "stress" }); };
 const STRESS_WORD = { ok: "Fine", silent: "Says nothing", lost: "Does not recover", hang: "Hangs", crash: "Crashes" };
 const STRESS_END = { pass: "Your app takes all of it.", warning: "Your app goes on, but nothing tells the user that a part is gone.", fail: "Your app does not take all of it.", error: "The check did not finish." };

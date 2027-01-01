@@ -38,7 +38,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         public long Size { get { return 0x400; } }
         public GPIO EventInterrupt { get; private set; }
         public GPIO ErrorInterrupt { get; private set; }
-        public Func<bool> BusHeld { get; set; }          // I2cHold.cs: a part holds SDA low
+        public Func<bool> BusHeld { get; set; }          // I2cHold.cs: a part holds SDA or SCL low
+        public Func<bool> ClockHeld { get; set; }        // it is SCL: a START waits as well, but BUSY needs SDA to fall while SCL is high
 
         // The DMA moves bytes (PSIZE = 8 bit)
         public byte ReadByte(long offset) => (byte)(offset % 4 == 0 ? ReadDoubleWord(offset) : 0);
@@ -334,7 +335,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             if(txdr == null) s |= 1u;                    // TXE
             if(Transmitting) s |= Txis;
             if(received.Count > 0) s |= Rxne;
-            if(busy || Stuck()) s |= 1u << 15;
+            if(busy || Stuck() && !(ClockHeld != null && ClockHeld())) s |= 1u << 15;
             return s;
         }
 

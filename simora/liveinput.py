@@ -89,6 +89,15 @@ class LiveInputs:
     def analog(self, pin: str, volts: float):
         self.inputs.put(("analog", pin, float(volts)))
 
+    def supply(self, volts: float):
+        """The chip's VDD, on a board that models it."""
+        from .check import SUPPLY, has_supply
+        if not has_supply(self.run.board):
+            raise ValueError("this board's supply voltage is not modelled")
+        if not SUPPLY[0] <= float(volts) <= SUPPLY[1]:
+            raise ValueError(f"supply: {SUPPLY[0]} to {SUPPLY[1]} V")
+        self.inputs.put(("supply", float(volts)))
+
     def part(self, name: str, value: float, what: str | None = None):
         """A user action on a gpio part: press a button (1/0), turn a pot (0..1), light on an LDR (lux); a part
         with several inputs names one (joystick x, y, press; encoder turn in detents, press; keypad the key; 74HC165
@@ -277,6 +286,8 @@ class LiveInputs:
                 elif kind == "analog":
                     self.world(a[0], "analog", a[0], a[1])
                     self.emit({"t": "analog", "vt": round(r.vt, 3), "pin": a[0], "volts": a[1]})
+                elif kind == "supply":
+                    self.set_supply(a[0])
                 elif kind == "mqtt":
                     if "mqtt" not in r.services:
                         raise KeyError("no MQTT broker in this session (add an Ethernet part or network)")

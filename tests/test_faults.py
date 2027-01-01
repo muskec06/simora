@@ -138,11 +138,11 @@ def test_a_stuck_part_holds_the_bus_until_the_fault_ends():
     b = Board()
     for mode in ("stuck", "stuck", "none", "noisy", "stuck", "unplugged"):
         fail(b, "rh", mode)
-    assert b.held == [("i2c1", True), ("i2c1", True), ("i2c1", False), ("i2c1", True), ("i2c1", False)]
+    assert b.held == [("i2c1", n) for n in (1, 1, 0, 1, 0)]
+    fail(b, "rh", "stretching")
+    assert b.held[-1] == ("i2c1", 2)
     with pytest.raises(ValueError, match="only an I2C part"):
         fail(b, "tc", "stuck")
-    with pytest.raises(ValueError, match="drives by hand"):
-        fail(b, "rh", "stretching")
 
 
 def test_a_part_on_a_bus_by_hand_holds_either_line():
@@ -154,7 +154,7 @@ def test_a_part_on_a_bus_by_hand_holds_either_line():
         fail(b, "rh", mode)
     assert b.held == [("GPIO6", n) for n in (1, 2, 0, 2, 0)]
     assert holds(entry, "renode") == holds(entry, "qemu") == ("stuck", "stretching") and holds(entry, "esp-emu") == ()
-    assert holds({"bus": "i2c1"}, "renode") == ("stuck",) and holds({"bus": "i2c1"}, "qemu") == holds({"bus": "spi1"}, "renode") == ()
+    assert holds({"bus": "i2c1"}, "renode") == ("stuck", "stretching") and holds({"bus": "i2c1"}, "qemu") == ("stretching",) and holds({"bus": "spi1"}, "renode") == holds({"bus": "i2c0"}, "esp-emu") == ()
 
 
 @pytest.mark.parametrize("board, known", [({"engine": "renode", "platform": "stm32:STM32F411CE", "uart": "usart1"}, True), ({"engine": "renode", "platform": "simora:stm32h743.repl", "uart": "usart3"}, True),
@@ -172,4 +172,4 @@ def test_the_checker_knows_where_a_part_can_hold_the_bus(tmp_path, board, known)
             a, b = {"renode": ("PB4", "PB5"), "qemu": ("GPIO6", "GPIO7")}[board["engine"]] if "nrf" not in board.get("platform", "") else ("P0.03", "P0.04")
             sc["board"]["parts"][0].update(bus="i2c", pins={"sda": a, "scl": b})
         (tmp_path / "s.yaml").write_text(yaml.safe_dump(sc))
-        assert ("fault.rh: stretching is for" not in "\n".join(map(str, check(tmp_path / "s.yaml")[2]))) == by_hand
+        assert ("fault.rh: stretching is for" not in "\n".join(map(str, check(tmp_path / "s.yaml")[2])))

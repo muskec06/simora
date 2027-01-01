@@ -27,6 +27,8 @@ error. Needs playwright (pip) and a Chrome or Chromium. Cases:
             an app that takes SCL for a lamp gets the chip setup note in the event log
   battery_c3, battery_l476  the example that sleeps between measurements: the Battery tab's average is under half of what the chip takes awake (its
             data sheet), the life follows from the capacity; twin: it waits awake, the average is at least that current and the tab says why
+  supply_c3, supply_f411  the supply goes down with the slider: the board stops and the event log says why; the button sets it back and the app starts
+            again; what it stands at is saved with the project, also in its scenario; twin: the small dip that no detector minds stops nothing
   memory_c3, memory_f411  a task with a stack of 4096 bytes: the line under the build names what is left, no note; twin: 2048 bytes, a note and a red number,
             exactly 2048 bytes less left
   cover_c3, cover_f411  before the button is pressed the line under the build names alarm() and its lines have the mark "never"; after it none has,
@@ -66,6 +68,7 @@ CASES = {
     "battery_c3": {"board": "esp32c3", "chip": "esp32c3"}, "battery_l476": {"board": "nucleo_l476rg", "chip": "stm32l476"},
     "memory_c3": {"board": "esp32c3"}, "memory_f411": {"board": "blackpill"},
     "cover_c3": {"board": "esp32c3"}, "cover_f411": {"board": "blackpill"},
+    "supply_c3": {"board": "esp32c3", "low": 2.2}, "supply_f411": {"board": "blackpill", "low": 1.5},
     "inputs_c3": {"board": "esp32c3"}, "inputs_f411": {"board": "blackpill"},
     "first": {}, "hints": {}, "save": {}, "journey": {}, "wires": {},
     "usability": {"task": "greenhouse-mux"},
@@ -196,7 +199,7 @@ async def usability(pw, chrome, port, name, case) -> list:
 
 
 async def wires(pw, chrome, port, name, case) -> list:
-    """A part's "Wires": "Holds bus" on an STM32 board, twice (vr::I2c frees the line each time), and no such button on an ESP32 board."""
+    """A part's "Wires": "Holds bus" on an STM32 board, twice (vr::I2c frees the line each time), and no such button on an ESP32 board; "Holds clock" on both: the app tells of it and reads on after "OK"."""
     problems, errs = [], []
     b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
     try:
@@ -219,6 +222,17 @@ async def wires(pw, chrome, port, name, case) -> list:
                 except Exception:
                     problems.append(f"{board}: the held bus shows nothing: {await pg.evaluate('S.uart.slice(-3).map(u => u.line)')}")
                 await pg.wait_for_timeout(1500)
+            trouble = "/rror|not answer|timeout|missing/i.test(u.line)"
+            for fault, want in (("stretching", trouble), ("none", f"!{trouble} && S.uart.length > {{at}} + 6")):
+                at = await pg.evaluate("S.uart.length")
+                await pg.locator(f'[data-fault="{fault}"]').first.click()
+                try:
+                    await pg.wait_for_function(f"S.uart.slice({at}).some(u => {want.format(at=at)})", timeout=60000)
+                except Exception:
+                    problems.append(f"{board}: {fault} shows nothing: {await pg.evaluate('S.uart.slice(-3).map(u => u.line)')}")
+            over = await pg.evaluate("""() => [...document.querySelectorAll(".faultrow")].filter(r => r.scrollWidth > r.clientWidth + 1 || r.querySelector(".seg").getBoundingClientRect().right > r.parentElement.getBoundingClientRect().right).length""")
+            if over:
+                problems.append(f"{board}: the buttons of {over} parts are wider than their card")
             if os.environ.get("SHOTS"):
                 await pg.screenshot(path=f"{os.environ['SHOTS']}/wires-{board}.png")
             await pg.click("#stop")
@@ -629,6 +643,77 @@ async def update(pw, chrome, port, name, case) -> list:
     return problems
 
 
+SUPPLY_APP = """// Supply check
+#include <verino.h>
+VR_APP() {
+  vr::log::info("START");
+  for (unsigned n = 1;; ++n) { vr::log::info("ALIVE %u", n); vr::delay_ms(200); }
+}
+"""
+
+
+async def supply(pw, chrome, port, name, case) -> list:
+    import zipfile
+    problems = []
+    b = await pw.chromium.launch(executable_path=chrome, args=ALONE)
+    starts, alive = ("S.uart.filter(u => u.line.includes('%s')).length" % w for w in ("START", "ALIVE"))
+
+    async def move(pg, volts):
+        """The slider; what the app says in the second after it: (starts, lines)"""
+        await pg.evaluate(f"""() => {{ const s = $("supply"); s.value = {volts}; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); }}""")
+        await pg.wait_for_function(f"S.supply === {volts}", timeout=20000)
+        t, n, k = await pg.evaluate("S.vt"), await pg.evaluate(starts), await pg.evaluate(alive)
+        await pg.wait_for_function(f"S.vt > {t} + 1", timeout=120000)
+        return await pg.evaluate(starts) - n, await pg.evaluate(alive) - k
+    try:
+        with tempfile.TemporaryDirectory(prefix="simora-supply-") as tmp:
+            pg = await (await b.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)).new_page()
+            pg.on("pageerror", lambda e: problems.append(f"page error: {e}"))
+            await pg.goto(f"http://127.0.0.1:{port}/")
+            await pg.wait_for_function("bench.catalog !== null", timeout=30000)
+            if await pg.is_visible("#supplyBox"):
+                problems.append("the control shows before a board runs")
+            await pg.evaluate(f"""() => {{ showTab('code'); selectBoard({json.dumps(case['board'])}, false); setCode({json.dumps(SUPPLY_APP)}); bench.parts = []; renderPartsEdit(); wireSoon(); }}""")
+            await pg.click("#buildRun")
+            await pg.wait_for_function(f"{alive} > 3 || document.querySelector('#buildlog .bad')", timeout=900000)
+            dip, low = await move(pg, 3.0), await move(pg, case["low"])
+            if os.environ.get("SHOTS"):
+                await pg.screenshot(path=f"{os.environ['SHOTS']}/{name}.png")
+            shown = await pg.inner_text("#supplyBack")
+            n = await pg.evaluate(starts)
+            await pg.click("#supplyBack")
+            await pg.wait_for_function(f"{starts} > {n}", timeout=60000)
+            await pg.wait_for_function(f"{alive} > 0 && S.uart.at(-1).line.includes('ALIVE')", timeout=60000)
+            log = await pg.text_content("#events")
+            print(f"     {name}: 3.0 V {dip}, {case['low']} V {low} (starts, lines in a second)", flush=True)
+            if dip[0] or dip[1] < 4 or low[1] > 1:
+                problems.append(f"(starts, lines) at 3.0 V {dip}, at {case['low']} V {low}")
+            if shown != f"{case['low']:.2f} V" or not all(f"supply {v:g} V" in log for v in (3.0, case["low"], 3.3)):
+                problems.append(f"shown {shown}; the event log: {log[-300:]!r}")
+            wide = await pg.evaluate("""() => { const h = $("supplyBox").parentElement; return [h.scrollWidth, h.clientWidth]; }""")
+            if wide[0] > wide[1]:
+                problems.append(f"the line over the board is {wide[0]} px in {wide[1]}")
+            await move(pg, 2.9)
+            async with pg.expect_download() as dl:
+                await pg.click("#saveProject")
+            path = Path(tmp) / "project.zip"
+            await (await dl.value).save_as(path)
+            if "- supply: 2.9" not in zipfile.ZipFile(path).read("sim/scenario.yaml").decode():
+                problems.append("the saved scenario does not set the supply")
+            other = await (await b.new_context(viewport={"width": 1280, "height": 900})).new_page()
+            await other.goto(f"http://127.0.0.1:{port}/")
+            await other.wait_for_function("bench.catalog !== null", timeout=30000)
+            await other.set_input_files("#projectFile", str(path))
+            await other.wait_for_function("code().includes('Supply check')", timeout=10000)
+            await other.click("#buildRun")
+            await other.wait_for_function(f"{alive} > 1", timeout=900000)
+            if await other.inner_text("#supplyBack") != "2.90 V":
+                problems.append("the opened project's supply is " + await other.inner_text("#supplyBack"))
+    finally:
+        await b.close()
+    return problems
+
+
 async def battery(pw, chrome, port, name, case) -> list:
     from simora.battery import currents
     idle, problems, asleep = currents(case["chip"])["idle"], [], "vr::sleep::light(kEvery, pins::SHOW, false)"
@@ -893,7 +978,7 @@ def main(argv=None) -> int:
             async with async_playwright() as pw:
                 out = {}
                 for n in a.names:
-                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "battery_c3": battery, "battery_l476": battery, "memory_c3": memory, "memory_f411": memory, "cover_c3": cover, "cover_f411": cover, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
+                    out[n] = await {"usability": usability, "first": first, "hints": hints, "save": save, "journey": journey, "wires": wires, "inputs_c3": inputs, "inputs_f411": inputs, "supply_c3": supply, "supply_f411": supply, "battery_c3": battery, "battery_l476": battery, "memory_c3": memory, "memory_f411": memory, "cover_c3": cover, "cover_f411": cover, "update_c3": update, "update_s3": update, "signal_c3": signal, "signal_f411": signal}.get(n, run_case)(pw, a.chrome, port, n, CASES[n])
                 return out
         for n, problems in asyncio.run(all_cases()).items():
             print(("ok   " if not problems else "FAIL ") + n + "".join("\n     " + p for p in problems))

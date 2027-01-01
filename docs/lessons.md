@@ -1266,3 +1266,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   and the app later reads a power-on. Only a short sag reads as a brown-out. The ESP32 has no such bit: it restarts again and again with the software reset's cause.
 - QEMU's GPIO model forgot its outputs at a reset without telling the runner, so a pin that was high stayed high in the events. An output signal that means "simple GPIO" is 256, on the C3 128.
 - nRF52840: with POFCON on and VDD under the level the NVMC writes nothing. Firmware that saves on POFWARN has to turn the comparator off first, and a page erase takes 85 ms of the capacitor's time.
+
+## A held clock on the chips' own I2C units (2027-01-01, phase 42/04)
+- SCL low is no busy bus on the STM32's second I2C: BUSY needs SDA to fall while SCL is high, so HAL starts and runs into its time-out. The first I2C (F1, F4) sets BUSY for either line.
+- ESP-IDF's driver ends a held clock by the unit's own limit (ESP_ERR_TIMEOUT after `scl_wait_us`, 13 ms at most on the ESP32), not by the limit of the call; a unit without it would hide that path.
+- A fault of an I2C unit in QEMU goes over the GPIO channel, which opens only when a scenario, a page or `simora stress` needs it (`uses_pins`).

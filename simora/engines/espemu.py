@@ -805,8 +805,8 @@ class EspEmu:
         out, self._line_times = self._line_times, ()
         return list(out)
 
-    def hold_bus(self, bus: str, on: bool, pulses: int = 9):
-        raise EngineError("fault stuck: not on the C5 and C6 (docs/limits.md)")
+    def hold_bus(self, bus: str, line: int, pulses: int = 9):
+        raise EngineError("fault stuck and stretching: not on the C5 and C6 (docs/limits.md)")
 
     def cut_power(self, path: Path) -> Path:
         """The process asked to end, which writes the flash into its image (--save-state): a new engine takes that as `kept`."""

@@ -37,6 +37,11 @@ class FakeRun:
     def power_cycle(self):
         self.second, self.state = 0, {}
 
+    def supply(self, volts):
+        self.volts = volts
+        if volts <= 1.6:
+            self.power_cycle()
+
 
 def good(r, n):
     if n == 0:
@@ -120,6 +125,32 @@ def test_a_held_bus_must_be_freed_by_the_app(engine, frees, result):
     res = Stress(Board(), window=4).all()
     assert [t["result"] for t in res["trials"] if "holds" in t["what"]] == ([result] if result else []), text(res)
     assert not result or any(t["what"] == "room holds i2c1" for t in res["trials"])
+
+
+def waits_for_the_end(r, n):   # the supply falls: it saves, and then waits for a power cut that does not come
+    r.state["over"] = r.state.get("over") or 1.6 < getattr(r, "volts", 3.3) < 2
+    return [] if r.state["over"] else good(r, n)
+
+
+@pytest.mark.parametrize("app, kinds", [(good, ["ok", "ok"]), (waits_for_the_end, ["hang", "ok"])])
+def test_the_app_goes_on_after_a_sag_of_the_supply(app, kinds):
+    class Board(FakeRun):
+        def __init__(self):
+            super().__init__(app)
+            self.board = {**self.board, "engine": "renode", "platform": "stm32:STM32L476RG"}
+            self.engine = self
+
+        def advance(self, s):
+            super().advance(max(1, s))
+
+        def hold_bus(self, bus, on):
+            pass
+
+        def resets(self):
+            return 0
+    res = Stress(Board(), window=4).all()
+    assert [t["result"] for t in res["trials"] if t["what"].startswith("supply")] == kinds, text(res)
+    assert res["result"] == ("fail" if "hang" in kinds else "pass")
 
 
 @pytest.mark.parametrize("patient", [False, True])
