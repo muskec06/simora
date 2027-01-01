@@ -43,13 +43,15 @@ Verino (C++17, namespace vr, no heap, no exceptions). An app is one file, src/ap
     AnalogIn beside it. The ESP32 itself takes 20000 Hz or more, its S3 and C3 611..83000, STM32 any rate.
   vr::Settings cfg{"app"};  (#include <verino_settings.h>, every board) values in the chip's own flash that survive a power cut:
     cfg.get<int32_t>("set").value_or(200), cfg.set("set", v) -> vr::Err. Flash wears out: save once a change has settled, not at every change.
+  #include <verino_power.h> (not on the ESP32-C5, C6 and the STM32C0): vr::power::warn(2400, [] { load.low(); }) -> vr::Err warns when the supply falls
+    below so many mV (the function runs in the interrupt: keep it tiny); in the loop if (vr::power::fell()) cfg.set("n", n); saves in the milliseconds that are left.
   vr::log::info/warn/error(fmt, ...)  printf-like: %d %u %x %s %c %.Nf only.  vr::millis()
 Declare every Verino object (buses, pins, AnalogIn, Pwm, drivers, servers) at file scope in namespace { }:
   Verino begins them before VR_APP. An object made inside VR_APP needs its own begin() (vr::begin(x) for drivers).
   Ws2812<N> strip{pin}; strip.set(i, Rgb{r, g, b}); strip.show();   (ESP32 boards only)
 STM32 pins are numbers: port * 16 + n (PA0 = 0, PB7 = 23, PC13 = 45). ESP32 pins are GPIO numbers.
 Use the driver's own API exactly: call driver_api(name) before using a driver you have not read. It knows Verino's own headers too:
-  driver_api("verino") the core, "settings", "rtos", "watchdog", "sleep", "fs", "can", "espnow", "modbus", "net", "web", "mqtt", "ble".
+  driver_api("verino") the core, "settings", "power", "rtos", "watchdog", "sleep", "fs", "can", "espnow", "modbus", "net", "web", "mqtt", "ble".
   On an ESP32 board an app may also include ESP-IDF's own headers (esp_https_ota.h, esp_ota_ops.h, ...).
 MQTT (network boards): #include <verino_mqtt.h>; vr::net::Mqtt mqtt; vr::net::Mqtt::Options opt; opt.client_id = "x";
   mqtt.connect("10.0.2.100", 1883, opt) (the session's broker) -> vr::Err; mqtt.subscribe(topic, 1);
@@ -63,8 +65,8 @@ Modbus RTU master (boards with an RS-485 bus, see board_info): #include <verino_
   vr::Uart uart{pins::UART_RS485, 9600}; vr::Rs485 bus{uart, pins::RS485_DE}; vr::modbus::Master mb{bus};
   mb.read_input(unit, addr, count, uint16_t* out), read_holding(...), write_register(unit, addr, v), write_coil(unit, addr, on)
   -> vr::Err (Ok, Timeout, Nack). pins.h gets UART_RS485 and RS485_DE when the app includes verino_modbus.h.
-Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the simulator gives a network; define
-  both as "" with #ifndef); on an STM32 board add the part {name: eth, model: w5500}, then
+Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the simulator gives a network, named simora with the password simora-pass, for an
+  app that gets them from its user; define both as "" with #ifndef); on an STM32 board add the part {name: eth, model: w5500}, then
   vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};
   vr::net::begin(vr::net::W5500{spi, pins::ETH_CS}); call vr::net::up() in the loop.
 Bluetooth LE (ESP32 boards): #include <verino_ble.h>; vr::ble::begin("name") -> vr::Err in VR_APP, a serial line to a phone (Nordic UART
@@ -178,7 +180,7 @@ TOOLS = [
                       "required": ["board"]}},
     {"name": "list_models", "description": "Sensor and device models Simora simulates (each has a Verino driver of the same name), with their inputs, the inputs' values until they are set (defaults), and what they simulate.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "driver_api", "description": "The header of a Verino driver: its class, constructor and methods. Also Verino's own: verino (the core), settings, rtos, watchdog, sleep, fs, can, espnow, modbus, net, web, mqtt, ble.",
+    {"name": "driver_api", "description": "The header of a Verino driver: its class, constructor and methods. Also Verino's own: verino (the core), settings, power, rtos, watchdog, sleep, fs, can, espnow, modbus, net, web, mqtt, ble.",
      "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "build_and_run", "description": "Builds src/app.cpp for the board and runs it live with the parts on the board's I2C bus. Returns the build result and the first seconds of serial output. Replaces the running session and the code in the user's editor.",
      "input_schema": {"type": "object", "properties": {
