@@ -207,6 +207,9 @@ def generate(chip: str, timer_hz=None, systick_hz=None, timer_hz_apb2=None) -> s
         ports = list("ABCDEFG")
     if fam in ("g0", "c0"):
         w.add("exti", f"IRQControllers.SimoraStm32G0Exti @ sysbus {exti['address']:#x}")
+        for name in ("PVD", "PVD_VDDIO2"):
+            if name in irqn:
+                w.irq("exti", 16, irqn[name])
     else:
         extra = {line: irqn[name] for line, name in EXTI_EXTRA[fam].items() if name in irqn}
         w.add("exti", f"IRQControllers.STM32F4_EXTI @ sysbus {exti['address']:#x}",

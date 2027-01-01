@@ -351,8 +351,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if h["port"] not in board.get("serve", []):
                 problems.append(f"steps[{i}].request.{next(iter(st['request']))}.port: {h['port']} is not in board.serve "
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
-        if "supply" in st and not str(board.get("platform", "")).startswith("numicro:"):
-            problems.append(f"steps[{i}].supply: the supply voltage is modelled on the M031/M032 only")
+        if "supply" in st and not str(board.get("platform", "")).startswith("numicro:") and not family_of(str(board.get("platform", ""))):
+            problems.append(f"steps[{i}].supply: the supply voltage is modelled on the STM32 and the M031/M032 only")
         if "analog" in st and not str(board.get("platform", "")).startswith("numicro:"):
             from .engines.renode import adc_channel
             nrf = board.get("platform", "").endswith("nrf52840.repl")

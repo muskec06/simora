@@ -45,6 +45,13 @@ namespace Antmicro.Renode.Peripherals.Analog
             l4 = layout == "l4" || g0 || g4 || h7;
             this.machine = machine;
             volts_ = new SimoraVolts(machine, 23);
+            int ts = c0 ? 9 : g0 ? 12 : l4 && !g4 ? 17 : 16, vref = c0 ? 10 : g0 ? 13 : g4 ? 18 : l4 ? 0 : 17;
+            if(adc3) { volts_[18] = 0.62; volts_[19] = 1.21; }   // STM32H743 datasheet: V30; VREFINT 1.216 V typical, the 1.21 V of the others here
+            else if(!h7)
+            {
+                volts_[ts] = 0.76;     // temperature sensor at 25 C (V25, datasheet typical); a reset of the chip leaves the voltages at the pins
+                volts_[vref] = l4 ? 1.21 : 1.20;   // VREFINT typical (F1 datasheet 1.20 V, which Verino assumes: no factory reading)
+            }
             IRQ = new GPIO();
             DmaRequest = new GPIO();
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
@@ -87,18 +94,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             isr = ier = cr = cfgr = sr1 = cr1 = cr2 = sqr1 = sqr2 = sqr3 = sqr4 = dr = ccr = 0;
             smpr = chselr = cfgr2 = pcsel = 0;
             if(l4 && !g0) { cr = DeepPwd; }
-            volts_.Clear();
-            int ts = c0 ? 9 : g0 ? 12 : l4 && !g4 ? 17 : 16, vref = c0 ? 10 : g0 ? 13 : g4 ? 18 : l4 ? 0 : 17;
-            if(h7)
-            {
-                if(adc3) { volts_[18] = 0.62; volts_[19] = 1.21; }   // STM32H743 datasheet: V30; VREFINT 1.216 V typical, the 1.21 V of the others here
-                isr = LdoRdy;
-            }
-            else
-            {
-            volts_[ts] = 0.76;     // temperature sensor at 25 C (V25, datasheet typical)
-            volts_[vref] = l4 ? 1.21 : 1.20;   // VREFINT typical (F1 datasheet 1.20 V, which Verino assumes: no factory reading)
-            }
+            if(h7) { isr = LdoRdy; }
             IRQ.Unset();
             poll.Enabled = false;
             poll.Limit = 1000;

@@ -29,6 +29,8 @@ namespace Antmicro.Renode.Peripherals.Analog
         {
             this.machine = machine;
             volts_ = new SimoraVolts(machine, 19);
+            volts_[16] = 0.76;   // temperature sensor at 25 C (V25, datasheet typical); a reset of the chip leaves the voltages at the pins
+            volts_[17] = 1.21;   // VREFINT typical
             IRQ = new GPIO();
             DmaRequest = new GPIO();
             poll = new LimitTimer(machine.ClockSource, 1000000, this, "simora-adc-trigger", 1000, Direction.Descending, false,
@@ -63,9 +65,6 @@ namespace Antmicro.Renode.Peripherals.Analog
         public void Reset()
         {
             sr = cr1 = cr2 = smpr1 = smpr2 = sqr1 = sqr2 = sqr3 = dr = ccr = 0;
-            volts_.Clear();
-            volts_[16] = 0.76;   // temperature sensor at 25 C (V25, datasheet typical)
-            volts_[17] = 1.21;   // VREFINT typical
             IRQ.Unset();
             poll.Enabled = false;
             running = false;

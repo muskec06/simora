@@ -1,0 +1,29 @@
+# The battery runs down: the PVD (its level 6: 2.93 V falling, 3.03 V rising) makes the meter write its count, the power-down reset
+# (1.68 V) stops it, and with the next battery it goes on from that count. VDD is also read through VREFINT.
+# Build first: pio run
+board: {name: blackpill, engine: renode, platform: "stm32:STM32F411CE", uart: usart1}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - analog: {PA0: 1.0}
+  - expect: {uart: 'START by power, count 0', within: 500ms}
+  - expect: {uart: 'VDD (329\d|330\d) mV', within: 500ms}
+  - at: 1s
+    supply: 2.95
+  - expect: {uart: 'VDD (294\d|295\d) mV', within: 600ms}
+  - at: 2s
+    supply: 2.91
+  - expect: {uart: 'LOW, (19\d|20\d) saved', within: 50ms}
+  - supply: 3.01                                            # between the two levels: still low
+  - at: 3s
+    supply: 3.05
+  - expect: {uart: 'HIGH at edge 2', within: 20ms}
+  - at: 4s
+    supply: 2.5
+  - expect: {uart: 'LOW, (39\d|40\d) saved', within: 50ms}
+  - at: 4.1s
+    supply: 1.66
+  - at: 5s
+    supply: 3.3
+  - expect: {uart: 'START by power, count (39\d|40\d)', within: 500ms}
+  - expect: {uart: 'VDD (329\d|330\d) mV', within: 500ms}

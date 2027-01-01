@@ -1,0 +1,14 @@
+# MUST FAIL: 1.93 V is above the falling level, so nothing resets the chip and it does not start again.
+board: {name: c071, engine: renode, platform: "stm32:STM32C071RB", uart: usart2}
+firmware: ../.pio/build/nucleo_c071rb/firmware.elf
+timeout: 8s
+steps:
+  - analog: {PA0: 1.0}
+  - expect: {uart: 'START by power, count 0', within: 500ms}
+  - supply: 2.2
+  - expect: {uart: 'VDD (219|220)\d mV', within: 500ms}
+  - at: 1s
+    supply: 1.93
+  - at: 2s
+    supply: 3.3
+  - expect: {uart: 'START by power, count 0', within: 500ms}

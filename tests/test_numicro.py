@@ -273,11 +273,11 @@ def test_the_rtc_and_the_brown_out_detector_have_their_interrupts():
     assert re.search(r"^rtc: Miscellaneous\.SimoraNumicroMissing", numicro.generate("M032SE3AE"), re.M)   # the data sheet's selection guide: no RTC
 
 
-def test_the_supply_step_is_for_the_m031(tmp_path):
+def test_the_supply_step_is_for_the_stm32_and_the_m031(tmp_path):
     from simora.check import check
     from simora.runtext import _describe
     p = tmp_path / "s.yaml"
-    for board, told in (('platform: "numicro:M031KIAAE", uart: uart0', False), ("platform: platforms/cpus/stm32f4.repl, uart: usart1", True)):
+    for board, told in (('platform: "numicro:M031KIAAE", uart: uart0', False), ("platform: platforms/cpus/stm32f4.repl, uart: usart1", False), ("platform: platforms/boards/nrf52840dk.repl, uart: uart0", True)):
         p.write_text(f"board: {{name: n, engine: renode, {board}}}\nfirmware: f.elf\nsteps:\n  - supply: 2.4\n")
-        assert any("steps[0].supply: the supply voltage is modelled on the M031/M032 only" in m for m in check(p)[2]) == told
+        assert any("steps[0].supply: the supply voltage is modelled on the STM32 and the M031/M032 only" in m for m in check(p)[2]) == told
     assert _describe({"supply": 2.4}) == "supply 2.4 V"

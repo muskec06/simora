@@ -131,6 +131,10 @@ result looks wrong; not at session start.
   specification does not say what TWIM does. The ESP32 family's own units: not simulated; ESP-IDF's driver sends the clocks itself when the bus is busy
   (`s_i2c_master_clear_bus` in i2c_master.c, read, not run). Not covered: shorts, a part whose supply sags, a
   refused data byte (only the address phase is refused), parts on plain pins (use `drive` and `analog`). An unplugged part's outputs go to their level after power-up.
+- The supply of an STM32 (`supply: 2.6`, 1.5 to 3.6 V): the programmable voltage detector with EXTI line 16, the power-down reset with the flags of a power-on,
+  and the ADC against the new VDDA. Levels are the data sheets' typical ones; the brown-out levels of the option bytes (off, or the power-down level, as delivered), the PVD's input pin,
+  the analog detectors (PVM, AVD) and the filters are left out. The C0 has no such detector. RAM keeps its content, and a voltage at an analog pin stays what the scenario set:
+  a divider from the same supply has to be moved with it. A flash write at a voltage that the chip does not allow for its width (F4, F7) is not refused.
 - Power cut (`power: cycle`): the supply drops and returns at once, between two flash operations of the chip (a program or erase that has begun is
   completed; on a chip its content is open). Bytes of a 24LC256 inside their write cycle are lost. Not covered: brown-out, slow ramps, how long
   capacitors hold, a modem's or another service's own supply (it stays on). RAM means nothing

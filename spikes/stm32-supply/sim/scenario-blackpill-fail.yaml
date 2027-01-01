@@ -1,0 +1,15 @@
+# MUST FAIL: PA1 high leaves the detector off, and the count is lost with the battery.
+board: {name: blackpill, engine: renode, platform: "stm32:STM32F411CE", uart: usart1}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - drive: {PA1: 1}
+  - analog: {PA0: 1.0}
+  - expect: {uart: 'START by power, count 0', within: 500ms}
+  - at: 2s
+    supply: 2.5
+  - at: 2.1s
+    supply: 1.66
+  - at: 3s
+    supply: 3.3
+  - expect: {uart: 'START by power, count (19\d|20\d)', within: 500ms}

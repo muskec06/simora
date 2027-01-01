@@ -1,0 +1,18 @@
+# The C071 has no voltage detector: the power-down reset (1.92 V falling, 1.94 V rising) is all it knows of its supply. VREFINT tells VDD.
+# Build first: pio run
+board: {name: c071, engine: renode, platform: "stm32:STM32C071RB", uart: usart2}
+firmware: ../.pio/build/nucleo_c071rb/firmware.elf
+timeout: 8s
+steps:
+  - analog: {PA0: 1.0}
+  - expect: {uart: 'START by power, count 0', within: 500ms}
+  - supply: 2.2
+  - expect: {uart: 'VDD (219|220)\d mV', within: 500ms}
+  - at: 1s
+    supply: 1.9
+  - at: 1.1s
+    supply: 1.93                                              # above the falling level, below the rising one: still in reset
+  - expect: {uart: 'START', within: 300ms, absent: true}
+  - at: 2s
+    supply: 3.3
+  - expect: {uart: 'START by power, count 0', within: 500ms}

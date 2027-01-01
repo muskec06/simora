@@ -86,6 +86,7 @@ STM32_I2C = HERE / "Stm32I2c.cs"   # the I2C v1 master (F1, F4, L1) in place of 
 STM32_I2C_V2 = HERE / "Stm32I2cV2.cs"   # the I2C v2 master (F7, G0, L4...) in place of STM32F7_I2C
 STM32_IWDG = HERE / "Stm32Iwdg.cs"
 STM32_TIMER = HERE / "Stm32Timer.cs"
+STM32_SUPPLY = HERE / "Stm32Supply.cs"   # with the first `supply` step
 STM32_DMA_ASK = HERE / "Stm32DmaAsk.cs"   # text of both DMA models
 STM32_FDCAN = HERE / "Stm32Fdcan.cs"
 CAN_BRIDGE = HERE / "CanBridge.cs"
@@ -538,6 +539,7 @@ class Renode:
         if family:   # IWDG + reset flags: hooks on RCC and NVIC (Stm32Iwdg.cs)
             self.cmd("sysbus.iwdg Attach")
             self._watching = ["iwdg Attach"]
+            self._supply_family = "f411" if "STM32F411" in (chip or "").upper() else family
             for dma in re.findall(r"(?m)^(dma\d*): DMA\.SimoraStm32", text)[:1]:   # one for both: hooks on the UARTs and SPI units (Stm32DmaAsk.cs)
                 self.cmd(f"sysbus.{dma} Watch")
                 self._watching.append(f"{dma} Watch")
@@ -957,8 +959,18 @@ class Renode:
         self._analog_log(name, volts)
 
     def supply(self, name: str, volts: float):
-        """VDD and AVDD of an M031 (Numicro.cs); `name` as of a pin, for what is put back after a power cut."""
-        self.cmd(f"sysbus.sys Supply {float(volts):.6f}")
+        """VDD and AVDD (Numicro.cs, Stm32Supply.cs); `name` as of a pin, for what is put back after a power cut."""
+        if self.numicro:
+            self.cmd(f"sysbus.sys Supply {float(volts):.6f}")
+            return
+        if "supply Attach" not in self._watching:
+            self._include(STM32_SUPPLY)
+            self.cmd(f'machine LoadPlatformDescriptionFromString "supply: Miscellaneous.SimoraStm32Supply @ sysbus 0xDFF00000 {{ family: \\"{self._supply_family}\\" }}"')
+            self.cmd("sysbus.supply Attach")
+            self._watching.append("supply Attach")
+        for unit in re.findall(r"(adc\w*) \(SimoraStm32\w*Adc\)", self.cmd("peripherals")):
+            self.cmd(f"sysbus.{unit} Vdda {float(volts):.6f}")   # the boards feed VDDA from VDD
+        self.cmd(f"sysbus.supply Supply {float(volts):.6f}")
 
     def follow(self, name: str, signal, since: float):
         """The pin follows a signal that began at `since` (this engine's time, may be before its start)."""
@@ -1453,6 +1465,9 @@ class Renode:
             self.cmd(self._can_attach)
         for uart, link in getattr(self, "_serials", []):   # terminals are not in the snapshot: new ones
             self._serial_terminal(uart, link)
+        # An interrupt raised from outside before a loaded machine has run at all left its CPU in WFI for good (measured 2027-01-01,
+        # a pin of the EXTI): let it run one microsecond first.
+        self.cmd('emulation RunFor "0.000001"')
 
     def close(self):
         try:
@@ -1573,6 +1588,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = re.sub(r"(?ms)^pwr: Python\.PythonPeripheral @ sysbus 0x58024800\n.*?^'''\n", "pwr: Miscellaneous.SimoraStm32H7Pwr @ sysbus 0x58024800\n", text)
         text = text.replace("    WakeupIRQ -> exti@19\n", "    WakeupIRQ -> exti@19 | pwr@1\n")
         text = text.replace("    0 -> syscfg#0@0 | ", "    0 -> syscfg#0@0 | pwr@0 | ")   # WKUP1
+        text = text.replace("    numberOfOutputLines: 25\n    [0-4] -> nvic@[6-10]\n", "    numberOfOutputLines: 25\n    [0-4] -> nvic@[6-10]\n    16 -> nvic@1\n")   # PVD
         # External memories: none on a Nucleo, and firmware that reads one must not find RAM (Simora's own helpers sit at 0xDFF...).
         text = re.sub(r"(?m)^(?:sdramBank[12]|externalFlash|sramBank[12]): Memory\.MappedMemory @ .*\n[ \t]+size: .*\n", "", text)
         text = re.sub(r"(?m)^spi4: SPI\.STM32H7_SPI @ \{\n(?:[ \t]+.*\n)*?[ \t]+\}\n(?:[ \t]+.*\n)*", "", text)
@@ -1592,7 +1608,7 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = re.sub(r"(?m)^pwrCr1: Python.*\n(?:    .*\n)*\n?^pwrCsr1: Python.*\n(?:    .*\n)*",
                       "pwr: Miscellaneous.SimoraStm32F4Pwr @ sysbus 0x40007000\n    f7: true\n", text)
         text = text.replace("    AlarmIRQ -> nvic@41\n", "    AlarmIRQ -> exti@17\n    WakeupIRQ -> exti@22 | pwr@1\n")   # RM0410: EXTI lines
-        text = text.replace("    [0-4] -> nvic@[6-10]\n", "    [0-4] -> nvic@[6-10]\n    17 -> nvic@41\n    22 -> nvic@3\n")
+        text = text.replace("    [0-4] -> nvic@[6-10]\n", "    [0-4] -> nvic@[6-10]\n    16 -> nvic@1\n    17 -> nvic@41\n    22 -> nvic@3\n")
         text = text.replace("    0 -> syscfg#0@0 | ", "    0 -> syscfg#0@0 | pwr@0 | ")   # WKUP1
         text = text.replace("flash_regs: Memory.MappedMemory @ sysbus 0x40023C00\n    size: 0x400\n",
                             "flash_regs: Miscellaneous.SimoraStm32Flash @ sysbus 0x40023C00\n    layout: \"f7\"\n")
@@ -1609,6 +1625,8 @@ def platform_copy(text: str, name: str, board: dict) -> str:
         text = text.replace("Miscellaneous.STM32_PWR @", "Miscellaneous.SimoraStm32F4Pwr @")
         text = re.sub(r"iwdg: Timers\.STM32_IndependentWatchdog @ sysbus 0x40003000\n([ \t]+\w+:.*\n)*",
                       "iwdg: Timers.SimoraStm32Iwdg @ sysbus 0x40003000\n    frequency: 32000\n", text)
+    if name in ("stm32g0.repl", "stm32f103.repl"):   # EXTI line 16: the PVD
+        text = re.sub(r"(?m)^(    \[0(?:, 1|-4)\] -> nvic.*\n)", r"\1    16 -> nvic@1\n", text, count=1)
     if name == "stm32g0.repl":
         text = re.sub(r"exti: IRQControllers\.STM32F4_EXTI @ sysbus 0x40021800\n(\s+\w+:.*\n)*",
                       "exti: IRQControllers.SimoraStm32G0Exti @ sysbus 0x40021800\n", text)

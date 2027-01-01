@@ -375,3 +375,20 @@ def test_the_nrf52840_has_three_priority_bits():
     from simora.engines.renode import platform_copy
     text = platform_copy("nvic: IRQControllers.NVIC @ sysbus 0xE000E000\n    -> cpu@0\n", "nrf52840.repl", {})
     assert "priorityMask: 0xE0" in block(text, "nvic") and "-> cpu@0" in block(text, "nvic")
+
+
+def test_the_pvd_is_wired_where_the_chip_has_one():
+    """EXTI line 16 (RM0008, RM0383, RM0351, RM0440, RM0444), and levels from the data sheets: each falling one below its rising one, in order."""
+    import re
+    from pathlib import Path
+    from simora import stm32gen
+    for chip, has in (("STM32F103C8", 1), ("STM32F411CE", 1), ("STM32L476RG", 1), ("STM32G474RE", 1), ("STM32G071RB", 1), ("STM32G0B1RE", 1), ("STM32C071RB", 0)):
+        exti = re.search(r"(?m)^exti: .*\n(?:    .*\n)+", stm32gen.generate(chip)).group(0)
+        assert len(re.findall(r"(?m)^    16 -> nvic", exti)) == has, chip
+    model = (Path(stm32gen.__file__).parent / "engines" / "Stm32Supply.cs").read_text()
+    levels = {n: [float(v) for v in re.findall(r"\d\.\d+", row)] for n, row in re.findall(r"double\[\] (\w+) = \{(.*?)\}", model.replace("}, ", "};\ndouble[] "))}
+    assert set(levels) == {f + e for f in ("F1", "F4", "H7", "L4", "G0") for e in ("Falling", "Rising")}
+    for f in ("F1", "F4", "H7", "L4", "G0"):
+        down, up = levels[f + "Falling"], levels[f + "Rising"]
+        assert down == sorted(down) and up == sorted(up) and len(down) == len(up)
+        assert all(0.07 <= b - a <= 0.12 for a, b in zip(down, up)), f   # hysteresis 100 mV typical

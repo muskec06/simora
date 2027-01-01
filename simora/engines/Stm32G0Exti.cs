@@ -69,7 +69,14 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
                 Update();
                 return;
             }
-            if(number >= 16 && number < Lines)
+            if(number == 16)            // PVD output: the only edge line above the pins that is modelled
+            {
+                if(value && (rtsr & 1u << 16) != 0) { rpr |= 1u << 16; }
+                if(!value && (ftsr & 1u << 16) != 0) { fpr |= 1u << 16; }
+                Update();
+                return;
+            }
+            if(number > 16 && number < Lines)
             {
                 if(value)
                 {
@@ -108,7 +115,7 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
                 case 0x00: rtsr = value & 0x3FFFF; break;
                 case 0x04: ftsr = value & 0x3FFFF; break;
                 case 0x08:
-                    rpr |= value & 0xFFFF;   // a software trigger shows as a rising edge (RM0444 13.5.3)
+                    rpr |= value & 0x1FFFF;   // a software trigger shows as a rising edge (RM0444 13.5.3)
                     break;
                 case 0x0C: rpr &= ~value; break;
                 case 0x10: fpr &= ~value; break;
@@ -128,7 +135,7 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
             for(var i = 0; i < Lines; i++)
             {
                 bool on;
-                if(i < 16)
+                if(i <= 16)
                 {
                     on = ((rpr | fpr) & (1u << i)) != 0;
                 }

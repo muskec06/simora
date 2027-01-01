@@ -35,7 +35,8 @@ namespace Antmicro.Renode.Peripherals.Timers
             this.h7 = h7;
             RccCsr = h7 ? 0xD0 : l4 ? 0x94 : g0 ? 0x60 : f1 ? 0x24 : 0x74;
             Rmvf = h7 ? 1u << 16 : g0 || l4 ? 1u << 23 : 1u << 24;
-            flags = g0 || f1 || l4 ? PorRstf | PinRstf : PorRstf | BorRstf | PinRstf;
+            atPowerOn = g0 || f1 || l4 ? PorRstf | PinRstf : PorRstf | BorRstf | PinRstf;
+            PowerOn();
             timer = new LimitTimer(machine.ClockSource, frequency, this, "simora-iwdg", 0xFFF, Direction.Descending,
                                    false, WorkMode.OneShot, true, true, 4);
             timer.LimitReached += Expired;
@@ -153,6 +154,11 @@ namespace Antmicro.Renode.Peripherals.Timers
             timer.ResetValue();
         }
 
+        public void PowerOn()       // also after a power-down reset (Stm32Supply.cs)
+        {
+            flags = atPowerOn;
+        }
+
         private void Expired()
         {
             flags = IwdgRstf | PinRstf;
@@ -164,7 +170,8 @@ namespace Antmicro.Renode.Peripherals.Timers
         private readonly LimitTimer timer;
         private uint pr, rlr;
         private bool unlocked;
-        private uint flags;   // power-on flags set by the constructor
+        private uint flags;
+        private readonly uint atPowerOn;
 
         private readonly bool h7;
         private static readonly int[] h7Bits = { 21, 22, 23, 24, 26 };

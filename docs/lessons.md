@@ -1049,6 +1049,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A simulator tried only with one library's firmware is a simulator of that library: `systick_hz` was right for Verino and 4.5 times wrong for a plain STM32Cube app.
 - Renode keeps one SetHookBeforePeripheralWrite per unit: a second one silently replaces the first. ClockGate.cs had put out the watchdog model's hook on RCC, so clearing
   the reset flags did nothing on strict STM32 boards. The last model to attach calls the others now (`RccWrite`).
+- An interrupt raised from outside on a loaded Renode snapshot before the machine has run leaves the CPU in WFI for good: the line is pending in the NVIC, nothing runs. `wake()` lets it run 1 us first.
+- Peripherals' Reset() runs at every reset of the chip: what comes from outside (pin voltages of the STM32 ADCs until 42/01) belongs in the constructor.
 - A loaded Renode snapshot has no hooks and no macros, and the monitor does not run `reset` for a loaded machine: a software reset in a woken live session started from an
   empty vector table. renode.py `wake` puts all three back; spikes/own-stm32 cube_nucleo_l476rg hibernates before its reset.
 - Renode's F1 AFIO connects the timers' default pins only at a write of MAPR; an app that never touches AFIO had no PWM on them.
