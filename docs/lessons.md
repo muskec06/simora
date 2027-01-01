@@ -1289,3 +1289,9 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The thread that read QEMU's GPIO channel could be behind when a step was judged: a pin's change came on time but was not seen (1 run in 20 on a busy machine, one job of a full Actions run).
   The runner now reads the channel itself after every slice. Anything that a second thread collects needs the same.
 - A DMA that asks for a byte must wait for TXE and not for TC; ST's HAL ends a transfer at TC, a byte later.
+
+## A console over USB (2027-01-01, phase 45)
+- Arduino's core for the C3 and S3 (3.3) does not ask whether a cable is there but whether IN tokens come: `while (!Serial)` ends after 100 ms of them without a break, or at the second burst.
+  A model with start-of-frame packets alone leaves such a program waiting for ever, though `usb_serial_jtag_is_connected()` of ESP-IDF, which looks at the frames, says yes.
+- The ROM prints to the unit too. Without a computer its packet stays there, and the first thing that a late terminal shows is a line of the ROM.
+- A test program that looked at a UART without a FIFO once a millisecond worked for months, until a typed byte took 87 us: bytes typed by a script come without a pause.

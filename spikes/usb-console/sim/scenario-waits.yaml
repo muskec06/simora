@@ -1,0 +1,11 @@
+# A firmware that waits for the computer (while (!Serial)): pio run -e esp32c3_waits first. On a charger it stands still, and it starts when the cable comes.
+board: {name: usb-waits, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3_waits/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {pin: {name: GPIO4, level: 0}, within: 2s}
+  - at: 3s
+    usb: plugged
+  - expect: {uart: 'USB start', within: 1s}
+  - expect: {pin: {name: GPIO4, edge: rising}, within: 1500ms}

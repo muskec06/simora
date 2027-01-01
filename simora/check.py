@@ -345,6 +345,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
     if gps and board.get("engine") == "qemu" and gps["uart"] == 1 and "ble" in services:
         problems.append("services.gps.uart: UART1 carries the BLE controller; use UART2")
     modem = services.get("modem")
+    if board.get("uart") == "usb" and board.get("machine") not in ("esp32c3", "esp32s3"):
+        problems.append("board.uart: usb is the USB serial unit of the ESP32-C3 and S3")
     if modem and board.get("engine") == "renode" and board.get("uart") == service_uart(board, modem["uart"]):
         problems.append(f"services.modem.uart: {board['uart']} is the console (board.uart); use another UART")
     if modem and board.get("engine") == "qemu" and modem["uart"] == 1 and "ble" in services:
@@ -371,6 +373,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if h["port"] not in board.get("serve", []):
                 problems.append(f"steps[{i}].request.{next(iter(st['request']))}.port: {h['port']} is not in board.serve "
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
+        if "usb" in st and board.get("uart") != "usb":
+            problems.append(f"steps[{i}].usb: the cable of the USB serial unit needs board.uart: usb (ESP32-C3 and S3 on QEMU)")
         if "supply" in st and not has_supply(board):
             problems.append(f"steps[{i}].supply: the supply voltage is modelled on the STM32, the M031/M032, the nRF52840, the ESP32, S3 and C3")
         if "analog" in st and not str(board.get("platform", "")).startswith("numicro:"):

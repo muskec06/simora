@@ -1,0 +1,10 @@
+# A computer is on the cable, but its terminal opens the port only after 3 s: a firmware that waits for it stands still until then.
+board: {name: usb-closed, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3_waits/firmware.elf
+timeout: 10s
+steps:
+  - usb: closed
+  - expect: {pin: {name: GPIO4, level: 0}, within: 2s}
+  - at: 3s
+    usb: plugged
+  - expect: {uart: 'USB start', within: 1s}

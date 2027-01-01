@@ -387,6 +387,9 @@ class Expectations:
             return f"the firmware stopped with a fatal error: {fatal[-1]}"
         if "uart" in e:
             if not self.uart:
+                state = getattr(self, "_outside", {}).get("USB", ("", "plugged"))[1]
+                if state != "plugged":
+                    return "no output on usb: " + ("the cable is unplugged" if state == "unplugged" else "no program has the port open") + ", so nobody fetches what the chip sends"
                 return f"no output on {self.board['uart']}: the firmware did not start, or it logs on another UART"
             last = self.uart[-1][1]
             near = nearest(e["uart"], [x for _, x in self.uart])

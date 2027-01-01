@@ -1,0 +1,10 @@
+# The firmware on a charger: the LED blinks without a computer; the cable comes later and the lines with it.
+board: {name: usb-charger, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {pin: {name: GPIO4, edge: rising}, within: 2s}
+  - expect: {pin: {name: GPIO4, edge: falling}, within: 2s}
+  - usb: plugged
+  - expect: {uart: 'BEAT [3-9]', within: 1500ms}

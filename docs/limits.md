@@ -105,7 +105,11 @@ result looks wrong; not at session start.
   finds it full is lost (overrun). On the i.MX RT, C5 and C6 bytes take no time and none is lost. Not modelled: break, mute mode, half duplex, CTS and RTS (but on the M031), auto-baud and
   waking from STOP by a byte on the STM32; on the ESP32 family flow control, the RS-485 mode that works DE through RTS, UHCI and UART wake-up.
 - Typing on the console (`send: {serial: "text\n"}`): UART0 of the ESP chips, the board's `uart` on Renode. Bytes that are sent together come one after another without a pause, as from a program;
-  a firmware whose console is the USB serial unit does not hear them.
+  with `uart: usb`, the USB serial unit of the C3 and S3 (`Serial` of most Arduino boards with these chips).
+- The USB serial unit of the ESP32-C3 and S3 (`board: {uart: usb}`, phase 45): packets of 64 bytes, fetched 30 us after they are ready and at 12 Mbit/s, its interrupts, start-of-frame
+  packets and IN tokens once a millisecond. The step `usb` says what is on the cable: `plugged` (a terminal has the port open), `closed` (a computer without one), `unplugged` (a charger).
+  The cable is there from the chip's start, without the time of a computer that finds a new device. Not modelled: JTAG, the PHY and its pull-ups, the reset by DTR and RTS, the unit of the C5 and
+  C6, the OTG unit of the S3 (`ARDUINO_USB_MODE=0`, TinyUSB).
 - Flash life from the bytes written (`flash_fill`, with `flash_years`; simora/flashfill.py): for a run without three erases of a sector, and the only way on esp-emulator, where only
   the whole run is known, its start included. Outside the ESP32 family the scenario says the size of the store (`flash_store`). It takes a store that goes round evenly.
 - Flash wear (`flash_wear` in the report, scenario key `flash_years`): sector erases are counted on Renode and QEMU, not on esp-emulator; not mass erases, not external

@@ -1,0 +1,12 @@
+# The console of ESP-IDF on the USB serial unit: pio run -e esp32c3 first. The cable is pulled and comes back, and the chip notices both.
+board: {name: usb-idf, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'start, computer there', within: 2s}
+  - send: {serial: "hello\n"}
+  - expect: {uart: 'heard 6: hello', within: 600ms}
+  - usb: unplugged
+  - at: 4s
+    usb: plugged
+  - expect: {uart: 'BEAT \d+, computer there', within: 2s}

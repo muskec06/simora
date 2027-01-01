@@ -98,7 +98,7 @@ class OwnProject:
         """(the workbench's session for its own board and parts with the firmware's needs put in, notes); after `ask`. net: the network that the firmware
         looks for and the port that it serves, as the user gives them."""
         b, notes = board_keys(p)
-        if b["engine"] == "renode":
+        if b["engine"] == "renode" or self.now["uart"] == "usb":
             b["uart"] = self.now["uart"]
         parts = {k: v for k, v in spec["board"].items() if k in ("parts", "gpio_parts")}
         buses = self.now["buses"]

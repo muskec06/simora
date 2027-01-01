@@ -194,3 +194,20 @@ def test_what_stopped_the_firmware():
     assert why == "the firmware stopped itself: ESP_ERROR_CHECK failed: esp_err_t 0x108" and "1 time in 3 s" in again
     assert init.stopped(Seen("hello", resets=0, standstill="Error_Handler"), []) == ["the firmware stands still in Error_Handler, an endless loop that it does not leave"]
     assert init.stopped(Seen(resets=0, standstill=""), ["HardFault at 0x8000100"]) == ["the firmware stopped itself: HardFault at 0x8000100"]
+
+
+def test_a_console_on_the_usb_unit_is_found_when_uart0_is_silent(tmp_path, monkeypatch):
+    asked = []
+
+    def run(p, board, work, scan=None):
+        asked.append(board.get("uart"))
+        if board.get("uart") == "usb":
+            return {"line": "start", "at_s": 0.1, "uart": "", "system": False}
+        if p["rom"]:
+            return {"line": "ESP-ROM:esp32c3", "at_s": 0.0, "uart": "", "system": True}
+        raise init.Stop("nothing")
+    monkeypatch.setattr(init, "_listen", run)
+    for rom in (True, False):
+        assert init.listen({"rom": rom}, {"engine": "qemu", "machine": "esp32c3"}, tmp_path)["uart"] == "usb"
+    assert init.listen({"rom": True}, {"engine": "qemu", "machine": "esp32"}, tmp_path)["system"]   # the ESP32 has no such unit
+    assert asked == [None, "usb", None, "usb", None]

@@ -60,6 +60,8 @@ def _describe(st: dict) -> str:
         return "power cycle"
     if "supply" in st:
         return f"supply {st['supply']:g} V"
+    if "usb" in st:
+        return f"usb {st['usb']}"
     if "fault" in st:
         return "fault " + ", ".join(f"{k} {text(v)}" for k, v in st["fault"].items())
     if "file" in st:

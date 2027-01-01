@@ -1,0 +1,7 @@
+# MUST FAIL: the same firmware on a charger: nobody is on the cable, so no line arrives.
+board: {name: usb-esp32c3, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {uart: 'BEAT 1', within: 3s}

@@ -528,3 +528,12 @@ def test_a_service_uart_beside_a_console_on_lpuart1():
     assert service_uart(g071, 1) == "usart1" and service_uart(g071 | {"uart": "usart1"}, 1) == "usart1"   # the twin: here it is the console
     assert service_uart({"platform": "platforms/boards/mimxrt1064_evk.repl", "uart": "lpuart1"}, 1) == "lpuart1"
     assert service_uart({"platform": "platforms/cpus/nrf52840.repl", "uart": "uart0"}, 1) == "uart1"
+
+
+def test_the_usb_console_is_for_the_chips_that_have_the_unit(tmp_path):
+    p = tmp_path / "s.yaml"
+    for board, told in (("machine: esp32c3, uart: usb", []), ("machine: esp32s3, uart: usb", []), ("machine: esp32, uart: usb", ["board.uart: usb is the USB serial unit"]),
+                        ("machine: esp32c3", ["steps[0].usb: the cable"])):
+        p.write_text(f"board: {{name: n, engine: qemu, {board}}}\nfirmware: f.elf\nsteps:\n  - usb: closed\n")
+        got = [m for m in check(p)[2] if "usb" in m]
+        assert len(got) == len(told) and all(g.startswith(t) for g, t in zip(got, told)), got

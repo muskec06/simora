@@ -1,0 +1,7 @@
+# MUST FAIL: a computer that is not there hears nothing of the console.
+board: {name: usb-idf, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 15s
+steps:
+  - usb: unplugged
+  - expect: {uart: 'start, computer', within: 3s}

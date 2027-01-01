@@ -1,0 +1,11 @@
+# Serial over the USB serial unit of the ESP32-C3: pio run -e esp32c3 first. A computer is on the cable: it gets every line and types one.
+board: {name: usb-esp32c3, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'USB start', within: 2s}
+  - expect: {uart: 'BEAT 1', within: 1s}
+  - send: {serial: "hello\n"}
+  - expect: {uart: "heard 'hello'", within: 100ms}
+  - expect: {uart: 'BEAT 5', within: 3s}
+  - expect: {pin: {name: GPIO4, edge: any}, within: 600ms}

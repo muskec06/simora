@@ -39,7 +39,10 @@ void listen() {   // Verino's console only transmits: its receiver at PA3
   pin.Pull = GPIO_PULLUP;
   pin.Alternate = GPIO_AF1_USART2;
   HAL_GPIO_Init(GPIOA, &pin);
-  USART2->CR1 |= USART_CR1_RE;
+  while (!(USART2->ISR & USART_ISR_TC)) {}
+  USART2->CR1 &= ~USART_CR1_UE;   // the FIFO of 8 bytes can be turned on only then
+  USART2->CR1 |= USART_CR1_RE | USART_CR1_FIFOEN;
+  USART2->CR1 |= USART_CR1_UE;
 }
 int typed() { return USART2->ISR & USART_ISR_RXNE_RXFNE ? int(USART2->RDR & 0xFF) : EOF; }
 }  // namespace

@@ -22,6 +22,7 @@ from .stm32gen import chips as generated
 
 ENOUGH = 20   # restarts of the chip after which it need not look on: each costs Renode 50 ms of computer time
 AFTER = 2.0   # and how long it looks on after that line, for an abort, a restart, an endless loop, an I2C address without a part
+USB_CONSOLE = ("esp32c3", "esp32s3")   # engines.qemu: board.uart: usb
 LONGEST = 10.0   # virtual seconds that the short run waits for the app's first line
 QEMU, ESP_EMU = ("esp32", "esp32s3", "esp32c3"), ("esp32c5", "esp32c6")
 COUSINS = {"esp32s2": "esp32s3", "esp32s31": "esp32s3", "esp32p4": "esp32s3", "esp32c2": "esp32c3", "esp8684": "esp32c3", "esp32c61": "esp32c6", "esp32h2": "esp32c6"}   # the nearest by core and SDK
@@ -315,6 +316,25 @@ def scenario_text(p: dict, board: dict, elf: str, steps: str, head: str) -> str:
 
 
 def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
+    """`_listen` on the console of the board; when the app says nothing there, also on the USB serial unit of a chip that has one (`uart` is "usb" then)."""
+    told = stop = None
+    try:
+        told = _listen(p, board, work, scan)
+    except Stop as e:
+        stop = e
+    if (told is None or told["system"]) and board.get("machine") in USB_CONSOLE and "uart" not in board:
+        try:
+            over = _listen(p, {**board, "uart": "usb"}, work / "usb", scan)
+            if not over["system"]:
+                return {**over, "uart": "usb"}
+        except Stop:
+            pass
+    if stop:
+        raise stop
+    return told
+
+
+def _listen(p: dict, board: dict, work: Path, scan=None) -> dict:
     """Runs the firmware until its app prints a line: {"line", "at_s", "uart" (Renode), "system": the line is the system's own}. scan: a pinscan.Scan, which looks at
     the pins after that."""
     from .pinscan import restarts
@@ -363,7 +383,7 @@ def listen(p: dict, board: dict, work: Path, scan=None) -> dict:
                 told.update(line=got[system][1], at_s=got[system][0], uart=u, system=True)
                 return told
         faults = [f"{bus} {what}" for bus, what in r.engine.setup_faults()] if hasattr(r.engine, "setup_faults") else []
-        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB, RTT or semihosting is not heard; "
+        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB (but for the serial unit of the ESP32-C3 and S3), RTT or semihosting is not heard; "
                    "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else "") + "".join(f". {x[0].upper()}{x[1:]}" for x in [*stopped(r, []), *r.unanswered()]))
     finally:
         try:

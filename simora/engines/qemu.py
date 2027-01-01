@@ -193,8 +193,10 @@ class Qemu:
         os.mkfifo(typed)
         self._typed = os.open(typed, os.O_RDWR | os.O_NONBLOCK)   # open for both, so that it never ends
         self._lines = LineTimes(out / "lines.txt")
+        usb = board.get("uart") == "usb"   # the console is the USB serial unit of the C3 and S3 (esp32c3_jtag.c, patch 0044)
         args = [exe, "-nographic", "-machine", board.get("machine", "esp32"), "-S",
-                "-drive", f"file={image},if=mtd,format=raw", "-chardev", f"file,id=simora-console,path={str(uart_path).replace(',', ',,')},input-path={typed}", "-serial", "chardev:simora-console",
+                "-drive", f"file={image},if=mtd,format=raw", "-chardev", f"file,id={'simora-usb' if usb else 'simora-console'},path={str(uart_path).replace(',', ',,')},input-path={typed}",
+                "-serial", f"file:{str(out / 'uart0.log').replace(',', ',,')}" if usb else "chardev:simora-console",
                 "-chardev", f"file,id=simora-lines,path={str(out / 'lines.txt').replace(',', ',,')}",
                 "-monitor", "none",
                 "-chardev", f"socket,id=simora-clock,host=127.0.0.1,port={ls.getsockname()[1]},nodelay=on"]
@@ -408,6 +410,14 @@ class Qemu:
         answer = self.f.readline().strip()
         if not answer.startswith("SUPPLY "):
             raise EngineError(f"QEMU did not take the supply voltage ({answer!r}): it has no patch 0040")
+
+    def usb(self, name: str, state: str):
+        """The cable of the USB serial unit (patch 0044); `name` as of a pin, for what is put back after a power cut."""
+        self.f.write(f"USB {('unplugged', 'closed', 'plugged').index(state)}\n")
+        self.f.flush()
+        answer = self.f.readline().strip()
+        if not answer.startswith("USB "):
+            raise EngineError(f"QEMU did not take the USB cable ({answer!r}): it has no patch 0044")
 
     def code_run(self) -> set:
         """The addresses of `functions` that ran since this engine started, and others beside them."""

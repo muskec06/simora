@@ -1,0 +1,7 @@
+# MUST FAIL: the LED of a board on a charger has to blink, but the firmware waits for a computer first.
+board: {name: usb-waits, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3_waits/firmware.elf
+timeout: 10s
+steps:
+  - usb: unplugged
+  - expect: {pin: {name: GPIO4, edge: rising}, within: 4s}

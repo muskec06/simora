@@ -918,6 +918,14 @@
           "maximum": 3.6,
           "description": "the chip's supply (VDD, AVDD) in volts from now on, 3.3 before: its detectors, resets and (not on the ESP32 family) its ADC follow it, on the STM32, M031/M032, nRF52840, ESP32, S3 and C3 (to take the power away, use power: cycle)"
         },
+        "usb": {
+          "enum": [
+            "plugged",
+            "closed",
+            "unplugged"
+          ],
+          "description": "the cable of the chip's USB serial unit (board.uart: usb), from now on. plugged, as at the start: a computer whose terminal has the port open; closed: a computer, but no program has the port open; unplugged: a charger or a battery"
+        },
         "fault": {
           "type": "object",
           "minProperties": 1,
@@ -1143,6 +1151,11 @@
         {
           "required": [
             "supply"
+          ]
+        },
+        {
+          "required": [
+            "usb"
           ]
         },
         {

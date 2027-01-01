@@ -159,6 +159,11 @@ class Run(BoardSetup, Expectations, DeviceRequests):
         self._outside["VDD"] = ("supply", volts)
         self._put_outside("VDD")
 
+    def usb(self, state: str):
+        """The cable of the chip's USB serial unit: plugged, closed (a computer whose port is not open) or unplugged."""
+        self._outside["USB"] = ("usb", state)
+        self._put_outside("USB")
+
     def _put_outside(self, pin: str):
         kind, v = self._outside[pin]
         if kind == "follow":        # it began in the run's time, the engine counts from its own start
@@ -360,6 +365,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "supply" in st:
                 self.supply(st["supply"])
+            if "usb" in st:
+                self.usb(st["usb"])
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "drive" in st:
                 for pin, level in ({} if scheduled else st["drive"]).items():

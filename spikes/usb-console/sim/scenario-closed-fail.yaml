@@ -1,0 +1,7 @@
+# MUST FAIL: nobody opens the port, so the firmware that waits for it never starts.
+board: {name: usb-closed, engine: qemu, machine: esp32c3, uart: usb}
+firmware: ../.pio/build/esp32c3_waits/firmware.elf
+timeout: 10s
+steps:
+  - usb: closed
+  - expect: {uart: 'USB start', within: 4s}

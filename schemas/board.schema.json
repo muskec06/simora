@@ -54,7 +54,7 @@
     },
     "uart": {
       "type": "string",
-      "description": "renode: the log UART, e.g. usart1"
+      "description": "the console. renode: a UART, e.g. usart1; qemu: usb is the USB serial unit of the ESP32-C3 and S3 with a computer on the cable (else the console is UART0)"
     },
     "machine": {
       "enum": [
@@ -471,7 +471,14 @@
             {
               "required": [
                 "uart"
-              ]
+              ],
+              "properties": {
+                "uart": {
+                  "not": {
+                    "const": "usb"
+                  }
+                }
+              }
             }
           ]
         }
