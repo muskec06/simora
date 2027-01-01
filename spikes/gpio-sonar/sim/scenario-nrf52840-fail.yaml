@@ -9,7 +9,7 @@ board:
     - {name: sonar, model: hcsr04, bus: pin, pins: {trig: P0.04, echo: P0.05}, set: {distance_cm: 150}}
 firmware: ../.pio/build/nrf52840_dk/firmware.elf
 timeout: 4s
-steps:
-  - expect: {uart: 'SONAR 150.0', within: 2s}
+steps:   # within 0.3 cm: the accuracy that the HC-SR04's data sheet gives
+  - expect: {uart: 'SONAR (149\.[7-9]|150\.[0-3])', within: 2s}
   - set: {sonar: {distance_cm: 12.5}}
-  - expect: {uart: 'SONAR 13.5', within: 1s}
+  - expect: {uart: 'SONAR 13\.[2-8]', within: 1s}

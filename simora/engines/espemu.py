@@ -317,7 +317,7 @@ class EspEmu:
         self.version = (subprocess.run([exe, "--config", str(settings), "--version"], capture_output=True, text=True)
                         .stdout.strip().splitlines() or ["esp-emu"])[-1].strip()
         command = [exe, "--config", str(settings), "--chip", board["machine"], "--firmware", str(image), "--save-state",
-                   "--console", "uart0", "--gdb", str(gdb), "--gdb-halt", "--cosim-tcp", f"127.0.0.1:{port}"] + self._part_args(out, control)
+                   "--console", "usb-jtag" if board.get("uart") == "usb" else "uart0", "--gdb", str(gdb), "--gdb-halt", "--cosim-tcp", f"127.0.0.1:{port}"] + self._part_args(out, control)
         pipes = dict(stdin=subprocess.PIPE, stdout=self._raw, stderr=self.log, cwd=out)
         if ble:   # its controller is services/ble.py; the firmware's calls to the chip's are found by their names
             command += ["--elf", str(firmware), "--no-panic-intercept", "--ble-hci", f"tcp:127.0.0.1:{ble.port}"]

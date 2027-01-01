@@ -178,7 +178,7 @@ class LiveSession(LiveInputs, LiveKept, LiveFeed, LiveChanges, LivePower, LiveUp
                           "fidelity": spec.get("fidelity"), **({"motor": True} if "motor" in spec else {})})
         return {"t": "hello", "protocol": PROTOCOL, "engine": r.engine.name, "board": r.board.get("name"),
                 "vdd": self.vdd, **({"supply": list(SUPPLY)} if has_supply(r.board) else {}),   # the volts that `supply` takes
-                **({"usb": "plugged"} if r.board.get("uart") == "usb" else {}),
+                **({"usb": "plugged"} if r.board.get("uart") == "usb" and hasattr(r.engine, "usb") else {}),
                 "platform": r.board.get("platform") or r.board.get("machine"), "slice_s": self.slice,
                 "watch": r.watch, "parts": parts, "gpio_parts": [self._gpio_hello(g) for g in self.gpio.values()],
                 **({"updates": True} if self.updates else {}), "services": sorted(r.services), "served": sorted(getattr(r, "served", {}) or {}),

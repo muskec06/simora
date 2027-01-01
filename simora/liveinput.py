@@ -92,7 +92,7 @@ class LiveInputs:
 
     def usb(self, state: str):
         """The cable of the chip's USB serial unit, when the console is there: plugged, closed or unplugged (docs/limits.md)."""
-        if self.run.board.get("uart") != "usb":
+        if self.run.board.get("uart") != "usb" or self.run.board.get("engine") == "esp-emu":
             raise ValueError("this board's console is not on USB")
         if state not in USB:
             raise ValueError(f"usb: {state!r} (known: {', '.join(USB)})")

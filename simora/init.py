@@ -22,7 +22,7 @@ from .stm32gen import chips as generated
 
 ENOUGH = 20   # restarts of the chip after which it need not look on: each costs Renode 50 ms of computer time
 AFTER = 2.0   # and how long it looks on after that line, for an abort, a restart, an endless loop, an I2C address without a part
-USB_CONSOLE = ("esp32c3", "esp32s3")   # engines.qemu: board.uart: usb
+USB_CONSOLE = ("esp32c3", "esp32s3", "esp32c5", "esp32c6")   # engines.qemu, engines.espemu: board.uart: usb
 LONGEST = 10.0   # virtual seconds that the short run waits for the app's first line
 QEMU, ESP_EMU = ("esp32", "esp32s3", "esp32c3"), ("esp32c5", "esp32c6")
 COUSINS = {"esp32s2": "esp32s3", "esp32s31": "esp32s3", "esp32p4": "esp32s3", "esp32c2": "esp32c3", "esp8684": "esp32c3", "esp32c61": "esp32c6", "esp32h2": "esp32c6"}   # the nearest by core and SDK
@@ -383,7 +383,7 @@ def _listen(p: dict, board: dict, work: Path, scan=None) -> dict:
                 told.update(line=got[system][1], at_s=got[system][0], uart=u, system=True)
                 return told
         faults = [f"{bus} {what}" for bus, what in r.engine.setup_faults()] if hasattr(r.engine, "setup_faults") else []
-        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB (but for the ESP32-C3, the S3, and the STM32 but for the F7 and H7), RTT or semihosting is not heard; "
+        raise Stop(f"the firmware printed no line in {LONGEST:g} s" + (f" on {', '.join([units[0], *heard])}" if units else " on UART0") + ". A console over USB (but for the ESP32-C3, S3, C5 and C6, and the STM32 without the F7 and H7), RTT or semihosting is not heard; "
                    "a firmware without any console can still be checked by its pins (docs/init.md)" + (f". Chip setup: {'; '.join(faults)}" if faults else "") + "".join(f". {x[0].upper()}{x[1:]}" for x in [*stopped(r, []), *r.unanswered()]))
     finally:
         try:

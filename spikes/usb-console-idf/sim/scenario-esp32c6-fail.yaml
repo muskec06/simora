@@ -1,0 +1,6 @@
+# MUST FAIL: the firmware's console is on USB, and this board listens on UART0.
+board: {name: usb-idf-c6, engine: esp-emu, machine: esp32c6}
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'start, computer there', within: 3s}

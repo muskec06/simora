@@ -474,8 +474,9 @@ async def signal(pw, chrome, port, name, case) -> list:
         await pg.wait_for_function("S.hello && S.hello.gpio_parts && S.uart.length > 1", timeout=900000)
 
         async def span(what, lo, hi):   # volts; the second line after the change: the first one may hold both
-            n = await pg.evaluate("S.uart.length")
-            await pg.wait_for_function(f"S.uart.length > {n + 2}", timeout=120000)
+            lines = "S.uart.filter(u => /LOW /.test(u.line)).length"   # not the boot log, which takes its time on the UART
+            n = await pg.evaluate(lines)
+            await pg.wait_for_function(f"{lines} > {n + 1}", timeout=120000)
             got = re.search(r"LOW (\d+) HIGH (\d+)", await pg.evaluate("JSON.stringify(S.uart[S.uart.length - 1])"))
             if not got or abs(int(got[1]) - lo * 1000) > SPAN_MV or abs(int(got[2]) - hi * 1000) > SPAN_MV:
                 problems.append(f"{what}: expected {lo * 1000:.0f} to {hi * 1000:.0f} mV, got {got and got[0]}")

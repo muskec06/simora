@@ -41,7 +41,7 @@ def has_usb(board: dict) -> bool:
     if platform.startswith("stm32:"):
         from .stm32gen import chips, usb_unit
         return platform[6:].upper() in chips() and usb_unit(platform[6:].upper()) is not None
-    return board.get("machine") in ("esp32c3", "esp32s3")
+    return board.get("machine") in ("esp32c3", "esp32s3", *(("esp32c5", "esp32c6") if board.get("engine") == "esp-emu" else ()))
 
 
 def has_supply(board: dict) -> bool:
@@ -356,7 +356,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems.append("services.gps.uart: UART1 carries the BLE controller; use UART2")
     modem = services.get("modem")
     if board.get("uart") == "usb" and not has_usb(board):
-        problems.append("board.uart: usb is the USB serial unit of the ESP32-C3 and S3, or the full-speed unit of an STM32 that has one (stm32:<CHIP>)")
+        problems.append("board.uart: usb is the USB serial unit of the ESP32-C3, S3, C5 and C6, or the full-speed unit of an STM32 that has one (stm32:<CHIP>)")
     if modem and board.get("engine") == "renode" and board.get("uart") == service_uart(board, modem["uart"]):
         problems.append(f"services.modem.uart: {board['uart']} is the console (board.uart); use another UART")
     if modem and board.get("engine") == "qemu" and modem["uart"] == 1 and "ble" in services:
@@ -385,6 +385,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                                 f"({', '.join(map(str, board.get('serve', []))) or 'empty'})")
         if "usb" in st and board.get("uart") != "usb":
             problems.append(f"steps[{i}].usb: the cable of the USB serial unit needs board.uart: usb")
+        if "usb" in st and board.get("engine") == "esp-emu":
+            problems.append(f"steps[{i}].usb: esp-emulator's computer is always there, so the cable cannot be pulled; the C3 and S3 have it with engine: qemu")
         if "supply" in st and not has_supply(board):
             problems.append(f"steps[{i}].supply: the supply voltage is modelled on the STM32, the M031/M032, the nRF52840, the ESP32, S3 and C3")
         if "analog" in st and not str(board.get("platform", "")).startswith("numicro:"):
@@ -503,7 +505,7 @@ def _esp_emu(board: dict, services: dict) -> list:
     if board.get("engine") != "esp-emu":
         return ["board.buses: only for esp-emu boards"] if "buses" in board else []
     out = [f"board.{k}: not for esp-emu boards" for k in ("platform", "uart", "psram_mb", "psram_octal", "icount")
-           if k in board]
+           if k in board and (k != "uart" or board[k] != "usb")]
     out += [f"services.{k}: not on esp-emu boards yet" for k in ("espnow",) if k in services]
     if "can" in services and "can0" not in board.get("buses", {}):
         out.append("board.buses: services.can needs the pads of the CAN controller (e.g. can0: {tx: GPIO4, rx: GPIO5})")

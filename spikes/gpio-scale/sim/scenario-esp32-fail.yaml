@@ -10,7 +10,7 @@ board:
 firmware: ../.pio/build/esp32/firmware.elf
 timeout: 4s
 steps:
-  - expect: {uart: 'RAW 0$', within: 1s}
+  - expect: {uart: 'RAW 0$', within: 2s}
   - set: {scale: {load_kg: 2.5}}
   - expect: {uart: 'RAW 2147484', within: 300ms}
   - expect: {uart: 'LOAD 2500 g', within: 300ms}

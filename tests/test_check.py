@@ -537,6 +537,9 @@ def test_the_usb_console_is_for_the_chips_that_have_the_unit(tmp_path):
         p.write_text(f"board: {{name: n, engine: qemu, {board}}}\nfirmware: f.elf\nsteps:\n  - usb: closed\n")
         got = [m for m in check(p)[2] if "usb" in m]
         assert len(got) == len(told) and all(g.startswith(t) for g, t in zip(got, told)), got
+    for step, told in (("expect: {uart: x}", 0), ("usb: closed", 1)):      # esp-emulator: the console, but no cable
+        p.write_text(f"board: {{name: n, engine: esp-emu, machine: esp32c6, uart: usb}}\nfirmware: f.elf\nsteps:\n  - {step}\n")
+        assert len([m for m in check(p)[2] if "usb" in m]) == told
     for chip, right in (("STM32F411CE", True), ("STM32L476RG", True), ("STM32G071RB", False), ("STM32F103C8", True)):   # the full-speed unit
         p.write_text(f"board: {{name: n, engine: renode, platform: 'stm32:{chip}', uart: usb}}\nfirmware: f.elf\nsteps:\n  - usb: closed\n")
         assert [m for m in check(p)[2] if m.startswith("board.uart: usb")] == [] if right else [m for m in check(p)[2] if m.startswith("board.uart: usb")], chip

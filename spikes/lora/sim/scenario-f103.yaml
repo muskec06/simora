@@ -14,7 +14,7 @@ steps:
   - expect: {uart: 'LORA up', within: 3s}
   - expect: {lora: {data: '^hello 1$'}, within: 1s, new: false}
   - expect: {uart: 'SENT hello 1 in 3[67]\.\d ms', within: 1s, new: false}   # 36.1 ms on the air (6.1.4), the rest are the commands before and after
-  - at: 3500ms
+  - at: 3900ms   # between two hellos of the node, which hears nothing while it sends
     send: {lora: {data: LED on, rssi_dbm: -97, snr_db: -5.25}}
   - expect: {uart: 'RX LED on -97 dBm -5\.25 dB', within: 300ms}
   - expect: {lora: {data: '^ack LED on$'}, within: 300ms, new: false}

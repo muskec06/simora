@@ -1,0 +1,9 @@
+# The console of ESP-IDF on the USB serial unit of the C6 (esp-emulator, whose computer is always there): pio run -e esp32c6 first.
+board: {name: usb-idf-c6, engine: esp-emu, machine: esp32c6, uart: usb}
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'start, computer there', within: 3s}
+  - send: {serial: "hello\n"}
+  - expect: {uart: 'heard 6: hello', within: 600ms}
+  - expect: {uart: 'BEAT \d+, computer there', within: 1s}

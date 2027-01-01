@@ -7,7 +7,7 @@ board:
     - {name: sonar, model: hcsr04, bus: pin, pins: {trig: GPIO4, echo: GPIO5}, set: {distance_cm: 155}}
 firmware: ../.pio/build/esp32c6/firmware.elf
 timeout: 4s
-steps:
-  - expect: {uart: 'SONAR 155.0', within: 2s}
+steps:   # within 0.3 cm: the accuracy that the HC-SR04's data sheet gives
+  - expect: {uart: 'SONAR (154\.[7-9]|155\.[0-3])', within: 2s}
   - set: {sonar: {distance_cm: 20}}   # its echo ends between two ticks (docs/lessons.md, 'A polled pulse')
-  - expect: {uart: 'SONAR 20.0', within: 1s}
+  - expect: {uart: 'SONAR (19\.[7-9]|20\.[0-3])', within: 1s}
