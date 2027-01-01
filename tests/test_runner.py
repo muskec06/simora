@@ -138,3 +138,17 @@ def test_http_parts_decompress_gzip_as_a_browser_does():
     assert plain[1:] == ("no", "")
     bad = _http_parts(b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\nnot gzip")
     assert bad[1].startswith("<gzip body that does not decompress")
+
+
+def test_every_step_that_acts_leaves_its_result():
+    from types import SimpleNamespace
+    r = fake_run([])
+    done = []
+    r.sc = {"steps": [{"supply": 2.4}, {"usb": "closed"}, {"drive": {"GPIO4": 1}}, {"analog": {"GPIO1": 1.2}}, {"modem": {"rssi": 1}}, {"gps": {"fix": False}}]}
+    service = SimpleNamespace(set=lambda **kw: done.append(kw))
+    r.engine = SimpleNamespace(**{k: (lambda *a, _k=k: done.append((_k, *a))) for k in ("supply", "usb", "drive", "analog")})
+    r.vt = 0.0
+    r.services, r._outside, r._schedule = {"modem": service, "gps": service}, {}, lambda n: {}
+    got = r.steps()
+    assert [(x["step"].split()[0], x["result"]) for x in got] == [(k, "done") for k in ("supply", "usb", "drive", "analog", "modem", "gps")]
+    assert ("usb", "USB", "closed") in done and ("supply", "VDD", 2.4) in done

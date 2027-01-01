@@ -365,6 +365,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "supply" in st:
                 self.supply(st["supply"])
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "usb" in st:
                 self.usb(st["usb"])
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
