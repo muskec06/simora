@@ -52,7 +52,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public long Size { get { return 0x400; } }
         public bool Strict { get; set; } = true;
-        public event Action ClocksChanged, PinsChanged;
+        public event Action ClocksChanged, PinsChanged, SupplyChanged;
         public event Action<uint> AdcTrigger, SyncStart;      // 1 a timer, 3 a PWM unit; PWM0, PWM1, BPWM0, BPWM1
         public void StartAdc(uint source) { if(AdcTrigger != null) { AdcTrigger(source); } }
         // The PDMA's requests, by their number in PDMA_REQSELn: a line that a unit holds, or a pulse. ByDma: the access that is going on is the PDMA's.
@@ -108,6 +108,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(volts < 1.8) { this.Log(LogLevel.Warning, "Simora: VDD is {0} V, this chip is specified from 1.8 V", volts); }
             Brownout();
             if(held && !LowReset && !BodReset) { held = false; Hold(); }
+            if(SupplyChanged != null) { SupplyChanged(); }
         }
 
         private uint Bodctl
@@ -296,6 +297,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly List<int[]> pinWires = new List<int[]>();
         public bool Wired(string from, string to) { return pinWires.Any(w => Carries(from, w[0], w[1]) && Carries(to, w[2], w[3])); }
         public void WirePins(int fromPort, int fromPin, int toPort, int toPin) { pinWires.Add(new[] { fromPort, fromPin, toPort, toPin }); ports[fromPort].Connections[fromPin].Connect(ports[toPort], toPin); }     // a wire between two pins (board key pin_wires)
+
+        public double? WiredLevel(int port, int pin)     // the voltage that an output puts on a wire to this pin
+        {
+            var w = pinWires.FirstOrDefault(x => x[2] == port && x[3] == pin);
+            return w == null ? (double?)null : OutputHigh(w[0], w[1]) ? vdd : 0;
+        }
 
         public bool Heard(string signal)            // whether anything is connected to a pin that carries it
         {
@@ -2020,10 +2027,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if((ctl & 1u << 8) != 0) { sys.Ask(32 + number); }
         }
 
-        private void Lirc()                        // INTERCAPSEL 5: edges of the 38.4 kHz oscillator, to measure it; 0 and 1 are the comparators
+        public void Comparator(int n, bool high)   // INTERCAPSEL 0 and 1
+        {
+            if((extctl & 8) != 0 && (ctl & 1u << 16) != 0 && (extctl >> 8 & 7) == n) { Captured(high); }
+        }
+
+        private void Lirc()                        // INTERCAPSEL 5: edges of the 38.4 kHz oscillator, to measure it
         {
             var internals = (extctl & 8) != 0 && (ctl & 1u << 16) != 0;
-            if(internals && (extctl >> 8 & 7) != 5) { this.Log(LogLevel.Error, "Simora: capture from a comparator (ACMP) is not modelled"); }
+            if(internals && (extctl >> 8 & 7) != 5 && (extctl >> 8 & 7) > 1) { this.Log(LogLevel.Error, "Simora: INTERCAPSEL {0} is reserved", extctl >> 8 & 7); }
             var on = internals && (extctl >> 8 & 7) == 5 && sys.Lirc > 0;
             if(on && !lirc.Enabled) { lirc.Value = 0; }
             lirc.Enabled = on;
@@ -2899,7 +2911,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public SimoraNumicroAdc(IMachine machine, SimoraNumicroSys sys)
         {
             this.sys = sys;
-            input = new Antmicro.Renode.Peripherals.Analog.SimoraVolts(machine, 16);
+            input = new Antmicro.Renode.Peripherals.Analog.SimoraVolts(machine, 18);      // 16 and 17: PA10 and PA11, inputs of the comparators only
             IRQ = new GPIO();
             work = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-adc", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
             work.LimitReached += Done;
@@ -2917,11 +2929,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void SetChannelVoltage(int channel, double volts)
         {
-            if(volts > sys.Vdd + 0.05 || volts < -0.05) { this.Log(LogLevel.Warning, "Simora: {0} V on PB{1} is outside 0..AVDD ({2} V)", volts, channel, sys.Vdd); }
+            if(volts > sys.Vdd + 0.05 || volts < -0.05) { this.Log(LogLevel.Warning, "Simora: {0} V on {1} is outside 0..AVDD ({2} V)", volts, channel > 15 ? "PA" + (channel - 6) : "PB" + channel, sys.Vdd); }
             input[channel] = volts;
+            if(Changed != null) { Changed(); }
         }
 
-        public void SetChannelSignal(int channel, string path) { input.Follow(channel, path); }
+        public void SetChannelSignal(int channel, string path)
+        {
+            input.Follow(channel, path);
+            if(Changed != null) { Changed(); }
+        }
+
+        public event Action Changed;
+        public bool Moves(int channel) { return input.Moves(channel); }
+        public double At(int channel)               // a wire from an output of the chip gives its level
+        {
+            return sys.WiredLevel(channel > 15 ? 0 : 1, channel > 15 ? channel - 6 : channel) ?? input[channel];
+        }
 
         public void Reset() { Clear(); }
 
@@ -3122,6 +3146,159 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly Queue<int> waiting = new Queue<int>();         // channels whose result the PDMA has not fetched
         private uint adcr, cher, flags, extend, calibrate, valid, overrun, step, current;
         private bool calibrated, calibrating;
+    }
+
+    // ACMP0 and ACMP1 (manual 6.26): inputs from the pins, the reference divider (CRV) and the band gap; inverted output, window compare, window latch,
+    // the output pin, a timer's capture, interrupt and waking. Typical values without tolerance. Hysteresis is 90 mV (data sheet 8.5.4), half to each
+    // side. A voltage from a file or a formula is looked at every 50 us. Left out: the filter's and the comparator's delays (below 3 us), offset, PWM brake.
+    public class SimoraNumicroAcmp : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroAcmp(IMachine machine, SimoraNumicroSys sys, SimoraNumicroAdc adc)
+        {
+            this.machine = machine;
+            this.sys = sys;
+            this.adc = adc;
+            IRQ = new GPIO();
+            look = new LimitTimer(machine.ClockSource, 20000, this, "simora-numicro-acmp", 1, Direction.Descending, false, WorkMode.Periodic, true, false, 1);
+            look.LimitReached += Compare;
+            sys.Add(7, Clear);
+            sys.PinsChanged += Compare;
+            sys.SupplyChanged += Compare;
+            sys.PinChanged += (port, pin) => Compare();
+            adc.Changed += () => { Watch(); Compare(); };
+            sys.Holds(this, () => (flags & 0x300) != 0);
+            Clear();
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+
+        public void Reset() { Clear(); }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.Clocked(this, 7)) { return 0; }
+            switch(offset)
+            {
+            case 0x00: case 0x04: return ctl[offset / 4];
+            case 0x08:
+                Compare();
+                return flags | Bits(output) << 4 | Bits(state) << 12 | (Window ? 0x10000u : 0);
+            case 0x0C: return vref;
+            case 0x10: return calibration;
+            case 0x14: return calibrated;
+            default: return 0;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.Clocked(this, 7)) { return; }
+            switch(offset)
+            {
+            case 0x00: case 0x04: ctl[offset / 4] = value & 0x7F3FF; break;
+            case 0x08: flags &= ~value; break;
+            case 0x0C: vref = value & 0x4F; break;
+            case 0x10:                                          // the calibration is over at once
+                calibration = value & 0x300F0;
+                calibrated = (calibrated | (value & 1) | (value & 2) << 3) & ~((value & 1) * 6 | (value & 2) * 48);
+                break;
+            default: return;
+            }
+            Watch();
+            Compare();
+            if(offset < 8 && value != 0) { machine.ScheduleAction(TimeInterval.FromMilliseconds(1), _ => { foreach(var s in missing) { sys.Lacks(this, s); } }); }     // not in the middle of the set-up
+        }
+
+        private void Watch() { look.Enabled = Enumerable.Range(0, 2).Any(n => On(n) && (Moves(Plus(n)) || (ctl[n] >> 4 & 3) == 0 && Moves(Minus(n)))); }
+        private bool On(int n) { return (ctl[n] & 1) != 0; }
+        private bool Window { get { return On(0) && On(1) && state[0] != state[1]; } }       // table 6.26-2
+        private static uint Bits(bool[] b) { return (b[0] ? 1u : 0) | (b[1] ? 2u : 0); }
+
+        // The pins as channels of the ADC model, which keeps the board's voltages: PB0 to PB15, then PA10 and PA11
+        private int Plus(int n) { var p = (int)(ctl[n] >> 6 & 3); return p == 0 ? 17 - n : p == 1 ? 2 + 2 * n : 10 + p; }
+        private static int Minus(int n) { return 3 + 2 * n; }
+        private bool Moves(int channel) { return adc.Moves(channel); }
+
+        private double Volts(int n, string input, int channel)
+        {
+            if(sys.HasPin("ACMP" + n + "_" + input)) { return adc.At(channel); }
+            missing.Add("ACMP" + n + "_" + input);
+            return 0;
+        }
+
+        private double Reference(int n)
+        {
+            switch(ctl[n] >> 4 & 3)
+            {
+            case 0: return Volts(n, "N", Minus(n));
+            case 1: return sys.Vdd * (1 / 6.0 + (vref & 0xF) / 24.0);             // AVDD or VREF, which the boards tie to it
+            case 2: return SimoraNumicroSys.BandGap;
+            default: this.Log(LogLevel.Error, "Simora: ACMP_CTL{0} NEGSEL 3 is reserved", n); return 0;
+            }
+        }
+
+        private void Compare()
+        {
+            if(busy) { return; }
+            busy = true;
+            missing.Clear();
+            for(var n = 0; n < 2; n++)
+            {
+                if(!On(n)) { state[n] = false; continue; }
+                var side = (ctl[n] & 4) == 0 ? 0 : state[n] ? -0.045 : 0.045;
+                state[n] = Volts(n, "P" + (ctl[n] >> 6 & 3), Plus(n)) > Reference(n) + side;
+            }
+            for(var n = 0; n < 2; n++)
+            {
+                var high = On(n) && ((ctl[n] & 1u << 18) != 0 ? Window : state[n] != ((ctl[n] & 8) != 0));
+                if(On(n) && (ctl[n] & 1u << 17) != 0)
+                {
+                    if(!sys.HasPin("ACMP" + n + "_WLAT")) { missing.Add("ACMP" + n + "_WLAT"); }
+                    if(!sys.InputHigh("ACMP" + n + "_WLAT")) { high = output[n]; }         // the window is shut: the level before stays
+                }
+                sys.Drive("ACMP" + n + "_O", high);
+                if(high == output[n]) { continue; }
+                output[n] = high;
+                if(On(n)) { Edge(n, high); }
+            }
+            IRQ.Set(Enumerable.Range(0, 2).Any(n => (ctl[n] & 2) != 0 && (flags >> n & 0x101) != 0));
+            busy = false;
+        }
+
+        private void Edge(int n, bool high)
+        {
+            foreach(var t in sys.Timers) { if(t != null) { t.Comparator(n, high); } }
+            var polarity = ctl[n] >> 8 & 3;
+            if(polarity == 1 && !high || polarity == 2 && high) { return; }
+            flags |= 1u << n;
+            if(!sys.Down || (ctl[n] & 1u << 16) == 0) { return; }
+            flags |= 0x100u << n;
+            sys.Wake();
+        }
+
+        private void Clear()
+        {
+            look.Reset();
+            look.Limit = 1;
+            look.EventEnabled = true;
+            look.Enabled = false;
+            Array.Clear(ctl, 0, 2);
+            Array.Clear(state, 0, 2);
+            Array.Clear(output, 0, 2);
+            flags = vref = calibration = calibrated = 0;
+            IRQ.Set(false);
+        }
+
+        private readonly SimoraNumicroSys sys;
+        private readonly IMachine machine;
+        private readonly SimoraNumicroAdc adc;
+        private readonly LimitTimer look;
+        private readonly List<string> missing = new List<string>();
+        private readonly uint[] ctl = new uint[2];
+        private readonly bool[] state = new bool[2], output = new bool[2];
+        private uint flags, vref, calibration, calibrated;
+        private bool busy;
     }
 
     // PWM0, PWM1 (three counters, a pair of channels each) and BPWM0, BPWM1 (one counter for six channels). Events and their priority as in the manual,

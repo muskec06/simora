@@ -1,0 +1,13 @@
+# Must FAIL: 1.236 V is still inside.
+board: {name: acmp-window, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ACMP_WindowCompare/firmware.elf
+timeout: 60s
+steps:
+  - analog: {PA11: 1.0, PB4: 1.0}
+  - expect: {uart: '24 and bandgap', within: 1s}
+  - send: {serial: "x"}
+  - expect: {uart: 'outside the window', within: 100ms}
+  - analog: {PA11: 1.234, PB4: 1.234}
+  - expect: {uart: 'voltage is within the window', within: 50ms}
+  - analog: {PA11: 1.236, PB4: 1.236}
+  - expect: {uart: 'voltage is not within the window', within: 50ms}

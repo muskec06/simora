@@ -55,7 +55,14 @@ def test_check_names_what_is_missing(tmp_path):
     assert not [m for m in scenario(tmp_path) if "platform" in m]
     assert any("not a part number" in m for m in scenario(tmp_path, chip="M999"))
     assert scenario(tmp_path, steps="  - analog: {PB15: 1.0}\n") == scenario(tmp_path)
-    assert any("not an ADC input" in m for m in scenario(tmp_path, steps="  - analog: {PA0: 1.0}\n"))
+    assert scenario(tmp_path, steps="  - analog: {PA10: 1.0}\n") == scenario(tmp_path)           # an input of the comparators
+    assert any("not an input of the ADC" in m for m in scenario(tmp_path, steps="  - analog: {PA0: 1.0}\n"))
+
+
+def test_comparators_where_the_part_has_them():
+    text = numicro.generate("M032SE3AE")
+    assert re.search(r"acmp: Miscellaneous\.SimoraNumicroAcmp @ sysbus 0x40045000\n[^\n]*\n    adc: adc1\n    IRQ -> nvic@25\b", text)      # irqn.h: ACMP01_IRQn
+    assert 'acmp: Miscellaneous.SimoraNumicroMissing @ sysbus 0x40045000' in numicro.generate("M031FB0AE")
 
 
 def test_platform_has_adc_and_pwm():

@@ -1,0 +1,17 @@
+# Must FAIL: the divider at 6 puts the reference at 1.375 V, so 1.243 V wakes nothing.
+board: {name: acmp-wake, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/acmp-divider/firmware.elf
+timeout: 60s
+steps:
+  - analog: {PB4: 1.0}
+  - expect: {uart: 'compare result reflects on', within: 1s}
+  - send: {serial: "x"}
+  - expect: {uart: 'System enter power-down mode', within: 100ms}
+  - at: 300ms
+    analog: {PB4: 1.232}
+  - expect: {uart: 'Wake up', absent: true, within: 200ms}
+  - expect: {pin: {name: PB6, level: 0}}
+  - analog: {PB4: 1.243}
+  - expect: {uart: 'ACMP1 interrupt!', within: 5ms}
+  - expect: {uart: 'Wake up by ACMP1!', within: 5ms}
+  - expect: {pin: {name: PB6, level: 1}}

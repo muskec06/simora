@@ -1,0 +1,13 @@
+# Nuvoton's sample StdDriver/ACMP_CompareVBG as it comes: a 10 Hz sine around the band gap (1.23 V) passes it every 50 ms; the sample counts the edges.
+board: {name: acmp-signal, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ACMP_CompareVBG/firmware.elf
+timeout: 60s
+steps:
+  - analog: {PB4: 1.0}
+  - expect: {uart: 'reflects on ACMP1_O', within: 1s}
+  - send: {serial: "x"}
+  - at: 200ms
+    analog: {PB4: {offset: 1.23, sine: {amp: 0.5, hz: 10}}}
+  - at: 698ms
+    expect: {uart: 'ACMP1_P voltage > VBG \(10\)', within: 5ms}
+  - expect: {uart: 'ACMP1_P voltage <= VBG \(11\)', within: 51ms}

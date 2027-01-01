@@ -1,0 +1,10 @@
+# Must FAIL: without the wire the comparator sees nothing.
+board: {name: tm-acmp, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/TIMER_ACMPTrigger/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'press any key', within: 1s}
+  - send: {serial: "x"}
+  - expect: {uart: 'counter is at', within: 200ms}
+  - expect: {uart: 'counter is at 112[56]\d\d\d$', within: 60ms}
+  - expect: {uart: 'counter is at 112[56]\d\d\d$', within: 60ms}

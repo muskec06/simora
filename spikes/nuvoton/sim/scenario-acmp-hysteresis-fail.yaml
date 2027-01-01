@@ -1,0 +1,17 @@
+# Must FAIL: without the hysteresis 1.270 V is above the band gap already.
+board: {name: acmp-hysteresis, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/ACMP_CompareVBG/firmware.elf
+timeout: 60s
+steps:
+  - analog: {PB4: 1.0}
+  - expect: {uart: 'reflects on ACMP1_O', within: 1s}
+  - send: {serial: "x"}
+  - at: 200ms
+    analog: {PB4: 1.270}
+  - expect: {uart: 'voltage > VBG', absent: true, within: 20ms}
+  - analog: {PB4: 1.280}
+  - expect: {uart: 'voltage > VBG \(0\)', within: 5ms}
+  - analog: {PB4: 1.190}
+  - expect: {uart: 'voltage <= VBG', absent: true, within: 20ms}
+  - analog: {PB4: 1.180}
+  - expect: {uart: 'voltage <= VBG \(1\)', within: 5ms}

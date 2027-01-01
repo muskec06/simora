@@ -45,6 +45,8 @@ namespace Antmicro.Renode.Peripherals.Analog
             signal[channel] = d;
         }
 
+        public bool Moves(int channel) => signal[channel] != null;
+
         public void Clear() => Array.Clear(level, 0, level.Length);
 
         private static double Value(double[] d, double ns)

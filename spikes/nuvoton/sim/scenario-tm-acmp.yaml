@@ -1,0 +1,13 @@
+# Nuvoton's sample StdDriver/TIMER_ACMPTrigger as it comes: PB5 makes a square wave, wired to the comparator's input PB4, whose rising edges catch and
+# restart TIMER0 at 48 MHz. A period is two delays of 10 ms and what the interrupt's line of 56 characters waits for the 16 places of the FIFO at 115200 baud:
+# 960000 + 40 * 10 / 115200 * 48e6 = 1126667 counts at most.
+board: {name: tm-acmp, engine: renode, platform: "numicro:M032SE3AE", uart: uart0, pin_wires: [[PB5, PB4]]}
+firmware: ../out/TIMER_ACMPTrigger/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'press any key', within: 1s}
+  - send: {serial: "x"}
+  - expect: {uart: 'counter is at', within: 200ms}
+  - expect: {uart: 'counter is at', within: 30ms}
+  - expect: {uart: 'counter is at 112[56]\d\d\d$', within: 60ms}
+  - expect: {uart: 'counter is at 112[56]\d\d\d$', within: 60ms}

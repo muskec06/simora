@@ -1,0 +1,17 @@
+# Nuvoton's sample StdDriver/ACMP_CompareVBG with the hysteresis on: 90 mV (data sheet, typical) around the band gap, so 1.275 V up and 1.185 V down.
+board: {name: acmp-hysteresis, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/acmp-hysteresis/firmware.elf
+timeout: 60s
+steps:
+  - analog: {PB4: 1.0}
+  - expect: {uart: 'reflects on ACMP1_O', within: 1s}
+  - send: {serial: "x"}
+  - at: 200ms
+    analog: {PB4: 1.270}
+  - expect: {uart: 'voltage > VBG', absent: true, within: 20ms}
+  - analog: {PB4: 1.280}
+  - expect: {uart: 'voltage > VBG \(0\)', within: 5ms}
+  - analog: {PB4: 1.190}
+  - expect: {uart: 'voltage <= VBG', absent: true, within: 20ms}
+  - analog: {PB4: 1.180}
+  - expect: {uart: 'voltage <= VBG \(1\)', within: 5ms}

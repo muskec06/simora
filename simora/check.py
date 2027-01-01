@@ -137,7 +137,7 @@ def _numicro(board: dict, steps: list, base: Path) -> list:
     for i, st in enumerate(steps):
         for pin, v in (st.get("analog") or {}).items():
             if adc_channel(pin, "m031") is None:
-                out.append(f"steps[{i}].analog.{pin}: not an ADC input of the M031/M032 (PB0..PB15)")
+                out.append(f"steps[{i}].analog.{pin}: not an input of the ADC (PB0..PB15) or the comparators (PA10, PA11) of the M031/M032")
             if isinstance(v, dict):
                 out += [f"steps[{i}].analog.{pin}: {m}" for m in analog_signal_problems(v, base, "renode")]
     return out
