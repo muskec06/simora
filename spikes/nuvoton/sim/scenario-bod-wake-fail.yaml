@@ -1,0 +1,15 @@
+# Must FAIL: the firmware forgot SYS_ENABLE_BOD, so nothing wakes the chip.
+board: {name: bod-wake, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/bod-off/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'lower than 2.5V', within: 1s}
+  - at: 300ms
+    supply: 2.6
+  - at: 500ms
+    supply: 2.4
+  - expect: {uart: 'Brown Out is Detected', within: 20ms}
+  - expect: {uart: 'System wake-up from Power-down', within: 20ms}
+  - at: 800ms
+    supply: 3.3
+  - expect: {uart: 'Brown Out is Detected', within: 20ms}

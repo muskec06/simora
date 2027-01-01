@@ -35,6 +35,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.machine = machine;
             this.nvic = nvic;
             IRQ = new GPIO();
+            BOD = new GPIO();
             this.hxt = hxt;
             this.hasPll = pll;
             this.hasLxt = hasLxt;
@@ -78,6 +79,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             machine.SystemBus.SetHookAfterPeripheralRead<uint>(nvic, (v, off) => off == 0xD10 && deepSleep ? v | 4u : v);
             var cpu = machine.SystemBus.GetCPUs().OfType<Antmicro.Renode.Peripherals.CPU.TranslationCPU>().FirstOrDefault();
             if(cpu != null) { cpu.AddHookAtWfiStateChange(OnWfi); }
+            machine.MachineReset += _ => Hold();
+            Holds(this, () => (Bodctl & 0x11) == 0x11);
             Tell();
         }
 
@@ -92,6 +95,59 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Holds(IPeripheral unit, Func<bool> flag) { wakeFlags.Add(Tuple.Create(unit, flag)); }     // a wake flag that has to be cleared before the next power-down
 
         public readonly List<Func<bool>> Blocks = new List<Func<bool>>();      // units that go on with a transfer: the CPU only waits
+
+        // The supply (6.3.2.3, 6.3.2.4): below the brown-out detector's level it raises an interrupt, which wakes the chip, or holds it in reset; below the
+        // LVR's level the chip is in reset. Levels are the data sheet's typical ones (table 8.5-1). Left out: respond time (16 and 120 us), de-glitch, hysteresis.
+        public const double BandGap = 1.23;                 // typical (data sheet 8.4); AVDD is read from it
+        public double Vdd { get { return vdd; } }
+        public GPIO BOD { get; private set; }
+
+        public void Supply(double volts)
+        {
+            vdd = volts;
+            if(volts < 1.8) { this.Log(LogLevel.Warning, "Simora: VDD is {0} V, this chip is specified from 1.8 V", volts); }
+            Brownout();
+            if(held && !LowReset && !BodReset) { held = false; Hold(); }
+        }
+
+        private uint Bodctl
+        {
+            get
+            {
+                if(!bodSet)                                 // from CONFIG0, at power-on and by most resets (table 6.3-1)
+                {
+                    bodSet = true;
+                    var config = machine.SystemBus.ReadDoubleWord(0x300000);
+                    regs[0x18 / 4] = 0x380 | (config >> 29 & 1) << 20 | (config >> 21 & 1) << 16 | (~config >> 20 & 1) << 3 | (~config >> 19 & 1);
+                }
+                return regs[0x18 / 4];
+            }
+        }
+
+        private bool LowReset { get { return (Bodctl & 0x80) != 0 && vdd < ((Bodctl & 1u << 20) != 0 ? 1.7 : 1.6); } }
+        private bool Low { get { return (Bodctl & 1) != 0 && vdd < ((Bodctl & 1u << 16) != 0 ? 2.5 : 2.0); } }
+        private bool BodReset { get { return (Bodctl & 9) == 9 && Low; } }
+
+        private void Brownout()
+        {
+            var low = Low;
+            if(low != ((Bodctl & 0x40) != 0))
+            {
+                regs[0x18 / 4] ^= 0x40;
+                if((Bodctl & 1) != 0) { regs[0x18 / 4] |= 0x10; }              // BODIF: VDD went through the level, down or up
+                if((Bodctl & 9) == 1) { Wake(); }
+            }
+            BOD.Set((Bodctl & 0x19) == 0x11);
+            if(held || !(LowReset || BodReset)) { return; }
+            held = true;
+            this.Log(LogLevel.Warning, "Simora: VDD is {0} V: the {1} holds the chip in reset", vdd, LowReset ? "low voltage reset" : "brown-out detector");
+            Restart(LowReset ? LvrReset : BrownReset);
+        }
+
+        private void Hold()                                 // the CPU stands still while the supply keeps the chip in reset
+        {
+            foreach(var c in machine.SystemBus.GetCPUs().OfType<Antmicro.Renode.Peripherals.CPU.TranslationCPU>()) { if(c.IsHalted != held) { c.IsHalted = held; } }
+        }
 
         public void Wake()
         {
@@ -124,7 +180,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Reset()
         {
             waiting = false;
+            var bod = bodSet && (cause & (BrownReset | CpuReset)) != 0 ? regs[0x18 / 4] : 0;       // these two keep BODEN, BODVL and BODRSTEN
+            cause = 0;
             Clear();
+            bodSet = bod != 0;
+            regs[0x18 / 4] = bod;
             Tell();
         }
 
@@ -134,6 +194,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
             case 0x000: return pdid;
             case 0x004: return resets;
+            case 0x018: return Bodctl;
             case 0x100: return open ? 1u : 0u;
             case 0x250: return Status();
             case 0x3FC: return down ? 1u : 0u;                      // not on the chip: for PowerTime.cs
@@ -145,6 +206,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var i = offset / 4;
             uint locked;
+            if(offset == 0x018 && !bodSet) { var load = Bodctl; }
             if(offset == 0x100)
             {
                 key = value == 0x59 ? 1 : value == 0x16 && key == 1 ? 2 : value == 0x88 && key == 2 ? 3 : 0;
@@ -161,6 +223,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
             case 0x000: case 0x250: case 0x3FC: return;             // PDID, STATUS
             case 0x004: resets &= ~value; return;
+            case 0x018:
+                regs[i] = (value & 0x1177A9) | (regs[i] & 0x40) | (regs[i] & ~value & 0x10);
+                Brownout();
+                return;
             case 0x008:
                 if((value & 1) != 0) { Restart(PowerOnFlag); }      // CHIPRST
                 else if((value & 2) != 0) { Restart(CpuReset); }    // CPURST: here the whole chip restarts
@@ -287,6 +353,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Restart(uint flag)
         {
             resets |= flag;
+            cause = flag;
             machine.RequestReset();
         }
 
@@ -417,16 +484,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             regs[0x58 / 4] = 0xEE;             // GPF_MFPL: PF0 and PF1 are the debugger's
             open = switchFailed = down = deepSleep = false;
             IRQ.Set(false);
+            BOD.Set(false);
             coreSysTick = true;
             key = 0;
         }
 
         private const uint PowerOnFlag = 1, PowerOn = 0x43, SystemReset = 0x20, CpuReset = 0x80;
-        public const uint WatchdogReset = 4;
+        public const uint WatchdogReset = 4, LvrReset = 8, BrownReset = 0x10;
 
         private static readonly Dictionary<long, uint> Protected = new Dictionary<long, uint>
         {
-            { 0x008, 0xFFFFFFFF }, { 0x018, 0xFFFFFFFF }, { 0x024, 0xFFFFFFFF }, { 0x078, 0xFFFFFFFF }, { 0x1EC, 0xFFFFFFFF },
+            { 0x008, 0xFFFFFFFF }, { 0x018, 0x1177A9 }, { 0x024, 0xFFFFFFFF }, { 0x078, 0xFFFFFFFF }, { 0x1EC, 0xFFFFFFFF },
             { 0x200, 0x067020BF }, { 0x208, 1 }, { 0x210, 0x13F }, { 0x214, 0xF }, { 0x240, 0xFFFFFFFF }, { 0x280, 0xFFFFFFFF },
         };
 
@@ -441,10 +509,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly SimoraNumicroGpio[] ports = new SimoraNumicroGpio[8];
         private readonly HashSet<string> said = new HashSet<string>();
         private readonly HashSet<string> onI2c = new HashSet<string>();
-        private uint resets;
+        private uint resets, cause;
+        private double vdd = 3.3;
         private int key;
         private readonly List<Tuple<IPeripheral, Func<bool>>> wakeFlags = new List<Tuple<IPeripheral, Func<bool>>>();
-        private bool open, switchFailed, coreSysTick, down, waiting, deepSleep, first = true;
+        private bool open, switchFailed, coreSysTick, bodSet, held, down, waiting, deepSleep, first = true;
     }
 
     // A port. Modes: input, push-pull, open drain, quasi-bidirectional. The connections carry what the pin puts on the line (DOUT, or the unit
@@ -2181,6 +2250,203 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private bool bitten, waiting;
     }
 
+    // The RTC (manual 6.10): time and calendar in BCD, 12 and 24 hours, alarm with masks, tick of 1 to 1/128 s, both waking the chip, and FREQADJ: a second is
+    // 32752 + INTEGER + FRACTION / 64 clocks of LXT or LIRC. Every reset but power-on leaves it as it is. Not there: its 1 Hz on CLKO.
+    public class SimoraNumicroRtc : IDoubleWordPeripheral, IKnownSize
+    {
+        public SimoraNumicroRtc(IMachine machine, SimoraNumicroSys sys)
+        {
+            this.sys = sys;
+            IRQ = new GPIO();
+            timer = new LimitTimer(machine.ClockSource, 32768 * 64, this, "simora-numicro-rtc", 32752 * 64, Direction.Ascending, false, WorkMode.OneShot, true, true, 1);
+            timer.LimitReached += Reached;
+            sys.ClocksChanged += Follow;
+            sys.Holds(this, () => (flags & enabled) != 0);
+        }
+
+        public long Size { get { return 0x1000; } }
+        public GPIO IRQ { get; private set; }
+
+        public void Reset() { }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if(!sys.Clocked(this, 1)) { return 0; }
+            switch(offset)
+            {
+            case 0x00: return active ? 1u : 0;
+            case 0x08: return adjust;
+            case 0x28: return enabled;
+            case 0x2C: return flags;
+            case 0x100: return lxtctl;
+            }
+            if(!Ready()) { return 0; }
+            switch(offset)
+            {
+            case 0x0C: return Bcd(now.Hour, now.Minute, now.Second);
+            case 0x10: return Two(now.Year % 100) << 16 | Two(now.Month) << 8 | Two(now.Day);
+            case 0x14: return hours24 ? 1u : 0;
+            case 0x18: return weekday;
+            case 0x1C: return talm;
+            case 0x20: return calm;
+            case 0x24: return DateTime.IsLeapYear(now.Year) ? 1u : 0;
+            case 0x30: return tick;
+            case 0x34: return timeMask;
+            case 0x38: return dateMask;
+            default: return 0;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if(!sys.Clocked(this, 1)) { return; }
+            switch(offset)
+            {
+            case 0x00:
+                if(value != 0xA5EB1357 || active) { return; }
+                if(Hz == 0) { sys.Lacks(this, "LXT"); return; }
+                active = true;
+                Follow();
+                return;
+            case 0x08: adjust = value & 0x1F3F; Again(); return;
+            case 0x28: enabled = value & 3; Update(); return;
+            case 0x2C: if(active) { flags &= ~value; Update(); } return;
+            case 0x100: lxtctl = value & 0x80; Follow(); return;
+            }
+            if(!Ready()) { return; }
+            switch(offset)
+            {
+            case 0x0C:
+                int hour;
+                if(!Hour(value >> 16 & 0x3F, out hour) || Out(value >> 8 & 0x7F, 0, 59) || Out(value & 0x7F, 0, 59)) { Wrong("RTC_TIME", value); return; }
+                now = now.Date.AddHours(hour).AddMinutes(One(value >> 8 & 0x7F)).AddSeconds(One(value & 0x7F));
+                Again();
+                break;
+            case 0x10:
+                var year = value >> 16 & 0xFF;
+                var month = value >> 8 & 0x1F;
+                if(Out(year, 0, 99) || Out(month, 1, 12) || Out(value & 0x3F, 1, DateTime.DaysInMonth(2000 + One(year), One(month)))) { Wrong("RTC_CAL", value); return; }
+                now = new DateTime(2000 + One(year), One(month), One(value & 0x3F)) + now.TimeOfDay;
+                Again();
+                break;
+            case 0x14: hours24 = (value & 1) != 0; break;
+            case 0x18: weekday = value & 7; Again(); return;
+            case 0x1C: talm = value & 0x3F7F7F; break;
+            case 0x20: calm = value & 0xFF1F3F; break;
+            case 0x30: tick = value & 7; Plan(Position()); return;
+            case 0x34: timeMask = value & 0x3F; break;
+            case 0x38: dateMask = value & 0x3F; break;
+            default: return;
+            }
+            Compare();
+        }
+
+        private ulong Hz { get { return (lxtctl & 0x80) != 0 ? sys.Lirc : sys.Lxt; } }
+        private ulong Second { get { return (32752 + (ulong)(adjust >> 8)) * 64 + (adjust & 0x3F); } }        // in 64ths of a clock
+
+        private bool Ready()
+        {
+            if(active) { return true; }
+            sys.Lacks(this, "INIT");
+            return false;
+        }
+
+        private void Wrong(string register, uint value)           // the chip takes it and counts on from there
+        {
+            this.Log(LogLevel.Error, "Simora: 0x{0:X6} in {1} is no BCD time or date: not taken", value, register);
+        }
+
+        private static int One(uint bcd) { return (int)((bcd >> 4) * 10 + (bcd & 0xF)); }
+        private static uint Two(int n) { return (uint)(n / 10 << 4 | n % 10); }
+        private static bool Out(uint bcd, int from, int to) { return (bcd & 0xF) > 9 || bcd >> 4 > 9 || One(bcd) < from || One(bcd) > to; }
+
+        private bool Hour(uint bcd, out int hour)                 // table 6.10-2: with 12 hours 0x12 is midnight, 0x32 noon
+        {
+            hour = One(hours24 ? bcd : bcd & 0x1F);
+            if(hours24) { return !Out(bcd, 0, 23); }
+            if(Out(bcd & 0x1F, 1, 12)) { return false; }
+            hour = hour % 12 + ((bcd & 0x20) != 0 ? 12 : 0);
+            return true;
+        }
+
+        private uint Bcd(int hour, int minute, int second)
+        {
+            var h = hours24 ? Two(hour) : Two(hour % 12 == 0 ? 12 : hour % 12) | (hour >= 12 ? 0x20u : 0);
+            return h << 16 | Two(minute) << 8 | Two(second);
+        }
+
+        private void Compare()                                    // the flag comes when the time becomes the alarm's, not again while it is
+        {
+            int hour;
+            var was = equal;
+            equal = active && Hour(talm >> 16, out hour) && Same(Two(now.Hour) << 16 | Two(now.Minute) << 8 | Two(now.Second), Two(hour) << 16 | (talm & 0x7F7F), timeMask)
+                && Same(Two(now.Year % 100) << 16 | Two(now.Month) << 8 | Two(now.Day), calm, dateMask);
+            if(equal && !was) { Flag(1); }
+        }
+
+        private static bool Same(uint a, uint b, uint mask)
+        {
+            var differ = a ^ b;
+            for(var digit = 0; digit < 6; digit++) { if((mask >> digit & 1) == 0 && (differ >> (digit / 2 * 8 + digit % 2 * 4) & 0xF) != 0) { return false; } }
+            return true;
+        }
+
+        private void Flag(uint bit)
+        {
+            flags |= bit;
+            if((enabled & bit) != 0) { sys.Wake(); }
+            Update();
+        }
+
+        private void Update() { IRQ.Set((flags & enabled) != 0); }
+
+        private ulong Position() { return start + timer.Value; }
+
+        private void Again() { Plan(0); }                         // FREQADJ, TIME, CAL and WEEKDAY begin a new second
+
+        private void Plan(ulong position)                         // to the next tick of this second
+        {
+            start = position;
+            var part = (position * (1UL << (int)tick) / Second + 1) * Second >> (int)tick;
+            timer.Enabled = false;
+            timer.Limit = Math.Max(1, part - position);
+            timer.Value = 0;
+            timer.Enabled = active && Hz != 0;
+        }
+
+        private void Reached()
+        {
+            var position = start + timer.Limit;
+            if(position >= Second)
+            {
+                position = 0;
+                var day = now.Day;
+                now = now.AddSeconds(1);
+                if(now.Year > 2099) { now = now.AddYears(-100); }
+                if(now.Day != day) { weekday = (weekday + 1) % 7; }
+            }
+            Plan(position);
+            if(position == 0) { Compare(); }
+            Flag(2);
+        }
+
+        private void Follow()
+        {
+            var hz = Hz;
+            if(!active) { return; }
+            if(hz == 0 || (sys.Reg(0x208) & 2) == 0) { timer.Enabled = false; return; }
+            if(timer.Frequency != hz * 64) { timer.Frequency = hz * 64; }
+            if(!timer.Enabled) { Plan(Position()); }
+        }
+
+        private readonly SimoraNumicroSys sys;
+        private readonly LimitTimer timer;
+        private DateTime now = new DateTime(2015, 8, 8);
+        private ulong start;
+        private uint adjust = 0x1000, enabled, flags, lxtctl, talm, calm, tick, timeMask, dateMask, weekday = 6;
+        private bool active, equal, hours24 = true;
+    }
+
     // I2C0, I2C1 as a master: the status codes of UM10204's classic controllers (0x08 start, 0x18 address taken, 0x28 byte taken ...). Every step
     // begins when SI is cleared and ends with SI after its time on the wire. STO clears itself. The slave side, the monitor, SMBus and PDMA are not modelled.
     public class SimoraNumicroI2c : SimpleContainer<II2CPeripheral>, IDoubleWordPeripheral, IKnownSize
@@ -2630,10 +2896,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // With PTEN the results go to ADPDMA one after the other. Not modelled: the band-gap channel, the STADC pin, noise and errors.
     public class SimoraNumicroAdc : IDoubleWordPeripheral, IKnownSize
     {
-        public SimoraNumicroAdc(IMachine machine, SimoraNumicroSys sys, double vref = 3.3)
+        public SimoraNumicroAdc(IMachine machine, SimoraNumicroSys sys)
         {
             this.sys = sys;
-            this.vref = vref;
             input = new Antmicro.Renode.Peripherals.Analog.SimoraVolts(machine, 16);
             IRQ = new GPIO();
             work = new LimitTimer(machine.ClockSource, 1000000, this, "simora-numicro-adc", 1, Direction.Descending, false, WorkMode.OneShot, true, false, 1);
@@ -2652,7 +2917,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void SetChannelVoltage(int channel, double volts)
         {
-            if(volts > vref + 0.05 || volts < -0.05) { this.Log(LogLevel.Warning, "Simora: {0} V on PB{1} is outside 0..AVDD ({2} V)", volts, channel, vref); }
+            if(volts > sys.Vdd + 0.05 || volts < -0.05) { this.Log(LogLevel.Warning, "Simora: {0} V on PB{1} is outside 0..AVDD ({2} V)", volts, channel, sys.Vdd); }
             input[channel] = volts;
         }
 
@@ -2742,6 +3007,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if((adcr & 1) == 0)
             {
                 this.Log(LogLevel.Warning, "Simora: the ADC is started without ADEN: nothing is converted");
+                sys.Lacks(this, "ADEN");
                 return;
             }
             var sel = sys.Reg(0x218) >> 20 & 3;
@@ -2786,10 +3052,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private uint Convert(int n)
         {
-            if(n > 15) { this.Log(LogLevel.Error, "Simora: the ADC's band-gap channel is not modelled"); return 0; }
-            if((adcr & 0x400) == 0) { return Code(Volts(n) / vref, 4096); }
+            if(n > 15) { return Code(SimoraNumicroSys.BandGap / sys.Vdd, 4096); }
+            if((adcr & 0x400) == 0) { return Code(Volts(n) / sys.Vdd, 4096); }
             n &= ~1;
-            var code = Code((Volts(n) - Volts(n + 1)) / vref / 2 + 0.5, 4096);
+            var code = Code((Volts(n) - Volts(n + 1)) / sys.Vdd / 2 + 0.5, 4096);
             return (adcr & 1u << 31) != 0 ? (code ^ 0x800) | ((code & 0x800) == 0 ? 0xF000u : 0) : code;
         }
 
@@ -2850,7 +3116,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint Burst = 1;
         private readonly SimoraNumicroSys sys;
         private readonly Antmicro.Renode.Peripherals.Analog.SimoraVolts input;
-        private readonly double vref;
         private readonly LimitTimer work;
         private readonly uint[] data = new uint[30], cmpr = new uint[2], matches = new uint[2];
         private readonly Queue<uint> fifo = new Queue<uint>();
@@ -3679,7 +3944,7 @@ var trigger = ((Trigger(n) | Trigger(n ^ 1)) & 0x80) != 0;
                 data[0] = area.Memory.ReadDoubleWord(addr - area.Base);
                 if(cmd == 0x40) { data[1] = area.Memory.ReadDoubleWord(addr - area.Base + 4); }
                 break;
-            case 0x04: data[0] = addr == 0x70 ? 0u : addr % 4 == 0 && addr < 0x20 ? 0x53494D00u + addr / 4 : 0; break;     // made-up IDs ("SIM", the word's number)
+            case 0x04: data[0] = addr == 0x70 ? (uint)(SimoraNumicroSys.BandGap / 3.072 * 4096) : addr % 4 == 0 && addr < 0x20 ? 0x53494D00u + addr / 4 : 0; break;     // made-up IDs ("SIM", the word's number)
             case 0x0B: data[0] = 0xDA; status &= ~Mismatch; break;
             case 0x0C: data[0] = sys.ReadDoubleWord(0); break;
             case 0x0D: data[0] = checksum; break;

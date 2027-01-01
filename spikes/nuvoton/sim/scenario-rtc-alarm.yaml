@@ -1,0 +1,12 @@
+# Nuvoton's sample StdDriver/RTC_Alarm_Wakeup as it comes (spikes/nuvoton/build.sh).
+# The chip sleeps until the alarm: set 5 s ahead, then 10 s ahead over midnight. The M032SE has no RTC, so the part is a bigger M031.
+board: {name: rtc-alarm, engine: renode, platform: "numicro:M031KIAAE", uart: uart0}
+firmware: ../out/RTC_Alarm_Wakeup/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'System enter to power-down', within: 1s}
+  - at: 4.9s
+    expect: {uart: '2017/03/15 23:59:55', within: 150ms}
+  - expect: {uart: 'System enter to power-down', within: 100ms}
+  - at: 14.9s
+    expect: {uart: '2017/03/16 00:00:05', within: 150ms}

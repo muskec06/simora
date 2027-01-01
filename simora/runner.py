@@ -353,6 +353,10 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     self._outside[pin] = ("follow", (Signal(volts, self.base), self.vt)) if isinstance(volts, dict) else ("analog", volts)
                     self._put_outside(pin)
                 r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
+            if "supply" in st:
+                self._outside["VDD"] = ("supply", st["supply"])
+                self._put_outside("VDD")
+                r.update(step=_describe(st), result="done", at_s=round(self.vt, 3))
             if "drive" in st:
                 for pin, level in ({} if scheduled else st["drive"]).items():
                     self.engine.drive(pin, level)

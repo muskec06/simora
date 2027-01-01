@@ -894,6 +894,12 @@
           "const": "cycle",
           "description": "the board loses its power and gets it back at once: RAM, registers and RTC domain from power-up, flash and external EEPROM, FRAM, flash, cards and battery-backed clocks as they were; inputs and driven pins stay"
         },
+        "supply": {
+          "type": "number",
+          "minimum": 1.5,
+          "maximum": 3.6,
+          "description": "the chip's supply (VDD, AVDD) in volts from now on, 3.3 before: the M031/M032's brown-out detector, low voltage reset and ADC follow it (to take the power away, use power: cycle)"
+        },
         "fault": {
           "type": "object",
           "minProperties": 1,
@@ -1085,6 +1091,11 @@
         {
           "required": [
             "power"
+          ]
+        },
+        {
+          "required": [
+            "supply"
           ]
         },
         {

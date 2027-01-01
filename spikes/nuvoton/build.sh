@@ -97,6 +97,17 @@ case "$1" in
   capture-pdma) mkdir -p out/capture-pdma; sed 's/^ *PWM_EnableOutput(PWM0, PWM_CH_0_MASK);/PWM_SET_OUTPUT_LEVEL(PWM0, PWM_CH_0_MASK, PWM_OUTPUT_NOTHING, PWM_OUTPUT_NOTHING, PWM_OUTPUT_LOW, PWM_OUTPUT_HIGH);\n&/' \
           "$bsp/SampleCode/StdDriver/PWM_PDMA_Capture/main.c" > out/capture-pdma/main.c; main=(out/capture-pdma/main.c) ;;
   spi-pdma) mkdir -p out/spi-pdma; sed 's/TEST_CYCLE *10000/TEST_CYCLE 100/' "$bsp/SampleCode/StdDriver/SPI_PDMA_LoopTest/main.c" > out/spi-pdma/main.c; main=(out/spi-pdma/main.c) ;;
+  rtc-no-lxt) mkdir -p out/rtc-no-lxt; sed 's/CLK_EnableXtalRC(CLK_PWRCTL_LXTEN_Msk);//' "$bsp/SampleCode/StdDriver/RTC_Alarm_Wakeup/main.c" > out/rtc-no-lxt/main.c; main=(out/rtc-no-lxt/main.c) ;;
+  rtc-display-lirc) mkdir -p out/rtc-display-lirc; sed 's/^ *if(RTC_Open(/    RTC_CLKSRCSEL(1);\n&/' "$bsp/SampleCode/StdDriver/RTC_Time_Display/main.c" > out/rtc-display-lirc/main.c; main=(out/rtc-display-lirc/main.c) ;;
+  rtc-wrong-day) mkdir -p out/rtc-wrong-day; sed 's/RTC_SetAlarmDate(2017, 03, 16)/RTC_SetAlarmDate(2017, 03, 15)/' "$bsp/SampleCode/StdDriver/RTC_Alarm_Wakeup/main.c" > out/rtc-wrong-day/main.c; main=(out/rtc-wrong-day/main.c) ;;
+  bod-off) mkdir -p out/bod-off; sed 's/^ *SYS_ENABLE_BOD();//' "$bsp/SampleCode/StdDriver/SYS_BODWakeup/main.c" > out/bod-off/main.c; main=(out/bod-off/main.c) ;;
+  clock) main=(clock.c); small=1 ;;
+  clock-no-adjust) main=(-DNO_ADJUST clock.c); small=1 ;;
+  clock-no-mask) main=(-DNO_MASK clock.c); small=1 ;;
+  cell) main=(cell.c); small=1 ;;
+  cell-no-reset) main=(-DNO_RESET cell.c); small=1 ;;
+  cell-fixed-3v3) main=(-DFIXED_3V3 cell.c); small=1 ;;
+  cell-no-adjust) main=(-DNO_ADJUST cell.c); small=1 ;;
   *) main=("$bsp/SampleCode/StdDriver/$1/main.c") ;;
 esac
 mkdir -p "out/$1"

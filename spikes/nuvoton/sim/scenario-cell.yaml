@@ -1,0 +1,22 @@
+# A thermostat on two cells: RTC ticks of the LIRC wake it, it reads AVDD from the band gap, and below 2.5 V it is held in reset with its heater off.
+board: {name: cell, engine: renode, platform: "numicro:M031KIAAE", uart: uart0}
+firmware: ../out/cell/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'start after power-on', within: 500ms}
+  - expect: {pin: {name: PB2, level: 1}, within: 100ms}
+  - at: 1s
+    expect: {uart: '1 s, cells 3(29|30)\d mV', within: 200ms}
+  - supply: 2.7
+  - expect: {uart: '2 s, cells (269|270)\d mV', within: 1200ms}
+  - supply: 2.4
+  - expect: {pin: {name: PB2, level: 0}, within: 10ms}
+  - at: 4s
+    supply: 2.9
+  - expect: {uart: 'start after low cells', within: 500ms}
+  - expect: {pin: {name: PB2, level: 1}, within: 100ms}
+  - supply: 1.65
+  - expect: {pin: {name: PB2, level: 0}, within: 10ms}
+  - at: 5s
+    supply: 3.0
+  - expect: {uart: 'start after empty cells', within: 500ms}

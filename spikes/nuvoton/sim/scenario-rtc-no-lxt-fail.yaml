@@ -1,0 +1,11 @@
+# Must FAIL: the crystal (LXTEN) was never switched on, RTC_Open gives up; the failure says so.
+board: {name: rtc-no-lxt, engine: renode, platform: "numicro:M031KIAAE", uart: uart0}
+firmware: ../out/rtc-no-lxt/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'System enter to power-down', within: 1s}
+  - at: 4.9s
+    expect: {uart: '2017/03/15 23:59:55', within: 150ms}
+  - expect: {uart: 'System enter to power-down', within: 100ms}
+  - at: 14.9s
+    expect: {uart: '2017/03/16 00:00:05', within: 150ms}

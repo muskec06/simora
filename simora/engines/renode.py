@@ -956,6 +956,10 @@ class Renode:
         self.cmd(f"sysbus.adc{unit} SetChannelVoltage {ch} {float(volts):.6f}")
         self._analog_log(name, volts)
 
+    def supply(self, name: str, volts: float):
+        """VDD and AVDD of an M031 (Numicro.cs); `name` as of a pin, for what is put back after a power cut."""
+        self.cmd(f"sysbus.sys Supply {float(volts):.6f}")
+
     def follow(self, name: str, signal, since: float):
         """The pin follows a signal that began at `since` (this engine's time, may be before its start)."""
         unit, ch = self._adc_input(name)

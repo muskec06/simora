@@ -1,0 +1,16 @@
+# Nuvoton's sample StdDriver/SYS_BODWakeup as it comes: VDD falls through 2.5 V and the brown-out detector wakes the chip.
+# BODIF comes when VDD goes through the level in either direction, so the interrupt tells again when it is back.
+board: {name: bod-wake, engine: renode, platform: "numicro:M032SE3AE", uart: uart0}
+firmware: ../out/SYS_BODWakeup/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'lower than 2.5V', within: 1s}
+  - at: 300ms
+    supply: 2.6
+  - at: 500ms
+    supply: 2.4
+  - expect: {uart: 'Brown Out is Detected', within: 20ms}
+  - expect: {uart: 'System wake-up from Power-down', within: 20ms}
+  - at: 800ms
+    supply: 3.3
+  - expect: {uart: 'Brown Out is Detected', within: 20ms}

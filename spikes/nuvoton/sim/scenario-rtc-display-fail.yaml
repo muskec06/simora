@@ -1,0 +1,9 @@
+# Must FAIL: the RTC was put on the LIRC, whose 38.4 kHz make its seconds 15 % short.
+board: {name: rtc-display, engine: renode, platform: "numicro:M031KIAAE", uart: uart0}
+firmware: ../out/rtc-display-lirc/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'RTC Time Display Test', within: 1s}
+  - at: 4.9s
+    expect: {uart: 'Current Time:2017/05/01 12:30:05', within: 200ms}
+  - expect: {uart: 'RTC Time Display Test End', within: 50ms}

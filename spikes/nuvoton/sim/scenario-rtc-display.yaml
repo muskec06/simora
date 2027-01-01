@@ -1,0 +1,9 @@
+# Nuvoton's sample StdDriver/RTC_Time_Display as it comes: the tick interrupt shows the time once a second.
+board: {name: rtc-display, engine: renode, platform: "numicro:M031KIAAE", uart: uart0}
+firmware: ../out/RTC_Time_Display/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'RTC Time Display Test', within: 1s}
+  - at: 4.9s
+    expect: {uart: 'Current Time:2017/05/01 12:30:05', within: 200ms}
+  - expect: {uart: 'RTC Time Display Test End', within: 50ms}

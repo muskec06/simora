@@ -1,0 +1,11 @@
+# The RTC by its registers: FREQADJ 0 is for a crystal of 32752 Hz, so a second of an exact one lasts 32752 / 32768 s = 999512 us; 12-hour time over midnight of a
+# 28 February in a leap year; an alarm once in ten seconds by its masks.
+board: {name: rtc-clock, engine: renode, platform: "numicro:M031KIAAE", uart: uart0}
+firmware: ../out/clock/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'a second is 9995(0\d|1\d|2\d) us', within: 2500ms}
+  - expect: {uart: 'set to 2024-02-28 11:59:58 PM, day 3, leap 1', within: 50ms}
+  - expect: {uart: 'now 2024-02-29 12:00:00 AM, day 4, leap 1', within: 2050ms}
+  - expect: {uart: 'alarm 2024-02-29 12:00:03 AM', within: 3050ms}
+  - expect: {uart: 'alarm 2024-02-29 12:00:13 AM', within: 10050ms}
