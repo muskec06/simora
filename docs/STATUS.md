@@ -62,7 +62,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [43/02-m031-comparators](steps/phase-43/02-m031-comparators.md) | done | dea0600 |
 | [43/03a-held-in-a-transfer](steps/phase-43/03a-held-in-a-transfer.md) | done | e17ae8f |
 | [43/03b-held-sda-and-esp32](steps/phase-43/03b-held-sda-and-esp32.md) | done | 07de04a |
-| [43/04-example](steps/phase-43/04-example.md) | done | HASH |
+| [43/04-example](steps/phase-43/04-example.md) | done | 3f72aa7 |
 | [43/05-gate](steps/phase-43/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
@@ -102,7 +102,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-43/04 — done (HASH)
+### phase-43/04 — done (3f72aa7)
 - What exists: example `keeps_count` on 21 boards (simora/appexamples.py; its twin in checks/example_try.py), the tool `supply` (simora/bench.py, agent.py), the check `{supply: 2.3, then: s}` in simora/evals.py, task pulse-meter with its broken app.
 - Run: `python3 checks/example_try.py --examples keeps_count --boards esp32c3`; `python3 -m simora eval --selftest --tasks pulse-meter`
 - No model was asked pulse-meter yet.
