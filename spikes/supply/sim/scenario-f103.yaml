@@ -8,22 +8,22 @@ steps:
   - analog: {PA0: 1.0}
   - expect: {uart: 'START by power, count 0', within: 500ms}
   - expect: {uart: 'VDD (329\d|330\d) mV', within: 500ms}
-  - at: 1s
+  - after: 700ms
     supply: 2.70
   - expect: {uart: 'VDD (269\d|270\d) mV', within: 600ms}
-  - at: 2s
+  - after: 1s
     supply: 2.66
   - expect: {uart: 'LOW, (19\d|20\d) saved', within: 50ms}
   - supply: 2.76                                            # between the two levels: still low
-  - at: 3s
+  - after: 950ms
     supply: 2.80
   - expect: {uart: 'HIGH at edge 2', within: 20ms}
-  - at: 4s
+  - after: 950ms
     supply: 2.5
   - expect: {uart: 'LOW, (39\d|40\d) saved', within: 50ms}
-  - at: 4.1s
+  - after: 100ms
     supply: 1.86
-  - at: 5s
+  - after: 900ms
     supply: 3.3
   - expect: {uart: 'START by power, count (39\d|40\d)', within: 500ms}
   - expect: {uart: 'VDD (329\d|330\d) mV', within: 500ms}

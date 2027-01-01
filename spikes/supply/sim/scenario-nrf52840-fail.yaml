@@ -6,11 +6,11 @@ steps:
   - analog: {P0.28: 1.0}
   - drive: {P0.29: 1}
   - expect: {uart: 'START by power, count 0', within: 500ms}
-  - at: 2s
+  - after: 1800ms
     supply: 2.78
   - expect: {uart: 'LOW, 18\d saved', within: 50ms}
-  - at: 2.5s
+  - after: 500ms
     supply: 1.58
-  - at: 3s
+  - after: 500ms
     supply: 3.3
   - expect: {uart: 'START by power, count 18\d', within: 500ms}

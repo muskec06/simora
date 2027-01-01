@@ -7,13 +7,13 @@ steps:
   - analog: {P0.28: 1.0}
   - expect: {uart: 'START by power, count 0', within: 500ms}
   - expect: {uart: 'VDD (329\d|330\d) mV', within: 500ms}
-  - at: 1s
+  - after: 700ms
     supply: 2.82
   - expect: {uart: 'VDD (281\d|282\d) mV', within: 600ms}
-  - at: 2s
+  - after: 1s
     supply: 2.78
   - expect: {uart: 'LOW, 18\d saved', within: 50ms}
-  - at: 2.5s
+  - after: 500ms
     supply: 1.58
   - expect: {uart: 'VDD', within: 1s, absent: true}
   - supply: 3.3

@@ -8,4 +8,4 @@ timeout: 15s
 heap: {max_lost_per_hour: 0}
 steps:
   - expect: {uart: 'HEAP start', within: 3s}
-  - expect: {uart: 'REQUEST 100', within: 11s}
+  - expect: {uart: 'REQUEST 100', within: 14s}

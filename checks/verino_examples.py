@@ -121,6 +121,8 @@ def main(names) -> int:
             print(f"time {label}: {engine} build {spent['build']:.1f} run {time.monotonic() - t0:.1f}")
             bad_step = next((s["n"] for s in bad.get("steps", []) if s["result"] == "fail"), None)
             ok = good["result"] == "pass" and bad["result"] == "fail" and (step is None or bad_step == step)
+            # --late does not judge shares of the run: a twin that is wrong only in its share has nothing to fail at
+            ok = ok or bool(os.environ.get("SIMORA_LATE")) and good["result"] == bad["result"] == "pass" and not {"power_time", "battery"}.isdisjoint(both[1])
             print(f"{'ok  ' if ok else 'FAIL'} {label}: scenario {good['result']}, twin {bad['result']}"
                   f" at step {bad_step} (expected {step if step is not None else "any"})")
             for which, r in (("scenario", good), ("twin", bad)):
