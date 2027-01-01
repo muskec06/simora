@@ -7,8 +7,6 @@ board:
   engine: renode
   platform: simora:stm32h743.repl
   uart: usart3
-  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
-  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
 firmware: ../.pio/build/nucleo_h743zi/firmware.elf
 timeout: 8s
 steps:

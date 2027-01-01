@@ -4,8 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32G071RB
   uart: usart2
-  timer_hz: 64000000
-  systick_hz: 64000000
   lenient: true
   parts:
     - {name: baro, model: bmp280, bus: i2c1, address: 0x77}

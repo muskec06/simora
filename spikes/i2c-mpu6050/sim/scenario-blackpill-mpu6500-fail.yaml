@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
   parts:
     - {name: imu, model: mpu6500, bus: i2c1, address: 0x69, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 100, gy_dps: 0, gz_dps: -20, temperature_c: 35}}
 firmware: ../.pio/build/blackpill/firmware.elf

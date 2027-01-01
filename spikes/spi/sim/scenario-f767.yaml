@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: simora:stm32f767.repl
   uart: usart3
-  systick_hz: 216000000             # Verino runs the F767 at 216 MHz
   parts:
     - {name: flash, model: w25q32, bus: spi1, cs: PA4}
     - {name: adc, model: mcp3008, bus: spi1, cs: PB0, set: {vref_v: 3.3, ch0_v: 1.65}}

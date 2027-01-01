@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32C071RB
   uart: usart2
-  systick_hz: 48000000
   parts:
     - {name: imu, model: mpu6050, bus: i2c1, address: 0x69, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 100, gy_dps: 0, gz_dps: -20, temperature_c: 25}}
 firmware: ../.pio/build/nucleo_c071rb/firmware.elf

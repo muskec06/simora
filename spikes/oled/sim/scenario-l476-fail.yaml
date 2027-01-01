@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32L476RG
   uart: usart2
-  systick_hz: 80000000
   parts:
     - {name: oled, model: ssd1306, bus: i2c1, address: 0x3D}
 firmware: ../.pio/build/nucleo_l476rg/firmware.elf

@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32G474RE
   uart: usart2
-  systick_hz: 170000000
   parts:
     - {name: io, model: mcp23017, bus: i2c1, address: 0x20}
     - {name: clock, model: ds3231, bus: i2c1, address: 0x68, set: {temperature_c: 23.5}}

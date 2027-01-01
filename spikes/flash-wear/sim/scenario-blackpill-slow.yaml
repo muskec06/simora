@@ -6,7 +6,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000
 firmware: ../.pio/build/blackpill_slow/firmware.elf
 timeout: 250s
 flash_years: 20.8

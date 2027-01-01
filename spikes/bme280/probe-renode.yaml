@@ -6,7 +6,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
   parts:
     - {name: bme280, model: bme280, bus: i2c1, address: 0x76}
 firmware: .pio/build/renode_probe/firmware.elf

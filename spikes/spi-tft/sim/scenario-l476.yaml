@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32L476RG
   uart: usart2
-  systick_hz: 80000000              # Verino runs the L476 at 80 MHz
   parts:
     - {name: tft, model: st7789, bus: spi1, cs: PA4, dc: PB0}
 firmware: ../.pio/build/nucleo_l476rg/firmware.elf

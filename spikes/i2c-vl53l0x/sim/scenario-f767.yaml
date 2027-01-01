@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: simora:stm32f767.repl
   uart: usart3
-  systick_hz: 216000000             # Verino runs the F767 at 216 MHz
   parts:
     - {name: tof, model: vl53l0x, bus: i2c1, address: 0x29, set: {distance_mm: 412}}
 firmware: ../.pio/build/nucleo_f767zi/firmware.elf

@@ -4,9 +4,6 @@ board:
   engine: renode
   platform: simora:stm32f767.repl
   uart: usart3
-  timer_hz: 108000000
-  timer_hz_apb2: 216000000
-  systick_hz: 216000000
   lenient: true
   parts:
     - {name: baro, model: bmp280, bus: i2c1, address: 0x77}

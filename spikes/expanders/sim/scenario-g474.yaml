@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32G474RE
   uart: usart2
-  systick_hz: 170000000
   parts:
     - {name: small, model: mcp23008, bus: i2c1, address: 0x20}
     - {name: wide, model: pca9555, bus: i2c1, address: 0x21}

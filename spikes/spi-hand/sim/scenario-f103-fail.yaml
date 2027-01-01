@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32F103C8
   uart: usart1
-  systick_hz: 72000000
   parts:
   - {name: flash, model: w25q32, bus: spi, cs: PA4, pins: &wires {sck: PA5, miso: PA6}}
   - {name: rtd, model: max31865, bus: spi, cs: PB0, pins: *wires}

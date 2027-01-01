@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32F103C8
   uart: usart1
-  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
   parts:
     - {name: reader, model: mfrc522, bus: spi1, cs: PA4}
 firmware: ../.pio/build/bluepill_f103c8/firmware.elf

@@ -1466,7 +1466,7 @@ VREFINT_V = 1.21   # the model's VREFINT (Stm32F4Adc.cs)
 
 
 def clock_report(core: int, apb1: int, apb2: int, crystal: int, crystal_hz: int, told: dict) -> dict:
-    """The report's `clock`: what the firmware set, and `note` where the scenario or a guess stands against it."""
+    """The report's `clock`: what the firmware set, and `note` where the scenario or a guess stands against it, or a key of the scenario says what needs no saying."""
     out = {"core_hz": core, "timer_hz": apb1, "timer_hz_apb2": apb2, **({"crystal_hz": crystal_hz} if crystal else {})}
     says = {"systick_hz": (told.get("systick_hz"), core), "timer_hz": (told.get("timer_hz"), apb1),
             "timer_hz_apb2": (told.get("timer_hz_apb2") or told.get("timer_hz"), apb2)}
@@ -1474,7 +1474,9 @@ def clock_report(core: int, apb1: int, apb2: int, crystal: int, crystal_hz: int,
     guess = f"the crystal is taken as {crystal_hz / 1e6:g} MHz; another on your board: board.hse_hz" if crystal and not told.get("hse_hz") else ""
     if wrong:
         out["note"] = "; ".join(["the scenario says " + ", ".join(wrong), *([guess] if guess else [])])
-    elif guess and not told.get("systick_hz"):
+    elif keys := [k for k in says if told.get(k)]:
+        out["note"] = f"board: {' and '.join(keys)}: the firmware sets the same; without {'them' if len(keys) > 1 else 'it'} a wrong clock setup would show"
+    elif guess:
         out["note"] = guess
     return out
 

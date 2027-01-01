@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32C071RB
   uart: usart2
-  systick_hz: 48000000
   parts:
     - {name: baro, model: bmp280, bus: i2c1, address: 0x77, set: {temperature_c: 18.4, pressure_pa: 101325}}
 firmware: ../.pio/build/nucleo_c071rb/firmware.elf

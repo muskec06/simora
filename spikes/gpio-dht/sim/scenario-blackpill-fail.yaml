@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
   parts:
     - {name: room, model: dht22, bus: pin, pin: PA4, set: {temperature_c: 23.4, humidity_pct: 45.6}}
     - {name: shed, model: dht11, bus: pin, pin: PA5, set: {temperature_c: 19.0, humidity_pct: 61.0}}

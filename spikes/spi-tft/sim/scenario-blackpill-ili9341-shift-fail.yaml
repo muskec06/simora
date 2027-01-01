@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
   parts:
     - {name: tft, model: ili9341, bus: spi1, cs: PA4, dc: PB0}
 firmware: ../.pio/build/blackpill-ili9341/firmware.elf

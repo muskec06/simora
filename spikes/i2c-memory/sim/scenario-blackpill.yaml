@@ -6,7 +6,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000
   parts:
     - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
     - {name: fram, model: mb85rc256v, bus: i2c1, address: 0x51}

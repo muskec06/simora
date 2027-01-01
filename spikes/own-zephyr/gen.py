@@ -15,7 +15,7 @@ for env, (platform, uart, button, led, on) in BOARDS.items():
         (HERE / "sim" / f"scenario-{env}{'-fail' if twin else ''}.yaml").write_text(
             (f"# Failing twin of scenario-{env}.yaml: the button is never released, must fail at step 11.\n" if twin else
              f"# Phase 31/01c: a Zephyr app without Verino: time, a button's interrupt, an LED. Build first: pio run -e {env}\n") +
-            f"board:\n  name: own-zephyr-{env.replace('_', '-')}\n  engine: renode\n  platform: {platform}\n  uart: {uart}\n" + (f"  systick_hz: {CLOCK[env]}\n" if env in CLOCK else "") +
+            f"board:\n  name: own-zephyr-{env.replace('_', '-')}\n  engine: renode\n  platform: {platform}\n  uart: {uart}\n" + (f"  systick_hz: {CLOCK[env]}   # the i.MX RT's clocks are not followed\n" if env in CLOCK else "") +
             f"firmware: ../.pio/build/{env}/firmware.elf\ntimeout: 8s\nsteps:\n  - at: 0\n    drive: {{{button}: 1}}\n"
             "  - expect: {uart: 'START 1\\b', within: 1s}\n  - expect: {uart: 'TICK 1\\b', within: 520ms}\n  - expect: {uart: 'TICK 2\\b', absent: true, within: 350ms}\n"
             f"  - expect: {{uart: 'TICK 2\\b', within: 200ms}}\n  - drive: {{{button}: 0}}\n  - expect: {{uart: 'PRESSED 1\\b', within: 50ms}}\n"

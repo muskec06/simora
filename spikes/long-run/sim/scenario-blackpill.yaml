@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
 firmware: ../.pio/build/blackpill/firmware.elf
 clock: {millis_turns_in: 3s}
 timeout: 10s

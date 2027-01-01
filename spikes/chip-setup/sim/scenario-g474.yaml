@@ -4,8 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32G474RE
   uart: usart2
-  timer_hz: 170000000
-  systick_hz: 170000000
   parts:
     - {name: baro, model: bmp280, bus: i2c1, address: 0x77}
     - {name: flash, model: w25q32, bus: spi1, cs: PA4}

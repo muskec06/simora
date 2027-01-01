@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32G071RB
   uart: usart2
-  systick_hz: 64000000              # Verino runs the G071 at 64 MHz
   parts:
     - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
 firmware: ../.pio/build/nucleo_g071rb/firmware.elf

@@ -4,8 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32G071RB
   uart: usart2
-  timer_hz: 64000000
-  systick_hz: 64000000              # Verino runs the G071 at 64 MHz
 firmware: ../.pio/build/nucleo_g071rb/firmware.elf
 timeout: 4s
 steps:

@@ -66,7 +66,7 @@ for board, (platform, uart, crystal, from_crystal) in MCU.items():
                 f"# Phase 31/02a: I2C, SPI, UART, ADC and PWM through ST's HAL, without Verino. Build first: pio run -e {env}\n")
         (HERE / "sim" / f"scenario-{env}{'-fail' if twin else ''}.yaml").write_text(
             f"{head}board:\n  name: own-{env.replace('_', '-')}\n  engine: renode\n  platform: {platform}\n  uart: {uart}\n"
-            + (f"  hse_hz: {crystal * 1_000_000}\n" if from_crystal else "") + (f"  timer_hz: {half[board] * 500_000}\n" if bad == "pwm" else "")
+            + (f"  hse_hz: {crystal * 1_000_000}\n" if from_crystal else "") + (f"  timer_hz: {half[board] * 500_000}   # half of what the firmware set\n" if bad == "pwm" else "")
             + f"  parts:\n    - {{name: eeprom, model: eeprom_24lc256, bus: i2c1, address: {'0x51' if bad == 'i2c' else '0x50'}}}\n"
             f"    - {{name: flash, model: w25q32, bus: spi1, cs: {'PB0' if bad == 'spi' else 'PA4'}}}\n"
             f"firmware: ../.pio/build/{env}/firmware.elf\ntimeout: 12s\nsteps:\n"

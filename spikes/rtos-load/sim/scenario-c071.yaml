@@ -4,8 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32C071RB
   uart: usart2
-  systick_hz: 48000000
-  timer_hz: 48000000
   parts: [{name: flash, model: w25q32, bus: spi1, cs: PA4}]
 firmware: ../.pio/build/nucleo_c071rb/firmware.elf
 timeout: 12s

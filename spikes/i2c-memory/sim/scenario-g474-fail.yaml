@@ -7,7 +7,6 @@ board:
   engine: renode
   platform: stm32:STM32G474RE
   uart: usart2
-  systick_hz: 170000000
   parts:
     - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
     - {name: fram, model: mb85rc256v, bus: i2c1, address: 0x51}

@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32L476RG
   uart: usart2
-  systick_hz: 80000000
   parts:
     - {name: sensor, model: bme280, bus: i2c1, address: 0x76}
 firmware: ../.pio/build/nucleo_l476rg_deep/firmware.elf

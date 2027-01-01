@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000
   parts:
     - {name: sensor, model: bme280, bus: i2c1, address: 0x76}
 firmware: ../.pio/build/blackpill_nosleep/firmware.elf

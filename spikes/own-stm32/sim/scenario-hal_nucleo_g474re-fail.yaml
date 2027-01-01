@@ -5,7 +5,7 @@ board:
   platform: stm32:STM32G474RE
   uart: usart2
   hse_hz: 24000000
-  timer_hz: 85000000
+  timer_hz: 85000000   # half of what the firmware set
   parts:
     - {name: eeprom, model: eeprom_24lc256, bus: i2c1, address: 0x50}
     - {name: flash, model: w25q32, bus: spi1, cs: PA4}

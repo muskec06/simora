@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: simora:stm32f767.repl
   uart: usart3
-  systick_hz: 216000000             # Verino runs the F767 at 216 MHz
   parts:
     - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
 firmware: ../.pio/build/nucleo_f767zi/firmware.elf

@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32C071RB
   uart: usart2
-  systick_hz: 48000000
   parts:
     - {name: accel, model: lis3dh, bus: i2c1, address: 0x18, lines: {int1: PA3}, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
 firmware: ../.pio/build/nucleo_c071rb/firmware.elf

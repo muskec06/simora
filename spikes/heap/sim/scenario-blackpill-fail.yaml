@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000
 firmware: ../.pio/build/blackpill_leak/firmware.elf
 timeout: 15s
 heap: {max_lost_per_hour: 0}

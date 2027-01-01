@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32G071RB
   uart: usart2
-  systick_hz: 64000000
   parts:
     - {name: acc, model: lis2dw12, bus: i2c1, address: 0x19, set: {x_mg: 0, y_mg: 0, z_mg: 1000}}
     - {name: imu, model: lsm6dso, bus: i2c1, address: 0x6A, set: {ax_mg: 0, ay_mg: 500, az_mg: 1000, gx_dps: 87.5, gy_dps: 0, gz_dps: -17.5}}

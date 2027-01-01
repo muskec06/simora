@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: simora:stm32f767.repl
   uart: usart3
-  systick_hz: 216000000
   parts:
     - {name: drive, model: drv8830, bus: i2c1, address: 0x60, lines: {faultn: PB1}}
 firmware: ../.pio/build/nucleo_f767zi/firmware.elf

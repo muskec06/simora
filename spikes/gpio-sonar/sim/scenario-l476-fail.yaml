@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32L476RG
   uart: usart2
-  systick_hz: 80000000              # Verino runs the L476 at 80 MHz
   parts:
     - {name: sonar, model: hcsr04, bus: pin, pins: {trig: PA4, echo: PA5}, set: {distance_cm: 150}}
 firmware: ../.pio/build/nucleo_l476rg/firmware.elf

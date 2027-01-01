@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32G474RE
   uart: usart2
-  systick_hz: 170000000
   parts:
     - {name: adc, model: ads1115, bus: i2c1, address: 0x48, set: {ain0_mv: 1650, ain1_mv: 800, ain2_mv: 3300}}
     - {name: shunt, model: ina219, bus: i2c1, address: 0x40, set: {bus_v: 12.0, shunt_mv: 25.0}}

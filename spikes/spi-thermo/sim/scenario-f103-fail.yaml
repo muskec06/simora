@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32F103C8
   uart: usart1
-  systick_hz: 72000000
   parts:
     - {name: tc, model: max31855, bus: spi1, cs: PA4, set: {thermocouple_c: 123.25, internal_c: 25.5}}
     - {name: kt, model: max6675, bus: spi1, cs: PB0, set: {thermocouple_c: 300.25}}

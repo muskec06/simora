@@ -4,8 +4,6 @@ board:
   engine: renode
   platform: simora:stm32h743.repl
   uart: usart3
-  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
-  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
   parts:
     - {name: small, model: mcp23008, bus: i2c1, address: 0x20}
     - {name: wide, model: pca9555, bus: i2c1, address: 0x21}

@@ -8,7 +8,13 @@
 | [40/04-c5-c6-buses](../steps/phase-40/04-c5-c6-buses.md) | done | fc0eacb, 1ba8141 |
 | [40/05-gate](../steps/phase-40/05-gate.md) | done | aa3d087 |
 
-## Handoff notes (40/03 to 40/05: docs/STATUS.md until they move here)
+## Handoff notes (40/04 and 40/05: docs/STATUS.md until they move here)
+
+### phase-40/03 — done (ac54a1e, verino 9f66e82 and 361da70)
+- What exists: 209 STM32 scenarios of Verino and 10 boards of simora/appboards.py without `systick_hz` and `timer_hz`; the battery estimate takes the core's MHz from `stm32_clock()`.
+- Found: four failing twins for Modbus had run with the 100 MHz of another board. Kept with a reason: F767, H743 (41/01), nRF52840.
+- Checked: 222 Verino pairs here, Verino's CI, the jobs pins, page and saved.
+- Open: about 700 scenario files under spikes/ still set them (41/02).
 
 ### phase-40/02 — done (81bb4ac, c7fe313)
 - What exists: LineTimes.cs (Renode), simora/engines/lines.py and QEMU patch 0038, `line_times()` in simora/engines/espemu.py; `_read_uart()`, `_fine()`, `_pin_since` in simora/runner.py;

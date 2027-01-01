@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-41/01](steps/phase-41/01-h743-f767-clocks.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-41/02](steps/phase-41/02-spikes-without-fixed-clocks.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-01-phase-40-phase-end.md
 
 ## Phases
@@ -55,7 +55,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [41/01-h743-f767-clocks](steps/phase-41/01-h743-f767-clocks.md) | pending | |
+| [41/01-h743-f767-clocks](steps/phase-41/01-h743-f767-clocks.md) | done | 7ac4717 |
 | [41/02-spikes-without-fixed-clocks](steps/phase-41/02-spikes-without-fixed-clocks.md) | pending | |
 | [41/03-software-i2c-faults](steps/phase-41/03-software-i2c-faults.md) | pending | |
 | [41/04-m031-waking](steps/phase-41/04-m031-waking.md) | pending | |
@@ -98,6 +98,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-41/01 — done (7ac4717, verino 9057a8e)
+- What exists: spikes/wrong-pll (F767, H743, F411), simora/appboards.py and Verino's 20 scenarios of both boards without `systick_hz` and `timer_hz`.
+- Found: ClockTree.cs has followed both families since phase 31; only the keys, given everywhere, switched it off. An Arduino sketch runs the H743 at 480 MHz, not at the 400 of the key.
+- Measured: with three quarters of the PLL 1 kHz is 750 Hz, on the H743 740 (37/50), as the formula says.
+- Run: `python3 -m simora run spikes/wrong-pll/sim/scenario-nucleo_h743zi-fail.yaml`
+- Open: PLL2 and PLL3 of the H7.
+
 ### phase-40/05 — done (aa3d087)
 - What exists: version 0.8.0, phase report, the steps of phase 41; full Actions run 53046504749 (1168 pairs; 32 of 33 jobs, the last one, missing, green in 53060458730).
 - Next step will use: ClockTree.cs (`Speed()`), simora/stm32gen.py, the platform files of the H743 and F767 (41/01).
@@ -109,9 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Checked: own-idf without its flash and a bus with one of two parts, on both chips; 23 passing SPI scenarios of both chips get no note.
 - Open: a part whose select the unit drives itself keeps the other pins of its bus unheard.
 - Run: `python3 checks/init_missing.py two-c6 spi-idf-c5`
-
-### phase-40/03 — done (ac54a1e, verino 9f66e82 and 361da70)
-- What exists: 209 STM32 scenarios of Verino and 10 boards of simora/appboards.py without `systick_hz` and `timer_hz`; the battery estimate takes the core's MHz from `stm32_clock()`.
-- Found: four failing twins for Modbus had run with the 100 MHz of another board. Kept with a reason: F767, H743 (41/01), nRF52840.
-- Checked: 222 Verino pairs here, Verino's CI, the jobs pins, page and saved.
-- Open: about 700 scenario files under spikes/ still set them (41/02).

@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32G071RB
   uart: usart2
-  systick_hz: 64000000              # Verino runs the G071 at 64 MHz
   parts:
     - {name: ports, model: pcf8574, bus: i2c1, address: 0x20}
     - {name: air, model: bme280, bus: i2c1, address: 0x76}

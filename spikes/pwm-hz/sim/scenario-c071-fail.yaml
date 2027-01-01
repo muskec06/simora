@@ -5,8 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32C071RB
   uart: usart2
-  timer_hz: 48000000
-  systick_hz: 48000000              # Verino runs the C071 at 48 MHz
 firmware: ../.pio/build/nucleo_c071rb/firmware.elf
 timeout: 4s
 steps:

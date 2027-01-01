@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32F103C8
   uart: usart1
-  systick_hz: 72000000
   parts:
     - {name: drive, model: drv8830, bus: i2c1, address: 0x60, lines: {faultn: PB1}}
 firmware: ../.pio/build/bluepill_f103c8/firmware.elf
