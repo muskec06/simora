@@ -1,5 +1,12 @@
 # Phase 46 — older handoff notes
 
+### phase-46/02 — done (84a789e)
+- What exists: step key `after:`; `simora run --late TIME` and the input `late` of ci.yml; simora/margins.py (`narrow`), notes of `simora check`, `window_s`/`took_s` in the report; about 790 waits widened.
+- Judged: run 53157160969 (1280 of 1285 pairs; the 5 were ws2812 twins widened too far) and the late run 53157174314; the mended ones again in 53171531747 and 53171541702, all right.
+- Next step will use: a scenario whose inputs follow the firmware says `after`, not `at`.
+- Run: `python3 -m simora run --late 200ms <scenario>`
+- Open: six pairs measure a time from power-on and do not pass late: time-kept (2), verino's power (esp32, m032se) and sleep with a button (esp32, esp32c3). Twins wrong only in a share of the run are not judged late.
+
 ### phase-46/01 — done (8ab0851)
 - What exists: `board.timing: strict|warn`; `RegisterDevice.too_early(until, what, real)` and `told` (simora/model.py), asked in 17 models; report `too_early`; live message `timing`; the switch in the head of Events.
 - Next step will use: a new model asks `too_early()` only where a right driver never comes; busy bits and an EEPROM's silence stay true.

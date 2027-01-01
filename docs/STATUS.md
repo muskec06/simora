@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-46/03c](steps/phase-46/03-known-libraries.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-46/03d](steps/phase-46/03-known-libraries.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-01-phase-46-interim.md
 
 ## Phases
@@ -54,7 +54,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [46/02-margins-in-scenarios](steps/phase-46/02-margins-in-scenarios.md) | done | 84a789e |
 | [46/03a-known-libraries, I2C](steps/phase-46/03-known-libraries.md) | done | 0add5de |
 | [46/03b-known-libraries, engines](steps/phase-46/03-known-libraries.md) | done | 8736b79 |
-| 46: [03c SPI, pins and serial, 03d ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
+| [46/03c-known-libraries, SPI and pins](steps/phase-46/03-known-libraries.md) | done | e9fe469 |
+| 46: [03d serial and network, 03e ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -93,6 +94,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-46/03c — done (e9fe469)
+- What exists: 19 more libraries in spikes/libraries (`Lib` takes wires as well as an address; `PINS`, `SERVICES`, `FLAGS`, `known()`, `other_steps`), docs/libraries.md: 99 of 104 rows, 5 are the libraries' own limits (`GAPS`).
+- Mended: the clock of the ESP32-C3 (QEMU patch 0046), Search ROM of the DS18B20 (0047, PinParts.cs), edges of pin parts on Renode timed to the instruction, the ILI9341's mirrored glass, the SX1262's name, MAX17048.
+- Verino: `tft` showed an ILI9341 mirrored; mended in verino-drivers 8ebc9ec.
+- Next step will use: `SERVICES` for services of a scenario; a library without a part has an empty model.
+- Run: `python3 checks/libraries.py --check` (4 minutes, after `pio run` in the spike)
+
 ### phase-46/03b — done (8736b79)
 - What exists: I2C time and refused bytes in Stm32I2c.cs, Stm32I2cV2.cs, SocketI2C.cs; QEMU patch 0045; `i2c_refused` of a model (bytes whose last one the part refuses); spikes/i2c-time.
 - docs/libraries.md: 60 of 60; `GAPS` in gen.py is empty.
@@ -107,10 +115,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `GAPS` in gen.py; what goes away there must appear in the table.
 - Run: `python3 spikes/libraries/gen.py && python3 checks/libraries.py --check` (about a minute, after `pio run` in the spike)
 - Open: MAX17048 (a refused byte), FRAM identity on QEMU (addresses above 77h), Adafruit_VL53L0X on STM32 (I2C without time): 46/03b.
-
-### phase-46/02 — done (84a789e)
-- What exists: step key `after:`; `simora run --late TIME` and the input `late` of ci.yml; simora/margins.py (`narrow`), notes of `simora check`, `window_s`/`took_s` in the report; about 790 waits widened.
-- Judged: run 53157160969 (1280 of 1285 pairs; the 5 were ws2812 twins widened too far) and the late run 53157174314; the mended ones again in 53171531747 and 53171541702, all right.
-- Next step will use: a scenario whose inputs follow the firmware says `after`, not `at`.
-- Run: `python3 -m simora run --late 200ms <scenario>`
-- Open: six pairs measure a time from power-on and do not pass late: time-kept (2), verino's power (esp32, m032se) and sleep with a button (esp32, esp32c3). Twins wrong only in a share of the run are not judged late.
