@@ -58,7 +58,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         {
             if(machine.TryGetByName("sysbus.rcc", out IBusPeripheral rcc))
             {
-                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rcc, (v, off) => off != RccCsr ? v : h7 ? H7Flags() : (v & 0x00FFFFFFu) | flags);
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rcc, (v, off) => RccRead(off, v));
                 machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rcc, (v, off) => { RccWrite(off, v, 0xFFFFFFFF); return v; });
             }
             else
@@ -85,6 +85,12 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 flags = 0;
             }
+        }
+
+        // The same for a read.
+        public uint RccRead(long offset, uint value)
+        {
+            return offset != RccCsr ? value : h7 ? H7Flags() : (value & 0x00FFFFFFu) | flags;
         }
 
         public uint ReadDoubleWord(long offset)

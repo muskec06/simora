@@ -63,9 +63,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     other(off, v, lanes);
                 }
             };
-            if(family == "f4")       // the HAL reads DCKCFGR2 back for the next choice in it
+            if(family == "f4")       // the HAL reads DCKCFGR2 back for the next choice in it; the read hook too is one per unit, so the reset flags come from here
             {
-                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rcc, (v, off) => off == 0x88 && usbBits[0] != 0 ? usbBits[0] : off == 0x94 ? usbBits[1] : v);
+                IPeripheral iwdg;
+                var flags = machine.TryGetByName("sysbus.iwdg", out iwdg)
+                    ? (Func<long, uint, uint>)Delegate.CreateDelegate(typeof(Func<long, uint, uint>), iwdg, "RccRead") : (off, v) => v;
+                machine.SystemBus.SetHookAfterPeripheralRead<uint>(rcc, (v, off) => off == 0x88 && usbBits[0] != 0 ? usbBits[0] : off == 0x94 ? usbBits[1] : flags(off, v));
             }
             machine.SystemBus.SetHookBeforePeripheralWrite<uint>(rcc, (v, off) => { written(off, v, 0xFFFFFFFF); return v; });
             machine.SystemBus.SetHookBeforePeripheralWrite<ushort>(rcc, (v, off) =>

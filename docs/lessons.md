@@ -357,6 +357,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A machine reset resets every model, including the ones in the chip's backup domain. Keep what must survive
   in the model that causes the reset (its Reset() knows why it runs) and patch reads of the other model with
   `SetHookAfterPeripheralRead` instead of rewriting it.
+- `SetHook…PeripheralRead/Write` keeps ONE hook per unit and access width; a second one silently replaces the first. ClockTree.cs's read hook on
+  the RCC took away the reset flags, and a watchdog restart of every F4 read as a power-on (found by the full run of 9ac4a7d). The later model
+  asks the earlier one (`RccRead`, `RccWrite` of Stm32Iwdg.cs). After a change there run verino's watchdog, spikes/coverage and own-stm32.
+  PinParts.cs and I2cHold.cs both hook a GPIO port's reads; five set-ups with a DS18B20 and a held bus on one port showed no harm.
 
 ## Waiting for host services (2026-11-21)
 - A bounded host wait that makes a reply arrive on the same guest poll is good only once per request: a protocol

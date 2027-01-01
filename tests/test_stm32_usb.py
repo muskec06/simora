@@ -1,4 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
+from pathlib import Path
+
+from simora.engines import renode
 from simora.engines.renode import Renode
 from simora.init import consoles
 from simora.runexpect import setup_note
@@ -38,3 +41,11 @@ def test_a_unit_whose_clock_is_off_is_named_by_a_write_that_matters(tmp_path):
         assert engine.setup_faults() == told
     log.write_text(line % ("usb", "0x2") + "[06:16:36.0]  [INFO] usb: Simora: USB: the computer resets the bus\n")   # the start of an Arduino program touches the unit too early
     assert engine.setup_faults() == []
+
+
+def test_a_second_read_hook_on_the_rcc_keeps_the_reset_flags():
+    """Renode keeps one read hook per unit, the last one set: ClockTree.cs took the place of the reset flags, and every restart of an STM32F4 looked like a power-on."""
+    engines = Path(renode.__file__).parent
+    hooked = {p.name: p.read_text() for p in engines.glob("*.cs") if "SetHookAfterPeripheralRead<uint>(rcc" in p.read_text()}
+    assert "Stm32Iwdg.cs" in hooked and "public uint RccRead(long offset, uint value)" in hooked.pop("Stm32Iwdg.cs")
+    assert hooked and all('"RccRead"' in text for text in hooked.values())

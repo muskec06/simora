@@ -108,6 +108,7 @@ States: pending · partial · done · skipped · deferred
 ### phase-45/07 — done (bb51e13)
 - What exists: `uart: usb` on the C5 and C6 (simora/engines/espemu.py); spikes/usb-console-idf esp32c6.
 - Found: the full run of e6bd736 had 3 red jobs of 33, all from narrow times (signal_c3, gpio-sonar, gpio-scale, lora).
+- Found by the full run of 9ac4a7d (28 of 33 green): all 5 red jobs were one real fault, a restart of an STM32F4 read as a power-on; mended, a new full run judges.
 - Left: verino's two commits (8e31095, f85690d) go to its main when Simora's main has `de` and `baud`.
 
 ### phase-45/04 to 06 — done (66eab9b, ee8207f)
