@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-41/05](steps/phase-41/05-gate.md)
-**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-01-phase-40-phase-end.md
+**Next step:** [phase-42/01](steps/phase-42/01-supply-stm32.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-01-phase-41-phase-end.md
 
 ## Phases
 
@@ -48,18 +48,19 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 38 | Shorter builds, fewer gaps | done |
 | 39 | Closer to the chip and to own projects | done |
 | 40 | Exact times, cheaper restarts | done |
-| 41 | The clocks of every board, and what wakes or holds it | active |
+| 41 | The clocks of every board, and what wakes or holds it | done |
+| 42 | The supply falls, the clock is stretched | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 41
+## Now: phase 42
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [41/01-h743-f767-clocks](steps/phase-41/01-h743-f767-clocks.md) | done | 7ac4717 |
-| [41/02-spikes-without-fixed-clocks](steps/phase-41/02-spikes-without-fixed-clocks.md) | done | 9747a9b |
-| [41/03-software-i2c-faults](steps/phase-41/03-software-i2c-faults.md) | done | 722b587 |
-| [41/04-m031-waking](steps/phase-41/04-m031-waking.md) | done | 737dfe5 |
-| [41/05-gate](steps/phase-41/05-gate.md) | pending | |
+| [42/01-supply-stm32](steps/phase-42/01-supply-stm32.md) | pending | |
+| [42/02-supply-esp32-nrf](steps/phase-42/02-supply-esp32-nrf.md) | pending | |
+| [42/03-supply-workbench](steps/phase-42/03-supply-workbench.md) | pending | |
+| [42/04-stretched-clock-units](steps/phase-42/04-stretched-clock-units.md) | pending | |
+| [42/05-gate](steps/phase-42/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -69,7 +70,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 40).
+Older steps: docs/history/phase-<N>.md (6, 8 to 41).
 
 States: pending · partial · done · skipped · deferred
 
@@ -98,6 +99,11 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-41/05 — done (79910b8)
+- What exists: version 0.9.0, phase report, the steps of phase 42; full Actions run 53066207417 (1184 pairs; the job with two misnamed twins green in 53080049444), tests/test_twins.py.
+- Next step will use: `supply()` in simora/engines/renode.py, the step `supply` in simora/runner.py and check.py, `Supply()` in Numicro.cs as the pattern (42/01).
+- Run: `python3 -m simora run spikes/nuvoton/sim/scenario-bod-wake.yaml`
+
 ### phase-41/04 — done (737dfe5)
 - What exists: `SimoraNumicroRtc`, `Supply()` with brown-out detector and low voltage reset in simora/engines/Numicro.cs, the ADC's band gap, the step `supply: 2.4`; in spikes/nuvoton cell.c, clock.c and fourteen scenarios.
 - Nuvoton's RTC_Alarm_Wakeup, RTC_Time_Display and SYS_BODWakeup run unchanged; the alarms come at 5.0 and 15.0 s.
@@ -110,8 +116,3 @@ States: pending · partial · done · skipped · deferred
 - Decision: BlackPill, ESP32-C3 and ESP32 instead of a C6: esp-emulator has no software I2C.
 - Run: `python3 -m simora stress spikes/i2c-hand-held/sim/scenario-esp32c3-sda.yaml`
 - Open: a stretched clock on the chips' own I2C units.
-
-### phase-41/02 — done (9747a9b)
-- What exists: 704 spike scenarios without `systick_hz` and `timer_hz*`; `clock_report()` in renode.py tells of a key that is not needed; a test keeps them out.
-- Kept with a reason: the failing twins of own-stm32, families on the L1, own-zephyr on the i.MX RT.
-- Run: `python3 -m pytest -q tests/test_clock_tree.py`
