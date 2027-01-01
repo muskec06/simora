@@ -15,6 +15,9 @@ on:
       first:
         description: 'only these first-use jobs and no scenarios, as JSON: ["init own", "own page"]; empty = all of both'
         default: ""
+      late:
+        description: 'all scenarios with the board powered up so much later (200ms), and no first-use jobs: is there room in every wait'
+        default: ""
 
 permissions:
   contents: read
@@ -88,6 +91,7 @@ jobs:
       - name: Scenarios
         env:
           NAMES: ${{ inputs.names }}
+          SIMORA_LATE: ${{ inputs.late }}
           PART: ${{ matrix.part }}
           JOBS: 3
         run: |
@@ -96,7 +100,7 @@ jobs:
           [ -n "$NAMES" ] || NAMES=$(python3 scripts/parts.py "$PART" 8)
           echo "names: $NAMES"
           bash scripts/scenarios.sh $NAMES > /tmp/summary.log 2>&1; rc=$?
-          grep -E '^(ok|FAIL|skip|error|note|time) ' /tmp/simora-scenarios.log | tee /tmp/results.log
+          grep -E '^(ok|FAIL|skip|error|note|narrow|time) ' /tmp/simora-scenarios.log | tee /tmp/results.log
           grep -E '^(scenarios|time):' /tmp/summary.log
           exit $rc
       - uses: actions/upload-artifact@v4
@@ -106,7 +110,7 @@ jobs:
           path: /tmp/results.log
 
   first-use:   # the workbench's first examples on every board, with twins, and the page checks
-    if: github.event_name == 'workflow_dispatch' && inputs.names == ''
+    if: github.event_name == 'workflow_dispatch' && inputs.names == '' && inputs.late == ''
     runs-on: ubuntu-24.04
     needs: [check, engines]
     timeout-minutes: 120

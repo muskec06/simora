@@ -117,6 +117,14 @@
           "at_s": {
             "type": "number"
           },
+          "window_s": {
+            "type": "number",
+            "description": "the step's `within`"
+          },
+          "took_s": {
+            "type": "number",
+            "description": "how long after the beginning of its window the step was met"
+          },
           "line": {
             "type": "string"
           },

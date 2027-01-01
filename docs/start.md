@@ -80,6 +80,9 @@ simora check sim/scenario.yaml     # is it written right
 simora run sim/scenario.yaml       # run it: ends with pass or fail, and why
 ```
 
+Leave room in `within`: one more line in the boot log must not fail a right firmware. `simora check` names the waits that the last run met in the last fifth of their window, and
+`simora run --late 200ms` powers the board up later than the scenario starts, which a scenario with enough room still passes.
+
 `within` is how long to wait: two of the firmware's reading periods after a `set`, since a sensor may still hand out what it measured before; the very first reading needs the same. The time runs from the step before: from the change itself when that step found one of a pin or a line
 of the console (to 1 ms on the C5 and C6), else from the end of the slice of 100 ms in which it was found. `timeout` at the top ends
 the whole run. A failed step says what came instead, and whether the firmware ever talked to the part. The rest is in `sim/.simora/scenario/`: `uart.log` is the console,

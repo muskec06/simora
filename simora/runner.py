@@ -7,6 +7,7 @@ run in this process; a `set` step changes a model input between two slices.
 """
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -52,6 +53,7 @@ class ScenarioError(ValueError):
 
 
 class Run(BoardSetup, Expectations, DeviceRequests):
+    late = 0.0   # how long after the start of the scenario the board gets its power
     def __init__(self, scenario: Path, out: Path, exe: str | None = None):
         out = out.resolve()   # the engines run in folders of their own
         self.path = scenario.resolve()
@@ -71,7 +73,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
             self.exe = qemu.riscv_exe()   # the RISC-V chips run on qemu-system-riscv32
         else:
             self.exe = find_exe()
-        self.vt = self.t0 = 0.0   # t0: when the engine was powered up (a power cut starts a new one)
+        self.vt = self.t0 = self.late = seconds(os.environ.get("SIMORA_LATE") or 0)   # t0: when the engine was powered up (a power cut starts a new one); --late: not at once
         self._boots, self._outside = 1, {}   # pin -> ("drive", level) or ("analog", volts) from the steps
         # realtime: virtual time follows the wall clock, as in an interactive session (S3-01); the runner
         # waits after each slice; realtime_lag_max_s records how far the engine fell behind the wall clock.
@@ -462,7 +464,7 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                 e = st["expect"]
                 # A change of a pin and a line of the console have their own time: the window of the next step begins there. Of other things only the slice is known, and it begins at its end.
                 exact = met is not None and set(st) == {"expect"}
-                start = self._start = met if exact else self.vt
+                start = self._start = met if exact else self.vt if self.vt > self.late else 0.0
                 within = seconds(e.get("within", self.timeout - start))
                 end = min(start + within, self.timeout)
                 self._fine(within)
@@ -507,6 +509,8 @@ class Run(BoardSetup, Expectations, DeviceRequests):
                     if ok:
                         self._met = None if at is None else max(at, start)
                         r.update(step=_describe(st), result="pass", **detail)
+                        if "within" in e:
+                            r.update(window_s=within, took_s=round(max((self.vt if at is None else at) - start, 0), 6))
                         break
                     again = restarts(self) - starts
                     if self.vt >= end - 1e-9 or again >= HOPELESS and not absent:

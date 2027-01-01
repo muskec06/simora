@@ -23,6 +23,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from simora.margins import narrow  # noqa: E402
+
 slim = False
 spent = {"build": 0.0}   # seconds with the build lock held: the time in which no other build could go on
 ENV_OF = {"renode": "RENODE", "qemu": "QEMU_XTENSA", "esp-emu": "ESP_EMU"}
@@ -123,6 +126,9 @@ def main(names) -> int:
             for which, r in (("scenario", good), ("twin", bad)):
                 if r["result"] == "error":   # one line, Simora's own words: scenarios.sh and the CI job show it
                     print(f"error {label}: {which}: {' '.join(str(r.get('error')).split())[:300]}")
+            if good["result"] == "pass" and ROOT in scen.parents:
+                for x in narrow(sc["steps"], good["steps"]):
+                    print(f"narrow {label}: step {x['n']}: {1000 * x['took_s']:.4g} of {1000 * x['window_s']:.4g} ms: {x['step'][:80]}")
             if note := good.get("clock", {}).get("note"):   # the scenario's clock is not the one the firmware set
                 print(f"note {label}: {note}")
             if good["result"] == "fail" and "sim" in scen.parts and ROOT in scen.parents:   # Simora's own scenario: what the step saw (Verino's stay out of public logs)

@@ -56,6 +56,7 @@ def main(argv=None) -> int:
     cov.add_argument("--min", type=float, default=0, metavar="PERCENT", help="exit 1 when fewer functions ran")
     cov.add_argument("--json", action="store_true")
     cov.add_argument("--lcov", type=Path, metavar="FILE", help="write the lines as an lcov tracefile")
+    r.add_argument("--late", metavar="TIME", help="power the board up so much later than the scenario starts (200ms): a scenario with enough room in its waits still passes")
     c = sub.add_parser("check", help="check a scenario without running it")
     c.add_argument("scenario", type=Path)
     c.add_argument("--json", action="store_true", help="print the problems as JSON")
@@ -227,6 +228,10 @@ def main(argv=None) -> int:
             print(json.dumps({"ok": not problems, "problems": problems}))
         else:
             print("\n".join(problems) if problems else f"ok: {a.scenario}")
+            if not problems:
+                from .margins import last_run
+                for line in last_run(a.scenario.resolve()):
+                    print(f"note: {line}")
         return 2 if problems else 0
     if a.cmd == "coverage":
         from .coverage import main as coverage_main
@@ -234,6 +239,9 @@ def main(argv=None) -> int:
     if getattr(a, "coverage", False) or getattr(a, "lcov", None):
         import os as os_
         os_.environ["SIMORA_COVERAGE"] = "1"   # runstart.py reads it
+    if getattr(a, "late", None):
+        import os as os_
+        os_.environ["SIMORA_LATE"] = a.late   # runner.py reads it
     if getattr(a, "gdb", None):
         import os as os_   # main() imports os locally further down
         os_.environ["SIMORA_GDB"] = str(a.gdb)   # the engines read it (qemu.py, renode.py)
