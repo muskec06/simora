@@ -62,7 +62,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [44/01](steps/phase-44/01-stm32-uart.md) | done | bea3994 |
 | 44/02-esp32-uart-time | done | bea3994 |
 | 44/03-rs485-direction | done | bea3994 |
-| 44/04-wrong-baud | done | HASH4 |
+| 44/04-wrong-baud | done | 4b8af82 |
 
 ## Phase 5 — Hardware parity
 
@@ -101,7 +101,7 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
-### phase-44/04 — done (HASH4)
+### phase-44/04 — done (4b8af82)
 - What exists: `baud` of the services modbus, gps, modem; `SimoraOtherSide` in simora/engines/Transceiver.cs, `simora_hear` in QEMU patch 0043; spikes/rs485 `-rate-fail`; the workbench's meter has 9600 baud and the app's DE pin (`direction_pin` in simora/appsession.py).
 - Run: `python3 -m simora run spikes/rs485/sim/scenario-esp32c3-rate-fail.yaml`
 
