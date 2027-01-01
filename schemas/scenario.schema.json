@@ -303,6 +303,12 @@
               "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
               "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
             },
+            "baud": {
+              "type": "integer",
+              "minimum": 300,
+              "maximum": 4000000,
+              "description": "the rate that the other side has; when the firmware uses another one, bytes arrive broken both ways. Without it every rate is understood"
+            },
             "de": {
               "type": "string",
               "pattern": "^(P[A-K][0-9]{1,2}|P[01]\\.[0-9]{2}|GPIO[0-9]{1,2})$",
@@ -361,6 +367,12 @@
               "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
               "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
             },
+            "baud": {
+              "type": "integer",
+              "minimum": 300,
+              "maximum": 4000000,
+              "description": "the rate that the other side has; when the firmware uses another one, bytes arrive broken both ways. Without it every rate is understood"
+            },
             "fix": {
               "type": "object",
               "additionalProperties": false,
@@ -400,6 +412,12 @@
             "uart": {
               "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
               "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
+            },
+            "baud": {
+              "type": "integer",
+              "minimum": 300,
+              "maximum": 4000000,
+              "description": "the rate that the other side has; when the firmware uses another one, bytes arrive broken both ways. Without it every rate is understood"
             },
             "family": {
               "enum": [

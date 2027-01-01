@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 """A project's files and the session scenario they need: network, BLE, CAN, Modbus, modem."""
 import re
+from math import prod
 from pathlib import Path
 
 import yaml
@@ -92,6 +93,7 @@ CAN_PINS = {"nucleo_l432kc": (12, 11), "nucleo_g474re": (12, 11), "nucleo_f767zi
 # (input 0 voltage in 0.1 V, input 1 frequency in 0.1 Hz, holding 16 sample period, coil 0 alarm relay).
 WORKBENCH_METER = {"unit": 1, "input": {"start": 0, "values": [2301, 500]}, "holding": {"start": 16, "values": [0]},
                    "coils": {"start": 0, "values": [0]}}
+WORKBENCH_METER_BAUD = 9600   # what the meter is set to, as the examples and the prompt say
 
 
 # Workbench board -> the board folder of Verino's can and modbus examples, whose pins.h name the CAN and RS-485
@@ -272,6 +274,22 @@ def bus_taken(board_id: str, wiring: dict, files: dict) -> dict:
     return taken
 
 
+def direction_pin(board: dict, files: dict) -> str:
+    """The pin on DE and /RE that the app gives its vr::Rs485, as the scenario names it; "" when the source does not say it plainly."""
+    app, header = (files or {}).get("src/app.cpp", ""), (files or {}).get("include/pins.h", "")
+    m = re.search(r"\bvr::Rs485\s+\w+\s*[{(]\s*\w+\s*,\s*([\w:*+ ]+?)\s*[})]", app)
+    value = m[1] if m else ""
+    if name := re.fullmatch(r"(?:pins::)?([A-Za-z_]\w*)", value):
+        m = re.search(rf"\b{name[1]}\s*=\s*([\d*+ ]+?)\s*;", header + app)
+        value = m[1] if m else ""
+    if not re.fullmatch(r"\d+( *[*+] *\d+)*", value):
+        return ""
+    n = sum(prod(int(f) for f in term.split("*")) for term in value.split("+"))
+    if board["engine"] == "qemu":
+        return f"GPIO{n}"
+    return f"P{n // 32}.{n % 32:02d}" if str(board.get("platform", "")).endswith("nrf52840.repl") else f"P{chr(65 + n // 16)}{n % 16}"
+
+
 def wants_buses(board_id: str, files: dict) -> dict:
     """Industrial services the app's source asks for: `can` for a vr::Can, `modbus` (the workbench meter on the
     UART of its first vr::UartBus{N, ...}) for a vr::modbus::Master. Raises ValueError on a board without CAN."""
@@ -288,6 +306,12 @@ def wants_buses(board_id: str, files: dict) -> dict:
             raise ValueError("vr::modbus::Master: give its vr::Uart a vr::UartBus{N, tx, rx} in app.cpp, so the "
                              "workbench knows where to put the meter")
         out["modbus"] = {"uart": int(m.group(1)), "devices": {"meter": dict(WORKBENCH_METER)}}
+        board = BOARDS[board_id]["board"]
+        from .check import has_transceiver
+        if has_transceiver(board) or str(board.get("platform", "")).startswith("numicro:"):   # where a byte has its time
+            out["modbus"]["baud"] = WORKBENCH_METER_BAUD
+            if pin := direction_pin(board, files):
+                out["modbus"]["de"] = pin
     if re.search(r"\bQuectel\s+\w+\s*[{(]", app):   # verino-drivers quectel: the workbench's LTE modem on its UART
         m = re.search(r"UART_MODEM\s*\{\s*(\d+)", (files or {}).get("include/pins.h", "")) or \
             (None if "pins::UART_MODEM" in app else re.search(r"UartBus\s*\{\s*(\d+)", app))

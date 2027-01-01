@@ -5,6 +5,7 @@ timeout: 10s
 services:
   modbus:
     uart: 1
+    baud: 9600
     de: GPIO4
     devices:
       meter: {unit: 1, input: {start: 0, values: [2301]}}

@@ -125,7 +125,7 @@ the reconnect and fails the last check), checks `modem_set` and `modem_used`.
 - The notes' flow chart (power on, `AT+CPIN?` within 20 s, PS registration within 60 s, QIACT 150 s, QIOPEN
   150 s, QICLOSE 10 s, QIDEACT 40 s, deactivate and activate again after five failed opens) sets the driver's
   default timeouts; the model answers at once and does not check the host keeps to it.
-- Not modelled: baud-rate timing (bytes move at once; `AT+IPR` changes nothing), transparent mode (2), UDP,
+- Not modelled: `AT+IPR` (it changes nothing; `baud:` in the scenario gives the modem a fixed rate), transparent mode (2), UDP,
   TCP servers, TLS (`QSSL*`), HTTP(S) and FTP commands, SMS, voice, PSM, PPP, CMUX, the RI pin. An unmodelled
   command answers `ERROR` and is listed in the run's events as `not modelled`.
 - MQTT: QoS 2 (`ERROR`, listed as not modelled), TLS, will messages, keep-alive pings and `+QMTPING`

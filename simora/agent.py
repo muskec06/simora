@@ -64,7 +64,7 @@ Tasks (FreeRTOS, every board): #include <verino_rtos.h>; vr::Queue<uint32_t, 8> 
 Modbus RTU master (boards with an RS-485 bus, see board_info): #include <verino_modbus.h>;
   vr::Uart uart{pins::UART_RS485, 9600}; vr::Rs485 bus{uart, pins::RS485_DE}; vr::modbus::Master mb{bus};
   mb.read_input(unit, addr, count, uint16_t* out), read_holding(...), write_register(unit, addr, v), write_coil(unit, addr, on)
-  -> vr::Err (Ok, Timeout, Nack). pins.h gets UART_RS485 and RS485_DE when the app includes verino_modbus.h.
+  -> vr::Err (Ok, Timeout, Nack). pins.h gets UART_RS485 and RS485_DE when the app includes verino_modbus.h. The meter is set to 9600 baud.
 Network: on an ESP32 board vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) (the simulator gives a network, named simora with the password simora-pass, for an
   app that gets them from its user; define both as "" with #ifndef); on an STM32 board add the part {name: eth, model: w5500}, then
   vr::Spi spi{vr::SpiBus{pins::SPI_PORT, pins::SPI_CLK, pins::SPI_MOSI, pins::SPI_MISO}};

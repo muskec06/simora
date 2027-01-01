@@ -198,11 +198,11 @@ def model_file(path) -> Path:
     """What to include for a C# model: the file, for one that uses AnalogSignal.cs or Stm32DmaAsk.cs a file with both texts (kept beside Renode's cache)."""
     path = Path(path)
     text = path.read_text() if path.parent == ANALOG_SIGNAL.parent else ""
-    shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK), ("SimoraTransceiver", TRANSCEIVER)) if word in text]
+    shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK), ("SimoraOtherSide", TRANSCEIVER)) if word in text]
     if not shared or path in shared:
         return path
     text += "".join(other.read_text() for other in shared)
-    for word in ("SimoraVolts", "SimoraDmaAsk", "SimoraTransceiver"):   # a name of its own in each file: at a class that an earlier file has too, Renode leaves out the
+    for word in ("SimoraVolts", "SimoraDmaAsk", "SimoraTransceiver", "SimoraOtherSide"):   # a name of its own in each file: at a class that an earlier file has too, Renode leaves out the
         text = re.sub(rf"\b{word}\b", word + path.stem, text)   # rest of the file (nRF52840, then a NuMicro in one process: "Could not resolve type")
     out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "simora" / "models" / f"{path.stem}-{zlib.crc32(text.encode()):08x}.cs"
     if not out.is_file():
@@ -771,6 +771,9 @@ class Renode:
                 self.cmd(f"sysbus.{unit} Transceiver {port} {pin}" if self.numicro else f'sysbus.{unit} Transceiver "{gpio_ref(port)}" {pin}')
                 if not self.numicro:   # its hook is not in a snapshot
                     self._watching = [*getattr(self, "_watching", []), f'{unit} Transceiver "{gpio_ref(port)}" {pin}']
+            if baud := getattr(link, "baud", None):   # the other side of the line has a rate of its own
+                self.cmd(f"sysbus.{unit} OtherRate {baud}")
+                self._watching = [*getattr(self, "_watching", []), f"{unit} OtherRate {baud}"]
             self._serial_terminal(unit, link)
         self.now = 0.0
 

@@ -136,6 +136,11 @@ def test_a_line_step_reads_well():
     assert _describe({"send": {"line": {"uart": 1, "bytes": [1, 0xC0], "baud": 57600}}}) == "on UART1 at 57600 baud: 01 c0"
 
 
+def test_the_other_side_has_a_rate():
+    from simora.runexpect import setup_note
+    assert setup_note("the rate of the other side 9600 not 115108").startswith("this UART runs at 115108 baud and the other side at 9600")
+
+
 def test_pdma():
     from simora.runexpect import request_name, setup_note
     assert [request_name(n) for n in (4, 9, 16, 19, 20, 22, 33, 36, 45)] == ["UART0_TX", "UART2_RX", "QSPI0_TX", "SPI0_RX", "the ADC", "PWM0's capture 2/3", "TIMER1", "UART3_TX", "UART7_RX"]

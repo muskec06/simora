@@ -329,6 +329,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems += [f"{where}: the {chip['name']} has no {service_uart(board, n)}" for where, n in dict.fromkeys(used) if lacks(chip, service_uart(board, n))]
     if mbus and "de" in mbus and not numicro and not has_transceiver(board):
         problems.append("services.modbus.de: on the ESP32, S3 and C3, the STM32, the nRF52840 and Nuvoton's M031/M032 only")
+    if not has_transceiver(board) and not numicro:
+        problems += [f"services.{k}.baud: on the ESP32, S3 and C3, the STM32, the nRF52840 and Nuvoton's M031/M032 only" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {})]
+    problems += [f"services.{k}.baud: not on the USCI" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {}) and isinstance(services[k].get("uart"), str)]
     if not numicro:
         problems += [f"services.{k}.uart: {services[k]['uart']} is a unit of Nuvoton's M031/M032" for k in ("modbus", "gps", "modem") if isinstance((services.get(k) or {}).get("uart"), str)]
         problems += [f"{where}: only on Nuvoton's M031/M032" for where, used in (

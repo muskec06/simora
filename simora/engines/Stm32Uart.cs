@@ -57,7 +57,7 @@ namespace Antmicro.Renode.Peripherals.UART
                 switch(offset)
                 {
                 case 0x00: seen = true; return flags | (received.Count > 0 ? Rxne : 0) | (Room ? Txe : 0);
-                case 0x04: if(seen) { flags &= ~(Ore | Idle | Pe); seen = false; } return Take();
+                case 0x04: if(seen) { flags &= ~(Ore | Fe | Idle | Pe); seen = false; } return Take();
                 case 0x08: return brr;
                 case 0x0C: return cr1;
                 case 0x10: return cr2;
@@ -127,6 +127,7 @@ namespace Antmicro.Renode.Peripherals.UART
         public void WriteByte(long offset, byte value) { Part(offset, value, 0xFF); }
 
         public void Transceiver(string port, int pin) { rs485 = new SimoraTransceiver(machine, this, port, pin); }   // again after Load
+        public void OtherRate(double hz) { other = new SimoraOtherSide(machine, this, hz); }
 
         // For the DMA (Stm32DmaAsk.cs): does the data register there want, or have, an item now?
         public bool DmaAsks(bool toPeripheral, long offset)
@@ -140,7 +141,7 @@ namespace Antmicro.Renode.Peripherals.UART
 
         protected override void CharWritten()        // a byte from outside is in the base class's queue: put it on the line
         {
-            if(!rx.Enabled) { Run(rx, Frame() + (rs485 == null ? 0 : rs485.Wait * Rate())); }
+            if(!rx.Enabled) { Run(rx, Coming() + (rs485 == null ? 0 : rs485.Wait * Rate())); }
         }
 
         protected override void QueueEmptied()
@@ -231,22 +232,42 @@ namespace Antmicro.Renode.Peripherals.UART
         private void Sent()                          // the end of the last stop bit
         {
             tx.Enabled = false;
-            if(rs485 == null || rs485.End(ref shifting, DataBits(), Frame())) { TransmitCharacter((byte)shifting); }
+            if(rs485 == null || rs485.End(ref shifting, DataBits(), Frame())) { Leave(); }
             if(waiting.Count > 0) { Next(); }
             else { flags |= Tc; }
             Update();
             Ask();
         }
 
+        private void Leave()
+        {
+            if(other == null || Rate() <= 0) { TransmitCharacter((byte)shifting); return; }
+            foreach(var heard in other.Hear(shifting, DataBits(), Rate(), true))
+            {
+                if(heard.Item2) { TransmitCharacter((byte)heard.Item1); }
+            }
+        }
+
+        private double Coming() { return other == null || Rate() <= 0 ? Frame() : Frame() * Rate() / other.Rate; }        // bit times of this side while a byte of the other comes
+
         private void Arrived()
         {
             rx.Enabled = false;
             byte value;
             if(!TryGetCharacter(out value)) { return; }
-            if(Count > 0) { Run(rx, Frame()); }
+            if(Count > 0) { Run(rx, Coming()); }
             if(rs485 != null && !rs485.Hears(Dem && tx.Enabled)) { return; }
             if(!On(Re)) { return; }
-            uint got = value & Mask();
+            if(other == null || Rate() <= 0) { Accept(value & Mask()); return; }
+            foreach(var heard in other.Hear(value & Mask(), DataBits(), Rate(), false))
+            {
+                if(!heard.Item2) { flags |= Fe; }                                             // no stop bit
+                Accept(heard.Item1);
+            }
+        }
+
+        private void Accept(uint got)
+        {
             if((cr1 & Pce) != 0)                     // the parity bit stands above the data
             {
                 var odd = 0u;
@@ -326,7 +347,7 @@ namespace Antmicro.Renode.Peripherals.UART
         private void Update()
         {
             var on = (Room && (cr1 & 0x80) != 0) || ((flags & Tc) != 0 && (cr1 & 0x40) != 0) || ((flags & Idle) != 0 && (cr1 & 0x10) != 0)
-                || ((received.Count > 0 || (flags & Ore) != 0) && (cr1 & 0x20) != 0) || ((flags & Ore) != 0 && (cr3 & 1) != 0);
+                || ((received.Count > 0 || (flags & Ore) != 0) && (cr1 & 0x20) != 0) || ((flags & (Ore | Fe)) != 0 && (cr3 & 1) != 0);
             if(!old)
             {
                 var isr = Status();
@@ -375,6 +396,8 @@ namespace Antmicro.Renode.Peripherals.UART
         private readonly IMachine machine;
         [Transient]
         private SimoraTransceiver rs485;
+        [Transient]
+        private SimoraOtherSide other;
         private uint frequency;                      // ClockTree.cs writes it
         private readonly bool old, low, hasFifo;
         private readonly int depth;

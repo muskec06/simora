@@ -1,0 +1,15 @@
+# An RS-485 transceiver with DE and /RE on GPIO3: pio run -e esp32c3 first. Twin: the meter is set to 19200 baud, the firmware to 9600.
+board: {name: rs485-esp32c3, engine: qemu, machine: esp32c3}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 10s
+services:
+  modbus:
+    uart: 1
+    baud: 19200
+    de: GPIO3
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301]}}
+steps:
+  - expect: {uart: 'meter: 230\.1 V', within: 2s}
+  - modbus: {device: meter, input: {start: 0, values: [2284]}}
+  - expect: {uart: 'meter: 228\.4 V', within: 1s}

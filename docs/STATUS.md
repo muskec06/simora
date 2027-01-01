@@ -50,20 +50,19 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 40 | Exact times, cheaper restarts | done |
 | 41 | The clocks of every board, and what wakes or holds it | done |
 | 42 | The supply falls, the clock is stretched | active (gate) |
-| 43 | The app that is warned, the bus that is held | active |
+| 43 | The app that is warned, the bus that is held | active (gate) |
+| 44 | A byte takes its time | active (gate) |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Now: phase 42 (the gate waits for its full run) and phase 43
+## Now: the gates of phases 42, 43 and 44 wait for one full Actions run
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [42/05-gate](steps/phase-42/05-gate.md) | pending | |
-| [43/01-power-warning](steps/phase-43/01-power-warning.md) | done | verino af6e028 |
-| [43/02-m031-comparators](steps/phase-43/02-m031-comparators.md) | done | dea0600 |
-| [43/03a-held-in-a-transfer](steps/phase-43/03a-held-in-a-transfer.md) | done | e17ae8f |
-| [43/03b-held-sda-and-esp32](steps/phase-43/03b-held-sda-and-esp32.md) | done | 07de04a |
-| [43/04-example](steps/phase-43/04-example.md) | done | 3f72aa7 |
-| [43/05-gate](steps/phase-43/05-gate.md) | pending | |
+| [42/05-gate](steps/phase-42/05-gate.md), [43/05-gate](steps/phase-43/05-gate.md), [44/05-gate](steps/phase-44/05-gate.md) | pending | |
+| [44/01](steps/phase-44/01-stm32-uart.md) | done | bea3994 |
+| 44/02-esp32-uart-time | done | bea3994 |
+| 44/03-rs485-direction | done | bea3994 |
+| 44/04-wrong-baud | done | HASH4 |
 
 ## Phase 5 — Hardware parity
 
@@ -73,7 +72,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 42).
+Older steps: docs/history/phase-<N>.md (6, 8 to 43).
 
 States: pending · partial · done · skipped · deferred
 
@@ -102,18 +101,16 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-44/04 — done (HASH4)
+- What exists: `baud` of the services modbus, gps, modem; `SimoraOtherSide` in simora/engines/Transceiver.cs, `simora_hear` in QEMU patch 0043; spikes/rs485 `-rate-fail`; the workbench's meter has 9600 baud and the app's DE pin (`direction_pin` in simora/appsession.py).
+- Run: `python3 -m simora run spikes/rs485/sim/scenario-esp32c3-rate-fail.yaml`
+
+### phase-44/01 to 03 — done (bea3994)
+- What exists: `SimoraStm32Uart`, `timed_uarts()` in simora/engines/renode.py, QEMU patch 0043 (`X <uart> <pin> <baud>`), `SimoraTransceiver`; spikes uart-time, uart-time-idf, rs485 (`g071-unit`: CR3.DEM); verino's modbus on the nRF52840 (49e8c87).
+- Mended on the way: QEMU's PERIP_CLK_EN read 0 (a restart cut the last line off); the runner could miss a pin's change on a busy machine.
+- Left: `de` in verino's modbus scenarios, when Simora's main has it. Open: i.MX RT, C5 and C6 UARTs have no time.
+
 ### phase-43/04 — done (3f72aa7)
 - What exists: example `keeps_count` on 21 boards (simora/appexamples.py; its twin in checks/example_try.py), the tool `supply` (simora/bench.py, agent.py), the check `{supply: 2.3, then: s}` in simora/evals.py, task pulse-meter with its broken app.
 - Run: `python3 checks/example_try.py --examples keeps_count --boards esp32c3`; `python3 -m simora eval --selftest --tasks pulse-meter`
 - Round 28 (docs/evals/2027-01-01-r28.md): Haiku 4 of 4, pulse-meter among them; the prompt names `vr::power` and the simulator's Wi-Fi.
-
-### phase-43/03b — done (07de04a)
-- What exists: QEMU patch 0042 (`Z <unit> <line> <pulses> [<addr> <bytes> <ns>]`), `holds()` with both modes for every I2C unit but the C5's and C6's; spikes/faults `-stuck` and `-halted` on the ESP32 and C3.
-- Verino's I2C on the ESP32 family waits 13 or 25 ms for a stretched clock (verino fcb5d57); ESP-IDF's 2 ms ended such reads.
-- Run: `python3 -m simora run spikes/faults/sim/scenario-esp32c3-halted.yaml`
-- Open: the S3's units share the code but have no scenario of their own; the STM32's TIMEOUTR.
-
-### phase-43/03a — done (e17ae8f)
-- What exists: `fault: {rh: {mode: stretching, after_bytes: n, for: 3ms}}`, `Within`/`Room` in I2cHold.cs, `mode_of()` and `text()` in simora/faults.py, `hold_bus(..., within)`; `-halted` pairs on seven boards.
-- Run: `python3 -m simora run spikes/faults/sim/scenario-blackpill-halted.yaml`
-- Open: stretching with the DMA of an STM32.

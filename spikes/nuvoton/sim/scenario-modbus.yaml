@@ -5,6 +5,7 @@ timeout: 30s
 services:
   modbus:
     uart: 1
+    baud: 9600
     de: PA0                       # DE and /RE of the RS-485 transceiver
     devices:
       meter: {unit: 1, input: {start: 0, values: [2301]}}

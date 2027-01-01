@@ -5,7 +5,7 @@ board:
   machine: esp32
 firmware: ../.pio/build/esp32_nosleep/firmware.elf
 timeout: 8s
-power_time: {run: {min: 12, max: 25}, idle: {min: 25, max: 38}, light: {min: 24, max: 26}, deep: {min: 24, max: 26}}
+power_time: {run: {min: 12, max: 28}, idle: {min: 22, max: 38}, light: {min: 24, max: 26}, deep: {min: 24, max: 26}}
 steps:
   - expect: {uart: 'POWER rhythm done', within: 6s}
   - expect: {uart: 'POWER back', within: 3s}

@@ -312,12 +312,13 @@ class Qemu:
                 gl.close()
             threading.Thread(target=self._gpio_reader, daemon=True).start()
             for unit, link in links.items():
-                if de := getattr(link, "de", None):   # an RS-485 transceiver on that UART; esp32_uart.c (patch 0043)
+                de, baud = getattr(link, "de", None), getattr(link, "baud", None)   # an RS-485 transceiver, the rate of the other side; esp32_uart.c (patch 0043)
+                if de or baud:
                     from ..pins import parse
                     self._ack.clear()
-                    self.gsock.sendall(f"X {unit} {parse(de, 'qemu')}\n".encode())
+                    self.gsock.sendall(f"X {unit} {parse(de, 'qemu') if de else -1} {baud or 0}\n".encode())
                     if not self._ack.wait(10) or self._refused:
-                        raise EngineError(f"services.modbus.de: no transceiver on UART{unit} and {de} (QEMU without the Simora patch 0043?)")
+                        raise EngineError(f"services: no transceiver or baud rate on UART{unit} (QEMU without the Simora patch 0043?)")
         else:
             self.gsock = None
         r = subprocess.run([exe, "--version"], capture_output=True, text=True)

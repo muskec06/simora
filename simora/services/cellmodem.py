@@ -197,6 +197,7 @@ class QuectelModem(SerialLink):
         super().__init__()
         self.clock = clock
         self.uart = spec["uart"]
+        self.baud = spec.get("baud")   # its own rate, for the engine; none: it takes the firmware's
         self.family = spec.get("family", "eg91xn")
         if self.family not in FAMILIES:
             raise ValueError(f"modem family {self.family!r}: one of {', '.join(FAMILIES)}")

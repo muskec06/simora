@@ -1,5 +1,6 @@
 // Simora phase 44/03: one Modbus request over an RS-485 transceiver, DE and /RE on one pin; the Arduino core only. EARLY puts DE low 4.7 ms after write(), in
 // the middle of the fifth byte of eight: it arrives broken, and the rest is lost. SILENT never drives the line; DEAF keeps driving it while the meter answers.
+// BY_UNIT: USART1 of the STM32G071 works DE itself (CR3.DEM, PA12 with AF1).
 #include <Arduino.h>
 
 #ifdef ARDUINO_ARCH_STM32
@@ -27,6 +28,13 @@ void setup() {
   pinMode(DE_PIN, OUTPUT);
   digitalWrite(DE_PIN, LOW);
   BUS_BEGIN();
+#ifdef BY_UNIT
+  GPIOA->AFR[1] = (GPIOA->AFR[1] & ~(15u << 16)) | 1u << 16;
+  GPIOA->MODER = (GPIOA->MODER & ~(3u << 24)) | 2u << 24;
+  USART1->CR1 &= ~USART_CR1_UE;
+  USART1->CR3 |= USART_CR3_DEM;
+  USART1->CR1 |= USART_CR1_UE;
+#endif
 }
 
 void loop() {

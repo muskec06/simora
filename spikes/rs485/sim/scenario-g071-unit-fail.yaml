@@ -1,0 +1,15 @@
+# An RS-485 transceiver with DE and /RE on PA12, that nobody drives: pio run -e g071 first. Twin: the firmware works PA1.
+board: {name: rs485-g071, engine: renode, platform: "stm32:STM32G071RB", uart: lpuart1}
+firmware: ../.pio/build/g071/firmware.elf
+timeout: 10s
+services:
+  modbus:
+    uart: 1
+    baud: 9600
+    de: PA12
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301]}}
+steps:
+  - expect: {uart: 'meter: 230\.1 V', within: 2s}
+  - modbus: {device: meter, input: {start: 0, values: [2284]}}
+  - expect: {uart: 'meter: 228\.4 V', within: 1s}

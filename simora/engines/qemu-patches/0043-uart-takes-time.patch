@@ -2,13 +2,21 @@ Simora: a byte on the ESP32 family's UARTs takes its time, both ways (GPL-2.0-or
 
 What the firmware writes goes from the FIFO of 128 to the line one frame at a time, at the rate of UART_CLKDIV and its clock source; TX_DONE and the
 transmitter's state follow. What comes from outside is put into the FIFO a frame at a time; a byte that finds it full is lost and sets RXFIFO_OVF.
-"X <uart> <pin>" on the GPIO channel: DE and /RE of an RS-485 transceiver on that pin. A byte that begins while it is low is lost, one that it cuts off goes on
+"X <uart> <pin> <baud>" on the GPIO channel: DE and /RE of an RS-485 transceiver on that pin (-1: none), and the baud rate of the other side (0: the same). A byte that begins while it is low is lost, one that it cuts off goes on
 with ones, and one from outside is lost while it is high; the other side waits 3.5 characters before it answers.
 PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF waits at a restart only for a UART that these say is on.
 
 --- a/hw/char/esp32_uart.c
 +++ b/hw/char/esp32_uart.c
-@@ -26,8 +26,11 @@
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include <math.h>
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qapi/error.h"
+@@ -26,8 +27,11 @@
  #include "trace.h"
  
  
@@ -22,7 +30,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
  
  
  void esp32_uart_update_irq(ESP32UARTState *s)
-@@ -36,7 +39,7 @@
+@@ -36,7 +40,7 @@
  
      uint32_t tx_empty_raw = (fifo8_num_used(&s->tx_fifo) <= s->tx_empty_threshold);
      uint32_t rx_full_raw = (fifo8_num_used(&s->rx_fifo) >= s->rx_full_threshold);
@@ -31,15 +39,16 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
      uint32_t rxfifo_tout_raw = (s->rxfifo_tout) ? 1 : 0;
  
      uint32_t int_raw = s->reg[R_UART_INT_RAW];
-@@ -44,6 +47,7 @@
+@@ -44,6 +48,8 @@
      int_raw = FIELD_DP32(int_raw, UART_INT_RAW, TXFIFO_EMPTY, tx_empty_raw);
      int_raw = FIELD_DP32(int_raw, UART_INT_RAW, TX_DONE, tx_done_raw);
      int_raw = FIELD_DP32(int_raw, UART_INT_RAW, RXFIFO_TOUT, rxfifo_tout_raw);
 +    int_raw = FIELD_DP32(int_raw, UART_INT_RAW, RXFIFO_OVF, s->rxfifo_ovf ? 1 : 0);
++    int_raw = deposit32(int_raw, 3, 1, s->frm_err);
      s->reg[R_UART_INT_RAW] = int_raw;
  
      uint32_t int_st = s->reg[R_UART_INT_RAW] & s->reg[R_UART_INT_ENA];
-@@ -59,11 +63,9 @@
+@@ -59,11 +65,9 @@
      if (s->rx_tout_ena) {
          int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
          int64_t rx_timeout_ns = now + s->rx_tout_thres * NANOSECONDS_PER_SECOND / s->baud_rate;
@@ -54,7 +63,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
          }
          timer_mod_ns(&s->rx_timeout_timer, rx_timeout_ns);
      } else {
-@@ -93,6 +95,9 @@
+@@ -93,6 +97,9 @@
      case A_UART_STATUS:
          r = FIELD_DP32(r, UART_STATUS, RXFIFO_CNT, fifo8_num_used(&s->rx_fifo));
          r = FIELD_DP32(r, UART_STATUS, TXFIFO_CNT, fifo8_num_used(&s->tx_fifo));
@@ -64,7 +73,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
          break;
  
      case A_UART_LOWPULSE:
-@@ -113,8 +118,11 @@
+@@ -113,8 +120,11 @@
          r = FIELD_DP32(0, UART_MEM_RX_STATUS, WR_ADDR, (fifo_size == 128) ? 0 : fifo_size);
          }
          break;
@@ -77,7 +86,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
          break;
      default:
          r = s->reg[addr / 4];
-@@ -136,7 +144,7 @@
+@@ -136,7 +146,7 @@
              error_report("esp_uart: write to UART FIFO while it is full");
          } else {
              fifo8_push(&s->tx_fifo, (uint8_t) (value & 0xff));
@@ -86,10 +95,13 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
          }
          break;
  
-@@ -146,24 +154,37 @@
+@@ -146,24 +156,40 @@
          if (value & R_UART_INT_CLR_RXFIFO_TOUT_MASK) {
              s->rxfifo_tout = false;
          }
++        if (value & 1u << 3) {
++            s->frm_err = false;
++        }
 +        if (value & R_UART_INT_RAW_RXFIFO_OVF_MASK) {
 +            s->rxfifo_ovf = false;
 +        }
@@ -133,7 +145,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
  
      case A_UART_AUTOBAUD:
          /* If autobaud is enabled, pretend that sufficient number of edges on the RXD line
-@@ -223,86 +244,158 @@
+@@ -223,86 +249,216 @@
      }
  }
  
@@ -170,20 +182,6 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 -    if (!qemu_chr_fe_backend_open(&s->chr)) {
 -        fifo8_reset(&s->tx_fifo);
 -        return FALSE;
--    }
--
--    while (fifo8_num_used(&s->tx_fifo) > 0) {
--        uint8_t b = fifo8_peek(&s->tx_fifo);
--        int r = qemu_chr_fe_write(&s->chr, &b, 1);
--        if (r == 1) {
--            fifo8_pop(&s->tx_fifo);
--            if (b == '\n') {
--                simora_line_end(s);
--            }
--        } else {
--            s->tx_watch_handle = qemu_chr_fe_add_watch(&s->chr, G_IO_OUT | G_IO_HUP,
--                                                       uart_transmit, s);
--            break;
 +static ESP32UARTState *simora_unit(int unit)
 +{
 +    char path[24];
@@ -192,14 +190,58 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 +    return o ? ESP32_UART(o) : NULL;
 +}
 +
-+bool simora_uart_transceiver(int unit, int pin)
++bool simora_uart_other_side(int unit, int pin, int baud)
 +{
 +    ESP32UARTState *s = simora_unit(unit);
-+    if (!s || pin < 0 || pin > 48) {
++    if (!s || pin < -1 || pin > 48 || baud < 0) {
 +        return false;
-+    }
+     }
 +    s->de = pin + 1;
++    s->other_rate = baud;
 +    return true;
++}
++
++static int simora_level(uint8_t value, int bits, double t, double rate)
++{
++    int k = (int) floor(t * rate);
++    return k == 0 ? 0 : k <= bits ? value >> (k - 1) & 1 : 1;
++}
+ 
+-    while (fifo8_num_used(&s->tx_fifo) > 0) {
+-        uint8_t b = fifo8_peek(&s->tx_fifo);
+-        int r = qemu_chr_fe_write(&s->chr, &b, 1);
+-        if (r == 1) {
+-            fifo8_pop(&s->tx_fifo);
+-            if (b == '\n') {
+-                simora_line_end(s);
++/* One byte at the rate `from`, heard at the rate `at`: each bit is looked at in its middle, counted from the falling edge of the start bit; then the next
++ * falling edge that is left of it. Parity is not looked at. Gives the number of bytes heard; ok: the stop bit was there. (Transceiver.cs does the same.) */
++static int simora_hear(ESP32UARTState *s, uint8_t value, double from, double at, uint8_t *heard, bool *ok)
++{
++    int bits = 5 + extract32(s->reg[R_UART_CONF0], 2, 2), n = 0, edge = 0;
++    while (edge <= bits) {
++        double start = edge / from, end = start + 0.5 / at;
++        if (!simora_level(value, bits, end, from)) {
++            heard[n] = 0;
++            for (int i = 0; i < bits; i++) {
++                heard[n] |= simora_level(value, bits, start + (i + 1.5) / at, from) << i;
+             }
+-        } else {
+-            s->tx_watch_handle = qemu_chr_fe_add_watch(&s->chr, G_IO_OUT | G_IO_HUP,
+-                                                       uart_transmit, s);
+-            break;
++            end = start + (bits + 1.5) / at;
++            ok[n++] = simora_level(value, bits, end, from);
++        }
++        edge = (int) floor(end * from) + 1;
++        while (edge <= bits && !((edge == 1 ? 0 : value >> (edge - 2) & 1) && !(value >> (edge - 1) & 1))) {
++            edge++;
++        }
++    }
++    if (n != 1 || heard[0] != value || !ok[0]) {
++        fprintf(stderr, "simora: chip setup: %s lacks the rate of the other side %u not %u\n", object_get_canonical_path_component(OBJECT(s)), s->other_rate, s->baud_rate);
++    }
++    return n;
 +}
 +
 +static void simora_lacks(ESP32UARTState *s, const char *what)
@@ -215,11 +257,10 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 +        ESP32UARTState *s = simora_unit(i);
 +        if (s && s->de && (fell >> (s->de - 1) & 1) && s->tx_busy && !s->de_silent && s->de_cut < 0) {
 +            s->de_cut = (double) (qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - s->tx_begin) * s->baud_rate / NANOSECONDS_PER_SECOND;
-         }
-     }
++        }
++    }
 +}
- 
--    esp32_uart_update_irq(s);
++
 +/* The byte at its stop bit: what does the other side of the transceiver get? */
 +static bool simora_sent(ESP32UARTState *s)
 +{
@@ -233,15 +274,14 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 +        simora_lacks(s, "a transceiver that drives to the end");
 +        if (s->de_cut < 0.5) {
 +            return false;                           /* not even a start bit */
-+        }
+         }
 +        int whole = s->de_cut < 1.5 ? 0 : (int) (s->de_cut - 0.5);      /* data bits whose middle went out */
 +        s->tx_byte |= 0xff << whole;                /* the line floats high for the rest */
 +        s->tx_byte &= 0xff >> (8 - bits);
-+    }
+     }
 +    return true;
 +}
  
--    return FALSE;
 +static void simora_tx_next(ESP32UARTState *s)
 +{
 +    if (!s->tx_busy && fifo8_num_used(&s->tx_fifo) > 0) {
@@ -259,13 +299,31 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 +    ESP32UARTState *s = ESP32_UART(opaque);
 +    s->tx_busy = false;
 +    if ((!s->de || simora_sent(s)) && qemu_chr_fe_backend_open(&s->chr)) {
-+        qemu_chr_fe_write_all(&s->chr, &s->tx_byte, 1);
++        if (s->other_rate) {
++            uint8_t heard[8];
++            bool ok[8];
++            int n = simora_hear(s, s->tx_byte, s->baud_rate, s->other_rate, heard, ok);
++            for (int i = 0; i < n; i++) {
++                if (ok[i]) {
++                    qemu_chr_fe_write_all(&s->chr, &heard[i], 1);
++                }
++            }
++        } else {
++            qemu_chr_fe_write_all(&s->chr, &s->tx_byte, 1);
++        }
 +        if (s->tx_byte == '\n') {
 +            simora_line_end(s);
 +        }
 +    }
 +    simora_tx_next(s);
-+    esp32_uart_update_irq(s);
+     esp32_uart_update_irq(s);
++}
+ 
+-    return FALSE;
++static int64_t simora_coming_ns(ESP32UARTState *s)     /* a byte of the other side, at its rate */
++{
++    int64_t ns = simora_frame_ns(s);
++    return s->other_rate ? ns * s->baud_rate / s->other_rate : ns;
  }
  
  static void uart_receive(void *opaque, const uint8_t *buf, int size)
@@ -286,7 +344,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 -        s->rxfifo_tout = false;
 +    if (size > 0 && !timer_pending(&s->rx_timer)) {
 +        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
-+        timer_mod_ns(&s->rx_timer, (s->de ? MAX(now, s->answer_from) : now) + simora_frame_ns(s));
++        timer_mod_ns(&s->rx_timer, (s->de ? MAX(now, s->answer_from) : now) + simora_coming_ns(s));
      }
 +}
  
@@ -317,19 +375,27 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
      }
 -
 +    uint8_t b = fifo8_pop(&s->line);
++    uint8_t heard[8] = {b};
++    bool ok[8] = {true};
++    int n = s->other_rate ? simora_hear(s, b, s->other_rate, s->baud_rate, heard, ok) : 1;
 +    bool deaf = s->de && (simora_high >> (s->de - 1) & 1);
 +    if (deaf) {
 +        simora_lacks(s, "a transceiver that listens");
-+    } else if (fifo8_num_free(&s->rx_fifo) > 0) {
-+        fifo8_push(&s->rx_fifo, b);
-+    } else {
-+        if (!s->rxfifo_ovf) {
-+            warn_report("simora: UART overrun, the receive FIFO is full and a byte is lost");
++        n = 0;
++    }
++    for (int i = 0; i < n; i++) {
++        s->frm_err |= !ok[i];
++        if (fifo8_num_free(&s->rx_fifo) > 0) {
++            fifo8_push(&s->rx_fifo, heard[i]);
++        } else {
++            if (!s->rxfifo_ovf) {
++                warn_report("simora: UART overrun, the receive FIFO is full and a byte is lost");
++            }
++            s->rxfifo_ovf = true;
 +        }
-+        s->rxfifo_ovf = true;
 +    }
 +    if (fifo8_num_used(&s->line) > 0) {
-+        timer_mod_ns(&s->rx_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + simora_frame_ns(s));
++        timer_mod_ns(&s->rx_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + simora_coming_ns(s));
 +    }
 +    s->rxfifo_tout = false;
      esp32_uart_set_rx_timeout(s);
@@ -348,7 +414,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
  }
  
  static void uart_event(void *opaque, QEMUChrEvent event)
-@@ -311,13 +404,6 @@
+@@ -311,13 +467,6 @@
  }
  
  
@@ -362,7 +428,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
  static void uart_rx_timeout_timer_cb(void* opaque)
  {
      ESP32UARTState *s = ESP32_UART(opaque);
-@@ -337,15 +423,15 @@
+@@ -337,15 +486,15 @@
      s->reg[R_UART_AUTOBAUD] = 0;
      /* Default baud rate divider after reset */
      s->reg[R_UART_CLKDIV] = FIELD_DP32(0, UART_CLKDIV, CLKDIV, 0x2B6);
@@ -380,11 +446,11 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 +    fifo8_reset(&s->line);
 +    timer_del(&s->tx_timer);
 +    timer_del(&s->rx_timer);
-+    s->tx_busy = s->rxfifo_ovf = false;
++    s->tx_busy = s->rxfifo_ovf = s->frm_err = false;
      s->rx_tout_ena = false;
      s->tx_empty_threshold = 0;
      s->rx_full_threshold = 0;
-@@ -381,7 +467,9 @@
+@@ -381,7 +530,9 @@
      sysbus_init_irq(sbd, &s->irq);
      fifo8_create(&s->tx_fifo, UART_FIFO_LENGTH);
      fifo8_create(&s->rx_fifo, UART_FIFO_LENGTH);
@@ -433,14 +499,15 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
      for (uint64_t rose = s->out & ~old_out & s->enable; rose; rose &= rose - 1) {
          esp32_i2c_edge(ctz64(rose));                       /* the clocks that free a held SDA, made by the program */
      }
-@@ -1396,6 +1398,13 @@
+@@ -1396,6 +1398,14 @@
              qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(zok ? "A\n" : "E\n"), 2);
              continue;
          }
-+        /* "X <uart> <pin>": DE and /RE of an RS-485 transceiver between that UART and what is on its line */
++        /* "X <uart> <pin> <baud>": DE and /RE of an RS-485 transceiver between that UART and what is on its line (-1: none), and the baud rate of
++         * that (0: the UART's) */
 +        if (s->line[0] == 'X') {
-+            int unit = -1;
-+            bool xok = sscanf(s->line, "X %d %d", &unit, &pin) == 2 && simora_uart_transceiver(unit, pin);
++            int unit = -1, baud = 0;
++            bool xok = sscanf(s->line, "X %d %d %d", &unit, &pin, &baud) == 3 && simora_uart_other_side(unit, pin, baud);
 +            qemu_chr_fe_write_all(&s->chr, (const uint8_t *)(xok ? "A\n" : "E\n"), 2);
 +            continue;
 +        }
@@ -556,7 +623,7 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
                  (ESP32S3_CLK_SEL_PLL << R_SYSTEM_SYSCLK_CONF_SOC_CLK_SEL_SHIFT) |
 --- a/include/hw/char/esp32_uart.h
 +++ b/include/hw/char/esp32_uart.h
-@@ -83,15 +83,27 @@
+@@ -83,15 +83,28 @@
      MemoryRegion iomem;
      CharBackend chr;
      qemu_irq irq;
@@ -577,7 +644,8 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
 +    bool de_silent;
 +    double de_cut;
 +    int64_t tx_begin, answer_from;
-+    bool rxfifo_ovf;
++    unsigned other_rate;    /* the baud rate of what is on the line; 0: always the same as this side's */
++    bool rxfifo_ovf, frm_err;
 +    uint8_t tx_byte;
 +    bool has_clk_conf;      /* the C3 and S3: clock and divider in UART_CLK_CONF (0x78), the FSM's state in 0x6C */
  
@@ -587,13 +655,13 @@ PERIP_CLK_EN and PERIP_RST_EN of the three chips keep what is written: ESP-IDF w
  
      uint32_t reg[UART_REG_CNT];
      MemoryRegionOps uart_ops;
-@@ -120,6 +132,11 @@
+@@ -120,6 +133,11 @@
   */
  void esp32_uart_set_rx_timeout(ESP32UARTState *s);
  
 +/* The APB clock of the chip, 40 MHz until it runs from the PLL; the SoC keeps it. */
 +extern uint32_t simora_uart_apb_hz;
-+bool simora_uart_transceiver(int unit, int pin);
++bool simora_uart_other_side(int unit, int pin, int baud);
 +void simora_uart_pins(uint64_t high);                       /* the pins that the chip drives high, at every change */
 +
  

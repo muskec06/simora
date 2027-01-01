@@ -70,6 +70,8 @@ def setup_note(lacks: str) -> str:
     if lacks in SETUP_NOTES:
         return SETUP_NOTES[lacks]
     last = lacks.split()[-1]
+    if m := re.match(r"the rate of the other side (\d+) not (\d+)", lacks):
+        return f"this UART runs at {m[2]} baud and the other side at {m[1]} (`baud` of the service): bytes come broken"
     if m := re.match(r"a channel for request (\d+)", lacks):
         return f"{request_name(int(m[1]))} asks for a transfer, but no channel that is on has it as its source (PDMA_REQSELn, CHCTL)"
     for start, text in (("a place on", f"the {last} has no such unit"), ("an erased word", f"programmed over a word that was not erased ({last})"),

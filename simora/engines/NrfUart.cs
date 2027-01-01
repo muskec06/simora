@@ -78,6 +78,7 @@ namespace Antmicro.Renode.Peripherals.UART
         }
 
         public void Transceiver(string port, int pin) { rs485 = new SimoraTransceiver(machine, this, port, pin); }   // again after Load
+        public void OtherRate(double hz) { other = new SimoraOtherSide(machine, this, hz); }
 
         public void WriteDoubleWord(long offset, uint value)
         {
@@ -219,7 +220,14 @@ namespace Antmicro.Renode.Peripherals.UART
         private void Leave(byte value)
         {
             uint sent = value;
-            if(rs485 == null || rs485.End(ref sent, 8, FrameBits())) { TransmitCharacter((byte)sent); }
+            if(rs485 == null || rs485.End(ref sent, 8, FrameBits())) 
+            {
+                if(other == null) { TransmitCharacter((byte)sent); return; }
+                foreach(var heard in other.Hear(sent, 8, BaudRate, true))
+                {
+                    if(heard.Item2) { TransmitCharacter((byte)heard.Item1); }
+                }
+            }
         }
 
         private void StartRx()
@@ -271,6 +279,16 @@ namespace Antmicro.Renode.Peripherals.UART
             if(Count > 0) { Run(rx); }
             if(rs485 != null && !rs485.Hears(false)) { return; }
             if(!rxOn) { this.Log(LogLevel.Debug, "Simora: byte 0x{0:X2} lost, the receiver is off", value); return; }
+            if(other == null) { Accept(value); return; }
+            foreach(var heard in other.Hear(value, 8, BaudRate, false))
+            {
+                if(!heard.Item2) { errors |= 4; Raise(Error); }          // ERRORSRC.FRAMING
+                Accept((byte)heard.Item1);
+            }
+        }
+
+        private void Accept(byte value)
+        {
             if(fifo.Count >= 6)
             {
                 this.Log(LogLevel.Warning, "Simora: receive FIFO overrun, byte 0x{0:X2} lost", value);
@@ -338,6 +356,7 @@ namespace Antmicro.Renode.Peripherals.UART
         {
             if(baud == 0) { this.Log(LogLevel.Error, "Simora: BAUDRATE is 0"); return; }
             timer.Limit = Math.Max(1, ((ulong)FrameBits() << 32) / baud + (ulong)(pause * 16000000));
+            if(timer == rx && other != null) { timer.Limit = (ulong)((FrameBits() / other.Rate + pause) * 16000000); }
             if(timer == tx && rs485 != null) { rs485.Begin(false, BaudRate); }
             timer.ResetValue();
             timer.Enabled = true;
@@ -371,6 +390,8 @@ namespace Antmicro.Renode.Peripherals.UART
         private readonly IMachine machine;
         [Transient]
         private SimoraTransceiver rs485;
+        [Transient]
+        private SimoraOtherSide other;
         private readonly bool plain;
         private readonly LimitTimer tx, rx;
         private readonly Queue<byte> fifo = new Queue<byte>();

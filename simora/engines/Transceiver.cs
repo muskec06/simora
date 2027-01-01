@@ -2,8 +2,59 @@
 // Simora: an RS-485 transceiver between a UART of Simora and the service on the line (services.modbus.de), its DE and /RE on one pin of the chip.
 // renode.py adds this text to Stm32Uart.cs and NrfUart.cs (no `using` here). A byte that goes out while the pin is low is lost; one that the pin cuts off arrives with
 // ones from there on, as the line floats high; a byte from the line while the pin is high is lost. The other side waits 3.5 characters before it answers.
+// SimoraOtherSide: the service has a baud rate of its own (services.<name>.baud); Numicro.cs takes it too.
 namespace Antmicro.Renode.Peripherals.UART
 {
+    internal class SimoraOtherSide
+    {
+        public SimoraOtherSide(Antmicro.Renode.Core.IMachine machine, Antmicro.Renode.Peripherals.IPeripheral uart, double rate)
+        {
+            this.machine = machine;
+            this.uart = uart;
+            Rate = rate;
+        }
+
+        // One byte at the rate `from`, heard at the rate `at`: each bit is looked at in its middle, counted from the falling edge of the start bit; then the next falling edge
+        // that is left of it. (byte, stop bit found); parity is not looked at. The byte that follows does not overlap, as it would on the line.
+        public static System.Collections.Generic.List<System.Tuple<uint, bool>> Hear(uint value, int bits, double from, double at)
+        {
+            var heard = new System.Collections.Generic.List<System.Tuple<uint, bool>>();
+            System.Func<int, uint> bit = k => k == 0 ? 0u : k <= bits ? value >> (k - 1) & 1 : 1u;
+            System.Func<double, uint> level = t => bit((int)System.Math.Floor(t * from));
+            var edge = 0;
+            while(edge <= bits)
+            {
+                var start = edge / from;
+                var end = start + 0.5 / at;
+                if(level(end) == 0)
+                {
+                    var got = 0u;
+                    for(var i = 0; i < bits; i++) { got |= level(start + (i + 1.5) / at) << i; }
+                    end = start + (bits + 1.5) / at;
+                    heard.Add(System.Tuple.Create(got, level(end) == 1));
+                }
+                edge = (int)System.Math.Floor(end * from) + 1;
+                while(edge <= bits && !(bit(edge - 1) == 1 && bit(edge) == 0)) { edge++; }
+            }
+            return heard;
+        }
+
+        public System.Collections.Generic.List<System.Tuple<uint, bool>> Hear(uint value, int bits, double mine, bool sends)
+        {
+            var heard = Hear(value, bits, sends ? mine : Rate, sends ? Rate : mine);
+            if(heard.Count != 1 || heard[0].Item1 != value || !heard[0].Item2)
+            {
+                Antmicro.Renode.Logging.Logger.LogAs(uart, Antmicro.Renode.Logging.LogLevel.Warning, "chip setup: {0} lacks the rate of the other side {1:F0} not {2:F0}", machine.GetLocalName(uart), Rate, mine);
+            }
+            return heard;
+        }
+
+        public double Rate { get; private set; }
+
+        private readonly Antmicro.Renode.Core.IMachine machine;
+        private readonly Antmicro.Renode.Peripherals.IPeripheral uart;
+    }
+
     internal class SimoraTransceiver
     {
         public SimoraTransceiver(Antmicro.Renode.Core.IMachine machine, Antmicro.Renode.Peripherals.IPeripheral uart, string port, int pin)

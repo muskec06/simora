@@ -3,7 +3,7 @@
 
 QEMU connects an ESP32 UART (a `-serial chardev:socket`) to the link's listening port; Renode offers a server
 socket terminal on a USART and the link connects to it. Either way the model sees the bytes the firmware sends
-(`on_bytes`, under `lock`) and answers with `send`. Bytes move at once: no baud-rate timing.
+(`on_bytes`, under `lock`) and answers with `send`. The engine's UART gives each byte its time; `de` and `baud` of a service are for the engine, too.
 """
 import socket
 import threading

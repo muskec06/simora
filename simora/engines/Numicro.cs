@@ -759,6 +759,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void Join(ISimoraNumicroLine other) { peer = other; other.Peer = this; }     // TXD to RXD and nRTS to nCTS, both ways; one wire when both are in that mode
         public string CtsSignal { get { return Name + "_nCTS"; } }
 
+        public void OtherRate(double hz) { far = new SimoraOtherSide(machine, this, hz); }       // the baud rate of the service on the line
+
         public void Transceiver(int port, int pin)       // an RS-485 transceiver: its DE and /RE are on this pin
         {
             de = Tuple.Create(port, pin);
@@ -853,7 +855,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected override void CharWritten()      // a byte of the console or a service: at the receiver's own rate
         {
             byte value;
-            while(TryGetCharacter(out value)) { wire.Enqueue(new SimoraNumicroFrame { Value = value, Ninth = -1, Answer = de != null }); }
+            while(TryGetCharacter(out value)) { wire.Enqueue(new SimoraNumicroFrame { Value = value, Ninth = far != null && (line & 8) != 0 ? (int)ParityOf(value) : -1, Rate = far == null ? 0 : far.Rate, Answer = de != null }); }
             if(!rx.Enabled) { Hear(); }
         }
 
@@ -917,6 +919,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if((altctl & 1u << 18) != 0) { Measure(frame); return; }
 
             uint value = frame.Value, ninth = (uint)Math.Max(0, frame.Ninth);
+            if(frame.Rate > 0 && far != null) { far.Hear(value, 5 + (int)(line & 3), Rate(), false); }                         // says so when they differ
             if(frame.Rate > 0)                     // each bit is looked at in its middle, by this side's rate
             {
                 var data = 5 + (line & 3);
@@ -1027,7 +1030,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     value |= 0xFFu << (int)Math.Max(0, Math.Ceiling(cut - 1.5)) & 0xFF;        // the line floats high for the rest
                 }
             }
-            TransmitCharacter((byte)value);
+            if(far == null) { TransmitCharacter((byte)value); return; }
+            foreach(var heard in far.Hear(value & (32u << (int)(line & 3)) - 1, 5 + (int)(line & 3), Rate(), true))
+            {
+                if(heard.Item2) { TransmitCharacter((byte)heard.Item1); }
+            }
         }
 
         // --- nRTS, nCTS ---
@@ -1160,6 +1167,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] other = new uint[32];
         private ISimoraNumicroLine peer;
         private Tuple<int, int> de;
+        private SimoraOtherSide far;
         private TimeInterval answerFrom;
         private double cut;                        // bit times of the byte until DE went low, -1: it did not
         private uint inten, control, line, errors, toic, baud, select, woke, modem, ctsActive, altctl, shift, bits;

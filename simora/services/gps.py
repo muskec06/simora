@@ -41,6 +41,7 @@ class GpsReceiver(SerialLink):
         super().__init__()
         self.clock = clock
         self.uart = spec["uart"]
+        self.baud = spec.get("baud")   # its own rate, for the engine; none: it takes the firmware's
         self.every = float(spec.get("every", 1))
         self.fix = {"lat": 41.0082, "lon": 28.9784, "alt": 40.0, "sats": 8, **spec.get("fix", {})}
         self.events = []            # at_s, kind ("rx" a line from the firmware / "tx" a fix sent), text
