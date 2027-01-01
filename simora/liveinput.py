@@ -4,6 +4,7 @@ import queue
 import socket
 import threading
 import time
+from .check import USB
 from .faults import can_fail, fail
 from .signals import Signal
 from .livesignal import MAX_PROBES, bounce_steps
@@ -88,6 +89,14 @@ class LiveInputs:
 
     def analog(self, pin: str, volts: float):
         self.inputs.put(("analog", pin, float(volts)))
+
+    def usb(self, state: str):
+        """The cable of the chip's USB serial unit, when the console is there: plugged, closed or unplugged (docs/limits.md)."""
+        if self.run.board.get("uart") != "usb":
+            raise ValueError("this board's console is not on USB")
+        if state not in USB:
+            raise ValueError(f"usb: {state!r} (known: {', '.join(USB)})")
+        self.inputs.put(("usb", state))
 
     def supply(self, volts: float):
         """The chip's VDD, on a board that models it."""
@@ -288,6 +297,9 @@ class LiveInputs:
                     self.emit({"t": "analog", "vt": round(r.vt, 3), "pin": a[0], "volts": a[1]})
                 elif kind == "supply":
                     self.set_supply(a[0])
+                elif kind == "usb":
+                    self.world("USB", "usb", "USB", a[0])
+                    self.emit({"t": "usb", "vt": round(r.vt, 3), "state": a[0]})
                 elif kind == "mqtt":
                     if "mqtt" not in r.services:
                         raise KeyError("no MQTT broker in this session (add an Ethernet part or network)")

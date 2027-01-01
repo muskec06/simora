@@ -29,6 +29,7 @@ import threading
 from pathlib import Path
 
 from ..bridge import wire_edges
+from ..check import USB
 from ..services import GUEST_IP
 from .lines import LineTimes
 from .renode import EngineError, by_bus, find, hand_wired, spi_lines
@@ -413,7 +414,7 @@ class Qemu:
 
     def usb(self, name: str, state: str):
         """The cable of the USB serial unit (patch 0044); `name` as of a pin, for what is put back after a power cut."""
-        self.f.write(f"USB {('unplugged', 'closed', 'plugged').index(state)}\n")
+        self.f.write(f"USB {USB[::-1].index(state)}\n")
         self.f.flush()
         answer = self.f.readline().strip()
         if not answer.startswith("USB "):

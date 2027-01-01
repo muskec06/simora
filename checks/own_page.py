@@ -5,6 +5,7 @@ A person adds a button and an LED on the page, runs, presses: the firmware print
 A sensor project (SENSORS: spikes/own-arduino, whose I2C pins or unit are not the workbench's): the person adds a BME280 and types no pin; Adafruit's library reads what the card says.
 Twin: the module has the other address, so the library does not find it.
 Parts with more than one connection: the W25Q32 of the sensor projects by its chip select, an HC-SR04 at the Blue Pill by trigger and echo; twins: one of the pins is another.
+A project whose console is the chip's USB serial unit (USB_SKETCH): the page finds it there, and the lines stop and go on with the cable. Twin: the cable is not pulled.
 A project with a radio (WIFI): the person types the network that the firmware looks for and the port that its server uses, and opens the device's page. Twin: nothing typed, so it finds no such network.
 The Battery tab: the average of a sketch that waits lies between the data sheet's idle and run current, or the page says why there is none.
 Then "Try failures" ends with a result, the memory line and, where the engine tells it, the coverage line show; a reload keeps the parts; no source file has changed."""
@@ -30,7 +31,7 @@ PINS = {"bluepill": ("PB12", "PB13", "PA1"), "numaker_m032se": ("PC4", "PC5", "P
 SONAR = {"bluepill": ("PA4", "PA5", "PA6")}   # HC-SR04: trigger, echo, the twin's echo; STM32duino's pulseIn() cannot do pins 8 to 15 (docs/lessons.md)
 FLASH = {"esp32c6": ("GPIO10", "GPIO3"), "esp32s3": ("GPIO10", "GPIO14"), "nucleo_l476rg": ("PA4", "PB0"), "nrf52840_dk": ("P0.22", "P0.28")}   # its chip select, the twin's
 SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "esp32s3": "GPIO8"}   # its SDA
-ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se", "blackpill_f411ce")
+ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se", "blackpill_f411ce", "usb_esp32c3")
 HAND = {"blackpill_f411ce": ("PB4", "PB5"), "esp32c3": ("GPIO6", "GPIO7")}   # spikes/i2c-hand: SDA and SCL, which the firmware drives by hand
 POT = {"numaker_m032se": ("PB7", "PB6")}   # A0; the twin's A1: another ADC channel
 CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103", "numaker_m032se": "m032"}   # of simora/battery.py
@@ -97,7 +98,10 @@ void loop() {
 }
 """
 
-WRITTEN = {"bluepill": (INI, "main.cpp", SKETCH), "wifi_esp32c6": (WIFI_INI, "main.cpp", WIFI), "numaker_m032se": (NUMAKER_INI, "main.c", NUMAKER)}
+USB_INI = "[env:usb_esp32c3]\nplatform = espressif32@9.0.0\nboard = esp32-c3-devkitm-1\nframework = arduino\nbuild_flags = -DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1\n"
+USB_SKETCH = "#include <Arduino.h>\nint n;\nvoid setup() { Serial.begin(115200); while (!Serial) delay(10); Serial.println(\"START 1\"); }\n" \
+             "void loop() { Serial.print(\"TICK \"); Serial.println(++n); delay(200); }\n"
+WRITTEN = {"usb_esp32c3": (USB_INI, "main.cpp", USB_SKETCH), "bluepill": (INI, "main.cpp", SKETCH), "wifi_esp32c6": (WIFI_INI, "main.cpp", WIFI), "numaker_m032se": (NUMAKER_INI, "main.c", NUMAKER)}
 
 
 def sources(project: Path) -> dict:
@@ -317,6 +321,43 @@ async def wifi(pw, chrome: str, port: int, env: str, twin: bool) -> list:
     return problems
 
 
+async def usb(pw, chrome: str, port: int, env: str, twin: bool) -> list:
+    problems, what = [], "twin" if twin else "app"
+    b = await pw.chromium.launch(executable_path=chrome or None, args=ALONE)
+    try:
+        pg = await b.new_page(viewport={"width": 1280, "height": 900})
+        pg.on("pageerror", lambda e: problems.append(f"{what}: page error: {e}"))
+        await pg.goto(f"http://127.0.0.1:{port}/")
+        await pg.wait_for_function("bench.catalog !== null && bench.board", timeout=30000)
+        if await pg.is_visible("#usbBox"):
+            problems.append(f"{what}: the control shows before a board runs")
+        await pg.click("#buildRun")
+        await pg.wait_for_function("(S.hello && /TICK 3/.test(document.querySelector('#console').innerText)) || document.querySelector('#buildlog .bad')", timeout=240000)
+        if bad := await pg.evaluate("document.querySelector('#buildlog .bad') ? document.querySelector('#buildlog').innerText.slice(0, 600) : ''"):
+            return [*problems, f"{what}: no run: {bad}"]
+        ticks = []
+        for state in ("plugged" if twin else "unplugged", "plugged"):
+            if await pg.input_value("#usb") != state:
+                await pg.select_option("#usb", state)
+                await pg.wait_for_function(f"S.usb === {state!r}", timeout=20000)
+            n, at = await pg.evaluate("[S.uart.length, S.vt]")
+            await pg.wait_for_function(f"S.vt > {at + 2}", timeout=60000)
+            ticks.append(await pg.evaluate("S.uart.length") - n)
+        if os.environ.get("SHOTS"):
+            await pg.screenshot(path=f"{os.environ['SHOTS']}/own-{env}-{what}.png")
+        print(f"     {env} {what}: lines in 2 s without the cable, then with it: {ticks}", flush=True)
+        if (ticks[0] <= 1) == twin or ticks[1] < 8:
+            problems.append(f"{what}: lines {ticks}")
+        if not twin and "USB: a charger" not in await pg.text_content("#events"):
+            problems.append("the event log does not name the charger")
+        wide = await pg.evaluate("() => { const h = $('usbBox').parentElement; return [h.scrollWidth, h.clientWidth]; }")
+        if wide[0] > wide[1]:
+            problems.append(f"the line over the board is {wide[0]} px in {wide[1]}")
+    finally:
+        await b.close()
+    return problems
+
+
 async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
     with tempfile.TemporaryDirectory(prefix="simora-own-") as t:
         project = Path(t) / "customer"
@@ -345,7 +386,7 @@ async def one(pw, chrome: str, env: str, first: asyncio.Lock) -> list:
                 first.release()
             if not line:
                 return [f"no server: {(await app.stderr.read()).decode()[-600:]}"]
-            problems = [p for r in [await (sensor if env in SENSORS else by_hand if env in HAND else wifi if env.startswith("wifi") else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
+            problems = [p for r in [await (sensor if env in SENSORS else by_hand if env in HAND else wifi if env.startswith("wifi") else usb if env.startswith("usb") else visit)(pw, chrome, port, env, twin) for twin in (False, True)] for p in r]
         finally:
             if app.returncode is None:
                 app.terminate()

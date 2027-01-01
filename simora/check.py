@@ -25,6 +25,7 @@ FORMAT = 1
 
 
 SUPPLY = (1.5, 3.6)   # volts that the step `supply` takes
+USB = ("plugged", "closed", "unplugged")   # states of the step `usb`
 ETHERNET_MODELS = ("w5500",)   # parts that carry the scenario's services (S2-08)
 
 

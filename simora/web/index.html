@@ -161,7 +161,7 @@
     </section>
 
     <section class="panel p-serial">
-      <h2>Serial <span class="count" id="uartCount">0 lines</span></h2>
+      <h2>Serial <span class="supply hidden" id="usbBox" title="What is on the cable of the chip's USB serial unit, where this firmware has its console"><label for="usb">USB</label><select id="usb"><option value="plugged">terminal</option><option value="closed">no terminal</option><option value="unplugged">charger</option></select></span><span class="count" id="uartCount">0 lines</span></h2>
       <div class="tools"><input type="search" id="filter" placeholder="Filter lines"><label><input type="checkbox" id="follow" checked> Follow</label><label><input type="checkbox" id="showBoot"> Boot log</label></div>
       <div class="console" id="console"></div>
       <div class="evhead">Events <span class="count" id="evCount"></span></div>

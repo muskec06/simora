@@ -46,7 +46,7 @@ function connectLive(url) {
   ws.onclose = () => { if (mode === "live") { setMode("live", S.end ? "Ended" : "Disconnected"); status("Connection closed"); S.end ||= { t: "end" }; runButtons(); } };
   ws.onerror = () => status(`No Simora server at ${url}`);
 }
-function runButtons() { $("play").disabled = $("stop").disabled = $("power").disabled = !S.hello || !!S.end; $("stressGo").classList.toggle("hidden", mode !== "live" || !S.hello || !!S.end); if (S.end) $("stressGo").disabled = false; syncSupply(); }   // live: only while a device runs
+function runButtons() { $("play").disabled = $("stop").disabled = $("power").disabled = !S.hello || !!S.end; $("stressGo").classList.toggle("hidden", mode !== "live" || !S.hello || !!S.end); if (S.end) $("stressGo").disabled = false; syncSupply(); syncUsb(); }   // live: only while a device runs
 function closeLive() { if (ws) { try { ws.close(); } catch {} ws = null; } }
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 
@@ -68,6 +68,9 @@ function syncSupply() {
 $("supply").oninput = e => { e.target.dataset.drag = "1"; $("supplyBack").textContent = (+e.target.value).toFixed(2) + " V"; };
 $("supply").onchange = e => { delete e.target.dataset.drag; send({ t: "supply", volts: +e.target.value }); };
 $("supplyBack").onclick = () => send({ t: "supply", volts: S.hello.vdd });
+// The cable of a USB console: on a board whose console is there.
+function syncUsb() { $("usbBox").classList.toggle("hidden", mode !== "live" || !S.hello?.usb || !!S.end); $("usb").value = S.usb ?? S.hello?.usb ?? "plugged"; }
+$("usb").onchange = e => send({ t: "usb", state: e.target.value });
 $("stressGo").onclick = () => { $("stressGo").disabled = true; send({ t: "stress" }); };
 const STRESS_WORD = { ok: "Fine", silent: "Says nothing", lost: "Does not recover", hang: "Hangs", crash: "Crashes" };
 const STRESS_END = { pass: "Your app takes all of it.", warning: "Your app goes on, but nothing tells the user that a part is gone.", fail: "Your app does not take all of it.", error: "The check did not finish." };
