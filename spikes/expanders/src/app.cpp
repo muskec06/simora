@@ -6,7 +6,7 @@
 #include <pca9555.h>
 
 namespace {
-#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32S3)
 constexpr vr::I2cBus kI2c{0, 4, 5};
 constexpr vr::SpiBus kSpi{2, 6, 7, 2};
 constexpr vr::PinId kCs = 10;

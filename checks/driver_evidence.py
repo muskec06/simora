@@ -12,8 +12,8 @@ models/, and the entry is one of
     python3 checks/driver_evidence.py record-all [--board nrf52840] [SPIKE ...]   # every pair of the spikes that already
                                      # are evidence; with --board only the scenarios named scenario-<board>.yaml
     python3 checks/driver_evidence.py matrix                   # which chip families each driver has run on
-record-all needs the firmware built (scripts/scenarios.sh <spike>). The matrix asks for an Xtensa ESP32, a RISC-V
-ESP32, the C6, the STM32F4, L4, F7 and H7, two more STM32 families, the nRF52840, the i.MX RT1064 (rt), the Nuvoton M032 (m0) and the SAM D21 (sam) per driver; checks/driver_gaps.yaml holds the reason for each gap.
+record-all needs the firmware built (scripts/scenarios.sh <spike>). The matrix asks for the ESP32, the S3, the C3 (riscv),
+the C5, the C6, the STM32F4, L4, F7 and H7, two more STM32 families, the nRF52840, the i.MX RT1064 (rt), the Nuvoton M032 (m0) and the SAM D21 (sam) per driver; checks/driver_gaps.yaml holds the reason for each gap.
 VERINO_DIR and VERINO_DRIVERS_DIR default to the checkouts next to this one. A record is written only when the
 scenario passes and its twin fails; `hwcheck_sim.py --record` does the same for checklists.
 """
@@ -87,7 +87,7 @@ def run(scenario: Path) -> dict:
     return json.loads((out / "report.json").read_text())
 
 
-FAMILIES = {"xtensa": r"esp32(dev|s3)?", "riscv": r"esp32c3", "c5": r"esp32c5", "c6": r"esp32c6", "f4": r"blackpill|nucleo-f4\d\d\w*", "f1": r"bluepill-f103c8|f103",
+FAMILIES = {"xtensa": r"esp32(dev)?", "s3": r"esp32s3", "riscv": r"esp32c3", "c5": r"esp32c5", "c6": r"esp32c6", "f4": r"blackpill|nucleo-f4\d\d\w*", "f1": r"bluepill-f103c8|f103",
             "g0": r"nucleo-g071rb|g071", "g4": r"nucleo-g474re|g474", "c0": r"nucleo-c071rb|c071", "l4": r"nucleo-l4\w+|l476", "f7": r"nucleo-f767zi|f767",
             "h7": r"nucleo-h743zi|h743", "nrf": r"nrf52840", "rt": r"mimxrt1064", "m0": r"numaker-m032se", "sam": r"zero"}
 MORE_STM32 = ("c0", "f1", "g0", "g4", "l4", "f7", "h7")
@@ -113,7 +113,7 @@ def gaps(cover: dict, reasons: dict) -> list:
     """What the matrix lacks without a written reason, and reasons that are no longer needed."""
     out = []
     for name, have in cover.items():
-        lack = {f for f in ("xtensa", "riscv", "c6", "f4", "l4", "f7", "h7", "nrf", "rt", "m0", "sam") if f not in have}
+        lack = {f for f in ("xtensa", "s3", "riscv", "c5", "c6", "f4", "l4", "f7", "h7", "nrf", "rt", "m0", "sam") if f not in have}
         if len(have & set(MORE_STM32)) < 2:
             lack.add("more-stm32")
         given = set(reasons.get(name) or {})

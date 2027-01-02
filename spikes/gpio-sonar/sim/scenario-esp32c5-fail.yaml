@@ -1,0 +1,14 @@
+# Twin that must FAIL at step 3 (12.5 cm never reads 13.5).
+# HC-SR04: trigger GPIO4, echo GPIO5. Build first: python -m simora build spikes/gpio-sonar -e esp32c5 --base --out spikes/gpio-sonar/.pio/build/esp32c5
+board:
+  name: esp32c5-gpio-sonar
+  engine: esp-emu
+  machine: esp32c5
+  parts:
+    - {name: sonar, model: hcsr04, bus: pin, pins: {trig: GPIO4, echo: GPIO5}, set: {distance_cm: 155}}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 4s
+steps:   # within 0.3 cm: the accuracy that the HC-SR04's data sheet gives
+  - expect: {uart: 'SONAR (154\.[7-9]|155\.[0-3])', within: 2s}
+  - set: {sonar: {distance_cm: 20}}   # its echo ends between two ticks (docs/lessons.md, 'A polled pulse')
+  - expect: {uart: 'SONAR (20\.[7-9]|21\.[0-3])', within: 1s}

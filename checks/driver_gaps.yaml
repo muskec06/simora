@@ -1,8 +1,10 @@
 # Chip families a driver has no evidence on, and why (python3 checks/driver_evidence.py matrix checks this file).
-# Keys: xtensa, riscv, c6, f4, l4, f7, h7, nrf, rt, m0, sam, more-stm32 (fewer than two STM32 families besides the F4).
+# Keys: xtensa (ESP32), s3, riscv (C3), c5, c6, f4, l4, f7, h7, nrf, rt, m0, sam, more-stm32 (fewer than two STM32 families besides the F4).
 hc165:
-  c6: &slow_answer the part must answer a clock of about 1 us, esp-emulator hands an answer over in 2 to 7 us; Simora refuses it (docs/limits.md)
+  c5: &slow_answer the part must answer a clock of about 1 us, esp-emulator hands an answer over in 2 to 7 us; Simora refuses it (docs/limits.md)
+  c6: *slow_answer
 hx711:
+  c5: *slow_answer
   c6: *slow_answer
 ws2812:
   f4: &no_stm32 the driver sends its frames with the ESP32's RMT; it has no other backend yet (its library.json lists espressif32 and native only)
