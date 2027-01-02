@@ -1,5 +1,12 @@
 # Phase 46 — older handoff notes
 
+### phase-46/03c — done (e9fe469)
+- What exists: 19 more libraries in spikes/libraries (`Lib` takes wires as well as an address; `PINS`, `SERVICES`, `FLAGS`, `known()`, `other_steps`), docs/libraries.md: 99 of 104 rows, 5 are the libraries' own limits (`GAPS`).
+- Mended: the clock of the ESP32-C3 (QEMU patch 0046), Search ROM of the DS18B20 (0047, PinParts.cs), edges of pin parts on Renode timed to the instruction, the ILI9341's mirrored glass, the SX1262's name, MAX17048.
+- Verino: `tft` showed an ILI9341 mirrored; mended in verino-drivers 8ebc9ec.
+- Next step will use: `SERVICES` for services of a scenario; a library without a part has an empty model.
+- Run: `python3 checks/libraries.py --check` (4 minutes, after `pio run` in the spike)
+
 ### phase-46/03b — done (8736b79)
 - What exists: I2C time and refused bytes in Stm32I2c.cs, Stm32I2cV2.cs, SocketI2C.cs; QEMU patch 0045; `i2c_refused` of a model (bytes whose last one the part refuses); spikes/i2c-time.
 - docs/libraries.md: 60 of 60; `GAPS` in gen.py is empty.

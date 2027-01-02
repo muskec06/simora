@@ -77,3 +77,49 @@ part, it reports something else. Nothing here was compared with real hardware. T
 - 256dpi/MQTT, STM32F411: needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500.
 - arduino-libraries/ArduinoHttpClient, STM32F411: needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500.
 - bblanchon/ArduinoJson, STM32F411: needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500.
+
+## ESP-IDF components
+
+The same for components of Espressif's registry, in ESP-IDF 6.1 programs on an ESP32-C3 (spikes/idf-*). Not taken: espressif/esp-modbus (an LGPL file in it).
+
+| Component | Version | Part | What it does | ESP32-C3 |
+| --- | --- | --- | --- | --- |
+| esp-idf-lib/bmp280 | 1.0.9 | bmp280 | temperature and pressure | yes |
+| esp-idf-lib/sht3x | 1.0.9 | sht3x | temperature and humidity | yes |
+| esp-idf-lib/sht4x | 1.0.8 | sht4x | temperature and humidity | yes |
+| esp-idf-lib/aht | 1.1.1 | aht20 | temperature and humidity | yes |
+| esp-idf-lib/bh1750 | 1.1.9 | bh1750 | one measurement | yes |
+| esp-idf-lib/ina219 | 1.0.8 | ina219 | voltage, shunt, current for its 0.1 ohm | yes |
+| esp-idf-lib/ads111x | 1.2.2 | ads1115 | two single-ended, one differential | yes |
+| esp-idf-lib/scd4x | 1.0.9 | scd4x | CO2, temperature, humidity; periodic mode | yes |
+| esp-idf-lib/ds3231 | 1.1.9 | ds3231 | lost power, set, three seconds over the end of a 28 February, temperature | yes |
+| esp-idf-lib/mcp23x17 | 1.2.1 | mcp23017 | a pin set, two read | yes |
+| esp-idf-lib/pcf8574 | 1.0.11 | pcf8574 | the port written, two pins read | yes |
+| esp-idf-lib/tca9548 | 1.0.8 | tca9548a | a part behind one of its channels | yes |
+| esp-idf-lib/mcp4725 | 1.0.9 | mcp4725 | half of the scale | yes |
+| esp-idf-lib/pca9685 | 1.0.9 | pca9685 | 50 Hz, a servo in the middle | yes |
+| esp-idf-lib/hd44780 | 1.3.4 | lcd1602 | two lines of text | yes |
+| espressif/mpu6050 | 1.2.1 | mpu6050 | acceleration, rotation, temperature | no |
+| espressif/bh1750 | 2.0.0 | bh1750 | one measurement | yes |
+| espressif/sht3x | 0.3.0 | sht3x | temperature and humidity | yes |
+| espressif/max17048 | 0.2.0 | max17048 | cell voltage and charge | yes |
+| espressif/mcp23017 | 0.2.0 | mcp23017 | a pin set, two read | yes |
+| espressif/esp_io_expander_tca95xx_16bit | 2.0.2 | tca9555 | a pin set, two read | yes |
+| espressif/lis2dh12 | 0.3.0 | lis3dh | acceleration; a LIS3DH answers, whose registers are those of the LIS2DH12 | yes |
+| esp-idf-lib/dht | 1.3.0 | dht22 | temperature and humidity | yes |
+| esp-idf-lib/dht | 1.3.0 | dht11 | temperature and humidity | yes |
+| esp-idf-lib/hx711 | 1.1.2 | hx711 | the code of a 5 kg cell | yes |
+| esp-idf-lib/ultrasonic | 2.0.0 | hcsr04 | distance; its speed of sound is not the data sheet's 340 m/s | yes |
+| espressif/ds18b20 | 0.4.0 | ds18b20 | found on the wire, temperature (with onewire_bus 1.1.2) | yes |
+| espressif/led_strip | 3.1.1 | - | three LEDs of a WS2812 strip | yes |
+| espressif/button | 4.2.3 | - | a button pressed and released | yes |
+| espressif/knob | 1.1.0 | - | one notch of four edges: two counts | yes |
+| espressif/esp_lcd_ili9341 | 2.1.0 | ili9341 | a box on black | yes |
+| atanisoft/esp_lcd_touch_xpt2046 | 1.0.6 | xpt2046 | where the pen is, in pixels of a 240 x 320 picture | yes |
+| abobija/rc522 | 4.0.1 | mfrc522 | the number of a card | yes |
+| esp-idf-lib/max31855 | 1.1.1 | max31855 | thermocouple and cold junction | yes |
+| joltwallet/littlefs | 1.23.4 | - | a file in the chip's own flash: written, unmounted, mounted, read back | yes |
+| lvgl/lvgl | 9.6.1 | ili9341 | a box on black through esp_lvgl_port 2.9.3 and esp_lcd_ili9341 | yes |
+| espressif/mqtt | 1.2.0 | w5500 | MQTT over a W5500 (espressif/w5500 2.0.1): one message each way | yes |
+
+- espressif/mpu6050: does not build with ESP-IDF 6.1: it includes driver/i2c.h without requiring the component that holds it.

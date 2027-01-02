@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-46/03f](steps/phase-46/03-known-libraries.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-01-phase-46-interim.md
+**Next step:** [phase-46/04](steps/phase-46/04-a-cubemx-project.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-02-phase-46-interim.md
 
 ## Phases
 
@@ -57,7 +57,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [46/03c-known-libraries, SPI and pins](steps/phase-46/03-known-libraries.md) | done | e9fe469 |
 | [46/03d-known-libraries, serial and network](steps/phase-46/03-known-libraries.md) | done | d03cc72 |
 | [46/03e-known-libraries, pulls of undriven inputs](steps/phase-46/03-known-libraries.md) | done | b68d8e7 |
-| 46: [03f ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
+| [46/03f-known-libraries, ESP-IDF](steps/phase-46/03-known-libraries.md) | done | ed0470f |
+| 46: [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -96,6 +97,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-46/03f — done (ed0470f)
+- What exists: spikes/idf-{lib,sensors,pins,spi,lvgl,net} (36 components of Espressif's registry; spikes/libraries/components.py writes all but main.c), spikes/idf-wires (ESP32, S3, C3), a second table in docs/libraries.md.
+- Mended: RMT receive and levels at their true times, SPI phases of odd bits and dummy clocks, CS_KEEP_ACTIVE (patch 0049: simora_rmt_rx.h, `esp32_spi_header`, `esp32_gpio_cs`, `tz_warp_hold`); SHT3x periodic mode; ILI9341 reset.
+- Not in it: espressif/mpu6050 does not build with ESP-IDF 6.1; esp-modbus has an LGPL file.
+- Next step will use: nothing of this; 04 takes a CubeMX project, best one of the user's own.
+- Run: `bash scripts/scenarios.sh idf-wires idf-pins`
+- Open: RMT carrier, glitch filter and DMA.
+
 ### phase-46/03e — done (b68d8e7)
 - What exists: `pulled_up()` in hw/gpio/esp32_gpio.c (patch 0048), simora/engines/Pulls.cs (`Watch`, `Drive`, `Told`), spikes/pulls (nine boards), Bounce2 and Encoder in spikes/libraries.
 - Mended beside it: an nRF52840 session written to disk loads again (NrfPower.cs); `_watching` in simora/engines/renode.py sets a model's hooks again after it.
@@ -109,9 +118,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `level_of()` in hw/gpio/esp32_gpio.c (`ext` is 0 until a test drives it), `iomux_of()`; `drive()` in simora/engines/renode.py (`OnGPIO`).
 - Run: `python3 checks/libraries.py --check`
 
-### phase-46/03c — done (e9fe469)
-- What exists: 19 more libraries in spikes/libraries (`Lib` takes wires as well as an address; `PINS`, `SERVICES`, `FLAGS`, `known()`, `other_steps`), docs/libraries.md: 99 of 104 rows, 5 are the libraries' own limits (`GAPS`).
-- Mended: the clock of the ESP32-C3 (QEMU patch 0046), Search ROM of the DS18B20 (0047, PinParts.cs), edges of pin parts on Renode timed to the instruction, the ILI9341's mirrored glass, the SX1262's name, MAX17048.
-- Verino: `tft` showed an ILI9341 mirrored; mended in verino-drivers 8ebc9ec.
-- Next step will use: `SERVICES` for services of a scenario; a library without a part has an empty model.
-- Run: `python3 checks/libraries.py --check` (4 minutes, after `pio run` in the spike)

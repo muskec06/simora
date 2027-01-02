@@ -59,16 +59,16 @@ static void hands(void) {
                            iot_button_register_cb(button, BUTTON_PRESS_UP, NULL, released, NULL)))) {
     wait_ms(100);
     printf(down ? "pressed by nobody\n" : "ready\n");
-    while (!down) wait_ms(5);
+    for (int i = 0; !down && i < 250; i++) wait_ms(10);   // nobody at all: go on after 5 s
     printf("down\n");
-    while (!up) wait_ms(5);
+    for (int i = 0; !up && i < 250; i++) wait_ms(10);
     printf("LIB button %d %d\n", down, up);
   }
   const knob_config_t sides = {.default_direction = 0, .gpio_encoder_a = P1, .gpio_encoder_b = P2};
   knob_handle_t knob = iot_knob_create(&sides);
   if (went("knob", knob ? ESP_OK : ESP_FAIL)) {
     printf("turn\n");
-    while (iot_knob_get_count_value(knob) < 2) wait_ms(5);
+    for (int i = 0; iot_knob_get_count_value(knob) < 2 && i < 250; i++) wait_ms(10);
     wait_ms(100);
     printf("LIB knob %d\n", iot_knob_get_count_value(knob));
   }
