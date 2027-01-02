@@ -39,10 +39,9 @@ OF_THE_WORKBENCH = ("offer_update", "chat", "project_pack", "project_open", "eva
 async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: list, model_factory=None, warmer=None, own=None):
     import websockets
     from .agent import Agent, default_model
-    if limits.active >= limits.max_sessions:
+    if not await limits.place():
         await ws.send(json.dumps({"t": "end", "reason": "busy", "error": "all sessions are in use; try again later"}))
         return
-    limits.active += 1
     counter[0] += 1
     loop = asyncio.get_running_loop()
     outbox: asyncio.Queue = asyncio.Queue()
@@ -153,13 +152,16 @@ async def _workbench(ws, root: Path, pool: BuildPool, limits: Limits, counter: l
         except Exception:
             pass
     finally:
-        for t in list(tasks):
-            t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        await bench.stop_session()
-        await asyncio.sleep(0.2)
-        sender.cancel()
-        limits.active -= 1
+        limits.closing += 1
+        try:
+            for t in list(tasks):
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await bench.stop_session()
+            await asyncio.sleep(0.2)
+            sender.cancel()
+        finally:
+            limits.active, limits.closing = limits.active - 1, limits.closing - 1
 
 
 def _eval_root(root: Path) -> Path:

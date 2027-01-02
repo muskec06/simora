@@ -10,6 +10,7 @@ What a firmware sees when a pin is open, a part refuses a byte or is read too ea
 - i.MX RT1064: a pin that nothing drives follows the pull of its pad.
 - i.MX RT1064, nRF52840 and Nuvoton: a part that refuses a byte in the middle of an I2C write is seen by the firmware as on the chip.
 - A DS18B20 that is read before its conversion is over is told with both times, on every engine and in both timing settings. On Renode its reset in the middle of a conversion works: the early read gives 85 C, no longer -0.06.
+- Workbench: a page opened while closed ones are still stopping their engines waits for its place; it was refused as "all sessions are in use" and stayed empty.
 - QEMU has a new archive (`simora setup`).
 - Not compared with real hardware.
 

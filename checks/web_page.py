@@ -432,7 +432,7 @@ async def hints(pw, chrome, port, name, case) -> list:
                         await pg.screenshot(path=f"{os.environ['SHOTS']}/hint-{board}-{ex}-{k}.png")
                 print(f"     {what}: {n} hint{'s' if n != 1 else ''}", flush=True)
             except Exception as e:   # noqa: BLE001 - the other projects still count
-                problems.append(f"{what}: {str(e)[:200]}; {await build_log(pg)}")
+                problems.append(f"{what}: {str(e)[:200]}; the server said {await pg.evaluate('S.end?.error')!r}; {await build_log(pg)}")
             finally:
                 await pg.context.close()
     try:

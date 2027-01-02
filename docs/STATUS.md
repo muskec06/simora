@@ -111,6 +111,7 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 49). States: pending · partial 
 
 ### phase-49/04 — partial (the commit of this line)
 - What exists: version 0.16.0, report docs/reports/2027-01-02-phase-49-phase-end.md; parts.md, features.md and pins.md came out as they were.
-- Full run 53291312159 (5cda4e5): 1457 scenario pairs, 33 of 34 jobs green; the page job's hints for `blink_knob` waited 30 s for the page once.
-- Left: that job runs again (53304557081, 7f6d2ef); then main.
+- Full run 53291312159 (5cda4e5): 1457 scenario pairs, 33 of 34 jobs green; the page job's hints failed there and again in 53304557081 (`blink_knob`, `servo_knob`): a real fault.
+- Found: a closed page holds its place (4 on the server) until its engine has stopped; a page opened meanwhile was refused and stayed empty. `Limits.place()` (serve.py) waits for it. 8 pages, 4 at a time: 4 refused before, 0 now.
+- Left: the page job with the mend; then main.
 - Next step will use: the full run of phase 50 (53307955061, c4ebc54).

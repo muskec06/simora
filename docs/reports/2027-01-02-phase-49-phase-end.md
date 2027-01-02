@@ -15,9 +15,9 @@ Main finding: on Renode a DS18B20's reset during its conversion was never seen, 
 ## Measurements
 | Metric | Value | Previous |
 | --- | --- | --- |
-| Unit tests | 1406 passed, 6 skipped | 1404 |
+| Unit tests | 1407 passed, 6 skipped | 1404 |
 | Scenario pairs on Actions (run 53291312159) | 1457 right, 0 wrong | 1444 |
-| Jobs of that run | 33 of 34 green; the page job runs again (53304557081) | 34 of 34 |
+| Jobs of that run | 33 of 34 green; the page job found a fault of the workbench, see below | 34 of 34 |
 | Parts tasks, pin checks, feature checks | 669, 1945 and 363 right, 0 wrong | the same |
 | Models twin-checked / hardware-compared | 52 / 0 | 52 / 0 |
 
@@ -25,7 +25,7 @@ Main finding: on Renode a DS18B20's reset during its conversion was never seen, 
 - None.
 
 ## Risks and open points
-- The page job's wait of 30 s for the page (ESP32-C3, `blink_knob`) ran out once; the same check passed locally; its second run is under way. The cause is not proven (two builds ran beside it) → look at the next full run.
+- The page job failed twice (hints, two examples): a page opened while closed ones still stopped their engines was refused and stayed empty. Mended (`Limits.place()`), measured with 8 pages, 4 at a time: 4 refused before, 0 now → the page job runs again with it.
 - On the C5 and C6 an undriven input always reads 1 → closed emulator, docs/limits.md says so.
 
 ## Next

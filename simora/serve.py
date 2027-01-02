@@ -84,15 +84,25 @@ class Limits:
                  hibernate_s: float | None = 30.0, hibernated_s: float = 86400.0):
         self.max_sessions, self.max_wall_s, self.paused_s = max_sessions, max_wall_s, paused_s
         self.hibernate_s, self.hibernated_s = hibernate_s, hibernated_s
-        self.active = 0
+        self.active = self.closing = 0   # closing: of the active ones, those whose page has gone and whose engine is still stopping
+
+    async def place(self) -> bool:
+        """Takes a place for a new page. When all are taken, it waits for one that is being given back (a reload, a page closed a moment ago: Renode may
+        need 10 s to end); False when every place is really in use."""
+        until = asyncio.get_running_loop().time() + 60
+        while self.active >= self.max_sessions:
+            if not self.closing or asyncio.get_running_loop().time() > until:
+                return False
+            await asyncio.sleep(0.1)
+        self.active += 1
+        return True
 
 
 async def _session(ws, spec: Path, out_root: Path, watch, counter, limits: Limits):
-    if limits.active >= limits.max_sessions:
+    if not await limits.place():
         await ws.send(json.dumps({"t": "end", "reason": "busy", "error":
                                   f"all {limits.max_sessions} sessions are in use; try again later"}))
         return
-    limits.active += 1
     try:
         await _run_session(ws, spec, out_root, watch, counter, limits)
     finally:
@@ -172,7 +182,11 @@ async def _run_session(ws, spec: Path, out_root: Path, watch, counter, limits: L
         pass
     finally:
         sess.stop()
-        await asyncio.to_thread(th.join, 30)
+        limits.closing += 1
+        try:
+            await asyncio.to_thread(th.join, 30)
+        finally:
+            limits.closing -= 1
         watchdog.cancel()
         if state["asleep"]:   # _session gives back one slot; a hibernated session had given it already
             limits.active += 1

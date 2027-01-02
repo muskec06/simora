@@ -516,3 +516,50 @@ def test_the_shown_board_is_built_ahead():
     w.want("esp32c3")
     time.sleep(0.8)
     assert built == ["esp32c3", "blackpill"]
+
+
+def test_a_page_waits_for_the_place_of_one_that_just_closed(tmp_path, monkeypatch):
+    """A closed page holds its place until its engine has stopped. One that comes meanwhile waits; one that finds all places in use is refused at once."""
+    import asyncio
+    import json
+    import time
+
+    from simora import app
+    from simora.serve import Limits
+
+    class Socket:
+        def __init__(self):
+            self.sent, self.gone = [], asyncio.Event()
+
+        async def send(self, text):
+            self.sent.append(json.loads(text))
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await self.gone.wait()
+            raise StopAsyncIteration
+
+    async def slow(self):
+        await asyncio.sleep(0.5)
+    monkeypatch.setattr(app.Bench, "stop_session", slow)
+
+    async def go():
+        limits = Limits(max_sessions=1)
+        page = lambda ws: asyncio.create_task(app._workbench(ws, tmp_path, None, limits, [0]))
+        first, second, third = Socket(), Socket(), Socket()
+        a = page(first)
+        await asyncio.sleep(0.2)
+        await page(second)
+        assert second.sent[0]["reason"] == "busy"            # the first is still open
+        first.gone.set()
+        await asyncio.sleep(0.1)
+        t0, c = time.monotonic(), page(third)
+        await a
+        await asyncio.sleep(0.3)
+        assert third.sent and third.sent[0].get("t") != "end" and time.monotonic() - t0 < 5
+        third.gone.set()
+        await c
+        assert limits.active == limits.closing == 0
+    asyncio.run(go())
