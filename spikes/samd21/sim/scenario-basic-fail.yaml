@@ -1,0 +1,19 @@
+# Twin: the button sits on PA8 (D4), the firmware's interrupt on PA9 (D3): must fail at step 7.
+board: {name: zero-basic, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/basic/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'START zero', within: 1s}
+  - expect: {pwm: {pin: PA17, duty: [49, 51], hz: [1.99, 2.01]}, within: 1500ms}   # LED: 250 ms on, 250 ms off
+  - drive: {PA14: 0}                                     # D2, asked in the loop
+  - expect: {uart: 'D2 down', within: 50ms}
+  - drive: {PA14: 1}
+  - expect: {uart: 'D2 up', within: 50ms}
+  - drive: {PA8: 0}                                      # the wrong pin
+  - expect: {uart: 'IRQ 1\b', within: 50ms}
+  - drive: {PA8: 1}
+  - drive: {PA8: 0}
+  - expect: {uart: 'IRQ 2\b', within: 50ms}
+  - after: 200ms
+    send: {serial: "zero\n"}
+  - expect: {uart: 'ZERO at late', within: 100ms}

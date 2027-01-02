@@ -117,7 +117,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 foreach(var port in new[] { line.SdaPort, line.SclPort }.Distinct())
                 {
                     var kind = port.GetType().Name;
-                    var idr = kind == "STM32F1GPIOPort" || kind == "SimoraImxrtGpio" ? 0x8 : 0x10;
+                    var idr = kind == "STM32F1GPIOPort" || kind == "SimoraImxrtGpio" ? 0x8 : kind == "SimoraSamPort" ? 0x20 : 0x10;
                     machine.SystemBus.SetHookAfterPeripheralRead<uint>((IBusPeripheral)port, (value, offset) =>
                         offset == idr && line.Held && line.Port == port ? value & ~(1u << line.Pin) : value);
                 }

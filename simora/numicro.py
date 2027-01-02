@@ -35,9 +35,9 @@ def hand_bus(part: dict) -> str:
 
 
 def on_i2c(part: dict) -> bool:
-    """Whether a part of a board sits on an I2C bus (the i.MX RT calls it lpi2c). A USCI is one for a part with an address, and an SPI bus for one with a chip select."""
+    """Whether a part of a board sits on an I2C bus (the i.MX RT calls it lpi2c). A USCI or a SERCOM is one for a part with an address, and an SPI bus for one with a chip select."""
     bus = str(part.get("bus", ""))
-    return bus.startswith(("i2c", "lpi2c")) or bus.startswith("usci") and "address" in part
+    return bus.startswith(("i2c", "lpi2c")) or bus.startswith(("usci", "sercom")) and "address" in part
 
 
 def is_numicro(platform: str) -> bool:

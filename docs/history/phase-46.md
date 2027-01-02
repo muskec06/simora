@@ -39,3 +39,24 @@
 - What exists: version 0.13.0, one report for the four phases; full Actions run 53134565374 on acf8580 (1281 pairs right; the page job mended, judged again by run 53146784277).
 - Found: a restart of an STM32F4 read as a power-on since 45/05; the timing switch of the page too narrow. After a change of ClockTree.cs run verino's watchdog, spikes/coverage and own-stm32; after one of the page `checks/web_page.py usability first`.
 - Next step will use: the list of short waits in spikes/ (46/02).
+
+### phase-46/03d — done (d03cc72)
+- What exists: sketches gps, modbus, net (C3) in spikes/libraries; `Lib` with the model "service" is the line of a service; docs/libraries.md: 107 rows run, 9 are the libraries' own limits.
+- Found: an undriven input with its pull-up on reads 0 on QEMU and Renode; step 46/03e says how each chip tells its pulls. Bounce2 and Encoder wait for it (Encoder 1.4.4 does not know the STM32F4).
+- Next step will use: `level_of()` in hw/gpio/esp32_gpio.c (`ext` is 0 until a test drives it), `iomux_of()`; `drive()` in simora/engines/renode.py (`OnGPIO`).
+- Run: `python3 checks/libraries.py --check`
+
+## Steps
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [46/01-timing-in-the-workbench](steps/phase-46/01-timing-in-the-workbench.md) | done | 8ab0851 |
+| [46/02-margins-in-scenarios](steps/phase-46/02-margins-in-scenarios.md) | done | 84a789e |
+| [46/03a-known-libraries, I2C](steps/phase-46/03-known-libraries.md) | done | 0add5de |
+| [46/03b-known-libraries, engines](steps/phase-46/03-known-libraries.md) | done | 8736b79 |
+| [46/03c-known-libraries, SPI and pins](steps/phase-46/03-known-libraries.md) | done | e9fe469 |
+| [46/03d-known-libraries, serial and network](steps/phase-46/03-known-libraries.md) | done | d03cc72 |
+| [46/03e-known-libraries, pulls of undriven inputs](steps/phase-46/03-known-libraries.md) | done | b68d8e7 |
+| [46/03f-known-libraries, ESP-IDF](steps/phase-46/03-known-libraries.md) | done | ed0470f |
+| [46/04-a-cubemx-project](steps/phase-46/04-a-cubemx-project.md) | deferred | waits for a project of the owner's |
+| [46/05-gate](steps/phase-46/05-gate.md) | pending | |

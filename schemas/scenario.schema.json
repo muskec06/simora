@@ -300,8 +300,8 @@
           ],
           "properties": {
             "uart": {
-              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
-              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
+              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1", "sercom0", "sercom1", "sercom2", "sercom3", "sercom4", "sercom5"]}],
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032), sercom0 to sercom5 (SAM D21)"
             },
             "baud": {
               "type": "integer",
@@ -364,8 +364,8 @@
           ],
           "properties": {
             "uart": {
-              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
-              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
+              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1", "sercom0", "sercom1", "sercom2", "sercom3", "sercom4", "sercom5"]}],
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032), sercom0 to sercom5 (SAM D21)"
             },
             "baud": {
               "type": "integer",
@@ -410,8 +410,8 @@
           "description": "a Quectel LTE modem on a UART (S3-11): AT commands, SIM, registration, PDP, TCP sockets to the scenario's services (docs/modem.md)",
           "properties": {
             "uart": {
-              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1"]}],
-              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032)"
+              "anyOf": [{"type": "integer", "minimum": 1, "maximum": 6}, {"enum": ["usci0", "usci1", "sercom0", "sercom1", "sercom2", "sercom3", "sercom4", "sercom5"]}],
+              "description": "the device's UART: ESP32 UART1/2 (QEMU), STM32 USART1/2/6 (Renode), usci0 or usci1 (Nuvoton M031/M032), sercom0 to sercom5 (SAM D21)"
             },
             "baud": {
               "type": "integer",

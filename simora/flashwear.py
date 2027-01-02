@@ -19,15 +19,15 @@ SHORT_YEARS = 1.0   # below this, the hint and the workbench say it
 # STM32: "Flash memory endurance and data retention", N_END min. 10 kcycles in the data sheets of the F103x8, F411xC, F765xx, G071x8/xB, G474xB,
 # L476xx, C071x8/xB and H742xI/G. nRF52840 product specification, NVMC: n_ENDURANCE 10000. Data sheets of ESP32-WROOM-32E, ESP32-C3-MINI-1 and
 # ESP32-S3-WROOM-1: program/erase cycles min. 100,000. i.MX RT1064: the figure of its serial NOR (Winbond W25Q32JV), not in NXP's data sheet.
-# M031/M032: data sheet 8.7, N_ENDUR min. 20,000.
-ENDURANCE = {"numicro": 20_000, "qemu": 100_000, "imxrt": 100_000, "renode": 10_000}
+# M031/M032: data sheet 8.7, N_ENDUR min. 20,000. SAM D21: data sheet, table 36-40, Cyc_NVM min. 25k.
+ENDURANCE = {"samd21": 25_000, "numicro": 20_000, "qemu": 100_000, "imxrt": 100_000, "renode": 10_000}
 
 RENODE = re.compile(rb"flash erase 0x([0-9A-Fa-f]+) 0x([0-9A-Fa-f]+)")
 QEMU = re.compile(rb"m25p80_flash_erase \[[^\]]*\] offset = 0x([0-9a-f]+), len = (\d+)")
 
 
 def endurance(board: dict) -> int:
-    return ENDURANCE["numicro" if "numicro:" in str(board.get("platform")) else "imxrt" if "imxrt" in str(board.get("platform")) else "qemu" if board.get("engine", "renode") != "renode" else "renode"]
+    return ENDURANCE["samd21" if str(board.get("platform")).startswith("samd21:") else "numicro" if "numicro:" in str(board.get("platform")) else "imxrt" if "imxrt" in str(board.get("platform")) else "qemu" if board.get("engine", "renode") != "renode" else "renode"]
 
 
 class FlashWear:

@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SPIKES = ("own", "own-stm32", "own-idf", "own-arduino", "own-zephyr", "nuvoton")
+SPIKES = ("own", "own-stm32", "own-idf", "own-arduino", "own-zephyr", "nuvoton", "samd21")
 ELF_ONLY = {"nuvoton": {"UART_TxRxFunction": "NuMaker-M032SE", "SYS_PLLClockOutput": "M032SE3AE"}}   # no project file: the ELF alone, and --board (built by the spike's build.sh)
 
 

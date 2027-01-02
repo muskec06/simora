@@ -253,7 +253,7 @@ def session_pads(board_id: str, parts: list, gpio: list, files: dict) -> dict:
         out[BOARDS[board_id]["i2c"]] = dict(zip(("sda", "scl"), BOARDS[board_id]["i2c_pins"]))
     lines = {role: g["pin"] for g in gpio or [] for role, t in
              (("sck", "_spi_clk"), ("mosi", "_spi_mosi"), ("miso", "_spi_miso")) if g["type"] == t}
-    for bus in {p["bus"] for p in parts if str(p.get("bus")).startswith(("spi", "qspi", "usci"))}:
+    for bus in {p["bus"] for p in parts if str(p.get("bus")).startswith(("spi", "qspi", "usci", "sercom"))}:
         out[bus] = lines
     text = (files or {}).get("src/app.cpp", "") + (files or {}).get("include/pins.h", "")
     if m := re.search(r"UartBus\s*\w*\s*\{\s*1\s*,\s*(\d+)\s*,\s*(\d+)", text):

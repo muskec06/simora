@@ -39,6 +39,9 @@ def chip_pins(board: dict) -> list:
         return [f"P0.{n:02}" for n in range(32)] + [f"P1.{n:02}" for n in range(16)]
     if p.startswith("numicro:"):
         return [f"P{port}{n}" for port in "ABCDEFGH" for n in range(16)]
+    if p.startswith("samd21:"):
+        from .samd21 import part
+        return sorted(part(p[7:])["pins"], key=lambda n: (n[1], int(n[2:])))
     if "imxrt" in p:
         return []   # by the board's header only: a GPIO port has gaps
     ports = sorted(u["name"][4:] for u in load(p[6:] if p.startswith("stm32:") else HAND_CHIPS[p[7:]])["peripherals"] if re.fullmatch(r"GPIO[A-H]", u["name"]))

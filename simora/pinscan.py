@@ -98,6 +98,8 @@ class Scan:
             pins = nrf(engine)
         elif p.startswith("numicro:"):
             pins = numicro(engine)
+        elif p.startswith("samd21:"):
+            pins = samd21(engine)
         elif "imxrt" in p:
             pins = imxrt(engine)
         else:
@@ -114,7 +116,7 @@ def buses_of(pins: dict) -> dict:
     buses = {}
     for pin, use in pins.items():
         unit, _, line = use.partition(" ")
-        if unit.lower().startswith(("i2c", "spi", "qspi", "lpi2c")) and line:
+        if unit.lower().startswith(("i2c", "spi", "qspi", "lpi2c", "sercom")) and line:
             buses.setdefault(unit.lower(), {})[line.lower()] = pin
     return {k: v for k, v in sorted(buses.items()) if "sck" in v or {"sda", "scl"} <= set(v)}
 
@@ -238,6 +240,34 @@ def _numicro_name(signal: str) -> str:
         return f"input, external interrupt {unit[3:]}"
     line = {"TXD": "TX", "RXD": "RX", "CLK": "SCK" if "SPI" in unit else "CLK", "SS": "CS", "MOSI0": "MOSI", "MISO0": "MISO"}.get(line, line)
     return f"{unit} {line}".strip()
+
+
+def samd21(engine) -> dict:
+    """PORT says which signal of table 6-1 a pin has, SERCOMn.CTRLA (MODE and the pads) what the signal is for."""
+    from .samd21 import setup
+    words, found = {}, {}
+
+    def word(at: int) -> int:
+        if at not in words:
+            words[at] = engine.registers(at, 1)[0]
+        return words[at]
+    for pin, use in setup(word).items():
+        if use == "output":
+            found[pin] = use
+        elif use.startswith("AIN"):
+            found[pin] = "analog"
+        elif use.startswith("EXTINT"):
+            found[pin] = f"input, external interrupt {use[6:]}"
+        elif use.startswith("TC"):
+            found[pin] = "PWM output"
+        elif use.startswith("SERCOM"):
+            unit, pad = use.split(".")
+            ctrla = word(0x42000800 + 0x400 * int(unit[6:]))
+            mode, out, into = ctrla >> 2 & 7, ctrla >> 16 & 3, ctrla >> 20 & 3
+            lines = {1: {(2 if out == 1 else 0): "TX", into: "RX"}, 5: {0: "SDA", 1: "SCL"},
+                     3: {into: "MISO", (0, 2, 3, 0)[out]: "MOSI", (1, 3, 1, 3)[out]: "SCK"}}.get(mode, {})
+            found[pin] = f"{unit} {lines.get(int(pad), 'pad ' + pad)}"
+    return found
 
 
 SPI_NRF = ("SCK", "MOSI", "MISO")

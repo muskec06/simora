@@ -1,0 +1,19 @@
+# Twin: a LED of 1 Hz is asked for, the sketch blinks with 2 Hz: must fail at step 2.
+board: {name: zero-usb-port, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/basic_usb_port/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'START zero', within: 1s}
+  - expect: {pwm: {pin: PA17, duty: [49, 51], hz: [0.99, 1.01]}, within: 1500ms}   # LED: 250 ms on, 250 ms off
+  - drive: {PA14: 0}                                     # D2, asked in the loop
+  - expect: {uart: 'D2 down', within: 50ms}
+  - drive: {PA14: 1}
+  - expect: {uart: 'D2 up', within: 50ms}
+  - drive: {PA9: 0}                                      # D3, external interrupt 9, falling edge
+  - expect: {uart: 'IRQ 1\b', within: 50ms}
+  - drive: {PA9: 1}
+  - drive: {PA9: 0}
+  - expect: {uart: 'IRQ 2\b', within: 50ms}
+  - after: 200ms
+    send: {serial: "zero\n"}
+  - expect: {uart: 'ZERO at late', within: 100ms}

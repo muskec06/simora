@@ -42,6 +42,7 @@ NRF_ANALOG = HERE / "NrfAnalog.cs"
 NRF_COUNT = HERE / "NrfCount.cs"
 NRF_POWER = HERE / "NrfPower.cs"
 NUMICRO = HERE / "Numicro.cs"
+SAMD21 = HERE / "Samd21.cs"   # with Samd21Sercom.cs and the others, one text (model_file)
 IMXRT_ADC_MODEL = HERE / "ImxrtAdc.cs"
 CLOCK_GATE = HERE / "ClockGate.cs"
 DWT = HERE / "Dwt.cs"
@@ -198,10 +199,17 @@ def timer_pins(repl: str) -> str:
     return "\n".join(out)
 
 
+def part_of_samd21(path: Path) -> bool:
+    """Samd21Sercom.cs and the others: Renode gets them in one text with Samd21.cs."""
+    return path.name.startswith("Samd21") and path != SAMD21
+
+
 def model_file(path) -> Path:
     """What to include for a C# model: the file, for one that uses AnalogSignal.cs, Stm32DmaAsk.cs, Transceiver.cs or UsbComputer.cs a file with both texts (kept beside Renode's cache)."""
     path = Path(path)
     text = path.read_text() if path.parent == ANALOG_SIGNAL.parent else ""
+    if path == SAMD21:
+        text += "".join(p.read_text() for p in sorted(HERE.glob("Samd21*.cs")) if part_of_samd21(p))
     shared = [other for word, other in (("SimoraVolts", ANALOG_SIGNAL), ("SimoraDmaAsk", STM32_DMA_ASK), ("SimoraOtherSide", TRANSCEIVER), ("SimoraUsbComputer", USB_COMPUTER)) if word in text]
     if not shared or path in shared:
         return path
@@ -222,7 +230,7 @@ def compile_models(exe: str) -> bool:
     model at once keep different assemblies and only one is cached; a snapshot of the other never loads ("incompatible").
     Renode reads the cache's list at its start, so a lock around the include does not help: compile before starting several."""
     proc = spawn_renode(exe, subprocess.DEVNULL)
-    text = "".join(f"include @{model_file(p)}\n" for p in sorted(HERE.glob("*.cs")) if p not in (ANALOG_SIGNAL, USB_COMPUTER)) + "quit\n"
+    text = "".join(f"include @{model_file(p)}\n" for p in sorted(HERE.glob("*.cs")) if p not in (ANALOG_SIGNAL, USB_COMPUTER) and not part_of_samd21(p)) + "quit\n"
     os.set_blocking(proc.stdout.fileno(), True)
     out = proc.communicate(text.encode(), timeout=300)[0].decode(errors="replace")
     return proc.returncode == 0 and not any(e in out for e in ERRORS)
@@ -369,6 +377,8 @@ class EngineError(RuntimeError):
 class Renode:
     name = "renode"
     numicro = False   # a Nuvoton M031 or M032 (Numicro.cs)
+    samd = False      # a Microchip SAM D21 (Samd21.cs)
+    own = False       # one of the two: units of Simora's own that check their pins and clocks themselves
 
     def __init__(self, exe: str, board: dict, firmware: Path, parts: dict, uart_path: Path, out: Path,
                  forwards=(), watch=(), spi=None, hostfwd=(), serials=None, can=None, kept=None, functions=None, waves=()):   # no network on Renode boards yet
@@ -421,7 +431,7 @@ class Renode:
         if str(platform).startswith("simora:"):   # a platform file of Simora's own (simora/engines/<name>.repl)
             platform = str(HERE / platform[7:])
         name = Path(platform).name
-        from .. import imxrtgen, numicro
+        from .. import imxrtgen, numicro, samd21
         from ..stm32gen import usb_unit, DMIPS_PER_MHZ, HAND_CHIPS, HAND_FILES, bus_needs, clock_tree, cpu_mips, crystal_hz, family_of, generate, spi_mode_bits, i2c_rate, spi_rate
         family = family_of(platform)   # "f4", "g0", "f1" or None
         generated = str(platform).startswith("stm32:")
@@ -454,10 +464,16 @@ class Renode:
             self.family = family
         elif numicro.is_numicro(platform):
             self._include(NUMICRO)
-            self.numicro, self.family, self.adc = True, "m031", True
+            self.numicro, self.own, self.family, self.adc = True, True, "m031", True
             part, name = platform[8:].upper(), f"{platform[8:].upper()}.repl"
             platform = out / name
             platform.write_text(numicro.generate(part, int(board.get("hse_hz") or numicro.HXT)))
+        elif samd21.is_samd21(platform):
+            self._include(SAMD21)
+            self.samd, self.own, self.family, self.adc = True, True, "samd21", True
+            part, name = platform[7:].upper(), f"{platform[7:].upper()}.repl"
+            platform = out / name
+            platform.write_text(samd21.generate(part, int(board.get("hse_hz") or 0)))
         elif name in HAND_FILES or name == "nrf52840.repl" or "imxrt" in name or board.get("timer_hz") or board.get("systick_hz"):
             src = Path(platform)
             if not src.is_absolute():
@@ -486,7 +502,7 @@ class Renode:
             self.adc, self.family = True, "nrf52"
             self._include(NRF_POWER)
         self._machine(platform, exe)
-        self.mips = int(board.get("mips") or (numicro.MIPS if self.numicro else cpu_mips("nrf52" if nrf else family)))
+        self.mips = int(board.get("mips") or (numicro.MIPS if self.numicro else samd21.MIPS if self.samd else cpu_mips("nrf52" if nrf else family)))
         self.cmd(f"sysbus.cpu PerformanceInMips {self.mips}")
         text = Path(platform).read_text() if Path(platform).is_absolute() and Path(platform).exists() else ""
         self._flash = re.findall(r"(?m)^(flash\w*): Memory\.MappedMemory @ sysbus (0x[0-9A-Fa-f]+)\n\s+size: (0x[0-9A-Fa-f]+)", text)
@@ -504,6 +520,11 @@ class Renode:
             for a, b in board.get("uart_wires", ()):
                 self.cmd(f"sysbus.{service_uart(board, a)} Join sysbus.{service_uart(board, b)}")
             if board.get("lenient"):   # units work without their clock and pins (Numicro.cs)
+                self.cmd("sysbus.sys Strict false")
+        if self.samd:
+            self.cmd("sysbus.sys Attach")
+            self.crystal_told = bool(board.get("hse_hz"))
+            if board.get("lenient"):   # units work without their clock and pins (Samd21.cs)
                 self.cmd("sysbus.sys Strict false")
         follow = bool(chip) and not (board.get("systick_hz") or board.get("timer_hz"))   # the clocks the firmware sets (ClockTree.cs)
         self.imxrt = "imxrt" in name
@@ -607,7 +628,7 @@ class Renode:
             for name, i in self.pin_index.items():   # releasing a line = switching to input, or open drain
                 port, n = parse(name, "renode")
                 self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
-        self._pulls = not self.imxrt   # an input that nobody drives follows its pull-up
+        self._pulls = not (self.imxrt or self.samd)   # an input that nobody drives follows its pull-up
         if self._pulls:
             self._include(PULLS)
             self.cmd('machine LoadPlatformDescriptionFromString "tzpulls: Miscellaneous.SimoraPulls @ sysbus 0xDFEE0000"')
@@ -665,7 +686,7 @@ class Renode:
             self.cmd(f"machine LoadPlatformDescription @{out / f'{bus}.repl'}")
             needs(bus, f"sysbus.{bus}.tz{bus}")
             self.cmd(f'sysbus.{bus}.tz{bus} Selects "{bus}" {len(srv.by_cs)}')
-            if self.numicro and not board.get("lenient"):   # the unit checks its pins and clock itself; it tells the mode and rate
+            if self.own and not board.get("lenient"):   # the unit checks its pins and clock itself; it tells the mode and rate
                 self.cmd(f'sysbus.{bus}.tz{bus} Needs "{bus}" ""; sysbus.{bus}.tz{bus} Rate "unit" 0 0 0 0 0')
             mode = spi_mode_bits(chip, bus) if chip else SPI_MODE_BITS.get(f"{'imxrt' if self.imxrt else 'nrf' if nrf else ''}:{bus}")
             if mode and not board.get("lenient"):
@@ -688,7 +709,7 @@ class Renode:
             self.cmd(f'machine LoadPlatformDescriptionFromString "tzp_{p["name"]}: I2C.SimoraSocketI2C @ {p["bus"]} '
                      f'{p["address"]:#x} {{ port: {parts[p["name"]].port}; readAhead: {read_ahead} }}"')
             needs(p["bus"], f"sysbus.{p['bus']}.tzp_{p['name']}")
-            if self.numicro and not board.get("lenient"):
+            if self.own and not board.get("lenient"):
                 self.cmd(f'sysbus.{p["bus"]}.tzp_{p["name"]} Needs "{p["bus"]}" ""; sysbus.{p["bus"]}.tzp_{p["name"]} Rate "unit" 0 0 0 0')
             hz = board.get("systick_hz") or (64_000_000 if family == "g0" else None)
             rate = ("nrf52", 0, {"i2c0": 0x40003524, "i2c1": 0x40004524}.get(p["bus"], 0), 0, 0) if nrf else \
@@ -748,10 +769,10 @@ class Renode:
             self.cmd(f"sysbus WriteWord 0x1FFF756A {round(VREFINT_V / 3.0 * 4095)}")
         self._include(POWER_TIME)
         self.cmd('machine LoadPlatformDescriptionFromString "powerTime: Miscellaneous.SimoraPowerTime @ sysbus 0xDFF40000"')
-        self.cmd("sysbus.powerTime Attach false 0x400003FC" if self.numicro else f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
-        if (self.numicro or getattr(self, "_clock", None)) and not board.get("mips"):   # the instructions per second follow the clock the firmware sets
-            self.cmd(f"sysbus.powerTime Follow {numicro.DMIPS_PER_MHZ if self.numicro else DMIPS_PER_MHZ[family]} {self.mips}")
-            self.cmd(f"sysbus.{'sys' if self.numicro else 'clockTree'} Speed")
+        self.cmd("sysbus.powerTime Attach false 0x400003FC" if self.numicro else "sysbus.powerTime Attach false 0x40000FFC" if self.samd else f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
+        if (self.own or getattr(self, "_clock", None)) and not board.get("mips"):   # the instructions per second follow the clock the firmware sets
+            self.cmd(f"sysbus.powerTime Follow {numicro.DMIPS_PER_MHZ if self.numicro else samd21.DMIPS_PER_MHZ if self.samd else DMIPS_PER_MHZ[family]} {self.mips}")
+            self.cmd(f"sysbus.{'sys' if self.own else 'clockTree'} Speed")
         if functions:
             self._include(FUNCTIONS)
             self.cmd('machine LoadPlatformDescriptionFromString "functions: Miscellaneous.SimoraFunctions @ sysbus 0xDFF30000"')
@@ -998,7 +1019,7 @@ class Renode:
 
     def supply(self, name: str, volts: float):
         """VDD and AVDD (Numicro.cs, Stm32Supply.cs, NrfPower.cs); `name` as of a pin, for what is put back after a power cut."""
-        if self.numicro:
+        if self.own:
             self.cmd(f"sysbus.sys Supply {float(volts):.6f}")
             return
         if self.family == "nrf52":
@@ -1152,7 +1173,9 @@ class Renode:
             return regs[port, offset]
         for name in names:
             port, n = parse(name, "renode")
-            if port.startswith("nrf"):                              # DIR
+            if self.samd:                                           # DIR, or a unit that is not the EIC or an analog one
+                on = reg(port, 0) >> n & 1 if not reg(port, 0x40 + n // 4 * 4) >> 8 * (n % 4) & 1 else (reg(port, 0x30 + n // 8 * 4) >> 4 * (n % 8) & 0xF) >= 2
+            elif port.startswith("nrf"):                            # DIR
                 on = reg(port, 0x14) >> n & 1
             elif port.startswith("rt"):                             # GDIR; a pad of another unit is not seen here
                 on = reg(port, 0x4) >> n & 1
@@ -1233,10 +1256,12 @@ class Renode:
 
     def stm32_clock(self) -> dict | None:
         """The clocks an STM32's firmware set, those held longest (ClockTree.cs), and what the scenario says otherwise."""
-        if self.numicro:
+        if self.own:
             m = re.search(r"(?m)^(\d+) (\d+) (\d+) ([01]) (\d+)\s*$", self.cmd("sysbus.sys Report"))
             hclk, pclk0, pclk1, crystal, hz = map(int, m.groups())
             note = f"the crystal is taken as {hz / 1e6:g} MHz; another on your board: board.hse_hz" if crystal and not self.crystal_told else ""
+            if self.samd:
+                return {"core_hz": hclk, "apba_hz": pclk0, "apbc_hz": pclk1, **({"crystal_hz": hz} if crystal else {})}
             return {"core_hz": hclk, "pclk0_hz": pclk0, "pclk1_hz": pclk1, **({"crystal_hz": hz} if crystal else {}), **({"note": note} if note else {})}
         m = re.search(r"(?m)^(\d+) (\d+) (\d+) ([01]) (\d+)\s*$", self.cmd("sysbus.clockTree Report")) if getattr(self, "_clock", None) else None
         return clock_report(*map(int, m.groups()), self._clock) if m else None
@@ -1417,6 +1442,13 @@ class Renode:
             return int(re.search(r"0x[0-9A-Fa-f]+", self.cmd(f"sysbus{at}")).group(), 16)
         out = []
         for line, psel in (("sda", 0x50C), ("scl", 0x508)):
+            if self.samd:
+                from ..samd21 import setup
+                pin = next((p for p, use in setup(lambda at: word(f" ReadDoubleWord {at:#x}")).items() if use == f"{bus}.{int(line == 'scl')}".upper()), None)
+                if pin is None:
+                    raise EngineError(f"fault stuck: no pin is set up as {line.upper()} of {bus} yet")
+                out.append(f'"gpioPort{pin[1]}" {pin[2:]}')
+                continue
             if self.numicro:
                 from ..numicro import signals
                 at = line if bus.startswith("i2c") else {"sda": "dat0", "scl": "clk"}[line]   # a USCI's names
@@ -1811,6 +1843,9 @@ def adc_channel(pin: str, family: str = "f4"):
     """ADC1 channel of a pin name, or None. F4 and F1: PA0-7 -> 0-7, PB0-1 -> 8-9, PC0-5 -> 10-15; L4: L4_ADC; G4: G4_ADC; C0: C0_ADC."""
     if family == "m031":   # ADC_CH0 to CH15 are PB0 to PB15; 16 and 17: inputs of the comparators only
         return {"PA10": 16, "PA11": 17}.get(pin, int(pin[2:]) if re.fullmatch(r"PB(\d|1[0-5])", pin) else None)
+    if family == "samd21":
+        from ..samd21 import adc_channel as ain
+        return ain(pin)
     if family == "l4":
         return L4_ADC.get(pin)
     if family == "g4":

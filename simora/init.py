@@ -12,7 +12,7 @@ import textwrap
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import numicro
+from . import numicro, samd21
 from .elfsym import RADIO, radio_note, symbols
 from .engines.renode import EngineError
 from .model import at_address
@@ -41,7 +41,7 @@ class Stop(Exception):
 
 
 def known() -> list:
-    return sorted([*generated(), *HAND_CHIPS.values()]) + ["nRF52840", "MIMXRT1064", "M032SE3AE"] + [c.upper().replace("ESP32", "ESP32-", 1).rstrip("-") for c in QEMU + ESP_EMU]
+    return sorted([*generated(), *HAND_CHIPS.values()]) + ["nRF52840", "MIMXRT1064", "M032SE3AE", "ATSAMD21G18A"] + [c.upper().replace("ESP32", "ESP32-", 1).rstrip("-") for c in QEMU + ESP_EMU]
 
 
 def nearest(mcu: str) -> str:
@@ -55,6 +55,8 @@ def nearest(mcu: str) -> str:
         return "MIMXRT1064"
     if m.removeprefix("numaker").startswith(("m031", "m032")):
         return "M032SE3AE"
+    if re.match(r"(at)?sam(d[012]|l2|c2|r2|da1)", m):   # Microchip's other Cortex-M0+ parts with the same SERCOM units
+        return "ATSAMD21G18A"
     same = lambda c: len(os.path.commonprefix([c.lower(), m]))   # noqa: E731
     best = max(sorted([*generated(), *HAND_CHIPS.values()]), key=lambda c: (same(c), c[-1].lower() == m[10:11]))
     return best if same(best) >= 7 else ""   # STM32F4: the family
@@ -73,6 +75,8 @@ def board_of(mcu: str) -> dict:
         return {"engine": "renode", "platform": "platforms/boards/mimxrt1064_evk.repl"}
     if chip := numicro.chip_of(mcu):
         return {"engine": "renode", "platform": f"numicro:{chip}"}
+    if chip := samd21.chip_of(mcu):
+        return {"engine": "renode", "platform": f"samd21:{chip}"}
     chip = m[:11].upper()
     if chip in generated():
         return {"engine": "renode", "platform": f"stm32:{chip}"}
@@ -90,6 +94,9 @@ def consoles(board: dict) -> list:
     if numicro.is_numicro(p):
         chip = numicro.part(p[8:])
         return [u for u in (*(f"uart{n}" for n in range(8)), "usci0", "usci1") if not numicro.lacks(chip, u)]
+    if samd21.is_samd21(p):   # Arduino Zero: Serial is SERCOM5, Serial1 SERCOM0
+        chip = samd21.part(p[7:])
+        return [u for u in ("sercom5", "sercom0", "sercom1", "sercom2", "sercom3", "sercom4") if not samd21.lacks(chip, u)]
     chip = p[6:] if p.startswith("stm32:") else HAND_CHIPS[p[7:]]
     units = [u["name"].lower() for u in load(chip)["peripherals"] if u.get("kind") == "usart"]
     first = "usart3" if chip in HAND_CHIPS.values() else "usart2" if chip[9] == "R" else "usart1"   # a Nucleo-144's, a Nucleo-64's, else

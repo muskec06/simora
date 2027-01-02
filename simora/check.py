@@ -26,13 +26,14 @@ FORMAT = 1
 
 SUPPLY = (1.5, 3.6)   # volts that the step `supply` takes
 USB = ("plugged", "closed", "unplugged")   # states of the step `usb`
+OWNER = {"usci": "Nuvoton's M031/M032", "serc": "a SAM D21"}   # of a UART that has a name of its own
 ETHERNET_MODELS = ("w5500",)   # parts that carry the scenario's services (S2-08)
 
 
 def has_transceiver(board: dict) -> bool:
     """Whether the UART's model knows when a byte is on the line, for `services.modbus.de`."""
     platform = str(board.get("platform", ""))
-    return board.get("engine") == "qemu" or platform.endswith("nrf52840.repl") or bool(family_of(platform))
+    return board.get("engine") == "qemu" or platform.endswith("nrf52840.repl") or platform.startswith("samd21:") or bool(family_of(platform))
 
 
 def has_usb(board: dict) -> bool:
@@ -47,7 +48,7 @@ def has_usb(board: dict) -> bool:
 def has_supply(board: dict) -> bool:
     """Whether the step `supply` works on this board."""
     platform = str(board.get("platform", ""))
-    return board.get("engine") == "qemu" or platform.startswith("numicro:") or platform.endswith("nrf52840.repl") or bool(family_of(platform))
+    return board.get("engine") == "qemu" or platform.startswith(("numicro:", "samd21:")) or platform.endswith("nrf52840.repl") or bool(family_of(platform))
 
 
 def _validator(name: str) -> Draft202012Validator:
@@ -122,12 +123,14 @@ ESP32_ADC_GPIOS = {32, 33, 34, 35, 36, 37, 38, 39, 0, 2, 4, 12, 13, 14, 15, 25, 
 def service_uart(board: dict, n) -> str:
     """The Renode unit that a service's `uart: n` means: i.MX RT LPUARTn, nRF52 uart0 and uart1, STM32 USARTn (also beside a console on its LPUART1)."""
     console = board.get("uart") or ""
-    if isinstance(n, str):   # usci0, usci1 of an M031/M032
+    if isinstance(n, str):   # usci0, usci1 of an M031/M032, sercom0 to sercom5 of a SAM D21
         return n
     if "stm32" in str(board.get("platform", "")):
         return f"usart{n}"
     if str(board.get("platform", "")).startswith("numicro:"):
         return f"uart{n}"
+    if str(board.get("platform", "")).startswith("samd21:"):
+        return f"sercom{n}"
     return ("lpuart" if console.startswith("lpuart") else "uart" if console in ("uart0", "uart1") else "usart") + str(n)
 
 
@@ -154,6 +157,31 @@ def _numicro(board: dict, steps: list, base: Path) -> list:
         for pin, v in (st.get("analog") or {}).items():
             if adc_channel(pin, "m031") is None:
                 out.append(f"steps[{i}].analog.{pin}: not an input of the ADC (PB0..PB15) or the comparators (PA10, PA11) of the M031/M032")
+            if isinstance(v, dict):
+                out += [f"steps[{i}].analog.{pin}: {m}" for m in analog_signal_problems(v, base, "renode")]
+    return out
+
+
+def _samd21(board: dict, steps: list, base: Path) -> list:
+    """What this SAM D21 does not have."""
+    from .engines.renode import adc_channel
+    from .samd21 import lacks, part
+    name = board["platform"][7:]
+    chip = part(name)
+    if not chip:
+        return [f"board.platform: {name!r} is not a part number of the SAM D21 (for example samd21:ATSAMD21G18A)"]
+    units = [f"sercom{n}" for n in range(6) if not lacks(chip, f"sercom{n}")]
+    out = [f"board.parts {p['name']}: {p['bus']} is not a bus of the {chip['name']} (use {', '.join(units)})"
+           for p in board.get("parts", []) if p["bus"] not in ("pin", *units) and not (p["bus"] in ("i2c", "spi") and p.get("pins"))]
+    out += [f"board.parts: {u} carries I2C or SPI, not both" for u in units if len({on_i2c(p) for p in board.get("parts", []) if p["bus"] == u}) > 1]
+    if board.get("uart") not in units:
+        out.append(f"board.uart: {board.get('uart')} is not a UART of the {chip['name']} (use {', '.join(units)})")
+    used = {pin for pin in re.findall(r"\bP[A-H]\d{1,2}\b", json.dumps([board, steps]))}
+    out += [f"{pin}: the {chip['name']} has no such pin" for pin in sorted(used - chip["pins"])]
+    for i, st in enumerate(steps):
+        for pin, v in (st.get("analog") or {}).items():
+            if adc_channel(pin, "samd21") is None:
+                out.append(f"steps[{i}].analog.{pin}: not an analog input (AIN0 to AIN19) of the {chip['name']}")
             if isinstance(v, dict):
                 out += [f"steps[{i}].analog.{pin}: {m}" for m in analog_signal_problems(v, base, "renode")]
     return out
@@ -203,7 +231,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         problems += _wiring(part, specs[part["name"]], board.get("engine"), f"board.parts[{i}]")
         for pin in [part.get(k) for k in ("cs", "dc", "pin")] + [*part.get("pins", {}).values(), *part.get("lines", {}).values()]:
             if parse(str(pin), board.get("engine")) is not None and not fits(str(pin), board):
-                problems.append(f"board.parts[{i}]: only the ESP32-S3 has a {pin}")
+                problems.append(f"board.parts[{i}]: only the {'SAM D21' if board.get('engine') == 'renode' else 'ESP32-S3'} has a {pin}")
         for line, pin in part.get("lines", {}).items():
             if line not in specs[part["name"]].get("lines", {}):
                 problems.append(f"board.parts[{i}].lines.{line}: {part['model']} has no line {line!r} "
@@ -280,7 +308,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             if kind not in e:
                 continue
             dev = e[kind]["device"]
-            on_bus = [p["name"] for p in board.get("parts", []) if ("i2c" if on_i2c(p) else p["bus"].replace("usci", "spi")).count(kind)]
+            on_bus = [p["name"] for p in board.get("parts", []) if ("i2c" if on_i2c(p) else p["bus"].replace("usci", "spi").replace("sercom", "spi")).count(kind)]
             if dev not in names:
                 problems.append(f"{where}.expect.{kind}.device: no part {dev!r} on the board "
                                 f"(parts: {', '.join(names) or 'none'})")
@@ -301,6 +329,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
             problems.append(f"board.{key}: only for renode boards")
     if str(board.get("platform", "")).startswith("numicro:"):
         problems += _numicro(board, sc.get("steps") or [], scenario.parent)
+    if str(board.get("platform", "")).startswith("samd21:"):
+        problems += _samd21(board, sc.get("steps") or [], scenario.parent)
     if str(board.get("platform", "")).startswith("stm32:"):   # a platform generated from stm32-data (S2-22)
         from .stm32gen import FAMILIES, load
         try:
@@ -340,12 +370,14 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         used += [("send line", st["send"]["line"]["uart"]) for st in sc.get("steps") or [] if "line" in st.get("send", {})]
         problems += [f"{where}: the {chip['name']} has no {service_uart(board, n)}" for where, n in dict.fromkeys(used) if lacks(chip, service_uart(board, n))]
     if mbus and "de" in mbus and not numicro and not has_transceiver(board):
-        problems.append("services.modbus.de: on the ESP32, S3 and C3, the STM32, the nRF52840 and Nuvoton's M031/M032 only")
+        problems.append("services.modbus.de: on the ESP32, S3 and C3, the STM32, the nRF52840, the SAM D21 and Nuvoton's M031/M032 only")
     if not has_transceiver(board) and not numicro:
-        problems += [f"services.{k}.baud: on the ESP32, S3 and C3, the STM32, the nRF52840 and Nuvoton's M031/M032 only" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {})]
-    problems += [f"services.{k}.baud: not on the USCI" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {}) and isinstance(services[k].get("uart"), str)]
+        problems += [f"services.{k}.baud: on the ESP32, S3 and C3, the STM32, the nRF52840, the SAM D21 and Nuvoton's M031/M032 only" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {})]
+    problems += [f"services.{k}.baud: not on the USCI" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {}) and str(services[k].get("uart")).startswith("usci")]
+    sam = str(board.get("platform", "")).startswith("samd21:")
+    problems += [f"services.{k}.uart: {u} is a unit of {OWNER[u[:4]]}" for k in ("modbus", "gps", "modem")
+                 if isinstance(u := (services.get(k) or {}).get("uart"), str) and not (sam if u.startswith("sercom") else numicro)]
     if not numicro:
-        problems += [f"services.{k}.uart: {services[k]['uart']} is a unit of Nuvoton's M031/M032" for k in ("modbus", "gps", "modem") if isinstance((services.get(k) or {}).get("uart"), str)]
         problems += [f"{where}: only on Nuvoton's M031/M032" for where, used in (
             ("board.uart_wires", "uart_wires" in board), ("board.pin_wires", "pin_wires" in board),
             ("send line", any("line" in st.get("send", {}) for st in sc.get("steps") or []))) if used]
@@ -375,7 +407,7 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
                         "or an Ethernet part (model w5500)")
     for i, st in enumerate(sc.get("steps") or []):
         if board.get("engine") != "renode" and any(isinstance(v, dict) for v in st.get("drive", {}).values()):
-            problems.append(f"steps[{i}].drive: a square wave needs a Renode board (STM32, i.MX RT, nRF52840, Nuvoton)")
+            problems.append(f"steps[{i}].drive: a square wave needs a Renode board (STM32, i.MX RT, nRF52840, SAM D21, Nuvoton)")
         names = list(st.get("drive", {})) + ([st["expect"]["pin"]["name"]] if "pin" in st.get("expect", {}) else []) \
             + [st["expect"][k]["pin"] for k in ("pwm", "ws2812", "dac") if k in st.get("expect", {})]
         for n in names:
@@ -392,8 +424,8 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         if "usb" in st and board.get("engine") == "esp-emu":
             problems.append(f"steps[{i}].usb: esp-emulator's computer is always there, so the cable cannot be pulled; the C3 and S3 have it with engine: qemu")
         if "supply" in st and not has_supply(board):
-            problems.append(f"steps[{i}].supply: the supply voltage is modelled on the STM32, the M031/M032, the nRF52840, the ESP32, S3 and C3")
-        if "analog" in st and not str(board.get("platform", "")).startswith("numicro:"):
+            problems.append(f"steps[{i}].supply: the supply voltage is modelled on the STM32, the M031/M032, the SAM D21, the nRF52840, the ESP32, S3 and C3")
+        if "analog" in st and not str(board.get("platform", "")).startswith(("numicro:", "samd21:")):
             from .engines.renode import adc_channel
             nrf = board.get("platform", "").endswith("nrf52840.repl")
             fam = "nrf52" if nrf else family_of(board.get("platform", ""))
@@ -558,7 +590,7 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         return out
     by_hand, lines = part["bus"] in ("i2c", "spi"), {"i2c": ("sda", "scl"), "spi": ("sck", "mosi", "miso")}.get(part["bus"], ())
     out = [f"{where}.{k}: a part on {part['bus']} uses that unit's own pins, which the firmware sets up"
-           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith(("spi", "qspi", "usci")) else
+           + ("; SPI on pins that the firmware drives by hand: bus: spi" if k == "pins" and part["bus"].startswith(("spi", "qspi", "usci", "sercom")) else
               "; I2C on pins that the firmware drives by hand: bus: i2c" if k == "pins" and on_i2c(part) else "")
            for k in ("pin", "pins") if k in part and not (by_hand and k == "pins")]
     if by_hand:
@@ -574,8 +606,8 @@ def _wiring(part: dict, spec: dict, engine: str, where: str) -> list:
         if engine == "esp-emu":
             out.append(f"{where}: {part['bus'].upper()} on pins that the firmware drives by hand is clocked faster than esp-emu hands a pin change to a part (2 to 7 us)")
     model_buses = list(spec.get("bus", {}))
-    kind = ("i2c" if on_i2c(part) or part["bus"].startswith("usci") and "cs" not in part and "spi" not in model_buses
-            else "spi" if part["bus"].startswith(("lpspi", "qspi", "usci")) else part["bus"][:3])
+    kind = ("i2c" if on_i2c(part) or part["bus"].startswith(("usci", "sercom")) and "cs" not in part and "spi" not in model_buses
+            else "spi" if part["bus"].startswith(("lpspi", "qspi", "usci", "sercom")) else part["bus"][:3])
     if kind not in model_buses:
         out.append(f"{where}.bus: model {spec['name']} has no {kind.upper()} interface "
                    f"(it has: {', '.join(model_buses) or 'none'})")

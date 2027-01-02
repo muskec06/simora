@@ -11,6 +11,7 @@ The material below is not covered by that license.
 | `simora/chipdata/stm32/*.json` | extracts of embassy-rs/stm32-data-generated, revision in `UPSTREAM.md` there | Apache-2.0 or MIT |
 | `simora/chipdata/nxp/*.json` | extract of zephyrproject-rtos/hal_nxp pin data, revision in `UPSTREAM.md` there | Apache-2.0 |
 | `simora/chipdata/numicro/*.json` | pin functions extracted from Nuvoton's M031BSP `Library/StdDriver/inc/sys.h`, revision in `UPSTREAM.md` there | Apache-2.0 |
+| `simora/chipdata/samd21/pins.json` | facts of table 6-1 (pin multiplexing) of Microchip's SAM D21 data sheet, Atmel-42181G; no text or file of theirs is copied | facts |
 | `models/vl53l0x.*` | register use of Pololu vl53l0x-arduino, itself based on ST's VL53L0X API | MIT (Pololu) and BSD-3-Clause (ST), text below |
 | `simora/web/vendor/codemirror/*` | CodeMirror 5.65.16 (npm `codemirror`), (C) 2017 Marijn Haverbeke and others, unchanged | MIT, text in `LICENSE` there |
 

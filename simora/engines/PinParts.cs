@@ -580,6 +580,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 WatchNumicro(i, bus, pin);
                 return;
             }
+            if(per.GetType().Name == "SimoraSamPort")    // SAM D21: the port tells by itself whether it drives the pin (Samd21.cs, Watch)
+            {
+                pins[i].PortPin = pin;
+                pins[i].Output = 0;
+                Action<bool, bool> told = (drives, level) =>
+                {
+                    lock(sync)
+                    {
+                        pins[i].Output = drives ? 1 : 0;
+                        if(drives) { pins[i].Odr = level ? 1 : 0; }
+                        Update(i);
+                    }
+                };
+                per.GetType().GetMethod("Watch").Invoke(per, new object[] { pin, told });
+                return;
+            }
             var f1 = per.GetType().Name == "STM32F1GPIOPort";
             var b = machine.SystemBus.GetRegistrationPoints(bus).First().Range.StartAddress;
             pins[i].PortPin = pin;

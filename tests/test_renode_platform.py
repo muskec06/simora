@@ -134,7 +134,7 @@ def test_no_class_has_the_same_name_in_two_model_files():
     """Renode leaves out the rest of a file from a class that an earlier file of the same process has too: a live session after another board's."""
     seen = {}
     for f in sorted(renode.HERE.glob("*.cs")):
-        if f in (renode.ANALOG_SIGNAL, renode.STM32_DMA_ASK):   # only ever part of another file
+        if f in (renode.ANALOG_SIGNAL, renode.STM32_DMA_ASK) or renode.part_of_samd21(f):   # only ever part of another file
             continue
         text = renode.model_file(f).read_text()
         space = re.search(r"^namespace (\S+)", text, re.M)[1]

@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-46/04](steps/phase-46/04-a-cubemx-project.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-47/02](steps/phase-47/02-samd21-buses.md)
+**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-02-phase-46-interim.md
 
 ## Phases
@@ -40,23 +40,25 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 40 | Exact times, cheaper restarts | done |
 | 41 | The clocks of every board, and what wakes or holds it | done |
 | 42 to 45 | The supply falls, clocks stretched and buses held, a byte takes its time, the console over USB | done |
-| 46 | The firmware comes first (T-060) | active |
-| 47 | Microchip SAMD21, Arduino Zero (T-062): [steps](steps/phase-47/01-samd21-without-verino.md) | planned, after 46 |
+| 46 | The firmware comes first (T-060) | its gate is left |
+| 47 | Microchip SAMD21, Arduino Zero (T-062): [steps](steps/phase-47/01-samd21-without-verino.md) | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 46 — The firmware comes first (T-060)
+## Phase 47 — Microchip SAMD21 (T-062)
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [46/01-timing-in-the-workbench](steps/phase-46/01-timing-in-the-workbench.md) | done | 8ab0851 |
-| [46/02-margins-in-scenarios](steps/phase-46/02-margins-in-scenarios.md) | done | 84a789e |
-| [46/03a-known-libraries, I2C](steps/phase-46/03-known-libraries.md) | done | 0add5de |
-| [46/03b-known-libraries, engines](steps/phase-46/03-known-libraries.md) | done | 8736b79 |
-| [46/03c-known-libraries, SPI and pins](steps/phase-46/03-known-libraries.md) | done | e9fe469 |
-| [46/03d-known-libraries, serial and network](steps/phase-46/03-known-libraries.md) | done | d03cc72 |
-| [46/03e-known-libraries, pulls of undriven inputs](steps/phase-46/03-known-libraries.md) | done | b68d8e7 |
-| [46/03f-known-libraries, ESP-IDF](steps/phase-46/03-known-libraries.md) | done | ed0470f |
-| 46: [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
+| [47/01-samd21-without-verino](steps/phase-47/01-samd21-without-verino.md) | done | COMMIT |
+| [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | pending | |
+| [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | pending | |
+| [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | pending | |
+| [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | pending | |
+| [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | pending | |
+| [47/07-gate](steps/phase-47/07-gate.md) | pending | |
+
+## Phase 46 — The firmware comes first (T-060)
+
+01 to 03f are done (docs/history/phase-46.md). [04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md) is deferred until the owner has one; [05, the gate](steps/phase-46/05-gate.md), is pending.
 
 ## Phase 5 — Hardware parity
 
@@ -66,13 +68,11 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 45).
-
-States: pending · partial · done · skipped · deferred
+Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
-- Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840, Nuvoton M031/M032) with exact virtual time.
+- Engines: QEMU (ESP32, S3, C3), esp-emulator (C5, C6; Wi-Fi and BLE of the whole family) and Renode (STM32 C0/F1/F4/F7/G0/G4/H7/L1/L4, i.MX RT1064, nRF52840, Nuvoton M031/M032, SAM D21) with exact virtual time.
 - `simora init|run|check|live|serve|app|eval|tool|mcp|bom|models|setup|doctor`; 52 device models, 51 twin-checked, none against hardware.
 - Workbench with assistant and visual parts; LTE modem model (docs/modem.md); 71 evaluation tasks (docs/evals/README.md).
 - Parity kit for a first board run: parity/README.md, checks/parity.py (dry run only so far).
@@ -95,6 +95,14 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-47/01 — done (COMMIT)
+- What exists: platform `samd21:ATSAMD21G18A` (E, G and J packages): simora/samd21.py (`generate`, `part`, `signals`, `setup`), simora/engines/Samd21.cs (clocks, ports, EIC, NVMCTRL, sleep) with Samd21Sercom.cs (UART, SPI, I2C) and Samd21Timers.cs (WDT, RTC), one text through `model_file()`; spikes/samd21.
+- Units are `sercom0` to `sercom5` in `board.uart`, `parts[].bus` and `services.*.uart`; pins PA0 to PB31. `self.own` in renode.py: a model that checks its pins and clocks itself (also Nuvoton's).
+- Decision: Microchip's device headers stay out of the repository (their licence binds them to its chips); the model and the pin table come from the data sheet (Atmel-42181G).
+- Not in it: TC and TCC (47/03). Renode's own atsamd21 platform is not used: no clocks, no pin multiplexer, no SPI or I2C.
+- Next step will use: `SimoraSamSercom` (I2C and SPI are written, not run yet), `sys.Requests` (DMA triggers by number) for a DMAC.
+- Run: `bash scripts/scenarios.sh samd21`
+
 ### phase-46/03f — done (ed0470f)
 - What exists: spikes/idf-{lib,sensors,pins,spi,lvgl,net} (36 components of Espressif's registry; spikes/libraries/components.py writes all but main.c), spikes/idf-wires (ESP32, S3, C3), a second table in docs/libraries.md.
 - Mended: RMT receive and levels at their true times, SPI phases of odd bits and dummy clocks, CS_KEEP_ACTIVE (patch 0049: simora_rmt_rx.h, `esp32_spi_header`, `esp32_gpio_cs`, `tz_warp_hold`); SHT3x periodic mode; ILI9341 reset.
@@ -109,10 +117,3 @@ States: pending · partial · done · skipped · deferred
 - Run locally: all 315 QEMU scenarios that were built, 130 of Renode with inputs; the full run on Actions is the judge.
 - Next step will use: nothing of this; 03f takes ESP-IDF components from Espressif's registry (does the network let them in?).
 - Open: pulls on the i.MX RT; on the C5 and C6 an undriven input always reads 1.
-
-### phase-46/03d — done (d03cc72)
-- What exists: sketches gps, modbus, net (C3) in spikes/libraries; `Lib` with the model "service" is the line of a service; docs/libraries.md: 107 rows run, 9 are the libraries' own limits.
-- Found: an undriven input with its pull-up on reads 0 on QEMU and Renode; step 46/03e says how each chip tells its pulls. Bounce2 and Encoder wait for it (Encoder 1.4.4 does not know the STM32F4).
-- Next step will use: `level_of()` in hw/gpio/esp32_gpio.c (`ext` is 0 until a test drives it), `iomux_of()`; `drive()` in simora/engines/renode.py (`OnGPIO`).
-- Run: `python3 checks/libraries.py --check`
-

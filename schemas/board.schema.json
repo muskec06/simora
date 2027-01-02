@@ -225,7 +225,7 @@
           },
           "bus": {
             "type": "string",
-            "pattern": "^((i2c|spi|qspi|lpspi|lpi2c|usci)[0-9]|i2c|spi|pin)$",
+            "pattern": "^((i2c|spi|qspi|lpspi|lpi2c|usci|sercom)[0-9]|i2c|spi|pin)$",
             "description": "renode: the platform's bus (i2c1, spi1); qemu esp32: i2c0, i2c1, spi2 (HSPI), spi3 (VSPI); i2c, spi: I2C or SPI on pins that the firmware drives by hand, with `pins`; pin: a single-wire sensor on one GPIO (DHT22), with `pin`"
           },
           "address": {
