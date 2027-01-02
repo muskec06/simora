@@ -1,0 +1,12 @@
+# Written by spikes/libraries/components.py
+dependencies:
+  espressif/bh1750: "==2.0.0"
+  espressif/sht3x: "==0.3.0"
+  espressif/max17048: "==0.2.0"
+  espressif/mcp23017: "==0.2.0"
+  espressif/esp_io_expander_tca95xx_16bit: "==2.0.2"
+  espressif/lis2dh12: "==0.3.0"
+  espressif/i2c_bus: "==1.5.2"
+  espressif/cmake_utilities: "==1.4.1"
+  espressif/sensor_hub: "==0.2.0"
+  espressif/esp_io_expander: "==1.2.1"

@@ -1340,3 +1340,17 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Not ours, and the same on a chip: `pulseIn()` of STM32duino keeps the pin's mask in 8 bits and never ends on pins 8 to 15 of a port; Adafruit's ILI9341 and ST7789 and FastLED do not build with
   STM32duino 3; Adafruit SPIFlash casts any transport to the internal flash on an ESP32; TFT_eSPI 2.5.43 writes to address 10h on a C3 with Arduino-ESP32 3.
 - A text replacement in a check that no longer fits is silent: checks/heap_loss.py had lost its longer run since 46/02. It now counts what it replaced.
+
+## ESP-IDF components as they are (2027-01-02, 46/03f)
+- The registry's archives are zip files. A first build downloads; after a change of the manifest remove `.pio/build`, `dependencies.lock` and `managed_components` of the spike, or the old one is built.
+- onewire_bus talks 1-Wire with an RMT sender and receiver on one open-drain pin: the receiver (simora_rmt_rx.h) notes the time between edges, and idle longer than `idle_thres` ends the frame.
+  Such a pin needs each level at its very time, so that the part answers into it; a WS2812 line keeps the cheap way (a frame of edges told at once). `esp32_gpio_signal_live()` decides at TX_START.
+- Setting a QEMU timer while no CPU is awake moves the virtual clock to the next deadline at once (icount, sleep off): inside one edge the sensor's answer and the receiver's silence then saw two times.
+  `tz_warp_hold()`/`tz_warp_release()` (util/qemu-timer.c) keep an edge one moment.
+- A sender that rests high (`init_level`, `eot_level`) drives its pin from the moment the matrix gives it: without that the first falling edge is missing and a frame is heard half a symbol late.
+- SPI phases are bits, not bytes: 1 command bit, 6 address bits and a dummy clock are one byte of an MFRC522, 5 + 3 bits one of other parts. `esp32_spi_header()` packs them; clocks past the last whole byte only
+  wait for a slow input. `SPI_TRANS_CS_KEEP_ACTIVE` (MISC/PIN bit 30) goes on with the same select: esp_lcd sends a command and its data so.
+- After a software reset the ILI9341 wants 120 ms before sleep out only when it was awake; the ST7789's data sheet says the same of a sleeping one. esp_lcd_ili9341 waits 20 ms: right for its chip, and the model had refused it.
+- esp_lvgl_port sets the mirroring of its own `rotation` after the panel's: a mirror set on the panel alone is lost.
+- An SHT3x in periodic mode gives each result once; the next fetch before a new one is a refused read header, not old data.
+- A descriptor that an `..._init_desc()` fills "may have been filled by the caller": start it with `= {0}`, or garbage becomes dummy bits.

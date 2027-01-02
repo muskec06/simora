@@ -9,7 +9,7 @@ bit 3 BGR), 3Ah pixel format (55h 16-bit RGB565, 66h 18-bit, 3 bytes a pixel). P
 window column first and wrap to its start. After reset the display is off and asleep with RAM content undefined
 (black here). The visible panel is the top-left `width` x `height` of the RAM in the panel's own orientation.
 Timing (both datasheets, SWRESET 01h, SLPOUT 11h and SLPIN 10h restrictions), when strict: after 01h no command
-for 5 ms and no 11h for 120 ms; after 11h no command for 5 ms; 10h and 11h at least 120 ms apart. The real
+for 5 ms and no 11h for 120 ms (the ILI9341 asks for that only after a reset of an awake panel); after 11h no command for 5 ms; 10h and 11h at least 120 ms apart. The real
 controller ignores such commands (or does not complete them); the model drops them with their parameters and
 counts them in `dropped` (the report's timing_violations). Times come from the engine's SPI time stamps (QEMU).
 Not modelled: the RST pin, gamma, tearing effect, partial and idle modes, scrolling, reads.
@@ -72,10 +72,10 @@ class DcsTft(RegisterDevice):
             return
         self.cmd, self.args, self.pix = c, bytearray(), bytearray()
         if c == 0x01:
-            dc_pin, dropped = self.dc_pin, getattr(self, "dropped", 0)
+            dc_pin, dropped, awake = self.dc_pin, getattr(self, "dropped", 0), not self.sleep
             self.reset()
             self.dc_pin, self.dc, self.dropped = dc_pin, 0, dropped
-            self.quiet_until, self.slpout_after = self.now + 0.005, self.now + 0.120
+            self.quiet_until, self.slpout_after = self.now + 0.005, self.now + (0.120 if awake else self.spec.get("display", {}).get("sleep_out_after_reset_s", 0.120))
             self.sleep_change_after = -1.0
         elif c in (0x10, 0x11):
             if self.sleep != (c == 0x10):

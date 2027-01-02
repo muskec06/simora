@@ -8,8 +8,8 @@ result looks wrong; not at session start.
 - An STM32's clocks follow the RCC registers the firmware writes when the scenario gives no `systick_hz` and no `timer_hz` (engines/ClockTree.cs: SysTick, timers, USARTs,
   I2C and SPI rates; crystal `hse_hz`). With them the scenario's values count, and the report's `clock.note` says where the firmware set others. Not modelled: the switch
   to the HSI on a wake-up from STOP, SysTick from HCLK / 8, H7 units on PLL2 or PLL3. How fast instructions run follows the core's clock (see "CPU speed").
-- QEMU: no Wi-Fi/BT radio; a firmware that has one gets a note before the run and in the hint of a failed step (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); S3 RMT RX,
-  ADC2 arbiter not modelled. The calibration of the S3 and the C3 reads the pin's voltage back; the S3's top code is at 947, 1242, 1713 and 2912 mV (0, 2.5, 6 and 12 dB).
+- QEMU: no Wi-Fi/BT radio; a firmware that has one gets a note before the run and in the hint of a failed step (the product's own Wi-Fi and BLE build of these chips runs on esp-emulator, docs/network.md); carrier, glitch filter
+  and DMA of the RMT are not modelled, nor the ADC2 arbiter. SPI of two or four data lines and LSB first are not either. The calibration of the S3 and the C3 reads the pin's voltage back; the S3's top code is at 947, 1242, 1713 and 2912 mV (0, 2.5, 6 and 12 dB).
   `board.adc_calibrated: false` is an ESP32 or S3 whose eFuse holds none.
   The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - Tried without Verino: ESP-IDF and Arduino on the ESP32, S3, C3, C5 and C6; Arduino on eight STM32 families and the nRF52840; STM32Cube on eight families; Zephyr

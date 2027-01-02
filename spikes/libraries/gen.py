@@ -221,11 +221,15 @@ def known(board, sketch):
 
 
 def scenario(board, sketch, steps, wrong=(), where="../.pio/build"):
+    return written(board, f"libraries-{board}-{sketch}", known(board, sketch), f"{where}/{board}_{sketch}/firmware.elf", steps, wrong, SERVICES.get(sketch))
+
+
+def written(board, name, libs, firmware, steps, wrong=(), service=None):
     """The text of a scenario for these libraries; those named in `wrong` get other inputs (or no part), which the firmware then reports."""
     _, _, lines, engine, bus, _ = BOARDS[board]
     parts = []
-    services = [SERVICES[sketch]] if sketch in SERVICES else []
-    for lib in known(board, sketch):
+    services = [service] if service else []
+    for lib in libs:
         if lib.model == "service":
             services.append("  " + re.sub(r"\{(\w)\}", lambda m: str((lib.other if lib.name in wrong else lib.good)[m[1]]), lib.address))
         if lib.model in ("", "service"):
@@ -239,8 +243,8 @@ def scenario(board, sketch, steps, wrong=(), where="../.pio/build"):
         else:
             parts.append(f"    - {text}")
     spi, pins_of = PINS[board]
-    text = "\n".join(["board:", f"  name: libraries-{board}-{sketch}", f"  engine: {engine}", f"  {lines}", *(["  parts:", *parts] if parts else []),
-                      f"firmware: {where}/{board}_{sketch}/firmware.elf", "timeout: 30s", *(["services:", *services] if services else []), "steps:"] + [f"  - {e}" if e.startswith(("send:", "drive:")) else f"  - expect: {e}" for e in steps]) + "\n"
+    text = "\n".join(["board:", f"  name: {name}", f"  engine: {engine}", f"  {lines}", *(["  parts:", *parts] if parts else []),
+                      f"firmware: {firmware}", "timeout: 30s", *(["services:", *services] if services else []), "steps:"] + [f"  - {e}" if e.startswith(("send:", "drive:", "{after:")) else f"  - expect: {e}" for e in steps]) + "\n"
     return re.sub(r"<p(\d+)>", lambda m: pins_of[int(m[1])], text.replace("<spi>", spi).replace("<uart>", UART[board]))
 
 

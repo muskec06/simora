@@ -1,0 +1,20 @@
+# Phase 46/03f, written by spikes/libraries/components.py: components as they are. Build first: pio run -e esp32c3
+board:
+  name: components-idf-spi
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: ili9341, model: ili9341, bus: spi2, cs: GPIO7, dc: GPIO3}
+    - {name: xpt2046, model: xpt2046, bus: spi2, cs: GPIO2, set: {pen: "10,60"}}
+    - {name: rc522, model: mfrc522, bus: spi2, cs: GPIO10, set: {card: "04A1B2C3"}}
+    - {name: max31855, model: max31855, bus: spi2, cs: GPIO8, set: {thermocouple_c: 123.25, internal_c: 25.5}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB ili9341 drawn$', within: 12s, new: false}
+  - expect: {display: {device: ili9341, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 3s}
+  - expect: {display: {device: ili9341, powered: true, lit: {min: 1600, max: 1600}, region: [0, 0, 240, 320]}, within: 3s}
+  - expect: {uart: '^LIB xpt2046 (37|38|39|40|41) (131|132|133|134|135)$', within: 12s, new: false}
+  - expect: {uart: '^LIB rc522 04A1B2C3$', within: 12s, new: false}
+  - expect: {uart: '^LIB max31855 (123\.25) (25\.50)$', within: 12s, new: false}
+  - expect: {uart: '^LIB littlefs 300 0$', within: 12s, new: false}

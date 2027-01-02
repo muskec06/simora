@@ -27,6 +27,31 @@ def test_sht3x_without_stretching_waits_with_stretching_not():
     assert s.i2c_read(6) != early
 
 
+def test_sht3x_periodic_gives_each_result_once():
+    s = model.load("sht3x")
+    s.set_input("temperature_c", 23.5)
+    s.set_input("humidity_pct", 40)
+    fetch = bytes([0xE0, 0x00])
+    s.i2c_write(bytes([0x22, 0x20]))                 # twice a second, medium repeatability: 6.5 ms
+    idle = s.ua("idle_periodic")
+    assert idle < s.draws()[0][1] < idle + 800 * 0.01
+    s.now = 0.005
+    s.i2c_write(fetch)
+    assert s.i2c_read_nack()                         # the first one is not ready
+    for at, there in ((0.007, True), (0.4, False), (0.507, True), (2.6, True), (2.7, False)):
+        s.now = at
+        s.i2c_write(fetch)
+        assert s.i2c_read_nack() is not there
+        if there:
+            raw = s.i2c_read(6)
+            assert abs(-45 + 175 * (raw[0] << 8 | raw[1]) / 65535 - 23.5) < 0.01 and abs(100 * (raw[3] << 8 | raw[4]) / 65535 - 40) < 0.01
+    s.i2c_write(bytes([0x30, 0x93]))                 # stop: single shots again
+    s.i2c_write(fetch)
+    assert s.i2c_read_nack()
+    s.i2c_write(bytes([0x2C, 0x06]))
+    assert not s.i2c_read_nack() and s.i2c_read(6)[:2] == raw[:2]
+
+
 def test_aht20_busy_for_80_ms():
     a = model.load("aht20")
     a.i2c_write(bytes([0xBE, 0x08, 0x00]))

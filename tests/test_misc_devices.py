@@ -328,6 +328,20 @@ def _tft_start(m, madctl):
         m.now += 0.150 if c in (0x01, 0x11) else 0.0          # the waits the datasheets ask for
 
 
+def test_ili9341_reset_asleep_needs_5_ms_before_sleep_out():
+    m = model.load("ili9341")
+    m.now = 1.0
+    _tft_cmd(m, 0x01)                                        # asleep since power-on
+    m.now = 1.020
+    _tft_cmd(m, 0x11)
+    assert not m.sleep
+    m.now = 1.2
+    _tft_cmd(m, 0x01)                                        # awake: 120 ms
+    m.now = 1.220
+    _tft_cmd(m, 0x11)
+    assert m.sleep and m.dropped == 1
+
+
 def test_tft_strict_drops_commands_inside_reset_and_sleep_out_waits():
     m = model.load("st7789")
     m.now = 1.0

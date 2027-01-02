@@ -1,0 +1,44 @@
+# MUST FAIL: sht4x reads other values than the scenario expects. Build first: pio run -e esp32c3
+board:
+  name: components-idf-lib
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: bmp280, model: bmp280, bus: i2c0, address: 0x77, set: {temperature_c: 23.5, pressure_pa: 100000}}
+    - {name: sht3x, model: sht3x, bus: i2c0, address: 0x45, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: sht4x, model: sht4x, bus: i2c0, address: 0x44, set: {temperature_c: -7.5, humidity_pct: 71}}
+    - {name: aht20, model: aht20, bus: i2c0, address: 0x38, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: bh1750, model: bh1750, bus: i2c0, address: 0x5C, set: {lux: 300}}
+    - {name: ina219, model: ina219, bus: i2c0, address: 0x40, set: {bus_v: 12, shunt_mv: 25}}
+    - {name: ads1115, model: ads1115, bus: i2c0, address: 0x48, set: {ain0_mv: 1650, ain1_mv: 400, ain3_mv: 3000}}
+    - {name: scd4x, model: scd4x, bus: i2c0, address: 0x62, set: {co2_ppm: 800, temperature_c: 23.5, humidity_pct: 40}}
+    - {name: ds3231, model: ds3231, bus: i2c0, address: 0x68, set: {temperature_c: 21.25}}
+    - {name: mcp23017, model: mcp23017, bus: i2c0, address: 0x20, set: {gpa: 0, gpb: 0xFE}}
+    - {name: pcf8574, model: pcf8574, bus: i2c0, address: 0x22, set: {pins: 0xBF}}
+    - {name: tca9548a, model: tca9548a, bus: i2c0, address: 0x70}
+    - {name: behind, model: bh1750, bus: i2c0, address: 0x23, mux: {part: tca9548a, channel: 3}}
+    - {name: mcp4725, model: mcp4725, bus: i2c0, address: 0x60}
+    - {name: pca9685, model: pca9685, bus: i2c0, address: 0x42}
+    - {name: lcd1602, model: lcd1602, bus: i2c0, address: 0x27}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB bmp280 (23\.4|23\.5|23\.6) (1000)$', within: 12s, new: false}
+  - expect: {uart: '^LIB sht3x (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB sht4x (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB aht20 (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB bh1750 (299|300|301)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ina219 (11\.99|12\.00|12\.01) (24\.99|25\.00|25\.01) (249\.5|249\.6|249\.7|249\.8|249\.9|250\.0|250\.1|250\.2|250\.3|250\.4|250\.5)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ads1115 (1\.649|1\.650|1\.651) (2\.999|3\.000|3\.001) (1\.249|1\.250|1\.251)$', within: 12s, new: false}
+  - expect: {uart: '^LIB scd4x 800 (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ds3231 lost 2028-02-29 00:00:01 (21\.25)$', within: 12s, new: false}
+  - expect: {i2c: {device: mcp23017, write: [0x12, 0x01]}, within: 3s}
+  - expect: {uart: '^LIB mcp23017 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB pcf8574 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB tca9548a 0 1 0$', within: 12s, new: false}
+  - expect: {i2c: {device: mcp4725, write: [0x40, 0x80, 0x00]}, within: 3s}
+  - expect: {uart: '^LIB mcp4725 set$', within: 12s, new: false}
+  - expect: {i2c: {device: pca9685, write: [0x16, 0x00, 0x00, 0x33, 0x01]}, within: 3s}
+  - expect: {uart: '^LIB pca9685 50$', within: 12s, new: false}
+  - expect: {uart: '^LIB lcd1602 written$', within: 12s, new: false}
+  - expect: {display: {device: lcd1602, backlight: true, text: "^Hello, Simora!  \\n   line two"}, within: 3s}

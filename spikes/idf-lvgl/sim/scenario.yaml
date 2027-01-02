@@ -1,0 +1,13 @@
+# Phase 46/03f, written by spikes/libraries/components.py: components as they are. Build first: pio run -e esp32c3
+board:
+  name: components-idf-lvgl
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: lvgl, model: ili9341, bus: spi2, cs: GPIO7, dc: GPIO3}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB lvgl drawn$', within: 12s, new: false}
+  - expect: {display: {device: lvgl, powered: true, lit: {min: 1600, max: 1600}, region: [20, 20, 40, 40]}, within: 3s}
+  - expect: {display: {device: lvgl, powered: true, lit: {min: 1600, max: 1600}, region: [0, 0, 240, 320]}, within: 3s}

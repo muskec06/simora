@@ -1,0 +1,16 @@
+# Phase 46/03f, written by spikes/libraries/components.py: components as they are. Build first: pio run -e esp32c3
+board:
+  name: components-idf-net
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: mqtt, model: w5500, bus: spi2, cs: GPIO7}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 30s
+services:
+  mqtt: {}
+steps:
+  - expect: {mqtt: {topic: tele/one, payload: '^hello$'}, within: 12s}
+  - expect: {uart: 'one listens', within: 3s, new: false}
+  - send: {mqtt: {topic: cmd/one, payload: 'on'}}
+  - expect: {uart: '^LIB mqtt 1 on$', within: 12s, new: false}

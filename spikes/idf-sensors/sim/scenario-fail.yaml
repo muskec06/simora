@@ -1,0 +1,22 @@
+# MUST FAIL: lis2dh12 reads other values than the scenario expects. Build first: pio run -e esp32c3
+board:
+  name: components-idf-sensors
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: bh1750, model: bh1750, bus: i2c0, address: 0x23, set: {lux: 300}}
+    - {name: sht3x, model: sht3x, bus: i2c0, address: 0x44, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: max17048, model: max17048, bus: i2c0, address: 0x36, set: {cell_v: 3.9, soc_pct: 72}}
+    - {name: mcp23017, model: mcp23017, bus: i2c0, address: 0x20, set: {gpa: 0, gpb: 0xFE}}
+    - {name: tca9555, model: tca9555, bus: i2c0, address: 0x24, set: {port1: 0xBF}}
+    - {name: lis2dh12, model: lis3dh, bus: i2c0, address: 0x19, set: {x_mg: -500, y_mg: 0, z_mg: -250}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB bh1750 (299|300|301)$', within: 12s, new: false}
+  - expect: {uart: '^LIB sht3x (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB max17048 (3\.89|3\.90|3\.91) (72)$', within: 12s, new: false}
+  - expect: {i2c: {device: mcp23017, write: [0x12, 0x01]}, within: 3s}
+  - expect: {uart: '^LIB mcp23017 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB tca9555 0 1$', within: 12s, new: false}
+  - expect: {uart: '^LIB lis2dh12 (0\.23|0\.24|0\.25|0\.26|0\.27) (0\.88|0\.89|0\.90|0\.91|0\.92)$', within: 12s, new: false}

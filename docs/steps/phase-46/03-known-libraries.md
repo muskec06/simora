@@ -12,6 +12,7 @@ Split into:
   TinyGSM, ArduinoMqttClient, NeoPixel, TM1637, Arduino's Ethernet (LGPL or GPL in them).
 - **03e — an input that nobody drives follows its pull resistor**: found by Bounce2 in 03d; such a pin read 0 on QEMU and Renode, so a button with `INPUT_PULLUP` looked pressed until the scenario drove it.
   ESP32, S3, C3 (IO_MUX and RTC IO, a patch), STM32, nRF52840, Nuvoton (Pulls.cs). A level that a scenario or a part puts there wins. Then Bounce2 and Encoder. Not i.MX RT (docs/limits.md).
-- **03f — ESP-IDF components** of Espressif's registry, as far as the network lets them in.
+- **03f — ESP-IDF components** of Espressif's registry, as far as the network lets them in: six programs (spikes/idf-lib, -sensors, -pins, -spi, -lvgl, -net) that spikes/libraries/components.py writes but for main.c. What they asked for:
+  RMT receive and levels at their times, SPI phases of odd bits, a select that stays (patch 0049, spikes/idf-wires on ESP32, S3 and C3), the SHT3x's periodic mode, the ILI9341's reset.
 
 **Done when:** the table is in docs/, each row from a run with its twin; each fault found is mended or in docs/limits.md.

@@ -1,0 +1,1061 @@
+Simora 46/03f: what ESP-IDF components ask of the chip. The RMT receives (ESP32, S3, C3: hw/misc/simora_rmt_rx.h), and a pin that is open drain or
+feeds a receiver gets each level of the sender at its very time, the resting level too; util/qemu-timer.c: an edge stays one moment while its
+listeners set timers. SPI: command, address and dummy phases of odd bits are packed as on the wire (they were rounded up to bytes each, dummy clocks
+left out), and the chip select of CS_KEEP_ACTIVE stays low until the transaction that ends it.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -131,7 +131,7 @@ static void pin_changed(Esp32GpioState *s, int i, int was, int now)
+  * Peripheral models (PCNT) ask for a signal's level and are told when a pin changes. */
+ #define R_FUNC_IN0 0x130
+ static uint32_t tz_func_in[256];
+-static struct { void (*cb)(void *opaque, int pin, int was, int now); void *opaque; } tz_listeners[4];
++static struct { void (*cb)(void *opaque, int pin, int was, int now); void *opaque; } tz_listeners[12];
+ static int tz_nlisteners;
+ 
+ void esp32_gpio_add_input_listener(void (*cb)(void *opaque, int pin, int was, int now), void *opaque)
+@@ -143,16 +143,26 @@ void esp32_gpio_add_input_listener(void (*cb)(void *opaque, int pin, int was, in
+ }
+ 
+ /* The pin a signal is routed to (-1: constant or none) and the constant (0x30 low, 0x38 high) in *konst */
++static Esp32GpioState *tz_gpio;
+ int esp32_gpio_signal_pin(int sig, int *konst, int *invert)
+ {
++    static int c3 = -1;
+     uint32_t v = tz_func_in[sig & 255];
++    if (c3 < 0 && tz_gpio) {
++        c3 = object_dynamic_cast(OBJECT(tz_gpio), "esp32c3.gpio") != NULL;
++    }
++    if (c3 > 0) {   /* narrower fields: the pin in 5 bits, 1eh high, 1fh low */
++        uint32_t sel = v & 0x1f;
++        *invert = (v >> 5) & 1;
++        *konst = sel == 0x1e;
++        return sel < 22 ? (int)sel : -1;
++    }
+     uint32_t sel = v & 0x3f;
+     *invert = (v >> 6) & 1;
+     *konst = sel == 0x38 ? 1 : 0;
+     return sel < NPINS && sel != 0x30 && sel != 0x38 ? (int)sel : -1;
+ }
+ 
+-static Esp32GpioState *tz_gpio;
+ int esp32_gpio_signal_level(int sig)
+ {
+     int konst, inv;
+@@ -1066,6 +1076,54 @@ bool esp32_gpio_any_low(const int *pins, int npins)
+     return false;
+ }
+ 
++/* CS_KEEP_ACTIVE: the chip select stays low after the transaction, and the next one goes on with it */
++static uint64_t cs_held[4];
++
++void esp32_gpio_cs(void (*tell)(int pin, int level), int host, const int *pins, int n, int level, bool keep)
++{
++    uint64_t mine = 0;
++    for (int k = 0; k < n; k++) {
++        mine |= 1ULL << pins[k];
++    }
++    for (int i = 0; i < 64 && !level && (cs_held[host & 3] & ~mine); i++) {
++        if ((cs_held[host & 3] & ~mine) >> i & 1) {   /* of another device: its frame ends here */
++            esp32_gpio_note_level(i, 1);
++            tell(i, 1);
++            cs_held[host & 3] &= ~(1ULL << i);
++        }
++    }
++    for (int k = 0; k < n; k++) {
++        bool held = cs_held[host & 3] >> pins[k] & 1;
++        if (!level && !held) {   /* the unit holds its CS high between transactions: the first one has a falling edge too */
++            tell(pins[k], 1);
++            esp32_gpio_note_level(pins[k], 1);
++        }
++        if (level ? !keep : !held) {
++            esp32_gpio_note_level(pins[k], level);
++            tell(pins[k], level);
++        }
++    }
++    if (level) {
++        cs_held[host & 3] = keep ? cs_held[host & 3] | mine : cs_held[host & 3] & ~mine;
++    }
++}
++
++int esp32_spi_header(uint32_t cmd, int cmd_bits, uint32_t addr, int addr_bits, int dummy_bits, uint8_t *out)
++{
++    int bits = cmd_bits + addr_bits, bytes = MIN((bits + dummy_bits) / 8, 48);
++    if (bits > bytes * 8) {
++        return 0;
++    }
++    memset(out, 0, bytes);
++    for (int i = 0; i < bits; i++) {
++        int a = i - cmd_bits;
++        if (a < 0 ? cmd >> (i / 8 * 8 + 7 - i % 8) & 1 : addr >> (31 - a) & 1) {
++            out[i / 8] |= 0x80 >> (i % 8);
++        }
++    }
++    return bytes;
++}
++
+ void esp32_gpio_spi_nobody(const char *bus, int n)
+ {
+     __typeof__(tz_nobody[0]) *b = &tz_nobody[bus[3] == '3'];
+@@ -1096,7 +1154,9 @@ void esp32_gpio_spi_nobody(const char *bus, int n)
+     fflush(stderr);
+ }
+ 
+-static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
++static void tz_take_idle(int signal);
++
++static void set_state_now(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
+ {
+     int before[NPINS];
+     for (int i = 0; i < NPINS; i++) {
+@@ -1167,6 +1227,99 @@ static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t
+     }
+ }
+ 
++static struct {
++    int first, n, in0;
++    int (*level)(void *dev, int k);
++    void *dev;
++} tz_idle[2];
++
++void esp32_gpio_add_idle(int first, int n, int in0, int (*level)(void *dev, int k), void *dev)
++{
++    for (int i = 0; i < (int)ARRAY_SIZE(tz_idle); i++) {
++        if (!tz_idle[i].n) {
++            tz_idle[i].first = first;
++            tz_idle[i].n = n;
++            tz_idle[i].in0 = in0;
++            tz_idle[i].level = level;
++            tz_idle[i].dev = dev;
++            return;
++        }
++    }
++}
++
++static void tz_take_idle(int signal)
++{
++    for (int i = 0; i < (int)ARRAY_SIZE(tz_idle); i++) {
++        int k = signal - tz_idle[i].first;
++        if (k >= 0 && k < tz_idle[i].n) {
++            int level = tz_idle[i].level(tz_idle[i].dev, k);
++            if (level >= 0 && esp32_gpio_signal_live(signal, tz_idle[i].in0, tz_idle[i].n)) {
++                esp32_gpio_signal_drive(signal, level);
++            }
++        }
++    }
++}
++
++/* An edge is one moment for all who see it, also when one of them sets a timer. */
++static void set_state(Esp32GpioState *s, uint64_t out, uint64_t enable, uint64_t ext)
++{
++    tz_warp_hold();
++    set_state_now(s, out, enable, ext);
++    tz_warp_release();
++}
++
++/* Pins that a unit's signal drives (esp32_gpio_signal_drive) keep its level in `out`; what the program has in OUT for them is in tz_wrote
++ * and comes back when the matrix gives the pin to another. */
++static uint64_t tz_driven, tz_wrote;
++
++static uint64_t tz_program_out(Esp32GpioState *s)
++{
++    return (s->out & ~tz_driven) | (tz_wrote & tz_driven);
++}
++
++static void tz_give_back(Esp32GpioState *s, int pin)
++{
++    uint64_t bit = 1ULL << pin;
++    if (tz_driven & bit) {
++        tz_driven &= ~bit;
++        set_state(s, (s->out & ~bit) | (tz_wrote & bit), s->enable, s->ext);
++    }
++}
++
++bool esp32_gpio_signal_live(int signal, int in0, int n)
++{
++    int konst, inv;
++    for (int i = 0; tz_gpio && i < NPINS; i++) {
++        if ((tz_gpio->func_out[i] & 0x1ff) != (uint32_t)signal) {
++            continue;
++        }
++        if ((tz_gpio->pin[i] >> 2) & 1) {
++            return true;
++        }
++        for (int k = 0; k < n; k++) {
++            if (esp32_gpio_signal_pin(in0 + k, &konst, &inv) == i) {
++                return true;
++            }
++        }
++    }
++    return false;
++}
++
++void esp32_gpio_signal_drive(int signal, int level)
++{
++    uint64_t mask = 0;
++    for (int i = 0; tz_gpio && i < NPINS; i++) {
++        if ((tz_gpio->func_out[i] & 0x1ff) == (uint32_t)signal) {
++            mask |= 1ULL << i;
++        }
++    }
++    if (mask) {
++        tz_wrote = (tz_wrote & (tz_driven | ~mask)) | (tz_gpio->out & mask & ~tz_driven);
++        tz_driven |= mask;
++        set_state(tz_gpio, level ? tz_gpio->out | mask : tz_gpio->out & ~mask, tz_gpio->enable, tz_gpio->ext);
++    }
++}
++
+ /* Simora: the ESP32-S3 keeps the ESP32's GPIO registers up to STATUS1, then packs the rest: PCPU_INT at 0x5c,
+  * PCPU_INT1 at 0x68, PIN0 at 0x74, FUNC0_OUT_SEL_CFG at 0x554; its per-pin CPU interrupt enable is bit 13
+  * (the ESP32's APP-CPU bit), which this model counts as the PRO CPU's when s3 is set. */
+@@ -1206,8 +1359,8 @@ static uint64_t esp32_gpio_read(void *opaque, hwaddr addr, unsigned int size)
+     }
+     switch (addr) {
+     case A_GPIO_STRAP: return s->strap_mode;
+-    case R_OUT: return LO(s->out);
+-    case R_OUT1: return HI(s->out);
++    case R_OUT: return LO(tz_program_out(s));
++    case R_OUT1: return HI(tz_program_out(s));
+     case R_ENABLE: return LO(s->enable);
+     case R_ENABLE1: return HI(s->enable);
+     case R_IN: return LO(in);
+@@ -1240,7 +1393,7 @@ static void esp32_gpio_write(void *opaque, hwaddr addr, uint64_t value, unsigned
+         return;
+     }
+     uint64_t v = (uint32_t)value, v1 = (uint64_t)(value & 0x1ffff) << 32;
+-    uint64_t out = s->out, en = s->enable;
++    uint64_t out = tz_program_out(s), en = s->enable;
+     switch (addr) {
+     case R_OUT: out = (out & ~0xffffffffULL) | v; break;
+     case R_OUT_W1TS: out |= v; break;
+@@ -1266,6 +1419,8 @@ static void esp32_gpio_write(void *opaque, hwaddr addr, uint64_t value, unsigned
+             set_state(s, s->out, s->enable, s->ext);   /* Simora: the pad driver (open drain) changes the level */
+         } else if (addr >= R_FUNC_OUT0 && addr < R_FUNC_OUT0 + 4 * NPINS) {
+             s->func_out[(addr - R_FUNC_OUT0) / 4] = (uint32_t)value;
++            tz_give_back(s, (addr - R_FUNC_OUT0) / 4);
++            tz_take_idle(value & 0x1ff);
+         } else if (addr >= R_FUNC_IN0 && addr < R_FUNC_IN0 + 4 * 256) {
+             tz_func_in[(addr - R_FUNC_IN0) / 4] = (uint32_t)value;
+             tz_gpio = s;
+@@ -1274,7 +1429,8 @@ static void esp32_gpio_write(void *opaque, hwaddr addr, uint64_t value, unsigned
+     }
+     out &= (1ULL << NPINS) - 1;
+     en &= (1ULL << NPINS) - 1;
+-    set_state(s, out, en, s->ext);
++    tz_wrote = out;
++    set_state(s, (out & ~tz_driven) | (s->out & tz_driven), en, s->ext);
+ }
+ 
+ static const MemoryRegionOps gpio_ops = {
+@@ -1743,7 +1899,8 @@ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+             qemu_chr_fe_write_all(&s->chr, (const uint8_t *)buf, n);
+         }
+     }
+-    s->out = s->enable = s->status = 0;
++    s->out = s->enable = s->status = tz_driven = tz_wrote = 0;
++    memset(cs_held, 0, sizeof(cs_held));
+     tz_lows.high = tz_lows.low = 0;
+     wires_reset();
+     i2cw_reset(s);
+--- a/hw/misc/simora_esp32_rmt.c
++++ b/hw/misc/simora_esp32_rmt.c
+@@ -1,6 +1,6 @@
+ /*
+- * Simora: ESP32 RMT transmitter (ESP32 TRM chapter "Remote Control Peripheral"), enough for ESP-IDF's
+- * rmt_tx driver (WS2812 strips, IR remotes). Espressif's QEMU has none.
++ * Simora: ESP32 RMT (ESP32 TRM chapter "Remote Control Peripheral"), enough for ESP-IDF's
++ * rmt_tx and rmt_rx drivers (WS2812 strips, IR remotes, 1-Wire). Espressif's QEMU has none.
+  *
+  * Channels 0..7 play their items from RMT RAM (0x3ff56800, 64 words per block, MEM_SIZE blocks from the
+  * channel's own block on) once TX_START is written: each 32-bit item is level0/duration0 then
+@@ -9,7 +9,8 @@
+  * TX_LIM items raise TX_THR_EVENT, so the driver can refill the half just played (ping-pong). Items are
+  * played in virtual time (one timer step per item), and each level change goes out to the GPIO model with
+  * its exact virtual time, on the pins whose matrix output selects RMT_SIG_OUT<ch> (87 + ch).
+- * Not modelled: receive, carrier, continuous mode, idle output level, the FIFO (APB_FIFO_MASK = 0) access.
++ * Any channel can receive instead (RX_EN): simora_rmt_rx.h, without wrapping.
++ * Not modelled: carrier, continuous mode, idle output level (but on open-drain and looped-back pins), the FIFO (APB_FIFO_MASK = 0) access.
+  *
+  * Copyright (c) 2026 Simora contributors
+  * SPDX-License-Identifier: GPL-2.0-or-later
+@@ -23,18 +24,21 @@
+ #include "hw/irq.h"
+ #include "hw/gpio/esp32_gpio.h"
+ #include "hw/misc/simora_esp32_rmt.h"
++#include "hw/misc/simora_rmt_rx.h"
+ 
+ #define NCH 8
+ #define RAM_OFF 0x800
+ #define RAM_WORDS 512
+ #define SIG_OUT0 87
++#define SIG_IN0 83
+ 
+ typedef struct {
+     uint32_t conf0, conf1, lim;
+     bool busy;
+     int pos, played;          /* word index in the channel's memory window, items since the last event */
+     int64_t t_ps;             /* virtual time of the next item, in ps (exact over a frame) */
+-    int level;
++    int level, half;
++    bool live;
+     QEMUTimer *timer;
+     struct TzEsp32RmtState *s;
+ } TzRmtCh;
+@@ -46,6 +50,7 @@ struct TzEsp32RmtState {
+     uint32_t ram[RAM_WORDS];
+     uint32_t int_raw, int_ena, apb_conf;
+     TzRmtCh ch[NCH];
++    TzRmtRx rx[NCH];
+ };
+ 
+ static void tz_rmt_update_irq(TzEsp32RmtState *s)
+@@ -64,11 +69,87 @@ static int64_t tz_rmt_ticks_ps(TzRmtCh *c, uint32_t n)
+     return (int64_t)n * div * period_ps;
+ }
+ 
++static void rx_raise(void *dev, int n, int what)
++{
++    TzEsp32RmtState *s = dev;
++    if (what != TZ_RMT_RX_THR) {
++        s->int_raw |= 1u << (3 * n + (what == TZ_RMT_RX_END ? 1 : 2));
++        tz_rmt_update_irq(s);
++    }
++}
++
++static int rx_window(void *dev, int n)
++{
++    return MAX(1, MIN((((TzEsp32RmtState *)dev)->ch[n].conf0 >> 24) & 0xf, NCH - n)) * 64;
++}
++
++static int64_t rx_tick_ps(void *dev, int n)
++{
++    return tz_rmt_ticks_ps(&((TzEsp32RmtState *)dev)->ch[n], 1);
++}
++
++static uint32_t rx_idle(void *dev, int n)
++{
++    return (((TzEsp32RmtState *)dev)->ch[n].conf0 >> 8) & 0xffff;
++}
++
++static int tx_rests(void *dev, int n)
++{
++    TzRmtCh *c = &((TzEsp32RmtState *)dev)->ch[n];
++    return !c->busy && (c->conf1 >> 19) & 1 ? (c->conf1 >> 18) & 1 : -1;
++}
++
++static bool rx_wrap(void *dev, int n)
++{
++    return false;
++}
++
+ static void tz_rmt_out(int ch, int level, int64_t ns)
+ {
+     esp32_gpio_signal_out(SIG_OUT0 + ch, level, ns);
+ }
+ 
++/* One level of an item at its very time, for pins that others see or pull (open drain, loop back). */
++static void tz_rmt_live(TzRmtCh *c)
++{
++    TzEsp32RmtState *s = c->s;
++    int n = c - s->ch, blocks = (c->conf0 >> 24) & 0xf;
++    int window = MIN(blocks ? blocks : 1, NCH - n) * 64;
++    uint32_t half = s->ram[n * 64 + c->pos] >> (16 * c->half);
++    if (!(half & 0x7fff)) {
++        c->busy = false;
++        if ((c->conf1 >> 19) & 1) {
++            esp32_gpio_signal_drive(SIG_OUT0 + n, (c->conf1 >> 18) & 1);
++        }
++        s->int_raw |= 1u << (n * 3);   /* TX_END */
++        tz_rmt_update_irq(s);
++        return;
++    }
++    esp32_gpio_signal_drive(SIG_OUT0 + n, (half >> 15) & 1);
++    c->t_ps += tz_rmt_ticks_ps(c, half & 0x7fff);
++    c->half ^= 1;
++    if (!c->half) {
++        c->pos++;
++        c->played++;
++        if (c->pos >= window) {
++            if (!(s->apb_conf & 2)) {
++                c->busy = false;
++                s->int_raw |= 1u << (n * 3 + 2);
++                tz_rmt_update_irq(s);
++                return;
++            }
++            c->pos = 0;
++        }
++        uint32_t lim = c->lim & 0x1ff;
++        if ((s->apb_conf & 2) && lim && c->played >= (int)lim) {
++            c->played = 0;
++            s->int_raw |= 1u << (24 + n);   /* TX_THR_EVENT */
++            tz_rmt_update_irq(s);
++        }
++    }
++    timer_mod(c->timer, c->t_ps / 1000);
++}
++
+ static void tz_rmt_step(void *opaque)
+ {
+     TzRmtCh *c = opaque;
+@@ -82,6 +163,12 @@ static void tz_rmt_step(void *opaque)
+     if (!c->busy) {
+         return;
+     }
++    if (c->live) {
++        tz_warp_hold();
++        tz_rmt_live(c);
++        tz_warp_release();
++        return;
++    }
+     uint32_t item = s->ram[n * 64 + c->pos];
+     uint32_t d0 = item & 0x7fff, d1 = (item >> 16) & 0x7fff;
+     int l0 = (item >> 15) & 1, l1 = (item >> 31) & 1;
+@@ -136,7 +223,8 @@ static void tz_rmt_start(TzEsp32RmtState *s, int n)
+ {
+     TzRmtCh *c = &s->ch[n];
+     c->busy = true;
+-    c->played = 0;
++    c->played = c->half = 0;
++    c->live = esp32_gpio_signal_live(SIG_OUT0 + n, SIG_IN0, NCH);
+     c->t_ps = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) * 1000;
+     tz_rmt_step(c);
+ }
+@@ -151,6 +239,10 @@ static uint64_t tz_rmt_read(void *opaque, hwaddr addr, unsigned size)
+         TzRmtCh *c = &s->ch[(addr - 0x20) / 8];
+         return (addr & 4) ? c->conf1 & ~1u : c->conf0;
+     }
++    if (addr >= 0x60 && addr < 0x80) {   /* MEM_WADDR_EX: in words, from the start of the RAM */
++        int n = (addr - 0x60) / 4;
++        return n * 64 + s->rx[n].pos / 2;
++    }
+     if (addr >= 0xd0 && addr < 0xf0) {
+         return s->ch[(addr - 0xd0) / 4].lim;
+     }
+@@ -176,6 +268,12 @@ static void tz_rmt_write(void *opaque, hwaddr addr, uint64_t value, unsigned siz
+         TzRmtCh *c = &s->ch[n];
+         if (addr & 4) {
+             c->conf1 = value & ~1u;
++            if (value & (1u << 2)) {   /* MEM_WR_RST */
++                tz_rmt_rx_rewind(&s->rx[n]);
++            }
++            if (s->rx[n].on != ((value >> 1) & 1)) {   /* RX_EN */
++                tz_rmt_rx_enable(&s->rx[n], (value >> 1) & 1);
++            }
+             if (value & (1u << 3)) {   /* MEM_RD_RST */
+                 c->pos = 0;
+             }
+@@ -221,18 +319,28 @@ static void tz_rmt_reset_hold(Object *obj, ResetType type)
+         c->lim = 0x80;
+         c->pos = c->played = c->level = 0;
+     }
++    for (int i = 0; i < NCH; i++) {
++        TzRmtRx *r = &s->rx[i];
++        tz_rmt_rx_enable(r, false);
++        tz_rmt_rx_rewind(r);
++    }
+     tz_rmt_update_irq(s);
+ }
+ 
+ static void tz_rmt_init(Object *obj)
+ {
+     TzEsp32RmtState *s = TZ_ESP32_RMT(obj);
++    esp32_gpio_add_idle(SIG_OUT0, NCH, SIG_IN0, tx_rests, s);
+     memory_region_init_io(&s->iomem, obj, &tz_rmt_ops, s, TYPE_TZ_ESP32_RMT, 0x1000);
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
+     sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->irq);
+     for (int i = 0; i < NCH; i++) {
+         s->ch[i].s = s;
+         s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rmt_step, &s->ch[i]);
++        s->rx[i] = (TzRmtRx){.dev = s, .n = i, .sig = SIG_IN0 + i, .ram = s->ram + i * 64, .raise = rx_raise,
++                             .window = rx_window, .tick_ps = rx_tick_ps, .idle = rx_idle, .wrap = rx_wrap};
++        s->rx[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rmt_rx_quiet, &s->rx[i]);
++        esp32_gpio_add_input_listener(tz_rmt_rx_pin, &s->rx[i]);
+     }
+ }
+ 
+--- a/hw/misc/simora_esp32s3_rmt.c
++++ b/hw/misc/simora_esp32s3_rmt.c
+@@ -1,6 +1,6 @@
+ /*
+- * Simora: ESP32-S3 RMT transmitter (ESP32-S3 TRM chapter "Remote Control Peripheral"; registers as in ESP-IDF's
+- * soc/esp32s3 rmt_reg.h), enough for ESP-IDF's rmt_tx driver without DMA (WS2812 strips, IR remotes).
++ * Simora: ESP32-S3 RMT (ESP32-S3 TRM chapter "Remote Control Peripheral"; registers as in ESP-IDF's
++ * soc/esp32s3 rmt_reg.h), enough for ESP-IDF's rmt_tx and rmt_rx drivers without DMA (WS2812 strips, IR remotes, 1-Wire).
+  *
+  * Channels 0..3 are the transmitters; each plays items from its own 48-word block of RMT RAM (0x60016800
+  * + 192 * channel, MEM_SIZE blocks from there on) when TX_START is written (CONF_UPDATE first, as the
+@@ -14,7 +14,8 @@
+  * ESP32-C3 variant (tz_esp32c3_rmt_create): 2 transmitters (channels 0,1), RAM at 0x400 (4 blocks), CONF0 at
+  * 0x10, INT_RAW/ST/ENA/CLR at 0x38..0x44, TX_LIM at 0x58, SYS_CONF at 0x68, matrix output signal 51 + ch;
+  * the CONF0 and SYS_CONF bit layouts are the S3's. RC_FAST is 20 MHz there.
+- * Not modelled: receive (channels 4..7), carrier, loop and continuous modes, DMA, the idle output level
++ * The receivers are the next channels (4..7, on the C3 2 and 3), with the next blocks: simora_rmt_rx.h.
++ * Not modelled: carrier, loop and continuous modes, DMA, the idle output level
+  * other than the one the channel is set to.
+  *
+  * Copyright (c) 2026 Simora contributors
+@@ -30,6 +31,7 @@
+ #include "hw/irq.h"
+ #include "hw/gpio/esp32_gpio.h"
+ #include "hw/misc/simora_esp32s3_rmt.h"
++#include "hw/misc/simora_rmt_rx.h"
+ 
+ #define NCH 4   /* maximum; the C3 uses 2 */
+ #define BLOCK_WORDS 48
+@@ -41,7 +43,8 @@ typedef struct {
+     bool busy;
+     int pos, played;          /* word index in the channel's memory window, items since the last event */
+     int64_t t_ps;             /* virtual time of the next item, in ps (exact over a frame) */
+-    int level;
++    int level, half;
++    bool live;
+     QEMUTimer *timer;
+     struct TzEsp32s3RmtState *s;
+ } TzRmtCh;
+@@ -56,6 +59,9 @@ struct TzEsp32s3RmtState {
+     hwaddr ram_off, c0_off, raw_off, ena_off, clr_off, lim_off, sys_off;
+     double rc_fast_hz;
+     TzRmtCh ch[NCH];
++    TzRmtRx rx[NCH];
++    hwaddr rx_off, st_off, rxlim_off;  /* RX CONF0 and CONF1 in turns, their STATUS and RX_LIM */
++    int rx_size_bit, rx_end_bit, rx_err_bit, rx_thr_bit;
+ };
+ 
+ static void tz_rmt_update_irq(TzEsp32s3RmtState *s)
+@@ -64,10 +70,8 @@ static void tz_rmt_update_irq(TzEsp32s3RmtState *s)
+ }
+ 
+ /* Duration of n ticks in ps: source clock / (1 + div_num + a / b) / DIV_CNT, exact for the usual dividers. */
+-static int64_t tz_rmt_ticks_ps(TzRmtCh *c, uint32_t n)
++static int64_t tz_rmt_div_ps(TzEsp32s3RmtState *s, int div, uint32_t n)
+ {
+-    TzEsp32s3RmtState *s = c->s;
+-    int div = (c->conf0 >> 8) & 0xff;
+     if (div == 0) {
+         div = 256;
+     }
+@@ -86,6 +90,40 @@ static int64_t tz_rmt_ticks_ps(TzRmtCh *c, uint32_t n)
+     return (int64_t)((double)n * div * period_ps + 0.5);
+ }
+ 
++static int64_t tz_rmt_ticks_ps(TzRmtCh *c, uint32_t n)
++{
++    return tz_rmt_div_ps(c->s, (c->conf0 >> 8) & 0xff, n);
++}
++
++static void rx_raise(void *dev, int n, int what)
++{
++    TzEsp32s3RmtState *s = dev;
++    s->int_raw |= 1u << (n + (what == TZ_RMT_RX_END ? s->rx_end_bit : what == TZ_RMT_RX_THR ? s->rx_thr_bit : s->rx_err_bit));
++    tz_rmt_update_irq(s);
++}
++
++static int rx_window(void *dev, int n)
++{
++    TzEsp32s3RmtState *s = dev;
++    int blocks = (s->rx[n].conf0 >> s->rx_size_bit) & (s->nch == 2 ? 7 : 15);
++    return MAX(1, MIN(blocks, s->nch - n)) * BLOCK_WORDS;
++}
++
++static int64_t rx_tick_ps(void *dev, int n)
++{
++    return tz_rmt_div_ps(dev, ((TzEsp32s3RmtState *)dev)->rx[n].conf0 & 0xff, 1);
++}
++
++static uint32_t rx_idle(void *dev, int n)
++{
++    return (((TzEsp32s3RmtState *)dev)->rx[n].conf0 >> 8) & 0x7fff;
++}
++
++static bool rx_wrap(void *dev, int n)
++{
++    return (((TzEsp32s3RmtState *)dev)->rx[n].conf1 >> 13) & 1;
++}
++
+ static int tz_rmt_sig0 = 81;
+ 
+ static void tz_rmt_out(int ch, int level, int64_t ns)
+@@ -93,6 +131,47 @@ static void tz_rmt_out(int ch, int level, int64_t ns)
+     esp32_gpio_signal_out(tz_rmt_sig0 + ch, level, ns);
+ }
+ 
++/* One level of an item at its very time, for pins that others see or pull (open drain, loop back). */
++static void tz_rmt_live(TzRmtCh *c)
++{
++    TzEsp32s3RmtState *s = c->s;
++    int n = c - s->ch, blocks = (c->conf0 >> 16) & 0xf;
++    int window = MIN(blocks ? blocks : 1, s->nblocks - n) * BLOCK_WORDS;
++    uint32_t half = s->ram[n * BLOCK_WORDS + c->pos] >> (16 * c->half);
++    if (!(half & 0x7fff)) {
++        c->busy = false;
++        if ((c->conf0 >> 6) & 1) {
++            esp32_gpio_signal_drive(tz_rmt_sig0 + n, (c->conf0 >> 5) & 1);
++        }
++        s->int_raw |= 1u << (n);   /* TX_END */
++        tz_rmt_update_irq(s);
++        return;
++    }
++    esp32_gpio_signal_drive(tz_rmt_sig0 + n, (half >> 15) & 1);
++    c->t_ps += tz_rmt_ticks_ps(c, half & 0x7fff);
++    c->half ^= 1;
++    if (!c->half) {
++        c->pos++;
++        c->played++;
++        if (c->pos >= window) {
++            if (!(c->conf0 & (1u << 4))) {
++                c->busy = false;
++                s->int_raw |= 1u << (4 + n);
++                tz_rmt_update_irq(s);
++                return;
++            }
++            c->pos = 0;
++        }
++        uint32_t lim = c->lim & 0x1ff;
++        if ((c->conf0 & (1u << 4)) && lim && c->played >= (int)lim) {
++            c->played = 0;
++            s->int_raw |= 1u << (8 + n);   /* TX_THR_EVENT */
++            tz_rmt_update_irq(s);
++        }
++    }
++    timer_mod(c->timer, c->t_ps / 1000);
++}
++
+ static void tz_rmt_step(void *opaque)
+ {
+     TzRmtCh *c = opaque;
+@@ -106,6 +185,12 @@ static void tz_rmt_step(void *opaque)
+     if (!c->busy) {
+         return;
+     }
++    if (c->live) {
++        tz_warp_hold();
++        tz_rmt_live(c);
++        tz_warp_release();
++        return;
++    }
+     uint32_t item = s->ram[n * BLOCK_WORDS + c->pos];
+     uint32_t d0 = item & 0x7fff, d1 = (item >> 16) & 0x7fff;
+     int l0 = (item >> 15) & 1, l1 = (item >> 31) & 1;
+@@ -161,7 +246,8 @@ static void tz_rmt_start(TzEsp32s3RmtState *s, int n)
+ {
+     TzRmtCh *c = &s->ch[n];
+     c->busy = true;
+-    c->played = 0;
++    c->played = c->half = 0;
++    c->live = esp32_gpio_signal_live(tz_rmt_sig0 + n, tz_rmt_sig0, s->nch);
+     c->t_ps = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) * 1000;
+     tz_rmt_step(c);
+ }
+@@ -178,6 +264,17 @@ static uint64_t tz_rmt_read(void *opaque, hwaddr addr, unsigned size)
+     if (addr >= s->lim_off && addr < s->lim_off + 4 * s->nch) {
+         return s->ch[(addr - s->lim_off) / 4].lim;
+     }
++    if (addr >= s->rx_off && addr < s->rx_off + 8 * s->nch) {
++        TzRmtRx *r = &s->rx[(addr - s->rx_off) / 8];
++        return (addr - s->rx_off) & 4 ? r->conf1 : r->conf0;
++    }
++    if (addr >= s->st_off && addr < s->st_off + 4 * s->nch) {   /* MEM_WADDR_EX: in words, from the start of the RAM */
++        int n = (addr - s->st_off) / 4;
++        return (s->nch + n) * BLOCK_WORDS + s->rx[n].pos / 2;
++    }
++    if (addr >= s->rxlim_off && addr < s->rxlim_off + 4 * s->nch) {
++        return s->rx[(addr - s->rxlim_off) / 4].lim;
++    }
+     if (addr == s->raw_off) {
+         return s->int_raw;
+     }
+@@ -223,6 +320,25 @@ static void tz_rmt_write(void *opaque, hwaddr addr, uint64_t value, unsigned siz
+         s->ch[(addr - s->lim_off) / 4].lim = value;
+         return;
+     }
++    if (addr >= s->rx_off && addr < s->rx_off + 8 * s->nch) {
++        TzRmtRx *r = &s->rx[(addr - s->rx_off) / 8];
++        if (!((addr - s->rx_off) & 4)) {
++            r->conf0 = value;
++            return;
++        }
++        if (value & (1u << 1)) {   /* MEM_WR_RST */
++            tz_rmt_rx_rewind(r);
++        }
++        r->conf1 = value & ~((1u << 1) | (1u << 2) | (1u << 14) | (1u << 15));
++        if ((value & (1u << 15)) && r->on != (value & 1)) {   /* CONF_UPDATE: RX_EN counts from now on */
++            tz_rmt_rx_enable(r, value & 1);
++        }
++        return;
++    }
++    if (addr >= s->rxlim_off && addr < s->rxlim_off + 4 * s->nch) {
++        s->rx[(addr - s->rxlim_off) / 4].lim = value;
++        return;
++    }
+     if (addr == s->ena_off) {
+         s->int_ena = value;
+     } else if (addr == s->clr_off) {
+@@ -256,6 +372,14 @@ static void tz_rmt_reset_hold(Object *obj, ResetType type)
+         c->lim = 0x80;
+         c->pos = c->played = c->level = 0;
+     }
++    for (int i = 0; i < NCH; i++) {
++        TzRmtRx *r = &s->rx[i];
++        tz_rmt_rx_enable(r, false);
++        tz_rmt_rx_rewind(r);
++        r->conf0 = (1u << s->rx_size_bit) | 0x7fff00 | 2;
++        r->conf1 = 0x1e8;
++        r->lim = 0x80;
++    }
+     tz_rmt_update_irq(s);
+ }
+ 
+@@ -268,12 +392,34 @@ static void tz_rmt_init(Object *obj)
+     s->nch = 4; s->nblocks = 8; s->sig0 = 81; s->rc_fast_hz = 17.5e6;
+     s->ram_off = 0x800; s->c0_off = 0x20; s->raw_off = 0x70; s->ena_off = 0x78; s->clr_off = 0x7c;
+     s->lim_off = 0xa0; s->sys_off = 0xc0;
++    s->rx_off = 0x30; s->st_off = 0x60; s->rxlim_off = 0xb0; s->rx_size_bit = 24;
++    s->rx_end_bit = 16; s->rx_err_bit = 20; s->rx_thr_bit = 24;
+     for (int i = 0; i < NCH; i++) {
+         s->ch[i].s = s;
+         s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rmt_step, &s->ch[i]);
+     }
+ }
+ 
++static int tx_rests(void *dev, int n)
++{
++    TzRmtCh *c = &((TzEsp32s3RmtState *)dev)->ch[n];
++    return !c->busy && (c->conf0 >> 6) & 1 ? (c->conf0 >> 5) & 1 : -1;
++}
++
++/* The receivers, once the chip's numbers are known */
++static void tz_rmt_receivers(TzEsp32s3RmtState *s)
++{
++    esp32_gpio_add_idle(s->sig0, s->nch, s->sig0, tx_rests, s);
++    for (int i = 0; i < NCH; i++) {
++        s->rx[i] = (TzRmtRx){.dev = s, .n = i, .sig = s->sig0 + i, .ram = s->ram + (s->nch + i) * BLOCK_WORDS, .raise = rx_raise,
++                             .window = rx_window, .tick_ps = rx_tick_ps, .idle = rx_idle, .wrap = rx_wrap};
++        s->rx[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tz_rmt_rx_quiet, &s->rx[i]);
++        if (i < s->nch) {
++            esp32_gpio_add_input_listener(tz_rmt_rx_pin, &s->rx[i]);
++        }
++    }
++}
++
+ static void tz_rmt_class_init(ObjectClass *klass, void *data)
+ {
+     ResettableClass *rc = RESETTABLE_CLASS(klass);
+@@ -291,6 +437,7 @@ static const TypeInfo tz_rmt_info = {
+ DeviceState *tz_esp32s3_rmt_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq irq)
+ {
+     DeviceState *dev = qdev_new(TYPE_TZ_ESP32S3_RMT);
++    tz_rmt_receivers(TZ_ESP32S3_RMT(dev));
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+     memory_region_add_subregion_overlap(sys_mem, base, sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0), 1);
+     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
+@@ -304,7 +451,10 @@ DeviceState *tz_esp32c3_rmt_create(MemoryRegion *sys_mem, hwaddr base, qemu_irq
+     s->nch = 2; s->nblocks = 4; s->sig0 = 51; s->rc_fast_hz = 20e6;
+     s->ram_off = 0x400; s->c0_off = 0x10; s->raw_off = 0x38; s->ena_off = 0x40; s->clr_off = 0x44;
+     s->lim_off = 0x58; s->sys_off = 0x68;
++    s->rx_off = 0x18; s->st_off = 0x30; s->rxlim_off = 0x60; s->rx_size_bit = 23;
++    s->rx_end_bit = 2; s->rx_err_bit = 6; s->rx_thr_bit = 10;
+     tz_rmt_sig0 = 51;
++    tz_rmt_receivers(s);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+     memory_region_add_subregion_overlap(sys_mem, base, sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0), 1);
+     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
+--- a/hw/ssi/esp32_spi.c
++++ b/hw/ssi/esp32_spi.c
+@@ -428,6 +428,7 @@ static void dma_scatter(hwaddr desc, const uint8_t *buf, int n)
+  */
+ static void tz_hw_cs(Esp32SpiState *s, int level)
+ {
++    int all[16], count = 0;
+     static const int sig[4][3] = {{-1, -1, -1}, {-1, -1, -1}, {11, 61, 62}, {68, 69, 70}};
+     /* CS0 on its own IO_MUX pin (HSPI GPIO15, VSPI GPIO5) skips the matrix: ESP-IDF sets that pin's
+      * IO_MUX MCU_SEL (bits 14:12) to function 1 instead. */
+@@ -449,15 +450,11 @@ static void tz_hw_cs(Esp32SpiState *s, int level)
+                 pins[n++] = native_pin[s->tz_host];
+             }
+         }
+-        for (int k = 0; k < n; k++) {
+-            if (!level) {   /* the unit holds its CS high between transactions: the first one has a falling edge too */
+-                tz_pin_hook(pins[k], 1);
+-                esp32_gpio_note_level(pins[k], 1);
+-            }
+-            esp32_gpio_note_level(pins[k], level);
+-            tz_pin_hook(pins[k], level);
++        for (int k = 0; k < n && count < (int)ARRAY_SIZE(all); k++) {
++            all[count++] = pins[k];
+         }
+     }
++    esp32_gpio_cs(tz_pin_hook, s->tz_host, all, count, level, s->pin_reg >> 30 & 1);
+ }
+ 
+ static void esp32_spi_cs_set(Esp32SpiState *s, int value)
+@@ -496,8 +493,16 @@ static void esp32_spi_transaction(Esp32SpiState *s, Esp32SpiTransaction *t)
+         addr[i] = t->addr >> (8 * i);
+     }
+     esp32_spi_cs_set(s, 0);
+-    esp32_spi_phase(s, cmd, NULL, MIN(t->cmd_bytes, 4));
+-    esp32_spi_phase(s, addr, NULL, MIN(t->addr_bytes, 4));
++    uint8_t both[48];
++    int both_n = !s->tz ? 0 : esp32_spi_header(t->cmd, t->cmd_bytes ? FIELD_EX32(s->user2_reg, SPI_USER2, COMMAND_BITLEN) + 1 : 0, s->addr_reg,
++                                               t->addr_bytes ? FIELD_EX32(s->user1_reg, SPI_USER1, ADDR_BITLEN) + 1 : 0,
++                                               FIELD_EX32(s->user_reg, SPI_USER, DUMMY) ? FIELD_EX32(s->user1_reg, SPI_USER1, DUMMY_CYCLELEN) + 1 : 0, both);
++    if (both_n) {
++        esp32_spi_phase(s, both, NULL, both_n);
++    } else {
++        esp32_spi_phase(s, cmd, NULL, MIN(t->cmd_bytes, 4));
++        esp32_spi_phase(s, addr, NULL, MIN(t->addr_bytes, 4));
++    }
+     esp32_spi_phase(s, NULL, NULL, t->dummy_bytes);
+     if (FIELD_EX32(s->user_reg, SPI_USER, DOUTDIN) || !ntx || !nrx) {
+         int n = MAX(ntx, nrx);          /* full duplex, or only one direction */
+--- a/hw/ssi/simora_esp32s3_gpspi.c
++++ b/hw/ssi/simora_esp32s3_gpspi.c
+@@ -14,7 +14,7 @@
+  * SpiBusServer), with the same lines as the ESP32 model: "C GPIO<pin> <level>" for chip-select changes
+  * (GPIO-driven, from the GPIO model's output hook, or the unit's own CSx while a transaction runs) and
+  * "X <hex bytes>" -> "<hex>" per phase.
+- * Not modelled: dummy cycles, dual/quad/octal modes, LSB-first bit order, segmented transfers, slave mode.
++ * Not modelled: dual/quad/octal modes, LSB-first bit order, segmented transfers, slave mode.
+  *
+  * Copyright (c) 2026 Simora contributors
+  * SPDX-License-Identifier: GPL-2.0-or-later
+@@ -56,6 +56,7 @@
+ #define USER_DOUTDIN (1u << 0)
+ #define USER_MOSI    (1u << 27)
+ #define USER_MISO    (1u << 28)
++#define USER_DUMMY   (1u << 29)
+ #define USER_ADDR    (1u << 30)
+ #define USER_COMMAND (1u << 31)
+ #define DMA_RX_ENA   (1u << 27)
+@@ -220,6 +221,7 @@ static void phase(TzEsp32s3GpspiState *s, const uint8_t *tx, uint8_t *rx, int n)
+ 
+ static void hw_cs(TzEsp32s3GpspiState *s, int level)
+ {
++    int all[16], count = 0;
+     static const int sig2s3[6] = {110, 111, 112, 113, 114, 115};
+     static const int sig2c3[6] = {68, 69, 70, 71, 72, 73};
+     const int *sig2 = tz_gpspi_c3 ? sig2c3 : sig2s3;
+@@ -238,15 +240,11 @@ static void hw_cs(TzEsp32s3GpspiState *s, int level)
+                 pins[n++] = 10;
+             }
+         }
+-        for (int k = 0; k < n; k++) {
+-            if (!level) {   /* the unit holds its CS high between transactions: the first one has a falling edge too */
+-                tz_pin_hook(pins[k], 1);
+-                esp32_gpio_note_level(pins[k], 1);
+-            }
+-            esp32_gpio_note_level(pins[k], level);
+-            tz_pin_hook(pins[k], level);
++        for (int k = 0; k < n && count < (int)ARRAY_SIZE(all); k++) {
++            all[count++] = pins[k];
+         }
+     }
++    esp32_gpio_cs(tz_pin_hook, s->host, all, count, level, s->regs[R_MISC / 4] >> 30 & 1);
+ }
+ 
+ static bool gdma_chan(TzEsp32s3GpspiState *s, int dir, uint32_t *chan)
+@@ -284,9 +282,16 @@ static void transaction(TzEsp32s3GpspiState *s)
+             memcpy(tx, buf, MIN(n, 64));
+         }
+     }
++    uint8_t both[48];
++    int both_n = esp32_spi_header(user2 & 0xffff, user & USER_COMMAND ? (user2 >> 28) + 1 : 0, s->regs[R_ADDR / 4],
++                                  user & USER_ADDR ? ((user1 >> 27) & 0x1f) + 1 : 0, user & USER_DUMMY ? (user1 & 0xff) + 1 : 0, both);
+     hw_cs(s, 0);
+-    phase(s, cmd, NULL, MIN(cmd_n, 2));
+-    phase(s, addr, NULL, MIN(addr_n, 4));
++    if (both_n) {
++        phase(s, both, NULL, both_n);
++    } else {
++        phase(s, cmd, NULL, MIN(cmd_n, 2));
++        phase(s, addr, NULL, MIN(addr_n, 4));
++    }
+     if ((user & USER_DOUTDIN) || !mosi || !miso) {
+         if (mosi || miso) {
+             phase(s, mosi ? tx : NULL, rx, n);
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -80,6 +80,12 @@ extern void (*esp32_gpio_output_hook)(int pin, int level);
+ void esp32_gpio_note_level(int pin, int level);
+ bool esp32_gpio_any_low(const int *pins, int npins);
+ void esp32_gpio_spi_nobody(const char *bus, int n);
++/* Simora: an SPI unit's own chip select on its pins; keep: it stays low after the transaction (CS_KEEP_ACTIVE). */
++void esp32_gpio_cs(void (*tell)(int pin, int level), int host, const int *pins, int n, int level, bool keep);
++/* Simora: the command, address and dummy phases as the bytes the wire carries (a read bit, a register of 6 bits and an empty clock are one
++ * byte), at most 48 into out; how many, 0 when command and address do not end inside whole bytes: the units round them up. cmd is sent low
++ * byte first, addr from bit 31 down, each byte from its highest bit. Dummy clocks past the last whole byte wait for a slow input: no data. */
++int esp32_spi_header(uint32_t cmd, int cmd_bits, uint32_t addr, int addr_bits, int dummy_bits, uint8_t *out);
+ /* Simora: pin wake-up. Called after every change of the ESP32 GPIO model's levels or pin registers. */
+ extern void (*esp32_gpio_change_hook)(void);
+ extern int (*esp32_gpio_rtc_pull_hook)(int pin);
+@@ -100,6 +106,12 @@ void esp32_gpio_report_dac(int pin, int mv);
+ void esp32_gpio_add_input_listener(void (*cb)(void *opaque, int pin, int was, int now), void *opaque);
+ int esp32_gpio_signal_pin(int sig, int *konst, int *invert);
+ int esp32_gpio_signal_level(int sig);
++/* Simora: does this output signal have to move its pins at the very time (an open-drain line others pull too, or a pin that feeds one of
++ * the n input signals from in0 on)? If so, esp32_gpio_signal_drive sets their level now; else esp32_gpio_signal_out tells the edges. */
++bool esp32_gpio_signal_live(int signal, int in0, int n);
++void esp32_gpio_signal_drive(int signal, int level);
++/* The level signal first + k (k < n) rests at, -1 when the unit does not hold one: asked when a pin that others see takes the signal. */
++void esp32_gpio_add_idle(int first, int n, int in0, int (*level)(void *dev, int k), void *dev);
+ /* Simora: the pins whose FUNC_OUT_SEL selects this peripheral output signal (at most max); their count. */
+ int esp32_gpio_pins_of_signal(int signal, int *pins, int max);
+ /* Simora chip setup: a bus signal's matrix numbers (-1: no such direction) and its IO_MUX pin and function (-1: none) */
+--- /dev/null
++++ b/include/hw/misc/simora_rmt_rx.h
+@@ -0,0 +1,108 @@
++/*
++ * Simora: the receiving side of the ESP32 family's RMT, for simora_esp32_rmt.c and simora_esp32s3_rmt.c (TRM chapter "Remote Control
++ * Peripheral"). A channel that is enabled waits for the first edge of its pin; from then on each edge stores the level that ended and its
++ * duration in ticks as half an item. A level that holds for IDLE_THRES ticks ends the frame: it is stored with the duration 0 and RX_END is
++ * raised. With wrapping (not on the ESP32) the window starts over and every RX_LIM items raise RX_THR_EVENT; without, a full window is an error.
++ * Not modelled: the glitch filter, carrier removal, DMA.
++ *
++ * Copyright (c) 2026 Simora contributors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#pragma once
++#include "qemu/timer.h"
++#include "hw/gpio/esp32_gpio.h"
++
++typedef struct TzRmtRx {
++    uint32_t conf0, conf1, lim;
++    bool on, run;
++    int pos, since;           /* half items written, whole ones since the last threshold event */
++    int level;
++    int64_t edge;             /* virtual ns of the last edge */
++    QEMUTimer *timer;
++    /* set by the device before use */
++    void *dev;
++    int n, sig;               /* the channel's number and its input signal of the GPIO matrix */
++    uint32_t *ram;            /* the channel's window */
++    void (*raise)(void *dev, int n, int what);
++    int (*window)(void *dev, int n);       /* its items */
++    int64_t (*tick_ps)(void *dev, int n);
++    uint32_t (*idle)(void *dev, int n);    /* IDLE_THRES, ticks */
++    bool (*wrap)(void *dev, int n);
++} TzRmtRx;
++enum { TZ_RMT_RX_END, TZ_RMT_RX_ERR, TZ_RMT_RX_THR };
++
++static inline void tz_rmt_rx_put(TzRmtRx *r, int level, uint32_t ticks)
++{
++    int halves = 2 * r->window(r->dev, r->n);
++    if (r->pos >= halves) {
++        r->run = false;
++        timer_del(r->timer);
++        r->raise(r->dev, r->n, TZ_RMT_RX_ERR);
++        return;
++    }
++    uint32_t half = (ticks & 0x7fff) | (uint32_t)level << 15, *w = &r->ram[r->pos / 2];
++    *w = r->pos & 1 ? (*w & 0xffff) | half << 16 : half;
++    r->pos++;
++    if (r->pos & 1) {
++        return;
++    }
++    bool wrap = r->wrap(r->dev, r->n);
++    if (wrap && r->pos >= halves) {
++        r->pos = 0;
++    }
++    if (wrap && (r->lim & 0x1ff) && ++r->since >= (int)(r->lim & 0x1ff)) {
++        r->since = 0;
++        r->raise(r->dev, r->n, TZ_RMT_RX_THR);
++    }
++}
++
++static inline void tz_rmt_rx_quiet(void *opaque)     /* no edge for IDLE_THRES ticks */
++{
++    TzRmtRx *r = opaque;
++    if (!r->on || !r->run) {
++        return;
++    }
++    tz_rmt_rx_put(r, r->level, 0);
++    if (r->run && (r->pos & 1)) {
++        tz_rmt_rx_put(r, r->level, 0);
++    }
++    if (r->run) {
++        r->run = false;
++        r->raise(r->dev, r->n, TZ_RMT_RX_END);
++    }
++}
++
++static inline void tz_rmt_rx_pin(void *opaque, int pin, int was, int now)
++{
++    TzRmtRx *r = opaque;
++    int konst, inv;
++    if (!r->on || esp32_gpio_signal_pin(r->sig, &konst, &inv) != pin) {
++        return;
++    }
++    int64_t t = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), tick = r->tick_ps(r->dev, r->n);
++    if (r->run) {
++        int64_t ticks = ((t - r->edge) * 1000 + tick / 2) / tick;
++        tz_rmt_rx_put(r, r->level, MAX(1, MIN(ticks, 0x7fff)));
++        if (!r->run) {
++            return;
++        }
++    }
++    r->run = true;
++    r->level = now ^ inv;
++    r->edge = t;
++    timer_mod(r->timer, t + (int64_t)r->idle(r->dev, r->n) * tick / 1000);
++}
++
++static inline void tz_rmt_rx_enable(TzRmtRx *r, bool on)
++{
++    r->on = on;
++    if (!on) {
++        r->run = false;
++        timer_del(r->timer);
++    }
++}
++
++static inline void tz_rmt_rx_rewind(TzRmtRx *r)
++{
++    r->pos = r->since = 0;
++}
+--- a/include/qemu/timer.h
++++ b/include/qemu/timer.h
+@@ -613,6 +613,8 @@ void timer_deinit(QEMUTimer *ts);
+  * freed while this function is running.
+  */
+ void timer_del(QEMUTimer *ts);
++void tz_warp_hold(void);      /* Simora: see util/qemu-timer.c */
++void tz_warp_release(void);
+ 
+ /**
+  * timer_free:
+--- a/util/qemu-timer.c
++++ b/util/qemu-timer.c
+@@ -407,11 +407,33 @@ static bool timer_mod_ns_locked(QEMUTimerList *timer_list,
+     return pt == &timer_list->active_timers;
+ }
+ 
++/* Simora: with no CPU awake, setting a timer moves the virtual clock on to the next deadline at once. A model that is in the middle of an
++ * edge holds that back until it is done with it (under the BQL). */
++static int tz_warp_held;
++static bool tz_warp_wanted;
++
++void tz_warp_hold(void)
++{
++    tz_warp_held++;
++}
++
++void tz_warp_release(void)
++{
++    if (--tz_warp_held == 0 && tz_warp_wanted) {
++        tz_warp_wanted = false;
++        icount_start_warp_timer();
++    }
++}
++
+ static void timerlist_rearm(QEMUTimerList *timer_list)
+ {
+     /* Interrupt execution to force deadline recalculation.  */
+     if (icount_enabled() && timer_list->clock->type == QEMU_CLOCK_VIRTUAL) {
+-        icount_start_warp_timer();
++        if (tz_warp_held) {
++            tz_warp_wanted = true;
++        } else {
++            icount_start_warp_timer();
++        }
+     }
+     timerlist_notify(timer_list);
+ }

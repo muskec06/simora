@@ -1,0 +1,14 @@
+# What the RMT receiver hears, at the times the edges came: no frame longer than its memory (the ESP32 cannot).
+board:
+  name: rmt-esp32
+  engine: qemu
+  machine: esp32
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: GPIO4, set: {temperature_c: 23.5}}
+    - {name: reader, model: mfrc522, bus: spi2, cs: GPIO21}
+firmware: ../.pio/build/esp32/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: '^READER 92 92$', within: 2s}
+  - expect: {uart: '^WIRE 1 23\.50$', within: 3s, new: false}
+  - expect: {uart: '^REMOTE 34 off 0$', within: 2s, new: false}

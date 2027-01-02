@@ -1,0 +1,15 @@
+# MUST FAIL: the sensor is at another temperature than the scenario expects.
+board:
+  name: rmt-esp32s3
+  engine: qemu
+  machine: esp32s3
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: GPIO4, set: {temperature_c: 24.5}}
+    - {name: reader, model: mfrc522, bus: spi2, cs: GPIO10}
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: '^READER 92 92$', within: 2s}
+  - expect: {uart: '^WIRE 1 23\.50$', within: 3s, new: false}
+  - expect: {uart: '^REMOTE 34 off 0$', within: 2s, new: false}
+  - expect: {uart: '^LONG 100 off 0$', within: 2s, new: false}

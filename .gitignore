@@ -28,3 +28,5 @@ parity/out/
 parity/app/CMakeLists.txt
 parity/app/src/CMakeLists.txt
 parity/app/sdkconfig.*
+spikes/idf-*/managed_components/
+spikes/idf-*/dependencies.lock

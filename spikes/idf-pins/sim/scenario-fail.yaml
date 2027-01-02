@@ -1,0 +1,32 @@
+# MUST FAIL: ds18b20 reads other values than the scenario expects. Build first: pio run -e esp32c3
+board:
+  name: components-idf-pins
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: dht22, model: dht22, bus: pin, pin: GPIO10, set: {temperature_c: 23.5, humidity_pct: 40}}
+    - {name: dht11, model: dht11, bus: pin, pin: GPIO8, set: {temperature_c: 19, humidity_pct: 61}}
+    - {name: hx711, model: hx711, bus: pin, pins: {sck: GPIO4, dout: GPIO5}, set: {load_kg: 2.5}}
+    - {name: hcsr04, model: hcsr04, bus: pin, pins: {trig: GPIO6, echo: GPIO9}, set: {distance_cm: 155}}
+    - {name: ds18b20, model: ds18b20, bus: pin, pin: GPIO0, set: {temperature_c: -10.0625}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: '^LIB dht22 (23\.4|23\.5|23\.6) (39\.9|40\.0|40\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB dht11 (18\.9|19\.0|19\.1) (60\.9|61\.0|61\.1)$', within: 12s, new: false}
+  - expect: {uart: '^LIB hx711 (1073741|1073742|1073743)$', within: 12s, new: false}
+  - expect: {uart: '^LIB hcsr04 (155\.9|156\.0|156\.1|156\.2|156\.3|156\.4|156\.5|156\.6|156\.7|156\.8|156\.9)$', within: 12s, new: false}
+  - expect: {uart: '^LIB ds18b20 1 (23\.50)$', within: 12s, new: false}
+  - expect: {uart: '^LIB led_strip shown$', within: 12s, new: false}
+  - expect: {ws2812: {pin: GPIO1, leds: ["#ff0000", "#00ff00", "#0000ff"]}, within: 2s, new: false}
+  - expect: {uart: 'ready', within: 9s}
+  - drive: {GPIO7: 0}
+  - expect: {uart: 'down', within: 2s}
+  - drive: {GPIO7: 1}
+  - expect: {uart: '^LIB button 1 1$', within: 12s, new: false}
+  - expect: {uart: 'turn', within: 9s, new: false}
+  - {after: 50ms, drive: {GPIO3: 0}}
+  - {after: 50ms, drive: {GPIO2: 0}}
+  - {after: 50ms, drive: {GPIO3: 1}}
+  - {after: 50ms, drive: {GPIO2: 1}}
+  - expect: {uart: '^LIB knob 2$', within: 12s, new: false}

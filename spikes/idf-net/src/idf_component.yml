@@ -1,0 +1,4 @@
+# Written by spikes/libraries/components.py
+dependencies:
+  espressif/mqtt: "==1.2.0"
+  espressif/w5500: "==2.0.1"
