@@ -2,7 +2,7 @@
 """Segments that are only a place in RAM are not loaded: Renode would write zeros over .noinit (simora/engines/renode.py)."""
 import struct
 
-from simora.engines.renode import without_ram_zeros
+from simora.engines.renode import vectors_in_flash, without_ram_zeros
 
 
 def elf(path, *segments):
@@ -31,3 +31,16 @@ def test_other_firmware_is_loaded_as_it_is(tmp_path):
     assert without_ram_zeros(f, tmp_path) == f
     (tmp_path / "b.bin").write_bytes(b"raw")
     assert without_ram_zeros(tmp_path / "b.bin", tmp_path) == tmp_path / "b.bin"
+
+
+def test_the_files_own_header_is_not_written_to_the_flash(tmp_path):
+    """A segment from the file's first byte whose first section comes later, as the linker makes it for the SAMD21's 0x2000."""
+    f = elf(tmp_path / "a.elf", (0, 0x5484, 0x5484))
+    table = struct.pack("<10I", *10 * [0]) + struct.pack("<10I", 0, 1, 6, 0x2000, 0x2000, 0x3484, 0, 0, 4, 0)   # the empty section and .text
+    data = bytearray(f.read_bytes())
+    struct.pack_into("<I", data, 32, len(data))
+    struct.pack_into("<HH", data, 46, 40, 2)
+    f.write_bytes(data + table)
+    copy = without_ram_zeros(f, tmp_path)
+    assert struct.unpack_from("<8I", copy.read_bytes(), 52) == (1, 0x2000, 0x2000, 0x2000, 0x3484, 0x3484, 6, 4)
+    assert vectors_in_flash(copy, [("flash", "0x0", "0x40000")]) == 0x2000

@@ -883,6 +883,7 @@ class Renode:
             else:
                 self.proc = spawn_renode(exe, self.log)
                 self.cmd("", timeout=60)   # the first prompt
+            self._log_path = log_path
             self.cmd(f"logFile @{log_path} true")   # log messages to renode.log (stdout is the monitor)
             return
         self.port = free_port()
@@ -1011,6 +1012,18 @@ class Renode:
             self._buf += data
             if not data and self.proc.poll() is not None:
                 raise EngineError("Renode exited")
+            if not data and line.startswith("emulation RunFor") and (why := self._lost()):   # it would never come back
+                raise EngineError(why)
+
+    def _lost(self) -> str:
+        """Why Renode gave the machine up: the CPU went where no memory is; "" when it did not."""
+        try:
+            with open(self._log_path, "rb") as f:
+                f.seek(max(0, f.seek(0, 2) - 4000))
+                m = re.search(rb"CPU abort \[PC=(0x[0-9A-Fa-f]+)\]: Trying to execute code outside", f.read())
+        except OSError:
+            return ""
+        return f"the firmware ran out of the chip's memory: the CPU jumped to {m[1].decode()}, where there is none (a wrong function pointer or return address); a chip would be in HardFault" if m else ""
 
     def analog(self, name: str, volts: float):
         unit, ch = self._adc_input(name)
@@ -1632,16 +1645,24 @@ def flash_image(firmware, out: Path) -> tuple[Path, int | None]:
 
 def without_ram_zeros(firmware, out: Path):
     """The firmware, or a copy without the segments that are only a place in RAM (load address in RAM, no bytes in the file: .noinit, the heap and
-    stack of ST's linker scripts). Renode writes zeros there at every load, also at a software reset; a chip's RAM keeps what it had."""
+    stack of ST's linker scripts). Renode writes zeros there at every load, also at a software reset; a chip's RAM keeps what it had.
+    And without the ELF's own header in the flash: a linker script whose first section is not at the start of a 64 KB page (the SAMD21's 0x2000, behind
+    the bootloader) makes a segment from the file's first byte, while the tools that write a chip take the sections."""
     elf = bytearray(Path(firmware).read_bytes())
     if elf[:5] != b"\x7fELF\x01":
         return firmware
     phoff, (size, count) = struct.unpack_from("<I", elf, 28)[0], struct.unpack_from("<HH", elf, 42)
+    shoff, (shsize, shcount) = struct.unpack_from("<I", elf, 32)[0], struct.unpack_from("<HH", elf, 46)
+    heads = [struct.unpack_from("<6I", elf, at) for at in range(shoff, shoff + shsize * shcount, shsize)] if shoff else []
+    sections = [offset for _, kind, flags, _, offset, length in heads if flags & 2 and length and kind != 8]   # what is loaded, by its place in the file
     found = False
     for at in range(phoff, phoff + size * count, size):
         kind, _, _, load, stored, length = struct.unpack_from("<6I", elf, at)
         if kind == 1 and length and not stored and (0x20000000 <= load < 0x40000000 or 0x10000000 <= load < 0x10100000):
             struct.pack_into("<I", elf, at, 0)   # PT_NULL
+            found = True
+        elif kind == 1 and struct.unpack_from("<I", elf, at + 4)[0] == 0 and (skip := min((s for s in sections if s < stored), default=0)):
+            struct.pack_into("<5I", elf, at + 4, skip, *(struct.unpack_from("<I", elf, at + n)[0] + skip for n in (8, 12)), stored - skip, length - skip)
             found = True
     if not found:
         return firmware

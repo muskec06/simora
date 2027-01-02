@@ -1,0 +1,11 @@
+# The watchdog (250 ms) is fed for a second, then the sketch hangs; software reset and reset pin tell themselves apart from it. Build first: pio run -e last
+board: {name: zero-last, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/last/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'START by power', within: 1s}
+  - send: {serial: "r"}
+  - expect: {uart: 'START by software', within: 100ms}
+  - send: {serial: "w"}
+  - expect: {uart: 'HANG', within: 1100ms}
+  - expect: {uart: 'START by watchdog', within: 260ms}      # 250 ms after the last time it was fed

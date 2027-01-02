@@ -181,6 +181,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             cpu.SkipTime(TimeInterval.FromMicroseconds((ulong)us));
         }
 
+        // Firmware that asks the flash controller again and again whether it is ready: the time goes on by `us` at each question.
+        public void Pass(double us)
+        {
+            var cpu = Cpu();
+            if(us > 0 && cpu != null && cpu.OnPossessedThread) { cpu.SkipTime(TimeInterval.FromMicroseconds((ulong)Math.Ceiling(us))); }
+        }
+
         public void Sync()                          // the CPU's instructions into the machine's time
         {
             var cpu = Cpu();
@@ -291,11 +298,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private double BodLevel { get { return 1.437 + 0.034 * (regs[0x434] >> 16 & 0x3F); } }         // tables 36-19 and 36-20, typical: level 7 is 1.675 V, 39 2.77 V, a step 34 mV
 
+        private bool Low(bool already) { return (regs[0x434] & 2) != 0 && Vdd < BodLevel + (already && (regs[0x434] & 4) != 0 ? 0.075 : 0); }
+
         private void Brownout()
         {
             var bod = regs[0x434];
-            var on = (bod & 2) != 0;
-            var low = on && Vdd < BodLevel + (bodLow && (bod & 4) != 0 ? 0.075 : 0);
+            var low = Low(bodLow);
             if(low && !bodLow && (bod >> 3 & 3) == 2) { Flag(1u << 10); }
             bodLow = low;
             var hold = low && (bod >> 3 & 3) == 1;
@@ -499,6 +507,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(why != Bod33Reset) { regs[0x414] = x32; regs[0x418] = o32; regs[0x41C] = ulp; }
             regs[0x38] = why;
             Tell();
+            bodLow = Low(false);                             // the detector is again what the user row says
+            held = bodLow && (regs[0x434] >> 3 & 3) == 1;
             Hold();
         }
 
@@ -873,7 +883,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0xC: case 0x10: return inten;
             case 0x14:
                 if((ctrlb & 0x80) == 0 && !busy.Enabled) { ByItself(); }
-                return (busy.Enabled ? 0u : 1u) | (error ? 2u : 0);
+                if(busy.Enabled) { sys.Pass(Math.Min(20, busy.Value)); return error ? 2u : 0; }
+                return 1u | (error ? 2u : 0);
             case 0x18: return status | (Changed().Count > 0 ? 2u : 0);
             case 0x1C: return address;
             default: return locks;

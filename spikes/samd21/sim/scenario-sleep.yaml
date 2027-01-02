@@ -1,0 +1,14 @@
+# STANDBY: the RTC ends it after a second, a button after the time that the scenario takes; SysTick stands still meanwhile. Build first: pio run -e last
+board: {name: zero-last, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/last/firmware.elf
+timeout: 6s
+battery: {mah: 1000, days: 20, average_ma: {min: 0.7, max: 0.95}, from: 1s}   # 0.15 s awake at 5.2 mA, 0.8 s in STANDBY at 4 uA
+steps:
+  - expect: {uart: 'START', within: 1s}
+  - after: 100ms
+    send: {serial: "z"}
+  - expect: {uart: 'WOKE by the RTC after (999|100[01]) ms, millis went on by [01]\b', within: 1100ms}
+  - send: {serial: "p"}
+  - after: 700ms
+    drive: {PA14: 0}
+  - expect: {uart: 'WOKE by D2 after (69\d|70\d) ms', within: 50ms}

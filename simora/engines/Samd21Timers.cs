@@ -141,7 +141,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             timer = new LimitTimer(machine.ClockSource, 32768, this, "simora-samd21-rtc", 1, Direction.Ascending, false, WorkMode.OneShot, true, false, 1);
             timer.LimitReached += () => { var n = step; step = 0; timer.Enabled = false; Arrive(n); Next(); };
             Registers = new SimoraSamRegs(Read, Write, 0, 2, 2, 2, 4, 2, 6, 1, 7, 1, 8, 1, 0xA, 1, 0xB, 1, 0xC, 1, 0x10, 4, 0x14, 2, 0x18, 4, 0x1C, 1);
-            sys.ClocksChanged += () => { Hold(); Next(); };
+            sys.ClocksChanged += () => { quiet = true; Hold(); Next(); quiet = false; };      // a reset stops its clock for the moment until the firmware has set it up again
         }
 
         public GPIO IRQ { get; private set; }
@@ -161,9 +161,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private int Mode { get { return (int)(ctrl >> 2 & 3); } }
         private bool On { get { return (ctrl & 2) != 0; } }
+        private bool quiet;
         private bool Clears { get { return Mode != 1 && (ctrl & 0x80) != 0; } }
 
-        private double Rate { get { return On ? sys.Gclk(4, this) / (1 << (int)Math.Min(ctrl >> 8 & 0xF, 10)) : 0; } }
+        private double Rate { get { return On ? sys.Gclk(4, quiet ? null : this) / (1 << (int)Math.Min(ctrl >> 8 & 0xF, 10)) : 0; } }
 
         private void Hold()                                   // what was counted since the last step
         {

@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-47/04](steps/phase-47/04-samd21-flash-sleep.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-02-phase-46-interim.md
+**Next step:** [phase-47/05](steps/phase-47/05-verino-samd21.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-02-phase-47-interim.md
 
 ## Phases
 
@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [47/01-samd21-without-verino](steps/phase-47/01-samd21-without-verino.md) | done | e5e030a |
 | [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | done | ab8a09d |
 | [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
-| [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | pending | |
+| [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | done | COMMIT |
 | [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | pending | |
 | [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | pending | |
 | [47/07-gate](steps/phase-47/07-gate.md) | pending | |
@@ -95,6 +95,13 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-47/04 — done (COMMIT)
+- What exists: spikes/samd21 `last` with the scenarios `save`, `watchdog`, `sleep`, `supply` and their twins; currents of the SAM D21 (chipdata/currents.yaml); asking NVMCTRL for READY lets its time pass (`sys.Pass`).
+- Mended for every Renode board: an ELF segment that begins with the file's own header loses it (`without_ram_zeros`), or a software reset took the header for the vector table; a CPU that jumps out of
+  the memory ends the run at once with the address (`_lost`) instead of 120 s later.
+- The SYSCTRL reset takes BOD33 back to the user row (level 7, 1.675 V), so a detector set higher by the firmware resets the chip once and does not hold it.
+- Run: `bash scripts/scenarios.sh samd21`
+
 ### phase-47/02 and 03 — done (ab8a09d)
 - What exists: Samd21Signals.cs (`SimoraSamEvsys`, `SimoraSamDmac`, `SimoraSamAdc`, `SimoraSamDac`), `SimoraSamCounter` with `SimoraSamTc` and `SimoraSamTcc` in Samd21Timers.cs; spikes/samd21 `dma` and
   `signals`; the Zero in spikes/own-arduino, docs/drivers.md, checks/init_missing.py and pin_scan.py.
@@ -109,11 +116,3 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 - Not in it: TC and TCC (47/03). Renode's own atsamd21 platform is not used: no clocks, no pin multiplexer, no SPI or I2C.
 - Next step will use: `SimoraSamSercom` (I2C and SPI are written, not run yet), `sys.Requests` (DMA triggers by number) for a DMAC.
 - Run: `bash scripts/scenarios.sh samd21`
-
-### phase-46/03f — done (ed0470f)
-- What exists: spikes/idf-{lib,sensors,pins,spi,lvgl,net} (36 components of Espressif's registry; spikes/libraries/components.py writes all but main.c), spikes/idf-wires (ESP32, S3, C3), a second table in docs/libraries.md.
-- Mended: RMT receive and levels at their true times, SPI phases of odd bits and dummy clocks, CS_KEEP_ACTIVE (patch 0049: simora_rmt_rx.h, `esp32_spi_header`, `esp32_gpio_cs`, `tz_warp_hold`); SHT3x periodic mode; ILI9341 reset.
-- Not in it: espressif/mpu6050 does not build with ESP-IDF 6.1; esp-modbus has an LGPL file.
-- Next step will use: nothing of this; 04 takes a CubeMX project, best one of the user's own.
-- Run: `bash scripts/scenarios.sh idf-wires idf-pins`
-- Open: RMT carrier, glitch filter and DMA.

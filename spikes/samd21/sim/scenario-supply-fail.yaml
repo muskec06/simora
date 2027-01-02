@@ -1,0 +1,25 @@
+# Failing twin of scenario-supply.yaml: VDD stays above the detector's level.
+board: {name: zero-last, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/last/firmware.elf
+timeout: 6s
+steps:
+  - expect: {uart: 'START by power, last 0', within: 1s}
+  - send: {serial: "b"}
+  - expect: {uart: 'DETECTOR', within: 50ms}
+  - after: 500ms
+    supply: 2.80
+  - after: 500ms
+    supply: 2.79
+  - expect: {uart: 'LOW, saved', within: 50ms}
+  - after: 50ms
+    power: cycle
+  - expect: {uart: 'START by power, last (10\d|11\d)\b', within: 100ms}
+  - supply: 3.3
+  - send: {serial: "B"}
+  - expect: {uart: 'DETECTOR', within: 50ms}
+  - supply: 2.75
+  - expect: {uart: 'START by BOD33, last (10\d|11\d)\b', within: 100ms}      # the reset took the detector back to the user row: level 7, 1.675 V
+  - supply: 1.6
+  - expect: {uart: 'START', within: 200ms, absent: true}
+  - supply: 1.8
+  - expect: {uart: 'START by BOD33, last (10\d|11\d)\b', within: 100ms}

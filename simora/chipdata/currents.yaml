@@ -113,3 +113,9 @@ m031: &m031
   run_idle_where: "Table 8.3-1, p. 235 and Table 8.3-2, p. 236, parts with up to 128 KB (B to E), all peripherals off"
   light: [0.0125, "Table 8.3-3, p. 237, power-down, watchdog, timer and UART on LIRC"]
 m032: *m031
+samd21:
+  source: Atmel SAM D21 Datasheet 42181G
+  mhz: 48
+  run_idle: [[48, 5.2, 2.4]]
+  run_idle_where: "Table 36-9, p. 943, device variant B, CoreMark from flash, AHB and APB clocks of the peripherals off; IDLE0, p. 944"
+  light: [0.0040, "Table 36-9, p. 944, STANDBY, XOSC32K and RTC at 1 kHz on"]

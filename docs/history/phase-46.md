@@ -67,3 +67,11 @@
 - Run locally: all 315 QEMU scenarios that were built, 130 of Renode with inputs; the full run on Actions is the judge.
 - Next step will use: nothing of this; 03f takes ESP-IDF components from Espressif's registry (does the network let them in?).
 - Open: pulls on the i.MX RT; on the C5 and C6 an undriven input always reads 1.
+
+### phase-46/03f — done (ed0470f)
+- What exists: spikes/idf-{lib,sensors,pins,spi,lvgl,net} (36 components of Espressif's registry; spikes/libraries/components.py writes all but main.c), spikes/idf-wires (ESP32, S3, C3), a second table in docs/libraries.md.
+- Mended: RMT receive and levels at their true times, SPI phases of odd bits and dummy clocks, CS_KEEP_ACTIVE (patch 0049: simora_rmt_rx.h, `esp32_spi_header`, `esp32_gpio_cs`, `tz_warp_hold`); SHT3x periodic mode; ILI9341 reset.
+- Not in it: espressif/mpu6050 does not build with ESP-IDF 6.1; esp-modbus has an LGPL file.
+- Next step will use: nothing of this; 04 takes a CubeMX project, best one of the user's own.
+- Run: `bash scripts/scenarios.sh idf-wires idf-pins`
+- Open: RMT carrier, glitch filter and DMA.

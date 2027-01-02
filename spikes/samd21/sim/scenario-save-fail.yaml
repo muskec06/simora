@@ -1,0 +1,14 @@
+# Failing twin of scenario-save.yaml: the power stays on.
+board: {name: zero-last, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/last/firmware.elf
+timeout: 9s
+flash_years: 0.9e-4     # a row is erased every 32 saves of 2.5 ms and a quarter of 6 ms: 25000 times in 1.01e-4 years
+steps:
+  - expect: {uart: 'START by power, last 0', within: 1s}
+  - send: {serial: "s"}
+  - expect: {uart: 'SAVED 100', within: 2s}
+  - expect: {uart: 'START by power, last 1\d\d\b', within: 1s}
+  - send: {serial: "s"}
+  - expect: {uart: 'SAVED 300', within: 3s}
+  - power: cycle
+  - expect: {uart: 'START by power, last 3\d\d\b', within: 1s}

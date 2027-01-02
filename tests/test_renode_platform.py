@@ -143,3 +143,11 @@ def test_no_class_has_the_same_name_in_two_model_files():
             assert not name.startswith(("SimoraVolts", "SimoraDmaAsk")) or name.endswith(f.stem)
             seen[space, name] = f.name
     assert sum(name.startswith("SimoraVolts") for _, name in seen) == 6
+
+
+def test_a_cpu_outside_the_memory_is_told(tmp_path):
+    engine = renode.Renode.__new__(renode.Renode)
+    engine._log_path = tmp_path / "renode.log"
+    assert engine._lost() == ""
+    engine._log_path.write_text("[INFO] simora: Machine resumed.\n[ERROR] cpu: CPU abort [PC=0x50000]: Trying to execute code outside RAM or ROM at 0x00050000.\n")
+    assert "jumped to 0x50000" in engine._lost()
