@@ -107,9 +107,8 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial 
 - Run: `python -m simora run spikes/ds18b20-early/sim/scenario-esp32c3-fail.yaml`
 - Next step will use: 49/04, the gate.
 
-### phase-48/03 — partial (this commit)
-- What exists: version 0.15.0, report docs/reports/2027-01-02-phase-48-phase-end.md, features.md and pins.md came out as they were.
-- Full run 53277434034 (a716c25): 1444 scenario pairs right; three jobs of parts tasks still run.
-- The steps 49/01 to 49/03 came after that run: a run of the names they touch (53283546941) stands for them until 49/04.
-- Left: those three jobs, docs/parts.md from their logs, `shift-digit` on the C5, then main.
+### phase-48/03 — done (5cda4e5 and the commit of this line)
+- What exists: version 0.15.0, report docs/reports/2027-01-02-phase-48-phase-end.md; docs/parts.md with the three ESP32 modules; features.md and pins.md came out as they were.
+- Full run 53277434034 (a716c25, now on main): every job green, 1444 scenario pairs; `shift-digit` passed on the C5.
+- 49/01 to 50/01 came after it: main takes them when the full run of 49/04 (53291312159) and 50/01's own run are right.
 - Run: `python3 checks/task_matrix.py --read LOG... --table docs/parts.md`

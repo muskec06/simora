@@ -16,7 +16,7 @@ Main finding: with the line's time in place, Verino's console on the i.MX RT tur
 | --- | --- | --- |
 | Unit tests | 1404 passed, 6 skipped | 1402 |
 | Scenario pairs on Actions (run 53277434034) | 1444 right, 0 wrong | 1399 |
-| Parts tasks | 26 on the 3 new modules; the 23 boards still run | 26 on 23 |
+| Parts tasks | 26 on 26 boards | 26 on 23 |
 | Pin checks | 1945 right, 0 wrong | same table |
 | Verino feature checks | 363 right, 27 not on the chip | same table |
 | 96 bytes at 9600 baud on the i.MX RT | 100.03 ms (formula 100) | no time at all |
@@ -29,7 +29,7 @@ Main finding: with the line's time in place, Verino's console on the i.MX RT tur
 - 49/01 to 49/03 are in 0.15.0 but not in the full run; the names they touch ran on their own (run 53283546941) → the full run of 49/04.
 - hc165 and hx711 are too fast for esp-emulator: no evidence on the C5 → driver_gaps.yaml says so.
 - The i.MX RT's LPUART has no DMA requests, RTS or CTS; the reset value of CCM_CSCDR1 is from memory → on demand (T-060).
-- `shift-digit` on the ESP32-C5 failed once in the run before this one; this run's result is not in yet.
+- `shift-digit` on the ESP32-C5 failed once in the run before this one and passed now; the cause is still unknown.
 
 ## Next
 - 49/04: full run and the gate of phase 49, then the plan of the next phase.
