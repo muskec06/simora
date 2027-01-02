@@ -52,7 +52,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | done | ab8a09d |
 | [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
 | [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | done | 1090bfe |
-| [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | done | COMMIT |
+| [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | done | d089e58 |
 | [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | pending | |
 | [47/07-gate](steps/phase-47/07-gate.md) | pending | |
 
@@ -95,7 +95,7 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-47/05 — done (COMMIT)
+### phase-47/05 — done (d089e58)
 - What exists: Verino ce849c0: src/backends/samd21.cpp, chipdata/microchip, tools/pins_samd21.py, chipdata/boards/zero.yaml, change note 0044; fifteen examples and tests/dac_zero with env `zero` and twins.
 - In the model: DMAC ACTIVE and the write-back only when a channel loses the unit, a ninth write to a flash row and a wrong event path are told, `expect: {dac: {pin: PA2}}` (`read_dac` in renode.py).
 - Sizes: `timer` 9.6 KB, `weather` 15.0, `rtos` 17.6 KB flash and 9.9 KB RAM. NuMicro shares the time base now (systick48.h); its 30 scenarios ran again.
