@@ -1,0 +1,11 @@
+# A MAX17048 on USCI0 refuses the third byte of its reset (FE 54 00): NACKIF ends the write after two, and the next one goes well. refused.c
+board:
+  name: refused-usci
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts: [{name: gauge, model: max17048, bus: usci0, address: 0x36}]
+firmware: ../out/refused/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'reset 2 of 5, config 3 of 3, read 97', within: 1s}

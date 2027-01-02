@@ -92,18 +92,19 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-50/01 — done (this commit)
+### phase-50/01 and 02 — done (7f6d2ef and the commit of this line)
 - What exists: models/dht.py `early` (the age of an answer that is not the value of now; in a failed step's hint and the report's `early_reads`), `told` with `timing: warn` over 10 s; spikes/dht-old on the ESP32-C3, C5 and the BlackPill.
 - "room answered with what it measured 12.0 s before, not with the value of now: ... the second of two reads, 2 s apart, brings the value".
 - Done ahead of 49/04, whose full run (53291312159, sha 5cda4e5) does not have it: a run of `gpio-dht dht-old idf-pins libraries` before main.
-- Next step will use: 50/02, Numicro.cs' USCI path and spikes/nuvoton `bus.c`.
+- 50/02: spikes/nuvoton refused.c (`refused`, `refused-blind`): the USCI ends a write with NACKIF where the part refuses a byte; Numicro.cs was right as it stood.
+- Next step will use: 50/03, ImxrtLpuart.cs and the DMAMUX of the i.MX RT.
 - Run: `python -m simora run spikes/dht-old/sim/scenario-esp32c3-fail.yaml`
 
 ### phase-49/01 to 03 — done (fd827db, 4c90d07, aacc81d)
 - What exists: pulls of the i.MX RT's pads (Pulls.cs, ImxrtGpio.cs `Directed`; spikes/pulls on the RT and the Zero); a byte refused in the middle of a write in ImxrtLpi2c.cs, NrfSerial.cs, Numicro.cs (spikes/refused-byte, 5 boards);
   "the DS18B20 was read 402 ms after the start of a conversion that takes 750 ms" on QEMU (patch 0050), Renode and esp-emulator, in strict and `timing: warn` runs (spikes/ds18b20-early).
 - Mended: a DS18B20's reset during its conversion was not seen on Renode (-0.06 C instead of 85).
-- QEMU has a new archive (d8fd0e19da6d); the USCI's path for a refused byte has no scenario of its own.
+- QEMU has a new archive (d8fd0e19da6d).
 - Run: `python -m simora run spikes/ds18b20-early/sim/scenario-esp32c3-fail.yaml`
 - Next step will use: 49/04, the gate.
 

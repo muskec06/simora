@@ -1,0 +1,11 @@
+# MUST FAIL: this driver never looks at NACKIF and counts five bytes, three of which the part did not take. refused.c with -DBLIND
+board:
+  name: refused-usci
+  engine: renode
+  platform: "numicro:M032KIAAE"
+  uart: uart0
+  parts: [{name: gauge, model: max17048, bus: usci0, address: 0x36}]
+firmware: ../out/refused-blind/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'reset 2 of 5, config 3 of 3, read 97', within: 1s}
