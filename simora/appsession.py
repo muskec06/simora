@@ -295,6 +295,8 @@ def direction_pin(board: dict, files: dict) -> str:
         return f"GPIO{n}"
     if str(board.get("platform", "")).startswith("samd21:"):
         return f"P{chr(65 + n // 32)}{n % 32}"
+    if "imxrt" in str(board.get("platform", "")):
+        return f"GPIO{n // 32 + 1}_IO{n % 32:02d}"
     return f"P{n // 32}.{n % 32:02d}" if str(board.get("platform", "")).endswith("nrf52840.repl") else f"P{chr(65 + n // 16)}{n % 16}"
 
 

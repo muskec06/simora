@@ -104,7 +104,8 @@ def test_industrial_buses_come_from_the_source():
     named = {"src/app.cpp": mb["src/app.cpp"].replace("10}", "pins::RS485_DE}"), "include/pins.h": "constexpr vr::PinId RS485_DE = 1 * 16 + 1;"}
     assert wants_buses("blackpill", named)["modbus"]["de"] == "PB1"
     assert "de" not in wants_buses("blackpill", {"src/app.cpp": mb["src/app.cpp"].replace("10}", "pin()}")})["modbus"]   # twin: not said plainly
-    assert "baud" not in wants_buses("mimxrt1064_evk", mb)["modbus"]                                                   # its UART has no time
+    assert wants_buses("mimxrt1064_evk", mb)["modbus"]["de"] == "GPIO1_IO10"
+    assert "baud" not in wants_buses("esp32c6", mb)["modbus"]                                                          # esp-emulator's UART has no time
     assert wants_buses("esp32c3", {"src/app.cpp": "vr::Uart gps{vr::UartBus{1, 7, 8}, 9600};"}) == {}   # twin: no bus asked for
     with pytest.raises(ValueError, match="no CAN controller"):   # twin: the F411 has none
         wants_buses("blackpill", can)

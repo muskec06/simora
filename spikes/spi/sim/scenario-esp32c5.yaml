@@ -1,4 +1,4 @@
-# S1-03: two SPI parts on one bus (ESP32-C5, esp-emu). Build first: pio run -e esp32c5
+# S1-03: two SPI parts on one bus (ESP32-C5, esp-emu). Build first: python -m simora build spikes/spi -e esp32c5 --base --out spikes/spi/.pio/build/esp32c5
 board:
   name: esp32c5-spi
   engine: esp-emu

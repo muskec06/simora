@@ -1,4 +1,4 @@
-# S1-05: SSD1306 on I2C (ESP32-C5, esp-emu). Build first: pio run -e esp32c5
+# S1-05: SSD1306 on I2C (ESP32-C5, esp-emu). Build first: python -m simora build spikes/oled -e esp32c5 --base --out spikes/oled/.pio/build/esp32c5
 board:
   name: esp32c5-oled
   engine: esp-emu

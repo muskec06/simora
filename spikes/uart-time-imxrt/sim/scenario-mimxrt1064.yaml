@@ -1,0 +1,10 @@
+# The time of a byte on LPUART1 of the i.MX RT1064: pio run first. 96 bytes of 10 bits at 9600 baud are 100 ms; the data register is free two bytes before the end (2.08 ms).
+board: {name: uart-time-mimxrt1064, engine: renode, platform: platforms/boards/mimxrt1064_evk.repl, uart: lpuart1}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: '96 bytes: room after 9(79|80)\d\d us, on the line for (99[89]|100[012])\d\d us$', within: 1s}
+  - send: {serial: "twelve bytes"}
+  - expect: {uart: 'heard 12: twelve bytes', within: 1s}
+  - send: {serial: "once more"}
+  - expect: {uart: 'heard 9: once more', within: 1s}

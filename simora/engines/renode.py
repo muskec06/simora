@@ -58,6 +58,7 @@ IMXRT_REGS = HERE / "ImxrtRegs.cs"
 IMXRT_LPI2C = HERE / "ImxrtLpi2c.cs"
 IMXRT_WDOG = HERE / "ImxrtWdog.cs"
 IMXRT_GPIO = HERE / "ImxrtGpio.cs"   # the two interrupt outputs of each GPIO
+IMXRT_LPUART = HERE / "ImxrtLpuart.cs"   # with the time of a byte
 IMXRT_PIT = HERE / "ImxrtPit.cs"
 IMXRT_FLEXSPI = HERE / "ImxrtFlexSpi.cs"
 IMXRT_FLEXCAN = HERE / "ImxrtFlexCan.cs"
@@ -92,7 +93,7 @@ STM32_I2C_V2 = HERE / "Stm32I2cV2.cs"   # the I2C v2 master (F7, G0, L4...) in p
 STM32_IWDG = HERE / "Stm32Iwdg.cs"
 STM32_TIMER = HERE / "Stm32Timer.cs"
 STM32_SUPPLY = HERE / "Stm32Supply.cs"   # with the first `supply` step
-TRANSCEIVER = HERE / "Transceiver.cs"   # text of Stm32Uart.cs and NrfUart.cs
+TRANSCEIVER = HERE / "Transceiver.cs"   # text of Stm32Uart.cs, NrfUart.cs and ImxrtLpuart.cs
 STM32_DMA_ASK = HERE / "Stm32DmaAsk.cs"   # text of both DMA models
 STM32_FDCAN = HERE / "Stm32Fdcan.cs"
 CAN_BRIDGE = HERE / "CanBridge.cs"
@@ -493,6 +494,7 @@ class Renode:
             platform.write_text(text)
         if "imxrt" in name:
             self._include(IMXRT_GPIO)
+            self._include(IMXRT_LPUART)
             self._include(IMXRT_FLEXSPI)
         nrf = name == "nrf52840.repl"
         if nrf:
@@ -537,7 +539,7 @@ class Renode:
             self.cmd("sysbus Unregister sysbus.iomuxc")
             (out / "imxrt-regs.repl").write_text("".join(
                 f"\n{name}: Miscellaneous.SimoraImxrtRegs @ sysbus {base}\n    size: {size}\n    resetValue: {reset}\n" for name, base, size, reset in
-                (("iomuxc", "0x401F8000", "0x4000", "0"), ("ccgr", "0x400FC068", "0x20", "0xFFFFFFFF"))))
+                (("iomuxc", "0x401F8000", "0x4000", "0"), ("cscdr1", "0x400FC024", "0x4", "0"), ("ccgr", "0x400FC068", "0x20", "0xFFFFFFFF"))))
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-regs.repl'}")
             self._include(IMXRT_LPI2C)   # Renode has no LPI2C model; LPI2C1..4 at 0x403F0000 + 0x4000 n, IRQs 28..31
             self._include(IMXRT_FLEXPWM)   # the platform's IMXRT_PWM is a stub: replace it (FlexPWM1..4)
@@ -1701,7 +1703,7 @@ def vectors_in_flash(firmware, flash: list) -> int | None:
 def platform_copy(text: str, name: str, board: dict) -> str:
     """The board's platform file with Simora's models and clocks put in."""
     if "imxrt" in name:   # an interrupt output for each half of a GPIO (ImxrtGpio.cs)
-        text = text.replace("GPIOPort.IMXRT_GPIO @", "GPIOPort.SimoraImxrtGpio @")
+        text = text.replace("GPIOPort.IMXRT_GPIO @", "GPIOPort.SimoraImxrtGpio @").replace("UART.NXP_LPUART @", "UART.SimoraImxrtLpuart @")
         text = text.replace("flex_spi2: SPI.IMXRT_FlexSPI @ sysbus 0x402A4000", "flex_spi2: SPI.SimoraImxrtFlexSpi @ sysbus 0x402A4000")
     if name == "stm32h743.repl":
         text = text.replace("frequency: 250000000\n", f"frequency: {int(board.get('timer_hz') or 200000000)}\n")   # the timers

@@ -1,5 +1,5 @@
 # Twin that must FAIL at step 5 (the humidity never reaches 99 %).
-# SHT3x and AHT20 on i2c0. Build first: pio run -e esp32c5
+# SHT3x and AHT20 on i2c0. Build first: python -m simora build spikes/i2c-env -e esp32c5 --base --out spikes/i2c-env/.pio/build/esp32c5
 board:
   name: esp32c5-i2c-env
   engine: esp-emu

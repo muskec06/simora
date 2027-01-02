@@ -33,7 +33,7 @@ ETHERNET_MODELS = ("w5500",)   # parts that carry the scenario's services (S2-08
 def has_transceiver(board: dict) -> bool:
     """Whether the UART's model knows when a byte is on the line, for `services.modbus.de`."""
     platform = str(board.get("platform", ""))
-    return board.get("engine") == "qemu" or platform.endswith("nrf52840.repl") or platform.startswith("samd21:") or bool(family_of(platform))
+    return board.get("engine") == "qemu" or platform.endswith("nrf52840.repl") or "imxrt" in platform or platform.startswith("samd21:") or bool(family_of(platform))
 
 
 def has_usb(board: dict) -> bool:
@@ -370,9 +370,9 @@ def check(scenario: Path, models_dir: Path | None = None) -> tuple[dict, dict, l
         used += [("send line", st["send"]["line"]["uart"]) for st in sc.get("steps") or [] if "line" in st.get("send", {})]
         problems += [f"{where}: the {chip['name']} has no {service_uart(board, n)}" for where, n in dict.fromkeys(used) if lacks(chip, service_uart(board, n))]
     if mbus and "de" in mbus and not numicro and not has_transceiver(board):
-        problems.append("services.modbus.de: on the ESP32, S3 and C3, the STM32, the nRF52840, the SAM D21 and Nuvoton's M031/M032 only")
+        problems.append("services.modbus.de: on the ESP32, S3 and C3, the STM32, the nRF52840, the i.MX RT1064, the SAM D21 and Nuvoton's M031/M032 only")
     if not has_transceiver(board) and not numicro:
-        problems += [f"services.{k}.baud: on the ESP32, S3 and C3, the STM32, the nRF52840, the SAM D21 and Nuvoton's M031/M032 only" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {})]
+        problems += [f"services.{k}.baud: on the ESP32, S3 and C3, the STM32, the nRF52840, the i.MX RT1064, the SAM D21 and Nuvoton's M031/M032 only" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {})]
     problems += [f"services.{k}.baud: not on the USCI" for k in ("modbus", "gps", "modem") if "baud" in (services.get(k) or {}) and str(services[k].get("uart")).startswith("usci")]
     sam = str(board.get("platform", "")).startswith("samd21:")
     problems += [f"services.{k}.uart: {u} is a unit of {OWNER[u[:4]]}" for k in ("modbus", "gps", "modem")
