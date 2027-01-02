@@ -30,10 +30,12 @@ twin must fail. Nothing here was compared with real hardware.
 | Nucleo-L476RG | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes | yes | yes | yes | yes |
 | NuMaker-M032SE | yes | yes | yes | yes | yes | yes | no | yes | no | yes | yes | yes | yes | yes | yes |
 | Seeed XIAO ESP32S3 | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Arduino Zero | yes | yes | yes | yes | yes | yes | no | yes | no | yes | yes | yes | yes | yes | yes |
 
 Refused, with these words:
 
 - BLE with a network: vr::ble needs an ESP32 (or the native build for tests)
+- can: Arduino Zero has no CAN here: the chip has no CAN controller
 - can: BlackPill F401CC has no CAN here: the chip has no CAN controller
 - can: BlackPill F411 has no CAN here: the chip has no CAN controller
 - can: NuMaker-M032SE has no CAN here: the chip has no CAN controller

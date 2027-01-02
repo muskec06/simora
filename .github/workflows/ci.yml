@@ -220,7 +220,7 @@ jobs:
           if [ "$RUN" = page ]; then   # with QUIET_BUILD the page check quotes no compiler output
             grep -E '^(ok|FAIL|     |stack depth:|heap loss:|coverage (list|lines):|[a-z0-9_]+: ([0-9.]+ (bytes|functions)|with the button))' /tmp/first.log | cut -c1-600
           elif [ "${RUN%% *}" = tasks ]; then
-            grep -E '^(ok|FAIL|none|tasks:)|^ +(no serial|[a-z]+ should|.* has no |.*: no free)' /tmp/first.log | cut -c1-160
+            grep -E '^(ok|FAIL|none|tasks:)|^ +(no serial|[a-z0-9]+ should|.* has no |.*: no free)' /tmp/first.log | cut -c1-160
           elif [ "${RUN%% *}" = features ]; then
             grep -E '^(ok|FAIL|no |features:)|^ +(no line|.* has no CAN here|vr::sleep is not on|\[[0-9., ]*\] for)' /tmp/first.log | cut -c1-120
           elif [ "$RUN" = stress ]; then

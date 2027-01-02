@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-47/07](steps/phase-47/07-gate.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-02-phase-47-interim.md
+**Next step:** [phase-48/01](steps/phase-48/01-evidence-everywhere.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-02-phase-47-phase-end.md
 
 ## Phases
 
@@ -40,25 +40,20 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 40 | Exact times, cheaper restarts | done |
 | 41 | The clocks of every board, and what wakes or holds it | done |
 | 42 to 45 | The supply falls, clocks stretched and buses held, a byte takes its time, the console over USB | done |
-| 46 | The firmware comes first (T-060) | its gate is left |
-| 47 | Microchip SAMD21, Arduino Zero (T-062): [steps](steps/phase-47/01-samd21-without-verino.md) | active |
+| 46 | The firmware comes first (T-060) | done; 04, a CubeMX project, is deferred until the owner has one |
+| 47 | Microchip SAMD21, Arduino Zero (T-062) | done |
+| 48 | Evidence on every ESP32, the i.MX RT's line times | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 47 — Microchip SAMD21 (T-062)
+## Phase 48 — Evidence everywhere
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [47/01-samd21-without-verino](steps/phase-47/01-samd21-without-verino.md) | done | e5e030a |
-| [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | done | ab8a09d |
-| [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
-| [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | done | 1090bfe |
-| [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | done | d089e58 |
-| [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | done | 72ee319 |
-| [47/07-gate](steps/phase-47/07-gate.md) | pending | |
+| [48/01-evidence-everywhere](steps/phase-48/01-evidence-everywhere.md) | pending | |
+| [48/02-imxrt-line-time](steps/phase-48/02-imxrt-line-time.md) | pending | |
+| [48/03-gate](steps/phase-48/03-gate.md) | pending | |
 
-## Phase 46 — The firmware comes first (T-060)
-
-01 to 03f are done (docs/history/phase-46.md). [04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md) is deferred until the owner has one; [05, the gate](steps/phase-46/05-gate.md), is pending.
+Deferred: [46/04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md).
 
 ## Phase 5 — Hardware parity
 
@@ -68,7 +63,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial · done · skipped · deferred
+Older steps: docs/history/phase-<N>.md (6, 8 to 47). States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
@@ -95,6 +90,12 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-47/07 — done (GATE)
+- What exists: version 0.14.0 for phases 46 and 47; docs/features.md, pins.md and parts.md with the Zero; docs/reports/2027-01-02-phase-47-phase-end.md.
+- Judged: full run 53261830918 (28e67b7); its red jobs were mended and ran again: a twin's step number, SPI bytes without a part on the SAM D21 (SpiNobody.cs).
+- Open: the task `shift-digit` on the ESP32-C5 failed once on Actions, never in 64 local runs; the job's log now prints the reason.
+- Next step will use: checks/driver_evidence.py (families), spikes of the drivers.
+
 ### phase-47/06 — done (72ee319)
 - What exists: board `zero` on the page (appboards.py, template zero.cpp, all examples but CAN), `pin_id(pin, board_id)`, `unit()` for `sercom<n>` services; env `zero` with twins in 38 spikes; own page and `pio run -t simulate` on an
   Arduino sketch of the Zero. verino-drivers d579e00: 46 of 47 drivers on the Zero with their twins (`sam` in driver_evidence.py), none open; Verino 62d6d66.
@@ -109,10 +110,3 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 - Sizes: `timer` 9.6 KB, `weather` 15.0, `rtos` 17.6 KB flash and 9.9 KB RAM. NuMicro shares the time base now (systick48.h); its 30 scenarios ran again.
 - Next step will use: board `zero`, buses `sercom3` (I2C, PA22 PA23), `sercom4` (SPI, PB11 PB10 PA12), UART `sercom0` (PA10 PA11), LED PA17; PinId = port * 32 + pin.
 - Run: `bash scripts/scenarios.sh` with an example's name
-
-### phase-47/04 — done (1090bfe)
-- What exists: spikes/samd21 `last` with the scenarios `save`, `watchdog`, `sleep`, `supply` and their twins; currents of the SAM D21 (chipdata/currents.yaml); asking NVMCTRL for READY lets its time pass (`sys.Pass`).
-- Mended for every Renode board: an ELF segment that begins with the file's own header loses it (`without_ram_zeros`), or a software reset took the header for the vector table; a CPU that jumps out of
-  the memory ends the run at once with the address (`_lost`) instead of 120 s later.
-- The SYSCTRL reset takes BOD33 back to the user row (level 7, 1.675 V), so a detector set higher by the firmware resets the chip once and does not hold it.
-- Run: `bash scripts/scenarios.sh samd21`

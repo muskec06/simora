@@ -2,7 +2,7 @@
 
 Written by `python3 checks/pin_matrix.py --table docs/pins.md`; do not edit. Each pin that the workbench offers ran once: as an input
 with an interrupt (presses counted), as an output (blinks in its own rhythm), as an ADC input (0.5 to 2.5 V, within 66 mV) and as a PWM
-output (1 kHz, frequency and duty). Checked against the formulas, not against real boards.
+output (1 kHz, frequency and duty). Checked against the formulas, not against real boards. PA8 of the Arduino Zero has no interrupt: not among its inputs.
 
 | Board | Input | Output | ADC | PWM |
 |---|---:|---:|---:|---:|
@@ -31,3 +31,4 @@ output (1 kHz, frequency and duty). Checked against the formulas, not against re
 | Nucleo-L476RG | 40 | 40 | 14 | 25 |
 | NuMaker-M032SE | 20 | 20 | 8 | 20 |
 | Seeed XIAO ESP32S3 | 9 | 9 | 7 | 9 |
+| Arduino Zero | 21 | 22 | 12 | 18 |

@@ -45,6 +45,7 @@ async def one(task: dict, board: str, pool: BuildPool) -> tuple:
 def table(got: dict) -> str:
     """docs/parts.md: for each task its parts, and the boards where it did not pass."""
     boards = sorted({b for v in got.values() for b in v})
+    left = sorted(set(BOARDS) - set(boards))
     rows = []
     for t in load_tasks(sorted(got)):
         v = got[t["id"]]
@@ -54,7 +55,7 @@ def table(got: dict) -> str:
     return "\n".join(["# Parts checked on every board in the simulator", "",
                       "Written by `python3 checks/task_matrix.py --read LOG... --table docs/parts.md` from the logs of a full run; do not edit. Each task is an app",
                       "that uses the parts; its checks (docs/evals) are the same on every board. Nothing here was compared with real hardware.", "",
-                      f"Boards ({len(boards)}): {', '.join(boards)}.", "",
+                      f"Boards ({len(boards)}): {', '.join(boards)}.", *([f"Not run: {', '.join(left)}."] if left else []), "",
                       "| Task | Parts | Boards that pass | The others |", "|---|---|---:|---|", *rows, ""])
 
 

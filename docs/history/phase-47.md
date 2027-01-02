@@ -14,3 +14,22 @@
 - Events: `sys.Happens(generator)`, `sys.Line(generator, up)`, `sys.Users[user]`; DMA: `sys.Requests[trigger]` (a line), `sys.Strike(trigger)` (a pulse); `sys.Lacks(unit, "text ...")` is told as it stands.
 - Not in it: the analog comparator; W5500 as a network runs with Verino's driver in 47/06.
 - Run: `bash scripts/scenarios.sh samd21`
+
+### phase-47/04 — done (1090bfe)
+- What exists: spikes/samd21 `last` with the scenarios `save`, `watchdog`, `sleep`, `supply` and their twins; currents of the SAM D21 (chipdata/currents.yaml); asking NVMCTRL for READY lets its time pass (`sys.Pass`).
+- Mended for every Renode board: an ELF segment that begins with the file's own header loses it (`without_ram_zeros`), or a software reset took the header for the vector table; a CPU that jumps out of
+  the memory ends the run at once with the address (`_lost`) instead of 120 s later.
+- The SYSCTRL reset takes BOD33 back to the user row (level 7, 1.675 V), so a detector set higher by the firmware resets the chip once and does not hold it.
+- Run: `bash scripts/scenarios.sh samd21`
+
+## Steps of phase 47 — Microchip SAMD21 (T-062)
+
+| Step | State | Commit |
+| --- | --- | --- |
+| [47/01-samd21-without-verino](../steps/phase-47/01-samd21-without-verino.md) | done | e5e030a |
+| [47/02-samd21-buses](../steps/phase-47/02-samd21-buses.md) | done | ab8a09d |
+| [47/03-samd21-signals](../steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
+| [47/04-samd21-flash-sleep](../steps/phase-47/04-samd21-flash-sleep.md) | done | 1090bfe |
+| [47/05-verino-samd21](../steps/phase-47/05-verino-samd21.md) | done | d089e58 |
+| [47/06-samd21-workbench-drivers](../steps/phase-47/06-samd21-workbench-drivers.md) | done | 72ee319 |
+| [47/07-gate](../steps/phase-47/07-gate.md) | done | GATE |
