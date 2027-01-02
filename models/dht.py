@@ -8,7 +8,9 @@ Frame: humidity high, humidity low, temperature high, temperature low, checksum 
 DHT22: humidity and temperature in tenths, temperature bit 15 is the sign. DHT11: integral then decimal bytes.
 The engine plays the frame in virtual time (hw/gpio/esp32_gpio.c, wave_check); the model only builds it.
 Strict (default): "the data read is always the last measured value" (AM2302 datasheet): the sensor measures
-after it answered, so a read returns what it measured at the previous read (the first read: at power-up).
+after it answered, so a read returns what it measured at the previous read (the first read: at power-up). An answer
+that is not the value of now is told in the hint of a failed step until the next answer (`early`), and with
+`timing: warn` when it is more than OLD_S old: an app that reads every few seconds is right.
 """
 import sys
 from pathlib import Path
@@ -18,6 +20,7 @@ from simora.model import RegisterDevice  # noqa: E402
 
 TIMING = {"wait_ns": 30_000, "resp_low_ns": 80_000, "resp_high_ns": 80_000, "bit_low_ns": 50_000,
           "high0_ns": 27_000, "high1_ns": 70_000, "end_low_ns": 50_000}
+OLD_S = 10.0
 DEFAULTS = {"temperature_c": 25.0, "humidity_pct": 50.0}
 
 
@@ -39,7 +42,9 @@ class Dht22(RegisterDevice):
         traw = (0x8000 | -t) if t < 0 else t
         return rh.to_bytes(2, "big") + traw.to_bytes(2, "big")
 
-    latched = None   # strict: the measurement the next frame carries
+    latched = None      # strict: the measurement the next frame carries
+    measured_at = 0.0   # when it was taken
+    early = ""          # what a failed step's hint says of the last answer (simora/runexpect.py)
 
     def frame(self) -> dict:
         if not self.strict:
@@ -49,7 +54,14 @@ class Dht22(RegisterDevice):
         return frame_of(self.latched, self.MIN_LOW_NS)
 
     def frame_sent(self, at: float):
-        self.latched = self.data()   # measured right after answering: the next read carries it
+        now, age = self.data(), at - self.measured_at
+        self.early = ""
+        if self.strict and self.latched not in (None, now):
+            self.early = (f"answered with what it measured {age:.1f} s before, not with the value of now: it measures after each answer, "
+                          "so after a pause the second of two reads, 2 s apart, brings the value")
+            if self.warn and age > OLD_S:
+                self.told.setdefault("old", [self.early, 0])[1] += 1
+        self.latched, self.measured_at = now, at   # measured right after answering: the next read carries it
 
 
 class Dht11(Dht22):

@@ -1,0 +1,14 @@
+# A DHT22 that is read twice after a pause of 10 s: the second answer is the value of now. Build first: pio run -e blackpill
+board:
+  name: blackpill-dht-old
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+  parts:
+    - {name: room, model: dht22, bus: pin, pin: PA4, set: {temperature_c: 20.0}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 24s
+steps:
+  - expect: {uart: 'T 20\.0$', within: 6s}
+  - set: {room: {temperature_c: 30.0}}
+  - expect: {uart: 'T 30\.0$', within: 16s, new: true}

@@ -1,0 +1,13 @@
+# A DHT22 that is read twice after a pause of 10 s: the second answer is the value of now. Build first: python -m simora build spikes/dht-old -e esp32c5 --base --out spikes/dht-old/.pio/build/esp32c5
+board:
+  name: esp32c5-dht-old
+  engine: esp-emu
+  machine: esp32c5
+  parts:
+    - {name: room, model: dht22, bus: pin, pin: GPIO4, set: {temperature_c: 20.0}}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 24s
+steps:
+  - expect: {uart: 'T 20\.0$', within: 6s}
+  - set: {room: {temperature_c: 30.0}}
+  - expect: {uart: 'T 30\.0$', within: 16s, new: true}

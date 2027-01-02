@@ -228,6 +228,31 @@ def test_dht_frames_carry_tenths_sign_and_checksum():
     assert f["min_low_ns"] == 18_000_000 and f["bits"].to_bytes(5, "big") == bytes([50, 0, 23, 4, 77])
 
 
+def test_a_dht_tells_an_old_answer():
+    """An answer carries what was measured at the one before: told until the next answer, and with `timing: warn` only after a long pause."""
+    for warn in (False, True):
+        m = model.load("dht22")
+        m.warn = warn
+        m.set_input("temperature_c", 20.0)
+        m.frame()
+        m.frame_sent(2.0)
+        assert m.early == ""                              # the value has not changed
+        m.set_input("temperature_c", 30.0)
+        m.frame_sent(4.0)
+        assert m.early.startswith("answered with what it measured 2.0 s before") and not m.told   # an app that reads every 2 s is right
+        m.frame_sent(6.0)
+        assert m.early == ""
+        m.set_input("temperature_c", 25.0)
+        m.frame_sent(18.0)
+        assert m.early.startswith("answered with what it measured 12.0 s before") and bool(m.told) == warn
+    m = model.load("dht22")
+    m.strict = False                                      # lenient: always the value of now
+    m.set_input("temperature_c", 30.0)
+    m.frame()
+    m.frame_sent(20.0)
+    assert m.early == ""
+
+
 def test_pin_parts_are_checked():
     from simora.check import _wiring
     spec = {"name": "dht22", "bus": {"pin": {}}}

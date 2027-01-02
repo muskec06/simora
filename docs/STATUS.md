@@ -3,7 +3,7 @@
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
 **Next step:** [phase-49/04](steps/phase-49/04-gate.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-02-phase-48-phase-end.md
 
 ## Phases
@@ -92,6 +92,13 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-50/01 — done (this commit)
+- What exists: models/dht.py `early` (the age of an answer that is not the value of now; in a failed step's hint and the report's `early_reads`), `told` with `timing: warn` over 10 s; spikes/dht-old on the ESP32-C3, C5 and the BlackPill.
+- "room answered with what it measured 12.0 s before, not with the value of now: ... the second of two reads, 2 s apart, brings the value".
+- Done ahead of 49/04, whose full run (53291312159, sha 5cda4e5) does not have it: a run of `gpio-dht dht-old idf-pins libraries` before main.
+- Next step will use: 50/02, Numicro.cs' USCI path and spikes/nuvoton `bus.c`.
+- Run: `python -m simora run spikes/dht-old/sim/scenario-esp32c3-fail.yaml`
+
 ### phase-49/01 to 03 — done (fd827db, 4c90d07, aacc81d)
 - What exists: pulls of the i.MX RT's pads (Pulls.cs, ImxrtGpio.cs `Directed`; spikes/pulls on the RT and the Zero); a byte refused in the middle of a write in ImxrtLpi2c.cs, NrfSerial.cs, Numicro.cs (spikes/refused-byte, 5 boards);
   "the DS18B20 was read 402 ms after the start of a conversion that takes 750 ms" on QEMU (patch 0050), Renode and esp-emulator, in strict and `timing: warn` runs (spikes/ds18b20-early).
@@ -106,10 +113,3 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial 
 - The steps 49/01 to 49/03 came after that run: a run of the names they touch (53283546941) stands for them until 49/04.
 - Left: those three jobs, docs/parts.md from their logs, `shift-digit` on the C5, then main.
 - Run: `python3 checks/task_matrix.py --read LOG... --table docs/parts.md`
-
-### phase-48/02 — done (537e746, a716c25)
-- What exists: simora/engines/ImxrtLpuart.cs (a byte's time both ways, FIFO of 4, overrun, idle), `cscdr1` in ImxrtRegs.cs; `de: GPIO1_IO10` and `baud` of services on the RT, in the workbench's Modbus meter too; spikes/uart-time-imxrt.
-- Measured: 96 bytes at 9600 baud take 100.03 ms (formula 100), write() returns after 97.95 (97.92). All 130 scenarios of the board ran again.
-- Found in Verino (mended, e64287d, note 0045): the console never set its rate and ran at 1.25 Mbaud.
-- Run: `python -m simora run spikes/uart-time-imxrt/sim/scenario-mimxrt1064.yaml`
-- Open: DMA requests of the LPUART, RTS and CTS; CCM_CSCDR1's reset value is from memory.

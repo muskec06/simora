@@ -1,0 +1,15 @@
+# MUST FAIL: the firmware reads once after the pause, and gets the 20.0 that was measured 12 s before. Build first: pio run -e blackpill
+board:
+  name: blackpill-dht-old
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+  parts:
+    - {name: room, model: dht22, bus: pin, pin: PA4, set: {temperature_c: 20.0}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 24s
+steps:
+  - drive: {PA5: 0}   # reads once
+  - expect: {uart: 'T 20\.0$', within: 6s}
+  - set: {room: {temperature_c: 30.0}}
+  - expect: {uart: 'T 30\.0$', within: 14s, new: true}
