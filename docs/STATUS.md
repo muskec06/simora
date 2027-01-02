@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-49/04](steps/phase-49/04-gate.md)
-**Report counter:** 4/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-02-phase-48-phase-end.md
+**Next step:** [phase-50/04](steps/phase-50/04-gate.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-02-phase-49-phase-end.md
 
 ## Phases
 
@@ -43,17 +43,18 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 46 | The firmware comes first (T-060) | done; 04, a CubeMX project, is deferred until the owner has one |
 | 47 | Microchip SAMD21, Arduino Zero (T-062) | done |
 | 48 | Evidence on every ESP32, the i.MX RT's line times | done |
-| 49 | The i.MX RT's pads, refused bytes, parts read too early | active |
+| 49 | The i.MX RT's pads, refused bytes, parts read too early | done |
+| 50 | A DHT's old value, the USCI's refused byte, the i.MX RT's UART with DMA | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 49 — Pads, refused bytes, early reads
+## Phase 50 — Old answers, the i.MX RT's DMA
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [49/01-imxrt-inputs](steps/phase-49/01-imxrt-inputs.md) | done | fd827db |
-| [49/02-refused-byte](steps/phase-49/02-refused-byte.md) | done | 4c90d07 |
-| [49/03-read-too-early](steps/phase-49/03-read-too-early.md) | done | aacc81d |
-| [49/04-gate](steps/phase-49/04-gate.md) | pending | |
+| [50/01-dht-old-value](steps/phase-50/01-dht-old-value.md) | done | 7f6d2ef |
+| [50/02-usci-refused-byte](steps/phase-50/02-usci-refused-byte.md) | done | 6d2faf2 |
+| [50/03-imxrt-uart-dma](steps/phase-50/03-imxrt-uart-dma.md) | done | 18fe132 |
+| [50/04-gate](steps/phase-50/04-gate.md) | pending | |
 
 Deferred: [46/04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md).
 
@@ -65,7 +66,7 @@ Deferred: [46/04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md).
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial · done · skipped · deferred
+Older steps: docs/history/phase-<N>.md (6, 8 to 49). States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
@@ -108,10 +109,8 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial 
 - Next step will use: 50/03, ImxrtLpuart.cs and the DMAMUX of the i.MX RT.
 - Run: `python -m simora run spikes/dht-old/sim/scenario-esp32c3-fail.yaml`
 
-### phase-49/01 to 03 — done (fd827db, 4c90d07, aacc81d)
-- What exists: pulls of the i.MX RT's pads (Pulls.cs, ImxrtGpio.cs `Directed`; spikes/pulls on the RT and the Zero); a byte refused in the middle of a write in ImxrtLpi2c.cs, NrfSerial.cs, Numicro.cs (spikes/refused-byte, 5 boards);
-  "the DS18B20 was read 402 ms after the start of a conversion that takes 750 ms" on QEMU (patch 0050), Renode and esp-emulator, in strict and `timing: warn` runs (spikes/ds18b20-early).
-- Mended: a DS18B20's reset during its conversion was not seen on Renode (-0.06 C instead of 85).
-- QEMU has a new archive (d8fd0e19da6d).
-- Run: `python -m simora run spikes/ds18b20-early/sim/scenario-esp32c3-fail.yaml`
-- Next step will use: 49/04, the gate.
+### phase-49/04 — partial (the commit of this line)
+- What exists: version 0.16.0, report docs/reports/2027-01-02-phase-49-phase-end.md; parts.md, features.md and pins.md came out as they were.
+- Full run 53291312159 (5cda4e5): 1457 scenario pairs, 33 of 34 jobs green; the page job's hints for `blink_knob` waited 30 s for the page once.
+- Left: that job runs again (53304557081, 7f6d2ef); then main.
+- Next step will use: the full run of phase 50 (53307955061, c4ebc54).

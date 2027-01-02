@@ -3,16 +3,22 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
-## 0.15.0 — 2027-01-02
+## 0.16.0 — 2027-01-02
 
-Every driver's own evidence on the ESP32-S3 and C5 (phase 48), and the first three steps of phase 49.
+What a firmware sees when a pin is open, a part refuses a byte or is read too early (phase 49).
 
-- i.MX RT1064: a byte on a UART takes its time both ways, with the FIFO of 4, the overrun and the idle line; `de:` and `baud:` of a service work there, in the workbench's Modbus meter too.
 - i.MX RT1064: a pin that nothing drives follows the pull of its pad.
 - i.MX RT1064, nRF52840 and Nuvoton: a part that refuses a byte in the middle of an I2C write is seen by the firmware as on the chip.
 - A DS18B20 that is read before its conversion is over is told with both times, on every engine and in both timing settings. On Renode its reset in the middle of a conversion works: the early read gives 85 C, no longer -0.06.
-- verino-drivers: 47 drivers have a run of their own on the ESP32-S3, 45 on the C5.
 - QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
+## 0.15.0 — 2027-01-02
+
+Every driver's own evidence on the ESP32-S3 and C5 (phase 48).
+
+- i.MX RT1064: a byte on a UART takes its time both ways, with the FIFO of 4, the overrun and the idle line; `de:` and `baud:` of a service work there, in the workbench's Modbus meter too.
+- verino-drivers: 47 drivers have a run of their own on the ESP32-S3, 45 on the C5.
 - Not compared with real hardware.
 
 ## 0.14.0 — 2027-01-02
