@@ -33,3 +33,20 @@
 | [47/05-verino-samd21](../steps/phase-47/05-verino-samd21.md) | done | d089e58 |
 | [47/06-samd21-workbench-drivers](../steps/phase-47/06-samd21-workbench-drivers.md) | done | 72ee319 |
 | [47/07-gate](../steps/phase-47/07-gate.md) | done | f2c5840 |
+
+## Handoff notes
+
+### phase-47/06 — done (72ee319)
+- What exists: board `zero` on the page (appboards.py, template zero.cpp, all examples but CAN), `pin_id(pin, board_id)`, `unit()` for `sercom<n>` services; env `zero` with twins in 38 spikes; own page and `pio run -t simulate` on an
+  Arduino sketch of the Zero. verino-drivers d579e00: 46 of 47 drivers on the Zero with their twins (`sam` in driver_evidence.py), none open; Verino 62d6d66.
+- Found by the matrices: PWM channels were given by the order of begin() (Verino moves pins now); `fault: stuck` never let go; a TM1637 was not seen; the stack of `main` was measured from the RAM's end; the core ran too
+  fast for loops that count (samd21.MIPS_PER_MHZ = 2/3, checked by spikes/cpu-clock).
+- The tables docs/features.md, pins.md and parts.md come from the gate's full run.
+- Run: `python3 checks/task_matrix.py --boards zero`
+
+### phase-47/05 — done (d089e58)
+- What exists: Verino ce849c0: src/backends/samd21.cpp, chipdata/microchip, tools/pins_samd21.py, chipdata/boards/zero.yaml, change note 0044; fifteen examples and tests/dac_zero with env `zero` and twins.
+- In the model: DMAC ACTIVE and the write-back only when a channel loses the unit, a ninth write to a flash row and a wrong event path are told, `expect: {dac: {pin: PA2}}` (`read_dac` in renode.py).
+- Sizes: `timer` 9.6 KB, `weather` 15.0, `rtos` 17.6 KB flash and 9.9 KB RAM. NuMicro shares the time base now (systick48.h); its 30 scenarios ran again.
+- Next step will use: board `zero`, buses `sercom3` (I2C, PA22 PA23), `sercom4` (SPI, PB11 PB10 PA12), UART `sercom0` (PA10 PA11), LED PA17; PinId = port * 32 + pin.
+- Run: `bash scripts/scenarios.sh` with an example's name

@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-48/01](steps/phase-48/01-evidence-everywhere.md)
-**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-48/03](steps/phase-48/03-gate.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-02-phase-47-phase-end.md
 
 ## Phases
@@ -49,8 +49,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [48/01-evidence-everywhere](steps/phase-48/01-evidence-everywhere.md) | pending | |
-| [48/02-imxrt-line-time](steps/phase-48/02-imxrt-line-time.md) | pending | |
+| [48/01-evidence-everywhere](steps/phase-48/01-evidence-everywhere.md) | done | cd4a5aa |
+| [48/02-imxrt-line-time](steps/phase-48/02-imxrt-line-time.md) | done | a716c25 |
 | [48/03-gate](steps/phase-48/03-gate.md) | pending | |
 
 Deferred: [46/04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md).
@@ -90,23 +90,21 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 47). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-48/02 — done (537e746, a716c25)
+- What exists: simora/engines/ImxrtLpuart.cs (a byte's time both ways, FIFO of 4, overrun, idle), `cscdr1` in ImxrtRegs.cs; `de: GPIO1_IO10` and `baud` of services on the RT, in the workbench's Modbus meter too; spikes/uart-time-imxrt.
+- Measured: 96 bytes at 9600 baud take 100.03 ms (formula 100), write() returns after 97.95 (97.92). All 130 scenarios of the board ran again.
+- Found in Verino (mended, e64287d, note 0045): the console never set its rate and ran at 1.25 Mbaud.
+- Run: `python -m simora run spikes/uart-time-imxrt/sim/scenario-mimxrt1064.yaml`
+- Open: DMA requests of the LPUART, RTS and CTS; CCM_CSCDR1's reset value is from memory.
+
+### phase-48/01 — done (117f041, cd4a5aa)
+- What exists: 47 drivers with evidence on the S3 and 45 on the C5 (hc165 and hx711 are too fast for esp-emulator, driver_gaps.yaml); families `s3` and `c5` in checks/driver_evidence.py; verino-drivers main.
+- driver_evidence.py: a backend of another chip no longer makes an Espressif firmware old.
+- docs/parts.md: the tasks on the three modules run in Actions; the table comes from the gate's full run.
+- Run: `python3 checks/driver_evidence.py matrix`
+
 ### phase-47/07 — done (f2c5840)
 - What exists: version 0.14.0 for phases 46 and 47; docs/features.md, pins.md and parts.md with the Zero; docs/reports/2027-01-02-phase-47-phase-end.md.
 - Judged: full run 53261830918 (28e67b7); its red jobs were mended and ran again: a twin's step number, SPI bytes without a part on the SAM D21 (SpiNobody.cs).
 - Open: the task `shift-digit` on the ESP32-C5 failed once on Actions, never in 64 local runs; the job's log now prints the reason.
 - Next step will use: checks/driver_evidence.py (families), spikes of the drivers.
-
-### phase-47/06 — done (72ee319)
-- What exists: board `zero` on the page (appboards.py, template zero.cpp, all examples but CAN), `pin_id(pin, board_id)`, `unit()` for `sercom<n>` services; env `zero` with twins in 38 spikes; own page and `pio run -t simulate` on an
-  Arduino sketch of the Zero. verino-drivers d579e00: 46 of 47 drivers on the Zero with their twins (`sam` in driver_evidence.py), none open; Verino 62d6d66.
-- Found by the matrices: PWM channels were given by the order of begin() (Verino moves pins now); `fault: stuck` never let go; a TM1637 was not seen; the stack of `main` was measured from the RAM's end; the core ran too
-  fast for loops that count (samd21.MIPS_PER_MHZ = 2/3, checked by spikes/cpu-clock).
-- The tables docs/features.md, pins.md and parts.md come from the gate's full run.
-- Run: `python3 checks/task_matrix.py --boards zero`
-
-### phase-47/05 — done (d089e58)
-- What exists: Verino ce849c0: src/backends/samd21.cpp, chipdata/microchip, tools/pins_samd21.py, chipdata/boards/zero.yaml, change note 0044; fifteen examples and tests/dac_zero with env `zero` and twins.
-- In the model: DMAC ACTIVE and the write-back only when a channel loses the unit, a ninth write to a flash row and a wrong event path are told, `expect: {dac: {pin: PA2}}` (`read_dac` in renode.py).
-- Sizes: `timer` 9.6 KB, `weather` 15.0, `rtos` 17.6 KB flash and 9.9 KB RAM. NuMicro shares the time base now (systick48.h); its 30 scenarios ran again.
-- Next step will use: board `zero`, buses `sercom3` (I2C, PA22 PA23), `sercom4` (SPI, PB11 PB10 PA12), UART `sercom0` (PA10 PA11), LED PA17; PinId = port * 32 + pin.
-- Run: `bash scripts/scenarios.sh` with an example's name
