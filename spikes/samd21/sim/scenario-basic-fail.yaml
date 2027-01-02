@@ -1,4 +1,4 @@
-# Twin: the button sits on PA8 (D4), the firmware's interrupt on PA9 (D3): must fail at step 7.
+# Twin: the button sits on PA8 (D4), the firmware's interrupt on PA9 (D3): must fail at step 8.
 board: {name: zero-basic, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
 firmware: ../.pio/build/basic/firmware.elf
 timeout: 5s

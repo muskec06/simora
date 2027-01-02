@@ -52,7 +52,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             foreach(var unit in machine.GetPeripheralsOfType<IPeripheral>().ToArray())
             {
                 var name = Name(unit);
-                if(!Regex.IsMatch(name, "^(lp|q)?spi[0-9]+$|^usci[0-9]+$"))   // no FLEXSPI and other flash controllers
+                if(!Regex.IsMatch(name, "^(lp|q)?spi[0-9]+$|^(usci|sercom)[0-9]+$"))   // no FLEXSPI and other flash controllers
                 {
                     continue;
                 }
