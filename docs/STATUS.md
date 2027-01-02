@@ -49,8 +49,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [47/01-samd21-without-verino](steps/phase-47/01-samd21-without-verino.md) | done | e5e030a |
-| [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | done | COMMIT |
-| [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | COMMIT |
+| [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | done | ab8a09d |
+| [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
 | [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | pending | |
 | [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | pending | |
 | [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | pending | |
@@ -95,7 +95,7 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-47/02 and 03 — done (COMMIT)
+### phase-47/02 and 03 — done (ab8a09d)
 - What exists: Samd21Signals.cs (`SimoraSamEvsys`, `SimoraSamDmac`, `SimoraSamAdc`, `SimoraSamDac`), `SimoraSamCounter` with `SimoraSamTc` and `SimoraSamTcc` in Samd21Timers.cs; spikes/samd21 `dma` and
   `signals`; the Zero in spikes/own-arduino, docs/drivers.md, checks/init_missing.py and pin_scan.py.
 - Events: `sys.Happens(generator)`, `sys.Line(generator, up)`, `sys.Users[user]`; DMA: `sys.Requests[trigger]` (a line), `sys.Strike(trigger)` (a pulse); `sys.Lacks(unit, "text ...")` is told as it stands.
