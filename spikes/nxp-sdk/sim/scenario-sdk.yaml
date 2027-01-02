@@ -1,0 +1,22 @@
+# NXP's MCUXpresso drivers alone on the i.MX RT1064: bash build.sh sdk first. The clock tree of the 600 MHz set-up, UART, I2C both ways of the driver, PIT, button.
+board:
+  name: nxp-sdk
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: accel, model: lis3dh, bus: lpi2c1, address: 0x18}
+firmware: ../out/sdk/firmware.elf
+timeout: 6s
+steps:
+  - at: 0
+    drive: {GPIO5_IO00: 1}
+  - expect: {uart: 'core 600000000, perclk 75000000, uart 80000000 ok', within: 1s}
+  - expect: {uart: 'accel 0: 0x33', within: 1s}            # WHO_AM_I
+  - expect: {uart: 'by interrupt 0: 0x33', within: 1s}
+  - expect: {uart: 'tick 5 at (499|500|501) ms', within: 1s}   # the PIT against SysTick: both follow the same tree
+  - drive: {GPIO5_IO00: 0}
+  - expect: {uart: 'pressed 1\b', within: 100ms}
+  - expect: {pin: {name: GPIO1_IO09, level: 1}, within: 10ms}
+  - send: {serial: "hello sdk\n"}
+  - expect: {uart: 'heard: hello sdk', within: 200ms}

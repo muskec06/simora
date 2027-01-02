@@ -542,8 +542,9 @@ class Renode:
                 self.cmd(f"sysbus Unregister sysbus.{flips}")
             (out / "imxrt-regs.repl").write_text("".join(
                 f"\n{name}: Miscellaneous.SimoraImxrtRegs @ sysbus {base}\n    size: {size}\n    resetValue: {reset}\n" for name, base, size, reset in
-                (("iomuxc", "0x401F8000", "0x4000", "0"), ("cscdr1", "0x400FC024", "0x4", "0"), ("ccgr", "0x400FC068", "0x20", "0xFFFFFFFF"))) + "\nccmAnalog: Miscellaneous.SimoraImxrtAnalog @ sysbus 0x400D8000\n")
+                (("iomuxc", "0x401F8000", "0x4000", "0"), ("ccgr", "0x400FC068", "0x20", "0xFFFFFFFF"))) + "\nccmAnalog: Miscellaneous.SimoraImxrtAnalog @ sysbus 0x400D8000\n\nccm: Miscellaneous.SimoraImxrtCcm @ sysbus 0x400FC000\n    analog: ccmAnalog\n")
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-regs.repl'}")
+            self.cmd(f"sysbus.ccm Tell {str(bool(board.get('systick_hz'))).lower()} {str(bool(board.get('pit_hz'))).lower()}")   # else SysTick and the PIT follow the firmware's clocks
             self._include(IMXRT_EDMA)   # the eDMA and its multiplexer (only tags in Renode); sources of the LPUARTs: dma_request_source_t of NXP's device header
             (out / "imxrt-dma.repl").write_text(
                 "\nedma: DMA.SimoraImxrtEdma @ sysbus 0x400E8000\n    [0-16] -> nvic@[0-16]\n\ndmamux: DMA.SimoraImxrtDmaMux @ sysbus 0x400EC000\n    dma: edma\n"

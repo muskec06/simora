@@ -1387,3 +1387,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - NXP's device headers and drivers for reading are in PlatformIO's framework-zephyr (modules/hal/nxp/mcux); DMAMUX sources: fsl_edma_soc.h or the device's `dma_request_source_t`.
 - PlatformIO and Zephyr: `board_build.zephyr.cmake_extra_args = -DEXTRA_DTC_OVERLAY_FILE=x.overlay`; without `.zephyr` the line is ignored without a word.
 - CCM_CSCDR1's reset value is still not looked up: NXP's SVD files were too big to fetch and name no other source; Zephyr and NXP's SDK set the register themselves.
+
+## Two mistakes that agreed (2027-01-02, phase 51/01)
+
+- Simora's LPI2C model took command 3 of MTDR for STOP, and Verino's backend sent 3: both were written from the same memory, and every I2C scenario of the i.MX RT passed. NXP's header says 2 is STOP and 3 receives
+  and discards. NXP's own driver waited for a STOP that never came. A model and the firmware that tests it must not come from one source: run the maker's driver against each model (docs/drivers.md has the STM32 and
+  ESP32 ones), and take numbers from the maker's header, by its macros.
+- NXP's drivers for the RT1064 build without Zephyr from framework-zephyr's own module folder (`_pio/modules/hal/nxp/mcux/mcux-sdk-ng`); start-up code and linker script are needed (spikes/nxp-sdk).

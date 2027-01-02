@@ -93,6 +93,13 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 49). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-51/01 — partial (this commit; ahead of 50/04 while its full run goes)
+- What exists: spikes/nxp-sdk (NXP's drivers alone: clocks, UART, I2C, PIT, GPIO), `SimoraImxrtCcm` in ImxrtRegs.cs: SysTick, the cycle counter and the PIT follow the clock tree the firmware sets; `systick_hz` and `pit_hz` win.
+- Found: STOP is command 2 of LPI2C's MTDR; Simora's model and Verino's backend both had 3, so on a board Verino's I2C could not have ended a transfer. Both mended (Verino change note 0046).
+- Next step will use: 01b, NXP's drivers against the other units.
+- Run: `bash scripts/scenarios.sh nxp-sdk`
+- Left: push Verino's mend (7bfc587) when the full run of phase 50 has ended, then all I2C scenarios of the board on Actions.
+
 ### phase-50/03 — done (18fe132)
 - What exists: simora/engines/ImxrtEdma.cs (`SimoraImxrtEdma`, `SimoraImxrtDmaMux`), the LPUART's `TxAsk` and `RxAsk`, IMXRT_UART_DMA in renode.py; `SimoraImxrtAnalog` in ImxrtRegs.cs (PLL registers in place of Renode's flip-flops).
 - spikes/uart-dma-imxrt: Zephyr's uart_tx() and uart_rx_enable() as they are; 96 bytes at 9600 baud: 97.92 ms until the DMA is done (the formula); twin with a wrong DMAMUX source, told in the hint.
@@ -101,17 +108,9 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 49). States: pending · partial 
 - Run: `python -m simora run spikes/uart-dma-imxrt/sim/scenario-mimxrt1064_evk.yaml`
 - All 134 scenarios of the board ran again with the new models. Open: the reset value of CCM_CSCDR1 is from memory; requests of SPI, I2C and ADC.
 
-### phase-50/01 and 02 — done (7f6d2ef and the commit of this line)
-- What exists: models/dht.py `early` (the age of an answer that is not the value of now; in a failed step's hint and the report's `early_reads`), `told` with `timing: warn` over 10 s; spikes/dht-old on the ESP32-C3, C5 and the BlackPill.
-- "room answered with what it measured 12.0 s before, not with the value of now: ... the second of two reads, 2 s apart, brings the value".
-- Done ahead of 49/04, whose full run (53291312159, sha 5cda4e5) does not have it: a run of `gpio-dht dht-old idf-pins libraries` before main.
-- 50/02: spikes/nuvoton refused.c (`refused`, `refused-blind`): the USCI ends a write with NACKIF where the part refuses a byte; Numicro.cs was right as it stood.
-- Next step will use: 50/03, ImxrtLpuart.cs and the DMAMUX of the i.MX RT.
-- Run: `python -m simora run spikes/dht-old/sim/scenario-esp32c3-fail.yaml`
-
-### phase-49/04 — partial (the commit of this line)
+### phase-49/04 — done (9d850c8 and the commit of this line)
 - What exists: version 0.16.0, report docs/reports/2027-01-02-phase-49-phase-end.md; parts.md, features.md and pins.md came out as they were.
 - Full run 53291312159 (5cda4e5): 1457 scenario pairs, 33 of 34 jobs green; the page job's hints failed there and again in 53304557081 (`blink_knob`, `servo_knob`): a real fault.
 - Found: a closed page holds its place (4 on the server) until its engine has stopped; a page opened meanwhile was refused and stayed empty. `Limits.place()` (serve.py) waits for it. 8 pages, 4 at a time: 4 refused before, 0 now.
-- Left: the page job with the mend; then main.
+- The page job with the mend: green (53312604123). Main takes it with phase 50's full run, as 50/03 is in between.
 - Next step will use: the full run of phase 50 (53307955061, c4ebc54).

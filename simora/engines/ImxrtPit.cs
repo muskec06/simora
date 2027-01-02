@@ -8,7 +8,7 @@
 // Registers (NXP MIMXRT1064.h, PIT_Type): MCR 0x0 (MDIS bit 1 stops all channels, FRZ bit 0), LTMR64H/L 0xE0/0xE4
 // (lifetime timer: reads 0, not modelled), channel n at 0x100 + 0x10 n: LDVAL (counts - 1), CVAL (the counter),
 // TCTRL (TEN bit 0, TIE bit 1, CHN bit 2), TFLG (TIF bit 0, write 1 to clear). Each enabled channel counts down
-// from LDVAL at `frequency` (the PERCLK the firmware assumes: Verino's VR_MCUX_PIT_HZ) and sets TIF when it wraps;
+// from LDVAL at `frequency` (the PERCLK the firmware assumes: Verino's VR_MCUX_PIT_HZ), or at PERCLK once the firmware has set it (ImxrtRegs.cs), and sets TIF when it wraps;
 // all four channels share one interrupt line, raised while any channel has TIF and TIE.
 // Not modelled: chained channels (CHN), the lifetime timer, a new LDVAL waiting for the next reload (here it takes
 // effect at once), FRZ in debug halt.
@@ -41,6 +41,14 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         public GPIO IRQ { get; }
+
+        public void Clock(ulong hz)   // PERCLK as the firmware set it (ImxrtRegs.cs)
+        {
+            foreach(var timer in timers)
+            {
+                timer.Frequency = hz;
+            }
+        }
 
         public long Size => 0x4000;
 

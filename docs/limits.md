@@ -13,8 +13,8 @@ result looks wrong; not at session start.
   `board.adc_calibrated: false` is an ESP32 or S3 whose eFuse holds none.
   The ESP32's ADC is a chip with a Vref of 1100 mV: no spread, no noise.
 - Tried without Verino: ESP-IDF and Arduino on the ESP32, S3, C3, C5 and C6; Arduino on eight STM32 families, the nRF52840 and the SAM D21; STM32Cube on eight families; Zephyr
-  on the nRF52840, STM32F411, G071 and i.MX RT1064 (its scenario gives `systick_hz`; clocks are followed on the STM32 alone); Rust (Embassy) once on the F411. Not tried:
-  NXP's SDK alone, mbed, libopencm3, esp-hal. An Arduino `delay()` on the nRF52840 reads the RTC all the time: a second of it takes about 9 s here.
+  on the nRF52840, STM32F411, G071 and i.MX RT1064; NXP's SDK alone on the i.MX RT1064 (clock tree, UART,
+  I2C, PIT, GPIO: spikes/nxp-sdk); Rust (Embassy) once on the F411. Not tried: mbed, libopencm3, esp-hal. An Arduino `delay()` on the nRF52840 reads the RTC all the time: a second of it takes about 9 s here.
 - Sleep on the ESP32, S3 and C3: woken by the RTC timer or a pin, not by touch, the ULP or a UART; current is not measured.
 - ADC pins that follow a signal: QEMU and Renode; esp-emulator takes one voltage at a time and the check refuses it. No filter, noise or settling of the
   converter; the workbench's meter and capture work the signal out from its formula, at most 50 000 points in a window. On the i.MX RT and the nRF52840 a value belongs to the microsecond the engine's clock shows.
@@ -189,7 +189,8 @@ result looks wrong; not at session start.
 - i.MX RT1064 FlexSPI2 and its flash: IP commands for erase, program and status; no timing (never busy), pads or DMA; a read or fetch during an operation is not caught. An image that runs from flash starts at the entry of its image vector table; the boot ROM and the other headers are not simulated.
 - i.MX RT1064: no `vr::sleep` (T-029).
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
-  FlexPWM, FlexCAN, ADC, GPIO) work without; the root clocks are assumed, not derived from the clock tree.
+  FlexPWM, FlexCAN, ADC, GPIO) work without. SysTick, the cycle counter and the PIT follow the clock tree from the firmware's first write to it (ImxrtRegs.cs;
+  `systick_hz` and `pit_hz` of the board win); before that they run at 72 and 24 MHz, not at what the boot ROM leaves. The roots of LPI2C, LPSPI, FlexCAN, FlexPWM and ADC are assumed. CCM and PLL reset values are not looked up: most read 0.
 - STM32 RTC v3 (G0, G4, C0): alarm A without its date, no alarm B, time stamp or tamper. STM32C0: the Nucleo-C071RB has no morpho map on the workbench.
 - STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE); FDCAN with classic frames only (Stm32Fdcan.cs: no bit timing, errors or bus-off); no high-resolution timer, DAC, comparator or op-amp.
 - ESP32 family through ESP-IDF's drivers (docs/drivers.md, the rows that ran): transfers take no time on QEMU. LEDC fades are the simple ones of the ESP32, S3 and C3

@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: platforms/boards/mimxrt1064_evk.repl
   uart: lpuart1
-  systick_hz: 600000000   # the i.MX RT's clocks are not followed
 firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
 timeout: 8s
 steps:

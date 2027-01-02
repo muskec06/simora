@@ -25,7 +25,7 @@ Main finding: on Renode a DS18B20's reset during its conversion was never seen, 
 - None.
 
 ## Risks and open points
-- The page job failed twice (hints, two examples): a page opened while closed ones still stopped their engines was refused and stayed empty. Mended (`Limits.place()`), measured with 8 pages, 4 at a time: 4 refused before, 0 now → the page job runs again with it.
+- The page job failed twice (hints, two examples): a page opened while closed ones still stopped their engines was refused and stayed empty. Mended (`Limits.place()`), measured with 8 pages, 4 at a time: 4 refused before, 0 now → the page job is green with it (53312604123).
 - On the C5 and C6 an undriven input always reads 1 → closed emulator, docs/limits.md says so.
 
 ## Next

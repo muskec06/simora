@@ -5,7 +5,7 @@
 //       IRQ -> nvic@28
 // Children (I2C.SimoraSocketI2C and others) register on it by 7-bit address: `bme: I2C.SimoraSocketI2C @ lpi2c1 0x76`.
 // Master only, command FIFO as the reference manual describes it: MTDR commands 0 transmit, 1 receive (DATA + 1
-// bytes), 2 discard, 3 STOP, 4 START with address and R/W bit. Writes are handed to the child when the next START,
+// bytes), 2 STOP, 3 receive and discard, 4 START with address and R/W bit. Writes are handed to the child when the next START,
 // a receive or the STOP arrives (a combined transfer shows up as Write then Read, as on the STM32 controllers);
 // the STOP calls FinishTransmission. An address nobody answers, or whose device refuses it now
 // (`AcceptsRead()` / `AcceptsWrite()`, SimoraSocketI2C), sets NDF and drops the commands until STOP.
@@ -150,7 +150,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             var data = (byte)(value & 0xFF);
             var cmd = (value >> 8) & 7;
-            if(busy && target != null && Room != null && (cmd == 0 || cmd == 1 || cmd == 3))
+            if(busy && target != null && Room != null && (cmd == 0 || cmd == 1 || cmd == 2))
             {
                 var want = cmd == 1 ? data + 1 : 1;
                 var free = Room(slave, moved, want);
@@ -160,9 +160,9 @@ namespace Antmicro.Renode.Peripherals.I2C
                     Command2(cmd << 8 | (cmd == 1 ? (uint)(want - free - 1) : data));
                     return;
                 }
-                if(cmd != 3) { moved += want; }
+                if(cmd != 2) { moved += want; }
             }
-            if(dead && cmd != 3 && cmd != 4 && cmd != 5)
+            if(dead && cmd != 2 && cmd != 4 && cmd != 5)
             {
                 return;                                   // after a NACK only STOP (or a new START) is taken
             }
@@ -189,9 +189,13 @@ namespace Antmicro.Renode.Peripherals.I2C
                     }
                 }
                 break;
-            case 2:                                       // discard receive data: nothing to do
+            case 3:                                       // the same, but the bytes are dropped
+                if(target != null && reading)
+                {
+                    target.Read(data + 1);
+                }
                 break;
-            case 3:                                       // STOP
+            case 2:                                       // STOP
                 Flush();
                 if(target != null)
                 {

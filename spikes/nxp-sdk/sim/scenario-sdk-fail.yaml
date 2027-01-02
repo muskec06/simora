@@ -1,0 +1,15 @@
+# MUST FAIL: the I2C data pad is not routed to LPI2C1, so the accelerometer does not answer. Build first: bash build.sh sdk-no-sda
+board:
+  name: nxp-sdk-fail
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: accel, model: lis3dh, bus: lpi2c1, address: 0x18}
+firmware: ../out/sdk-no-sda/firmware.elf
+timeout: 6s
+steps:
+  - at: 0
+    drive: {GPIO5_IO00: 1}
+  - expect: {uart: 'core 600000000, perclk 75000000, uart 80000000 ok', within: 1s}
+  - expect: {uart: 'accel 0: 0x33', within: 1s}            # WHO_AM_I
