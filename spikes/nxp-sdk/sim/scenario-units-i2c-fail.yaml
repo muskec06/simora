@@ -1,0 +1,13 @@
+# MUST FAIL: the accelerometer is left in power-down. Build first: bash build.sh units-wrong
+board:
+  name: nxp-i2c-fail
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts: [{name: accel, model: lis3dh, bus: lpi2c1, address: 0x18, set: {z_mg: 1000}}]
+firmware: ../out/units-wrong/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - send: {serial: "i2c\n"}
+  - expect: {uart: 'i2c 0 0 0: z 1000; nobody 902; after 0 33', within: 1s}

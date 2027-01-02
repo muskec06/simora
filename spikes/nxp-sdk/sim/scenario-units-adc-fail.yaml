@@ -1,0 +1,14 @@
+# MUST FAIL: the hardware trigger is left on, so no conversion starts. Build first: bash build.sh units-wrong
+board:
+  name: nxp-adc-fail
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../out/units-wrong/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - analog: {GPIO1_IO27: 1.65}
+  - analog: {GPIO1_IO26: 0.825}
+  - send: {serial: "adc\n"}
+  - expect: {uart: 'adc 0: 1650 825 mV', within: 1s}

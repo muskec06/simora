@@ -1,0 +1,13 @@
+# MUST FAIL: the output is not enabled. Build first: bash build.sh units-wrong
+board:
+  name: nxp-pwm-fail
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../out/units-wrong/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - send: {serial: "pwm\n"}
+  - expect: {pwm: {pin: GPIO1_IO10, duty: [29, 31], hz: [1980, 2020]}, within: 90ms}
+  - expect: {pwm: {pin: GPIO1_IO10, duty: [74, 76], hz: [1980, 2020]}, within: 200ms}

@@ -1,0 +1,13 @@
+# NXP's driver for this unit, on the i.MX RT1064: bash build.sh units first.
+board:
+  name: nxp-wdog
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../out/units/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - send: {serial: "wdog\n"}
+  - expect: {uart: 'wdog fed', within: 1s}
+  - expect: {uart: 'units: reset 10, wdog 2\b', within: 1100ms}

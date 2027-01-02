@@ -1,0 +1,13 @@
+# MUST FAIL: it is fed after 1.6 s, the limit is 1 s. Build first: bash build.sh units-wrong
+board:
+  name: nxp-wdog-fail
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../out/units-wrong/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - send: {serial: "wdog\n"}
+  - expect: {uart: 'wdog fed', within: 1s}
+  - expect: {uart: 'units: reset 10, wdog 2\b', within: 1100ms}

@@ -1,0 +1,16 @@
+# MUST FAIL: the buffer waits for another id. Build first: bash build.sh units-wrong
+board:
+  name: nxp-can-fail
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../out/units-wrong/firmware.elf
+timeout: 8s
+services:
+  can: {}
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - send: {serial: "can\n"}
+  - expect: {can: {id: 0x123, data: [0x11, 0x22, 0x33]}, within: 1s}
+  - send: {can: {id: 0x321, data: [0xA5, 0x5A]}}
+  - expect: {uart: 'can got 1: 321 2 a5 5a', within: 500ms}

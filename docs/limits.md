@@ -191,6 +191,7 @@ result looks wrong; not at session start.
 - i.MX RT1064 chip setup: LPI2C and LPSPI need their pad multiplexer mode, input select and clock gate. The other units (LPUART,
   FlexPWM, FlexCAN, ADC, GPIO) work without. SysTick, the cycle counter and the PIT follow the clock tree from the firmware's first write to it (ImxrtRegs.cs;
   `systick_hz` and `pit_hz` of the board win); before that they run at 72 and 24 MHz, not at what the boot ROM leaves. The roots of LPI2C, LPSPI, FlexCAN, FlexPWM and ADC are assumed. CCM and PLL reset values are not looked up: most read 0.
+  NXP's own drivers run for the clocks, LPUART, LPI2C, PIT, GPIO, ADC1, FlexPWM, FlexCAN and WDOG1 (spikes/nxp-sdk). Not yet: LPSPI with its own chip select (PCS) or by interrupt, GPT2, the SNVS clock.
 - STM32 RTC v3 (G0, G4, C0): alarm A without its date, no alarm B, time stamp or tamper. STM32C0: the Nucleo-C071RB has no morpho map on the workbench.
 - STM32G4: ADC1 only (so not A2 of the Nucleo-G474RE); FDCAN with classic frames only (Stm32Fdcan.cs: no bit timing, errors or bus-off); no high-resolution timer, DAC, comparator or op-amp.
 - ESP32 family through ESP-IDF's drivers (docs/drivers.md, the rows that ran): transfers take no time on QEMU. LEDC fades are the simple ones of the ESP32, S3 and C3

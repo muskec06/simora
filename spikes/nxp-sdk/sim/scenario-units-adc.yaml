@@ -1,0 +1,14 @@
+# NXP's driver for this unit, on the i.MX RT1064: bash build.sh units first.
+board:
+  name: nxp-adc
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../out/units/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - analog: {GPIO1_IO27: 1.65}
+  - analog: {GPIO1_IO26: 0.825}
+  - send: {serial: "adc\n"}
+  - expect: {uart: 'adc 0: 1650 825 mV', within: 1s}

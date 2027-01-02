@@ -1,0 +1,13 @@
+# NXP's driver for this unit, on the i.MX RT1064: bash build.sh units first.
+board:
+  name: nxp-pwm
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../out/units/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - send: {serial: "pwm\n"}
+  - expect: {pwm: {pin: GPIO1_IO10, duty: [29, 31], hz: [1980, 2020]}, within: 90ms}
+  - expect: {pwm: {pin: GPIO1_IO10, duty: [74, 76], hz: [1980, 2020]}, within: 200ms}

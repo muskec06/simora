@@ -13,9 +13,9 @@
 // SYSRESETREQ really lands in bit 1 on the RT1064 is the SDK header's word (its field is called LOCKUP_SYSRESETREQ),
 // not checked on a board.
 // WDOG1 (16-bit registers): WCR 0x0 (WT 15:8, WDE bit 2; reset value 0x0030), WSR 0x2 (0x5555 then 0xAAAA reloads),
-// WRSR 0x4 reads 0, WICR 0x6, WMCR 0x8 (reset value 1). The timeout is (WT + 1) * 0.5 s from the moment WDE is set;
+// WRSR 0x4 (POR bit 4, TOUT bit 1, SFTW bit 0: how the last reset came, 0 after a SYSRESETREQ), WICR 0x6, WMCR 0x8 (reset value 1). The timeout is (WT + 1) * 0.5 s from the moment WDE is set;
 // when it expires SRSR bit 4 is set and the machine restarts. A machine reset stops it.
-// Not modelled: the interrupt before reset, power-down counter, WDOG2 and the RTWDOG (WDOG3), WCR write-once rules.
+// WCR with SRS (bit 4) 0 resets at once. Not modelled: the interrupt before reset, power-down counter, WDOG2 and the RTWDOG (WDOG3), WCR write-once rules.
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
@@ -49,6 +49,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                     if(off == AircrOffset && (v >> 16) == 0x05FA && (v & SysResetReq) != 0)
                     {
                         srsr = 2;
+                        Cause = 0;
                     }
                     return v;
                 });
@@ -59,9 +60,12 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
         }
 
-        public void SetWatchdogReset()
+        public ushort Cause { get; private set; } = 0x10;   // WDOG1's WRSR
+
+        public void SetWatchdogReset(bool software)
         {
             srsr = 0x10;
+            Cause = (ushort)(software ? 0x01 : 0x02);
         }
 
         public uint ReadDoubleWord(long offset)
@@ -90,7 +94,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             this.machine = machine;
             timer = new LimitTimer(machine.ClockSource, 2, this, "simora-wdog", 2, Direction.Descending,
                                    false, WorkMode.OneShot, true, false, 1);   // 2 Hz: one count per 0.5 s
-            timer.LimitReached += Expired;
+            timer.LimitReached += () => Expired(false);
             Reset();
         }
 
@@ -110,6 +114,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             switch(offset)
             {
             case 0x0: return wcr;
+            case 0x4: return machine.TryGetByName("sysbus.src", out SimoraImxrtSrc src) ? src.Cause : (ushort)0;
             case 0x6: return wicr;
             case 0x8: return wmcr;
             default: return 0;
@@ -122,6 +127,11 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
             case 0x0:
                 wcr = value;
+                if((value & 0x10) == 0)
+                {
+                    Expired(true);
+                    break;
+                }
                 if((value & 4) != 0 && !timer.Enabled)
                 {
                     Load();
@@ -157,17 +167,17 @@ namespace Antmicro.Renode.Peripherals.Timers
             timer.ResetValue();
         }
 
-        private void Expired()
+        private void Expired(bool software)
         {
             if(machine.TryGetByName("sysbus.src", out SimoraImxrtSrc src))
             {
-                src.SetWatchdogReset();
+                src.SetWatchdogReset(software);
             }
             else
             {
                 this.Log(LogLevel.Warning, "no sysbus.src: reset reason lost");
             }
-            this.Log(LogLevel.Info, "WDOG1 expired: reset");
+            this.Log(LogLevel.Info, software ? "WDOG1: software reset" : "WDOG1 expired: reset");
             machine.RequestReset();
         }
 

@@ -1,0 +1,13 @@
+# NXP's driver for this unit, on the i.MX RT1064: bash build.sh units first.
+board:
+  name: nxp-i2c
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts: [{name: accel, model: lis3dh, bus: lpi2c1, address: 0x18, set: {z_mg: 1000}}]
+firmware: ../out/units/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'units: reset', within: 1s}
+  - send: {serial: "i2c\n"}
+  - expect: {uart: 'i2c 0 0 0: z 1000; nobody 902; after 0 33', within: 1s}

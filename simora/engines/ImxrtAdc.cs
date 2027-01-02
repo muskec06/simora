@@ -5,8 +5,8 @@
 //   adc1: Analog.SimoraImxrtAdc @ sysbus 0x400C4000
 //       IRQ -> nvic@67
 // Registers (NXP MIMXRT1064.h, ADC_Type): HC0..7 0x00 (ADCH bits 4:0, AIEN bit 7), HS 0x20 (COCO0), R0..7 0x24, CFG 0x44,
-// GC 0x48 (CAL bit 7 ends at once), GS 0x4C, CV 0x50, OFS 0x54, CAL 0x58. Writing HC0 with a channel 0..15 converts it at
-// once: R0 = volts / 3.3 V * full scale of CFG.MODE (8, 10 or 12 bit), limited to the range; COCO0 is set and reading R0
+// GC 0x48 (CAL bit 7 ends at once, with COCO0 as its sign; with the hardware trigger on, CFG.ADTRG, it fails), GS 0x4C (CALF bit 1), CV 0x50, OFS 0x54, CAL 0x58. Writing HC0 with a channel 0..15 converts it at
+// once (not with CFG.ADTRG: it waits for a trigger): R0 = volts / 3.3 V * full scale of CFG.MODE (8, 10 or 12 bit), limited to the range; COCO0 is set and reading R0
 // clears it. ADCH = 31 stops. Channel voltages come from the scenario (SetChannelVoltage).
 // Not modelled: conversion time, hardware triggers (HC1..7, ADC_ETC), continuous mode, averaging, compare, offset, DMA.
 using System;
@@ -77,9 +77,15 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 return;   // HS and the results are read only
             }
-            if(offset == Gc)
+            if(offset == Gs)
+            {
+                regs[offset / 4] &= ~(value & Calf);      // write 1 to clear
+                return;
+            }
+            if(offset == Gc && (value & GcCal) != 0)
             {
                 value &= ~GcCal;
+                if((regs[Cfg / 4] & Adtrg) != 0) { regs[Gs / 4] |= Calf; } else { result = 0; done = true; }
             }
             regs[offset / 4] = value;
             if(offset == 0)
@@ -92,7 +98,11 @@ namespace Antmicro.Renode.Peripherals.Analog
         {
             var channel = regs[0] & 0x1F;
             done = false;
-            if(channel < volts.Length)
+            if((regs[Cfg / 4] & Adtrg) != 0 && channel != Stopped)
+            {
+                this.Log(LogLevel.Warning, "a conversion waits for a hardware trigger (CFG.ADTRG), which is not modelled");
+            }
+            else if(channel < volts.Length)
             {
                 var mode = (regs[Cfg / 4] >> 2) & 3;
                 var full = mode == 0 ? 255 : mode == 1 ? 1023 : 4095;
@@ -109,8 +119,8 @@ namespace Antmicro.Renode.Peripherals.Analog
         private void UpdateIrq() => IRQ.Set(done && (regs[0] & Aien) != 0);
 
         private const int Triggers = 8;
-        private const uint Stopped = 0x1F, Aien = 1u << 7, GcCal = 1u << 7;
-        private const long Hs = 0x20, R0 = 0x24, Cfg = 0x44, Gc = 0x48;
+        private const uint Stopped = 0x1F, Aien = 1u << 7, GcCal = 1u << 7, Calf = 1u << 1, Adtrg = 1u << 13;
+        private const long Hs = 0x20, R0 = 0x24, Cfg = 0x44, Gc = 0x48, Gs = 0x4C;
         private const double Vref = 3.3;
         private readonly uint[] regs = new uint[0x5C / 4];
         private readonly SimoraVolts volts;

@@ -1394,3 +1394,7 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   and discards. NXP's own driver waited for a STOP that never came. A model and the firmware that tests it must not come from one source: run the maker's driver against each model (docs/drivers.md has the STM32 and
   ESP32 ones), and take numbers from the maker's header, by its macros.
 - NXP's drivers for the RT1064 build without Zephyr from framework-zephyr's own module folder (`_pio/modules/hal/nxp/mcux/mcux-sdk-ng`); start-up code and linker script are needed (spikes/nxp-sdk).
+- The same test for the other units (51/01b): of eight, only LPI2C worked at once with NXP's driver. FlexCAN sent from buffer 0 alone, FlexPWM took INIT and VALx for unsigned numbers (NXP's centre-aligned set-up starts
+  below 0), the ADC's calibration never showed COCO0, WDOG1's WRSR read 0: each model knew the one path that Verino's backend takes. SPI with its own chip select, GPT2 and SNVS: 51/01c.
+- Where the makers' code already ran against the models: STM32 (ST's HAL) and the ESP32 family (ESP-IDF's drivers): docs/drivers.md; nRF52840: the Arduino core and Zephyr; M031/M032: the samples of Nuvoton's package;
+  SAM D21: the Arduino core alone, which leaves out most of SERCOM's interrupts, the DAC's DMA and the event system.

@@ -53,7 +53,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | Step | State | Commit |
 | --- | --- | --- |
 | [51/01-nxp-sdk-alone](steps/phase-51/01-nxp-sdk-alone.md) | partial | 669e33d |
-| [51/01b-nxp-drivers-per-unit](steps/phase-51/01b-nxp-drivers-per-unit.md) | pending | |
+| [51/01b-nxp-drivers-per-unit](steps/phase-51/01b-nxp-drivers-per-unit.md) | partial | the commit of this line |
+| [51/01c-rt-spi-gpt-srtc](steps/phase-51/01c-rt-spi-gpt-srtc.md) | pending | |
 | [51/02-imxrt-spi-dma](steps/phase-51/02-imxrt-spi-dma.md) | pending | |
 | [51/03-libopencm3](steps/phase-51/03-libopencm3.md) | pending | |
 | [51/04-gate](steps/phase-51/04-gate.md) | pending | |
@@ -94,6 +95,13 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 50). States: pending · partial 
 - `icount: off` for speed: Simora's run control stops working.
 
 ## Handoff notes (last 3)
+
+### phase-51/01b — partial (the commit of this line)
+- What exists: spikes/nxp-sdk/units.c: NXP's drivers for ADC, FlexPWM, FlexCAN, WDOG1 and LPI2C, each run when its name comes over the UART; `units-wrong` has one mistake in each (five pairs).
+- Mended: ImxrtFlexCan.cs (64 buffers, any sends; individual masks), ImxrtFlexPwm.cs (signed counts, polarity), ImxrtAdc.cs (calibration, ADTRG), ImxrtWdog.cs (WRSR, SRS).
+- Next step will use: 51/01c, SPI with PCS, GPT2, SNVS (`spi`, `gpt`, `srtc` in units.c are there and fail).
+- Run: `bash scripts/scenarios.sh nxp-sdk`
+- Left: the board's other scenarios with the changed models.
 
 ### phase-51/01 — partial (669e33d)
 - What exists: spikes/nxp-sdk (NXP's drivers alone: clocks, UART, I2C, PIT, GPIO), `SimoraImxrtCcm` in ImxrtRegs.cs: SysTick, the cycle counter and the PIT follow the clock tree the firmware sets; `systick_hz` and `pit_hz` win.

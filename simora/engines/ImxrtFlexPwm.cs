@@ -7,12 +7,12 @@
 // watches (the pad to submodule table is in simora/engines/renode.py, from the Teensy 4 core).
 // Modelled: the 16-bit register file of four submodules plus OUTEN, MASK, SWCOUT, DTSRCSEL, MCTRL (RUN, LDOK
 // accepted and ignored: values act at once), MCTRL2; per submodule INIT, CTRL (PRSC, bits 6:4), VAL1 (period end),
-// VAL2/VAL3 (A) and VAL4/VAL5 (B). Edge-aligned output: A and B go high at the start of every period and low after
-// (VAL3 - VAL2) and (VAL5 - VAL4) counts; the rising edge is not moved by VAL2 or VAL4 (the phase does not change
+// VAL2/VAL3 (A) and VAL4/VAL5 (B), OCTRL POLA and POLB. INIT and VALx are 16-bit counts that wrap, so the signed, centre-aligned set-up of NXP's driver is the same as an edge-aligned one: A and B go high at
+// the start of every period and low after (VAL3 - VAL2) and (VAL5 - VAL4) counts; the rising edge is not moved by VAL2 or VAL4 (the phase does not change
 // the duty or the frequency). Period = VAL1 - INIT + 1 counts of busHz / 2^PRSC. An output is driven only while
 // its OUTEN bit and the submodule's RUN bit are set; otherwise low.
-// Not modelled: the X channel, center alignment and dead time, fractional values, fault inputs, capture, input
-// triggers, interrupts and DMA, MASK and SWCOUT, force, load okay timing.
+// Not modelled: the X channel, the phase of a centre-aligned signal and dead time, fractional values, fault inputs, capture, input
+// triggers, interrupts and DMA, a bus clock other than 150 MHz, MASK and SWCOUT, force, load okay timing.
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
@@ -41,7 +41,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                     var ch = c;
                     fall[s, c] = new LimitTimer(machine.ClockSource, busHz, this, "pwm-fall" + s + c, 2, Direction.Descending,
                                                 false, WorkMode.OneShot, true, false, 1);
-                    fall[s, c].LimitReached += () => outs[sm][ch].Set(false);
+                    fall[s, c].LimitReached += () => outs[sm][ch].Set(Inverted(sm, ch));
                 }
             }
         }
@@ -101,12 +101,12 @@ namespace Antmicro.Renode.Peripherals.Timers
             return regs[(s * 0x60 + off) >> 1];
         }
 
+        private int Counts(int s) => (ushort)(Sm(s, 0x0E) - Sm(s, 0x02)) + 1;
+
         private void Apply(int s)
         {
             var run = (regs[0x188 >> 1] & (0x100 << s)) != 0;
-            var init = (int)Sm(s, 0x02);
-            var val1 = (int)Sm(s, 0x0E);
-            var counts = val1 - init + 1;
+            var counts = Counts(s);
             if(!run || counts < 2)
             {
                 period[s].Enabled = false;
@@ -136,27 +136,33 @@ namespace Antmicro.Renode.Peripherals.Timers
             PeriodStart(s);
         }
 
+        private bool Inverted(int s, int c) => (Sm(s, 0x22) & (c == 0 ? 0x400 : 0x200)) != 0;   // OCTRL: POLA, POLB
+
         private void PeriodStart(int s)
         {
-            var counts = (int)Sm(s, 0x0E) - (int)Sm(s, 0x02) + 1;
+            var counts = Counts(s);
             var outen = regs[0x180 >> 1];
             for(var c = 0; c < 2; c++)
             {
                 var enabled = (outen & (c == 0 ? 0x800 >> (3 - s) : 0x80 >> (3 - s))) != 0;
-                var high = (int)Sm(s, c == 0 ? 0x16 : 0x1E) - (int)Sm(s, c == 0 ? 0x12 : 0x1A);
+                var init = Sm(s, 0x02);
+                var rise = (int)(ushort)(Sm(s, c == 0 ? 0x12 : 0x1A) - init);        // counts after the start of the period
+                var drop = (int)(ushort)(Sm(s, c == 0 ? 0x16 : 0x1E) - init);
+                var high = rise >= counts ? 0 : drop >= counts ? counts : drop - rise;
+                var inverted = Inverted(s, c);
                 fall[s, c].Enabled = false;
                 fall[s, c].Frequency = period[s].Frequency;
                 if(!enabled || high <= 0)
                 {
-                    outs[s][c].Set(false);
+                    outs[s][c].Set(enabled && inverted);
                 }
                 else if(high >= counts)
                 {
-                    outs[s][c].Set(true);
+                    outs[s][c].Set(!inverted);
                 }
                 else
                 {
-                    outs[s][c].Set(true);
+                    outs[s][c].Set(!inverted);
                     fall[s, c].Limit = (ulong)high;
                     fall[s, c].ResetValue();
                     fall[s, c].Enabled = true;
