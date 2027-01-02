@@ -23,7 +23,7 @@ SETS = [("STM32: ST's HAL", "own-stm32", "hal_", "STM32Cube of the PlatformIO pl
           "UART": ("8 characters received and sent back; read with a time limit, and from the driver's event queue", "POLL IT"),
           "ADC": ("two pins, in millivolts through the calibration; one-shot, and continuous with DMA", "POLL DMA"),
           "PWM": ("25 % set; faded to 70 % by the unit, whose interrupt calls back", "POLL IT")}),
-        ("Arduino: one sketch for all", "own-arduino", "", "the Arduino cores for STM32, ESP32 and nRF5 of PlatformIO, and two libraries of its registry as they are: "
+        ("Arduino: one sketch for all", "own-arduino", "", "the Arduino cores for STM32, ESP32, nRF5 and SAMD21 of PlatformIO, and two libraries of its registry as they are: "
          "Adafruit BME280 2.3.0 and Adafruit SSD1306 2.5.18 (with Adafruit GFX and BusIO)", {"CORE": "the core's calls", "LIB": "library"},
          {"I2C": ("`Wire`, 24LC256: 16 bytes to a page, asked until it has written, read back", "CORE"),
           "SPI": ("`SPI`, W25Q32: identity, 16 bytes programmed, read back", "CORE"),
@@ -45,6 +45,8 @@ def run(scenario: Path):
 
 
 def chip(name: str) -> str:
+    if name.endswith("-zero"):
+        return "SAMD21"
     return (re.search(r"_([a-z]\d{3})", name) or re.search(r"-(esp32\w*|nrf\d+)", name))[1].upper()
 
 

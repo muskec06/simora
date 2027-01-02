@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Mustafa Keceli. All rights reserved. See LICENSE.
 // The buses through Arduino's own calls (Wire, SPI, Serial1, analogRead, analogWrite) and two libraries of PlatformIO's registry as they are, one sketch for the
-// ESP32 family, STM32 and the nRF52840, without Verino. A 24LC256 (0x50), a BME280 (0x76) and an SSD1306 (0x3C) on I2C, a W25Q32 on SPI, a Modbus meter on the
+// ESP32 family, STM32, the nRF52840 and the SAM D21, without Verino. A 24LC256 (0x50), a BME280 (0x76) and an SSD1306 (0x3C) on I2C, a W25Q32 on SPI, a Modbus meter on the
 // second UART. Prints a line "BUS HOW ok", what it read, or what went wrong: CORE the core's calls, LIB a library.
 #include <Arduino.h>
 #include <SPI.h>
@@ -22,6 +22,9 @@ enum { SCK_ = PA5, MOSI_ = PA7, MISO_ = PA6, CS = PA4, VOLTS_A = PA0, VOLTS_B = 
 Uart peer(PEER_RX, PEER_TX);
 #elif defined(NRF52)
 enum { CS = 10, VOLTS_A = A0, VOLTS_B = A1, WAVE = 3 }; // the variant's numbers; Wire and SPI are where it puts them
+#elif defined(ARDUINO_ARCH_SAMD)
+enum { CS = 10, VOLTS_A = A0, VOLTS_B = A1, WAVE = 3 };
+#define peer Serial1
 #elif CONFIG_IDF_TARGET_ESP32
 enum { SDA_ = 21, SCL_ = 22, SCK_ = 18, MOSI_ = 23, MISO_ = 19, CS = 5, VOLTS_A = 34, VOLTS_B = 35, WAVE = 25, RX_ = 16, TX_ = 17 };
 #elif CONFIG_IDF_TARGET_ESP32S3

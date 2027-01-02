@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-47/02](steps/phase-47/02-samd21-buses.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-47/04](steps/phase-47/04-samd21-flash-sleep.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-02-phase-46-interim.md
 
 ## Phases
@@ -48,9 +48,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [47/01-samd21-without-verino](steps/phase-47/01-samd21-without-verino.md) | done | COMMIT |
-| [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | pending | |
-| [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | pending | |
+| [47/01-samd21-without-verino](steps/phase-47/01-samd21-without-verino.md) | done | e5e030a |
+| [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | done | COMMIT |
+| [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | COMMIT |
 | [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | pending | |
 | [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | pending | |
 | [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | pending | |
@@ -95,7 +95,14 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-47/01 — done (COMMIT)
+### phase-47/02 and 03 — done (COMMIT)
+- What exists: Samd21Signals.cs (`SimoraSamEvsys`, `SimoraSamDmac`, `SimoraSamAdc`, `SimoraSamDac`), `SimoraSamCounter` with `SimoraSamTc` and `SimoraSamTcc` in Samd21Timers.cs; spikes/samd21 `dma` and
+  `signals`; the Zero in spikes/own-arduino, docs/drivers.md, checks/init_missing.py and pin_scan.py.
+- Events: `sys.Happens(generator)`, `sys.Line(generator, up)`, `sys.Users[user]`; DMA: `sys.Requests[trigger]` (a line), `sys.Strike(trigger)` (a pulse); `sys.Lacks(unit, "text ...")` is told as it stands.
+- Not in it: the analog comparator; W5500 as a network runs with Verino's driver in 47/06.
+- Run: `bash scripts/scenarios.sh samd21`
+
+### phase-47/01 — done (e5e030a)
 - What exists: platform `samd21:ATSAMD21G18A` (E, G and J packages): simora/samd21.py (`generate`, `part`, `signals`, `setup`), simora/engines/Samd21.cs (clocks, ports, EIC, NVMCTRL, sleep) with Samd21Sercom.cs (UART, SPI, I2C) and Samd21Timers.cs (WDT, RTC), one text through `model_file()`; spikes/samd21.
 - Units are `sercom0` to `sercom5` in `board.uart`, `parts[].bus` and `services.*.uart`; pins PA0 to PB31. `self.own` in renode.py: a model that checks its pins and clocks itself (also Nuvoton's).
 - Decision: Microchip's device headers stay out of the repository (their licence binds them to its chips); the model and the pin table come from the data sheet (Atmel-42181G).
@@ -110,10 +117,3 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 - Next step will use: nothing of this; 04 takes a CubeMX project, best one of the user's own.
 - Run: `bash scripts/scenarios.sh idf-wires idf-pins`
 - Open: RMT carrier, glitch filter and DMA.
-
-### phase-46/03e — done (b68d8e7)
-- What exists: `pulled_up()` in hw/gpio/esp32_gpio.c (patch 0048), simora/engines/Pulls.cs (`Watch`, `Drive`, `Told`), spikes/pulls (nine boards), Bounce2 and Encoder in spikes/libraries.
-- Mended beside it: an nRF52840 session written to disk loads again (NrfPower.cs); `_watching` in simora/engines/renode.py sets a model's hooks again after it.
-- Run locally: all 315 QEMU scenarios that were built, 130 of Renode with inputs; the full run on Actions is the judge.
-- Next step will use: nothing of this; 03f takes ESP-IDF components from Espressif's registry (does the network let them in?).
-- Open: pulls on the i.MX RT; on the C5 and C6 an undriven input always reads 1.

@@ -57,18 +57,18 @@ Drivers: ESP-IDF 6.1.1 (`i2c_master`, `spi_master`, `uart`, `esp_adc`, `ledc`). 
 
 ## Arduino: one sketch for all
 
-Drivers: the Arduino cores for STM32, ESP32 and nRF5 of PlatformIO, and two libraries of its registry as they are: Adafruit BME280 2.3.0 and Adafruit SSD1306 2.5.18 (with Adafruit GFX and BusIO). Scenarios: spikes/own-arduino/sim/scenario-*.yaml, each with a twin that fails.
+Drivers: the Arduino cores for STM32, ESP32, nRF5 and SAMD21 of PlatformIO, and two libraries of its registry as they are: Adafruit BME280 2.3.0 and Adafruit SSD1306 2.5.18 (with Adafruit GFX and BusIO). Scenarios: spikes/own-arduino/sim/scenario-*.yaml, each with a twin that fails.
 
-| Bus | How | F411 | F103 | ESP32 | ESP32C3 | ESP32C5 | ESP32C6 | ESP32S3 | NRF52840 | C071 | F767 | G071 | G474 | H743 | L476 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| I2C | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| SPI | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| UART | the core's calls | yes | yes | yes | yes | yes | yes | yes | none | yes | yes | yes | yes | yes | yes |
-| ADC | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| PWM1 | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| PWM2 | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| BME280 | library | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| SSD1306 | library | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not built | yes |
+| Bus | How | F411 | F103 | ESP32 | ESP32C3 | ESP32C5 | ESP32C6 | ESP32S3 | NRF52840 | C071 | F767 | G071 | G474 | H743 | L476 | SAMD21 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| I2C | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| SPI | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| UART | the core's calls | yes | yes | yes | yes | yes | yes | yes | none | yes | yes | yes | yes | yes | yes | yes |
+| ADC | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| PWM1 | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| PWM2 | the core's calls | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| BME280 | library | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| SSD1306 | library | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | not built | yes | yes |
 
 - I2C: `Wire`, 24LC256: 16 bytes to a page, asked until it has written, read back.
 - SPI: `SPI`, W25Q32: identity, 16 bytes programmed, read back.

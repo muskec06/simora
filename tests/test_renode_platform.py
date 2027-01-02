@@ -142,4 +142,4 @@ def test_no_class_has_the_same_name_in_two_model_files():
             assert (space, name) not in seen, f"{name}: {f.name} and {seen[space, name]}"
             assert not name.startswith(("SimoraVolts", "SimoraDmaAsk")) or name.endswith(f.stem)
             seen[space, name] = f.name
-    assert sum(name.startswith("SimoraVolts") for _, name in seen) == 5
+    assert sum(name.startswith("SimoraVolts") for _, name in seen) == 6

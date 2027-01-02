@@ -18,7 +18,7 @@ DMIPS_PER_MHZ = 0.95   # Arm: 0.95 DMIPS/MHz of the Cortex-M0+
 MIPS = DMIPS_PER_MHZ * 48
 FUNCTIONS = "ABCDEFGH"
 # What the model has no unit for: address, its bit in PM.APBCMASK
-NOT_YET = {"usb": (0x41005000, -1), "ptc": (0x42004C00, 19), "i2s": (0x42005000, 20), "pac0": (0x40000000, -1), "pac1": (0x41000000, -1), "pac2": (0x42000000, -1)}
+NOT_YET = {"ac": (0x42004400, 17), "usb": (0x41005000, -1), "ptc": (0x42004C00, 19), "i2s": (0x42005000, 20), "pac0": (0x40000000, -1), "pac1": (0x41000000, -1), "pac2": (0x42000000, -1)}
 
 
 def is_samd21(platform: str) -> bool:
@@ -108,6 +108,12 @@ def generate(name: str, xosc: int = 0) -> str:
         out.append(f"gpioPort{port}: Miscellaneous.SimoraSamPort @ {{ sysbus {at:#x}; sysbus {0x60000000 + 0x80 * n:#x} }}\n    sys: sys\n    port: {n}")
     for n in range(6):
         out.append(f"sercom{n}: Miscellaneous.SimoraSamSercom @ sysbus {0x42000800 + 0x400 * n:#x}\n    sys: sys\n    number: {n}\n    IRQ -> nvic@{9 + n}")
+    out += ["evsys: Miscellaneous.SimoraSamEvsys @ sysbus 0x42000400\n    sys: sys\n    IRQ -> nvic@8",
+            "dmac: Miscellaneous.SimoraSamDmac @ sysbus 0x41004800\n    sys: sys\n    IRQ -> nvic@6"]
+    for unit, at, irq in [(f"tcc{n}", 0x42002000 + 0x400 * n, 15 + n) for n in range(3)] + [(f"tc{n}", 0x42002C00 + 0x400 * (n - 3), 15 + n) for n in range(3, 8)]:
+        out.append(f"{unit}: Miscellaneous.SimoraSam{'Tcc' if 'tcc' in unit else 'Tc'} @ sysbus {at:#x}\n    sys: sys\n    number: {unit[-1]}\n    IRQ -> nvic@{irq}")
+    out += ["adc1: Miscellaneous.SimoraSamAdc @ sysbus 0x42004000\n    sys: sys\n    IRQ -> nvic@23",
+            "dac: Miscellaneous.SimoraSamDac @ sysbus 0x42004800\n    sys: sys\n    IRQ -> nvic@25"]
     out += [f"{unit}: Miscellaneous.SimoraSamMissing @ sysbus {at:#x}\n    sys: sys\n    bit: {bit}" for unit, (at, bit) in NOT_YET.items()]
     for i, block in enumerate(out):   # what this package has not
         unit = re.match(r"(\w+): \S+ @ sysbus (0x\w+)", block)

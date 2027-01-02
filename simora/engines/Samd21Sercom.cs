@@ -157,7 +157,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Next();
                 break;
             case 0x0C:
-                if(On) { sys.Lacks(this, "CTRLA.ENABLE 0 for a new BAUD"); return; }
+                if(On) { sys.Lacks(this, "text BAUD is written while the unit is enabled: ignored"); return; }
                 baud = Merge(baud, value, mask);
                 break;
             case 0x14: inten &= ~value; break;
@@ -192,8 +192,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             if((value & 1) != 0)
             {
-                Clear();
-                waits = 1;
+                Clear();                       // also without the generic clock: Arduino's SPI library waits for it before it gives the SERCOM its clock
                 return;
             }
             var was = ctrla;
@@ -258,7 +257,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             if(mode == Master) { if(On) { Send(value & 0xFF); } return; }
             if(!On || (mode == Uart && (ctrlb & 0x10000) == 0)) { sys.Lacks(this, mode == Uart && On ? "CTRLB.TXEN" : "CTRLA.ENABLE"); return; }
-            if(waiting) { sys.Lacks(this, "a look at DRE before a write to DATA"); }
+            if(waiting) { sys.Lacks(this, "text DATA is written while DRE is 0: a byte is lost"); }
             hold = value;
             waiting = true;
             done = false;
@@ -335,7 +334,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 status |= 4;                                                                 // BUFOVF; the UART raises ERROR too
                 extra |= 0x80;
-                sys.Lacks(this, "a read in time");
+                sys.Lacks(this, "text a byte was lost: nobody read DATA in time (BUFOVF)");
                 return;
             }
             fifo.Enqueue(value);
@@ -385,7 +384,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var rate = mode == Uart && On ? Rate() : 0;
             if(rate < 1)
             {
-                if(sys.Down) { sys.Lacks(this, "ears while the chip sleeps"); }
+                if(sys.Down) { sys.Lacks(this, "text something came while the chip sleeps: it is lost"); }
                 rate = far != null ? far.Rate : 115200;
                 deaf = true;
             }
@@ -451,7 +450,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             masterOnBus = slaveOnBus = false;
             i2cStatus = 0;
             if((address & 0xC000) != 0) { sys.Once(unit + ": 10-bit addresses and high speed (ADDR) are not modelled"); }
-            if(!known) { sys.Lacks(this, "an idle bus state (STATUS.BUSSTATE)"); after = Start; return; }
+            if(!known) { sys.Lacks(this, "text the bus state is unknown: nothing is sent before STATUS.BUSSTATE is set to idle"); after = Start; return; }
             if(then != null) { after = Start; return; }
             Start();
         }
@@ -505,7 +504,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             data = value;
             masterOnBus = false;
-            if(!owner || reading) { sys.Lacks(this, "an address before DATA"); return; }
+            if(!owner || reading) { sys.Lacks(this, "text DATA is written without an address before it"); return; }
             Action sent = null;
             sent = () =>
             {

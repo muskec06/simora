@@ -1,0 +1,33 @@
+# Phase 47/03: ADC, DAC, TC, TCC and events of the SAM D21 against the data sheet's formulas (src/signals.cpp). Build first: pio run -e signals
+board: {name: zero-signals, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/signals/firmware.elf
+timeout: 5s
+steps:
+  - analog: {PA4: 0.05, PA5: 0.5}
+    drive: {PA15: {hz: 2000, duty: 0.25}}
+  - expect: {uart: '^ADC gain 1 ok', within: 1s, new: false}
+  - expect: {uart: '^ADC gain 16 ok', within: 1s, new: false}
+  - expect: {uart: '^ADC 1/1\.48 ok', within: 1s, new: false}
+  - expect: {uart: '^ADC difference ok', within: 1s, new: false}
+  - expect: {uart: '^ADC mean of 64 ok', within: 1s, new: false}
+  - expect: {uart: '^ADC 16 bits ok', within: 1s, new: false}
+  - expect: {uart: '^ADC corrected ok', within: 1s, new: false}
+  - expect: {uart: '^ADC temperature ok', within: 1s, new: false}
+  - expect: {uart: '^ADC supply ok', within: 1s, new: false}
+  - expect: {uart: '^ADC rate ok', within: 1s, new: false}
+  - expect: {uart: '^ADC window ok', within: 1s, new: false}
+  - expect: {uart: '^DAC ok', within: 1s, new: false}
+  - expect: {uart: '^TC3 1 kHz ok', within: 1s, new: false}
+  - expect: {uart: '^TC4 32 bits ok', within: 1s, new: false}
+  - expect: {uart: '^TC5 one shot ok', within: 1s, new: false}
+  - expect: {uart: '^TC4 period ok', within: 1s, new: false}
+  - expect: {uart: '^TC4 pulse ok', within: 1s, new: false}
+  - expect: {uart: '^TC5 starts the ADC ok', within: 1s, new: false}
+  - expect: {uart: '^TCC0 count ok', within: 1s, new: false}
+  - expect: {uart: 'WAVES', within: 100ms, new: false}
+  - expect: {pwm: {pin: PA8, duty: [29, 31], hz: [4990, 5010]}, within: 200ms}      # CC / (PER + 1)
+  - expect: {pwm: {pin: PA9, duty: [69, 71], hz: [4990, 5010]}, within: 200ms}      # the same, inverted
+  - expect: {pwm: {pin: PA6, duty: [79, 81], hz: [1995, 2005]}, within: 200ms}      # two slopes: (PER - CC) / PER
+  - expect: {uart: 'WAVES 2', within: 1s, new: false}
+  - after: 20ms
+    expect: {pwm: {pin: PA8, duty: [49, 51], hz: [4990, 5010]}, within: 200ms}      # from the buffer

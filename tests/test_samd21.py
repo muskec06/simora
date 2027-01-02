@@ -35,6 +35,8 @@ def test_platform_units():
     at = [int(a, 16) for a in re.findall(r"@ sysbus (0x4\w+)", text)]
     assert len(at) == len(set(at)) and "size: 0x40000\n" in text and "size: 0x8000\n" in text
     assert "sercom5: Miscellaneous.SimoraSamSercom @ sysbus 0x42001c00\n    sys: sys\n    number: 5\n    IRQ -> nvic@14" in text
+    assert "tcc2: Miscellaneous.SimoraSamTcc @ sysbus 0x42002800\n    sys: sys\n    number: 2\n    IRQ -> nvic@17" in text
+    assert "tc5: Miscellaneous.SimoraSamTc @ sysbus 0x42003400\n    sys: sys\n    number: 5\n    IRQ -> nvic@20" in text and "tc7: Miscellaneous.SimoraSamMissing" in text
     small = samd21.generate("ATSAMD21E18A")
     assert "sercom5: Miscellaneous.SimoraSamMissing" in small and "SERCOM5" not in small and "PB22" not in small
 

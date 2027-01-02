@@ -1,0 +1,22 @@
+# Failing twin of scenario-dma.yaml: no EEPROM on the bus; must fail at 'I2C out'.
+board:
+  name: zero-dma
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+  parts:
+    - {name: flash, model: w25q32, bus: sercom4, cs: PA18}
+    - {name: net, model: w5500, bus: sercom4, cs: PA7}
+firmware: ../.pio/build/dma/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '^copy ok', within: 1s, new: false}
+  - expect: {uart: '^CRC-32 ok', within: 1s, new: false}
+  - expect: {uart: '^two blocks ok', within: 1s, new: false}
+  - expect: {uart: '^flash identity ok', within: 1s, new: false}
+  - expect: {uart: '^SPI time ok', within: 1s, new: false}
+  - expect: {uart: '^W5500 version ok', within: 1s, new: false}
+  - expect: {uart: '^from the DMAC', within: 1s, new: false}
+  - expect: {uart: '^I2C out ok', within: 1s, new: false}
+  - expect: {uart: '^I2C in ok', within: 1s, new: false}
+  - expect: {uart: '^no descriptor ok', within: 1s, new: false}

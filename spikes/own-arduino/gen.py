@@ -16,6 +16,7 @@ ESP = {"esp32": ("esp32dev", "qemu", dict(E, cs="GPIO5", a="GPIO34", b="GPIO35",
        "esp32c3": ("esp32-c3-devkitm-1", "qemu", E, "bme"), "esp32c5": ("esp32-c5-devkitc-1", "esp-emu", E, "oled"),
        "esp32c6": ("esp32-c6-devkitc-1", "esp-emu", E, "spi")}
 NRF = dict(cs="P0.22", a="P0.3", b="P0.4", wave="P0.14", i2c="i2c1", spi="spi2")
+SAM = dict(cs="PA18", a="PA2", b="PB8", wave="PA9", i2c="sercom3", spi="sercom4")
 TWIN = {"i2c": "the EEPROM answers at 0x51, the sketch asks 0x50", "spi": "the flash hangs on another chip select", "uart": "the meter is unit 2, the sketch asks unit 1",
         "adc": "the pin has 1.5 V", "bme": "it is 25.5 degrees", "oled": "the display answers at 0x3D, the library asks 0x3C"}
 A, B = 1.0, 2.0   # V
@@ -31,12 +32,14 @@ ini = ["; Simora phase 31/02c, written by gen.py: one Arduino sketch without Ver
 def adc(chip: str) -> str:
     if chip == "nrf52840_dk":   # the core's default: 0.6 V, gain 1/5 (wiring_analog_nRF52.c), read with 12 bit
         return " ".join(f"{int(v / 3.0 * 4096)}" for v in (A, B)) + "\\b"
+    if chip == "zero":   # the core's default: VDDANA / 2 with a gain of 1/2 (wiring_analog.c); data sheet 32.6.5
+        return " ".join(f"{int(v / 3.3 * 4096)}" for v in (A, B)) + "\\b"
     if chip in STM32:   # 12 bit, VDDA 3.3 V
         return " ".join(f"{round(v / 3.3 * 4095)}" for v in (A, B)) + "\\b"
     return r"\d+ \d+ raw, " + " ".join("(" + "|".join(str(n) for n in range(int(v * 1000) - 3, int(v * 1000) + 4)) + ")" for v in (A, B)) + " mV"
 
 
-def scenario(chip: str, engine: str, pins: dict, uart: int, fault: str):
+def scenario(chip: str, engine: str, pins: dict, uart: int | str, fault: str):
     for twin in (False, True):
         bad = fault if twin else ""
         row = lambda text, within="3s": f"  - expect: {{uart: '{text}', within: {within}, new: false}}\n"   # noqa: E731
@@ -45,7 +48,7 @@ def scenario(chip: str, engine: str, pins: dict, uart: int, fault: str):
         steps += "" if chip in NO_DISPLAY else ("  - expect: {display: {device: oled, powered: true, lit: {min: 128, max: 128}, region: [0, 0, 128, 1]}}   # the frame's top edge\n"
                   "  - expect: {display: {device: oled, lit: {min: 240, max: 240}, region: [10, 20, 30, 8]}}\n"
                   "  - expect: {display: {device: oled, lit: {min: 36, max: 36}, region: [60, 40, 18, 8]}}   # o, w and n have 12 dots each (glcdfont.c)\n")
-        hz = [62000, 63500] if chip == "nrf52840_dk" else [990, 1010]   # the nRF core counts 255 clocks of 16 MHz
+        hz = [62000, 63500] if chip == "nrf52840_dk" else [725, 740] if chip == "zero" else [990, 1010]   # nRF core: 255 clocks of 16 MHz; SAMD core: 65536 of 48 MHz
         for name, part in (("PWM1", 64), ("PWM2", 179)):
             duty, off = part / 2.55, 6.3 if hz[0] > 1e4 else 1   # Renode's edges come in whole microseconds, a sixteenth of the nRF's period
             steps += row(f"{name} CORE ok") + f"  - expect: {{pwm: {{pin: {pins['wave']}, duty: [{duty - off:.1f}, {duty + off:.1f}], hz: {hz}}}, within: 1s}}\n"
@@ -72,4 +75,6 @@ for chip, (board, engine, pins, fault) in ESP.items():
     scenario(chip, f"  engine: {engine}\n  machine: {chip}\n{buses}", pins, 1, fault)
 ini += ["", "; the core has one UART on this board, the console", "[env:nrf52840_dk]", "platform = nordicnrf52@11.1.0", "board = nrf52840_dk", "build_flags = -DNO_PEER"]
 scenario("nrf52840_dk", "  engine: renode\n  platform: platforms/cpus/nrf52840.repl\n  uart: uart0\n", NRF, 0, "adc")
+ini += ["", "[env:zero]", "platform = atmelsam@9.1.0", "board = zero"]
+scenario("zero", "  engine: renode\n  platform: samd21:ATSAMD21G18A\n  uart: sercom5\n", SAM, "sercom0", "spi")
 (HERE / "platformio.ini").write_text("\n".join(ini) + "\n")

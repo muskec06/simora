@@ -315,4 +315,646 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] compare = new uint[2];
         private uint ctrl, evctrl, inten, flags, count, period, mask, step;
     }
+
+    // What TC and TCC share: a counter that runs up, down or both ways, compares, makes waveforms, captures and takes events. It goes from one point at which something
+    // happens to the next; while nobody looks (no interrupt, event, DMA channel, connected pin) it only notes when it began and is caught up with when it is read.
+    public abstract class SimoraSamCounter : SimoraSamUnit
+    {
+        protected SimoraSamCounter(IMachine machine, SimoraSamSys sys, int clock, int apb, int channels, int outputs, string unit)
+        {
+            this.sys = sys;
+            this.clock = clock;
+            this.apb = apb;
+            this.unit = unit;
+            Cc = new long[channels];
+            Wave = new bool[channels];
+            Fresh = new bool[channels];
+            shown = new int[outputs];
+            IRQ = new GPIO();
+            timer = new LimitTimer(machine.ClockSource, 48000000, this, "simora-samd21-" + unit, 1, Direction.Ascending, false, WorkMode.Periodic, true, false, 1);
+            timer.LimitReached += () =>                       // the timer goes on from 0: only what differs is set, as each change costs Renode time
+            {
+                var n = step;
+                step = 0;
+                Advance(n);
+                Next(true);
+            };
+            sys.ClocksChanged += Again;
+            sys.WentDown += Again;
+            sys.Woke += Again;
+            sys.PinsChanged += () => { for(var x = 0; x < outputs; x++) { shown[x] = -1; } if(On) { Again(); Show(); } };
+            sys.Rewired += () => { if(On) { Again(); } };
+            sys.Looks += () => { if(On && Shape >= 0 && Enumerable.Range(0, outputs).Any(x => sys.On(unit + "." + x).Any())) { Again(); } };
+        }
+
+        public GPIO IRQ { get; private set; }
+
+        protected abstract bool On { get; }
+        protected abstract bool Standby { get; }
+        protected abstract int Prescaler { get; }
+        protected abstract int Shape { get; }                 // 0 toggles at a match, 1 the same with CC0 as the top, 2 one slope, 3 one slope with CC0 as the top, 4 to 7 two slopes
+        protected abstract long Top { get; }
+        protected abstract long Max { get; }
+        protected abstract bool Back { get; }                 // counts down
+        protected abstract bool OneShot { get; }
+        protected abstract bool Watched { get; }              // an interrupt or an event output is on
+        protected abstract bool ByEvents { get; }             // the steps are events, not clocks
+        protected abstract bool Capture(int channel);
+        protected abstract bool Output(int x);
+        protected abstract void Overflowed(bool update, bool flag);
+        protected abstract void Matched(int channel);
+
+        protected bool Double { get { return Shape >= 4; } }
+        private long Limit { get { return Count > Top ? Max : Top; } }
+        private double Rate { get { return !On || !Running || ByEvents || sys.Down && !Standby ? 0 : sys.Gclk(clock, this) / Prescaler; } }
+
+        protected bool Level(int i)                           // of a channel's waveform
+        {
+            switch(Shape)
+            {
+            case 0: return Wave[i];
+            case 1: return Wave[i];
+            case 2: case 3: return Back ? Count <= Cc[i] && Count > Bottom : Count < Cc[i];
+            case 4:
+                var half = Cc.Length / 2;
+                return !falling ? Count >= Cc[i % half] : Count > Cc[i % half + half];
+            default: return falling ? Count > Cc[i] : Count >= Cc[i];
+            }
+        }
+
+        protected virtual long Bottom { get { return -1; } }
+
+        protected void Again() { Hold(); Next(); }
+
+        protected void Hold()                                 // what was counted since the last step
+        {
+            if(step == 0) { return; }
+            timer.Enabled = false;
+            var n = (long)timer.Value;
+            step = 0;
+            if(n > 0) { Advance(n); }
+        }
+
+        protected void Next(bool goes = false)                // goes: the timer runs and has just begun again
+        {
+            if(step != 0) { return; }
+            var hz = Rate;
+            if(hz < 0.01) { timer.Enabled = false; return; }
+            var carried = Enumerable.Range(0, shown.Length).Where(x => sys.On(unit + "." + x).Any()).ToArray();
+            var cares = Watched || sys.DmaWants(trigger, Cc.Length) || carried.Any(x => sys.Heard(unit + "." + x));
+            var n = cares ? Distance() : carried.Length > 0 ? Math.Max(Cycle, Distance()) : Math.Max(Distance(), 0x40000000);
+            n = Math.Min(n, 0x7FFFFFFF);
+            step = n;
+            var scale = hz < 1000 ? 1000ul : 1;
+            if(rate != hz) { rate = hz; timer.Frequency = (ulong)Math.Round(hz * scale); timer.Divider = scale; }
+            if(!goes) { timer.Value = 0; }
+            if(timer.Limit != (ulong)n) { timer.Limit = (ulong)n; }
+            if(!goes) { timer.Enabled = true; }
+        }
+
+        private long Cycle { get { return Math.Max(1, Double ? 2 * Top : Top + 1); } }
+
+        private long Distance()                               // clocks to the next point
+        {
+            var down = Double ? falling : Back;
+            var n = Double ? (down ? Count : Math.Max(0, Top - Count)) : down ? Count + 1 : Limit - Count + 1;
+            for(var i = 0; i < Cc.Length; i++)
+            {
+                if(Capture(i)) { continue; }
+                var d = down ? Count - Cc[i] : Cc[i] - Count;
+                if(d > 0 && d < n) { n = d; }
+            }
+            return Math.Max(n, 1);
+        }
+
+        private void Advance(long n)
+        {
+            if(n > 6 * Cycle && Count <= Top)                 // whole cycles that change nothing but flags: two are gone through, an even number is left out
+            {
+                n = n % (2 * Cycle) + 4 * Cycle;
+            }
+            while(n > 0 && Running)
+            {
+                var d = Math.Min(n, Distance());
+                n -= d;
+                Move(d);
+            }
+            Flagged();
+        }
+
+        protected void Move(long d)
+        {
+            var wrapped = false;
+            if(Double)
+            {
+                if(!falling)
+                {
+                    Count = Math.Min(Count + d, Math.Max(Top, Count));
+                    if(Count >= Top) { Count = Top; falling = true; Overflowed(Shape == 6, Shape >= 6); }
+                }
+                else
+                {
+                    Count = Math.Max(0, Count - d);
+                    if(Count == 0) { falling = false; wrapped = true; Overflowed(true, Shape != 7); }
+                }
+            }
+            else if(Back)
+            {
+                if(d > Count) { Count = Top; wrapped = true; } else { Count -= d; }
+            }
+            else
+            {
+                if(Count + d > Limit) { Count = 0; wrapped = true; } else { Count += d; }
+            }
+            if(wrapped && !Double)
+            {
+                if(Shape == 1) { Wave[0] = !Wave[0]; }
+                Overflowed(true, true);
+                if(Back) { Count = Top; }
+            }
+            if(wrapped && OneShot) { Halt(); }
+            for(var i = 0; i < Cc.Length; i++)
+            {
+                if(Cc[i] != Count || Capture(i)) { continue; }
+                if(Shape == 0 || Shape == 1 && i > 0) { Wave[i] = !Wave[i]; }
+                Matched(i);
+            }
+            Show();
+        }
+
+        protected void Halt() { Running = false; Show(); }
+
+        protected void Restart()                              // the retrigger command or event
+        {
+            if(Running) { Count = Back && !Double ? Top : 0; falling = false; Overflowed(true, false); }
+            Running = true;
+            Show();
+        }
+
+        protected void Begin(bool waits)                      // ENABLE
+        {
+            Running = !waits;
+            falling = false;
+            for(var i = 0; i < Wave.Length; i++) { Wave[i] = false; }
+            for(var x = 0; x < shown.Length; x++) { shown[x] = -1; }
+            Again();
+            Show();
+        }
+
+        protected void Show()
+        {
+            for(var x = 0; x < shown.Length; x++)
+            {
+                var level = Output(x) ? 1 : 0;
+                if(level == shown[x]) { continue; }
+                shown[x] = level;
+                sys.Drive(unit + "." + x, level == 1);
+            }
+        }
+
+        protected abstract void Flagged();
+
+        protected void Zero()
+        {
+            timer.Enabled = false;
+            step = 0;
+            Count = 0;
+            Running = falling = false;
+            Array.Clear(Cc, 0, Cc.Length);
+            Array.Clear(Wave, 0, Wave.Length);
+            Array.Clear(Fresh, 0, Fresh.Length);
+            for(var x = 0; x < shown.Length; x++) { shown[x] = -1; }
+            IRQ.Set(false);
+        }
+
+        protected bool Ready { get { return sys.Gclk(clock) > 0 || !sys.Strict; } }
+
+        protected readonly SimoraSamSys sys;
+        protected readonly string unit;
+        protected readonly int apb;
+        protected readonly long[] Cc;
+        protected readonly bool[] Wave, Fresh;                // Fresh: a capture that nobody has read
+        protected long Count;
+        protected bool Running, falling;
+        protected int trigger;                                // the DMA trigger of the overflow; the channels' follow
+        private readonly LimitTimer timer;
+        private readonly int clock;
+        private readonly int[] shown;
+        private long step;
+        private double rate;
+    }
+
+    // TC3 to TC7 (chapter 29): 8, 16 and, in pairs, 32 bits. Reading COUNT without a read request stalls the bus on the chip and gives the right value; so here.
+    public class SimoraSamTc : SimoraSamCounter
+    {
+        public SimoraSamTc(IMachine machine, SimoraSamSys sys, int number)
+            : base(machine, sys, number == 3 ? 0x1B : number < 6 ? 0x1C : 0x1D, 8 + number, 2, 2, "TC" + number)
+        {
+            this.number = number;
+            trigger = 24 + 3 * (number - 3);
+            Registers = new SimoraSamRegs(Read, Write, 0, 2, 2, 2, 4, 1, 5, 1, 6, 1, 8, 1, 0xA, 2, 0xC, 1, 0xD, 1, 0xE, 1, 0xF, 1, 0x10, 4, 0x14, 1, 0x18, 4, 0x1C, 4);
+            for(var i = 0; i < 2; i++) { var n = i; sys.Requests[trigger + 1 + n] = () => Capture(n) && Fresh[n]; }
+            sys.Users[18 + number - 3] = Event;
+        }
+
+        public override void Reset()
+        {
+            Zero();
+            if(Wide) { sys.Slaves.Remove(number + 1); }
+            ctrla = ctrlb = ctrlc = evctrl = inten = flags = 0;
+            period = 0xFF;
+            waits = false;
+        }
+
+        protected override bool On { get { return (ctrla & 2) != 0 && !Slave; } }
+        protected override bool Standby { get { return (ctrla & 0x800) != 0; } }
+        protected override int Prescaler { get { return Divider(ctrla >> 8 & 7); } }
+        protected override int Shape { get { return (int)(ctrla >> 5 & 3); } }
+        protected override long Top { get { return (Shape & 1) != 0 ? Cc[0] : Mode == 1 ? period : Max; } }
+        protected override long Max { get { return Mode == 1 ? 0xFF : Mode == 2 ? 0xFFFFFFFF : 0xFFFF; } }
+        protected override bool Back { get { return (ctrlb & 1) != 0; } }
+        protected override bool OneShot { get { return (ctrlb & 4) != 0; } }
+        protected override bool Watched { get { return (inten & 0x33) != 0 || (evctrl & 0x3100) != 0; } }
+        protected override bool ByEvents { get { return Act == 2; } }
+        protected override bool Capture(int n) { return (ctrlc >> 4 + n & 1) != 0; }
+        protected override bool Output(int x) { return On && ((Running && Level(x)) ^ (ctrlc >> x & 1) != 0); }
+
+        public static int Divider(uint code) { return new[] { 1, 2, 4, 8, 16, 64, 256, 1024 }[code]; }
+
+        private int Mode { get { return (int)(ctrla >> 2 & 3); } }
+        private bool Wide { get { return Mode == 2; } }
+        private bool Slave { get { return sys.Slaves.Contains(number); } }
+        private int Act { get { return (evctrl & 0x20) != 0 ? (int)(evctrl & 7) : 0; } }
+
+        protected override void Overflowed(bool update, bool flag)
+        {
+            if(!flag) { return; }
+            flags |= 1;
+            if((evctrl & 0x100) != 0) { sys.Happens(51 + 3 * (number - 3)); }
+            sys.Strike(trigger);
+        }
+
+        protected override void Matched(int n)
+        {
+            flags |= 0x10u << n;
+            if((evctrl >> 12 + n & 1) != 0) { sys.Happens(52 + 3 * (number - 3) + n); }
+            sys.Strike(trigger + 1 + n);
+        }
+
+        protected override void Flagged() { IRQ.Set((flags & inten) != 0); }
+
+        private void Event(bool up)
+        {
+            if((evctrl & 0x20) == 0 || !On) { return; }
+            if((evctrl & 0x10) != 0) { up = !up; }
+            sys.Sync();
+            Hold();
+            switch(Act)
+            {
+            case 0: if(up) { Catch(0); Catch(1); } break;
+            case 1: if(up) { Restart(); } break;
+            case 2: if(up && Running) { Move(1); } break;
+            case 3: if(up) { Running = true; } break;
+            case 5: case 6:                                   // PPW: the period to CC0, the pulse to CC1; PWP the other way round
+                if(up) { Catch(Act == 5 ? 0 : 1); Count = 0; } else { Catch(Act == 5 ? 1 : 0); }
+                break;
+            }
+            Flagged();
+            sys.Ask();
+            Next();
+        }
+
+        private void Catch(int n)
+        {
+            if(!Capture(n)) { return; }
+            if((flags >> 4 + n & 1) != 0) { flags |= 2; }
+            Cc[n] = Count;
+            Fresh[n] = true;
+            flags |= 0x10u << n;
+            if((evctrl >> 12 + n & 1) != 0) { sys.Happens(52 + 3 * (number - 3) + n); }
+        }
+
+        private uint Read(int at)
+        {
+            if(!sys.Clocked(this, 'C', apb)) { return 0; }
+            if(at >= 0xE) { sys.Sync(); Again(); }
+            switch(at)
+            {
+            case 0: return ctrla;
+            case 4: case 5: return ctrlb;
+            case 6: return ctrlc;
+            case 0xA: return evctrl;
+            case 0xC: case 0xD: return inten;
+            case 0xE: return flags;
+            case 0xF: return (Running ? 0u : 8u) | (Slave ? 0x10u : 0) | (waits && !Ready ? 0x80u : 0);
+            case 0x10: return (uint)Count;
+            case 0x14: return (uint)period;
+            case 0x18:
+                Taken(0, Registers.Mask & (Mode == 1 ? 0xFFu : Mode == 0 ? 0xFFFFu : 0xFFFFFFFF));
+                if(Mode != 2) { Taken(1, Registers.Mask & (Mode == 1 ? 0xFF00u : 0xFFFF0000u)); }
+                return Mode == 2 ? (uint)Cc[0] : Mode == 1 ? (uint)(Cc[0] | Cc[1] << 8) : (uint)(Cc[0] | Cc[1] << 16);
+            case 0x1C: if(Mode != 2) { return 0; } Taken(1, 1); return (uint)Cc[1];
+            default: return 0;
+            }
+        }
+
+        private void Taken(int n, uint read) { if(read != 0 && Fresh[n]) { Fresh[n] = false; flags &= ~(0x10u << n); Flagged(); } }
+
+        private void Write(int at, uint value, uint mask)
+        {
+            if(!sys.Clocked(this, 'C', apb)) { return; }
+            if(Slave) { sys.Lacks(this, "text it is the upper half of the 32-bit TC" + (number - 1) + " and takes no writes"); return; }
+            sys.Sync();
+            Hold();
+            switch(at)
+            {
+            case 0:
+                if((value & 1) != 0) { Reset(); return; }
+                var was = ctrla;
+                ctrla = Merge(ctrla, value, On ? mask & 2 : mask) & 0x3F6E;
+                if(Wide)
+                {
+                    if(number % 2 == 1 || number == 7) { sys.Lacks(this, "text only TC4 and TC6 have a partner for 32 bits"); ctrla &= ~0xCu; }
+                    else if(!sys.Clocked(this, 'C', apb + 1)) { }
+                    else { sys.Slaves.Add(number + 1); }
+                }
+                else { sys.Slaves.Remove(number + 1); }
+                if((was & 2) == 0 && On) { Begin(Act == 1 || Act == 3); } else if((was & 2) != 0 && !On) { Running = false; Show(); }
+                break;
+            case 4: ctrlb &= ~value; break;
+            case 5:
+                ctrlb |= value & 5;
+                if((value >> 6 & 3) == 1) { Restart(); } else if((value >> 6 & 3) == 2) { Halt(); }
+                break;
+            case 6: ctrlc = value & 0x33; break;
+            case 0xA: evctrl = Merge(evctrl, value, mask) & 0x3137; break;
+            case 0xC: inten &= ~value; break;
+            case 0xD: inten |= value & 0x3B; break;
+            case 0xE: flags &= ~value; break;
+            case 0x10: Count = Merge((uint)Count, value, mask) & Max; break;
+            case 0x14: period = value; break;
+            case 0x18:
+                if(Mode == 2) { Cc[0] = Merge((uint)Cc[0], value, mask); break; }
+                int w = Mode == 1 ? 8 : 16;
+                var both = Merge((uint)(Cc[0] | Cc[1] << w), value, mask);
+                Cc[0] = both & Max;
+                Cc[1] = both >> w & Max;
+                break;
+            case 0x1C: if(Mode == 2) { Cc[1] = Merge((uint)Cc[1], value, mask); } break;
+            }
+            if(at != 0xE && at != 0xC && at != 0xD) { waits = true; flags |= 8; }
+            Flagged();
+            Show();
+            Next();
+        }
+
+        private readonly int number;
+        private uint ctrla, ctrlb, ctrlc, evctrl, inten, flags;
+        private long period;
+        private bool waits;
+    }
+
+    // TCC0 to TCC2 (chapter 30): 24, 24 and 16 bits with 4, 2 and 2 channels and buffers; waveforms on up to 8 outputs, pattern, inversion, captures, faults by an event.
+    // Left out, and said once when they are asked for: dead time, swap, RAMP2, dithering, recoverable faults, circular buffers. COUNT is strict: it is what the last
+    // READSYNC command brought (30.8.4).
+    public class SimoraSamTcc : SimoraSamCounter
+    {
+        public SimoraSamTcc(IMachine machine, SimoraSamSys sys, int number)
+            : base(machine, sys, number == 2 ? 0x1B : 0x1A, 8 + number, number == 0 ? 4 : 2, 8 >> number, "TCC" + number)
+        {
+            this.number = number;
+            trigger = new[] { 13, 18, 21 }[number];
+            events = new[] { 34, 41, 46 }[number];
+            buffer = new long[Cc.Length];
+            Registers = new SimoraSamRegs(Read, Write, 0, 4, 4, 1, 5, 1, 8, 4, 0xC, 4, 0x10, 4, 0x14, 4, 0x18, 4, 0x1E, 1, 0x20, 4, 0x24, 4, 0x28, 4, 0x2C, 4, 0x30, 4, 0x34, 4, 0x38, 2,
+                0x3C, 4, 0x40, 4, 0x64, 2, 0x68, 4, 0x6C, 4).Many(0x44, 4, Cc.Length).Many(0x70, 4, Cc.Length);
+            for(var i = 0; i < Cc.Length; i++)
+            {
+                var n = i;
+                sys.Requests[trigger + 1 + n] = () => Capture(n) && Fresh[n];
+                sys.Users[new[] { 6, 12, 16 }[number] + n] = up => { if(up && On && (evctrl >> 16 + n & 1) != 0) { sys.Sync(); Hold(); Catch(n); Flagged(); sys.Ask(); Next(); } };
+            }
+            for(var i = 0; i < 2; i++) { var n = i; sys.Users[new[] { 4, 10, 14 }[number] + n] = up => Event(n, up); }
+        }
+
+        public override void Reset()
+        {
+            Zero();
+            ctrla = ctrlb = wexctrl = drvctrl = evctrl = inten = flags = status = patt = pattb = wave = waveb = valid = synced = 0;
+            Array.Clear(buffer, 0, buffer.Length);
+            period = periodb = Max << 0;
+            asked = waits = false;
+        }
+
+        protected override bool On { get { return (ctrla & 2) != 0; } }
+        protected override bool Standby { get { return (ctrla & 0x800) != 0; } }
+        protected override int Prescaler { get { return SimoraSamTc.Divider(ctrla >> 8 & 7); } }
+        protected override int Shape { get { return (int)(wave & 7); } }
+        protected override long Top { get { return Shape == 1 ? Cc[0] : period >> Dither; } }
+        protected override long Max { get { return number == 2 ? 0xFFFF : 0xFFFFFF; } }
+        protected override bool Back { get { return (ctrlb & 1) != 0; } }
+        protected override bool OneShot { get { return (ctrlb & 4) != 0; } }
+        protected override bool Watched { get { return (inten & 0xF0007) != 0 || (evctrl & 0x0F000700) != 0; } }
+        protected override bool ByEvents { get { return Act(0) == 2; } }
+        protected override long Bottom { get { return 0; } }
+        protected override bool Capture(int n) { return (ctrla >> 24 + n & 1) != 0; }
+
+        protected override bool Output(int x)
+        {
+            if(!On) { return false; }
+            if(!Running) { return (drvctrl >> x & 1) != 0 && (drvctrl >> 8 + x & 1) != 0; }
+            var from = 0;
+            switch(wexctrl & 3) { case 0: from = x % Cc.Length; break; case 1: from = x % (Cc.Length / 2); break; case 3: from = Math.Min(x, 1); break; }
+            var level = Level(from) ^ (wave >> 16 + from & 1) != 0;
+            if((patt >> x & 1) != 0) { level = (patt >> 8 + x & 1) != 0; }
+            return level ^ (drvctrl >> 16 + x & 1) != 0;
+        }
+
+        private int Dither { get { var r = (int)(ctrla >> 5 & 3); return r == 0 ? 0 : 3 + r; } }
+        private int Act(int n) { return (evctrl >> 14 + n & 1) != 0 ? (int)(evctrl >> 3 * n & 7) : 0; }
+
+        protected override void Overflowed(bool update, bool flag)
+        {
+            if(update && (ctrlb & 2) == 0) { Buffers(); }
+            if(!flag) { return; }
+            flags |= 1;
+            if((evctrl & 0x100) != 0) { sys.Happens(events); }
+            sys.Strike(trigger);
+        }
+
+        private void Buffers()
+        {
+            if((valid & 1) != 0) { patt = pattb; }
+            if((valid & 2) != 0) { wave = waveb; }
+            if((valid & 4) != 0) { period = periodb; }
+            for(var i = 0; i < Cc.Length; i++) { if((valid >> 8 + i & 1) != 0 && !Capture(i)) { Cc[i] = buffer[i] >> Dither; } }
+            valid = 0;
+        }
+
+        protected override void Matched(int n)
+        {
+            flags |= 0x10000u << n;
+            if((evctrl >> 24 + n & 1) != 0) { sys.Happens(events + 3 + n); }
+            sys.Strike(trigger + 1 + n);
+        }
+
+        protected override void Flagged() { IRQ.Set((flags & inten) != 0); }
+
+        private void Event(int n, bool up)
+        {
+            if((evctrl >> 14 + n & 1) == 0 || !On) { return; }
+            if((evctrl >> 12 + n & 1) != 0) { up = !up; }
+            sys.Sync();
+            Hold();
+            var act = Act(n);
+            if(act == 1 && up) { Retrigger(); }
+            else if(act == 7 && up) { status |= 0x4000u << n; flags |= 0x4000u << n; Halt(); }
+            else if(n == 0)
+            {
+                if(act == 2 && up && Running) { Move(1); }
+                else if(act == 3 && up) { Running = true; Show(); }
+                else if(act == 4 && up) { Count = Count >= Top ? 0 : Count + 1; }
+                else if(act == 5) { sys.Once(unit + ": counting while an event is active (EVACT0 COUNT) is not modelled"); }
+            }
+            else
+            {
+                if(act == 2) { ctrlb = up ? ctrlb | 1 : ctrlb & ~1u; }
+                else if(act == 3 && up) { Halt(); }
+                else if(act == 4 && up) { Count = Count == 0 ? Top : Count - 1; }
+                else if(act == 5 || act == 6) { if(up) { Catch(act == 5 ? 0 : 1); Count = 0; } else { Catch(act == 5 ? 1 : 0); } }
+            }
+            Flagged();
+            Show();
+            sys.Ask();
+            Next();
+        }
+
+        private void Retrigger()
+        {
+            if((status & 0xC000) != 0) { return; }
+            Restart();
+            flags |= 2;
+            if((evctrl & 0x200) != 0) { sys.Happens(events + 1); }
+        }
+
+        private void Catch(int n)                             // CCx and CCBx are a queue of two
+        {
+            if(!Capture(n)) { return; }
+            if(!Fresh[n]) { Cc[n] = Count; Fresh[n] = true; }
+            else if((valid >> 8 + n & 1) == 0) { buffer[n] = Count; valid |= 0x100u << n; }
+            else { flags |= 8; }
+            flags |= 0x10000u << n;
+            if((evctrl >> 24 + n & 1) != 0) { sys.Happens(events + 3 + n); }
+        }
+
+        private uint Read(int at)
+        {
+            if(!sys.Clocked(this, 'C', apb)) { return 0; }
+            if(at >= 0x2C && at <= 0x34) { sys.Sync(); Again(); }
+            switch(at)
+            {
+            case 0: return ctrla;
+            case 4: case 5: return ctrlb;
+            case 8: return waits && !Ready ? 0xFEu : 0;
+            case 0x14: return wexctrl;
+            case 0x18: return drvctrl;
+            case 0x20: return evctrl;
+            case 0x24: case 0x28: return inten;
+            case 0x2C: return flags;
+            case 0x30:
+                var v = status | (Running ? 0u : 1u) | (valid & 7) << 5 | (valid >> 8) << 16;
+                for(var i = 0; i < Cc.Length; i++) { if(Level(i)) { v |= 1u << 24 + i; } }
+                return v;
+            case 0x34:
+                if(!asked && sys.Strict) { sys.Lacks(this, "text COUNT is read without a READSYNC command (CTRLBSET.CMD): it is an old value"); return synced; }
+                asked = false;
+                return sys.Strict ? synced : (uint)Count << Dither;
+            case 0x38: return patt;
+            case 0x3C: return wave;
+            case 0x40: return (uint)period;
+            case 0x64: return pattb;
+            case 0x68: return waveb;
+            case 0x6C: return (uint)periodb;
+            }
+            if(at >= 0x44 && at < 0x44 + 4 * Cc.Length)
+            {
+                var n = (at - 0x44) / 4;
+                var got = (uint)Cc[n] << Dither;
+                if(Fresh[n])
+                {
+                    Fresh[n] = (valid >> 8 + n & 1) != 0;
+                    if(Fresh[n]) { Cc[n] = buffer[n]; valid &= ~(0x100u << n); } else { flags &= ~(0x10000u << n); Flagged(); }
+                }
+                return got;
+            }
+            return at >= 0x70 && at < 0x70 + 4 * Cc.Length ? (uint)buffer[(at - 0x70) / 4] : 0;
+        }
+
+        private void Write(int at, uint value, uint mask)
+        {
+            if(!sys.Clocked(this, 'C', apb)) { return; }
+            sys.Sync();
+            Hold();
+            switch(at)
+            {
+            case 0:
+                if((value & 1) != 0) { Reset(); return; }
+                var was = ctrla;
+                ctrla = Merge(ctrla, value, On ? mask & 2 : mask) & 0x0F007F62;
+                if((was & 2) == 0 && On) { Begin(Act(0) == 1 || Act(0) == 3 || Act(1) == 1); } else if((was & 2) != 0 && !On) { Running = false; Show(); }
+                break;
+            case 4: ctrlb &= ~(value & 7); break;
+            case 5:
+                ctrlb |= value & 7;
+                switch(value >> 5 & 7)
+                {
+                case 1: Retrigger(); break;
+                case 2: Halt(); break;
+                case 3: Buffers(); break;
+                case 4: synced = (uint)Count << Dither; asked = true; break;
+                }
+                if((value >> 3 & 3) != 0) { sys.Once(unit + ": the RAMP index commands are not modelled"); }
+                break;
+            case 0xC: case 0x10: if((value & 3) != 0) { sys.Once(unit + ": recoverable faults (FCTRLA, FCTRLB) are not modelled"); } break;
+            case 0x14:
+                wexctrl = Merge(wexctrl, value, mask);
+                if((wexctrl & 0xF00) != 0) { sys.Once(unit + ": dead time (WEXCTRL.DTIEN) is not modelled"); }
+                break;
+            case 0x18: drvctrl = Merge(drvctrl, value, mask); break;
+            case 0x20: evctrl = Merge(evctrl, value, mask); break;
+            case 0x24: inten &= ~value; break;
+            case 0x28: inten |= value & 0x000FF80F; break;
+            case 0x2C: flags &= ~value; break;
+            case 0x30: status &= ~(value & 0xC000); if((value & 1) != 0 && On && (status & 0xC000) == 0) { Running = true; } break;
+            case 0x34: Count = (Merge((uint)Count << Dither, value, mask) >> Dither) & Max; break;
+            case 0x38: patt = Merge(patt, value, mask); break;
+            case 0x3C: wave = Merge(wave, value, mask); Said(wave); break;
+            case 0x40: period = Merge((uint)period, value, mask) & Max; Said(0); break;
+            case 0x64: pattb = Merge(pattb, value, mask); valid |= 1; break;
+            case 0x68: waveb = Merge(waveb, value, mask); valid |= 2; Said(waveb); break;
+            case 0x6C: periodb = Merge((uint)periodb, value, mask) & Max; valid |= 4; break;
+            default:
+                if(at >= 0x70) { var b = (at - 0x70) / 4; buffer[b] = Merge((uint)buffer[b], value, mask) & Max; valid |= 0x100u << b; }
+                else if(at >= 0x44) { var c = (at - 0x44) / 4; Cc[c] = (Merge((uint)Cc[c] << Dither, value, mask) & Max) >> Dither; }
+                break;
+            }
+            waits = true;
+            Flagged();
+            Show();
+            Next();
+        }
+
+        private void Said(uint w)
+        {
+            if((w & 0x30) != 0) { sys.Once(unit + ": RAMP2 (WAVE.RAMP) is not modelled"); }
+            if((w & 0x0F000F80) != 0) { sys.Once(unit + ": circular buffers and swap (WAVE) are not modelled"); }
+            if(Dither > 0) { sys.Once(unit + ": dithering (CTRLA.RESOLUTION) is not modelled: the cycles are all alike"); }
+        }
+
+        private readonly int number, events;
+        private readonly long[] buffer;
+        private uint ctrla, ctrlb, wexctrl, drvctrl, evctrl, inten, flags, status, patt, pattb, wave, waveb, valid, synced;
+        private long period, periodb;
+        private bool asked, waits;
+    }
 }

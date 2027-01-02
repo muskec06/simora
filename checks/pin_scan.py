@@ -23,14 +23,14 @@ WANT = {"esp32": (("GPIO21", "GPIO22"), "GPIO18", "GPIO23", "GPIO1", "GPIO17"), 
         "esp32c6": (("GPIO4", "GPIO5"), "GPIO6", "GPIO7", "GPIO16", "GPIO9"), "nrf52840_dk": (("P0.26", "P0.27"), "P0.25", "P0.23", "P0.06", None),
         "bluepill_f103c8": (*ARDUINO_ST, "PA9", "PA2"), "blackpill_f411ce": (*ARDUINO_ST, "PA9", "PA2"), "nucleo_l476rg": (*ARDUINO_ST, "PA2", "PA9"),
         "nucleo_g071rb": (*ARDUINO_ST, "PA2", "PA9"), "nucleo_c071rb": (*ARDUINO_ST, "PA2", "PA9"), "nucleo_g474re": (("PB9", "PB8"), "PA5", "PA7", "PA2", "PA9"),
-        "nucleo_f767zi": (*ARDUINO_ST, "PD8", "PD5"), "nucleo_h743zi": (*ARDUINO_ST, "PD8", "PD5")}
+        "nucleo_f767zi": (*ARDUINO_ST, "PD8", "PD5"), "nucleo_h743zi": (*ARDUINO_ST, "PD8", "PD5"), "zero": (("PA22", "PA23"), "PB11", "PB10", "PB22", "PA10")}
 
 
 def pins_of_the_sketch() -> dict:
     spec = importlib.util.spec_from_file_location("gen", SPIKE / "gen.py")
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)   # writes the scenarios again, the same
-    return {**dict.fromkeys(gen.STM32, gen.S), **{k: v[2] for k, v in gen.ESP.items()}, "nrf52840_dk": gen.NRF}
+    return {**dict.fromkeys(gen.STM32, gen.S), **{k: v[2] for k, v in gen.ESP.items()}, "nrf52840_dk": gen.NRF, "zero": gen.SAM}
 
 
 def one(env: str, pins: dict) -> tuple:
@@ -45,7 +45,7 @@ def one(env: str, pins: dict) -> tuple:
     problems = [f"{pad(pin)}: {got.get(pad(pin))!r}, not {want}" for pin, want in ((pins["cs"], "output"), (tx, " TX"), *([(tx2, " TX")] if tx2 else []))
                 if not (got.get(pad(pin)) or "").endswith(want)]
     # The F767 comes to its PWM after 4 s without its display, when nobody looks any more (docs/lessons.md, "setClock")
-    if env != "nucleo_f767zi" and not (got.get(pad(pins["wave"])) or "").startswith(("PWM", "TIM")):
+    if env != "nucleo_f767zi" and not (got.get(pad(pins["wave"])) or "").startswith(("PWM", "TIM", "TCC")):
         problems.append(f"{pad(pins['wave'])}: {got.get(pad(pins['wave']))!r}, not PWM")
     if buses.get(pins["i2c"]) != dict(zip(("sda", "scl"), i2c, strict=True)):
         problems.append(f"I2C: {buses}")
@@ -53,7 +53,7 @@ def one(env: str, pins: dict) -> tuple:
         problems.append(f"SPI: {buses}")
     if board["engine"] != "renode" and any(got.get(pins[k]) != "analog" for k in "ab"):
         problems.append(f"analog: {[got.get(pins[k]) for k in 'ab']}")
-    if len(got) > 13:   # two UARTs, two analog pins, I2C, SPI, chip select, PWM: nothing else was touched
+    if len(got) > (15 if env == "zero" else 13):   # two UARTs, two analog pins, I2C, SPI, chip select, PWM: nothing else was touched (the Zero's core sets up two LEDs)
         problems.append(f"{len(got)} pins named: {got}")
     return env, problems, len(got)
 

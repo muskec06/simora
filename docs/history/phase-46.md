@@ -60,3 +60,10 @@
 | [46/03f-known-libraries, ESP-IDF](steps/phase-46/03-known-libraries.md) | done | ed0470f |
 | [46/04-a-cubemx-project](steps/phase-46/04-a-cubemx-project.md) | deferred | waits for a project of the owner's |
 | [46/05-gate](steps/phase-46/05-gate.md) | pending | |
+
+### phase-46/03e — done (b68d8e7)
+- What exists: `pulled_up()` in hw/gpio/esp32_gpio.c (patch 0048), simora/engines/Pulls.cs (`Watch`, `Drive`, `Told`), spikes/pulls (nine boards), Bounce2 and Encoder in spikes/libraries.
+- Mended beside it: an nRF52840 session written to disk loads again (NrfPower.cs); `_watching` in simora/engines/renode.py sets a model's hooks again after it.
+- Run locally: all 315 QEMU scenarios that were built, 130 of Renode with inputs; the full run on Actions is the judge.
+- Next step will use: nothing of this; 03f takes ESP-IDF components from Espressif's registry (does the network let them in?).
+- Open: pulls on the i.MX RT; on the C5 and C6 an undriven input always reads 1.

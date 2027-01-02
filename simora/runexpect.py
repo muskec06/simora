@@ -85,6 +85,10 @@ def setup_note(lacks: str) -> str:
                         ("unlock ", f"{lacks[7:]} was written while the registers are locked: ignored (SYS_UnlockReg)")):
         if lacks.startswith(start):
             return text
+    if lacks.startswith("text "):   # Samd21*.cs says it in full
+        return lacks[5:]
+    if lacks == "GCLK":
+        return "the unit's generic clock is off (GCLK_CLKCTRL, or its generator)"
     return "the unit's clock is off" if "clock" in lacks else "the unit is not enabled" if "ENABLE" in lacks else f"no pin carries {lacks.replace(' ', ', ')}"
 
 SCANNED = 8   # more addresses than this on one bus without an answer: the firmware looks for whatever is there

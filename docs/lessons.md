@@ -1354,3 +1354,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - esp_lvgl_port sets the mirroring of its own `rotation` after the panel's: a mirror set on the panel alone is lost.
 - An SHT3x in periodic mode gives each result once; the next fetch before a new one is a refused read header, not old data.
 - A descriptor that an `..._init_desc()` fills "may have been filled by the caller": start it with `= {0}`, or garbage becomes dummy bits.
+
+## SAM D21 on Renode (phase 47)
+- A busy wait that reads SysTick costs Renode about 2 us a read: Arduino's `delay()` on the Zero ran ten times slower than real time, at the same virtual time as a loop that reads a port. `cpu.SkipTime()`
+  from a hook on SYST_CVR (`Waits` in Samd21.cs) lets time pass in steps of a two hundredth of the wait, at most 10 us; any other register access ends it.
+- `LimitTimer` with `WorkMode.Periodic` begins again by itself at its limit: change only what differs in `LimitReached`.
+- A SERCOM's software reset ends without its generic clock: Arduino's SPI library waits for it before it gives the SERCOM its clock, and works on every Zero.
+- TC reads COUNT at once (the bus stalls), TCC shows an old value until CTRLBSET.CMD = READSYNC.

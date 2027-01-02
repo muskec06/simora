@@ -42,6 +42,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return this;
         }
 
+        public uint Mask { get; private set; }             // the bytes that a read asks for, for registers that change when they are read
+
         public uint Read(long offset, int width)
         {
             uint value = 0;
@@ -49,6 +51,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 int start;
                 if(!starts.TryGetValue(at, out start)) { at++; continue; }
+                Mask = 0;
+                for(var b = at; b < offset + width && b < start + sizes[start]; b++) { Mask |= 0xFFu << 8 * (b - start); }
                 var got = read(start);
                 for(; at < offset + width && at < start + sizes[start]; at++) { value |= (got >> 8 * (at - start) & 0xFF) << 8 * (at - (int)offset); }
             }
@@ -132,6 +136,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             put(0x6020, 5u << 27);                                        // ADC LINEARITY, its low five bits
             put(0x6024, 3u << 3 | 32u << 6 | 5u << 13 | 29u << 18 | 3u << 23 | 31u << 26);
             put(0x6028, 0xFFFFFE00);
+            put(0x6030, 25 | 85u << 12);                                  // temperature log (36.9.8.3): 25 and 85 degrees, 1.000 V at both,
+            put(0x6034, 2732u << 8 | 3321u << 20);                        // and what the ADC reads there by table 36-36: (0.667 V + 2.4 mV a degree) * 4096
             put(0xA00C, 0x53494D4F);
             put(0xA040, 0x52410021);
             put(0xA044, 0x00000018);
@@ -155,11 +161,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(off == 0xD0C && v >> 16 == 0x05FA && (v & 4) != 0) { cause = SystemReset; }
                 if(off == 0xD10) { deepSleep = (v & 4) != 0; return v & ~4u; }       // Renode's SysTick would stop at SLEEPDEEP alone
                 return v;
-            });
-            machine.SystemBus.SetHookAfterPeripheralRead<uint>(nvic, (v, off) => off == 0xD10 && deepSleep ? v | 4u : v);
+            }, new Antmicro.Renode.Core.Range(0xD0C, 8));
+            machine.SystemBus.SetHookAfterPeripheralRead<uint>(nvic, (v, off) => off == 0xD10 && deepSleep ? v | 4u : v, new Antmicro.Renode.Core.Range(0xD10, 4));
             var cpu = Cpu();
-            if(cpu != null) { cpu.AddHookAtWfiStateChange(OnWfi); }
+            if(cpu == null) { Tell(); return; }
+            cpu.AddHookAtWfiStateChange(OnWfi);
+            machine.SystemBus.SetHookAfterPeripheralRead<uint>(nvic, (v, off) => { Waits(cpu); return v; }, new Antmicro.Renode.Core.Range(0x18, 4));
             Tell();
+        }
+
+        // Arduino's delay() asks SysTick for the time some three million times a second, which takes Renode ten seconds. While the firmware does nothing else, each of these
+        // reads lets a two hundredth of the wait so far pass, at most 10 us: a wait ends, and an interrupt comes, late by at most 1.5 % of it and 30 us.
+        private void Waits(TranslationCPU cpu)
+        {
+            polls++;
+            var us = Math.Min(10, (polls / 3 + passed) / 200);
+            if(us == 0 || !cpu.OnPossessedThread) { return; }
+            passed += us;
+            cpu.SkipTime(TimeInterval.FromMicroseconds((ulong)us));
         }
 
         public void Sync()                          // the CPU's instructions into the machine's time
@@ -170,7 +189,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public bool Clocked(IPeripheral unit, char bus, int bit)
         {
-            if(!Strict || (regs[bus == 'A' ? 0x18 : bus == 'B' ? 0x1C : 0x20] >> bit & 1) != 0) { return true; }
+            polls = passed = 0;
+            if(!Strict || (regs[bus == 'A' ? 0x18 : bus == 'B' ? 0x1C : bus == 'C' ? 0x20 : 0x14] >> bit & 1) != 0) { return true; }
             Lacks(unit, "clock");
             return false;
         }
@@ -219,15 +239,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void OnI2c(string unit, bool yes) { if(yes ? i2c.Add(unit) : i2c.Remove(unit)) { Pins(); } }
 
         // Events (EVSYS): a unit's generator by its number, a unit's action by the number of the user
-        public readonly Dictionary<int, Action> Users = new Dictionary<int, Action>();
-        public Action<int> Route;
-        public Func<int, bool> Routed = n => false;
-        public void Happens(int generator) { if(Route != null) { Route(generator); } }
+        public readonly Dictionary<int, Action<bool>> Users = new Dictionary<int, Action<bool>>();
+        public Action<int, bool, bool> Route;
+        public void Happens(int generator) { if(Route != null) { Route(generator, true, false); } }
+        public void Line(int generator, bool up) { if(Route != null) { Route(generator, up, true); } }
+        public readonly HashSet<int> Slaves = new HashSet<int>();                  // TC5 and TC7 as upper halves
 
-        // DMA requests by their trigger number: a line that a unit holds
+        // DMA requests by their trigger number: a line that a unit holds, or a pulse
         public readonly Dictionary<int, Func<bool>> Requests = new Dictionary<int, Func<bool>>();
         public event Action Asked;
         public void Ask() { if(Asked != null) { Asked(); } }
+        public event Action<int> Struck;
+        public void Strike(int trigger) { if(Struck != null) { Struck(trigger); } }
+        public Func<int, int, bool> DmaWants = (first, more) => false;             // a channel waits for one of these triggers
+        public event Action Rewired, Looks;                                        // such a channel came or went; somebody reads the pins
+        public void Rewire() { if(Rewired != null) { Rewired(); } }
+        public void Look() { if(Looks != null) { Looks(); } }
+
+        public Func<bool, double> DacVolts;                                        // on its pin or inside the chip; -1: none
+        public bool Sensor(int n) { return (regs[0x440] >> 1 + n & 1) != 0; }      // VREF: the temperature sensor, the band gap
 
         public void Restart(uint flag)
         {
@@ -519,7 +549,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly SimoraSamPort[] ports = new SimoraSamPort[2];
         private readonly HashSet<string> said = new HashSet<string>(), i2c = new HashSet<string>();
         private uint cause = SystemReset, ready;
-        private int clock, gen, div, depth;
+        private int clock, gen, div, depth, polls, passed;
         private bool down, deepSleep, held, bodLow, crystal;
     }
 
@@ -590,6 +620,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x10: case 0x14: case 0x18: case 0x1C: return output;
             case 0x20:
                 uint value = 0;
+                sys.Look();
                 for(var n = 0; n < 32; n++) { if((config[n] & 2) != 0 && Level(n)) { value |= 1u << n; } }
                 return value;
             case 0x24: return control;
@@ -712,10 +743,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var sense = Sense(n);
             if(on && ((sense & 7) >= 1 && (sense & 7) <= 3 || (sense & 8) != 0) && sys.Gclk(5, this) == 0)
             {
-                if(sys.Down) { sys.Lacks(this, "a clock that runs in STANDBY for an edge"); }
+                if(sys.Down) { sys.Lacks(this, "text an edge came in STANDBY, but no clock runs to see it (GCLK_EIC; a level needs none)"); }
                 return;
             }
             if(on && ((sense & 7) == 3 || (sense & 7) == (level ? 1 : 2))) { Happened(n); }
+            if(on && n < 16 && (sense & 7) >= 4 && (evctrl >> n & 1) != 0) { sys.Line(0xC + n, level == ((sense & 7) == 4)); }      // the event is as long as the level
             Levels(n);
             Update();
         }
@@ -730,7 +762,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             if(n == 16) { nmiFlag = 1; nvic.WriteDoubleWord(0xD04, 1u << 31); return; }
             flags |= 1u << n;
-            if((evctrl >> n & 1) != 0) { sys.Happens(0xC + n); }
+            if((evctrl >> n & 1) != 0 && (Sense(n) & 7) < 4) { sys.Happens(0xC + n); }
         }
 
         private uint Read(int at)
@@ -778,7 +810,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Update()
         {
             var tells = flags & inten;
-            if(sys.Down && tells != 0 && (tells & wakeup) == 0) { sys.Lacks(this, "WAKEUP for STANDBY"); return; }
+            if(sys.Down && tells != 0 && (tells & wakeup) == 0) { sys.Lacks(this, "text an interrupt came in STANDBY, but its line is not in EIC_WAKEUP: the chip sleeps on"); return; }
             IRQ.Set(tells != 0);
         }
 
@@ -821,13 +853,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(real == null) { return; }
             var pages = Changed();
             foreach(var p in pages) { flash.WriteBytes(p * Page, real, p * Page, Page); }
-            if(pages.Count > 0) { sys.Lacks(this, "a write command for the page buffer"); }
+            if(pages.Count > 0) { sys.Lacks(this, "text what was only in the page buffer is lost: no write command (WP) sent it to the flash"); }
             fuses.WriteBytes(0x4000, auxiliary, 0, Row);
         }
 
         public void Speed(double hz)                          // table 36-39: one wait state above 24 MHz at 2.7 V and more
         {
-            if(hz > 24.1e6 && (ctrlb >> 1 & 0xF) == 0) { sys.Lacks(this, "a wait state (RWS) for this clock"); }
+            if(hz > 24.1e6 && (ctrlb >> 1 & 0xF) == 0) { sys.Lacks(this, "text the flash needs a wait state at this clock (NVMCTRL CTRLB.RWS)"); }
         }
 
         private uint Read(int at)
