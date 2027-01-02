@@ -2,7 +2,7 @@
 """Simora: run unchanged firmware on simulated boards (prototype, stage S0)."""
 from pathlib import Path
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 
 
 def data(name: str) -> Path:

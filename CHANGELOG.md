@@ -3,6 +3,21 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.14.0 — 2027-01-02
+
+The firmware comes first (phase 46), and Microchip's SAM D21 (phase 47).
+
+- New chip family: Microchip SAM D21 (`platform: samd21:ATSAMD21G18A`, Arduino Zero). Unchanged firmware of Arduino's core and of Verino runs: clocks, pins, interrupts, the six SERCOMs as UART, I2C and SPI, DMA, events, timers, PWM, ADC,
+  DAC, flash, watchdog, sleep modes and a falling supply. Not its USB port, touch, I2S and the analog comparator.
+- `simora init`, `pio run -t simulate`, the workbench (starter, examples, wiring, battery estimate, project as a zip) and 46 of verino-drivers' 47 drivers know the Arduino Zero.
+- `expect: {dac: {pin: PA2, mv: 1650}}` works on the SAM D21 as on the ESP32.
+- 60 Arduino libraries of PlatformIO's registry and 37 ESP-IDF components ran as they are, each with the part it is for (docs/libraries.md); the faults they showed in the models are mended (I2C time, refused bytes, second addresses, DS18B20 search, ILI9341, SX1262).
+- Scenarios: `after:` counts from the step before, and `simora run --late 200ms` shows which waits are too narrow.
+- Own projects: a CPU that leaves the memory ends the run at once with the address; a software reset of an ELF file with its header in the first segment starts again.
+- A PWM pin of the SAM D21 whose only channel is taken moves the other pin (Verino).
+- QEMU has a new archive (`simora setup`).
+- Not compared with real hardware.
+
 ## 0.13.0 — 2027-01-01
 
 The console over USB (phase 45).
