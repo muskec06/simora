@@ -90,6 +90,14 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 47). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-49/01 to 03 — done (fd827db, 4c90d07, aacc81d)
+- What exists: pulls of the i.MX RT's pads (Pulls.cs, ImxrtGpio.cs `Directed`; spikes/pulls on the RT and the Zero); a byte refused in the middle of a write in ImxrtLpi2c.cs, NrfSerial.cs, Numicro.cs (spikes/refused-byte, 5 boards);
+  "the DS18B20 was read 402 ms after the start of a conversion that takes 750 ms" on QEMU (patch 0050), Renode and esp-emulator, in strict and `timing: warn` runs (spikes/ds18b20-early).
+- Mended: a DS18B20's reset during its conversion was not seen on Renode (-0.06 C instead of 85).
+- QEMU has a new archive (d8fd0e19da6d); the USCI's path for a refused byte has no scenario of its own.
+- Run: `python -m simora run spikes/ds18b20-early/sim/scenario-esp32c3-fail.yaml`
+- Next step will use: 49/04, the gate.
+
 ### phase-48/02 — done (537e746, a716c25)
 - What exists: simora/engines/ImxrtLpuart.cs (a byte's time both ways, FIFO of 4, overrun, idle), `cscdr1` in ImxrtRegs.cs; `de: GPIO1_IO10` and `baud` of services on the RT, in the workbench's Modbus meter too; spikes/uart-time-imxrt.
 - Measured: 96 bytes at 9600 baud take 100.03 ms (formula 100), write() returns after 97.95 (97.92). All 130 scenarios of the board ran again.
@@ -102,9 +110,3 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 47). States: pending · partial 
 - driver_evidence.py: a backend of another chip no longer makes an Espressif firmware old.
 - docs/parts.md: the tasks on the three modules run in Actions; the table comes from the gate's full run.
 - Run: `python3 checks/driver_evidence.py matrix`
-
-### phase-47/07 — done (f2c5840)
-- What exists: version 0.14.0 for phases 46 and 47; docs/features.md, pins.md and parts.md with the Zero; docs/reports/2027-01-02-phase-47-phase-end.md.
-- Judged: full run 53261830918 (28e67b7); its red jobs were mended and ran again: a twin's step number, SPI bytes without a part on the SAM D21 (SpiNobody.cs).
-- Open: the task `shift-digit` on the ESP32-C5 failed once on Actions, never in 64 local runs; the job's log now prints the reason.
-- Next step will use: checks/driver_evidence.py (families), spikes of the drivers.

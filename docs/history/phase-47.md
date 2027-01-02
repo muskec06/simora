@@ -50,3 +50,9 @@
 - Sizes: `timer` 9.6 KB, `weather` 15.0, `rtos` 17.6 KB flash and 9.9 KB RAM. NuMicro shares the time base now (systick48.h); its 30 scenarios ran again.
 - Next step will use: board `zero`, buses `sercom3` (I2C, PA22 PA23), `sercom4` (SPI, PB11 PB10 PA12), UART `sercom0` (PA10 PA11), LED PA17; PinId = port * 32 + pin.
 - Run: `bash scripts/scenarios.sh` with an example's name
+
+### phase-47/07 — done (f2c5840)
+- What exists: version 0.14.0 for phases 46 and 47; docs/features.md, pins.md and parts.md with the Zero; docs/reports/2027-01-02-phase-47-phase-end.md.
+- Judged: full run 53261830918 (28e67b7); its red jobs were mended and ran again: a twin's step number, SPI bytes without a part on the SAM D21 (SpiNobody.cs).
+- Open: the task `shift-digit` on the ESP32-C5 failed once on Actions, never in 64 local runs; the job's log now prints the reason.
+- Next step will use: checks/driver_evidence.py (families), spikes of the drivers.
