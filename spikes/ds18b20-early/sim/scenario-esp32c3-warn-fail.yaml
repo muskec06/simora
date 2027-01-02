@@ -1,0 +1,13 @@
+# MUST FAIL: with `timing: warn` the value comes, not the 85 C of the power-up.
+board:
+  name: esp32c3-ds18b20-early
+  engine: qemu
+  machine: esp32c3
+  timing: warn
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: GPIO4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 4s
+steps:
+  - drive: {GPIO5: 0}   # 400 ms
+  - expect: {uart: 'T 85\.00$', within: 2s}

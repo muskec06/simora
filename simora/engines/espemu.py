@@ -304,7 +304,7 @@ class EspEmu:
         self._by_gpio, self._asked_free = set(), set()   # selects of parts that the firmware drives as GPIOs; free pins that are claimed since (_ask_free)
         self._cs_stands, self._cs_owned = {}, set()   # whether it stood low before the first transfer since it fell; pins that once did in this start
         self.sock, self.links, self.spi, self._nobody, self._board = None, {}, {}, [], board
-        self._control, self._seen, self._waves, self._violations = None, {}, [], []
+        self._control, self._seen, self._waves, self._violations, self._early = None, {}, [], [], {}
         self._sensors = pin_sensors(board)            # data or trigger pin -> its part's pins
         self._pin_parts = {**self._sensors, **gpio_parts(board)}
         self._spi_buses = {b for b in board.get("buses") or {} if b.startswith("spi")}
@@ -749,6 +749,11 @@ class EspEmu:
             if w > w0:
                 self._waves.append((f"GPIO{pin}", (self._base + int(show["t"])) / 1e9))
             self._violations += [(f"GPIO{pin}", self.now)] * (v - v0)
+            if int(show.get("e", 0)):
+                self._early[f"GPIO{pin}"] = f"a finished conversion {int(show['e']) - 1} of {show['n']} ms"
+
+    def setup_faults(self) -> list:
+        return list(self._early.items())
 
     def read_waves(self) -> list:
         out, self._waves = self._waves, []

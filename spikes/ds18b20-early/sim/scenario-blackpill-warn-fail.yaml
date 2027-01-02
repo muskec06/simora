@@ -1,0 +1,14 @@
+# MUST FAIL: with `timing: warn` the value comes, not the 85 C of the power-up.
+board:
+  name: blackpill-ds18b20-early
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+  timing: warn
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - drive: {PA5: 0}   # 400 ms
+  - expect: {uart: 'T 85\.00$', within: 2s}

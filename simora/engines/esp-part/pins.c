@@ -44,7 +44,7 @@ static int frame, clocks;
 enum { IDLE, ROM, MATCH, FUNC, TX, WRITE, BUSY, ONES };
 static struct {
     int state, strict, txlen, txbit, rxlen, nrx, func_next;
-    i64 conv_end;
+    i64 conv_end, conv_from, early, need;      // early: ms after its start that the first read before the end came, + 1
     int temp_next;
     u8 rom[8], scratch[9], tx[9], rx[8], cur;
 } ow;
@@ -242,11 +242,16 @@ static void ow_byte(u8 b, i64 now)
     case FUNC:
         ow.rxlen = 0;
         if (b == 0x44) {                          // convert T: 93.75 ms for 9 bits, doubling to 750 ms for 12
+            ow.conv_from = now;
             ow.conv_end = now + (ow.strict ? 93750000ll << (ow.scratch[4] >> 5 & 3) : 0);
             ow_settle(now);
             ow.state = ow.conv_end ? BUSY : ONES;
         } else if (b == 0xBE) {
             ow_settle(now);
+            i64 need = 93750000ll << (ow.scratch[4] >> 5 & 3);
+            if (ow.conv_from && now < ow.conv_from + need && !ow.early) {
+                ow.early = (now - ow.conv_from) / 1000000 + 1, ow.need = (need + 999999) / 1000000;
+            }
             ow.scratch[8] = crc8(ow.scratch, 8);
             ow_send(ow.scratch, 9, 0);
         } else {
@@ -511,5 +516,5 @@ static u8 *value(u8 *p, char name, u64 v)         // PartState.values: one map e
 
 EXPORT(part_state) int part_state(void)
 {
-    return (int)(value(value(value(buf, 'w', waves), 't', (u64)wave_at), 'v', violations) - buf);
+    return (int)(value(value(value(value(value(buf, 'w', waves), 't', (u64)wave_at), 'v', violations), 'e', (u64)ow.early), 'n', (u64)ow.need) - buf);
 }

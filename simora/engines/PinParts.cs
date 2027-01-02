@@ -21,6 +21,7 @@ using System.Linq;
 using System.Net.Sockets;
 using Antmicro.Migrant;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.Timers;
@@ -469,7 +470,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // DS18B20 (Maxim datasheet), as ow_edge in the QEMU patch: reset and presence, read/skip/match ROM,
         // convert T (93.75..750 ms when strict), read and write scratchpad; temp in 1/16 C.
-        public void ArmOneWire(int i, string rom, int temp, int th, int tl, int cfg, bool strict)
+        public void ArmOneWire(int i, string rom, int temp, int th, int tl, int cfg, bool strict, string name)
         {
             lock(sync)
             {
@@ -478,12 +479,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     o.Scratch = new byte[] { 0x50, 0x05, (byte)th, (byte)tl, (byte)((cfg & 0x60) | 0x1F), 0xFF, 0x0C, 0x10, 0 };
                     o.State = OwIdle;
-                    o.ConvEnd = 0;
+                    o.ConvEnd = o.ConvFrom = 0;
                 }
                 o.Rom = HexBytes(rom);
                 o.TempNext = (short)temp;
                 o.Strict = strict;
                 o.OwArmed = true;
+                o.Name = name;
             }
         }
 
@@ -1074,6 +1076,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 return;
             }
+            if(o.Line == 1) { Set(i, true); }
             var low = now - o.Fall;   // released
             if(low >= 480000)         // reset: presence 30 us later for 120 us
             {
@@ -1153,6 +1156,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case OwFunc:
                 if(b == 0x44)
                 {
+                    o.ConvFrom = now;
                     o.ConvEnd = now + (o.Strict ? 93750000L << ((o.Scratch[4] >> 5) & 3) : 0);
                     if(o.ConvEnd == 0)
                     {
@@ -1164,6 +1168,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 else if(b == 0xBE)
                 {
                     Settle(o, now);
+                    var need = 93750000L << ((o.Scratch[4] >> 5) & 3);
+                    if(o.ConvFrom != 0 && now < o.ConvFrom + need && !o.ConvTold)       // told once; with timing: warn too, where the value is there
+                    {
+                        o.ConvTold = true;
+                        this.Log(LogLevel.Warning, "chip setup: {0} lacks a finished conversion {1} of {2} ms", o.Name, (now - o.ConvFrom) / 1000000, (need + 999999) / 1000000);
+                    }
                     o.Scratch[8] = Crc8(o.Scratch, 8);
                     Send(o, o.Scratch, 9);
                 }
@@ -1339,6 +1349,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Set(int i, bool level)
         {
             pins[i].Line = level ? 1 : 0;
+            if(level && pins[i].OwArmed && pins[i].Output == 1 && pins[i].Odr == 0)
+            {
+                return;   // a DS18B20 lets go while the firmware still holds the line (a reset during a conversion): a port that took this level
+            }             // as its own would not pass on the firmware's release. OwEdge gives it then.
             driving = true;
             try
             {
@@ -1391,7 +1405,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public int HxDout, HxPulses, HxGain;
             public long HxPeriod, HxSettle, HxT0, HxReady;
             public int[] HxCode = new int[3];
-            public long Half, MinLow, LowSince, MinHigh, HighSince, EchoDelay, EchoWidth, Fall, ConvEnd;
+            public long Half, MinLow, LowSince, MinHigh, HighSince, EchoDelay, EchoWidth, Fall, ConvEnd, ConvFrom;
+            public bool ConvTold;
+            public string Name = "";
             public long[] Wave;
             public int NBits, EchoPin, State, BitCount, Cur, NBytes, RxLen, TxLen, TxBit;
             public byte[] Bits, Rom = new byte[8], Scratch = new byte[9], Tx = new byte[9], Rx = new byte[8];

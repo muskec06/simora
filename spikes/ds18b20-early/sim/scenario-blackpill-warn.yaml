@@ -1,0 +1,14 @@
+# The same too early firmware with `timing: warn`: it gets its value, and the report says that a real part would not give it. Build first: pio run -e blackpill
+board:
+  name: blackpill-ds18b20-early
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+  timing: warn
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - drive: {PA5: 0}   # 400 ms
+  - expect: {uart: 'T 23\.50$', within: 2s}

@@ -142,6 +142,18 @@ def test_the_other_side_has_a_rate():
     assert setup_note("the rate of the other side 9600 not 115108").startswith("this UART runs at 115108 baud and the other side at 9600")
 
 
+def test_a_ds18b20_read_too_early_is_told():
+    from types import SimpleNamespace
+
+    from simora.runexpect import Expectations, setup_note
+    said = setup_note("a finished conversion 402 of 750 ms")
+    assert said.startswith("the DS18B20 was read 402 ms after the start of a conversion that takes 750 ms")
+    run = SimpleNamespace(models={"probe": SimpleNamespace(warn=True, told={})}, setup_notes=lambda: [f"PA4: {said}", "i2c1: no pin carries SCL"])
+    assert Expectations.timing_notes(run) == [f"PA4: {said}"]
+    run.models["probe"].warn = False
+    assert Expectations.timing_notes(run) == []   # strict: the answer itself is wrong, and a failure names it
+
+
 def test_pdma():
     from simora.runexpect import request_name, setup_note
     assert [request_name(n) for n in (4, 9, 16, 19, 20, 22, 33, 36, 45)] == ["UART0_TX", "UART2_RX", "QSPI0_TX", "SPI0_RX", "the ADC", "PWM0's capture 2/3", "TIMER1", "UART3_TX", "UART7_RX"]

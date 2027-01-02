@@ -1,0 +1,13 @@
+# MUST FAIL: the firmware waits 400 ms, and reads the 85 C of the power-up. Build first: pio run -e blackpill
+board:
+  name: blackpill-ds18b20-early
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - drive: {PA5: 0}   # 400 ms
+  - expect: {uart: 'T 23\.50$', within: 2s}

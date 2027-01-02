@@ -1,0 +1,11 @@
+# A DS18B20 that gets its 750 ms. Build first: python -m simora build spikes/ds18b20-early -e esp32c5 --base --out spikes/ds18b20-early/.pio/build/esp32c5
+board:
+  name: esp32c5-ds18b20-early
+  engine: esp-emu
+  machine: esp32c5
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: GPIO4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'T 23\.50$', within: 2s}

@@ -162,6 +162,25 @@ def test_ds18b20_presence_rom_and_conversion_time():
 
 
 @needs_node
+def test_ds18b20_read_too_early_is_told():
+    for wait_ms, told in ((400, True), (760, False)):
+        for strict in (True, False):                         # lenient (`timing: warn`): the value is there, and it is told all the same
+            m = model.load("ds18b20")
+            m.set_input("temperature_c", 23.5)
+            w = Wire(m.onewire() | {"strict": strict})
+            w.reset()
+            w.write(0xCC, 0x44)
+            w.t += wait_ms * 1_000_000
+            w.reset()
+            w.write(0xCC, 0xBE)
+            w.read(2)
+            (value,), out = w.run()
+            assert int.from_bytes(value, "little", signed=True) / 16 == (85 if told and strict else 23.5)
+            state = out[-1][0]
+            assert (b"n\x12\x03750" in state) == told        # of 750 ms; `e` is one more than the ms that passed, 0: nothing to tell
+
+
+@needs_node
 def test_ds18b20_counts_slots_between_a_one_and_a_zero():
     w = Wire(model.load("ds18b20").onewire())
     w.reset()

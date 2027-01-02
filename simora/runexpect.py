@@ -74,6 +74,8 @@ def setup_note(lacks: str) -> str:
     last = lacks.split()[-1]
     if m := re.match(r"the rate of the other side (\d+) not (\d+)", lacks):
         return f"this UART runs at {m[2]} baud and the other side at {m[1]} (`baud` of the service): bytes come broken"
+    if m := re.match(r"a finished conversion (\d+) of (\d+) ms", lacks):
+        return f"the DS18B20 was read {m[1]} ms after the start of a conversion that takes {m[2]} ms: a real part still answers with the value from before (85 C after power-up)"
     if m := re.match(r"a channel for request (\d+)", lacks):
         return f"{request_name(int(m[1]))} asks for a transfer, but no channel that is on has it as its source (PDMA_REQSELn, CHCTL)"
     if m := re.match(r"a clock of 48 MHz not (\d+) kHz", lacks):
@@ -331,7 +333,9 @@ class Expectations:
 
     def timing_notes(self) -> list:
         """What the app does too early, with board.timing: warn (model.too_early)."""
-        return [f"{k} {text}" for k, m in getattr(self, "models", {}).items() for text, _ in list(getattr(m, "told", {}).values())]
+        models = getattr(self, "models", {})
+        early = [n for n in self.setup_notes() if "after the start of a conversion" in n] if any(getattr(m, "warn", False) for m in models.values()) else []   # the engine plays this part
+        return [f"{k} {text}" for k, m in models.items() for text, _ in list(getattr(m, "told", {}).values())] + early
 
     def setup_notes(self) -> list:
         """What the last transfers of a bus found wrong in the chip's setup: "i2c0: no pin carries SCL"."""

@@ -38,4 +38,4 @@ class Ds18b20(RegisterDevice):
 
     def onewire(self) -> dict:
         t = max(-55.0, min(125.0, self.current_inputs()["temperature_c"]))
-        return {"rom": self.rom(), "temp16": round(t * 16), "th": 0, "tl": 0, "cfg": 0x7F, "strict": self.strict}
+        return {"rom": self.rom(), "temp16": round(t * 16), "th": 0, "tl": 0, "cfg": 0x7F, "strict": self.strict and not self.warn}

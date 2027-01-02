@@ -306,6 +306,9 @@ class LiveInputs:
                 elif kind == "timing":
                     for m in r.models.values():
                         m.warn = a[0] == "warn"
+                    for p in r.parts.values():
+                        if hasattr(p.model, "onewire"):   # the engine plays this part: it is told again
+                            p.dirty = True
                     self.emit({"t": "timing", "vt": round(r.vt, 3), "mode": a[0]})
                 elif kind == "usb":
                     self.world("USB", "usb", "USB", a[0])

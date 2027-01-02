@@ -1,0 +1,48 @@
+Simora 49/03: a DS18B20 whose scratchpad is read before its conversion is over says so once ("simora: chip setup: GPIO4 lacks a finished conversion
+350 of 750 ms"), in both settings of board.timing.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -378,6 +378,7 @@
+         break;
+     case OW_FUNC:
+         if (b == 0x44) {
++            o->conv_from = now;
+             o->conv_end = now + ow_tconv(o);
+             if (!o->conv_end) {
+                 o->conv_end = now;
+@@ -390,6 +391,11 @@
+             }
+         } else if (b == 0xBE) {
+             ow_settle(o, now);
++            int64_t need = (int64_t)93750000 << ((o->scratch[4] >> 5) & 3);
++            if (o->conv_from && now < o->conv_from + need && !o->conv_told) {   /* told once; with timing: warn too, where the value is there */
++                fprintf(stderr, "simora: chip setup: GPIO%d lacks a finished conversion %d of %d ms\n", o->pin, (int)((now - o->conv_from) / 1000000), (int)((need + 999999) / 1000000));
++                o->conv_told = true;
++            }
+             o->scratch[8] = ow_crc8(o->scratch, 8);
+             ow_send(o, o->scratch, 9);
+         } else if (b == 0x4E) {
+@@ -1780,7 +1786,8 @@
+                                                 0xFF, 0x0C, 0x10, 0};
+                         memcpy(o->scratch, pwr, 9);
+                         o->state = OW_IDLE;
+-                        o->conv_end = 0;
++                        o->conv_end = o->conv_from = 0;
++                        o->pin = pin;
+                     }
+                     for (int b = 0; b < 8; b++) {
+                         int hi = g_ascii_xdigit_value(romhex[2 * b]), lo = g_ascii_xdigit_value(romhex[2 * b + 1]);
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -60,7 +60,9 @@
+         int16_t temp_next;              /* 1/16 C, what the next conversion measures */
+         int state, bits, nbytes, rxlen, txlen, txbit;
+         uint8_t rx[8], tx[9], cur;
+-        int64_t fall, conv_end;
++        int64_t fall, conv_end, conv_from;
++        int pin;
++        bool conv_told;
+     } ow[49];
+ } Esp32GpioState;
+ 

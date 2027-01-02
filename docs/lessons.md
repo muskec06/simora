@@ -1376,3 +1376,5 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - A watchpoint's hook runs before the write reaches the port. Renode's IMXRT_GPIO takes no level for an output, so the pull of a pin that had just become an input was lost and a freed I2C line stayed low: the port
   tells after the write (ImxrtGpio.cs `Directed`).
 - Two Renodes that meet a new model at the same moment: the one whose assembly is not in the cache cannot load its own snapshot ("Parameters did not match"). Compile before a run of several (compile_models).
+- A DS18B20 reset during its conversion was never seen on Renode: the part's own release reached the port while the firmware still held the line, and the port then passed no release on. An app that read too early got
+  -0.06 C there and 85 C on the other engines (PinParts.cs `Set`). Same fault, three engines: run the twin on one board of each.

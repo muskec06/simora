@@ -1118,7 +1118,7 @@ class Renode:
 
     def arm_onewire(self, name: str, o: dict):
         self.cmd(f'sysbus.tzpins ArmOneWire {self.pin_index[name]} "{o["rom"].hex()}" {int(o["temp16"])} {o["th"]} '
-                 f'{o["tl"]} {o["cfg"]} {"true" if o["strict"] else "false"}')
+                 f'{o["tl"]} {o["cfg"]} {"true" if o["strict"] else "false"} "{name}"')
 
     def _pin_events(self):
         if not self._pins_path.exists():
@@ -1335,7 +1335,7 @@ class Renode:
             text = Path(path).read_text(errors="replace") if path else ""
         except OSError:
             return []
-        found = dict(re.findall(r"chip setup: (\w+) lacks (\w+(?: \w+)*)", text))   # "(5)" behind it: Renode counts a line that repeats
+        found = dict(re.findall(r"chip setup: ([\w.]+) lacks (\w+(?: \w+)*)", text))   # "(5)" behind it: Renode counts a line that repeats
         found.update({u: "clock" for u in re.findall(r"Tried to write a locked peripheral: \w+\.(\w+)(?!.*, value 0x0\b)", text)   # ClockGate.cs; a 0 changes nothing there: Arduino's core clears the ADC before its clock is on
                       if u != "usb" or ("usb" not in found and "USB: the computer resets the bus" not in text)})   # Arduino's start touches the unit before it is on
         found.update({u: f"output {pin}"   # NrfAnalog.cs

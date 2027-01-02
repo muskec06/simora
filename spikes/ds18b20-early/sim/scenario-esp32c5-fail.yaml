@@ -1,0 +1,12 @@
+# MUST FAIL: the firmware waits 400 ms, and reads the 85 C of the power-up. Build first: python -m simora build spikes/ds18b20-early -e esp32c5 --base --out spikes/ds18b20-early/.pio/build/esp32c5
+board:
+  name: esp32c5-ds18b20-early
+  engine: esp-emu
+  machine: esp32c5
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: GPIO4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/esp32c5/firmware.elf
+timeout: 4s
+steps:
+  - drive: {GPIO5: 0}   # 400 ms
+  - expect: {uart: 'T 23\.50$', within: 2s}

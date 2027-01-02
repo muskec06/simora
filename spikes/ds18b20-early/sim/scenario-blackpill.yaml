@@ -1,0 +1,12 @@
+# A DS18B20 that gets its 750 ms. Build first: pio run -e blackpill
+board:
+  name: blackpill-ds18b20-early
+  engine: renode
+  platform: "stm32:STM32F411CE"
+  uart: usart1
+  parts:
+    - {name: probe, model: ds18b20, bus: pin, pin: PA4, set: {temperature_c: 23.5}}
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'T 23\.50$', within: 2s}
