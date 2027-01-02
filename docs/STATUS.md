@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
 | [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | done | 1090bfe |
 | [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | done | d089e58 |
-| [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | done | HASH |
+| [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | done | 72ee319 |
 | [47/07-gate](steps/phase-47/07-gate.md) | pending | |
 
 ## Phase 46 — The firmware comes first (T-060)
@@ -95,7 +95,7 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-47/06 — done (HASH)
+### phase-47/06 — done (72ee319)
 - What exists: board `zero` on the page (appboards.py, template zero.cpp, all examples but CAN), `pin_id(pin, board_id)`, `unit()` for `sercom<n>` services; env `zero` with twins in 38 spikes; own page and `pio run -t simulate` on an
   Arduino sketch of the Zero. verino-drivers d579e00: 46 of 47 drivers on the Zero with their twins (`sam` in driver_evidence.py), none open; Verino 62d6d66.
 - Found by the matrices: PWM channels were given by the order of begin() (Verino moves pins now); `fault: stuck` never let go; a TM1637 was not seen; the stack of `main` was measured from the RAM's end; the core ran too
