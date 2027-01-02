@@ -928,6 +928,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Program(int page)
         {
+            int before;
+            writes.TryGetValue(page * Page / Row, out before);
+            writes[page * Page / Row] = before + 1;
+            if(before == 8) { sys.Lacks(this, string.Format("text the flash row at 0x{0:X} was written more than 8 times since it was erased, which the chip does not allow (data sheet 36.10)", page * Page / Row * Row)); }
             var now = flash.ReadBytes(page * Page, Page);
             for(var i = 0; i < Page; i++) { real[page * Page + i] &= now[i]; }
             flash.WriteBytes(page * Page, real, page * Page, Page);
@@ -952,6 +956,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if((locks >> region & 1) == 0) { Fail(8); return; }
                 at -= at % Row;
                 for(var i = 0; i < Row; i++) { real[at + i] = 0xFF; }
+                writes.Remove(at / Row);
                 flash.WriteBytes(at, real, at, Row);
                 this.Log(LogLevel.Info, "flash erase 0x{0:X} 0x{1:X}", at, Row);
                 if(Erased != null) { Erased((ulong)at, Row); }
@@ -1014,6 +1019,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             IRQ.Set(false);
         }
 
+        private readonly Dictionary<int, int> writes = new Dictionary<int, int>();       // by row, since its erase
         private const int Page = 64, Row = 256;
         private readonly IMachine machine;
         private readonly SimoraSamSys sys;

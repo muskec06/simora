@@ -920,7 +920,7 @@
           "type": "number",
           "minimum": 1.5,
           "maximum": 3.6,
-          "description": "the chip's supply (VDD, AVDD) in volts from now on, 3.3 before: its detectors, resets and (not on the ESP32 family) its ADC follow it, on the STM32, M031/M032, nRF52840, ESP32, S3 and C3 (to take the power away, use power: cycle)"
+          "description": "the chip's supply (VDD, AVDD) in volts from now on, 3.3 before: its detectors, resets and (not on the ESP32 family) its ADC follow it, on the STM32, M031/M032, SAM D21, nRF52840, ESP32, S3 and C3 (to take the power away, use power: cycle)"
         },
         "usb": {
           "enum": [
@@ -1606,7 +1606,7 @@
               "maxItems": 2
             }
           },
-          "description": "DAC output (GPIO25 / GPIO26 on a qemu esp32 board): last value, and the lowest and highest value since the step began, each accepted range in mV [min, max]"
+          "description": "DAC output (GPIO25 / GPIO26 on a qemu esp32 board, PA2 on a SAM D21): last value, and the lowest and highest value since the step began, each accepted range in mV [min, max]"
         },
         "new": {
           "type": "boolean"

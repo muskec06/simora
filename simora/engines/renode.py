@@ -420,6 +420,7 @@ class Renode:
                 for role in sorted(r for r in g["pins"] if r.startswith("s")):
                     self.pin_index.setdefault(g["pins"][role], len(self.pin_index))
         self._pins_path, self._pins_off, self._waves, self._violations = out / "pins.log", 0, [], []
+        self._dac_path, self._dac_off = out / "dac.log", 0
         if self.pin_index:
             self._include(PIN_PARTS)
         self._wave_pins = list(waves)
@@ -770,6 +771,9 @@ class Renode:
         self._include(POWER_TIME)
         self.cmd('machine LoadPlatformDescriptionFromString "powerTime: Miscellaneous.SimoraPowerTime @ sysbus 0xDFF40000"')
         self.cmd("sysbus.powerTime Attach false 0x400003FC" if self.numicro else "sysbus.powerTime Attach false 0x40000FFC" if self.samd else f"sysbus.powerTime Attach {str(bool(nrf)).lower()}")
+        if self.samd:
+            self._dac_path.unlink(missing_ok=True)
+            self.cmd(f'sysbus.dac Listen "{self._dac_path}"')
         if (self.own or getattr(self, "_clock", None)) and not board.get("mips"):   # the instructions per second follow the clock the firmware sets
             self.cmd(f"sysbus.powerTime Follow {numicro.DMIPS_PER_MHZ if self.numicro else samd21.DMIPS_PER_MHZ if self.samd else DMIPS_PER_MHZ[family]} {self.mips}")
             self.cmd(f"sysbus.{'sys' if self.own else 'clockTree'} Speed")
@@ -1199,6 +1203,17 @@ class Renode:
             if on:
                 out.add(name)
         return out
+
+    def read_dac(self) -> list:
+        """New voltages of the DAC output since the last call (SAM D21: PA2): (pin, mV, seconds)."""
+        if not getattr(self, "samd", False) or not self._dac_path.exists():
+            return []
+        with open(self._dac_path) as f:
+            f.seek(self._dac_off)
+            data = f.read()
+        nl = data.rfind("\n") + 1
+        self._dac_off += nl
+        return [("PA2", int(mv), float(t)) for mv, t in (line.split() for line in data[:nl].splitlines())]
 
     def read_gpio(self) -> list:
         """New output changes since the last call: (pin, level, seconds)."""

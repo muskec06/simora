@@ -168,11 +168,10 @@ static void capture_rows() {
   TC4->COUNT16.CTRLA.reg = TC_CTRLA_SWRST;
 }
 
-// The overflow of TC5 starts the ADC (synchronous path), 1000 times a second; nobody else does
+// The overflow of TC5 starts the ADC (the ADC takes the asynchronous path only), 1000 times a second; nobody else does
 static void event_rows() {
-  clock(GCM_EVSYS_CHANNEL_1);
   EVSYS->USER.reg = EVSYS_USER_CHANNEL(2) | EVSYS_USER_USER(EVSYS_ID_USER_ADC_START);
-  EVSYS->CHANNEL.reg = EVSYS_CHANNEL_CHANNEL(1) | EVSYS_CHANNEL_PATH_RESYNCHRONIZED | EVSYS_CHANNEL_EDGSEL_RISING_EDGE | EVSYS_CHANNEL_EVGEN(EVSYS_ID_GEN_TC5_OVF);
+  EVSYS->CHANNEL.reg = EVSYS_CHANNEL_CHANNEL(1) | EVSYS_CHANNEL_PATH_ASYNCHRONOUS | EVSYS_CHANNEL_EVGEN(EVSYS_ID_GEN_TC5_OVF);
   TC5->COUNT16.CTRLA.reg = TC_CTRLA_MODE_COUNT16 | TC_CTRLA_WAVEGEN_MFRQ;
   TC5->COUNT16.CC[0].reg = CLOCK / 1000 - 1;
   TC5->COUNT16.EVCTRL.reg = TC_EVCTRL_OVFEO;

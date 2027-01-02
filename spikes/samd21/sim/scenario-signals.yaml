@@ -17,6 +17,7 @@ steps:
   - expect: {uart: '^ADC rate ok', within: 1s, new: false}
   - expect: {uart: '^ADC window ok', within: 1s, new: false}
   - expect: {uart: '^DAC ok', within: 1s, new: false}
+  - expect: {dac: {pin: PA2, mv: [966, 969]}}                                     # 300 / 1023 of 3.3 V
   - expect: {uart: '^TC3 1 kHz ok', within: 1s, new: false}
   - expect: {uart: '^TC4 32 bits ok', within: 1s, new: false}
   - expect: {uart: '^TC5 one shot ok', within: 1s, new: false}

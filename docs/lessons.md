@@ -1360,4 +1360,6 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   from a hook on SYST_CVR (`Waits` in Samd21.cs) lets time pass in steps of a two hundredth of the wait, at most 10 us; any other register access ends it.
 - `LimitTimer` with `WorkMode.Periodic` begins again by itself at its limit: change only what differs in `LimitReached`.
 - A SERCOM's software reset ends without its generic clock: Arduino's SPI library waits for it before it gives the SERCOM its clock, and works on every Zero.
+- The DMAC keeps the count of the channel that it works for (ACTIVE.BTCNT with ABUSY); the write-back section has it only when another channel runs, or at a suspend or the end. A ring read through the
+  write-back section stands still on the chip and in the model; the ADC, AC and DAC take events over the asynchronous path only.
 - TC reads COUNT at once (the bus stalls), TCC shows an old value until CTRLBSET.CMD = READSYNC.

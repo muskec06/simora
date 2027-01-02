@@ -53,7 +53,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             for(var u = 0; u < users.Length; u++)
             {
                 Action<bool> act;
-                if(users[u] == n + 1 && sys.Users.TryGetValue(u, out act)) { act(rises); }
+                if(users[u] != n + 1 || !sys.Users.TryGetValue(u, out act)) { continue; }
+                var path = channels[n] >> 24 & 3;                             // table 23-6: ADC, AC, DAC and PTC take the asynchronous path only, the DMAC the resynchronized one
+                if(u >= 0x17 ? path != 2 : u < 4 && path != 1)
+                {
+                    sys.Lacks(this, "text event user " + u + " (" + (u < 4 ? "DMAC" : "ADC, AC or DAC") + ") takes only the " + (u < 4 ? "resynchronized" : "asynchronous") + " path, and channel " + n + " has another");
+                    continue;
+                }
+                act(rises);
             }
         }
 
@@ -131,6 +138,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public override void Reset()
         {
             foreach(var c in channels) { Clear(c); }
+            active = null;
             ctrl = crcctrl = baseAt = backAt = crc = crcIn = priority = 0;
             id = 0;
             Update();
@@ -200,6 +208,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         break;
                     }
                     if(next == null) { break; }
+                    if(active != null && active != next && active.Loaded) { Back(active); }     // it loses the unit: only now its count is in the SRAM
+                    active = next;
                     next.Pend = false;
                     Go(next);
                 }
@@ -311,6 +321,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             if(!c.On) { return; }
             c.Suspended = true;
+            if(c.Loaded) { Back(c); }
             c.Flags |= 4;
             Update();
         }
@@ -323,8 +334,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(c.Next == 0 && !c.Loaded) { Load(c); }                          // no further block: the fetch fails
         }
 
-        private static void Off(Channel c)
+        private void Off(Channel c)
         {
+            if(c.Loaded) { Back(c); }
             c.On = c.Pend = c.Busy = c.Suspended = c.Loaded = c.Waits = false;
             c.Left = 0;
             c.Turn++;
@@ -374,6 +386,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             case 0x24: return Bits(k => (k.Flags & k.Inten) != 0);
             case 0x28: return Bits(k => k.Busy);
             case 0x2C: return Bits(k => k.Pend);
+            case 0x30:                                                        // ACTIVE: the count of the channel in the unit, which its write-back section does not have yet
+                uint levels = 0;
+                foreach(var k in channels) { if(k.Pend || k.Busy) { levels |= 1u << (int)(k.B >> 5 & 3); } }
+                if(active == null) { return levels; }
+                var inside = active.Loaded && !active.Suspended;
+                return (inside ? active.Left << 16 | 0x8000 : 0) | (uint)Array.IndexOf(channels, active) << 8 | levels;
             case 0x34: return baseAt;
             case 0x38: return backAt;
             case 0x3F: return (uint)id;
@@ -457,6 +475,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly SimoraSamSys sys;
         private readonly Channel[] channels = new Channel[Count];
+        private Channel active;
         private uint ctrl, crcctrl, baseAt, backAt, crc, crcIn, priority;
         private int id;
         private bool working;
@@ -668,6 +687,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public SimoraSamDac(IMachine machine, SimoraSamSys sys)
         {
+            this.machine = machine;
             this.sys = sys;
             IRQ = new GPIO();
             Registers = new SimoraSamRegs(Read, Write, 0, 1, 1, 1, 2, 1, 4, 1, 5, 1, 6, 1, 7, 1, 8, 2, 0xC, 2);
@@ -700,7 +720,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return value / 1023.0 * ((ctrlb >> 6 & 3) == 0 ? 1.0 : sys.Vdd);
         }
 
-        private void Update() { IRQ.Set((flags & inten) != 0); sys.Ask(); }
+        private void Update() { IRQ.Set((flags & inten) != 0); sys.Ask(); Tell(); }
+
+        public void Listen(string file) { path = file; }                       // each new voltage of the pin as "<mV> <seconds>", read by renode.py
+
+        private void Tell()
+        {
+            var mv = path == null ? told : (int)Math.Round(Math.Max(0, At(true)) * 1000);
+            if(mv == told) { return; }
+            told = mv;
+            if(writer == null) { writer = new System.IO.StreamWriter(path, true) { AutoFlush = true }; }
+            writer.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:F9}", mv, machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds));
+        }
 
         private uint Read(int at)
         {
@@ -743,7 +774,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Update();
         }
 
+        private readonly IMachine machine;
         private readonly SimoraSamSys sys;
+        private string path;
+        private int told = -1;
+        [Antmicro.Migrant.Transient]
+        private System.IO.StreamWriter writer;
         private uint ctrla, ctrlb, evctrl, data, buffer, inten, flags;
         private bool full;
     }

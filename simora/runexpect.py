@@ -417,7 +417,7 @@ class Expectations:
         if "dac" in e:
             m = self._dac(e["dac"]["pin"])
             if not m:
-                return f"no DAC output on {e['dac']['pin']} (GPIO25 / GPIO26 of a qemu esp32 board, written by the firmware)"
+                return f"no DAC output on {e['dac']['pin']} (GPIO25 / GPIO26 of a qemu esp32 board, PA2 of a SAM D21, written by the firmware)"
             return f"{e['dac']['pin']}: last {m[0]} mV, min {m[1]}, max {m[2]} since the step began"
         if "ws2812" in e:
             w = e["ws2812"]
