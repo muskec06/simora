@@ -1,0 +1,11 @@
+# Settings stress on the Arduino Zero (Renode). Build first: pio run -e zero
+board:
+  name: zero-settings-stress
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'ERASE ok', within: 5s}
+  - expect: {uart: 'STRESS ok err 0 writes 3000', within: 55s, new: false}

@@ -13,6 +13,8 @@ constexpr vr::I2cBus kI2c{0, 21, 22};
 constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1
 #elif defined(VR_BACKEND_NUMICRO)
 constexpr vr::I2cBus kI2c{0, 32, 33};   // I2C0: SDA PC0, SCL PC1
+#elif defined(VR_BACKEND_SAMD21)
+constexpr vr::I2cBus kI2c{3, 22, 23};   // SERCOM3: SDA PA22, SCL PA23
 #elif defined(VR_BACKEND_NRF52)
 constexpr vr::I2cBus kI2c{0, 26, 27};   // TWIM0: SDA P0.26, SCL P0.27
 #elif defined(STM32G4xx)
@@ -33,6 +35,9 @@ constexpr vr::PinId kTcCs = 5;
 #elif defined(VR_BACKEND_NUMICRO)
 constexpr vr::SpiBus kSpi{0, 2, 0, 1};   // SPI0: SCK PA2, MOSI PA0, MISO PA1
 constexpr vr::PinId kTcCs = 3;           // PA3
+#elif defined(VR_BACKEND_SAMD21)
+constexpr vr::SpiBus kSpi{4, 43, 42, 12};   // SERCOM4: SCK PB11, MOSI PB10, MISO PA12
+constexpr vr::PinId kTcCs = 18;           // PA18
 #elif defined(VR_BACKEND_NRF52)
 constexpr vr::SpiBus kSpi{3, 1 * 32 + 15, 1 * 32 + 13, 1 * 32 + 14};   // SPIM3: SCK P1.15, MOSI P1.13, MISO P1.14
 constexpr vr::PinId kTcCs = 1 * 32 + 12;   // P1.12, P1.11

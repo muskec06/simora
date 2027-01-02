@@ -1,0 +1,12 @@
+# Verino vr::AnalogStream on a Arduino Zero (Renode): 10 Hz for 1.05 s gives ten samples, and none before the first. Build first: pio run -e zero
+board:
+  name: zero-stream-start
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 3s
+steps:
+  - analog: {PA4: 1.65}
+  - expect: {uart: 'before: 0$', within: 1s}
+  - expect: {uart: 'after: 10$', within: 1.5s}

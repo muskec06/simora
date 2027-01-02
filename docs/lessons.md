@@ -1203,6 +1203,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   restarts and looks 300 times in each. On Renode a round is as short as 0.6 ms, since its UARTs take no time, and costs some 40 ms of computer time: nothing waits for
   virtual seconds there. esp-emulator looks at its debugger port every 10 ms: `registers_of()` asks for all
   registers of a look in one packet.
+- SAM D21 (47/06): Arduino's SAMD core waits in `delayMicroseconds()` with `subs; bne`, three cycles for two instructions. With Arm's 0.95 DMIPS/MHz as the rate the 10 us for an HC-SR04 were 7 and no
+  echo came. The rate of a core whose sketches count loops is the one of that loop (samd21.MIPS_PER_MHZ), not a benchmark's. `pulseIn()` then reads 25 % too much, which 0.95 made 76 %.
+- `fault: stuck` on the SAM D21 (47/06): SimoraSamPort's output says nothing when a pin is let go, so I2cHold.cs counted no clocks and the bus was never freed; it uses the port's Watch now. Every new chip needs
+  the spike faults (stuck, stretched, halted), not only the buses' own scenarios.
 - Where those 40 ms go (40/01; BlackPill, Arduino): 20 in `delayMicroseconds()`, which reads `DWT->CYCCNT` 11000 times in a round, 10 or so in code that is translated anew, 3 in the reset. Reading a
   register costs Renode 1.45 us whatever it does; a `SyncTime()` in the model made it 13. Dwt.cs brings the clock up to date every 5 us and counts instructions in between.
 - The reset macro does not load the ELF again when all of it is in flash: the flash keeps its content over a reset, only the vector table's address must be told. A firmware that erased

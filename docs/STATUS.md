@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-47/06](steps/phase-47/06-samd21-workbench-drivers.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-47/07](steps/phase-47/07-gate.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-02-phase-47-interim.md
 
 ## Phases
@@ -53,7 +53,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
 | [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | done | 1090bfe |
 | [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | done | d089e58 |
-| [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | pending | |
+| [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | done | HASH |
 | [47/07-gate](steps/phase-47/07-gate.md) | pending | |
 
 ## Phase 46 — The firmware comes first (T-060)
@@ -95,6 +95,14 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-47/06 — done (HASH)
+- What exists: board `zero` on the page (appboards.py, template zero.cpp, all examples but CAN), `pin_id(pin, board_id)`, `unit()` for `sercom<n>` services; env `zero` with twins in 38 spikes; own page and `pio run -t simulate` on an
+  Arduino sketch of the Zero. verino-drivers d579e00: 46 of 47 drivers on the Zero with their twins (`sam` in driver_evidence.py), none open; Verino 62d6d66.
+- Found by the matrices: PWM channels were given by the order of begin() (Verino moves pins now); `fault: stuck` never let go; a TM1637 was not seen; the stack of `main` was measured from the RAM's end; the core ran too
+  fast for loops that count (samd21.MIPS_PER_MHZ = 2/3, checked by spikes/cpu-clock).
+- The tables docs/features.md, pins.md and parts.md come from the gate's full run.
+- Run: `python3 checks/task_matrix.py --boards zero`
+
 ### phase-47/05 — done (d089e58)
 - What exists: Verino ce849c0: src/backends/samd21.cpp, chipdata/microchip, tools/pins_samd21.py, chipdata/boards/zero.yaml, change note 0044; fifteen examples and tests/dac_zero with env `zero` and twins.
 - In the model: DMAC ACTIVE and the write-back only when a channel loses the unit, a ninth write to a flash row and a wrong event path are told, `expect: {dac: {pin: PA2}}` (`read_dac` in renode.py).
@@ -107,11 +115,4 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 - Mended for every Renode board: an ELF segment that begins with the file's own header loses it (`without_ram_zeros`), or a software reset took the header for the vector table; a CPU that jumps out of
   the memory ends the run at once with the address (`_lost`) instead of 120 s later.
 - The SYSCTRL reset takes BOD33 back to the user row (level 7, 1.675 V), so a detector set higher by the firmware resets the chip once and does not hold it.
-- Run: `bash scripts/scenarios.sh samd21`
-
-### phase-47/02 and 03 — done (ab8a09d)
-- What exists: Samd21Signals.cs (`SimoraSamEvsys`, `SimoraSamDmac`, `SimoraSamAdc`, `SimoraSamDac`), `SimoraSamCounter` with `SimoraSamTc` and `SimoraSamTcc` in Samd21Timers.cs; spikes/samd21 `dma` and
-  `signals`; the Zero in spikes/own-arduino, docs/drivers.md, checks/init_missing.py and pin_scan.py.
-- Events: `sys.Happens(generator)`, `sys.Line(generator, up)`, `sys.Users[user]`; DMA: `sys.Requests[trigger]` (a line), `sys.Strike(trigger)` (a pulse); `sys.Lacks(unit, "text ...")` is told as it stands.
-- Not in it: the analog comparator; W5500 as a network runs with Verino's driver in 47/06.
 - Run: `bash scripts/scenarios.sh samd21`

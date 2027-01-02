@@ -27,14 +27,14 @@ sys.path[:0] = [str(ROOT / "checks"), str(ROOT)]
 from web_page import ALONE, free_port   # noqa: E402
 from simora.battery import currents   # noqa: E402
 
-PINS = {"bluepill": ("PB12", "PB13", "PA1"), "numaker_m032se": ("PC4", "PC5", "PC3")}   # button, LED, the twin's LED
-SONAR = {"bluepill": ("PA4", "PA5", "PA6")}   # HC-SR04: trigger, echo, the twin's echo; STM32duino's pulseIn() cannot do pins 8 to 15 (docs/lessons.md)
+PINS = {"bluepill": ("PB12", "PB13", "PA1"), "numaker_m032se": ("PC4", "PC5", "PC3"), "zero": ("PA21", "PA20", "PA15")}   # button, LED, the twin's LED
+SONAR = {"bluepill": ("PA4", "PA5", "PA6"), "zero": ("PA6", "PA7", "PA18")}   # HC-SR04: trigger, echo, the twin's echo; STM32duino's pulseIn() cannot do pins 8 to 15 (docs/lessons.md)
 FLASH = {"esp32c6": ("GPIO10", "GPIO3"), "esp32s3": ("GPIO10", "GPIO14"), "nucleo_l476rg": ("PA4", "PB0"), "nrf52840_dk": ("P0.22", "P0.28")}   # its chip select, the twin's
 SENSORS = {"esp32c6": "GPIO4", "nucleo_l476rg": "PB7", "nrf52840_dk": "P0.26", "esp32s3": "GPIO8"}   # its SDA
-ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se", "blackpill_f411ce", "usb_esp32c3", "usb_blackpill")
+ENVS = ("arduino_esp32c3", "idf_esp32c6", "bluepill", "esp32c6", "nucleo_l476rg", "wifi_esp32c6", "numaker_m032se", "zero", "blackpill_f411ce", "usb_esp32c3", "usb_blackpill")
 HAND = {"blackpill_f411ce": ("PB4", "PB5"), "esp32c3": ("GPIO6", "GPIO7")}   # spikes/i2c-hand: SDA and SCL, which the firmware drives by hand
 POT = {"numaker_m032se": ("PB7", "PB6")}   # A0; the twin's A1: another ADC channel
-CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103", "numaker_m032se": "m032"}   # of simora/battery.py
+CHIPS = {"arduino_esp32c3": "esp32c3", "bluepill": "stm32f103", "numaker_m032se": "m032", "zero": "samd21"}   # of simora/battery.py
 INI = "[env:bluepill]\nplatform = ststm32@20.1.0\nboard = bluepill_f103c8\nframework = arduino\n"
 SKETCH = """#include <Arduino.h>
 unsigned long last; int n, presses, was = HIGH;
@@ -47,6 +47,16 @@ void loop() {
   was = now; delay(10);
 }
 """
+ZERO_INI = "[env:zero]\nplatform = atmelsam@9.1.0\nboard = zero\nframework = arduino\n"
+ZERO = SKETCH.replace("PB12", "7").replace("PB13", "6").replace("PA4", "8").replace("PA5", "9").replace("pulseIn(9, HIGH, 30000)", "echo()")   # D7 PA21, D6 PA20, D8 PA6, D9 PA7
+# its own clock in place of pulseIn(), which counts loops and reads a quarter too much here (docs/limits.md)
+ZERO = ZERO.replace("void setup()", """unsigned long echo() {
+  unsigned long from = micros(), up;
+  while (!digitalRead(9)) if (micros() - from > 30000) return 0;
+  for (up = micros(); digitalRead(9);) if (micros() - from > 30000) return 0;
+  return micros() - up;
+}
+void setup()""", 1)
 
 NUMAKER_INI = "[env:numaker_m032se]\nplatform = symlink://%s\nboard = numaker_m032se\nframework = stddriver\n" % (ROOT / "simora" / "pio" / "numicro")
 NUMAKER = """#include <stdio.h>
@@ -102,7 +112,7 @@ USB_INI = "[env:usb_esp32c3]\nplatform = espressif32@9.0.0\nboard = esp32-c3-dev
 USB_SKETCH = "#include <Arduino.h>\nint n;\nvoid setup() { Serial.begin(115200); while (!Serial) delay(10); Serial.println(\"START 1\"); }\n" \
              "void loop() { Serial.print(\"TICK \"); Serial.println(++n); delay(200); }\n"
 USB_F411 = "[env:usb_blackpill]\nplatform = ststm32@20.1.0\nboard = blackpill_f411ce\nframework = arduino\nbuild_flags = -DPIO_FRAMEWORK_ARDUINO_ENABLE_CDC -DUSBCON\n"
-WRITTEN = {"usb_esp32c3": (USB_INI, "main.cpp", USB_SKETCH), "usb_blackpill": (USB_F411, "main.cpp", USB_SKETCH), "bluepill": (INI, "main.cpp", SKETCH), "wifi_esp32c6": (WIFI_INI, "main.cpp", WIFI), "numaker_m032se": (NUMAKER_INI, "main.c", NUMAKER)}
+WRITTEN = {"usb_esp32c3": (USB_INI, "main.cpp", USB_SKETCH), "usb_blackpill": (USB_F411, "main.cpp", USB_SKETCH), "bluepill": (INI, "main.cpp", SKETCH), "wifi_esp32c6": (WIFI_INI, "main.cpp", WIFI), "numaker_m032se": (NUMAKER_INI, "main.c", NUMAKER), "zero": (ZERO_INI, "main.cpp", ZERO)}
 
 
 def sources(project: Path) -> dict:

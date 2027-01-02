@@ -385,6 +385,30 @@ def test_numaker_session(tmp_path):
     check_engine(b, {"src/app.cpp": "vr::Counter c{4}; vr::AnalogStream s{3, 1000};"}, none)
 
 
+@pytest.mark.verino
+def test_zero_session(tmp_path):
+    from simora.app import resolve_parts
+    from simora.appsession import bus_pins, check_engine, direction_pin, wants_buses
+    from simora.check import check
+    b = "zero"
+    w = resolve_parts(b, [{"name": "env", "model": "bme280", "address": 0x76}, {"name": "eth", "model": "w5500"},
+                          {"name": "knob", "type": "pot"}, {"name": "lamp", "type": "led", "pin": "PB9"}])
+    assert "constexpr vr::PinId LAMP = 41;" in w["pins_h"] and "I2C_SDA = 22;" in w["pins_h"]   # port * 32 + pin
+    assert "I2C_PORT = 3;" in w["pins_h"] and "SPI_PORT = 4;" in w["pins_h"]                      # SERCOM3, SERCOM4
+    assert next(g["pin"] for g in w["gpio"] if g["name"] == "knob") in ("PA2", "PB8", "PA4", "PA5", "PB2")   # A0..A5 but the lamp's
+    (tmp_path / "fw.elf").write_bytes(b"")
+    assert not check(session_file(b, w["bus"], tmp_path / "fw.elf", tmp_path, w["gpio"]))[2]
+    check_engine(b, {"src/app.cpp": "vr::net::x"}, w)
+    with pytest.raises(ValueError, match="no Wi-Fi"):
+        check_engine(b, {"src/app.cpp": "vr::net::x"}, resolve_parts(b, []))
+    app = {"src/app.cpp": "vr::Uart uart{pins::UART_RS485, 9600}; vr::Rs485 bus{uart, pins::RS485_DE}; vr::modbus::Master m{bus};"}
+    header = "\n".join(bus_pins(b, app, {}))
+    got = wants_buses(b, app | {"include/pins.h": header})["modbus"]
+    de = int(re.search(r"RS485_DE = (\d+)", header)[1])
+    assert (got["uart"], got["baud"], got["de"]) == ("sercom0", 9600, f"P{chr(65 + de // 32)}{de % 32}")   # the console is sercom5
+    assert direction_pin({"engine": "renode", "platform": "stm32:STM32F411CE"}, {"src/app.cpp": "vr::Rs485 bus{uart, 41};"}) == "PC9"
+
+
 def test_esp32c6_without_the_emulator_says_so_before_a_build(tmp_path, monkeypatch):
     import asyncio
 

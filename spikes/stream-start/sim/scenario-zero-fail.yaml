@@ -1,0 +1,12 @@
+# Negative twin: expects eleven samples in 1.05 s at 10 Hz; must fail at step 3.
+board:
+  name: zero-stream-start
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 3s
+steps:
+  - analog: {PA4: 1.65}
+  - expect: {uart: 'before: 0$', within: 1s}
+  - expect: {uart: 'after: 11$', within: 1.5s}

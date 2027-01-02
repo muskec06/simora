@@ -4,6 +4,8 @@
 #include <verino.h>
 #if __has_include(<NuMicro.h>)
 #include <NuMicro.h>
+#elif __has_include(<samd21g18a.h>)
+#include <samd21g18a.h>
 #elif defined(STM32G0)
 #include <stm32g0xx.h>
 #elif defined(STM32L4)
@@ -15,11 +17,14 @@
 #endif
 
 namespace {
-vr::Pin busy{21, vr::Output};   // PB5
+vr::Pin busy{21, vr::Output};   // PB5; PA21 on the SAM D21
 
 void half(bool on) {   // AHB / 2; SysTick and the UARTs slow down with it
 #if __has_include(<NuMicro.h>)
   CLK->CLKDIV0 = (CLK->CLKDIV0 & ~0xFu) | (on ? 1u : 0u);
+#elif __has_include(<samd21g18a.h>)
+  PM_REGS->PM_APBASEL = PM_REGS->PM_APBBSEL = PM_REGS->PM_APBCSEL = on;   // no bus faster than the CPU
+  PM_REGS->PM_CPUSEL = on;
 #elif defined(STM32G0)
   RCC->CFGR = (RCC->CFGR & ~(0xFu << 8)) | (on ? 8u << 8 : 0u);
 #else

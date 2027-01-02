@@ -23,7 +23,7 @@ ELSEWHERE = {   # driver -> why it is not in the firmware
               "listening() now and then (spikes/lora/sim/scenario-blackpill-faults.yaml).",
     "tft": "Only takes data and has no line back: the driver cannot know that the display is gone. Call begin() to set it up again."}
 BOARDS = {"blackpill": "BlackPill", "esp32": "ESP32", "esp32s3": "ESP32-S3", "esp32c3": "ESP32-C3", "esp32c5": "ESP32-C5", "esp32c6": "ESP32-C6",
-          "m032se": "NuMaker-M032SE"}   # the first is the page's table
+          "m032se": "NuMaker-M032SE", "zero": "Arduino Zero"}   # the first is the page's table
 KEPT = "nothing: the driver writes the pin modes and levels again"
 NOTES = {"mcp23008": KEPT, "mcp23017": KEPT, "mcp23s17": KEPT, "pca9555": KEPT,
          "pcf8574": "nothing: the driver writes the port again", "pca9685": "nothing: the next write sets every channel again",

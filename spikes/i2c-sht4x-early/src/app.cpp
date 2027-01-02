@@ -10,6 +10,8 @@ constexpr vr::I2cBus kI2c{0, 4, 5};
 constexpr vr::I2cBus kI2c{0, 21, 22};
 #elif defined(VR_BACKEND_NUMICRO)
 constexpr vr::I2cBus kI2c{0, 32, 33};   // I2C0: SDA PC0, SCL PC1
+#elif defined(VR_BACKEND_SAMD21)
+constexpr vr::I2cBus kI2c{3, 22, 23};   // SERCOM3: SDA PA22, SCL PA23
 #elif defined(VR_BACKEND_MCUX)
 constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1
 #elif defined(VR_BACKEND_NRF52)

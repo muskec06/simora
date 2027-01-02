@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {"nuvoton": ("nuvoton", "m032se"), "stm32": ("own-stm32", "arduino_blackpill_f411ce"), "nrf52": ("own", "arduino_nrf52840_dk"), "esp32s3": ("own", "arduino_esp32s3"),
-         "esp32c3": ("own", "arduino_esp32c3"), "esp32c6": ("own", "idf_esp32c6")}
+         "samd21": ("own-arduino", "zero"), "esp32c3": ("own", "arduino_esp32c3"), "esp32c6": ("own", "idf_esp32c6")}
 
 
 def pio(copy: Path, env: str, **more) -> tuple:

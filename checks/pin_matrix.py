@@ -18,6 +18,7 @@ from simora.appparts import resolve_parts  # noqa: E402
 from simora.bench import Bench  # noqa: E402
 from simora.build import BuildPool  # noqa: E402
 from simora.hwcatalog import board_data  # noqa: E402
+from simora.samd21 import table as samd21_table  # noqa: E402
 from simora.serve import _handle_client_message  # noqa: E402
 
 TYPE = {"in": "button", "out": "led", "adc": "pot", "pwm": "fan"}
@@ -46,7 +47,11 @@ def groups(board: str, role: str) -> list:
         return [{"name": f"p{i}", "type": TYPE[role], "pin": p} for i, p in enumerate(pins)]
 
     def fits(pins):
-        if role == "in" and BOARDS[board]["board"]["engine"] == "renode" and pins[0][:2] in ("PA", "PB", "PC", "PD", "PE", "PF", "PG", "PH") \
+        if role == "in" and BOARDS[board]["board"].get("platform", "").startswith("samd21:"):
+            lines = [samd21_table()[p].get("A", "") for p in pins]
+            if "NMI" in lines or len(set(lines)) < len(pins):   # PA8 has no interrupt line of its own; the others share 16
+                return False
+        elif role == "in" and BOARDS[board]["board"]["engine"] == "renode" and pins[0][:2] in ("PA", "PB", "PC", "PD", "PE", "PF", "PG", "PH") \
                 and len({p[2:] for p in pins}) < len(pins):
             return False   # one EXTI line per pin number
         try:
@@ -147,7 +152,7 @@ def table(result: dict) -> str:
     head = ("# Pins checked in the simulator", "",
             "Written by `python3 checks/pin_matrix.py --table docs/pins.md`; do not edit. Each pin that the workbench offers ran once: as an input",
             "with an interrupt (presses counted), as an output (blinks in its own rhythm), as an ADC input (0.5 to 2.5 V, within 66 mV) and as a PWM",
-            "output (1 kHz, frequency and duty). Checked against the formulas, not against real boards.", "",
+            "output (1 kHz, frequency and duty). Checked against the formulas, not against real boards. PA8 of the Arduino Zero has no interrupt: not among its inputs.", "",
             "| Board | Input | Output | ADC | PWM |", "|---|---:|---:|---:|---:|")
     def cell(pins: dict) -> str:
         bad = [p for p, why in pins.items() if why]

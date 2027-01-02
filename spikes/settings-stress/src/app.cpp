@@ -11,13 +11,13 @@ VR_APP() {
   {   // the flash controller: a program leaves its mark, an erase of the area clears all of it
     using namespace vr::detail::stm32_settings;
     Sector z = sector_at_end(0);
-    uint8_t zeros[8] = {};
-    bool ok = Store::program_unit(z.base, zeros) && Store::program_unit(z.base + z.size - 8, zeros) &&
-              word_at(z.base) == 0 && word_at(z.base + z.size - 8) == 0;
-    bool erased = Store::erase(z) && word_at(z.base) == 0xFFFFFFFFu && word_at(z.base + z.size - 8) == 0xFFFFFFFFu &&
+    uint8_t zeros[kHead] = {};   // one unit: 8 bytes, 32 on the SAM D21
+    bool ok = Store::program_unit(z.base, zeros) && Store::program_unit(z.base + z.size - kHead, zeros) &&
+              word_at(z.base) == 0 && word_at(z.base + z.size - kHead) == 0;
+    bool erased = Store::erase(z) && word_at(z.base) == 0xFFFFFFFFu && word_at(z.base + z.size - kHead) == 0xFFFFFFFFu &&
                   word_at(z.base + z.size / 2) == 0xFFFFFFFFu;
     vr::log::info("ERASE %s", ok && erased ? "ok" : "FAIL");
-    if (!(ok && erased)) vr::log::info("ERASE detail prog %d erased %d first 0x%08x last 0x%08x", ok, erased, unsigned(word_at(z.base)), unsigned(word_at(z.base + z.size - 8)));
+    if (!(ok && erased)) vr::log::info("ERASE detail prog %d erased %d first 0x%08x last 0x%08x", ok, erased, unsigned(word_at(z.base)), unsigned(word_at(z.base + z.size - kHead)));
   }
   vr::Settings a{"a"}, b{"b"};
   static Blob blob;

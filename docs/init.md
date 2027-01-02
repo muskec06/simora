@@ -14,10 +14,11 @@ It never writes over a file.
 | PlatformIO (any framework) | platformio.ini, PlatformIO's board file | `simora init`, or `-e <env>` for another environment (writes `scenario-<env>.yaml`) |
 | ESP-IDF | build/project_description.json and flasher_args.json, sdkconfig | `idf.py build`, then `simora init` |
 | CubeMX, CubeIDE | the .ioc: chip, crystal, UARTs; the newest ELF file in Debug, Release or build | build, then `simora init` |
-| Only an ELF file | nothing else | `simora init app.elf --board STM32F411CE`; Nuvoton: `--board NuMaker-M032SE`, or the part number |
+| Only an ELF file | nothing else | `simora init app.elf --board STM32F411CE`; Nuvoton: `--board NuMaker-M032SE`, or the part number; `--board ATSAMD21G18A` |
 
 - **Chip.** A chip that Simora lacks is refused with the nearest that it has. `--board <that one>` tries the firmware on it: pins, memory and units can differ.
 - **Nuvoton.** Every M031 and M032 by its part number (`M032SE3AE`); it says flash, RAM, units and pins: a unit that the part lacks loses what is written, and a failure names it. UART (with RS-485, flow control, auto-baud and one wire), GPIO, timers (with capture and event counting), the watchdog, I2C, SPI, ADC, PWM, flash (FMC), CRC, divider and power-down are modelled, the other units not yet (docs/limits.md).
+- **Microchip SAM D21.** Every E, G and J part from 32 to 256 KB by its part number (`ATSAMD21G18A`); `board = zero` of PlatformIO is known, others with this chip by their `mcu`. UART, I2C, SPI, ADC, DAC, timers, PWM, DMA, flash and the sleep modes; not its USB port: print on `Serial` (the programming port), not on `SerialUSB`.
 - **Console.** On STM32, nRF52840, M031 and i.MX RT every UART is listened to, and the one with the first line goes into the file. The USB unit of an STM32 is among them. On the ESP32-C3, S3, C5 and C6 UART0 comes first and then the USB serial unit, where `Serial` of most Arduino boards is. Any other console over USB, RTT or semihosting is not heard. For a firmware without any console, write a
   scenario that expects a pin: `- expect: {pin: {name: PC13, level: 1}, within: 1s}`.
 - **First line.** The ROM's, the bootloader's and the system's own lines are passed over, and the time stamp of ESP-IDF's and Zephyr's logs is left out of the expected text.

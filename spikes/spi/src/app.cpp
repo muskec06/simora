@@ -17,6 +17,9 @@ constexpr vr::PinId kFlashCs = 21, kAdcCs = 5;
 #elif defined(VR_BACKEND_NUMICRO)
 constexpr vr::SpiBus kSpi{0, 2, 0, 1};   // SPI0: SCK PA2, MOSI PA0, MISO PA1
 constexpr vr::PinId kFlashCs = 3, kAdcCs = 4;   // PA3, PA4
+#elif defined(VR_BACKEND_SAMD21)
+constexpr vr::SpiBus kSpi{4, 43, 42, 12};   // SERCOM4: SCK PB11, MOSI PB10, MISO PA12
+constexpr vr::PinId kFlashCs = 18, kAdcCs = 7;   // PA18, PA7
 #elif defined(VR_BACKEND_MCUX)
 constexpr vr::SpiBus kSpi{1, 76, 78, 79};   // LPSPI1: SCK GPIO3_IO12, MOSI GPIO3_IO14, MISO GPIO3_IO15
 constexpr vr::PinId kFlashCs = 4, kAdcCs = 5;   // GPIO1_IO04, GPIO1_IO05

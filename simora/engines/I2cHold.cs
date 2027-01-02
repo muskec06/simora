@@ -122,7 +122,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         offset == idr && line.Held && line.Port == port ? value & ~(1u << line.Pin) : value);
                 }
                 lines.Add(line);
-                ((INumberedGPIOOutput)sclPort).Connections[sclPin].Connect(this, lines.Count - 1);
+                var index = lines.Count - 1;
+                if(sclPort.GetType().Name == "SimoraSamPort")     // its output says nothing of a pin that is let go; the port tells by itself
+                {
+                    sclPort.GetType().GetMethod("Watch").Invoke(sclPort, new object[] { sclPin, (Action<bool, bool>)((drives, level) => OnGPIO(index, !drives || level)) });
+                }
+                else { ((INumberedGPIOOutput)sclPort).Connections[sclPin].Connect(this, index); }
                 Func<bool> held = () =>
                 {
                     line.Drive();                         // a port that was reset has forgotten the level

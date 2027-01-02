@@ -1,0 +1,16 @@
+# The whole work at half the clock: it takes twice as long. Build first: pio run -e zero_broken
+board:
+  name: zero-cpu-clock
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero_broken/firmware.elf
+timeout: 3s
+power_time: {run: {min: 19.5, max: 21}}
+steps:
+  - expect: {pin: {name: PA21, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PA21, edge: falling}, within: 206ms}
+  - expect: {pin: {name: PA21, edge: rising}, within: 300ms}
+  - expect: {pin: {name: PA21, edge: falling}, within: 206ms}   # MIPS and DMIPS: whole numbers, so up to 3 % longer
+  - at: 2s
+    expect: {uart: 'CLOCK done', within: 0s, new: false}

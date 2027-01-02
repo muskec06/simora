@@ -111,7 +111,10 @@ def look(firmware: Path, engine) -> list | None:
     ram, out = Ram(engine.memory), []
     top = syms.get("_estack") or syms.get("__StackTop")
     if top and hasattr(engine, "lowest_used"):
-        limit = max((syms[n] for n in ("_end", "end", "__bss_end__") if n in syms), default=syms.get("__StackLimit"))   # __StackLimit only reserves
+        ends = [syms[n] for n in ("_end", "end", "__bss_end__") if n in syms]
+        limit = max(ends, default=None)
+        if not ends or limit[0] >= top[0]:   # Microchip's _end is that of the RAM, and below its stack lies .noinit; elsewhere __StackLimit only reserves
+            limit = syms.get("__StackLimit")
         if limit:
             taken = syms.get("heap_end") or syms.get("__sbrk_heap_end")   # malloc() grows from the static data towards the stack
             low, high = max(limit[0], ram.word(taken[0]) if taken and taken[1] == 4 else 0) + 3 & ~3, top[0]

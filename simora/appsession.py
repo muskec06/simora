@@ -7,7 +7,8 @@ from pathlib import Path
 import yaml
 
 from .appboards import BOARDS
-from .appparts import pin_id
+from .appparts import is_sam, pin_id
+from .numicro import on_i2c
 
 
 SAFE_PATH = re.compile(r"^(src|include|web)/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$")
@@ -195,7 +196,7 @@ def _solved_bus_pins(board_id: str, wanted: list, taken: dict) -> list:
         devices += [{"name": "tx", "role": "uart_tx"}, {"name": "rx", "role": "uart_rx"}]
     if "RS485_DE" in wanted:
         devices.append({"name": "de", "role": "output"})
-    board, console = pins.load_board(BOARDS[board_id]["verino"]), re.fullmatch(r"usart(\d+)", BOARDS[board_id]["board"].get("uart") or "")
+    board, console = pins.load_board(BOARDS[board_id]["verino"]), re.fullmatch(r"(?:usart|sercom)(\d+)", BOARDS[board_id]["board"].get("uart") or "")
     for i in range(8):
         try:
             got = {a.name: a for a in pins.solve(board, devices, wifi=False)}
@@ -228,7 +229,7 @@ def check_engine(board_id: str, files: dict, wiring: dict):
     and on the C5 and C6 the parts that are clocked faster than esp-emulator hands a pin
     change to a part (docs/limits.md)."""
     engine = BOARDS[board_id]["board"]["engine"]
-    no_radio = BOARDS[board_id]["env"].startswith(("nrf52", "mimxrt", "numaker"))
+    no_radio = BOARDS[board_id]["env"].startswith(("nrf52", "mimxrt", "numaker", "zero"))
     label, app = BOARDS[board_id]["label"], (files or {}).get("src/app.cpp", "")
     if engine != "esp-emu" and not no_radio:
         return
@@ -267,11 +268,16 @@ def bus_taken(board_id: str, wiring: dict, files: dict) -> dict:
     """PinId -> user of the pins a bus pin must not take: the user's parts, and the I2C pins when an I2C part
     or the app uses I2C. The board's own LEDs and buttons are left out: Verino's examples share them, as a
     real board does."""
-    taken = {pin_id(g["pin"]): g["name"] for g in wiring["gpio"] if not g.get("onboard") and g.get("pin")}
-    if any(q.get("bus") is None or str(q["bus"]).startswith(("i2c", "lpi2c")) for q in wiring["bus"]) \
+    taken = {pin_id(g["pin"], board_id): g["name"] for g in wiring["gpio"] if not g.get("onboard") and g.get("pin")}
+    if any(q.get("bus") is None or on_i2c(q) for q in wiring["bus"]) \
             or re.search(r"\bpins::I2C_|\bvr::I2c\b", (files or {}).get("src/app.cpp", "")):
-        taken.update({pin_id(p): "the I2C bus" for p in BOARDS[board_id]["i2c_pins"]})
+        taken.update({pin_id(p, board_id): "the I2C bus" for p in BOARDS[board_id]["i2c_pins"]})
     return taken
+
+
+def unit(board_id: str, n: str) -> int | str:
+    """A UART as a service of a scenario names it: its number, or sercom<n> on the SAM D21."""
+    return f"sercom{int(n)}" if is_sam(board_id) else int(n)
 
 
 def direction_pin(board: dict, files: dict) -> str:
@@ -287,6 +293,8 @@ def direction_pin(board: dict, files: dict) -> str:
     n = sum(prod(int(f) for f in term.split("*")) for term in value.split("+"))
     if board["engine"] == "qemu":
         return f"GPIO{n}"
+    if str(board.get("platform", "")).startswith("samd21:"):
+        return f"P{chr(65 + n // 32)}{n % 32}"
     return f"P{n // 32}.{n % 32:02d}" if str(board.get("platform", "")).endswith("nrf52840.repl") else f"P{chr(65 + n // 16)}{n % 16}"
 
 
@@ -305,10 +313,10 @@ def wants_buses(board_id: str, files: dict) -> dict:
         if not m:
             raise ValueError("vr::modbus::Master: give its vr::Uart a vr::UartBus{N, tx, rx} in app.cpp, so the "
                              "workbench knows where to put the meter")
-        out["modbus"] = {"uart": int(m.group(1)), "devices": {"meter": dict(WORKBENCH_METER)}}
+        out["modbus"] = {"uart": unit(board_id, m.group(1)), "devices": {"meter": dict(WORKBENCH_METER)}}
         board = BOARDS[board_id]["board"]
         from .check import has_transceiver
-        if has_transceiver(board) or str(board.get("platform", "")).startswith("numicro:"):   # where a byte has its time
+        if has_transceiver(board) or str(board.get("platform", "")).startswith(("numicro:", "samd21:")):   # where a byte has its time
             out["modbus"]["baud"] = WORKBENCH_METER_BAUD
             if pin := direction_pin(board, files):
                 out["modbus"]["de"] = pin
@@ -320,7 +328,7 @@ def wants_buses(board_id: str, files: dict) -> dict:
         if not m:
             raise ValueError("Quectel modem: open its vr::Uart on pins::UART_MODEM (or a vr::UartBus{N, tx, rx}), so the "
                              "workbench knows where to put the modem")
-        out["modem"] = dict(WORKBENCH_MODEM, uart=int(m.group(1)))
+        out["modem"] = dict(WORKBENCH_MODEM, uart=unit(board_id, m.group(1)))
     return out
 
 

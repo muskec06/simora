@@ -1,0 +1,15 @@
+# Twin that must FAIL at step 3 (12.5 cm never reads 13.5).
+# HC-SR04: trigger PA4, echo PA5. Build first: pio run -e zero
+board:
+  name: zero-gpio-sonar
+  engine: renode
+  platform: samd21:ATSAMD21G18A
+  uart: sercom5
+  parts:
+    - {name: sonar, model: hcsr04, bus: pin, pins: {trig: PA4, echo: PA5}, set: {distance_cm: 150}}
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 4s
+steps:   # within 0.3 cm: the accuracy that the HC-SR04's data sheet gives
+  - expect: {uart: 'SONAR (149\.[7-9]|150\.[0-3])', within: 2s}
+  - set: {sonar: {distance_cm: 12.5}}
+  - expect: {uart: 'SONAR 13\.[2-8]', within: 1s}

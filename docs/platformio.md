@@ -38,4 +38,4 @@ framework = stddriver
 - `simora app --project <folder>` shows the project on the page, on the board NuMaker-M032SE (M032SE only).
 - `pio run` leaves firmware.elf and firmware.bin. Upload and debugging from PlatformIO are not there: write the .bin with Nuvoton's NuLink tool.
 
-Checked by `python3 checks/pio_target.py`: projects for the M032, STM32F411, nRF52840, ESP32-S3, C3 and C6, each copied to an empty folder. The i.MX RT was not tried.
+Checked by `python3 checks/pio_target.py`: projects for the M032, SAM D21 (Arduino Zero), STM32F411, nRF52840, ESP32-S3, C3 and C6, each copied to an empty folder. The i.MX RT was not tried.

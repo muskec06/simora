@@ -1,0 +1,22 @@
+# Verino vr::Pwm::set_hz on a Arduino Zero (Renode): two channels of TCC1, a servo on TCC0. Build first: pio run -e zero
+board:
+  name: zero-pwm-hz
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 4s
+steps:
+  - expect: {uart: 'PWM 1000 Hz', within: 1s}
+  - at: 0.5s
+    expect: {pwm: {pin: PA8, duty: [24, 26], hz: [990, 1010]}}
+  - expect: {pwm: {pin: PA9, duty: [74, 76], hz: [990, 1010]}, new: false}
+  - expect: {pwm: {pin: PA5, duty: [7.4, 7.6], hz: [49.5, 50.5]}, new: false}
+  - expect: {uart: 'PWM 440 Hz', within: 1s}
+  - at: 1.5s
+    expect: {pwm: {pin: PA8, duty: [24, 26], hz: [435, 445]}}
+  - expect: {pwm: {pin: PA9, duty: [74, 76], hz: [435, 445]}, new: false}   # same timer: moved, duty kept
+  - expect: {uart: 'PWM tone 2000 Hz', within: 1s}
+  - at: 2.5s
+    expect: {pwm: {pin: PA8, duty: [49, 51], hz: [1980, 2020]}}
+  - expect: {pwm: {pin: PA5, duty: [7.4, 7.6], hz: [49.5, 50.5]}, new: false}

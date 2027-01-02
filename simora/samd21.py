@@ -14,8 +14,10 @@ DATA = Path(__file__).resolve().parent / "chipdata" / "samd21"
 SIZES = {"18": (256, 32), "17": (128, 16), "16": (64, 8), "15": (32, 4)}   # flash and SRAM in KB (data sheet, table 2-1)
 DEVSEL = {"J": 0x0, "G": 0x5, "E": 0xA}                                    # DSU.DID.DEVSEL (13.13.9): J18A 0, J17A 1, ...; G18A 5; E18A 0xA
 PART = re.compile(r"^(?:AT)?SAMD21([EGJ])(1[5-8])[AB]?")
-DMIPS_PER_MHZ = 0.95   # Arm: 0.95 DMIPS/MHz of the Cortex-M0+
-MIPS = DMIPS_PER_MHZ * 48
+# Arm's Cortex-M0+ TRM, 3.3: one cycle an instruction, two for a taken branch. So `subs; bne` takes three cycles for two instructions, and that
+# loop is delayMicroseconds() of Arduino's SAMD core. Arm's 0.95 DMIPS/MHz made it a third too short: an HC-SR04 never saw its 10 us.
+MIPS_PER_MHZ = 2 / 3
+MIPS = MIPS_PER_MHZ * 48
 FUNCTIONS = "ABCDEFGH"
 # What the model has no unit for: address, its bit in PM.APBCMASK
 NOT_YET = {"ac": (0x42004400, 17), "usb": (0x41005000, -1), "ptc": (0x42004C00, 19), "i2s": (0x42005000, 20), "pac0": (0x40000000, -1), "pac1": (0x41000000, -1), "pac2": (0x42000000, -1)}

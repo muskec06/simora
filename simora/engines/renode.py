@@ -652,7 +652,7 @@ class Renode:
             ports = {}
             for i, name in enumerate(self.watch):
                 port, n = parse(name, "renode")
-                if name in lines_of_tm and (nrf or self.imxrt):   # an open-drain line there is released by direction: PinParts.cs knows its level
+                if name in lines_of_tm and (nrf or self.imxrt or self.samd):   # an open-drain line there is released by direction: PinParts.cs knows its level
                     repl += f"\ntzpins:\n    {self.pin_inputs + self.pin_index[name]} -> tzgpio@{i}\n"
                     continue
                 ports.setdefault(port, []).append(f"    {n} -> tzgpio@{i}")
@@ -775,7 +775,7 @@ class Renode:
             self._dac_path.unlink(missing_ok=True)
             self.cmd(f'sysbus.dac Listen "{self._dac_path}"')
         if (self.own or getattr(self, "_clock", None)) and not board.get("mips"):   # the instructions per second follow the clock the firmware sets
-            self.cmd(f"sysbus.powerTime Follow {numicro.DMIPS_PER_MHZ if self.numicro else samd21.DMIPS_PER_MHZ if self.samd else DMIPS_PER_MHZ[family]} {self.mips}")
+            self.cmd(f"sysbus.powerTime Follow {numicro.DMIPS_PER_MHZ if self.numicro else samd21.MIPS_PER_MHZ if self.samd else DMIPS_PER_MHZ[family]} {self.mips}")
             self.cmd(f"sysbus.{'sys' if self.own else 'clockTree'} Speed")
         if functions:
             self._include(FUNCTIONS)

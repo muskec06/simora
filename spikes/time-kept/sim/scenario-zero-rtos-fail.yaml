@@ -1,0 +1,13 @@
+# Must fail: millis() would be 100 ms behind the simulator's clock; at step 2. Build first: pio run -e zero_rtos
+board:
+  name: zero-time-kept
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero_rtos/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'KEPT ok, erased in 115\d ms, slept 23[34]\d ms', within: 5s}   # 6 areas of 32 rows, 6 ms a row; 7 x 333 ms and 3 ms to measure the oscillator
+  - at: 5.08s
+    expect: {pin: {name: PA21, edge: rising}, within: 40ms}
+  - expect: {pin: {name: PA20, edge: rising}, within: 40ms, new: false}   # the other task's wait of 5000 ms

@@ -54,6 +54,14 @@ def test_every_task_of_the_lists_once_and_mains_stack(look):
                       "main": {"stack": "main", "left": 0x5000 - 4 - 200, "size": 0x5000 - 4, "used": 200}}
 
 
+def test_mains_stack_of_microchips_linker_script(look, monkeypatch):   # _end is the end of the RAM; .noinit ends where the stack begins
+    top = SYMS["_estack"][0]
+    monkeypatch.setattr(stacks, "objects", lambda path, names: {**SYMS, "_end": (top, 0), "__bss_end__": (BASE + 0x3001, 0), "__StackLimit": (top - 0x1000, 0)})
+    stacks._symbols.cache_clear()
+    assert look()["main"] == {"stack": "main", "left": 0x1000 - 200, "size": 0x1000, "used": 200}
+    stacks._symbols.cache_clear()
+
+
 def test_least_left_first_and_the_verdict_names_the_stack(look):
     seen = list(look().values())
     assert [s["left"] for s in seen] == sorted(s["left"] for s in seen)

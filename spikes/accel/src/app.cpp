@@ -17,6 +17,9 @@ constexpr vr::PinId kInt1 = 4;
 #elif defined(VR_BACKEND_NUMICRO)
 constexpr vr::I2cBus kI2c{0, 32, 33};   // I2C0: SDA PC0, SCL PC1
 constexpr vr::PinId kInt1 = 19;   // PB3
+#elif defined(VR_BACKEND_SAMD21)
+constexpr vr::I2cBus kI2c{3, 22, 23};   // SERCOM3: SDA PA22, SCL PA23
+constexpr vr::PinId kInt1 = 14;   // PA14
 #elif defined(VR_BACKEND_MCUX)
 constexpr vr::I2cBus kI2c{1, 17, 16};   // LPI2C1
 constexpr vr::PinId kInt1 = 3;           // GPIO1_IO03

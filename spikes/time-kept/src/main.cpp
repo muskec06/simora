@@ -7,7 +7,11 @@
 #include <verino_rtos.h>
 #endif
 
+#if defined(VR_BACKEND_SAMD21)
+vr::Pin done{21, vr::Output}, other{20, vr::Output};   // PA21, PA20
+#else
 vr::Pin done{31, vr::Output}, other{27, vr::Output};   // PB15, PB11
+#endif
 #if defined(KERNEL)
 static vr::Task<1024> waiter{"waiter", 2, [] {
   vr::delay_ms(5000);
