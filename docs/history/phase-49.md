@@ -14,3 +14,10 @@
 - QEMU has a new archive (d8fd0e19da6d).
 - Run: `python -m simora run spikes/ds18b20-early/sim/scenario-esp32c3-fail.yaml`
 - Next step will use: 49/04, the gate.
+
+### phase-49/04 — done (9d850c8 and the commit of this line)
+- What exists: version 0.16.0, report docs/reports/2027-01-02-phase-49-phase-end.md; parts.md, features.md and pins.md came out as they were.
+- Full run 53291312159 (5cda4e5): 1457 scenario pairs, 33 of 34 jobs green; the page job's hints failed there and again in 53304557081 (`blink_knob`, `servo_knob`): a real fault.
+- Found: a closed page holds its place (4 on the server) until its engine has stopped; a page opened meanwhile was refused and stayed empty. `Limits.place()` (serve.py) waits for it. 8 pages, 4 at a time: 4 refused before, 0 now.
+- The page job with the mend: green (53312604123). Main takes it with phase 50's full run, as 50/03 is in between.
+- Next step will use: the full run of phase 50 (53307955061, c4ebc54).

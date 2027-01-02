@@ -2,9 +2,9 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-50/04](steps/phase-50/04-gate.md)
-**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2027-01-02-phase-49-phase-end.md
+**Next step:** [phase-51/01b](steps/phase-51/01b-nxp-drivers-per-unit.md)
+**Report counter:** 0/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2027-01-02-phase-50-phase-end.md
 
 ## Phases
 
@@ -44,17 +44,19 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 47 | Microchip SAMD21, Arduino Zero (T-062) | done |
 | 48 | Evidence on every ESP32, the i.MX RT's line times | done |
 | 49 | The i.MX RT's pads, refused bytes, parts read too early | done |
-| 50 | A DHT's old value, the USCI's refused byte, the i.MX RT's UART with DMA | active |
+| 50 | A DHT's old value, the USCI's refused byte, the i.MX RT's UART with DMA | done |
+| 51 | The makers' own code on the models: NXP's SDK, libopencm3 | active |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
-## Phase 50 — Old answers, the i.MX RT's DMA
+## Phase 51 — The makers' own code on the models
 
 | Step | State | Commit |
 | --- | --- | --- |
-| [50/01-dht-old-value](steps/phase-50/01-dht-old-value.md) | done | 7f6d2ef |
-| [50/02-usci-refused-byte](steps/phase-50/02-usci-refused-byte.md) | done | 6d2faf2 |
-| [50/03-imxrt-uart-dma](steps/phase-50/03-imxrt-uart-dma.md) | done | 18fe132 |
-| [50/04-gate](steps/phase-50/04-gate.md) | pending | |
+| [51/01-nxp-sdk-alone](steps/phase-51/01-nxp-sdk-alone.md) | partial | 669e33d |
+| [51/01b-nxp-drivers-per-unit](steps/phase-51/01b-nxp-drivers-per-unit.md) | pending | |
+| [51/02-imxrt-spi-dma](steps/phase-51/02-imxrt-spi-dma.md) | pending | |
+| [51/03-libopencm3](steps/phase-51/03-libopencm3.md) | pending | |
+| [51/04-gate](steps/phase-51/04-gate.md) | pending | |
 
 Deferred: [46/04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md).
 
@@ -66,7 +68,7 @@ Deferred: [46/04, a CubeMX project](steps/phase-46/04-a-cubemx-project.md).
 | [02-parity-kit](steps/phase-5/02-parity-kit.md) | done | 96ef452 |
 | [03-first-boards](steps/phase-5/03-first-boards.md) | deferred | waits for boards |
 
-Older steps: docs/history/phase-<N>.md (6, 8 to 49). States: pending · partial · done · skipped · deferred
+Older steps: docs/history/phase-<N>.md (6, 8 to 50). States: pending · partial · done · skipped · deferred
 
 ## What exists (one line each; `python3 scripts/map.py` for the modules)
 
@@ -93,24 +95,14 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 49). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-51/01 — partial (this commit; ahead of 50/04 while its full run goes)
+### phase-51/01 — partial (669e33d)
 - What exists: spikes/nxp-sdk (NXP's drivers alone: clocks, UART, I2C, PIT, GPIO), `SimoraImxrtCcm` in ImxrtRegs.cs: SysTick, the cycle counter and the PIT follow the clock tree the firmware sets; `systick_hz` and `pit_hz` win.
 - Found: STOP is command 2 of LPI2C's MTDR; Simora's model and Verino's backend both had 3, so on a board Verino's I2C could not have ended a transfer. Both mended (Verino change note 0046).
 - Next step will use: 01b, NXP's drivers against the other units.
 - Run: `bash scripts/scenarios.sh nxp-sdk`
-- Left: push Verino's mend (7bfc587) when the full run of phase 50 has ended, then all I2C scenarios of the board on Actions.
+- Left: the board's scenarios with Verino's mend (7bfc587, on its main): run 53319015247.
 
-### phase-50/03 — done (18fe132)
-- What exists: simora/engines/ImxrtEdma.cs (`SimoraImxrtEdma`, `SimoraImxrtDmaMux`), the LPUART's `TxAsk` and `RxAsk`, IMXRT_UART_DMA in renode.py; `SimoraImxrtAnalog` in ImxrtRegs.cs (PLL registers in place of Renode's flip-flops).
-- spikes/uart-dma-imxrt: Zephyr's uart_tx() and uart_rx_enable() as they are; 96 bytes at 9600 baud: 97.92 ms until the DMA is done (the formula); twin with a wrong DMAMUX source, told in the hint.
-- Found: Zephyr on the RT read a UART clock of 0 Hz and ran at 1.25 Mbaud.
-- Next step will use: 50/04, the gate; connect further units with `<unit>: Ask -> dmamux@<source>`.
-- Run: `python -m simora run spikes/uart-dma-imxrt/sim/scenario-mimxrt1064_evk.yaml`
-- All 134 scenarios of the board ran again with the new models. Open: the reset value of CCM_CSCDR1 is from memory; requests of SPI, I2C and ADC.
-
-### phase-49/04 — done (9d850c8 and the commit of this line)
-- What exists: version 0.16.0, report docs/reports/2027-01-02-phase-49-phase-end.md; parts.md, features.md and pins.md came out as they were.
-- Full run 53291312159 (5cda4e5): 1457 scenario pairs, 33 of 34 jobs green; the page job's hints failed there and again in 53304557081 (`blink_knob`, `servo_knob`): a real fault.
-- Found: a closed page holds its place (4 on the server) until its engine has stopped; a page opened meanwhile was refused and stayed empty. `Limits.place()` (serve.py) waits for it. 8 pages, 4 at a time: 4 refused before, 0 now.
-- The page job with the mend: green (53312604123). Main takes it with phase 50's full run, as 50/03 is in between.
-- Next step will use: the full run of phase 50 (53307955061, c4ebc54).
+### phase-50/04 — done (the commit of this line)
+- What exists: version 0.17.0, report docs/reports/2027-01-02-phase-50-phase-end.md.
+- Full run 53307955061 (c4ebc54): 34 of 34 jobs green, 1462 scenario pairs; the page job also with the workbench's mend (53312604123, 9d850c8 = main).
+- Next step will use: 51/01b.

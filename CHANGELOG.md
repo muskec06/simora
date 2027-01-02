@@ -3,6 +3,15 @@
 The number is `simora/__init__.py`'s; reports, the wheel and `simora doctor` carry it. 0.x: a minor number for every finished phase, a patch number for mends handed out in between;
 every wheel that leaves this repository has a number of its own. 1.0.0 waits for the first comparison with real hardware. Scenario files carry a format number of their own (now 1).
 
+## 0.17.0 — 2027-01-02
+
+Old answers, and the i.MX RT's UART with DMA (phase 50).
+
+- A DHT sensor answers with its last measurement, as the part does; a failed step's hint now says how old that answer was, and with `timing: warn` the report does when it was over 10 s old.
+- Nuvoton: a part that refuses a byte in the middle of a write is seen on the USCI's I2C too.
+- i.MX RT1064: the eDMA serves the UARTs (Zephyr's `uart_tx()` and `uart_rx_enable()` as they are), and the PLL registers hold what the firmware writes: Zephyr's UART clock read 0 Hz and its line ran at 1.25 Mbaud.
+- Not compared with real hardware.
+
 ## 0.16.0 — 2027-01-02
 
 What a firmware sees when a pin is open, a part refuses a byte or is read too early (phase 49).
