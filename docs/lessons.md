@@ -1298,6 +1298,10 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
   The runner now reads the channel itself after every slice. Anything that a second thread collects needs the same.
 - A DMA that asks for a byte must wait for TXE and not for TC; ST's HAL ends a transfer at TC, a byte later.
 
+- i.MX RT1064 (48/02, ImxrtLpuart.cs): `write()` returns two bytes before the end of the line (one in the data register, one in the shift register): 96 bytes at 9600 baud, room after 97.95 ms (97.92 by the
+  formula), done after 100.03. Verino's console there had never set its rate: Renode's LPUART has none, so 50 examples passed at 1.25 Mbaud. A unit without time hides a missing setup; the model says it now
+  ("lacks a baud rate"). Renode answers CCM_CSCDR1 with a constant: it is a register of Simora's now (reset value: PLL3 / 6, not divided).
+
 ## A console over USB (2027-01-01, phase 45)
 - Arduino's core for the C3 and S3 (3.3) does not ask whether a cable is there but whether IN tokens come: `while (!Serial)` ends after 100 ms of them without a break, or at the second burst.
   A model with start-of-frame packets alone leaves such a program waiting for ever, though `usb_serial_jtag_is_connected()` of ESP-IDF, which looks at the frames, says yes.

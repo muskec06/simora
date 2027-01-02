@@ -127,7 +127,8 @@ def test_line_wires_and_transceiver_are_for_the_m031(tmp_path):
     other = problems("stm32:STM32F411CE", ", uart_wires: [[1, 2]], pin_wires: [[PA0, PA1]]", ", de: PA0", "usart1")
     assert all(f"{what}: only on Nuvoton" in other for what in ("board.uart_wires", "board.pin_wires", "send line"))
     assert "services.modbus.de" not in other and "services.modbus.de" not in problems("platforms/cpus/nrf52840.repl", "", ", de: P1.03")
-    assert "services.modbus.de: on the ESP32" in problems("platforms/boards/mimxrt1064_evk.repl", "", ", de: PA0", "lpuart1")   # its UART has no time
+    assert "services.modbus.de" not in problems("platforms/boards/mimxrt1064_evk.repl", "", ", de: GPIO1_IO10", "lpuart1")
+    assert "services.modbus.de: on the ESP32" in problems("platforms/cpus/nrf52833.repl", "", ", de: P1.03")   # twin: a UART of Renode's own has no time
 
 
 def test_a_line_step_reads_well():
