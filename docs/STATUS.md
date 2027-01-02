@@ -39,11 +39,9 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | 39 | Closer to the chip and to own projects | done |
 | 40 | Exact times, cheaper restarts | done |
 | 41 | The clocks of every board, and what wakes or holds it | done |
-| 42 | The supply falls, the clock is stretched | done |
-| 43 | The app that is warned, the bus that is held | done |
-| 44 | A byte takes its time | done |
-| 45 | The console over USB | done |
+| 42 to 45 | The supply falls, clocks stretched and buses held, a byte takes its time, the console over USB | done |
 | 46 | The firmware comes first (T-060) | active |
+| 47 | Microchip SAMD21, Arduino Zero (T-062): [steps](steps/phase-47/01-samd21-without-verino.md) | planned, after 46 |
 | 7 | Product (accounts, plans, launch) | deferred (T-014) |
 
 ## Phase 46 — The firmware comes first (T-060)
