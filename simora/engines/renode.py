@@ -631,11 +631,11 @@ class Renode:
             for name, i in self.pin_index.items():   # releasing a line = switching to input, or open drain
                 port, n = parse(name, "renode")
                 self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
-        self._pulls = not (self.imxrt or self.samd)   # an input that nobody drives follows its pull-up
+        self._pulls = not self.samd   # an input that nobody drives follows its pull-up; the SAM D21's port does it itself
         if self._pulls:
             self._include(PULLS)
             self.cmd('machine LoadPlatformDescriptionFromString "tzpulls: Miscellaneous.SimoraPulls @ sysbus 0xDFEE0000"')
-            for port in sorted(set(re.findall(r"\b(gpioPort[A-K]|gpio[01])\b", self.cmd("peripherals")))):
+            for port in sorted(set(re.findall(r"\b(gpioPort[A-K]|gpio[1-5])\b" if self.imxrt else r"\b(gpioPort[A-K]|gpio[01])\b", self.cmd("peripherals")))):
                 self.cmd(f'sysbus.tzpulls Watch "{port}"')
                 self._watching = [*getattr(self, "_watching", []), f'tzpulls Watch "{port}"']   # its hooks are not in a snapshot
             for name in [*self.pin_index, *waves]:   # its level comes from a part or a wave

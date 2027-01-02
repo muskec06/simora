@@ -130,8 +130,8 @@ result looks wrong; not at session start.
 - The ESP32-C3's cycle counter follows the clock that the firmware sets (80 or 160 MHz, or the crystal divided); how fast its instructions run does not (see "CPU speed").
 - A DS18B20 is found by a search (Search ROM); more than one on a line is not modelled.
 - An input that neither the scenario nor a part drives follows its pull-up: 1 with it, else 0 (a chip's floating input can read either). From the first `drive:` on, the scenario says the level, also against the
-  resistor. ESP32, S3, C3, STM32, nRF52840 and Nuvoton (spikes/pulls); only for pins in input mode, not for those of a unit (a UART's RX, a timer's input), and not the pulls that some pins have right after a
-  reset, before the firmware sets them. On the i.MX RT such an input reads 0, on the C5 and C6 always 1.
+  resistor. ESP32, S3, C3, STM32, i.MX RT1064, nRF52840, SAM D21 and Nuvoton (spikes/pulls); only for pins in input mode, not for those of a unit (a UART's RX, a timer's input), and not the pulls that some pins have right after a
+  reset, before the firmware sets them. On the C5 and C6 such an input always reads 1. The i.MX RT's pad keeper (PKE without PUE) holds no last level: such an input reads 0.
 - Known Arduino libraries that were run as they are: docs/libraries.md, which also names those that do not build or do not run on a chip either. A part that refuses a byte of a write (the reset of a MAX17048) does so on the ESP32 family and STM32; the I2C units of the
   nRF52840, Nuvoton and i.MX RT only know a refused address.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX

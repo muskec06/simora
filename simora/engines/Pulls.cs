@@ -5,6 +5,7 @@
 // A pin of a part (PinParts.cs) or with a wave (Waves.cs) has its level from there: Told says so once.
 // STM32: MODER 0 and PUPDR 1 (offset 0x0C); F1 (RM0008 9.2): CNF 2 with MODE 0, the direction of the pull in ODR, which Renode's port does not take
 // for an input, so it is followed here; nRF52840 (PS 6.9): PIN_CNF with DIR 0 and PULL 3; Nuvoton M031 (TRM 6.5): MODE 0 and PUSEL 1 (offset 0x30).
+// i.MX RT1064: GDIR 0, the pad in GPIO mode (MUX_MODE 5) and PKE, PUE and PUS not 0 in its SW_PAD_CTL register (fsl_iomuxc.h names the pads' addresses); a keeper is no pull.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,6 +72,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Hook(p, b + 0x14, v => p.Regs[2] &= ~(v & 0xFFFF));
                 p.Pulled = n => ((p.Regs[n / 8] >> (4 * (n % 8))) & 0xF) == 8 && ((p.Regs[2] >> n) & 1) == 1;
             }
+            else if(type == "SimoraImxrtGpio")
+            {
+                Registers(p, 65);                  // GDIR, SW_MUX_CTL_PAD and SW_PAD_CTL_PAD of each pin
+                Follow(p, 0, b + 4);
+                for(var n = 0; n < 32; n++)
+                {
+                    var pad = ImxrtPad(port[4] - '0', n);
+                    if(pad != 0)
+                    {
+                        Follow(p, 1 + n, pad);
+                        Follow(p, 33 + n, pad + (port == "gpio5" ? 0x18UL : 0x1F0UL));
+                    }
+                }
+                p.Pulled = n => (p.Regs[0] >> n & 1) == 0 && (p.Regs[1 + n] & 0xF) == 5 && (p.Regs[33 + n] >> 12 & 3) == 3 && (p.Regs[33 + n] >> 14 & 3) != 0;
+            }
             else
             {
                 Registers(p, 2);
@@ -82,6 +98,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 p.AtReset = (uint[])p.Regs.Clone();
             }
+        }
+
+        private static ulong ImxrtPad(int port, int n)          // its SW_MUX_CTL_PAD register; 0: no such pad
+        {
+            var i = port == 1 ? 42 + n : port == 2 ? 74 + n : port == 4 ? n : port != 3 || n > 27 ? -1 : n < 12 ? 112 + n : n < 18 ? 94 + n : 14 + n;
+            return port == 5 ? (n == 0 ? 0x400A8000UL : 0) : i < 0 ? 0 : 0x401F8014UL + 4 * (ulong)i;
         }
 
         private static void Registers(Port p, int n)
