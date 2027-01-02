@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-46/03d](steps/phase-46/03-known-libraries.md)
-**Report counter:** 1/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-46/03e](steps/phase-46/03-known-libraries.md)
+**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-01-phase-46-interim.md
 
 ## Phases
@@ -55,7 +55,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [46/03a-known-libraries, I2C](steps/phase-46/03-known-libraries.md) | done | 0add5de |
 | [46/03b-known-libraries, engines](steps/phase-46/03-known-libraries.md) | done | 8736b79 |
 | [46/03c-known-libraries, SPI and pins](steps/phase-46/03-known-libraries.md) | done | e9fe469 |
-| 46: [03d serial and network, 03e ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
+| [46/03d-known-libraries, serial and network](steps/phase-46/03-known-libraries.md) | done | d03cc72 |
+| 46: [03e pulls of undriven inputs, 03f ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -94,6 +95,12 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-46/03d — done (d03cc72)
+- What exists: sketches gps, modbus, net (C3) in spikes/libraries; `Lib` with the model "service" is the line of a service; docs/libraries.md: 107 rows run, 9 are the libraries' own limits.
+- Found: an undriven input with its pull-up on reads 0 on QEMU and Renode; step 46/03e says how each chip tells its pulls. Bounce2 and Encoder wait for it (Encoder 1.4.4 does not know the STM32F4).
+- Next step will use: `level_of()` in hw/gpio/esp32_gpio.c (`ext` is 0 until a test drives it), `iomux_of()`; `drive()` in simora/engines/renode.py (`OnGPIO`).
+- Run: `python3 checks/libraries.py --check`
+
 ### phase-46/03c — done (e9fe469)
 - What exists: 19 more libraries in spikes/libraries (`Lib` takes wires as well as an address; `PINS`, `SERVICES`, `FLAGS`, `known()`, `other_steps`), docs/libraries.md: 99 of 104 rows, 5 are the libraries' own limits (`GAPS`).
 - Mended: the clock of the ESP32-C3 (QEMU patch 0046), Search ROM of the DS18B20 (0047, PinParts.cs), edges of pin parts on Renode timed to the instruction, the ILI9341's mirrored glass, the SX1262's name, MAX17048.
@@ -108,10 +115,3 @@ States: pending · partial · done · skipped · deferred
 - Next step will use: `Lib` and `SKETCHES` in spikes/libraries/gen.py, which know I2C parts only.
 - Run: `python3 checks/libraries.py --check`
 - Open: nRF52840, Nuvoton and i.MX RT units know no refused byte.
-
-### phase-46/03a — done (0add5de)
-- What exists: spikes/libraries (`gen.py`: `Lib`, `SKETCHES`, `GAPS`, `scenario()`), checks/libraries.py (each library with its own twin) → docs/libraries.md: 30 libraries, two boards, 56 of 60 run.
-- Seven faults were the models': simora/secondaddr.py (`SECOND`: FRAM identity at 7Ch, `Mpu9250` with its AK8963), DATA_RDY, SCD4x settings and modes, VL53L0X for ST's API, INA219/226 held results, AHT20.
-- Next step will use: `GAPS` in gen.py; what goes away there must appear in the table.
-- Run: `python3 spikes/libraries/gen.py && python3 checks/libraries.py --check` (about a minute, after `pio run` in the spike)
-- Open: MAX17048 (a refused byte), FRAM identity on QEMU (addresses above 77h), Adafruit_VL53L0X on STM32 (I2C without time): 46/03b.

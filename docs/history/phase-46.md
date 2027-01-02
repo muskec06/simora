@@ -1,5 +1,12 @@
 # Phase 46 — older handoff notes
 
+### phase-46/03a — done (0add5de)
+- What exists: spikes/libraries (`gen.py`: `Lib`, `SKETCHES`, `GAPS`, `scenario()`), checks/libraries.py (each library with its own twin) → docs/libraries.md: 30 libraries, two boards, 56 of 60 run.
+- Seven faults were the models': simora/secondaddr.py (`SECOND`: FRAM identity at 7Ch, `Mpu9250` with its AK8963), DATA_RDY, SCD4x settings and modes, VL53L0X for ST's API, INA219/226 held results, AHT20.
+- Next step will use: `GAPS` in gen.py; what goes away there must appear in the table.
+- Run: `python3 spikes/libraries/gen.py && python3 checks/libraries.py --check` (about a minute, after `pio run` in the spike)
+- Open: MAX17048 (a refused byte), FRAM identity on QEMU (addresses above 77h), Adafruit_VL53L0X on STM32 (I2C without time): 46/03b.
+
 ### phase-46/02 — done (84a789e)
 - What exists: step key `after:`; `simora run --late TIME` and the input `late` of ci.yml; simora/margins.py (`narrow`), notes of `simora check`, `window_s`/`took_s` in the report; about 790 waits widened.
 - Judged: run 53157160969 (1280 of 1285 pairs; the 5 were ws2812 twins widened too far) and the late run 53157174314; the mended ones again in 53171531747 and 53171541702, all right.
