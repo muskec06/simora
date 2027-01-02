@@ -356,6 +356,15 @@ def test_driver_evidence_refuses_a_firmware_older_than_its_sources(tmp_path):
         os.utime(files[name], (200, 200))
         assert old() == f"{files[name].name} is newer"
         os.utime(files[name], (100, 100))
+    other = tmp_path / "verino/src/backends/mcuxpresso.cpp"
+    other.parent.mkdir()
+    other.write_text("")
+    assert old() == "mcuxpresso.cpp is newer"
+    sc.write_text("firmware: ../fw.elf\nboard: {engine: qemu}\n")
+    os.utime(sc, (100, 100))
+    assert old() is None   # not built for an Espressif chip
+    other.rename(other.with_name("espidf.cpp"))
+    assert old() == "espidf.cpp is newer"
     fw.unlink()
     assert old() == "no firmware"
 

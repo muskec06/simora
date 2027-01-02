@@ -170,13 +170,18 @@ def record_all(names: list, board: str | None = None) -> int:
     return 1 if failed else 0
 
 
+OTHER_CHIPS = re.compile(r"(mcuxpresso|nrf52|numicro|samd21|stm32|freertos|fatfs)")   # backends of Verino that are empty or not built for an Espressif chip
+
+
 def stale(sc: Path, names: list, verino: Path = VERINO, drivers: Path = DRIVERS) -> str | None:
     """The source file that is newer than the scenario's firmware: evidence names Verino's commit, so the firmware must come from it."""
-    fw = (sc.parent / yaml.safe_load(sc.read_text())["firmware"]).resolve()
+    scenario = yaml.safe_load(sc.read_text())
+    fw = (sc.parent / scenario["firmware"]).resolve()
+    espressif = scenario.get("board", {}).get("engine") in ("qemu", "esp-emu")
     if not fw.exists():
         return "no firmware"
     trees = [verino / "src", sc.parent.parent / "src", *(drivers / "drivers" / n / "src" for n in names)]
-    files = [f for t in trees for f in t.rglob("*") if f.is_file()]
+    files = [f for t in trees for f in t.rglob("*") if f.is_file() and not (espressif and f.parent.name == "backends" and OTHER_CHIPS.match(f.name))]
     last = max(files, key=lambda f: f.stat().st_mtime, default=fw)
     return f"{last.name} is newer" if last.stat().st_mtime > fw.stat().st_mtime else None
 
