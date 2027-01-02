@@ -51,7 +51,7 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [47/01-samd21-without-verino](steps/phase-47/01-samd21-without-verino.md) | done | e5e030a |
 | [47/02-samd21-buses](steps/phase-47/02-samd21-buses.md) | done | ab8a09d |
 | [47/03-samd21-signals](steps/phase-47/03-samd21-signals.md) | done | ab8a09d |
-| [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | done | COMMIT |
+| [47/04-samd21-flash-sleep](steps/phase-47/04-samd21-flash-sleep.md) | done | 1090bfe |
 | [47/05-verino-samd21](steps/phase-47/05-verino-samd21.md) | pending | |
 | [47/06-samd21-workbench-drivers](steps/phase-47/06-samd21-workbench-drivers.md) | pending | |
 | [47/07-gate](steps/phase-47/07-gate.md) | pending | |
@@ -95,7 +95,7 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 46). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-47/04 — done (COMMIT)
+### phase-47/04 — done (1090bfe)
 - What exists: spikes/samd21 `last` with the scenarios `save`, `watchdog`, `sleep`, `supply` and their twins; currents of the SAM D21 (chipdata/currents.yaml); asking NVMCTRL for READY lets its time pass (`sys.Pass`).
 - Mended for every Renode board: an ELF segment that begins with the file's own header loses it (`without_ram_zeros`), or a software reset took the header for the vector table; a CPU that jumps out of
   the memory ends the run at once with the address (`_lost`) instead of 120 s later.

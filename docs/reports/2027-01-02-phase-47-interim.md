@@ -9,7 +9,7 @@ Arduino's core and the BME280 and SSD1306 libraries run on it unchanged. Main fi
 | --- | --- | --- |
 | 47/01 | e5e030a | The chip and its serial lines; an Arduino Zero's sketch blinks, reads buttons and talks |
 | 47/02, 47/03 | ab8a09d | DMA, events, ADC, DAC, TC and TCC, each against the data sheet's formulas; Arduino's libraries |
-| 47/04 | COMMIT | Settings over a power cut, flash wear, watchdog, STANDBY, brown-out, currents |
+| 47/04 | 1090bfe | Settings over a power cut, flash wear, watchdog, STANDBY, brown-out, currents |
 
 ## Measurements
 | Metric | Value | Previous |
