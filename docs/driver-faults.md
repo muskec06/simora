@@ -12,50 +12,51 @@ them in again and disturbs the bus. The table is the BlackPill's.
 
 | Driver | Unplugged | Back | Late | Noisy: wrong / refused of 10 | The application does |
 | --- | --- | --- | --- | --- | --- |
-| `ads1115` | error | by itself, 9 ms | by itself, 9 ms | 10 / 0 |  |
-| `ads1220` | error | by itself, 53 ms | by itself, 53 ms | 10 / 0 |  |
-| `aht20` | error | by itself, 81 ms | by itself, 81 ms | 0 / 10 |  |
-| `bh1750` | error | by itself, 182 ms | by itself, 182 ms | 10 / 0 |  |
-| `bme280` | error | by itself, 10 ms | by itself, 10 ms | 10 / 0 |  |
-| `drv8830` | error | by itself, 0 ms | by itself, 0 ms | 5 / 0 | the motor coasts: drive_mv() again |
-| `ds3231` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
-| `eeprom24` | error | by itself, 0 ms | by itself, 5 ms | 10 / 0 |  |
-| `ina219` | error | by itself, 3 ms | by itself, 3 ms | 10 / 0 |  |
-| `ina226` | error | by itself, 81 ms | by itself, 81 ms | 10 / 0 |  |
-| `lcd1602` | error | by itself, 60 ms | by itself, 60 ms | takes writes only | text and backlight are the application's to write again |
-| `lis2dw12` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
-| `lis3dh` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
-| `lsm6dso` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
-| `max17048` | error | by itself, 1113 ms | by itself, 1113 ms | 0 / 10 | nothing: the driver writes the alert level again |
-| `max31855` | error | by itself, 0 ms | by itself, 0 ms | 6 / 2 |  |
-| `max31865` | error | by itself, 81 ms | by itself, 81 ms | 0 / 10 |  |
-| `max6675` | error | by itself, 0 ms | by itself, 0 ms | 5 / 3 |  |
-| `mcp23008` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
-| `mcp23017` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
-| `mcp23s17` | error | by itself, 0 ms | by itself, 0 ms | 0 / 0 | nothing: the driver writes the pin modes and levels again |
-| `mcp3008` | error | by itself, 0 ms | by itself, 0 ms | 4 / 1 |  |
-| `mcp4725` | error | by itself, 0 ms | by itself, 0 ms | takes writes only | the output starts from its EEPROM |
-| `mfrc522` | error | by itself, 43 ms | by itself, 43 ms | 0 / 10 |  |
-| `mpu6050` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 |  |
-| `pca9555` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
-| `pca9685` | error | by itself, 1 ms | by itself, 1 ms | takes writes only | nothing: the next write sets every channel again |
-| `pcf8574` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | nothing: the driver writes the port again |
-| `scd4x` | error | by itself, 5018 ms | by itself, 5018 ms | 0 / 10 |  |
-| `sht3x` | error | by itself, 17 ms | by itself, 17 ms | 0 / 10 |  |
-| `sht4x` | error | by itself, 11 ms | by itself, 11 ms | 0 / 10 |  |
-| `ssd1306` | error | by itself, 0 ms | by itself, 0 ms | takes writes only |  |
-| `tca9548a` | error | by itself, 0 ms | by itself, 0 ms | 10 / 0 | select() again before the next part behind it |
-| `w25q` | error | by itself, 6 ms | by itself, 9 ms | 0 / 0 |  |
-| `xpt2046` | error | by itself, 0 ms | by itself, 0 ms | 0 / 1 |  |
+| `ads1115` | error | by itself, 11 ms | by itself, 11 ms | 10 / 0 |  |
+| `ads1220` | error | by itself, 55 ms | by itself, 55 ms | 10 / 0 |  |
+| `aht20` | error | by itself, 82 ms | by itself, 82 ms | 0 / 10 |  |
+| `bh1750` | error | by itself, 184 ms | by itself, 184 ms | 10 / 0 |  |
+| `bme280` | error | by itself, 17 ms | by itself, 17 ms | 10 / 0 |  |
+| `drv8830` | error | by itself, 2 ms | by itself, 2 ms | 5 / 0 | the motor coasts: drive_mv() again |
+| `ds3231` | error | by itself, 2 ms | by itself, 2 ms | 10 / 0 |  |
+| `eeprom24` | error | by itself, 3 ms | by itself, 8 ms | 10 / 0 |  |
+| `ina219` | error | by itself, 5 ms | by itself, 5 ms | 10 / 0 |  |
+| `ina226` | error | by itself, 83 ms | by itself, 83 ms | 10 / 0 |  |
+| `lcd1602` | error | by itself, 69 ms | by itself, 69 ms | takes writes only | text and backlight are the application's to write again |
+| `lis2dw12` | error | by itself, 7 ms | by itself, 7 ms | 10 / 0 |  |
+| `lis3dh` | error | by itself, 6 ms | by itself, 6 ms | 10 / 0 |  |
+| `lsm6dso` | error | by itself, 8 ms | by itself, 8 ms | 10 / 0 |  |
+| `max17048` | error | by itself, 1118 ms | by itself, 1118 ms | 0 / 10 | nothing: the driver writes the alert level again |
+| `max31855` | error | by itself, 2 ms | by itself, 2 ms | 6 / 2 |  |
+| `max31865` | error | by itself, 83 ms | by itself, 83 ms | 0 / 10 |  |
+| `max6675` | error | by itself, 2 ms | by itself, 2 ms | 5 / 3 |  |
+| `mcp23008` | error | by itself, 4 ms | by itself, 4 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
+| `mcp23017` | error | by itself, 5 ms | by itself, 5 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
+| `mcp23s17` | error | by itself, 2 ms | by itself, 2 ms | 0 / 0 | nothing: the driver writes the pin modes and levels again |
+| `mcp3008` | error | by itself, 2 ms | by itself, 2 ms | 4 / 1 |  |
+| `mcp4725` | error | by itself, 2 ms | by itself, 2 ms | takes writes only | the output starts from its EEPROM |
+| `mfrc522` | error | by itself, 44 ms | by itself, 44 ms | 0 / 10 |  |
+| `mpu6050` | error | by itself, 4 ms | by itself, 4 ms | 10 / 0 |  |
+| `pca9555` | error | by itself, 4 ms | by itself, 4 ms | 10 / 0 | nothing: the driver writes the pin modes and levels again |
+| `pca9685` | error | by itself, 4 ms | by itself, 4 ms | takes writes only | nothing: the next write sets every channel again |
+| `pcf8574` | error | by itself, 3 ms | by itself, 3 ms | 10 / 0 | nothing: the driver writes the port again |
+| `scd4x` | error | by itself, 5019 ms | by itself, 5019 ms | 0 / 10 |  |
+| `sht3x` | error | by itself, 18 ms | by itself, 18 ms | 0 / 10 |  |
+| `sht4x` | error | by itself, 12 ms | by itself, 12 ms | 0 / 10 |  |
+| `ssd1306` | error | by itself, 108 ms | by itself, 108 ms | takes writes only |  |
+| `tca9548a` | error | by itself, 2 ms | by itself, 2 ms | 10 / 0 | select() again before the next part behind it |
+| `w25q` | error | by itself, 7 ms | by itself, 10 ms | 0 / 0 |  |
+| `xpt2046` | error | by itself, 2 ms | by itself, 2 ms | 0 / 1 |  |
 
-The same firmware on the ESP32, ESP32-S3, ESP32-C3, ESP32-C5, ESP32-C6, NuMaker-M032SE (the first five through ESP-IDF's I2C and SPI drivers), against the table above:
+The same firmware on the ESP32, ESP32-S3, ESP32-C3, ESP32-C5, ESP32-C6, NuMaker-M032SE, Arduino Zero (the first five through ESP-IDF's I2C and SPI drivers), against the table above:
 
-- ESP32: all 35 drivers the same; the slowest is back after 5055 ms
-- ESP32-S3: all 35 drivers the same; the slowest is back after 5059 ms
-- ESP32-C3: all 35 drivers the same; the slowest is back after 5052 ms
-- ESP32-C5: all 35 drivers the same; the slowest is back after 5059 ms
-- ESP32-C6: all 35 drivers the same; the slowest is back after 5058 ms
+- ESP32: all 35 drivers the same; the slowest is back after 5011 ms
+- ESP32-S3: all 35 drivers the same; the slowest is back after 5012 ms
+- ESP32-C3: all 35 drivers the same; the slowest is back after 5053 ms
+- ESP32-C5: all 35 drivers the same; the slowest is back after 5053 ms
+- ESP32-C6: all 35 drivers the same; the slowest is back after 5013 ms
 - NuMaker-M032SE: all 35 drivers the same; the slowest is back after 5019 ms
+- Arduino Zero: all 35 drivers the same; the slowest is back after 5021 ms
 
 - `vl53l0x`: The same in its own scenario (spikes/i2c-vl53l0x/sim/scenario-blackpill-faults.yaml): an error, then the right range by itself.
 - `sx1262`: Unplugged, send() and listen() return false; plugged in again both set the radio up anew by themselves. A program that only listens asks listening() now and then (spikes/lora/sim/scenario-blackpill-faults.yaml).
