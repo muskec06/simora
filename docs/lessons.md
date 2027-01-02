@@ -1371,3 +1371,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The DMAC keeps the count of the channel that it works for (ACTIVE.BTCNT with ABUSY); the write-back section has it only when another channel runs, or at a suspend or the end. A ring read through the
   write-back section stands still on the chip and in the model; the ADC, AC and DAC take events over the asynchronous path only.
 - TC reads COUNT at once (the bus stalls), TCC shows an old value until CTRLBSET.CMD = READSYNC.
+
+## Inputs of the i.MX RT and a refused byte (2027-01-02, phase 49)
+- A watchpoint's hook runs before the write reaches the port. Renode's IMXRT_GPIO takes no level for an output, so the pull of a pin that had just become an input was lost and a freed I2C line stayed low: the port
+  tells after the write (ImxrtGpio.cs `Directed`).
+- Two Renodes that meet a new model at the same moment: the one whose assembly is not in the cache cannot load its own snapshot ("Parameters did not match"). Compile before a run of several (compile_models).

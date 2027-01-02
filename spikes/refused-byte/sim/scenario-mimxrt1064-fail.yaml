@@ -1,0 +1,11 @@
+# MUST FAIL: a MAX17048 never acknowledges the third byte of its reset.
+board:
+  name: mimxrt1064-refused
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts: [{name: gauge, model: max17048, bus: lpi2c1, address: 0x36}]
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'reset ok, config ok, read ok 971c', within: 1s}

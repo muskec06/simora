@@ -12,7 +12,7 @@
 // AcceptsWrite: SocketI2C.cs), a refusal sets ANACK and the master waits for STOP. A STOP while suspended waits for
 // RESUME. SPIM transfers take bytes x 8 clocks and end with one event. EasyDMA reaches the data RAM only: a buffer in
 // flash is an error in the log and goes out as zeros (the chip: undefined, "may result in a HardFault").
-// Not modelled: the slave modes, NACK of a data byte by the part, clock stretching by a part, SPIM3's CSN and DCX pins,
+// Not modelled: the slave modes, clock stretching by a part, SPIM3's CSN and DCX pins,
 // bus time between STOP and the next START, pins shared between units.
 // Set-up (Strict; off with the board's `lenient: true`): a task needs ENABLE, a transfer its PSEL pins, and SPIM also the
 // GPIO direction of SCK and MOSI as output and MISO as input, as the specification demands before the unit is enabled. For
@@ -384,6 +384,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 {
                     written.Add(dmaOk ? bus.ReadByte(pointer + (ulong)index) : (byte)0);
                 }
+                Judge();
                 index++;
                 regs[(reading ? RxAmount : TxAmount) / 4] = (uint)index;
             }
@@ -408,10 +409,19 @@ namespace Antmicro.Renode.Peripherals.I2C
                 else
                 {
                     written.Add(txd.Dequeue());
-                    Raise(7);                                        // TXDSENT
+                    if(!Judge()) { Raise(7); }                       // TXDSENT
                 }
             }
             Boundary();
+        }
+
+        private bool Judge()                              // a byte the part does not acknowledge: DNACK, and the master waits for STOP or a new start
+        {
+            if(reading || target == null || !Refuses(target, written)) { return false; }
+            regs[ErrorSrc / 4] |= 4;
+            refused = true;
+            Raise(9);
+            return true;
         }
 
         private void StopDone()
@@ -432,6 +442,12 @@ namespace Antmicro.Renode.Peripherals.I2C
                 target.Write(written.ToArray());
             }
             written.Clear();
+        }
+
+        private static bool Refuses(II2CPeripheral part, List<byte> written)      // does it not acknowledge the last of these bytes? SocketI2C.cs
+        {
+            var ask = part.GetType().GetMethod("Refuses");
+            return ask != null && (bool)ask.Invoke(part, new object[] { written });
         }
 
         private static bool Accepts(II2CPeripheral device, string name)

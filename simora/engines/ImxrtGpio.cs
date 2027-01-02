@@ -7,6 +7,7 @@
 //   LowIRQ -> nvic@80 + 2 * (n - 1), HighIRQ -> nvic@81 + 2 * (n - 1)     (GPIO1..5)
 using System.Collections.Generic;
 using System.Linq;
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
 
@@ -42,6 +43,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     released = (released | direction) & ~value;
                     direction = value;
+                    directed?.Invoke(value);
                 }
             }
             var levels = (direction & data) | released;
@@ -80,6 +82,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             LowIRQ.Set((pending & 0xFFFF) != 0);
             HighIRQ.Set((pending >> 16) != 0);
         }
+
+        public System.Action<uint> Directed { set { directed = value; } }     // Pulls.cs, after a write of GDIR
+
+        [Transient]
+        private System.Action<uint> directed;
 
         private uint data, direction, released;
         private const long Dr = 0x00, Gdir = 0x04, DrSet = 0x84, DrClear = 0x88, DrToggle = 0x8C;

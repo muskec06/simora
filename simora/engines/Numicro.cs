@@ -1699,7 +1699,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private readonly bool[] nobody = new bool[128];
         private int slave, moved;                  // the part's address, its bytes since then
-        private bool halted;
+        private bool halted, deaf;                  // deaf: the part refused a byte, and hears nothing until the next address
 
         private void Addressed()
         {
@@ -1717,6 +1717,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             reading = asked && slave != null;
             this.slave = (int)(shift >> 1);
             moved = 0;
+            deaf = false;
             if(slave != null && Room != null) { Room(this.slave, 0, 0); }
             flags |= slave != null ? 0x2000u : 0x400u;
         }
@@ -1724,8 +1725,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Written()
         {
             moved++;
-            if(target != null) { pending.Add((byte)shift); }
-            flags |= target != null ? 0x2000u : 0x400u;
+            var took = target != null && !deaf;
+            if(took) { pending.Add((byte)shift); took = !(deaf = SimoraNumicroI2c.Refuses(target, pending)); }
+            flags |= took ? 0x2000u : 0x400u;
         }
 
         private void Read()
@@ -2623,8 +2625,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Go(9, () =>
                 {
                     moved++;
-                    if(target != null) { pending.Add((byte)dat); }
-                    status = target != null ? 0x28u : 0x30u;
+                    var took = target != null && !deaf;
+                    if(took) { pending.Add((byte)dat); took = !(deaf = Refuses(target, pending)); }
+                    status = took ? 0x28u : 0x30u;
                     si = true;
                 });
                 break;
@@ -2651,7 +2654,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private readonly bool[] nobody = new bool[128];
         private int slave, moved;                  // the part's address, its bytes since then
-        private bool halted;
+        private bool halted, deaf;                  // deaf: the part refused a byte, and hears nothing until the next address
 
         private void Addressed()
         {
@@ -2664,9 +2667,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             target = part;
             slave = (int)(dat >> 1);
             moved = 0;
+            deaf = false;
             if(part != null && Room != null) { Room(slave, 0, 0); }
             status = reading ? (part != null ? 0x40u : 0x48u) : (part != null ? 0x18u : 0x20u);
             si = true;
+        }
+
+        internal static bool Refuses(II2CPeripheral part, List<byte> written)      // does it not acknowledge the last of these bytes? SocketI2C.cs
+        {
+            var ask = part.GetType().GetMethod("Refuses");
+            return ask != null && (bool)ask.Invoke(part, new object[] { written });
         }
 
         internal static bool Accepts(II2CPeripheral part, bool reading)

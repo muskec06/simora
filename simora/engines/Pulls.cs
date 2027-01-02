@@ -75,7 +75,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             else if(type == "SimoraImxrtGpio")
             {
                 Registers(p, 65);                  // GDIR, SW_MUX_CTL_PAD and SW_PAD_CTL_PAD of each pin
-                Follow(p, 0, b + 4);
+                // The port tells after a write of GDIR: a hook comes before it, and the port takes no level for a pin that is still an output.
+                p.Gpio.GetType().GetProperty("Directed").SetValue(p.Gpio, (Action<uint>)(v => { p.Regs[0] = v; Settle(p); }));
                 for(var n = 0; n < 32; n++)
                 {
                     var pad = ImxrtPad(port[4] - '0', n);
@@ -125,21 +126,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             machine.SystemBus.AddWatchpointHook(address, SysbusAccessWidth.DoubleWord, Access.Write, (cpu, addr, width, value) =>
             {
                 take((uint)value);
-                for(var n = 0; n < p.Pins; n++)
-                {
-                    var up = p.Pulled(n);
-                    var bit = 1u << n;
-                    if(up == ((p.Up & bit) != 0))
-                    {
-                        continue;
-                    }
-                    p.Up ^= bit;
-                    if((p.Told & bit) == 0)
-                    {
-                        p.Gpio.OnGPIO(n, up);
-                    }
-                }
+                Settle(p);
             });
+        }
+
+        private static void Settle(Port p)
+        {
+            for(var n = 0; n < p.Pins; n++)
+            {
+                var up = p.Pulled(n);
+                var bit = 1u << n;
+                if(up == ((p.Up & bit) != 0))
+                {
+                    continue;
+                }
+                p.Up ^= bit;
+                if((p.Told & bit) == 0 && !(p.Regs.Length == 65 && (p.Regs[0] & bit) != 0))
+                {
+                    p.Gpio.OnGPIO(n, up);
+                }
+            }
         }
 
         private Port Of(string name)

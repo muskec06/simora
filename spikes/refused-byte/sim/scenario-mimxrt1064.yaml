@@ -1,0 +1,11 @@
+# A MAX17048 refuses the third byte of its reset (FE 54 00): the write ends there and the next one goes well. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-refused
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts: [{name: gauge, model: max17048, bus: lpi2c1, address: 0x36}]
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'reset refused, config ok, read ok 971c', within: 1s}

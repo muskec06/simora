@@ -1,0 +1,11 @@
+# MUST FAIL: a MAX17048 never acknowledges the third byte of its reset.
+board:
+  name: m032se-refused
+  engine: renode
+  platform: numicro:M032SE3AE
+  uart: uart0
+  parts: [{name: gauge, model: max17048, bus: i2c0, address: 0x36}]
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'reset ok, config ok, read ok 971c', within: 1s}

@@ -172,6 +172,11 @@ namespace Antmicro.Renode.Peripherals.I2C
                 if(target != null && !reading)
                 {
                     pending.Add(data);
+                    if(Refuses(target, pending))
+                    {
+                        flags |= 1u << 10;                // NDF: only the STOP is taken now
+                        dead = true;
+                    }
                 }
                 break;
             case 1:                                       // RXD: DATA + 1 bytes
@@ -248,6 +253,12 @@ namespace Antmicro.Renode.Peripherals.I2C
                 target.Write(pending.ToArray());
             }
             pending.Clear();
+        }
+
+        private static bool Refuses(II2CPeripheral part, List<byte> written)      // does it not acknowledge the last of these bytes? SocketI2C.cs
+        {
+            var ask = part.GetType().GetMethod("Refuses");
+            return ask != null && (bool)ask.Invoke(part, new object[] { written });
         }
 
         private static bool Accepts(II2CPeripheral device, string name)

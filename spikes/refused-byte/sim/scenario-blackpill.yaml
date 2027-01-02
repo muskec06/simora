@@ -1,0 +1,11 @@
+# A MAX17048 refuses the third byte of its reset (FE 54 00): the write ends there and the next one goes well. Build first: pio run -e blackpill
+board:
+  name: blackpill-refused
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  parts: [{name: gauge, model: max17048, bus: i2c1, address: 0x36}]
+firmware: ../.pio/build/blackpill/firmware.elf
+timeout: 3s
+steps:
+  - expect: {uart: 'reset refused, config ok, read ok 971c', within: 1s}
