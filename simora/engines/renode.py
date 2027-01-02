@@ -59,7 +59,9 @@ IMXRT_LPI2C = HERE / "ImxrtLpi2c.cs"
 IMXRT_WDOG = HERE / "ImxrtWdog.cs"
 IMXRT_GPIO = HERE / "ImxrtGpio.cs"   # the two interrupt outputs of each GPIO
 IMXRT_LPUART = HERE / "ImxrtLpuart.cs"   # with the time of a byte
+IMXRT_EDMA = HERE / "ImxrtEdma.cs"   # and the DMAMUX
 IMXRT_PIT = HERE / "ImxrtPit.cs"
+IMXRT_UART_DMA = {1: 2, 3: 4, 5: 6, 7: 8, 2: 66, 4: 68, 6: 70, 8: 72}   # LPUART -> the DMAMUX source of its transmitter; its receiver is the next one
 IMXRT_FLEXSPI = HERE / "ImxrtFlexSpi.cs"
 IMXRT_FLEXCAN = HERE / "ImxrtFlexCan.cs"
 GPIO_WATCH = HERE / "GpioWatch.cs"
@@ -536,11 +538,17 @@ class Renode:
             (out / "imxrt-gpio-irq.repl").write_text(repl)
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-gpio-irq.repl'}")
             self._include(IMXRT_REGS)   # the pad multiplexer and the clock gates keep what the firmware writes
-            self.cmd("sysbus Unregister sysbus.iomuxc")
+            for flips in ("iomuxc", "analog01", "analog03"):   # Renode's stand-ins: another value at every read
+                self.cmd(f"sysbus Unregister sysbus.{flips}")
             (out / "imxrt-regs.repl").write_text("".join(
                 f"\n{name}: Miscellaneous.SimoraImxrtRegs @ sysbus {base}\n    size: {size}\n    resetValue: {reset}\n" for name, base, size, reset in
-                (("iomuxc", "0x401F8000", "0x4000", "0"), ("cscdr1", "0x400FC024", "0x4", "0"), ("ccgr", "0x400FC068", "0x20", "0xFFFFFFFF"))))
+                (("iomuxc", "0x401F8000", "0x4000", "0"), ("cscdr1", "0x400FC024", "0x4", "0"), ("ccgr", "0x400FC068", "0x20", "0xFFFFFFFF"))) + "\nccmAnalog: Miscellaneous.SimoraImxrtAnalog @ sysbus 0x400D8000\n")
             self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-regs.repl'}")
+            self._include(IMXRT_EDMA)   # the eDMA and its multiplexer (only tags in Renode); sources of the LPUARTs: dma_request_source_t of NXP's device header
+            (out / "imxrt-dma.repl").write_text(
+                "\nedma: DMA.SimoraImxrtEdma @ sysbus 0x400E8000\n    [0-16] -> nvic@[0-16]\n\ndmamux: DMA.SimoraImxrtDmaMux @ sysbus 0x400EC000\n    dma: edma\n"
+                + "".join(f"\nlpuart{i}:\n    TxAsk -> dmamux@{s}\n    RxAsk -> dmamux@{s + 1}\n" for i, s in IMXRT_UART_DMA.items()))
+            self.cmd(f"machine LoadPlatformDescription @{out / 'imxrt-dma.repl'}")
             self._include(IMXRT_LPI2C)   # Renode has no LPI2C model; LPI2C1..4 at 0x403F0000 + 0x4000 n, IRQs 28..31
             self._include(IMXRT_FLEXPWM)   # the platform's IMXRT_PWM is a stub: replace it (FlexPWM1..4)
             for i in range(1, 5):

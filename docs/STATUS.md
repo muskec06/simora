@@ -92,6 +92,14 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial 
 
 ## Handoff notes (last 3)
 
+### phase-50/03 — partial (this commit)
+- What exists: simora/engines/ImxrtEdma.cs (`SimoraImxrtEdma`, `SimoraImxrtDmaMux`), the LPUART's `TxAsk` and `RxAsk`, IMXRT_UART_DMA in renode.py; `SimoraImxrtAnalog` in ImxrtRegs.cs (PLL registers in place of Renode's flip-flops).
+- spikes/uart-dma-imxrt: Zephyr's uart_tx() and uart_rx_enable() as they are; 96 bytes at 9600 baud: 97.92 ms until the DMA is done (the formula); twin with a wrong DMAMUX source, told in the hint.
+- Found: Zephyr on the RT read a UART clock of 0 Hz and ran at 1.25 Mbaud.
+- Next step will use: 50/04, the gate; connect further units with `<unit>: Ask -> dmamux@<source>`.
+- Run: `python -m simora run spikes/uart-dma-imxrt/sim/scenario-mimxrt1064_evk.yaml`
+- Left: the 134 scenarios of the board with the new models. Open: the reset value of CCM_CSCDR1 is from memory; requests of SPI, I2C and ADC.
+
 ### phase-50/01 and 02 — done (7f6d2ef and the commit of this line)
 - What exists: models/dht.py `early` (the age of an answer that is not the value of now; in a failed step's hint and the report's `early_reads`), `told` with `timing: warn` over 10 s; spikes/dht-old on the ESP32-C3, C5 and the BlackPill.
 - "room answered with what it measured 12.0 s before, not with the value of now: ... the second of two reads, 2 s apart, brings the value".
@@ -107,9 +115,3 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 48). States: pending · partial 
 - QEMU has a new archive (d8fd0e19da6d).
 - Run: `python -m simora run spikes/ds18b20-early/sim/scenario-esp32c3-fail.yaml`
 - Next step will use: 49/04, the gate.
-
-### phase-48/03 — done (5cda4e5 and the commit of this line)
-- What exists: version 0.15.0, report docs/reports/2027-01-02-phase-48-phase-end.md; docs/parts.md with the three ESP32 modules; features.md and pins.md came out as they were.
-- Full run 53277434034 (a716c25, now on main): every job green, 1444 scenario pairs; `shift-digit` passed on the C5.
-- 49/01 to 50/01 came after it: main takes them when the full run of 49/04 (53291312159) and 50/01's own run are right.
-- Run: `python3 checks/task_matrix.py --read LOG... --table docs/parts.md`

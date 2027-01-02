@@ -1,0 +1,6 @@
+# MUST FAIL: the transmitter's DMA channel has LPUART3 as its source, so its request never moves a byte. Build first: pio run -e mimxrt1064_evk_wrong_source
+board: {name: uart-dma-mimxrt1064-fail, engine: renode, platform: platforms/boards/mimxrt1064_evk.repl, uart: lpuart1, systick_hz: 600000000}
+firmware: ../.pio/build/mimxrt1064_evk_wrong_source/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '96 bytes: 979\d\d us', within: 1s}

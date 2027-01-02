@@ -142,6 +142,13 @@ def test_the_other_side_has_a_rate():
     assert setup_note("the rate of the other side 9600 not 115108").startswith("this UART runs at 115108 baud and the other side at 9600")
 
 
+def test_a_dma_request_without_a_channel_is_named():
+    from simora.runexpect import setup_note
+    assert setup_note("a channel for source 2").startswith("LPUART1's transmitter asks for a transfer")
+    assert setup_note("a channel for source 73").startswith("LPUART8's receiver")
+    assert setup_note("a channel for source 13").startswith("a unit asks")
+
+
 def test_a_ds18b20_read_too_early_is_told():
     from types import SimpleNamespace
 

@@ -1378,3 +1378,12 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Two Renodes that meet a new model at the same moment: the one whose assembly is not in the cache cannot load its own snapshot ("Parameters did not match"). Compile before a run of several (compile_models).
 - A DS18B20 reset during its conversion was never seen on Renode: the part's own release reached the port while the firmware still held the line, and the port then passed no release on. An app that read too early got
   -0.06 C there and 85 C on the other engines (PinParts.cs `Set`). Same fault, three engines: run the twin on one board of each.
+
+## The i.MX RT's eDMA and its PLL registers (2027-01-02, phase 50/03)
+
+- Renode stands in for CCM_ANALOG with a script that gives another value at every read (flipflop.py), so that waiting for a bit ends. NXP's CLOCK_GetPllFreq() then found PLL3 off, Zephyr got 0 Hz as its
+  UART clock and never set a rate: the line ran at 1.25 Mbaud. The registers are Simora's now (ImxrtRegs.cs). Other stand-ins of that kind are left: dcdc, wdog2, wdog3.
+- A byte access to a register model with `AllowedTranslations` reads the word before it writes: for a FIFO's data register the read takes a byte out. The DMA writes bytes, so the LPUART takes bytes itself.
+- NXP's device headers and drivers for reading are in PlatformIO's framework-zephyr (modules/hal/nxp/mcux); DMAMUX sources: fsl_edma_soc.h or the device's `dma_request_source_t`.
+- PlatformIO and Zephyr: `board_build.zephyr.cmake_extra_args = -DEXTRA_DTC_OVERLAY_FILE=x.overlay`; without `.zephyr` the line is ignored without a word.
+- CCM_CSCDR1's reset value is still not looked up: NXP's SVD files were too big to fetch and name no other source; Zephyr and NXP's SDK set the register themselves.

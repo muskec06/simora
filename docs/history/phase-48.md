@@ -18,3 +18,9 @@
 - Found in Verino (mended, e64287d, note 0045): the console never set its rate and ran at 1.25 Mbaud.
 - Run: `python -m simora run spikes/uart-time-imxrt/sim/scenario-mimxrt1064.yaml`
 - Open: DMA requests of the LPUART, RTS and CTS; CCM_CSCDR1's reset value is from memory.
+
+### phase-48/03 — done (5cda4e5 and the commit of this line)
+- What exists: version 0.15.0, report docs/reports/2027-01-02-phase-48-phase-end.md; docs/parts.md with the three ESP32 modules; features.md and pins.md came out as they were.
+- Full run 53277434034 (a716c25, now on main): every job green, 1444 scenario pairs; `shift-digit` passed on the C5.
+- 49/01 to 50/01 came after it: main takes them when the full run of 49/04 (53291312159) and 50/01's own run are right.
+- Run: `python3 checks/task_matrix.py --read LOG... --table docs/parts.md`

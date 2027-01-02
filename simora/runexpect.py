@@ -78,6 +78,10 @@ def setup_note(lacks: str) -> str:
         return f"the DS18B20 was read {m[1]} ms after the start of a conversion that takes {m[2]} ms: a real part still answers with the value from before (85 C after power-up)"
     if m := re.match(r"a channel for request (\d+)", lacks):
         return f"{request_name(int(m[1]))} asks for a transfer, but no channel that is on has it as its source (PDMA_REQSELn, CHCTL)"
+    if m := re.match(r"a channel for source (\d+)", lacks):
+        from .engines.renode import IMXRT_UART_DMA
+        who = {s + k: f"LPUART{i}'s {('transmitter', 'receiver')[k]}" for i, s in IMXRT_UART_DMA.items() for k in (0, 1)}.get(int(m[1]), "a unit")
+        return f"{who} asks for a transfer, but no channel that is on has source {m[1]} (DMAMUX CHCFG)"
     if m := re.match(r"a clock of 48 MHz not (\d+) kHz", lacks):
         return f"the USB unit's clock is {int(m[1]) / 1000:g} MHz, so no computer finds the device: it has to be 48 MHz within 0.25 % (PLLQ of the main PLL, or what CK48MSEL or CLK48SEL chooses)"
     for start, text in (("a place on", f"the {last} has no such unit"), ("an erased word", f"programmed over a word that was not erased ({last})"),

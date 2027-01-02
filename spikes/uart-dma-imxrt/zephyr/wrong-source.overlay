@@ -1,0 +1,1 @@
+&lpuart1 { dmas = <&edma0 1 4>, <&edma0 2 3>; };

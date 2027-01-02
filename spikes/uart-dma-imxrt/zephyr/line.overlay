@@ -1,0 +1,1 @@
+&lpuart1 { current-speed = <9600>; };

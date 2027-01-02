@@ -7,7 +7,8 @@
 // shift register when that is free and is on the line for its start, data, parity and stop bits; TDRE: the FIFO holds no more than WATER.TXWATER; TC: the line is quiet.
 // A byte from outside takes as long at the receiver's own rate; RDRF: the FIFO holds more than WATER.RXWATER (or some and the line is idle, FIFO.RXIDEN). One that finds
 // no room sets OR and is lost, and so is every later one until the firmware clears OR. A byte sent before BAUD was ever written is told once: the rate is that of the reset.
-// Not modelled: DMA requests, break, match addresses, wake-up, CTS and RTS, IrDA, loop and single wire, the receiver's edge flag.
+// TxAsk and RxAsk are the requests to the DMA (BAUD.TDMAE with TDRE, RDMAE with RDRF; ImxrtEdma.cs).
+// Not modelled: break, match addresses, wake-up, CTS and RTS, IrDA, loop and single wire, the receiver's edge flag.
 using System;
 using System.Collections.Generic;
 using Antmicro.Migrant;
@@ -19,13 +20,14 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.UART
 {
-    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
-    public class SimoraImxrtLpuart : UARTBase, IDoubleWordPeripheral, IKnownSize
+    public class SimoraImxrtLpuart : UARTBase, IBytePeripheral, IWordPeripheral, IDoubleWordPeripheral, IKnownSize
     {
         public SimoraImxrtLpuart(IMachine machine) : base(machine)
         {
             this.machine = machine;
             IRQ = new GPIO();
+            TxAsk = new GPIO();
+            RxAsk = new GPIO();
             tx = Clock("simora-lpuart-tx", Sent);
             rx = Clock("simora-lpuart-rx", Arrived);
             quiet = Clock("simora-lpuart-idle", () => { quiet.Enabled = false; flags |= Idle; Update(); });
@@ -35,6 +37,8 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public long Size { get { return 0x4000; } }
         public GPIO IRQ { get; private set; }
+        public GPIO TxAsk { get; private set; }
+        public GPIO RxAsk { get; private set; }
         public override Bits StopBits { get { return (baud & 1u << 13) != 0 ? Bits.Two : Bits.One; } }
         public override Parity ParityBit { get { return (ctrl & 2) == 0 ? Parity.None : (ctrl & 1) != 0 ? Parity.Odd : Parity.Even; } }
         public override uint BaudRate { get { return (uint)Math.Round(Rate()); } }
@@ -77,7 +81,7 @@ namespace Antmicro.Renode.Peripherals.UART
             case 0x10:
                 baud = value;
                 set = true;
-                if((value & (1u << 21 | 1u << 23)) != 0) { Lost("a DMA request"); }
+                Update();
                 break;
             case 0x14:
                 flags &= ~(value & 0xC01FC000);
@@ -96,6 +100,20 @@ namespace Antmicro.Renode.Peripherals.UART
                 break;
             case 0x2C: water = value & 0x00030003; Update(); break;
             }
+        }
+
+        // A byte or a halfword of DATA is a whole access (Renode's own translation would read DATA, and so empty the FIFO, before a write).
+        public byte ReadByte(long offset) { return (byte)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 3) * 8); }
+        public ushort ReadWord(long offset) { return (ushort)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 2) * 8); }
+        public void WriteByte(long offset, byte value) { Part(offset, value, 0xFF); }
+        public void WriteWord(long offset, ushort value) { Part(offset, value, 0xFFFF); }
+
+        private void Part(long offset, uint value, uint mask)
+        {
+            var at = (int)(offset & 3) * 8;
+            offset &= ~3L;
+            var rest = offset == 0x1C ? 0 : offset == 0x14 ? kept : ReadDoubleWord(offset);   // the flags of STAT are cleared by a 1
+            WriteDoubleWord(offset, rest & ~(mask << at) | value << at);
         }
 
         public void Transceiver(string port, int pin) { rs485 = new SimoraTransceiver(machine, this, port, pin); }   // again after Load
@@ -266,6 +284,8 @@ namespace Antmicro.Renode.Peripherals.UART
             IRQ.Set(((now & (Tdre | Tc | Rdrf | Idle)) & ctrl) != 0                           // TIE, TCIE, RIE and ILIE stand where their flags do
                 || ((flags & Or) != 0 && (ctrl & 1u << 27) != 0) || ((flags & Fe) != 0 && (ctrl & 1u << 25) != 0)
                 || (fifo >> 8 & fifo >> 16 & 3) != 0);
+            TxAsk.Set((baud & 1u << 23) != 0 && (ctrl & Te) != 0 && (Status() & Tdre) != 0);  // the DMA answers at once, in here
+            RxAsk.Set((baud & 1u << 21) != 0 && (Status() & Rdrf) != 0);
         }
 
         private void Run(LimitTimer timer, double bits)
@@ -298,6 +318,8 @@ namespace Antmicro.Renode.Peripherals.UART
             waiting.Clear();
             received.Clear();
             IRQ.Set(false);
+            TxAsk.Set(false);
+            RxAsk.Set(false);
         }
 
         private const uint Fe = 1u << 17, Or = 1u << 19, Idle = 1u << 20, Rdrf = 1u << 21, Tc = 1u << 22, Tdre = 1u << 23, Re = 1u << 18, Te = 1u << 19;

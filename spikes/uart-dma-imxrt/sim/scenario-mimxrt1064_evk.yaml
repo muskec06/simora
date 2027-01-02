@@ -1,0 +1,11 @@
+# LPUART1 of the i.MX RT1064 with the eDMA both ways, through Zephyr's own driver: pio run first. 96 bytes of 10 bits at 9600 baud are 100 ms; UART_TX_DONE comes when the DMA
+# has written the last byte, with two still to come (the data register and the shift register): 94 x 1.0417 = 97.92 ms.
+board: {name: uart-dma-mimxrt1064, engine: renode, platform: platforms/boards/mimxrt1064_evk.repl, uart: lpuart1, systick_hz: 600000000}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '96 bytes: 979\d\d us', within: 1s}
+  - send: {serial: "twelve bytes"}
+  - expect: {uart: 'heard 12: twelve bytes', within: 1s}
+  - send: {serial: "once more"}
+  - expect: {uart: 'heard 9: once more', within: 1s}
