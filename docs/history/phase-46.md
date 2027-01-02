@@ -1,5 +1,13 @@
 # Phase 46 — older handoff notes
 
+### phase-46/03b — done (8736b79)
+- What exists: I2C time and refused bytes in Stm32I2c.cs, Stm32I2cV2.cs, SocketI2C.cs; QEMU patch 0045; `i2c_refused` of a model (bytes whose last one the part refuses); spikes/i2c-time.
+- docs/libraries.md: 60 of 60; `GAPS` in gen.py is empty.
+- Judged: run 53189753289; its page job was red because checks/heap_loss.py had lost its longer run in 46/02, mended.
+- Next step will use: `Lib` and `SKETCHES` in spikes/libraries/gen.py, which know I2C parts only.
+- Run: `python3 checks/libraries.py --check`
+- Open: nRF52840, Nuvoton and i.MX RT units know no refused byte.
+
 ### phase-46/03a — done (0add5de)
 - What exists: spikes/libraries (`gen.py`: `Lib`, `SKETCHES`, `GAPS`, `scenario()`), checks/libraries.py (each library with its own twin) → docs/libraries.md: 30 libraries, two boards, 56 of 60 run.
 - Seven faults were the models': simora/secondaddr.py (`SECOND`: FRAM identity at 7Ch, `Mpu9250` with its AK8963), DATA_RDY, SCD4x settings and modes, VL53L0X for ST's API, INA219/226 held results, AHT20.

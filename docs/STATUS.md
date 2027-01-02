@@ -2,8 +2,8 @@
 
 Each session does the first "pending" or "partial" step in the table below. Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-46/03e](steps/phase-46/03-known-libraries.md)
-**Report counter:** 2/4 finished steps since the last report (interim report at 4; phase report at phase end)
+**Next step:** [phase-46/03f](steps/phase-46/03-known-libraries.md)
+**Report counter:** 3/4 finished steps since the last report (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2027-01-01-phase-46-interim.md
 
 ## Phases
@@ -56,7 +56,8 @@ Each session does the first "pending" or "partial" step in the table below. Rule
 | [46/03b-known-libraries, engines](steps/phase-46/03-known-libraries.md) | done | 8736b79 |
 | [46/03c-known-libraries, SPI and pins](steps/phase-46/03-known-libraries.md) | done | e9fe469 |
 | [46/03d-known-libraries, serial and network](steps/phase-46/03-known-libraries.md) | done | d03cc72 |
-| 46: [03e pulls of undriven inputs, 03f ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
+| [46/03e-known-libraries, pulls of undriven inputs](steps/phase-46/03-known-libraries.md) | done | b68d8e7 |
+| 46: [03f ESP-IDF](steps/phase-46/03-known-libraries.md), [04 CubeMX](steps/phase-46/04-a-cubemx-project.md), [05 gate](steps/phase-46/05-gate.md) | pending | |
 
 ## Phase 5 — Hardware parity
 
@@ -95,6 +96,13 @@ States: pending · partial · done · skipped · deferred
 
 ## Handoff notes (last 3)
 
+### phase-46/03e — done (b68d8e7)
+- What exists: `pulled_up()` in hw/gpio/esp32_gpio.c (patch 0048), simora/engines/Pulls.cs (`Watch`, `Drive`, `Told`), spikes/pulls (nine boards), Bounce2 and Encoder in spikes/libraries.
+- Mended beside it: an nRF52840 session written to disk loads again (NrfPower.cs); `_watching` in simora/engines/renode.py sets a model's hooks again after it.
+- Run locally: all 315 QEMU scenarios that were built, 130 of Renode with inputs; the full run on Actions is the judge.
+- Next step will use: nothing of this; 03f takes ESP-IDF components from Espressif's registry (does the network let them in?).
+- Open: pulls on the i.MX RT; on the C5 and C6 an undriven input always reads 1.
+
 ### phase-46/03d — done (d03cc72)
 - What exists: sketches gps, modbus, net (C3) in spikes/libraries; `Lib` with the model "service" is the line of a service; docs/libraries.md: 107 rows run, 9 are the libraries' own limits.
 - Found: an undriven input with its pull-up on reads 0 on QEMU and Renode; step 46/03e says how each chip tells its pulls. Bounce2 and Encoder wait for it (Encoder 1.4.4 does not know the STM32F4).
@@ -107,11 +115,3 @@ States: pending · partial · done · skipped · deferred
 - Verino: `tft` showed an ILI9341 mirrored; mended in verino-drivers 8ebc9ec.
 - Next step will use: `SERVICES` for services of a scenario; a library without a part has an empty model.
 - Run: `python3 checks/libraries.py --check` (4 minutes, after `pio run` in the spike)
-
-### phase-46/03b — done (8736b79)
-- What exists: I2C time and refused bytes in Stm32I2c.cs, Stm32I2cV2.cs, SocketI2C.cs; QEMU patch 0045; `i2c_refused` of a model (bytes whose last one the part refuses); spikes/i2c-time.
-- docs/libraries.md: 60 of 60; `GAPS` in gen.py is empty.
-- Judged: run 53189753289; its page job was red because checks/heap_loss.py had lost its longer run in 46/02, mended.
-- Next step will use: `Lib` and `SKETCHES` in spikes/libraries/gen.py, which know I2C parts only.
-- Run: `python3 checks/libraries.py --check`
-- Open: nRF52840, Nuvoton and i.MX RT units know no refused byte.
