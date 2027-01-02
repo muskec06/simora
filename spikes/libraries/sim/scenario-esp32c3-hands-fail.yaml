@@ -1,0 +1,23 @@
+# MUST FAIL: bounce2 does not do what the last step expects. Build first: pio run -e esp32c3_hands
+board:
+  name: libraries-esp32c3-hands
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3_hands/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'ready', within: 9s}
+  - drive: {GPIO7: 0}
+  - expect: {uart: 'down', within: 2s}
+  - drive: {GPIO7: 1}
+  - expect: {uart: '^LIB bounce2 1 1$', within: 12s, new: false}
+  - expect: {uart: 'turn', within: 9s, new: false}
+  - drive: {GPIO3: 0}
+  - expect: {uart: 'at 1$', within: 2s}
+  - drive: {GPIO2: 0}
+  - expect: {uart: 'at 2$', within: 2s}
+  - drive: {GPIO3: 1}
+  - expect: {uart: 'at 3$', within: 2s}
+  - drive: {GPIO2: 1}
+  - expect: {uart: '^LIB encoder 4$', within: 12s, new: false}
+  - expect: {uart: 'down', within: 1s}

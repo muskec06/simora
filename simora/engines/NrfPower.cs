@@ -69,6 +69,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 wdt.LimitReached += () => Leaving(Dog);
             }
             machine.MachineReset += _ => Hold();
+            Watch();
+        }
+
+        public void Watch()                                 // again after a snapshot, which has no hooks
+        {
             if(machine.TryGetByName("sysbus.nvic", out IBusPeripheral nvic))
             {
                 machine.SystemBus.SetHookBeforePeripheralWrite<uint>(nvic, (v, off) =>
@@ -326,8 +331,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 for(var i = 0; i < 32; i++)
                 {
                     var pin = ports[p] == null ? null : ports[p].Pins.ElementAtOrDefault(i);
-                    levels[p, i] = pin == null || !Field(pin, "everSet") ? (bool?)null
-                        : pin.Direction == NRF52840_GPIO.PinDirection.Input ? pin.InputValue : Field(pin, "bufferedInputValue");
+                    levels[32 * p + i] = (byte)(pin == null || !Field(pin, "everSet") ? 0
+                        : (pin.Direction == NRF52840_GPIO.PinDirection.Input ? pin.InputValue : Field(pin, "bufferedInputValue")) ? 2 : 1);
                 }
             }
         }
@@ -338,11 +343,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 for(var i = 0; i < 32; i++)
                 {
-                    if(levels[p, i].HasValue)
+                    if(levels[32 * p + i] != 0)
                     {
-                        ports[p].OnGPIO(i, levels[p, i].Value);
+                        ports[p].OnGPIO(i, levels[32 * p + i] == 2);
                     }
-                    levels[p, i] = null;
+                    levels[32 * p + i] = 0;
                 }
             }
         }
@@ -379,7 +384,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly IMachine machine;
         private readonly LimitTimer hf, lf;
         private readonly NRF52840_GPIO[] ports = new NRF52840_GPIO[2];
-        private readonly bool?[,] levels = new bool?[2, 32];
+        private readonly byte[] levels = new byte[64];   // 0 not set, 1 low, 2 high (a bool?[,] makes a snapshot that cannot be loaded)
         private readonly uint[] regs = new uint[0x400];
         private readonly uint[] ram = new uint[9];
         private readonly uint[] gpregret = new uint[2];

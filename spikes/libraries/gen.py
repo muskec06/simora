@@ -20,12 +20,13 @@ FLAGS = {("blackpill", "tft"): "-DUSER_SETUP_LOADED -DST7789_DRIVER -DTFT_WIDTH=
 GAPS = {("blackpill", "ili9341"): "does not build with STM32duino 3, which has no wiring_private.h any more",
         ("blackpill", "st7789"): "does not build with STM32duino 3, which has no wiring_private.h any more",
         ("blackpill", "fastled"): "does not build with STM32duino 3 (an ambiguous call in its own timer code)",
+        ("blackpill", "encoder"): "does not build: 'Interrupts are unknown for this board' (its interrupt_pins.h)",
         **{("blackpill", n): "needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500"
            for n in ("pubsubclient", "mqtt-256dpi", "arduinohttpclient", "arduinojson")},
         ("esp32c3", "w25q32"): "on an ESP32 it reaches the chip's own flash only, whatever transport it is given",
         ("esp32c3", "tft-espi"): "writes to address 10h on Arduino-ESP32 3 (its SPI_PORT is the new number, its register macro takes the old one); a chip stops there too"}
 WRONG = {"sensors": "bmp280", "motion": "lis3dh", "chips": "pcf8574", "more": "mpu6050-i2cdevlib",
-         "analog": "max31855", "cards": "mfrc522", "screens": ("ili9341", "w25q32"), "radio": "sx1262", "pins": "dht22", "tft": "tft-espi", "leds": "fastled", "gps": "gps", "modbus": "modbusmaster", "net": "arduinojson"}   # whose inputs the committed twin changes
+         "analog": "max31855", "cards": "mfrc522", "screens": ("ili9341", "w25q32"), "radio": "sx1262", "pins": "dht22", "tft": "tft-espi", "leds": "fastled", "gps": "gps", "modbus": "modbusmaster", "hands": "bounce2", "net": "arduinojson"}   # whose inputs the committed twin changes
 AIR = "temperature_c: {t}, humidity_pct: {h}"
 IMU = "ax_mg: {x}, ay_mg: 0, az_mg: {z}, gx_dps: 0, gy_dps: {g}, gz_dps: 0"
 
@@ -197,6 +198,12 @@ SKETCHES = {
             "modbus: {uart: <uart>, baud: 9600, devices: {meter: {unit: 1, input: {start: 0, values: [{v}, 77]}, holding: {start: 16, values: [5, 6]}}}}", "", dict(v=2301), dict(v=2284),
             lambda v: f" 0 {v} 77 0 1000 2", ["{modbus: {device: meter, write: holding, addr: 16, value: 1000}, within: 2s, new: false}"],
             "two registers read, one written and read back, an address that is not there")],
+    "hands": [
+        Lib("bounce2", "thomasfredericks/Bounce2@2.72", "", "", "", {}, {}, lambda: " 1 1",
+            ["{uart: 'ready', within: 9s}", "drive: {<p0>: 0}", "{uart: 'down', within: 2s}", "drive: {<p0>: 1}"], "a button pressed and released", other_steps=["{uart: 'down', within: 1s}"]),
+        Lib("encoder", "paulstoffregen/Encoder@1.4.4", "", "", "", {}, {}, lambda: " 4",
+            ["{uart: 'turn', within: 9s, new: false}", "drive: {<p1>: 0}", "{uart: 'at 1$', within: 2s}", "drive: {<p2>: 0}", "{uart: 'at 2$', within: 2s}", "drive: {<p1>: 1}", "{uart: 'at 3$', within: 2s}",
+             "drive: {<p2>: 1}"], "one notch: four edges", other_steps=["{uart: 'at 5$', within: 1s}"])],
     "net": [
         Lib("pubsubclient", "knolleary/PubSubClient@2.8", "w5500", "bus: <spi>, cs: <p0>", "", {}, {}, lambda: " 1 on", ["{mqtt: {topic: tele/one, payload: '^hello$'}, within: 12s}",
             "{uart: 'one listens', within: 3s, new: false}", "send: {mqtt: {topic: cmd/one, payload: 'on'}}"], "MQTT over a W5500: one message each way", other_steps=["{mqtt: {topic: tele/one, payload: '^goodbye$'}, within: 1s}"]),

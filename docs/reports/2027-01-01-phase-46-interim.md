@@ -15,7 +15,7 @@ Thirty I2C libraries of PlatformIO's registry run unchanged on a Black Pill and 
 ## Measurements
 | Metric | Value | Previous |
 | --- | --- | --- |
-| Scenario pairs on Actions (run 53189753289, 8736b79) | 1133 right, none wrong in seven of eight groups; the machine of the eighth was shut down, the run of 46/03c judges it | 1281 right |
+| Scenario pairs on Actions (run 53189753289, 8736b79) | 1133 right, none wrong in seven of eight groups, the machine of the eighth was shut down; run 53209430322 (82c6324): 1307 right, none wrong in all eight | 1281 right |
 | Library rows that run as they are (two boards) | 60 of 60 | 56 of 60 after 46/03a; not measured before |
 | Unit tests | 1374 passed, 6 skipped | 1360 passed, 6 skipped |
 | Models twin-checked / hardware-compared | 52 / 0 | 51 / 0 |

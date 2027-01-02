@@ -1,0 +1,148 @@
+Simora 46/03e: an input that nobody drives follows its pull-up (IO_MUX FUN_WPU and FUN_WPD; on the ESP32 the pads of the RTC domain have theirs in
+RTC IO). Until now it read 0, so a button with a pull-up looked pressed. A level of a test, a part or a bus line wins from its first word on.
+
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -13,7 +13,7 @@
+  * "simora-gpio" ("I <pin> <0|1> [<virtual ns>]", answered "A"); output changes of enabled pins go out as
+  * "O <pin> <0|1> <virtual ns>".
+  * The I2C and SPI models ask here whether their signals reach pins (esp32_gpio_lacks: matrix, IO_MUX function
+- * and input enable). Pulls and drive strength are not modelled.
++ * and input enable). An input that nobody drives follows its pull-up (pulled_up). Drive strength is not modelled.
+  */
+ 
+ #include "qemu/osdep.h"
+@@ -69,10 +69,37 @@
+ 
+ /* Simora: an open-drain output (GPIO_PINn_PAD_DRIVER, bit 2) at 1 does not drive the pin: the line is what
+  * the outside (pull-up, a 1-Wire device) holds. */
++/* IO_MUX offsets of the ESP32's pins (TRM, IO_MUX register summary); the S3 and C3 are linear. */
++static const uint8_t iomux_off[40] = {
++    0x44, 0x88, 0x40, 0x84, 0x48, 0x6c, 0x60, 0x64, 0x68, 0x54, 0x58, 0x5c, 0x34, 0x38, 0x30, 0x3c, 0x4c, 0x50,
++    0x70, 0x74, 0x78, 0x7c, 0x80, 0x8c, 0x90, 0x24, 0x28, 0x2c, 0, 0, 0, 0, 0x1c, 0x20, 0x14, 0x18, 0x04, 0x08,
++    0x0c, 0x10 };
++
++/* Simora: does the chip's own pull-up hold pin i high? WPU (bit 8) and WPD (bit 7) of its IO_MUX register; on the ESP32 the pads of the RTC
++ * domain have theirs in RTC IO (esp32_rtc_cntl.c). IO_MUX is plain memory, read at its place in the host: this is asked at every edge. */
++int (*esp32_gpio_rtc_pull_hook)(int pin);   /* 1: pulled up, 0: not, -1: a pad of the digital side */
++
++static bool pulled_up(Esp32GpioState *s, int i)
++{
++    static uint8_t *iomux;
++    int rtc = s->s3 || !esp32_gpio_rtc_pull_hook ? -1 : esp32_gpio_rtc_pull_hook(i), off = s->s3 ? 4 + 4 * i : i < 40 ? iomux_off[i] : 0;
++    if (rtc >= 0 || !off) {
++        return rtc > 0;
++    }
++    if (!iomux) {
++        MemoryRegionSection m = memory_region_find(get_system_memory(), s->s3 ? 0x60009000 : 0x3ff49000, 4);
++        if (!m.mr || !memory_region_is_ram(m.mr)) {
++            return false;
++        }
++        iomux = (uint8_t *)memory_region_get_ram_ptr(m.mr) + m.offset_within_region;
++    }
++    return ((ldl_le_p(iomux + off) >> 7) & 3) == 2;
++}
++
+ static int level_of(Esp32GpioState *s, int i)
+ {
+     bool od_released = ((s->pin[i] >> 2) & 1) && ((s->out >> i) & 1);
+-    return (s->enable >> i) & 1 && !od_released ? (s->out >> i) & 1 : (s->ext >> i) & 1;
++    return (s->enable >> i) & 1 && !od_released ? (s->out >> i) & 1 : (s->told >> i) & 1 ? (s->ext >> i) & 1 : pulled_up(s, i);
+ }
+ 
+ static void update_irq(Esp32GpioState *s)
+@@ -647,15 +674,11 @@
+ /* Simora chip setup: IO_MUX register of a pin (ESP32 TRM, IO_MUX register summary; the S3 and C3 are linear). */
+ static uint32_t iomux_of(Esp32GpioState *s, int pin)
+ {
+-    static const uint8_t off[40] = {
+-        0x44, 0x88, 0x40, 0x84, 0x48, 0x6c, 0x60, 0x64, 0x68, 0x54, 0x58, 0x5c, 0x34, 0x38, 0x30, 0x3c, 0x4c, 0x50,
+-        0x70, 0x74, 0x78, 0x7c, 0x80, 0x8c, 0x90, 0x24, 0x28, 0x2c, 0, 0, 0, 0, 0x1c, 0x20, 0x14, 0x18, 0x04, 0x08,
+-        0x0c, 0x10 };
+     uint32_t v = 0;
+-    if (!s->s3 && (pin >= 40 || !off[pin])) {
++    if (!s->s3 && (pin >= 40 || !iomux_off[pin])) {
+         return 0;
+     }
+-    address_space_read(&address_space_memory, s->s3 ? 0x60009000 + 4 + 4 * pin : 0x3ff49000 + off[pin],
++    address_space_read(&address_space_memory, s->s3 ? 0x60009000 + 4 + 4 * pin : 0x3ff49000 + iomux_off[pin],
+                        MEMTXATTRS_UNSPECIFIED, &v, 4);
+     return le32_to_cpu(v);
+ }
+@@ -840,6 +863,7 @@
+         w->on = true;
+         if (w->miso >= 0) {
+             s->ext |= 1ULL << w->miso;
++            s->told |= 1ULL << w->miso;
+         }
+     }
+ }
+@@ -962,6 +986,7 @@
+         w->on = true;
+         w->sda_was = w->scl_was = w->want = 1;
+         s->ext |= 1ULL << w->sda | 1ULL << w->scl;    /* the pull-ups of the bus */
++        s->told |= 1ULL << w->sda | 1ULL << w->scl;
+     }
+ }
+ 
+@@ -1260,7 +1285,12 @@
+ 
+ static void set_ext(Esp32GpioState *s, int pin, int level)
+ {
+-    uint64_t ext = level ? s->ext | (1ULL << pin) : s->ext & ~(1ULL << pin);
++    uint64_t ext, bit = 1ULL << pin;
++    if (!(s->told & bit)) {         /* Simora: until now the pin's pull-up, if any, said the level */
++        s->ext = pulled_up(s, pin) ? s->ext | bit : s->ext & ~bit;
++        s->told |= bit;
++    }
++    ext = level ? s->ext | bit : s->ext & ~bit;
+     set_state(s, s->out, s->enable, ext);
+ }
+ 
+--- a/hw/misc/esp32_rtc_cntl.c
++++ b/hw/misc/esp32_rtc_cntl.c
+@@ -389,6 +389,18 @@
+     .endianness = DEVICE_LITTLE_ENDIAN,
+ };
+ 
++/* The pull-up of a pad of the RTC domain (RTC_IO_*_RUE and _RDE, TRM RTC_IO registers), for esp32_gpio.c; -1: another pad */
++static int tz_rtc_pull(int pin)
++{
++    static const uint8_t pad[40] = {     /* asked at every edge, so by pin; 0x8c is shared by GPIO32 (RUE bit 22) and 33 */
++        [0] = 0x98, [2] = 0x9c, [4] = 0x94, [12] = 0xa8, [13] = 0xa4, [14] = 0xac, [15] = 0xa0, [25] = 0x84, [26] = 0x88, [27] = 0xb0,
++        [32] = 0x8c, [33] = 0x8c };
++    if (pin < 40 && pad[pin]) {
++        return ((tz_rtc->rtcio[pad[pin] / 4] >> (pin == 32 ? 22 : 27)) & 3) == 1;
++    }
++    return -1;
++}
++
+ static void tz_brownout(void *opaque, bool chip)
+ {
+     Esp32RtcCntlState *s = ESP32_RTC_CNTL(opaque);
+@@ -400,6 +412,7 @@
+ {
+     tz_rtc = ESP32_RTC_CNTL(dev);
+     esp32_gpio_change_hook = tz_gpio_changed;
++    esp32_gpio_rtc_pull_hook = tz_rtc_pull;
+ }
+ 
+ static void esp32_rtc_cntl_init(Object *obj)
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -28,6 +28,7 @@
+     /* Simora: register model (ESP32 machine only; subclasses with other layouts keep it off) */
+     bool regs;
+     uint64_t out, enable, ext, status;
++    uint64_t told;           /* Simora: pins whose level a test, a part or a line of a bus has said (in ext); the others follow their pull-up */
+     uint32_t pin[49];        /* Simora: 40 on the ESP32, 49 on the ESP32-S3 */
+     uint32_t func_out[49];   /* GPIO_FUNCn_OUT_SEL_CFG: matrix output signal per pin */
+     CharBackend chr;
+@@ -81,6 +82,7 @@
+ void esp32_gpio_spi_nobody(const char *bus, int n);
+ /* Simora: pin wake-up. Called after every change of the ESP32 GPIO model's levels or pin registers. */
+ extern void (*esp32_gpio_change_hook)(void);
++extern int (*esp32_gpio_rtc_pull_hook)(int pin);
+ /* Levels of GPIO0..39 as the chip sees them (driven outputs, else the external level). */
+ uint64_t esp32_gpio_levels(void);
+ /* True while a pin with WAKEUP_ENABLE is at the level of its level interrupt type (4: low, 5: high). */

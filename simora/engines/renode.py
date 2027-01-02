@@ -102,6 +102,7 @@ SOCKET_SPI = HERE / "SocketSPI.cs"
 SPI_NOBODY = HERE / "SpiNobody.cs"
 PIN_PARTS = HERE / "PinParts.cs"
 WAVES = HERE / "Waves.cs"
+PULLS = HERE / "Pulls.cs"
 POWER_TIME = HERE / "PowerTime.cs"
 FUNCTIONS = HERE / "Functions.cs"
 RAM_FILL = HERE / "RamFill.cs"
@@ -491,6 +492,7 @@ class Renode:
         self._flash = re.findall(r"(?m)^(flash\w*): Memory\.MappedMemory @ sysbus (0x[0-9A-Fa-f]+)\n\s+size: (0x[0-9A-Fa-f]+)", text)
         if nrf:
             self.cmd("sysbus.clock Attach")
+            self._watching = ["clock Watch"]
             if board.get("lenient"):   # units work without their pins (NrfSerial.cs, NrfUart.cs)
                 for unit in ("i2c0", "i2c1", "serial2", "serial3", "uart0", "uart1"):
                     self.cmd(f"sysbus.{unit} Strict false")
@@ -605,6 +607,16 @@ class Renode:
             for name, i in self.pin_index.items():   # releasing a line = switching to input, or open drain
                 port, n = parse(name, "renode")
                 self.cmd(f"sysbus.tzpins WatchMode {i} \"{gpio_ref(port)}\" {n}")
+        self._pulls = not self.imxrt   # an input that nobody drives follows its pull-up
+        if self._pulls:
+            self._include(PULLS)
+            self.cmd('machine LoadPlatformDescriptionFromString "tzpulls: Miscellaneous.SimoraPulls @ sysbus 0xDFEE0000"')
+            for port in sorted(set(re.findall(r"\b(gpioPort[A-K]|gpio[01])\b", self.cmd("peripherals")))):
+                self.cmd(f'sysbus.tzpulls Watch "{port}"')
+                self._watching = [*getattr(self, "_watching", []), f'tzpulls Watch "{port}"']   # its hooks are not in a snapshot
+            for name in [*self.pin_index, *waves]:   # its level comes from a part or a wave
+                port, n = parse(name, "renode")
+                self.cmd(f'sysbus.tzpulls Told "{gpio_ref(port)}" {n}')
         for srv in [s for s in (spi or {}).values() if s.wires]:
             w = " ".join(str(self.pin_index[srv.wires[k]]) if k in srv.wires else "-1" for k in ("sck", "mosi", "miso"))
             cs = " ".join([*(f"{self.pin_index[c]}:{wire_edges(p.model)}:{c}" for c, p in srv.by_cs.items()),
@@ -1126,7 +1138,8 @@ class Renode:
             self.cmd(f"sysbus.tzpins Drive {self.pin_index[name]} {'true' if level else 'false'}")
             return
         port, n = parse(name, "renode")
-        self.cmd(f"sysbus.{gpio_ref(port)} OnGPIO {n} {'true' if level else 'false'}")
+        self.cmd(f"sysbus.tzpulls Drive \"{gpio_ref(port)}\" {n} {'true' if level else 'false'}" if self._pulls
+                 else f"sysbus.{gpio_ref(port)} OnGPIO {n} {'true' if level else 'false'}")
 
     def driven(self, names) -> set:
         """Those of the pins that the firmware has made outputs (GPIO, PWM or another unit), from the port's registers."""

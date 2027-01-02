@@ -1332,6 +1332,11 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - Four steps of 0.25 s added up in floats can be a hair less than a second: compare with a margin.
 - STM32duino 3 calls the class of a second serial line `Uart` (`Uart line(PA3, PA2)`); `HardwareSerial` is an abstract class there now.
 - Arduino's Ethernet library is MIT in most files and GPL/LGPL in w5100.cpp: not taken. On the C3 the core's own ETH class drives the W5500, and MQTT, HTTP and JSON run over it.
+- An input that nobody drives (46/03e, found by Bounce2): QEMU's level_of() and Renode's ports gave 0. Now pulled_up() in esp32_gpio.c (read at each edge, so no bookkeeping) and Pulls.cs (told by writes of the
+  port's registers) say it. Renode keeps PUPDR, but its F1 port drops ODR writes for inputs, where the F1 has the direction of the pull; Pulls.cs follows ODR, BSRR and BRR itself.
+- A session that Renode writes to disk: a `bool?[,]` field in a C# model saves, but "Load" calls the whole snapshot incompatible (nRF52840, no long pause in the workbench came back). Find such a model by
+  leaving peripherals out of the .repl, saving and loading without firmware. Hooks on registers are not in a snapshot: a model's `Watch` goes into `_watching`.
+- Two build folders of QEMU: build (Xtensa) and build-riscv (C3). A change needs both.
 - Not ours, and the same on a chip: `pulseIn()` of STM32duino keeps the pin's mask in 8 bits and never ends on pins 8 to 15 of a port; Adafruit's ILI9341 and ST7789 and FastLED do not build with
   STM32duino 3; Adafruit SPIFlash casts any transport to the internal flash on an ESP32; TFT_eSPI 2.5.43 writes to address 10h on a C3 with Arduino-ESP32 3.
 - A text replacement in a check that no longer fits is silent: checks/heap_loss.py had lost its longer run since 46/02. It now counts what it replaced.

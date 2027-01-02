@@ -1,0 +1,17 @@
+# Twin: the button is not pressed, its pin stays high; must fail.
+# Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840_dk-pulls
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'PULLS up 11 down 00', within: 4s}
+  - hibernate: true   # the engine to disk and back, as a session of the workbench that was paused for long
+  - at: 1500ms
+    drive: {P0.04: 1}
+  - expect: {uart: 'pressed, and after both are set up again 01, the other 0 before', within: 1s, new: false}
+  - drive: {P0.04: 1}
+  - expect: {uart: 'released 11', within: 1s}
