@@ -1,0 +1,12 @@
+# Phase 46/03, written by gen.py: libraries as they are. Build first: pio run -e esp32c3_modbus
+board:
+  name: libraries-esp32c3-modbus
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3_modbus/firmware.elf
+timeout: 30s
+services:
+  modbus: {uart: 1, baud: 9600, devices: {meter: {unit: 1, input: {start: 0, values: [2301, 77]}, holding: {start: 16, values: [5, 6]}}}}
+steps:
+  - expect: {uart: '^LIB modbusmaster 0 2301 77 0 1000 2$', within: 12s, new: false}
+  - expect: {modbus: {device: meter, write: holding, addr: 16, value: 1000}, within: 2s, new: false}

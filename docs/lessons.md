@@ -1330,6 +1330,8 @@ The run in Verino's `tests/renode` (copied to `spikes/renode-stm32`) loads the E
 - The glass of the common ILI9341 modules runs from right to left. Model and driver (`tft` of verino-drivers) both took it the other way round and agreed with each other; Adafruit's library sends
   MADCTL 48h, and its four rotations are turns, not mirrors, only on such a glass (tests/test_misc_devices.py).
 - Four steps of 0.25 s added up in floats can be a hair less than a second: compare with a margin.
+- STM32duino 3 calls the class of a second serial line `Uart` (`Uart line(PA3, PA2)`); `HardwareSerial` is an abstract class there now.
+- Arduino's Ethernet library is MIT in most files and GPL/LGPL in w5100.cpp: not taken. On the C3 the core's own ETH class drives the W5500, and MQTT, HTTP and JSON run over it.
 - Not ours, and the same on a chip: `pulseIn()` of STM32duino keeps the pin's mask in 8 bits and never ends on pins 8 to 15 of a port; Adafruit's ILI9341 and ST7789 and FastLED do not build with
   STM32duino 3; Adafruit SPIFlash casts any transport to the internal flash on an ESP32; TFT_eSPI 2.5.43 writes to address 10h on a C3 with Arduino-ESP32 3.
 - A text replacement in a check that no longer fits is silent: checks/heap_loss.py had lost its longer run since 46/02. It now counts what it replaced.

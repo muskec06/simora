@@ -1,0 +1,24 @@
+# Phase 46/03, written by gen.py: libraries as they are. Build first: pio run -e esp32c3_net
+board:
+  name: libraries-esp32c3-net
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: pubsubclient, model: w5500, bus: spi2, cs: GPIO7}
+firmware: ../.pio/build/esp32c3_net/firmware.elf
+timeout: 30s
+services:
+  mqtt: {}
+  http: {routes: [{method: GET, path: /room, type: application/json, body: '{"t": 21.5, "on": [1, 4]}'}]}
+steps:
+  - expect: {mqtt: {topic: tele/one, payload: '^hello$'}, within: 12s}
+  - expect: {uart: 'one listens', within: 3s, new: false}
+  - send: {mqtt: {topic: cmd/one, payload: 'on'}}
+  - expect: {uart: '^LIB pubsubclient 1 on$', within: 12s, new: false}
+  - expect: {mqtt: {topic: tele/two, payload: '^hello$'}, within: 12s, new: false}
+  - expect: {uart: 'two listens', within: 3s, new: false}
+  - send: {mqtt: {topic: cmd/two, payload: 'off'}}
+  - expect: {uart: '^LIB mqtt-256dpi 1 off$', within: 12s, new: false}
+  - expect: {uart: '^LIB arduinohttpclient 200 application/json$', within: 12s, new: false}
+  - expect: {http: {method: GET, path: '^/room$'}, within: 5s, new: false}
+  - expect: {uart: '^LIB arduinojson (21\.50) 4$', within: 12s, new: false}

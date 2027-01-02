@@ -124,6 +124,8 @@ result looks wrong; not at session start.
   store: until a sector was erased three times the report says "not known". A flash that wears out does not fail here.
 - The ESP32-C3's cycle counter follows the clock that the firmware sets (80 or 160 MHz, or the crystal divided); how fast its instructions run does not (see "CPU speed").
 - A DS18B20 is found by a search (Search ROM); more than one on a line is not modelled.
+- An input that neither the scenario nor a part drives reads 0 on QEMU and Renode also with its pull-up on, so a button with `INPUT_PULLUP` looks pressed until a step drives the pin: put `drive: {<pin>: 1}` first
+  (46/03e mends it).
 - Known Arduino libraries that were run as they are: docs/libraries.md, which also names those that do not build or do not run on a chip either. A part that refuses a byte of a write (the reset of a MAX17048) does so on the ESP32 family and STM32; the I2C units of the
   nRF52840, Nuvoton and i.MX RT only know a refused address.
 - I2C clock rate: a part does not acknowledge above its data sheet's clock (10 % tolerance, 20 % at 400 kHz: the registers do not hold the time of the edges; hint, and `i2c_clock` in the report) on QEMU, STM32 and nRF52840; not on the i.MX

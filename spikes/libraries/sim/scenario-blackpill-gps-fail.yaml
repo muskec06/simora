@@ -1,0 +1,14 @@
+# MUST FAIL: gps reads other values than the scenario expects. Build first: pio run -e blackpill_gps
+board:
+  name: libraries-blackpill-gps
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+firmware: ../.pio/build/blackpill_gps/firmware.elf
+timeout: 30s
+services:
+  gps: {uart: 2, baud: 9600, fix: {lat: 39.93, lon: 32.86, alt: 40.0, sats: 5}}
+steps:
+  - expect: {uart: '^LIB gps 1 (41\.0081|41\.0082|41\.0083) (28\.9783|28\.9784|28\.9785) 40 8$', within: 12s, new: false}
+  - expect: {gps: {received: '^.PMTK220,1000'}, within: 3s, new: false}

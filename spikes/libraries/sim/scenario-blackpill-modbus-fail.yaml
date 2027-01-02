@@ -1,0 +1,14 @@
+# MUST FAIL: modbusmaster reads other values than the scenario expects. Build first: pio run -e blackpill_modbus
+board:
+  name: libraries-blackpill-modbus
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  hse_hz: 25000000
+firmware: ../.pio/build/blackpill_modbus/firmware.elf
+timeout: 30s
+services:
+  modbus: {uart: 2, baud: 9600, devices: {meter: {unit: 1, input: {start: 0, values: [2284, 77]}, holding: {start: 16, values: [5, 6]}}}}
+steps:
+  - expect: {uart: '^LIB modbusmaster 0 2301 77 0 1000 2$', within: 12s, new: false}
+  - expect: {modbus: {device: meter, write: holding, addr: 16, value: 1000}, within: 2s, new: false}

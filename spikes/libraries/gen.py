@@ -11,7 +11,8 @@ BOARDS = {"blackpill": ("ststm32@20.1.0", "blackpill_f411ce", "platform: stm32:S
 # The pins of the sketches' P0 to P10 (src/lib.h holds the same list) and the SPI bus, for <p0>, <spi> in what follows
 PINS = {"blackpill": ("spi1", "PA4 PB0 PB1 PB10 PB12 PB13 PB14 PB15 PA8 PB3 PB4".split()),
         "esp32c3": ("spi2", [f"GPIO{n}" for n in (7, 3, 2, 1, 0, 10, 8, 9, 4, 5, 6)])}   # P8 to P10 are the SPI pins: only for a sketch without SPI
-SERVICES = {"radio": "  lora: {frequency_hz: 868100000, sf: 7, bw_khz: 125}"}
+UART = {"blackpill": "2", "esp32c3": "1"}   # for <uart>
+SERVICES = {"radio": "  lora: {frequency_hz: 868100000, sf: 7, bw_khz: 125}", "net": "  mqtt: {}"}   # beside those of the libraries themselves
 # What the libraries want told when they are built
 FLAGS = {("blackpill", "tft"): "-DUSER_SETUP_LOADED -DST7789_DRIVER -DTFT_WIDTH=240 -DTFT_HEIGHT=320 -DLOAD_GLCD -DSPI_FREQUENCY=20000000 "
                                "-DSTM32 -DTFT_CS=PA4 -DTFT_DC=PB0 -DTFT_RST=PB1 -DTFT_MOSI=PA7 -DTFT_MISO=PA6 -DTFT_SCLK=PA5"}
@@ -19,10 +20,12 @@ FLAGS = {("blackpill", "tft"): "-DUSER_SETUP_LOADED -DST7789_DRIVER -DTFT_WIDTH=
 GAPS = {("blackpill", "ili9341"): "does not build with STM32duino 3, which has no wiring_private.h any more",
         ("blackpill", "st7789"): "does not build with STM32duino 3, which has no wiring_private.h any more",
         ("blackpill", "fastled"): "does not build with STM32duino 3 (an ambiguous call in its own timer code)",
+        **{("blackpill", n): "needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500"
+           for n in ("pubsubclient", "mqtt-256dpi", "arduinohttpclient", "arduinojson")},
         ("esp32c3", "w25q32"): "on an ESP32 it reaches the chip's own flash only, whatever transport it is given",
         ("esp32c3", "tft-espi"): "writes to address 10h on Arduino-ESP32 3 (its SPI_PORT is the new number, its register macro takes the old one); a chip stops there too"}
 WRONG = {"sensors": "bmp280", "motion": "lis3dh", "chips": "pcf8574", "more": "mpu6050-i2cdevlib",
-         "analog": "max31855", "cards": "mfrc522", "screens": ("ili9341", "w25q32"), "radio": "sx1262", "pins": "dht22", "tft": "tft-espi", "leds": "fastled"}   # whose inputs the committed twin changes
+         "analog": "max31855", "cards": "mfrc522", "screens": ("ili9341", "w25q32"), "radio": "sx1262", "pins": "dht22", "tft": "tft-espi", "leds": "fastled", "gps": "gps", "modbus": "modbusmaster", "net": "arduinojson"}   # whose inputs the committed twin changes
 AIR = "temperature_c: {t}, humidity_pct: {h}"
 IMU = "ax_mg: {x}, ay_mg: 0, az_mg: {z}, gx_dps: 0, gy_dps: {g}, gz_dps: 0"
 
@@ -39,7 +42,7 @@ def near(x, digits, tolerance):
 
 
 class Lib:
-    """One library: its line, its package in the registry, the part (model, I2C address or wires, inputs, other inputs), what it prints for given inputs, further steps."""
+    """One library: its line, its package in the registry, the part (model, I2C address or wires, inputs, other inputs; "service": the line of a service, {} are inputs), what it prints for given inputs, further steps."""
 
     def __init__(self, name, package, model, address, sets, good, other, says, steps=(), what="", other_steps=()):
         self.name, self.package, self.model, self.address, self.sets, self.good, self.other, self.says, self.steps, self.what, self.other_steps = (
@@ -54,7 +57,7 @@ class Lib:
 
     def expects(self):
         line = f"{{uart: '^LIB {self.name}{self.says(**self.good)}$', within: 12s, new: false}}"
-        return [*self.steps, line] if re.search("i2c:|lora:", "".join(self.steps)) else [line, *self.steps]   # a write comes before the line that reports it
+        return [*self.steps, line] if re.search("i2c:|lora:|drive:|mqtt:", "".join(self.steps)) else [line, *self.steps]   # a write comes before the line that reports it
 
 
 def pins(a, b):
@@ -186,6 +189,23 @@ SKETCHES = {
     "leds": [
         Lib("fastled", "fastled/FastLED@3.10.10", "", "", "", {}, {}, lambda: " shown", ['{ws2812: {pin: <p3>, leds: ["#ff0000", "#00ff00", "#0000ff"]}, within: 2s, new: false}'], "three LEDs of a WS2812 strip",
             other_steps=['{ws2812: {pin: <p3>, leds: ["#ff0000", "#00ff00", "#0000fe"]}, within: 1s, new: false}'])],
+    "gps": [
+        Lib("gps", "adafruit/Adafruit GPS Library@1.9.0", "service", "gps: {uart: <uart>, baud: 9600, fix: {lat: {a}, lon: {o}, alt: 40.0, sats: {n}}}", "", dict(a=41.0082, o=28.9784, n=8), dict(a=39.93, o=32.86, n=5),
+            lambda a, o, n: f" 1 {near(a, 4, 0.0001)} {near(o, 4, 0.0001)} 40 {n}", ["{gps: {received: '^.PMTK220,1000'}, within: 3s, new: false}"], "its settings heard, position, height, satellites")],
+    "modbus": [
+        Lib("modbusmaster", "4-20ma/ModbusMaster@2.0.1", "service",
+            "modbus: {uart: <uart>, baud: 9600, devices: {meter: {unit: 1, input: {start: 0, values: [{v}, 77]}, holding: {start: 16, values: [5, 6]}}}}", "", dict(v=2301), dict(v=2284),
+            lambda v: f" 0 {v} 77 0 1000 2", ["{modbus: {device: meter, write: holding, addr: 16, value: 1000}, within: 2s, new: false}"],
+            "two registers read, one written and read back, an address that is not there")],
+    "net": [
+        Lib("pubsubclient", "knolleary/PubSubClient@2.8", "w5500", "bus: <spi>, cs: <p0>", "", {}, {}, lambda: " 1 on", ["{mqtt: {topic: tele/one, payload: '^hello$'}, within: 12s}",
+            "{uart: 'one listens', within: 3s, new: false}", "send: {mqtt: {topic: cmd/one, payload: 'on'}}"], "MQTT over a W5500: one message each way", other_steps=["{mqtt: {topic: tele/one, payload: '^goodbye$'}, within: 1s}"]),
+        Lib("mqtt-256dpi", "256dpi/MQTT@2.6.0", "", "", "", {}, {}, lambda: " 1 off", ["{mqtt: {topic: tele/two, payload: '^hello$'}, within: 12s, new: false}",
+            "{uart: 'two listens', within: 3s, new: false}", "send: {mqtt: {topic: cmd/two, payload: 'off'}}"], "MQTT: one message each way", other_steps=["{mqtt: {topic: tele/two, payload: '^goodbye$'}, within: 1s}"]),
+        Lib("arduinohttpclient", "arduino-libraries/ArduinoHttpClient@0.6.2", "", "", "", {}, {}, lambda: " 200 application/json", ["{http: {method: GET, path: '^/room$'}, within: 5s, new: false}"], "a GET",
+            other_steps=["{http: {method: POST, path: '^/room$'}, within: 1s, new: false}"]),
+        Lib("arduinojson", "bblanchon/ArduinoJson@7.4.3", "service", "http: {routes: [{method: GET, path: /room, type: application/json, body: '{\"t\": {t}, \"on\": [1, {n}]}'}]}", "", dict(t=21.5, n=4), dict(t=-3.25, n=9),
+            lambda t, n: f" {near(t, 2, 0)} {n}", what="the answer's numbers")],
     }
 
 
@@ -197,9 +217,12 @@ def scenario(board, sketch, steps, wrong=(), where="../.pio/build"):
     """The text of a scenario for these libraries; those named in `wrong` get other inputs (or no part), which the firmware then reports."""
     _, _, lines, engine, bus, _ = BOARDS[board]
     parts = []
+    services = [SERVICES[sketch]] if sketch in SERVICES else []
     for lib in known(board, sketch):
-        if not lib.model:
-            continue   # looked at on the pin itself
+        if lib.model == "service":
+            services.append("  " + re.sub(r"\{(\w)\}", lambda m: str((lib.other if lib.name in wrong else lib.good)[m[1]]), lib.address))
+        if lib.model in ("", "service"):
+            continue   # looked at on the pin itself, or played by the scenario
         if lib.name in wrong and not lib.sets and not lib.other_steps:
             continue   # nothing to set: the part is not there
         text = lib.part(bus, lib.other if lib.name in wrong else lib.good)
@@ -208,11 +231,10 @@ def scenario(board, sketch, steps, wrong=(), where="../.pio/build"):
             parts.insert(len(parts) - 1, f"    - {text}")
         else:
             parts.append(f"    - {text}")
-    services = ["services:", SERVICES[sketch]] if sketch in SERVICES else []
     spi, pins_of = PINS[board]
     text = "\n".join(["board:", f"  name: libraries-{board}-{sketch}", f"  engine: {engine}", f"  {lines}", *(["  parts:", *parts] if parts else []),
-                      f"firmware: {where}/{board}_{sketch}/firmware.elf", "timeout: 30s", *services, "steps:"] + [f"  - {e}" if e.startswith("send:") else f"  - expect: {e}" for e in steps]) + "\n"
-    return re.sub(r"<p(\d+)>", lambda m: pins_of[int(m[1])], text.replace("<spi>", spi))
+                      f"firmware: {where}/{board}_{sketch}/firmware.elf", "timeout: 30s", *(["services:", *services] if services else []), "steps:"] + [f"  - {e}" if e.startswith(("send:", "drive:")) else f"  - expect: {e}" for e in steps]) + "\n"
+    return re.sub(r"<p(\d+)>", lambda m: pins_of[int(m[1])], text.replace("<spi>", spi).replace("<uart>", UART[board]))
 
 
 def main():

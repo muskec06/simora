@@ -57,10 +57,20 @@ part, it reports something else. Nothing here was compared with real hardware. T
 | martinsos/HCSR04 | 2.0.0 | hcsr04 | distance; it reckons with sound at 343 m/s, the part's data sheet with 340 | yes | yes |
 | adafruit/MAX6675 library | 1.1.2 | max6675 | thermocouple, its own clock on pins | yes | yes |
 | bodmer/TFT_eSPI | 2.5.43 | st7789 | a box on black | yes | no |
-| fastled/FastLED | 3.10.10 |  | three LEDs of a WS2812 strip | no | yes |
+| fastled/FastLED | 3.10.10 | - | three LEDs of a WS2812 strip | no | yes |
+| adafruit/Adafruit GPS Library | 1.9.0 | service | its settings heard, position, height, satellites | yes | yes |
+| 4-20ma/ModbusMaster | 2.0.1 | service | two registers read, one written and read back, an address that is not there | yes | yes |
+| knolleary/PubSubClient | 2.8 | w5500 | MQTT over a W5500: one message each way | no | yes |
+| 256dpi/MQTT | 2.6.0 | - | MQTT: one message each way | no | yes |
+| arduino-libraries/ArduinoHttpClient | 0.6.2 | - | a GET | no | yes |
+| bblanchon/ArduinoJson | 7.4.3 | service | the answer's numbers | no | yes |
 
 - adafruit/Adafruit ILI9341, STM32F411: does not build with STM32duino 3, which has no wiring_private.h any more.
 - adafruit/Adafruit ST7735 and ST7789 Library, STM32F411: does not build with STM32duino 3, which has no wiring_private.h any more.
 - adafruit/Adafruit SPIFlash, ESP32-C3: on an ESP32 it reaches the chip's own flash only, whatever transport it is given.
 - bodmer/TFT_eSPI, ESP32-C3: writes to address 10h on Arduino-ESP32 3 (its SPI_PORT is the new number, its register macro takes the old one); a chip stops there too.
 - fastled/FastLED, STM32F411: does not build with STM32duino 3 (an ambiguous call in its own timer code).
+- knolleary/PubSubClient, STM32F411: needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500.
+- 256dpi/MQTT, STM32F411: needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500.
+- arduino-libraries/ArduinoHttpClient, STM32F411: needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500.
+- bblanchon/ArduinoJson, STM32F411: needs a network: Arduino's Ethernet library holds a GPL/LGPL file, so it was not taken; on the C3 the core's own ETH class drives the W5500.

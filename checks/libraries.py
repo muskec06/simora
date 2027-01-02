@@ -28,7 +28,8 @@ def run(board, sketch, steps, wrong=()):
 
 
 def said(lib, lines) -> bool:
-    return any(re.search(re.search(r"uart: '(.*?)'", lib.expects()[0 if "uart:" in lib.expects()[0] else -1])[1], x) for x in lines)
+    line = next(e for e in lib.expects() if "'^LIB " in e)
+    return any(re.search(re.search(r"uart: '(.*?)'", line)[1], x) for x in lines)
 
 
 def judge(board, sketch):
@@ -50,7 +51,7 @@ def main() -> int:
     for sketch, libs in SKETCHES.items():
         for lib in libs:
             package, version = lib.package.rsplit("@", 1)
-            rows.append(f"| {package} | {version} | {lib.model} | {lib.what} | " + " | ".join(got.get((b, sketch), {}).get(lib.name, "no") for b in BOARDS) + " |")
+            rows.append(f"| {package} | {version} | {lib.model or '-'} | {lib.what} | " + " | ".join(got.get((b, sketch), {}).get(lib.name, "no") for b in BOARDS) + " |")
             for why in dict.fromkeys(GAPS[b, lib.name] for b in BOARDS if (b, lib.name) in GAPS):
                 notes.append(f"- {package}, {' and '.join(BOARDS[b][5] for b in BOARDS if GAPS.get((b, lib.name)) == why)}: {why}.")
     bad = [f"{b} {n}: {v}" for (b, _), libs in got.items() for n, v in libs.items() if v != "yes"]

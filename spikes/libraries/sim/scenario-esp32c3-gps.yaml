@@ -1,0 +1,12 @@
+# Phase 46/03, written by gen.py: libraries as they are. Build first: pio run -e esp32c3_gps
+board:
+  name: libraries-esp32c3-gps
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3_gps/firmware.elf
+timeout: 30s
+services:
+  gps: {uart: 1, baud: 9600, fix: {lat: 41.0082, lon: 28.9784, alt: 40.0, sats: 8}}
+steps:
+  - expect: {uart: '^LIB gps 1 (41\.0081|41\.0082|41\.0083) (28\.9783|28\.9784|28\.9785) 40 8$', within: 12s, new: false}
+  - expect: {gps: {received: '^.PMTK220,1000'}, within: 3s, new: false}
