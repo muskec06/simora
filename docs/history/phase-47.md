@@ -32,4 +32,4 @@
 | [47/04-samd21-flash-sleep](../steps/phase-47/04-samd21-flash-sleep.md) | done | 1090bfe |
 | [47/05-verino-samd21](../steps/phase-47/05-verino-samd21.md) | done | d089e58 |
 | [47/06-samd21-workbench-drivers](../steps/phase-47/06-samd21-workbench-drivers.md) | done | 72ee319 |
-| [47/07-gate](../steps/phase-47/07-gate.md) | done | GATE |
+| [47/07-gate](../steps/phase-47/07-gate.md) | done | f2c5840 |

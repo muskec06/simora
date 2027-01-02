@@ -90,7 +90,7 @@ Older steps: docs/history/phase-<N>.md (6, 8 to 47). States: pending · partial 
 
 ## Handoff notes (last 3)
 
-### phase-47/07 — done (GATE)
+### phase-47/07 — done (f2c5840)
 - What exists: version 0.14.0 for phases 46 and 47; docs/features.md, pins.md and parts.md with the Zero; docs/reports/2027-01-02-phase-47-phase-end.md.
 - Judged: full run 53261830918 (28e67b7); its red jobs were mended and ran again: a twin's step number, SPI bytes without a part on the SAM D21 (SpiNobody.cs).
 - Open: the task `shift-digit` on the ESP32-C5 failed once on Actions, never in 64 local runs; the job's log now prints the reason.
